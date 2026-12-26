@@ -44,6 +44,7 @@ RELEASE_BUILD_INPUTS = frozenset({
     "scripts/migration/o19/export-medication-floats.py",
     "scripts/migration/o19/generate_manifests.py",
     "scripts/ci/check-release-base-image.sh",
+    "scripts/ci/installed_o19_manifests.py",
     # Every release Maven build refuses a download whose SHA-512 is not on this list.
     "scripts/maven_trusted_checksums.py",
     # The release builds' Maven, and the mirror it may use with the list above enforced.

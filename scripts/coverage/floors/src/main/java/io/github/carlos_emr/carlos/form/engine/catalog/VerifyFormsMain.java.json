@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/catalog/VerifyFormsMain.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 91.56626506024097,
+    "instructions": 95.1923076923077,
+    "branches": 93.54838709677419,
+    "missedLines": [
+      70,
+      72,
+      73,
+      74,
+      75,
+      76,
+      90,
+      91
+    ],
+    "missedBranchLines": [
+      82,
+      120,
+      150,
+      162
+    ],
+    "executableLines": 84,
+    "sourceBlob": "5289c45f8887d9dcffddec42125ba07516255f87"
+  },
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+}

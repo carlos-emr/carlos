@@ -50,6 +50,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> implements EncounterFormDao {
+    private static final String SELECT_ALL_FROM = "SELECT * FROM ";
 
     public EncounterFormDaoImpl() {
         super(EncounterForm.class);
@@ -132,11 +133,41 @@ public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> impleme
         });
     }
 
+    private String importTable(String table) {
+        return DIRECT_XML_TABLES.contains(java.util.Objects.requireNonNull(table)) ? table : requireTable(table);
+    }
+
+    @Override
+    public boolean matchesImportedRow(String table, String demographicNo, String edited,
+                                      Map<String, String> values, boolean explicitNulls, long expectedEpoch) {
+        String trusted = importTable(table);
+        return entityManager.unwrap(org.hibernate.Session.class).doReturningWork(connection -> {
+            try (var statement = prepareImportComparison(connection, trusted)) {
+                statement.setString(1, demographicNo);
+                statement.setString(2, edited);
+                try (var rows = statement.executeQuery()) {
+                    // The locking read pins the physical table while checking its engine and time zone.
+                    FormImportChecks.requireStorage(connection, trusted, edited, expectedEpoch);
+                    return FormImportChecks.matches(rows, values, explicitNulls);
+                }
+            }
+        });
+    }
+
+    // Only a registry-approved physical table or fixed direct XML destination can reach this helper.
+    @SuppressFBWarnings(value = {"SQL_INJECTION_JDBC", "SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING"},
+            justification = "Registry or fixed native table selected in importTable. Both values bound by JDBC")
+    @SuppressWarnings("java:S2077")
+    private static java.sql.PreparedStatement prepareImportComparison(java.sql.Connection connection,
+            String trustedTable) throws java.sql.SQLException {
+        return connection.prepareStatement(SELECT_ALL_FROM + trustedTable + " WHERE demographic_no=? AND formEdited=? FOR UPDATE");
+    }
+
     @Override
     // S2077: requireTable validates the only variable identifier; patient/timestamp are bound.
     @SuppressWarnings("java:S2077")
     public boolean importedRowExists(String table, String demographicNo, String edited) {
-        String trusted = requireTable(table);
+        String trusted = importTable(table);
         return !entityManager.createNativeQuery("SELECT ID FROM " + trusted
                         + " WHERE demographic_no=?1 AND formEdited=?2")
                 .setParameter(1, demographicNo).setParameter(2, edited).setMaxResults(1).getResultList().isEmpty();
@@ -144,7 +175,7 @@ public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> impleme
 
     @Override
     public long insertImportedRow(String table, String demographicNo, String edited, Map<String, String> values) {
-        String trusted = requireTable(table);
+        String trusted = importTable(table);
         // Read the real schema: form tables have different optional columns and defaults.
         // Values stay strings so MariaDB, as with updateString(), owns date/number conversion.
         Map<String, ImportColumn> columns = entityManager.unwrap(org.hibernate.Session.class).doReturningWork(connection -> {
@@ -212,7 +243,7 @@ public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> impleme
     @SuppressWarnings("java:S2077") // Same audited identifier and binding boundary as the FindSecBugs exception.
     private static java.sql.PreparedStatement preparePatientRecordSelect(java.sql.Connection connection,
             String trustedTable) throws java.sql.SQLException {
-        return connection.prepareStatement("SELECT * FROM " + trustedTable + " WHERE ID=? AND demographic_no=?");
+        return connection.prepareStatement(SELECT_ALL_FROM + trustedTable + " WHERE ID=? AND demographic_no=?");
     }
 
     // The form registry and ASCII identifier check guard this private metadata read.
@@ -222,7 +253,7 @@ public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> impleme
     @SuppressWarnings("java:S2077") // Same audited identifier boundary as the FindSecBugs exception.
     private static java.sql.PreparedStatement prepareFormSchemaSelect(java.sql.Connection connection,
             String trustedTable) throws java.sql.SQLException {
-        return connection.prepareStatement("SELECT * FROM " + trustedTable + " WHERE 1=0");
+        return connection.prepareStatement(SELECT_ALL_FROM + trustedTable + " WHERE 1=0");
     }
 
     // The form registry and ASCII identifier check guard the table used by this private insert.

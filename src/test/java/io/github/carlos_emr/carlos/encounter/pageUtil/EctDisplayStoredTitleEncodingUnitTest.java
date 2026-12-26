@@ -29,6 +29,9 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTempla
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
+import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
@@ -47,6 +50,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Vector;
 import java.util.stream.Stream;
 import org.apache.struts2.ServletActionContext;
@@ -57,6 +61,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -524,7 +529,10 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
     static Stream<Arguments> encodedTitleLines() {
         String root = "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/";
         return Stream.of(
-                Arguments.of(root + "EctDisplayForm2Action.java", "item.setTitle(SafeEncode.forHtmlContent(strTitle.toString()));"),
+                Arguments.of(root + "EctDisplayForm2Action.java",
+                        "item.setTitle(warning(form.problem()) + question(unknown) + SafeEncode.forHtmlContent(unknown == null ? title : title + \": \" + unknown));"),
+                Arguments.of(root + "EctDisplayForm2Action.java",
+                        "item.setTitle(warning(problem) + SafeEncode.forHtmlContent(StringUtils.maxLenString(title, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES)));"),
                 Arguments.of(root + "EctDisplayPrevention2Action.java", "item.setTitle(prefix + SafeEncode.forHtmlContent(title));"),
                 Arguments.of(root + "EctDisplayDocs2Action.java", "title = SafeEncode.forHtml(StringUtils.maxLenString(rawTitle, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES));"),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp", "out.println(SafeEncode.forHtmlContent(item.getValue()));"));
@@ -545,5 +553,70 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
                 StandardCharsets.UTF_8);
 
         assertThat(source).doesNotContain("item.setTitle(dispname);").contains("item.setTitle(SafeEncode.forHtmlContent(dispname));");
+    }
+
+    @ParameterizedTest(name = "Ontario deployment {0}, OLIS switched on {1}")
+    @CsvSource(value = {"true,true", "true,false", "true,unset", "false,true"}, nullValues = "unset")
+    void shouldKeepBothLabLinksAndEncodedResultTitle_whenOlisAvailabilityChanges(boolean ontario, Boolean enabled) {
+        registerLabDependencies();
+        // The search link needs both an Ontario deployment and a saved OLIS configuration that is on.
+        boolean available = ontario && Boolean.TRUE.equals(enabled);
+        var configs = createAndRegisterMock(OlisConfigDao.class);
+        when(configs.findSingleton()).thenReturn(Optional.ofNullable(enabled).map(on -> {
+            var config = new OlisConfig();
+            config.setEnabled(on);
+            return config;
+        }));
+        request.setContextPath("/carlos");
+        var result = mock(LabResultData.class);
+        result.segmentID = "7";
+        result.labType = "MDS";
+        when(result.getSegmentID()).thenReturn("7");
+        when(result.getLabel()).thenReturn("<b>A</b>");
+        when(result.isMDS()).thenReturn(true);
+        var action = spy(new EctDisplayLabAction22Action());
+        doReturn("Labs").when(action).getText(anyString());
+        doReturn("Search OLIS").when(action).getText("olis.encounter.menuSearch");
+        doReturn(null).when(action).getServiceDate(user, result);
+        var panel = new NavBarDisplayDAO();
+        try (var guard = mockConstruction(OlisFeatureAvailability.class,
+                     (check, context) -> when(check.isAvailable()).thenReturn(ontario));
+             var data = mockConstruction(CommonLabResultData.class, (source, context) ->
+                     when(source.populateLabResultsData(user, "", "101", "", "", "", "U"))
+                             .thenReturn(new ArrayList<>(List.of(result))))) {
+            assertThat(action.getInfo(bean, request, panel)).isTrue();
+            assertThat(data.constructed()).hasSize(1);
+            assertThat(guard.constructed()).hasSize(1);
+        }
+        assertThat(panel.numPopUpMenuItems()).isEqualTo(available ? 3 : 2);
+        assertThat(panel.getPopUpConfig(0).url()).isEqualTo("/carlos/lab/ViewCumulativeLabValues3?demographic_no=101");
+        assertThat(panel.getPopUpConfig(1).url()).isEqualTo("/carlos/lab/ViewCumulativeLabValues?demographic_no=101");
+        if (available) {
+            assertThat(panel.getPopUpConfig(2)).isEqualTo(new NavBarDisplayDAO.PopupConfig(
+                    800, 1100, "OlisSearch101", "/carlos/olis/search?demographicNo=101"));
+            assertThat(panel.getPopUpText(2)).isEqualTo("Search OLIS");
+        }
+        assertThat(panel.numItems()).isOne();
+        assertRendersAsText(panel.getItem(0).getTitle(), "*<b>A</b>*");
+    }
+
+    @Test
+    void shouldSkipLabQueriesAndMenus_whenReadPrivilegeIsMissing() {
+        registerLabDependencies();
+        when(security.hasPrivilege(user, "_lab", "r", null)).thenReturn(false);
+        var panel = new NavBarDisplayDAO();
+        try (var data = mockConstruction(CommonLabResultData.class)) {
+            assertThat(new EctDisplayLabAction22Action().getInfo(bean, request, panel)).isTrue();
+            assertThat(data.constructed()).isEmpty();
+        }
+        assertThat(panel.numPopUpMenuItems()).isZero();
+        assertThat(panel.numItems()).isZero();
+    }
+
+    private void registerLabDependencies() {
+        createAndRegisterMock(OscarLogDao.class);
+        createAndRegisterMock(PatientLabRoutingDao.class);
+        createAndRegisterMock(ProviderLabRoutingDao.class);
+        createAndRegisterMock(QueueDocumentLinkDao.class);
     }
 }

@@ -3,11 +3,17 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentPreview2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 443,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "5ecb48ee4bf445ca8f18300ec09cb5a7e760e42f"
+    "missedLines": [],
+    "missedBranchLines": [
+      815,
+      818,
+      836
+    ],
+    "executableLines": 58,
+    "sourceBlob": "146b6402d7766e56b2e2f28bb9a8875c55a3dd36"
   },
-  "evidenceSha256": "1a7153f6d57aa902fd7acf74baac1d47bbf3452c829b99016f1fffae443bf468"
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
 }

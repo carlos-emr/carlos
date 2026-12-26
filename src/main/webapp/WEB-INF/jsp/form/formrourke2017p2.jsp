@@ -62,6 +62,7 @@
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRourke2017Record" %>
 <%@ page import="io.github.carlos_emr.carlos.form.data.FrmData" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib prefix="guides" tagdir="/WEB-INF/tags" %>
 <fmt:setBundle basename="oscarResources"/>
 <%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
      encoded where it is used: a translation may contain a quote (French "d'un sain développement"),
@@ -98,6 +99,11 @@
 
     FrmData fd = new FrmData();
     String resource = fd.getResource();
+
+    pageContext.setAttribute("graphPatient", demoNo);
+    pageContext.setAttribute("graphProvider", provNo);
+    pageContext.setAttribute("graphRevision", formId);
+    pageContext.setAttribute("growthCharts", growthCharts);
 
     String formTable = "formGrowth0_36";
     String formName = "Growth 0-36m";
@@ -138,13 +144,9 @@
             <div name="saveMessageDiv"></div>
         </td>
         <td align="center" nowrap="true" width="100%">
-            <% if (formId > 0) { %> <a name="length" href="#"
-                                       onclick="onGraph('<%=request.getContextPath()%>/form/formname?submit=graph&form_class=Rourke2017&__title=Baby+Growth+Graph1&__cfgfile=<%=growthCharts[0]%>&demographic_no=<carlos:encode value='<%= String.valueOf(demoNo) %>' context="uriComponent"/>&formId=<carlos:encode value='<%= String.valueOf(formId) %>' context="uriComponent"/>&provNo=<carlos:encode value='<%= String.valueOf(provNo) %>' context="uriComponent"/>','<%= "growth1" + demoNo %>');return false;">
-            <fmt:message key="encounter.formRourke1.btnGraphLenghtWeight"/></a><br>
-            <a name="headCirc" href="#"
-               onclick="onGraph('<%=request.getContextPath()%>/form/formname?submit=graph&form_class=Rourke2017&__title=Baby+Head+Circumference&__cfgfile=<%=growthCharts[1]%>&demographic_no=<carlos:encode value='<%= String.valueOf(demoNo) %>' context="uriComponent"/>&formId=<carlos:encode value='<%= String.valueOf(formId) %>' context="uriComponent"/>&provNo=<carlos:encode value='<%= String.valueOf(provNo) %>' context="uriComponent"/>','<%= "growth2" + demoNo %>');return false;">
-                <fmt:message key="encounter.formRourke1.btnGraphHead"/></a> <% } else { %>
-            &nbsp; <% } %>
+            <guides:legacyGrowthGraphs formClass="Rourke2017" patient="${pageScope.graphPatient}"
+                                       provider="${pageScope.graphProvider}" revision="${pageScope.graphRevision}"
+                                       lengthConfig="${pageScope.growthCharts[0]}" headConfig="${pageScope.growthCharts[1]}"/>
         </td>
 
     </tr>
@@ -1548,13 +1550,9 @@
             <div name="saveMessageDiv"></div>
         </td>
         <td align="center" nowrap="true" width="100%">
-            <% if (formId > 0) { %> <a name="length" href="#"
-                                       onclick="onGraph('<%=request.getContextPath()%>/form/formname?submit=graph&form_class=Rourke2017&__title=Baby+Growth+Graph1&__cfgfile=<%=growthCharts[0]%>&demographic_no=<carlos:encode value='<%= String.valueOf(demoNo) %>' context="uriComponent"/>&formId=<carlos:encode value='<%= String.valueOf(formId) %>' context="uriComponent"/>&provNo=<carlos:encode value='<%= String.valueOf(provNo) %>' context="uriComponent"/>','<%= "growth1" + demoNo %>');return false;">
-            <fmt:message key="encounter.formRourke1.btnGraphLenghtWeight"/></a><br>
-            <a name="headCirc" href="#"
-               onclick="onGraph('<%=request.getContextPath()%>/form/formname?submit=graph&form_class=Rourke2017&__title=Baby+Head+Circumference&__cfgfile=<%=growthCharts[1]%>&demographic_no=<carlos:encode value='<%= String.valueOf(demoNo) %>' context="uriComponent"/>&formId=<carlos:encode value='<%= String.valueOf(formId) %>' context="uriComponent"/>&provNo=<carlos:encode value='<%= String.valueOf(provNo) %>' context="uriComponent"/>','<%= "growth2" + demoNo %>');return false;">
-                <fmt:message key="encounter.formRourke1.btnGraphHead"/></a> <% } else { %>
-            &nbsp; <% } %>
+            <guides:legacyGrowthGraphs formClass="Rourke2017" patient="${pageScope.graphPatient}"
+                                       provider="${pageScope.graphProvider}" revision="${pageScope.graphRevision}"
+                                       lengthConfig="${pageScope.growthCharts[0]}" headConfig="${pageScope.growthCharts[1]}"/>
         </td>
 
     </tr>

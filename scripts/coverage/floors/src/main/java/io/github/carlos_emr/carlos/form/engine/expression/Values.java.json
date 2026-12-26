@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/expression/Values.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 94.0,
+    "branches": 76.47058823529412,
+    "missedLines": [],
+    "missedBranchLines": [
+      35,
+      40,
+      55,
+      60,
+      81
+    ],
+    "executableLines": 16,
+    "sourceBlob": "79207d7ceb62bde47169276fa0bbb239bfa89497"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

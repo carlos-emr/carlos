@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://carlos-emr.github.io/native-forms/spec/v1/manifest.schema.json",
+  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "title": "Package manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "specification", "id", "edition", "release", "title", "language", "region", "license", "questionnaire", "requires", "sha256"],
+  "properties": {
+    "format": {"const": 1},
+    "specification": {"const": "1.0.0"},
+    "id": {"$ref": "common.schema.json#/$defs/formId"},
+    "edition": {"$ref": "common.schema.json#/$defs/formId"},
+    "release": {"$ref": "common.schema.json#/$defs/release"},
+    "title": {"type": "string", "minLength": 1, "maxLength": 255},
+    "language": {"$ref": "common.schema.json#/$defs/language"},
+    "region": {"type": "string", "pattern": "^[A-Z]{2}(-[A-Z]{2})?$"},
+    "license": {"type": "string", "minLength": 1, "maxLength": 255},
+    "questionnaire": {"$ref": "common.schema.json#/$defs/assetPath"},
+    "alternates": {
+      "$comment": "Other presentations of the same answers, such as an earlier wording. Selected by registration.presentations.",
+      "type": "object", "maxProperties": 16,
+      "propertyNames": {"$ref": "common.schema.json#/$defs/id"},
+      "additionalProperties": {"$ref": "common.schema.json#/$defs/assetPath"}
+    },
+    "requires": {
+      "$comment": "Everything the package uses. The compiler derives the same list from actual use and rejects a difference.",
+      "type": "object", "additionalProperties": false, "required": ["operations"],
+      "properties": {
+        "operations": {"type": "array", "uniqueItems": true, "maxItems": 64,
+                       "items": {"type": "string", "pattern": "^[a-z][A-Za-z]*([.][a-z][A-Za-z]*)*@[1-9][0-9]*$"}},
+        "settings": {"$comment": "Facts of the site and the user that the package reads.", "type": "array", "uniqueItems": true, "minItems": 1, "maxItems": 64,
+                     "items": {"type": "string", "pattern": "^(site[.]setting|site[.]settingList|user[.]setting)[.][A-Za-z][A-Za-z0-9_.-]{0,63}$"}}
+      }
+    },
+    "sha256": {
+      "type": "object", "minProperties": 2, "maxProperties": 256,
+      "propertyNames": {"pattern": "^(LICENSE[.]md|NOTICE[.]md|assets/[A-Za-z0-9][A-Za-z0-9_.-]*(/[A-Za-z0-9][A-Za-z0-9_.-]*){0,3})$"},
+      "additionalProperties": {"$ref": "common.schema.json#/$defs/sha256"}
+    }
+  }
+}

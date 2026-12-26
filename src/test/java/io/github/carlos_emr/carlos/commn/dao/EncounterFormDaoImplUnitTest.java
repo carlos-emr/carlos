@@ -138,4 +138,18 @@ class EncounterFormDaoImplUnitTest {
                     charType, java.sql.ResultSetMetaData.columnNullable)).isFalse();
         }
     }
+
+    @Test
+    void shouldAllowOnlyBuiltInDirectNamesWithoutExtendingTheMenuRegistry() {
+        var query = mock(Query.class);
+        when(entityManager.createNativeQuery("SELECT ID FROM formInvoice WHERE demographic_no=?1 AND formEdited=?2"))
+                .thenReturn(query);
+        when(query.setParameter(1, "41")).thenReturn(query);
+        when(query.setParameter(2, "20260518123456")).thenReturn(query);
+        when(query.setMaxResults(1)).thenReturn(query);
+        when(query.getResultList()).thenReturn(List.of(7));
+        assertThat(dao.importedRowExists("formInvoice", "41", "20260518123456")).isTrue();
+        assertThatThrownBy(() -> dao.importedRowExists("formInvoice;", "41", "20260518123456"))
+                .isInstanceOf(UnknownEncounterFormTableException.class);
+    }
 }

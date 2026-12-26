@@ -216,6 +216,12 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoice2Action", "_billing", "r"),
                 Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoicePrint2Action", "_billing", "r"),
                 Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoiceListPrint2Action", "_billing", "r"),
+                // Native form engine: JSON routes of an open form. FormRouteAction refuses the method.
+                Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormSave2Action", "_form", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormDraft2Action", "_form", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormInvoke2Action", "_form", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormWindow2Action", "_form", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormReport2Action", "_form", "r"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUpload2Action",
                         "_demographic",
@@ -1392,6 +1398,9 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.integration.ereferral.web.",
                     "io.github.carlos_emr.carlos.integration.smart.web.",
                     "io.github.carlos_emr.carlos.demographic.cdsimport.web.",
+                    // Native form engine: four POST-only routes registered above; the page, asset and
+                    // export are GET/HEAD reads.
+                    "io.github.carlos_emr.carlos.form.engine.web.",
                     "io.github.carlos_emr.carlos.demographic.cdsexport.web.",
                     "io.github.carlos_emr.carlos.appointment.",
                     "io.github.carlos_emr.carlos.decision.",
@@ -2227,9 +2236,10 @@ class MutatorActionGetRejectionContractUnitTest {
             throws Exception {
         if (Set.of(
                         "io.github.carlos_emr.carlos.demographic.cdsimport.web",
-                        "io.github.carlos_emr.carlos.demographic.cdsexport.web")
+                        "io.github.carlos_emr.carlos.demographic.cdsexport.web",
+                        "io.github.carlos_emr.carlos.form.engine.web")
                 .contains(actionClass.getPackageName())) {
-            // New CDS actions use one explicit constructor; method rejection must run before any
+            // CDS and native form actions use one explicit constructor; method rejection must run before any
             // injected service.
             var constructors = actionClass.getConstructors();
             assertThat(constructors).as("one constructor for the CDS action boundary").hasSize(1);

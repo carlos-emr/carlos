@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/util/FormXmlChecksum.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 9,
+    "sourceBlob": "1273752a43b08a72539b46ff10c29754a890ed7d"
+  },
+  "evidenceSha256": "a663d4653bbf364661670218f0fe64d0439524e3c74f4cf090dc619ca8b8bd4b"
+}

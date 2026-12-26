@@ -36,6 +36,8 @@ import jakarta.persistence.PersistenceException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.transaction.CannotCreateTransactionException;
@@ -130,6 +132,17 @@ class RhWorkflowPagesRegressionUnitTest extends io.github.carlos_emr.carlos.test
         assertThat(new RHWorkFlow().getLink("x' OR 1=1", "7"))
                 .isEqualTo("/form/formRhImmuneGlobulin?demographic_no=0&formId=0&workflowId=7");
         verifyNoInteractions(dao);
+    }
+
+    /** COR-10. The due date 2026-06-10 is 280 days after 2025-09-03, so 27 weeks and 0 days is 2026-03-11. */
+    @ParameterizedTest
+    @CsvSource({"2026-03-11,27", "2026-03-17,27", "2026-03-18,28", "2026-06-10,40"})
+    @DisplayName("should count completed weeks, not the week that is still running")
+    void shouldCountCompletedWeeks_onBothPages(String day, String weeks) throws IOException {
+        assertThat(LegacyPregnancyWeeks.weeks(day, "2026-06-10")).isEqualTo(weeks);
+        for (String page : new String[] {"form/formRhImmuneGlobulin.jsp", "form/RhInjectionDisplay.jsp"}) {
+            assertThat(read(page)).contains("LegacyPregnancyWeeks.weeks(UtilDateUtilities.").doesNotContain("UtilDateUtilities.calculateGestationAge(");
+        }
     }
 
     @Test

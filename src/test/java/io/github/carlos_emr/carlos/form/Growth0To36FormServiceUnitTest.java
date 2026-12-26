@@ -43,7 +43,7 @@ class Growth0To36FormServiceUnitTest extends CarlosUnitTestBase {
         demographics = mock(DemographicManager.class);
         security = mock(SecurityInfoManager.class);
         actor = mock(LoggedInInfo.class);
-        service = new Growth0To36FormService(forms, demographics, security);
+        service = new Growth0To36FormService(forms, demographics, security, mock(OriginalFormTable.class));
         when(security.hasPrivilege(any(), anyString(), anyString(), anyString())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, 123)).thenReturn(true);
     }

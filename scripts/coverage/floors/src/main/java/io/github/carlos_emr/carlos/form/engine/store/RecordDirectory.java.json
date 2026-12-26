@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/RecordDirectory.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 62.96296296296296,
+    "instructions": 77.24137931034483,
+    "branches": 100.0,
+    "missedLines": [
+      38,
+      48,
+      79,
+      87,
+      92,
+      115,
+      123,
+      131,
+      136,
+      141
+    ],
+    "missedBranchLines": [],
+    "executableLines": 27,
+    "sourceBlob": "117325b921a3fee2e2c0501b8dbceda95915d41d"
+  },
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+}

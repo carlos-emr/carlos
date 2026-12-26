@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/plan/Behaviour.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 90.9090909090909,
+    "instructions": 97.31051344743277,
+    "branches": 100.0,
+    "missedLines": [
+      57,
+      124,
+      125
+    ],
+    "missedBranchLines": [
+      43
+    ],
+    "executableLines": 28,
+    "sourceBlob": "ba39c04857a7b3117f4e20bbc0b5f056294246aa"
+  },
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+}

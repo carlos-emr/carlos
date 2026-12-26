@@ -23,7 +23,7 @@ jobs:
     if: github.event.action != 'edited' || (github.base_ref == 'release/2026.08' && github.event.changes.base.ref.from != '')
     runs-on: ubuntu-24.04
     # Include browser dependency installation on slower Ubuntu mirrors.
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       CARLOS_CTL_SRC: ${{ github.workspace }}/.carlos-ctl
     steps:
@@ -74,15 +74,15 @@ jobs:
                   changed += 1
           print(f'Ubuntu archive source files redirected to official HTTPS archive: {changed}')
           PYAPT
-      - name: Install Poppler for PDF text regressions
+      - name: Install Poppler, fonts and Python imaging packages for PDF and report regressions
         run: |
-          if ! command -v pdftotext >/dev/null; then
-            # Poppler comes from Ubuntu. Other preinstalled runner feeds may be unavailable.
+          if [ "$(dpkg-query -W -f='${Status}\n' poppler-utils fonts-dejavu-core fonts-liberation python3-pil python3-defusedxml 2>/dev/null | grep -cx 'install ok installed' || true)" -ne 5 ]; then
+            # Poppler, fonts and Python imaging come from Ubuntu. Other preinstalled runner feeds may be unavailable.
             ubuntu_sources=/etc/apt/sources.list.d/ubuntu.sources
             if [ ! -s "$ubuntu_sources" ]; then ubuntu_sources=/etc/apt/sources.list; fi
             apt_sources=(-o "Dir::Etc::sourcelist=$ubuntu_sources" -o Dir::Etc::sourceparts=-)
             sudo apt-get "${apt_sources[@]}" update
-            sudo apt-get "${apt_sources[@]}" install -y --no-install-recommends poppler-utils
+            sudo apt-get "${apt_sources[@]}" install -y --no-install-recommends poppler-utils fonts-dejavu-core fonts-liberation python3-pil python3-defusedxml
           fi
       - name: Run all script regressions
         run: node scripts/run-node-release-tests.js --output target/node-ci-results.json
@@ -108,6 +108,12 @@ jobs:
       # Both checks use only the standard-library Python supplied by the runner.
       - name: Test changed-line coverage reporting
         run: python3 -m unittest discover -s scripts/coverage -p 'test_*.py'
+      - name: Test the native form package and report tools
+        run: |
+          /usr/bin/python3 scripts/ci/run-python-release-tests.py \
+            --start scripts/native-forms --output "$RUNNER_TEMP/native-forms-pack-tests.json"
+          /usr/bin/python3 scripts/ci/run-python-release-tests.py \
+            --start scripts/native-forms/report-tools --output "$RUNNER_TEMP/native-forms-report-tools-tests.json"
       - name: Validate all configured Struts action classes
         run: bash scripts/validate_struts_actions.sh
       - name: Install Chromium for isolated browser fixtures
@@ -180,3 +186,5 @@ jobs:
         run: node --test scripts/admin-jobs-save-browser-checks.js
       - name: Check shared phone entry and submission in Chromium
         run: node scripts/phone-input-browser-check.js
+      - name: Check native form browser runtime and interactions in Chromium
+        run: node --test scripts/native-form-browser/native-form-browser-checks.js

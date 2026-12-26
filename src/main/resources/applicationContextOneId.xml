@@ -36,6 +36,7 @@
       any oneid_* database table or external keystore.
     -->
 
+    <!-- OneID resolves Clock by type. OLIS names its own clock with @Qualifier. -->
     <bean id="oneIdClock"
           class="java.time.Clock"
           factory-method="systemUTC"

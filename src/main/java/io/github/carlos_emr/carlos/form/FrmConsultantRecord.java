@@ -133,7 +133,18 @@ public class FrmConsultantRecord extends FrmRecord {
     public int saveFormRecord(Properties props) throws SQLException {
         String demographic_no = props.getProperty("demographic_no");
         String sql = "SELECT * FROM formConsult WHERE demographic_no=? AND ID=0";
-        return ((new FrmRecordHelp()).saveFormRecord(props, sql, demographic_no));
+        return new FrmRecordHelp().saveFormRecord(insertProperties(props), sql, demographic_no);
+    }
+
+    /** The unselected picker posts an empty string. Missing numeric values must reach JDBC as SQL NULL. */
+    static Properties insertProperties(Properties props) {
+        String key = "billingreferral_no";
+        if (!props.getProperty(key, "").isBlank()) return props;
+        var data = new Properties();
+        for (String field : props.stringPropertyNames()) {
+            if (!key.equals(field)) data.setProperty(field, props.getProperty(field));
+        }
+        return data;
     }
 
     public Properties getPrintRecord(int demographicNo, int existingID) throws SQLException {

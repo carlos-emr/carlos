@@ -42,7 +42,7 @@
 
 <%
     String curUser_no = (String) session.getAttribute("user");
-    String deepcolor = "#CCCCFF", weakcolor = "#EEEEFF";
+    String deepcolor = "#CCCCFF";
 
     String fieldName = request.getParameter("fieldname") != null ? request.getParameter("fieldname") : "pg1_priCare";
 %>
@@ -69,10 +69,30 @@
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
         <title>Provider List</title>
         <link rel="stylesheet" href="<%= request.getContextPath() %>/css/receptionistapptstyle.css">
+        <style>
+            #provider-list { width: 100%; border: 0; background-color: silver; border-spacing: 2px; }
+            #provider-list :is(td, th) { padding: 2px; }
+            #provider-list tr[tabindex] { background-color: white; }
+            #provider-list tr.provider-stripe { background-color: #eeeeff; }
+            #provider-list tr[tabindex]:hover,
+            #provider-list tr[tabindex]:focus { background-color: pink; }
+        </style>
         <script language="JavaScript">
             //<!--
 
             function typeInData(v) {
+                if (new URL(window.location.href).searchParams.get('nativeProvider') === '1') {
+                    try {
+                        if (window.opener?.receiveNativeProvider?.(window, v)) {
+                            window.close();
+                            return;
+                        }
+                    } catch {
+                        // A closed or navigated editor cannot receive this selection.
+                    }
+                    window.alert('The provider could not be filled. Review the field and reopen the lookup or enter the name manually.');
+                    return;
+                }
                 self.close();
                 <% if(fieldName.equals("pg1_priCare") ) {%>
                 opener.document.forms[0].pg1_priCare.value = v;
@@ -82,6 +102,26 @@
                 opener.recheckForm();
             }
 
+            // Preserve the lookup target when ordering the existing directory.
+            document.addEventListener('DOMContentLoaded', () => {
+                const current = new URL(window.location.href);
+                const table = document.getElementById('provider-list');
+                for (const link of table.querySelectorAll('th a')) {
+                    const url = new URL(link.href);
+                    for (const key of ['fieldname', 'nativeProvider', 'demographic_no', 'demographicNo']) {
+                        if (current.searchParams.has(key)) url.searchParams.set(key, current.searchParams.get(key));
+                    }
+                    link.href = url.href;
+                }
+                const order = current.searchParams.get('orderby');
+                if (order !== 'first_name' && order !== 'last_name') return;
+                const column = order === 'last_name' ? 1 : 0;
+                const collator = new Intl.Collator(undefined, {sensitivity: 'base'});
+                const label = row => row.cells[column].textContent.trim();
+                const rows = Array.from(table.rows).slice(1);
+                rows.sort((a, b) => collator.compare(label(a), label(b)));
+                table.tBodies[0].append(...rows);
+            });
             //-->
         </SCRIPT>
     </head>
@@ -102,8 +142,7 @@
     </table>
 
     <CENTER>
-        <table width="100%" border="0" bgcolor="silver" cellspacing="2"
-               cellpadding="2">
+        <table id="provider-list">
             <tr bgcolor='<%=deepcolor%>'>
                 <TH align="center" width="50%" nowrap><a
                         href="formbcarpg1namepopup?orderby=first_name">First Name</a></TH>
@@ -112,19 +151,16 @@
             </tr>
             <%
                 int nItems = 0;
-                String bgColor = "white";
                 String lastName = null, firstName = null;
                 for (Provider p : providerDao.getBillableProvidersInBC()) {
 
                     providerNameBean.setProperty(p.getProviderNo(), p.getFormattedName());
                     nItems++;
-                    bgColor = nItems % 2 == 0 ? weakcolor : "white";
                     lastName = p.getLastName() != null ? p.getLastName() : "";
                     firstName = p.getFirstName() != null ? p.getFirstName() : "";
             %>
-            <tr bgcolor="<%=bgColor%>"
-                onMouseOver="this.style.backgroundColor='pink';"
-                onMouseout="this.style.backgroundColor='<%=bgColor%>';"
+            <tr class="<%=nItems % 2 == 0 ? "provider-stripe" : ""%>" tabindex="0"
+                onKeyDown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }"
                 onClick='typeInData("<carlos:encode value='<%= firstName + " " + lastName %>' context="javaScriptAttribute"/>");'>
                 <td nowrap><carlos:encode value='<%= firstName %>' context="html"/>
                 </td>

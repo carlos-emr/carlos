@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/KeptValue.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 66.66666666666667,
+    "instructions": 93.10344827586206,
+    "branches": 100.0,
+    "missedLines": [
+      45
+    ],
+    "missedBranchLines": [],
+    "executableLines": 3,
+    "sourceBlob": "816f119b51e2eb31e77d8a79227277067ea661f6"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

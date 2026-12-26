@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/report/Paper.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.69281045751634,
+    "instructions": 98.87348353552859,
+    "branches": 96.73913043478261,
+    "missedLines": [
+      361,
+      362
+    ],
+    "missedBranchLines": [
+      149,
+      227,
+      375
+    ],
+    "executableLines": 153,
+    "sourceBlob": "5e845d0a54c74c0abff4f666dd62d1deb6aeefb2"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

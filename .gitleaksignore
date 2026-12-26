@@ -1,0 +1,5 @@
+# Verified false positives from Gitleaks generic-api-key heuristic (no secret material):
+# 1. Rourke 2000 vaccine field identifier in test fixture JSON
+2d2fce49fa143e7eb5a706009cebe2bbc43fa3c9:src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeVisitRowIntegrationTest.java:generic-api-key:304
+# 2. JavaScript double-click date toggle expression in native form view script
+10a8a29bff689672ed39e76f37659659c6aff5e9:src/main/webapp/js/native-forms/view.js:generic-api-key:153

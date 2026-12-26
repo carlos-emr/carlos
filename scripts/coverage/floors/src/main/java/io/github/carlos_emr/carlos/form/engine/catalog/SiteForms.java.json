@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/catalog/SiteForms.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.66666666666667,
+    "instructions": 98.79725085910653,
+    "branches": 87.93103448275862,
+    "missedLines": [
+      201,
+      202
+    ],
+    "missedBranchLines": [
+      75,
+      84,
+      89,
+      113,
+      123,
+      189,
+      195
+    ],
+    "executableLines": 60,
+    "sourceBlob": "1124c78e8c6e8c33882087625127c7abe6af1add"
+  },
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+}

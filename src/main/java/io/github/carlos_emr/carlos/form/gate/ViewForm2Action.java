@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.form.gate;
 
+import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import java.io.IOException;
@@ -64,7 +65,13 @@ public class ViewForm2Action extends ActionSupport {
         String internalView = FormViewRoutes.resolveInternalViewFromAction(
                 actionName, request.getServletContext());
         if (internalView == null) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            // The page of a known form can be gone because an installed form replaced it. The records are not. The explanation
+            // leads to the records of a chart, so it needs the same access as the page had.
+            boolean chart = PatientRecordAccess.canonicalizePositiveDemographicNo(demographicNo) != null;
+            if (chart) PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_form", SecurityInfoManager.READ);
+            if (!chart || !SpringUtils.getBean(RemovedForms.class).explainPage(request, response, "/" + actionName, FormViewRoutes.isOriginalView(actionName))) {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            }
             return NONE;
         }
 
@@ -85,6 +92,20 @@ public class ViewForm2Action extends ActionSupport {
         String view = actionName.substring(actionName.lastIndexOf('/') + 1);
         versions.requireReadable(view, loggedInInfo, demographicNo, request.getParameter("formId"));
 
+        String formId = request.getParameter("formId");
+        if ((formId == null || formId.isBlank() || "0".equals(formId.trim())) && uninstalled(request, response, actionName)) return NONE;
+
+        dispatch(request, response, internalView);
+        return NONE;
+    }
+
+    /** A form that was removed after it had saved records is no fault of the server, and says so. */
+    private static boolean uninstalled(HttpServletRequest request, HttpServletResponse response, String action) throws ServletException, IOException {
+        return SpringUtils.getBean(RemovedForms.class).explainUninstalled(request, response, "/" + action);
+    }
+
+    private static void dispatch(HttpServletRequest request, HttpServletResponse response, String internalView)
+            throws ServletException, IOException {
         if (request.getDispatcherType() == DispatcherType.INCLUDE) {
             request.getRequestDispatcher(internalView).include(request, response);
         } else {
@@ -103,7 +124,6 @@ public class ViewForm2Action extends ActionSupport {
                 throw refusal;
             }
         }
-        return NONE;
     }
 
     /** The SecurityException that caused a failed forward, or {@code null} for any other failure. */

@@ -1,0 +1,246 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://carlos-emr.github.io/native-forms/spec/v1/layout.schema.json",
+  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "title": "Pages, controls and appearance",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pages"],
+  "properties": {
+    "sheet": {
+      "$comment": "Properties of the sheet that holds the pages, for the screen and for browser printing.",
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "look": {"$comment": "carlos (default): CARLOS draws controls, tables and tabs. plain: the browser's own defaults, for a form that brings its complete appearance in styles.", "enum": ["carlos", "plain"]},
+        "style": {"$ref": "#/$defs/style"},
+        "print": {"type": "object", "additionalProperties": false,
+          "properties": {"size": {"enum": ["letter", "legal", "a4"]}, "orientation": {"enum": ["portrait", "landscape"]},
+                         "margin": {"type": "string", "pattern": "^[0-9]{1,3}([.][0-9]{1,2})?(mm|in|pt)$"},
+                         "pages": {"$comment": "Pages that the browser prints. Default: all.", "enum": ["current", "all"]}}}
+      }
+    },
+    "patientLine": {"$comment": "screen: the line with the patient's name, sex and age stays on the screen. For a printed page that goes to a third party, such as a letter or an invoice, and names the patient itself. Absent: on the screen and on paper.", "enum": ["screen"]},
+    "styles": {
+      "$comment": "Scoped rules. A selector uses element names, the package's own class names and the listed pseudo-classes, and only ever matches inside the sheet.",
+      "type": "array", "maxItems": 2000,
+      "items": {"type": "object", "additionalProperties": false, "required": ["select", "set"],
+        "properties": {"select": {"type": "string", "minLength": 1, "maxLength": 1000}, "set": {"$ref": "#/$defs/style"},
+                       "media": {"$comment": "Default: all.", "enum": ["all", "screen", "print"]}, "important": {"type": "boolean"}}}
+    },
+    "navigation": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "style": {"$comment": "Default: tabs with more than one page, otherwise none. none: every page is shown in order.", "enum": ["none", "tabs", "links", "pager", "steps", "custom"]},
+        "show": {"$comment": "Default: one, or all when the style is none. one: one page at a time. all: the pages follow each other. spread: side by side.", "enum": ["one", "all", "spread"]},
+        "combined": {"$comment": "Label of an extra tab that shows every page.", "$ref": "common.schema.json#/$defs/message"},
+        "placement": {"$comment": "Default: top.", "enum": ["top", "bottom", "both"]},
+        "initial": {"$comment": "Id of the first page to open, as an expression. It is the id in pages of this file.", "$ref": "common.schema.json#/$defs/expression"},
+        "saveOnLeave": {"$comment": "never (default): unsaved answers stay in the editor. changed: ask to save. always: save and continue.", "enum": ["never", "changed", "always"]},
+        "next": {"$ref": "common.schema.json#/$defs/message"},
+        "previous": {"$ref": "common.schema.json#/$defs/message"},
+        "classes": {"$ref": "#/$defs/classes"},
+        "alignRows": {"$comment": "Keep rows with the same alignment name equally high across the pages shown side by side.", "type": "boolean"}
+      }
+    },
+    "actions": {
+      "$comment": "The form's own action bar. Without it: Save, Save and exit, Print (of the screen) and Exit. Buttons in the page tree can call the same commands.",
+      "type": "object", "additionalProperties": false, "required": ["items"],
+      "properties": {
+        "placement": {"$comment": "Default: bottom.", "enum": ["top", "bottom", "both", "none"]},
+        "align": {"enum": ["left", "center", "right", "justify"]},
+        "classes": {"$ref": "#/$defs/classes"},
+        "style": {"$ref": "#/$defs/style"},
+        "items": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/node"}}
+      }
+    },
+    "controls": {
+      "$comment": "One entry per question that is not shown with the default control of its type.",
+      "type": "object", "maxProperties": 10000,
+      "propertyNames": {"$ref": "common.schema.json#/$defs/linkId"},
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "control": {"$comment": "yesno: two radio buttons for one boolean. radio: one button for each option of a choice, or a single button for a boolean that excludes others. checkbox: a box that nobody touched is not answered. readout: the answer as plain text without a field, for a question that nobody types. hidden: runtime.md says where its answer is listed.", "enum": ["text", "textarea", "checkbox", "yesno", "radio", "select", "date", "number", "hidden", "readout"]},
+          "size": {"type": "integer", "minimum": 1, "maximum": 1000},
+          "rows": {"type": "integer", "minimum": 1, "maximum": 200},
+          "cols": {"type": "integer", "minimum": 1, "maximum": 500},
+          "wrap": {"enum": ["soft", "hard", "off"]},
+          "placeholder": {"$ref": "common.schema.json#/$defs/message"},
+          "label": {"$comment": "Name of the control for a screen reader, and of a question without text in messages. Without it the text of the question is used.", "$ref": "common.schema.json#/$defs/message"},
+          "group": {"$comment": "Only for the control hidden.", "$ref": "common.schema.json#/$defs/keptGroup"},
+          "default": {"$comment": "Only for the control hidden: the answer that means nothing was recorded, such as the false of a tick box that every old record holds. It is not listed.", "type": ["boolean", "string"], "maxLength": 255},
+          "autoGrow": {"type": "boolean"},
+          "newline": {"$comment": "How to start a new line where Enter does something else. blank: the answer is one line, so every line break becomes a blank.", "enum": ["enter", "shift-enter", "blank"]},
+          "blank": {"$comment": "Text of the empty choice of a select. Absent: no empty choice is offered.", "$ref": "common.schema.json#/$defs/words"},
+          "choices": {"$comment": "Words for the options of a choice on the page, by code. Without an entry the page shows the display of the option, which marks on a paper, exports and the stored copy always have.",
+            "type": "object", "minProperties": 1, "maxProperties": 2000, "additionalProperties": {"$ref": "common.schema.json#/$defs/words"}},
+          "suggestions": {"type": "array", "maxItems": 500, "items": {"oneOf": [
+            {"type": "string", "maxLength": 1000},
+            {"type": "object", "additionalProperties": false, "required": ["label", "value"],
+             "properties": {"label": {"$ref": "common.schema.json#/$defs/words"}, "value": {"type": "string", "maxLength": 1000}}}]}},
+          "counter": {"$comment": "Space on paper, for a text in a field or a textarea: characters, lines or both. A longer answer is still kept.", "type": "object", "additionalProperties": false,
+            "properties": {"characters": {"type": "integer", "minimum": 1, "maximum": 65535}, "lines": {"type": "integer", "minimum": 1, "maximum": 1024},
+                           "message": {"$ref": "common.schema.json#/$defs/message"}}},
+          "date": {"$ref": "#/$defs/date"},
+          "number": {"$ref": "#/$defs/number"},
+          "time": {"type": "object", "additionalProperties": false, "properties": {"seconds": {"type": "boolean"}, "compact": {"$comment": "Accept HHMM.", "type": "boolean"}}}
+        }
+      }
+    },
+    "pages": {
+      "type": "array", "minItems": 1, "maxItems": 64,
+      "items": {"$comment": "Without items the page shows every question of the Questionnaire page in order.", "type": "object", "additionalProperties": false, "required": ["id", "label"],
+        "properties": {"id": {"$ref": "common.schema.json#/$defs/id"}, "label": {"$ref": "common.schema.json#/$defs/message"},
+                       "when": {"$ref": "common.schema.json#/$defs/expression"},
+                       "classes": {"$ref": "#/$defs/classes"}, "style": {"$ref": "#/$defs/style"},
+                       "items": {"$ref": "#/$defs/nodes"}}}
+    }
+  },
+  "$defs": {
+    "nodes": {"type": "array", "maxItems": 20000, "items": {"$ref": "#/$defs/node"}},
+    "classes": {"type": "array", "uniqueItems": true, "maxItems": 24, "items": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$"}},
+    "style": {
+      "type": "object", "maxProperties": 60,
+      "propertyNames": {"pattern": "^[a-z][a-z-]{1,40}$"},
+      "properties": {
+          "width": {"$ref": "#/$defs/size"}, "height": {"$ref": "#/$defs/size"}, "min-width": {"$ref": "#/$defs/size"}, "max-width": {"$ref": "#/$defs/size"}, "min-height": {"$ref": "#/$defs/size"},
+          "max-height": {"$ref": "#/$defs/size"}, "top": {"$ref": "#/$defs/size"}, "right": {"$ref": "#/$defs/size"}, "bottom": {"$ref": "#/$defs/size"}, "left": {"$ref": "#/$defs/size"},
+          "gap": {"$ref": "#/$defs/size"}, "row-gap": {"$ref": "#/$defs/size"}, "column-gap": {"$ref": "#/$defs/size"}, "grid-gap": {"$ref": "#/$defs/size"}, "grid-row-gap": {"$ref": "#/$defs/size"},
+          "grid-column-gap": {"$ref": "#/$defs/size"}, "column-width": {"$ref": "#/$defs/size"}, "column-rule": {"$ref": "#/$defs/size"}, "column-rule-width": {"$ref": "#/$defs/size"},
+          "font-size": {"$ref": "#/$defs/size"}, "letter-spacing": {"$ref": "#/$defs/size"}, "word-spacing": {"$ref": "#/$defs/size"}, "text-indent": {"$ref": "#/$defs/size"},
+          "text-decoration-thickness": {"$ref": "#/$defs/size"}, "text-underline-offset": {"$ref": "#/$defs/size"}, "vertical-align": {"$ref": "#/$defs/size"}, "flex-basis": {"$ref": "#/$defs/size"},
+          "margin": {"$ref": "#/$defs/size"}, "margin-top": {"$ref": "#/$defs/size"}, "margin-right": {"$ref": "#/$defs/size"}, "margin-bottom": {"$ref": "#/$defs/size"},
+          "margin-left": {"$ref": "#/$defs/size"}, "margin-block": {"$ref": "#/$defs/size"}, "margin-block-start": {"$ref": "#/$defs/size"}, "margin-block-end": {"$ref": "#/$defs/size"},
+          "margin-inline": {"$ref": "#/$defs/size"}, "margin-inline-start": {"$ref": "#/$defs/size"}, "margin-inline-end": {"$ref": "#/$defs/size"}, "padding": {"$ref": "#/$defs/size"},
+          "padding-top": {"$ref": "#/$defs/size"}, "padding-right": {"$ref": "#/$defs/size"}, "padding-bottom": {"$ref": "#/$defs/size"}, "padding-left": {"$ref": "#/$defs/size"},
+          "padding-block": {"$ref": "#/$defs/size"}, "padding-block-start": {"$ref": "#/$defs/size"}, "padding-block-end": {"$ref": "#/$defs/size"}, "padding-inline": {"$ref": "#/$defs/size"},
+          "padding-inline-start": {"$ref": "#/$defs/size"}, "padding-inline-end": {"$ref": "#/$defs/size"}, "border": {"$ref": "#/$defs/size"}, "border-top": {"$ref": "#/$defs/size"},
+          "border-right": {"$ref": "#/$defs/size"}, "border-bottom": {"$ref": "#/$defs/size"}, "border-left": {"$ref": "#/$defs/size"}, "border-block": {"$ref": "#/$defs/size"},
+          "border-block-start": {"$ref": "#/$defs/size"}, "border-block-end": {"$ref": "#/$defs/size"}, "border-inline": {"$ref": "#/$defs/size"}, "border-inline-start": {"$ref": "#/$defs/size"},
+          "border-inline-end": {"$ref": "#/$defs/size"}, "border-width": {"$ref": "#/$defs/size"}, "border-top-width": {"$ref": "#/$defs/size"}, "border-right-width": {"$ref": "#/$defs/size"},
+          "border-bottom-width": {"$ref": "#/$defs/size"}, "border-left-width": {"$ref": "#/$defs/size"}, "border-block-width": {"$ref": "#/$defs/size"}, "border-block-start-width": {"$ref": "#/$defs/size"},
+          "border-block-end-width": {"$ref": "#/$defs/size"}, "border-inline-width": {"$ref": "#/$defs/size"}, "border-inline-start-width": {"$ref": "#/$defs/size"},
+          "border-inline-end-width": {"$ref": "#/$defs/size"}, "border-spacing": {"$ref": "#/$defs/size"}, "border-radius": {"$ref": "#/$defs/size"}, "border-top-left-radius": {"$ref": "#/$defs/size"},
+          "border-top-right-radius": {"$ref": "#/$defs/size"}, "border-bottom-left-radius": {"$ref": "#/$defs/size"}, "border-bottom-right-radius": {"$ref": "#/$defs/size"},
+          "border-start-start-radius": {"$ref": "#/$defs/size"}, "border-start-end-radius": {"$ref": "#/$defs/size"}, "border-end-start-radius": {"$ref": "#/$defs/size"},
+          "border-end-end-radius": {"$ref": "#/$defs/size"}, "outline": {"$ref": "#/$defs/size"}, "outline-width": {"$ref": "#/$defs/size"}, "outline-offset": {"$ref": "#/$defs/size"},
+          "box-shadow": {"$ref": "#/$defs/size"}, "text-shadow": {"$ref": "#/$defs/size"}, "transform-origin": {"$ref": "#/$defs/size"}, "background-position": {"$ref": "#/$defs/size"},
+          "background-position-x": {"$ref": "#/$defs/size"}, "background-position-y": {"$ref": "#/$defs/size"}, "background-size": {"$ref": "#/$defs/size"}, "grid-template-columns": {"$ref": "#/$defs/size"},
+          "grid-template-rows": {"$ref": "#/$defs/size"}, "grid-auto-columns": {"$ref": "#/$defs/size"}, "grid-auto-rows": {"$ref": "#/$defs/size"}},
+      "additionalProperties": {"type": "string", "maxLength": 200, "pattern": "^[A-Za-z0-9 #%.,()'\"/+*_-]*$", "not": {"pattern": "(?i:(^|[^a-z-])(?!(rgba?|hsla?|calc|min|max|clamp|round|minmax|repeat|fit-content|(repeating-)?(linear|radial)-gradient|(translate|scale|rotate|skew)[xyz]?|matrix)[(])[a-z-]+ *[(]|javascript)|/[*]"}}
+    },
+    "size": {"$comment": "A browser leaves out a size that is a bare number other than 0, and says nothing. Inside of a function a number can be right.",
+      "$ref": "#/$defs/style/additionalProperties", "not": {"description": "a size without a unit, such as px", "pattern": "(^|[ ,/])[+-]?(?![0.]*([ ,/]|$))[0-9.]+([eE][+-]?[0-9]+)?(?=[ ,/]|$)(?!([^()]|[(]([^()]|[(][^()]*[)])*[)])*[)])"}},
+    "attributes": {
+      "type": "object", "maxProperties": 24,
+      "propertyNames": {"enum": ["width", "height", "colspan", "rowspan", "cellpadding", "cellspacing", "border", "align", "valign", "nowrap", "start", "scope", "size", "rows", "cols", "title", "placeholder", "tabindex", "span", "type", "color", "face", "bgcolor", "lang", "dir", "noshade", "clear", "aria-label", "aria-hidden", "role"]},
+      "properties": {"title": {"$ref": "common.schema.json#/$defs/words"}, "placeholder": {"$ref": "common.schema.json#/$defs/words"}, "aria-label": {"$ref": "common.schema.json#/$defs/words"}},
+      "additionalProperties": {"type": ["string", "integer"], "maxLength": 1000}
+    },
+    "date": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "order": {"$comment": "Order in which a typed date is read and shown. Default: year-first.", "enum": ["year-first", "day-first", "month-first"]},
+        "separator": {"$comment": "Default: - for a date question, / for a text.", "enum": ["/", "-"]},
+        "accept": {"$comment": "date (default): a full date. partial: a year or a year and month as well, always with the year first. text: any text, a valid date is still recognized.", "enum": ["date", "partial", "text"]},
+        "writes": {"$comment": "What the calendar writes into a text instead of a full date. With partial only yyyy, yyyy/MM and yyyy-MM, because the control reads it again. Month names are in the language of the window.", "enum": ["yyyy", "yyyy/MM", "yyyy-MM", "MM/yyyy", "MMM yyyy", "MMMM yyyy"]},
+        "minYear": {"$comment": "From 1000 when it is absent, and maxYear to 9999. Not above maxYear.", "type": "integer", "minimum": 1000, "maximum": 9999},
+        "maxYear": {"type": "integer", "minimum": 1000, "maximum": 9999},
+        "picker": {"type": "boolean"},
+        "typed": {"type": "boolean"}
+      }
+    },
+    "number": {
+      "$comment": "Rules, not hints: the page and the server refuse a number that breaks one, at every save. Nothing is rounded, and no check has to repeat them.",
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "integerDigits": {"$comment": "Most digits before the point.", "type": "integer", "minimum": 1, "maximum": 30},
+        "fractionDigits": {"$comment": "Most digits after the point. Zeros at the end do not count, so 82.50 fits one digit. 0 is a whole number.", "type": "integer", "minimum": 0, "maximum": 12},
+        "min": {"$comment": "Limits that no number can meet, such as a min above max, are refused with the package.", "type": "number"}, "max": {"type": "number"}, "exclusiveMin": {"$comment": "min itself is not allowed. Default: false.", "type": "boolean"},
+        "signed": {"$comment": "false: no negative numbers. Default: true.", "type": "boolean"},
+        "accept": {"$comment": "number: digits only. text: an original free text column whose numbers can be calculated with.", "enum": ["number", "text"]}
+      }
+    },
+    "command": {
+      "$comment": "save, saveExit, exit, print, help, a command of the behaviour file, or one of these with arguments.",
+      "oneOf": [
+        {"$ref": "common.schema.json#/$defs/id"},
+        {"type": "object", "additionalProperties": false, "required": ["name"],
+         "properties": {"name": {"$ref": "common.schema.json#/$defs/id"}, "with": {"type": "object", "maxProperties": 32,
+           "propertyNames": {"$ref": "common.schema.json#/$defs/id"}, "additionalProperties": {"$ref": "common.schema.json#/$defs/expression"}}}}
+      ]
+    },
+    "node": {
+      "oneOf": [
+        {"type": "string", "maxLength": 20000},
+        {"type": "object", "required": ["kind"], "additionalProperties": false,
+         "properties": {
+           "kind": {"const": "element"},
+           "tag": {"enum": ["table", "thead", "tbody", "tfoot", "tr", "th", "td", "colgroup", "col", "caption", "div", "span", "p", "br", "hr", "b", "strong", "i", "em", "small", "big", "sup", "sub", "u", "ul", "ol", "li", "dl", "dt", "dd", "label", "legend", "fieldset", "pre", "center", "font", "h1", "h2", "h3", "h4", "h5", "h6"]},
+           "region": {"$comment": "Name used by the toggle step.", "$ref": "common.schema.json#/$defs/id"},
+           "collapsed": {"$comment": "Start hidden. Recorded answers inside a hidden region are always announced.", "type": "boolean"},
+           "alignRow": {"$ref": "common.schema.json#/$defs/id"},
+           "for": {"$comment": "Question that this label belongs to.", "$ref": "common.schema.json#/$defs/linkId"},
+           "command": {"$ref": "#/$defs/command"},
+           "items": {"$ref": "#/$defs/nodes"},
+           "attributes": {"$ref": "#/$defs/attributes"}, "style": {"$ref": "#/$defs/style"}, "classes": {"$ref": "#/$defs/classes"},
+           "when": {"$ref": "common.schema.json#/$defs/expression"},
+           "styleWhen": {"$ref": "#/$defs/styleWhen"}
+         }, "allOf": [{"required": ["tag"]}]},
+        {"type": "object", "required": ["kind", "text"], "additionalProperties": false,
+         "properties": {"kind": {"const": "text"}, "text": {"$ref": "common.schema.json#/$defs/message"},
+           "when": {"$ref": "common.schema.json#/$defs/expression"}}},
+        {"type": "object", "required": ["kind", "item"], "additionalProperties": false,
+         "properties": {"kind": {"enum": ["field", "mirror"]}, "item": {"$ref": "common.schema.json#/$defs/linkId"},
+           "option": {"$comment": "Code of the choice that this radio button records, or yes or no for a yesno control.", "type": "string", "maxLength": 255},
+           "label": {"$ref": "common.schema.json#/$defs/message"},
+           "editable": {"$comment": "A mirror is only read unless this is true.", "type": "boolean"},
+           "commands": {"type": "object", "additionalProperties": false,
+             "properties": {"doubleClick": {"$ref": "#/$defs/command"}, "click": {"$ref": "#/$defs/command"}, "change": {"$ref": "#/$defs/command"},
+                            "key": {"type": "object", "maxProperties": 8, "propertyNames": {"pattern": "^((Alt|Ctrl|Shift)[+])?(F[1-9]|F1[0-2]|Enter|Delete|Escape|[A-Z])$"},
+                                    "additionalProperties": {"$ref": "#/$defs/command"}}}},
+           "attributes": {"$ref": "#/$defs/attributes"}, "style": {"$ref": "#/$defs/style"}, "classes": {"$ref": "#/$defs/classes"},
+           "when": {"$ref": "common.schema.json#/$defs/expression"},
+           "styleWhen": {"$ref": "#/$defs/styleWhen"}}},
+        {"type": "object", "required": ["kind", "value"], "additionalProperties": false,
+         "properties": {"kind": {"$comment": "Shows a value as it is, for a choice its code.", "const": "value"}, "value": {"$ref": "common.schema.json#/$defs/expression"},
+           "empty": {"$ref": "common.schema.json#/$defs/message"}, "lines": {"$comment": "Keep line breaks.", "type": "boolean"},
+           "style": {"$ref": "#/$defs/style"}, "classes": {"$ref": "#/$defs/classes"},
+           "when": {"$ref": "common.schema.json#/$defs/expression"}}},
+        {"type": "object", "required": ["kind", "command"], "additionalProperties": false,
+         "properties": {"kind": {"const": "button"}, "command": {"$ref": "#/$defs/command"},
+           "label": {"$ref": "common.schema.json#/$defs/message"}, "items": {"$ref": "#/$defs/nodes"},
+           "icon": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,40}$"},
+           "appearance": {"enum": ["button", "link", "plain"]},
+           "key": {"type": "string", "pattern": "^[A-Za-z0-9]$"},
+           "attributes": {"$ref": "#/$defs/attributes"}, "style": {"$ref": "#/$defs/style"}, "classes": {"$ref": "#/$defs/classes"},
+           "when": {"$ref": "common.schema.json#/$defs/expression"}, "enabledWhen": {"$ref": "common.schema.json#/$defs/expression"}}},
+        {"type": "object", "required": ["kind", "icon"], "additionalProperties": false,
+         "properties": {"kind": {"const": "icon"}, "icon": {"$comment": "Name of a bundled Font Awesome icon.", "type": "string", "pattern": "^[a-z][a-z0-9-]{0,40}$"},
+           "calendar": {"$comment": "Open the date picker of this question.", "$ref": "common.schema.json#/$defs/linkId"},
+           "label": {"$ref": "common.schema.json#/$defs/message"},
+           "style": {"$ref": "#/$defs/style"}, "classes": {"$ref": "#/$defs/classes"},
+           "when": {"$ref": "common.schema.json#/$defs/expression"}}},
+        {"type": "object", "required": ["kind", "asset", "alt"], "additionalProperties": false,
+         "properties": {"kind": {"const": "image"}, "asset": {"$ref": "common.schema.json#/$defs/assetPath"}, "alt": {"$ref": "common.schema.json#/$defs/message"},
+           "command": {"$ref": "#/$defs/command"},
+           "attributes": {"$ref": "#/$defs/attributes"}, "style": {"$ref": "#/$defs/style"}, "classes": {"$ref": "#/$defs/classes"},
+           "when": {"$ref": "common.schema.json#/$defs/expression"}}},
+        {"type": "object", "required": ["kind", "group", "items"], "additionalProperties": false,
+         "properties": {"kind": {"$comment": "The items are shown once for each occurrence of the repeating group.", "const": "repeat"},
+           "group": {"$ref": "common.schema.json#/$defs/linkId"}, "items": {"$ref": "#/$defs/nodes"},
+           "empty": {"$ref": "#/$defs/nodes"}}},
+        {"type": "object", "required": ["kind", "from", "items"], "additionalProperties": false,
+         "properties": {"kind": {"$comment": "Read-only rows from an operation result.", "const": "each"},
+           "from": {"$ref": "common.schema.json#/$defs/expression"}, "as": {"$ref": "common.schema.json#/$defs/id"},
+           "items": {"$ref": "#/$defs/nodes"}, "empty": {"$ref": "#/$defs/nodes"}}},
+        {"type": "object", "required": ["kind", "plot"], "additionalProperties": false,
+         "properties": {"kind": {"$comment": "On-screen view of a plot of the reports file.", "const": "plot"},
+           "plot": {"$ref": "common.schema.json#/$defs/id"}, "attributes": {"$ref": "#/$defs/attributes"}, "style": {"$ref": "#/$defs/style"},
+           "when": {"$ref": "common.schema.json#/$defs/expression"}}}
+      ]
+    },
+    "styleWhen": {"type": "array", "maxItems": 8, "items": {"type": "object", "additionalProperties": false, "required": ["when", "classes"],
+      "properties": {"when": {"$ref": "common.schema.json#/$defs/expression"}, "classes": {"$ref": "#/$defs/classes"}}}}
+  }
+}

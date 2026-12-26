@@ -32,26 +32,26 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
-import io.github.carlos_emr.carlos.commn.model.EncounterForm;
+import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
+import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
+import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
+import io.github.carlos_emr.carlos.form.engine.operation.HistoryMarkResolver;
+import io.github.carlos_emr.carlos.form.engine.operation.HistoryMarkResolver.Mark;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
-import io.github.carlos_emr.carlos.form.gate.FormViewRoutes;
 import io.github.carlos_emr.carlos.lab.LabRequestReportLink;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import jakarta.servlet.http.HttpServletRequest;
-import java.text.DateFormat;
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
-import java.util.Collections;
-import java.util.Date;
-import java.util.HashMap;
-import java.util.List;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.sql.Timestamp;
+import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
 
 public class EctDisplayForm2Action extends EctDisplayAction {
 
@@ -61,17 +61,16 @@ public class EctDisplayForm2Action extends EctDisplayAction {
     private String cmd = "forms";
     private String menuId = "1";
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
 
         String appointmentNo = bean.appointmentNo;
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", null)) {
+        if (!FormAccess.mayOpenSome(securityInfoManager, loggedInInfo, null)) {
             return true; // The link of form won't show up on new CME screen.
         } else {
             try {
-
+                // First, because somebody with the right of billing alone gets no box when no form asks for it.
+                ChartForms forms = SpringUtils.getBean(FormHistory.class).chart(loggedInInfo, Integer.parseInt(bean.demographicNo));
                 String winName = "Forms" + bean.demographicNo;
 
                 // set text for lefthand module title
@@ -84,137 +83,99 @@ public class EctDisplayForm2Action extends EctDisplayAction {
                 Dao.setMenuHeader(getText("encounter.LeftNavBar.AddFrm"));
                 // Refresh the Forms module after a new form opened from this menu closes.
                 Dao.setTrackHeadingPopups(true);
-                StringBuilder url;
-                String serviceDateStr;
-                StringBuilder strTitle;
-                String fullTitle;
-                Date date = null;
-                String key;
-                long hash;
-                // grab all of the forms
-                EncounterFormDao encounterFormDao = (EncounterFormDao) SpringUtils.getBean(EncounterFormDao.class);
-                List<EncounterForm> encounterForms = encounterFormDao.findAll();
-                Collections.sort(encounterForms, EncounterForm.BC_FIRST_COMPARATOR);
-
                 String BGCOLOUR = request.getParameter("hC");
-                for (EncounterForm encounterForm : encounterForms) {
-                    if (EctFormData.isRemovedCaisiForm(encounterForm.getFormName())) {
-                        continue;
-                    }
+                String appointment = appointmentNo != null ? "&appointmentNo=" + appointmentNo : "";
+                for (HistoryEntry form : forms.started()) {
+                    String edited = edited(form);
+                    // The item opens the newest record, also one that is saved after this list was drawn.
+                    String url = popup(NavBarDisplayDAO.popupWindowHash(form.label() + bean.demographicNo + edited) + "started",
+                            request.getContextPath() + form.latestUrl() + appointment);
+                    Dao.addAutoCompleteItem(StringUtils.maxLenString(form.label(), MAX_LEN_KEY, CROP_LEN_KEY, ELLIPSES) + "(" + edited + ")",
+                            url, BGCOLOUR);
 
-                    winName = encounterForm.getFormName() + bean.demographicNo;
+                    NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
+                    item.setDate(form.edited() == null ? null : Timestamp.valueOf(form.edited()));
+                    String title = StringUtils.maxLenString(form.label(), MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
+                    Mark mark = mark(loggedInInfo, form);
+                    if (mark == Mark.WAITING) title = "*" + title + "*";
+                    String unknown = mark == Mark.UNKNOWN ? getText("form.engine.history.reportUnknown") : null;
+                    item.setTitle(warning(form.problem()) + question(unknown) + SafeEncode.forHtmlContent(unknown == null ? title : title + ": " + unknown));
+                    item.setLinkTitle(form.label() + " " + edited + (form.problem() == null ? "" : ". " + form.problem().clinical())
+                            + (unknown == null ? "" : ". " + unknown));
+                    item.setURL(url + "return false;");
+                    Dao.addItem(item);
+                }
 
-                    String table = encounterForm.getFormTable();
-                    if (!table.equalsIgnoreCase("")) {
+                // What could not be read is said here, because the list above would otherwise look complete.
+                for (HandlerProblem problem : forms.problems()) {
+                    NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
+                    String title = problem.label() == null ? problem.clinical() : problem.label();
+                    item.setTitle(warning(problem) + SafeEncode.forHtmlContent(StringUtils.maxLenString(title, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES)));
+                    item.setLinkTitle(problem.label() == null ? title : title + ". " + problem.clinical());
+                    item.setURL(popup(winName, request.getContextPath() + "/encounter/ViewFormlist?demographic_no=" + bean.demographicNo) + "return false;");
+                    Dao.addItem(item);
+                }
 
-                        // The item links to formId=latest, so it must be dated and titled from the
-                        // row that shortcut opens (last edited, then highest ID), not from the most
-                        // recently created row: for a form updated in place those differ (#4678).
-                        EctFormData.PatientForm pfrm = EctFormData.getShortcutLatestPatientForm(bean.demographicNo, table);
-                        // if a form has been started for the patient, create a module item for it
-                        if (pfrm != null) {
-
-                            NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
-
-                            // convert date to that specified in base class
-                            DateFormat formatter = new SimpleDateFormat(EctFormData.DATETIME_FORMAT);
-                            // A row without an edit time is only chosen when every row lacks one;
-                            // label it blank rather than failing the whole module.
-                            serviceDateStr = pfrm.edited != null ? pfrm.getEdited() : "";
-
-                            // Reset per item so an unparseable date never inherits the previous form's.
-                            date = null;
-                            try {
-                                if (!serviceDateStr.isEmpty()) {
-                                    date = formatter.parse(serviceDateStr);
-                                }
-                            } catch (ParseException ex) {
-                                logger.debug("EctDisplayForm2Action: Error creating date " + ex.getMessage());
-                            }
-
-                            item.setDate(date);
-
-                            fullTitle = encounterForm.getFormName();
-                            strTitle = new StringBuilder(StringUtils.maxLenString(fullTitle, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES));
-
-                            if (table.equals("formLabReq07")) {
-                                Long reportId = null;
-
-                                HashMap<String, Object> res = LabRequestReportLink.getLinkByRequestId("formLabReq07", Long.valueOf(pfrm.getFormId()));
-                                reportId = (Long) res.get("report_id");
-
-                                if (reportId == null) {
-                                    strTitle.insert(0, "*");
-                                    strTitle.append("*");
-                                }
-                            }
-                            winName = winName + serviceDateStr;
-                            hash = NavBarDisplayDAO.popupWindowHash(winName);
-                            url = new StringBuilder(
-                                    "popupPage(700,960,'" + hash + "started', '" +
-                                            request.getContextPath() +
-                                            "/form/forwardshortcutname?formname="
-                                            + encounterForm.getFormName() +
-                                            "&demographic_no=" + bean.demographicNo +
-                                            (appointmentNo != null ? "&appointmentNo=" + appointmentNo : "")
-                                            + "&formId=latest" + "');");
-
-                            key = StringUtils.maxLenString(fullTitle, MAX_LEN_KEY, CROP_LEN_KEY, ELLIPSES) + "(" + serviceDateStr + ")";
-
-                            // auto completion arrays and colour code are set
-                            Dao.addAutoCompleteItem(key, url.toString(), BGCOLOUR);
-
-                            // set item href text
-                            item.setTitle(SafeEncode.forHtmlContent(strTitle.toString()));
-                            // set item link
-                            url.append("return false;");
-                            item.setURL(url.toString());
-                            // set item link title text
-                            item.setLinkTitle(fullTitle + " " + serviceDateStr);
-
-
-                            // formONAR and formONAREnhancedRecord tables removed (deprecated 2026-03-25)
-                            Dao.addItem(item);
-                        }
-                    }
-
-                    // we add all unhidden forms to the pop up menu
-                    if (!encounterForm.isHidden()) {
-                        hash = NavBarDisplayDAO.popupWindowHash(winName);
-                        // Legacy form_value stores paths like "../form/formX.jsp?demographic_no=".
-                        // Form JSPs now live under /WEB-INF/jsp/form/ and are served by the
-                        // form/* Struts wildcard action, so translate the legacy path to the
-                        // new action route to avoid 404s. Fall back to the legacy value if
-                        // the form is not in the allow-list (e.g. custom/extension forms).
-                        String legacyFormValue = encounterForm.getFormValue();
-                        String resolvedActionPath = FormViewRoutes.resolveActionPath(legacyFormValue);
-                        String formUrlBase = (resolvedActionPath != null)
-                                ? request.getContextPath() + resolvedActionPath
-                                : legacyFormValue;
-                        String newFormPath = formUrlBase + bean.demographicNo + "&formId=0&provNo=" + bean.providerNo + "&parentAjaxId=" + cmd + ((appointmentNo != null) ? "&appointmentNo=" + appointmentNo : "");
-                        Dao.addPopUpMenu(700, 960, String.valueOf(hash) + "new", newFormPath);
-                        key = StringUtils.maxLenString(encounterForm.getFormName(), MAX_LEN_KEY, CROP_LEN_KEY, ELLIPSES) + " (new)";
-                        Dao.addPopUpText(encounterForm.getFormName());
-
-                        // auto completion arrays and colour code are set
-                        // JSON arguments let the legacy dispatcher invoke the same guard without eval.
-                        // LeftNavBarDisplay encodes the complete expression for its JavaScript block.
-                        Dao.addAutoCompleteItem(key, "openEncounterForm.apply(null,"
-                                + FORM_ACTION_JSON.writeValueAsString(new String[] {
-                                        newFormPath, hash + "new", encounterForm.getFormName()}) + ");", BGCOLOUR);
-                    }
+                for (ChartForms.Offer offer : forms.offered().stream().sorted(Comparator.comparing(ChartForms.Offer::label, EctFormData.CHART_ORDER)).toList()) {
+                    String window = NavBarDisplayDAO.popupWindowHash(offer.label() + bean.demographicNo) + "new";
+                    String address = (offer.url().startsWith("/") ? request.getContextPath() : "") + offer.url()
+                            + "&provNo=" + bean.providerNo + "&parentAjaxId=" + cmd + appointment;
+                    Dao.addPopUpMenu(700, 960, window, address);
+                    Dao.addPopUpText(offer.label());
+                    // JSON arguments let the legacy dispatcher invoke the same guard without eval.
+                    // LeftNavBarDisplay encodes the complete expression for its JavaScript block.
+                    Dao.addAutoCompleteItem(StringUtils.maxLenString(offer.label(), MAX_LEN_KEY, CROP_LEN_KEY, ELLIPSES) + " (new)",
+                            "openEncounterForm.apply(null," + FORM_ACTION_JSON.writeValueAsString(new String[] {address, window, offer.label()}) + ");",
+                            BGCOLOUR);
                 }
                 Dao.setRightURL("return !showMenu('" + menuId + "', event);");
 
                 // sort module items, i.e. forms, from most recently edited to more distant
                 Dao.sortItems(NavBarDisplayDAO.DATESORT_ASC);
+            } catch (SecurityException noAccess) {
+                return true; // This user may not see the forms of this patient.
             } catch (Exception e) {
-                logger.error("EctDisplayForm2Action SQL ERROR:", e);
+                logger.error("The forms of the chart could not be listed", e);
                 return false;
             }
 
             return true;
         }
+    }
+
+    /** Edit time as the window names of this list have it, see {@link FormExists2Action}. */
+    static String edited(HistoryEntry form) {
+        return form.edited() == null ? "" : form.edited().format(DateTimeFormatter.ofPattern(EctFormData.DATETIME_FORMAT));
+    }
+
+    /** The history service URL-encodes its addresses, so they have no quotes. The search box reads this text without a JavaScript parser. */
+    private static String popup(String window, String url) {
+        return "popupPage(700,960,'" + window + "', '" + url + "');";
+    }
+
+    /** Item titles are markup, see LeftNavBarDisplay.jsp. */
+    private static String warning(HandlerProblem problem) {
+        if (problem == null) return "";
+        String sentence = SafeEncode.forHtmlAttribute(problem.clinical());
+        return "<i class=\"fa-solid fa-triangle-exclamation\" role=\"img\" aria-label=\"" + sentence + "\" title=\"" + sentence + "\"></i> ";
+    }
+
+    /** Beside the sentence, which can be cut off in the narrow column. */
+    private static String question(String sentence) {
+        return sentence == null ? "" : "<i class=\"fa-solid fa-circle-question\" aria-hidden=\"true\"></i> ";
+    }
+
+    /** Whether a requisition still waits for its report. */
+    public static Mark mark(LoggedInInfo user, HistoryEntry form) {
+        if (form.formId() == null && form.ref().source().equals("formLabReq07")) { // not a package yet
+            try {
+                return LabRequestReportLink.getLinkByRequestId("formLabReq07", (long) form.ref().id()).get("report_id") == null ? Mark.WAITING : Mark.NONE;
+            } catch (RuntimeException failure) {
+                logger.warn("The report of a requisition could not be looked up: {}", LogSafe.exceptionTrace(failure));
+                return Mark.UNKNOWN;
+            }
+        }
+        return SpringUtils.getBean(HistoryMarkResolver.class).mark(user, form);
     }
 
     @Override

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/SpecialistDirectoryOperation.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.22680412371135,
+    "branches": 95.83333333333333,
+    "missedLines": [],
+    "missedBranchLines": [
+      93
+    ],
+    "executableLines": 32,
+    "sourceBlob": "5cbc9bd039507f461773cc02de6757a4d6ef7567"
+  },
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+}

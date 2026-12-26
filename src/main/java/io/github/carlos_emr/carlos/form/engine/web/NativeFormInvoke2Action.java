@@ -1,0 +1,54 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.web;
+
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.Map;
+import java.util.Set;
+
+/** {@code form/nativeInvoke}: runs one operation that the behaviour file of the open form names. */
+public class NativeFormInvoke2Action extends FormRouteAction {
+    private static final Set<String> FIELDS = Set.of("token", "receipt", "operation", "input");
+
+    private final transient FormLifecycle forms;
+
+    public NativeFormInvoke2Action(FormLifecycle forms, FormAudit audit) {
+        super(audit, true);
+        this.forms = forms;
+    }
+
+    @Override
+    void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException {
+        JsonBody body = JsonBody.read(call.request(), FIELDS);
+        String token = token(body);
+        String operation = body.requiredText("operation", 128);
+        Map<String, Object> input = AnswerCodec.arguments(body.object("input"));
+        String receipt = NativeFormSave2Action.receipt(body);
+        requireSame(forms, call, token);
+        FormLifecycle.Invoked invoked = forms.invoke(call.user(), call.session(), token, operation, input, receipt);
+        OperationResult result = invoked.result();
+        if (result.state() == OperationResult.State.DENIED) audit.write(call.user(), FormAudit.Event.REFUSED, call.address(), "operation");
+        JsonReply.send(response, FormPageAssembler.result(result).put("renewed", invoked.isRenewed()));
+    }
+}

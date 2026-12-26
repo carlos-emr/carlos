@@ -927,7 +927,8 @@ public class CdsExportNativeCaptureService {
         var receiptColumns = List.copyOf(reader.receiptColumns());
         verifyReceiptColumns(reader.table(), columns, receiptColumns);
         return new CdsExportCapturedTableDto(
-                columns, count, schema, receiptColumns, reader.noteAccess());
+                columns, count, schema, receiptColumns, reader.noteAccess(),
+                count == 0 ? null : reader.reportRevision(patient));
     }
 
     /**

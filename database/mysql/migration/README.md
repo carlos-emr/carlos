@@ -121,6 +121,16 @@ migration/
            V1.0.59.85__mobile_authorizations.sql
            V1.0.59.92__widen_patient_alert.sql
            V1.0.59.93__performance_indexes_round3.sql
+           V1.0.59.100__native_form_ledger.sql
+           V1.0.59.102__preserve_optional_invoice_history.sql
+           V1.0.59.104__native_form_store.sql
+           V1.0.59.105__index_patients_of_form_history.sql
+           V1.0.59.106__index_releases_of_form_ledger.sql
+           V1.0.59.107__index_patients_of_rehabilitation_study.sql
+           V1.0.59.108__widen_person_numbers_of_forms.sql
+           V1.0.59.110__widen_chart_copies_of_laboratory_requisitions.sql
+           V1.0.59.111__widen_chart_copies_of_forms.sql
+           V1.0.59.112__widen_form_texts_to_oscar_19_lengths.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -140,6 +150,8 @@ migration/
            V1.0.59.90__smart_ereferral_econsult_foundation.sql
            V1.0.59.91__track2_hrm_olis_smart_ereferral_hardening.sql
            V1.0.59.94__on_performance_indexes_round2.sql
+           V1.0.59.101__preserve_labreq07_order_fields.sql
+           V1.0.59.103__preserve_antenatal_2020_history.sql
   bc/      V1.0.1__bc_schema.sql            # British Columbia-only tables (structure)
            V1.0.2__bc_data.sql              # British Columbia reference data (rows)
            V1.0.6__restore_live_legacy_bc_tables_and_reference_data.sql
@@ -152,10 +164,11 @@ migration/
            V1.0.59.70__seed_bc_billing_reference_data.sql
            V1.0.59.84__align_wcb_provider_no.sql
            V1.0.59.95__bc_performance_indexes_round2.sql
+           V1.0.59.109__widen_birth_types_of_antenatal_2003.sql
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest migration in this branch is `bc/V1.0.59.95`.
+`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.112`.
 Allocate new migration versions in merge order. PR #6291 (MCEDT credentials) must renumber any
 unpublished versions below the release tip before merging.
 Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
@@ -208,13 +221,140 @@ archive copy) becomes TEXT in `common/V1.0.59.92` (#6264, earlier numbered `V1.0
 Ontario Track 2 integrations occupy `on/V1.0.59.86` (ONE ID), `on/V1.0.59.87` (CMS/DHDR),
 `on/V1.0.59.88` (HRM), `on/V1.0.59.89` (OLIS), `on/V1.0.59.90` (SMART/eReferral), and
 `on/V1.0.59.91` (Track 2 hardening). Performance index round 3 (common) and round 2 (ON/BC) occupy
-`common/V1.0.59.93`, `on/V1.0.59.94`, and `bc/V1.0.59.95`. The next available version is `V1.0.59.96`.
+`common/V1.0.59.93`, `on/V1.0.59.94`, and `bc/V1.0.59.95`.
 
 For these provider ID conversions, review any values longer than six characters before upgrading.
 The migration stops and reports an example if a value will not fit. It restores leading zeros
 only for a unique, nonzero numeric match. Review zero and ambiguous references manually.
 For example, MariaDB stores both `4E2` and `00400` as the integer `400`. If both providers
 exist, the migration leaves the reference as `400` for manual reconciliation.
+
+The thirteen unreleased native form migrations are `V1.0.59.100` to `V1.0.59.112` (109 for BC only). Discard and rebuild
+disposable trial databases that used an earlier draft numbering, and those that ran `V1.0.59.100`
+before `common/V1.0.59.81` and `bc/V1.0.59.84` arrived from the release line. Never repair a live
+migration history to accept a different script at an existing version.
+
+`common/V1.0.59.100` adds the native form ledger and supplemental note tables. Run
+`sudo carlos-ctl db-migrate` before enabling the new routes. The migration performs
+no data copy. Keep these tables with the chart during backup, restore and rollback.
+
+`on/V1.0.59.101` adds ten nullable columns to `formLabReq07` for the clinician copy,
+PSA selections and coverage, and fecal occult blood tests. Run `sudo carlos-ctl db-migrate`
+before returning Ontario requisitions to service. Earlier rows retain their original data.
+Missing answers remain unknown. An older installation that discarded answers cannot recover
+them from the requisition row. British Columbia has no 2007 requisition table. A database
+that ran OSCAR's `update-2009-01-26.sql` already has the name and address of the clinician
+as short `VARCHAR` columns. They become `MEDIUMTEXT` in `utf8mb4` with their text unchanged;
+a `LONGTEXT` stays one.
+
+`common/V1.0.59.102` creates the missing Personal Invoice history table in both
+provinces. `on/V1.0.59.103` supplies the three BC-AR 2020 history tables in
+Ontario. Both migrations leave existing tables and rows intact and make
+no menu or billing changes. Verify any pre-existing definition against
+the province contract before import. A view, an ambiguous case-sensitive
+table name or a populated partial BC-AR family stops the corresponding
+migration before any new clinical table can mask the original records.
+Verify and restore the complete family from backup before retrying.
+A partial creation containing only empty tables can safely resume.
+See [OSCAR history and recovery](../../../docs/native-forms/import-validation.md).
+Run the isolated regression with
+`python3 scripts/test-native-form-history-migrations.py` on a disposable local server.
+
+`common/V1.0.59.104` adds the seven tables of the generic native form engine. It
+registers each relation of `encounterForm` that has an identifier and a patient
+column in `native_form_source`, as history only. The reception assessment, counsellor
+assessment and discharge summary, which CARLOS removed from its lists, are registered as
+`suppressed`; an inventory of the site can list them again. It reads no form row and changes no
+existing table. A table or view of the same name that is not from this migration
+stops it before anything is created. Back up and restore these tables together with
+`native_form_ledger`, `demographic` and the original form tables.
+
+Where an import from OSCAR has registered the reception or counsellor assessment before this
+migration runs, the log shows up to two warnings `1062` (duplicate entry) for
+`native_form_source`. The entry that was there first is kept, and nothing is lost.
+
+`common/V1.0.59.105` adds the index `idx_native_form_patient` on the patient column of each
+original form table that has no index starting with it, because the history of a chart
+asks all of them. It names no table: it reads `native_form_source` and the form tables of
+the database. It changes no row and can be repeated. A table that has reached an index
+limit of the server is left without one, and the warning of the migration names it. A form
+table that an import adds later gets no index from here. `native_form_answer` and
+`native_form_note` get the same index, because an export asks them for each patient.
+
+`common/V1.0.59.106` adds the index `idx_native_form_release` to `native_form_ledger`. Before an
+original page saves, CARLOS asks through it whether the engine has already written into the
+same table. It changes no row and can be repeated.
+
+`common/V1.0.59.107` gives `rehabStudy2004` the index `idx_native_form_patient` too. Its name
+does not begin with `form`, and a new installation registers it after migration 105. It changes
+no row and can be repeated.
+
+`common/V1.0.59.108` widens the columns of `formLabReq`, `formLabReq07`, `formLabReq10`,
+`formConsult` and `formCounseling` that hold a health, practitioner, chart or telephone number
+and are shorter than the number in the chart. It keeps every other property of these columns,
+never makes one shorter, changes no value and can be repeated. A number that was cut before
+stays cut. The table `wcb` keeps its widths, because Teleplan claims are built from it.
+`formInvoice.c_phn` keeps its 20 characters, because the released carlos-ctl copies that table
+only between columns of the same type. Raise it together with the next carlos-ctl release.
+
+`bc/V1.0.59.109` widens `pg1_deliType1` to `pg1_deliType5` of `formBCAR` from 15 to 30
+characters, as in `formBCAR2007` and `formBCAR2012`, because the longest choice of the form's own
+list has 27. It keeps every other property of these columns, never makes one shorter, changes no
+value and can be repeated. A choice that was cut before stays cut.
+
+`common/V1.0.59.110` widens the columns of `formLabReq`, `formLabReq07` and `formLabReq10` that
+hold a copy of a name, an address or a postal code and are shorter than the longest text that the
+form composes from the chart (`demographic`, `provider`, `clinic`, `program`; corrections COR-195
+and COR-197). It keeps every other property of these columns, never makes one shorter, changes no
+value and can be repeated. A text that was cut before stays cut.
+
+`common/V1.0.59.111` does the same for 54 columns of 19 other original forms (COR-198); the 10 chart-copy
+columns of `formBCNewBorn`, `formBCNewBorn2008` and `formBCClientChartChecklist` are widened directly to
+`MEDIUMTEXT` in `V1.0.59.112` so those wide tables are rebuilt only once. They hold copies of the name,
+address, city or postal code of the patient, or of the names of the clinic and of clinicians (for a
+specialist also the address). Each column gets the length of the longest text that the form writes; the
+header of the file explains the lengths. These columns stay shorter:
+
+- `formInvoice.patientName`, `c_address2` and `c_phn`, and `formRourke2017.c_pName`: the import of
+  OSCAR 19 data copies these two tables only between columns of the same type.
+- the columns of `wcb`: they have the width of the claim.
+- `formWCB`, `formBCClientChartChecklist.patientName`, and `t_name` and `t_address1` of
+  `formCounseling`: no program fills them.
+
+`common/V1.0.59.112` gives 557 text columns of five original forms at least the length that they have in a
+new database of OSCAR 19 for British Columbia (build 5040), where they are `TINYTEXT` and `TEXT`. CARLOS
+had 1 to 255 characters there, so a longer text could not be saved, and one such text stopped the import.
+
+- `formBCNewBorn` (152 columns), `formBCNewBorn2008` (172) and `formBCClientChartChecklist` (219) get
+  `MEDIUMTEXT`. That many `VARCHAR(255)` do not fit into a row of 65,535 bytes, and `TINYTEXT` holds fewer
+  characters than before when they need three or four bytes. When any of these InnoDB tables still uses the
+  legacy `COMPACT` or `REDUNDANT` row format, the same `ALTER TABLE` upgrades it to `ROW_FORMAT=DYNAMIC` so
+  off-page `MEDIUMTEXT` storage never hits InnoDB `ERROR 1118` on wide simultaneous writes.
+- `formIntakeInfo` (10) and `formInternetAccess` (4) get `VARCHAR(255)`, and `MEDIUMTEXT` for
+  `ethnoCulturalGr`, `anyHealthPb` and `internetOtherTx`, which are `TEXT` in OSCAR 19. Ontario has these
+  two tables as well and gets the same columns.
+
+It keeps every other property of these columns, never makes one shorter, changes no value and can be repeated.
+
+An index that a clinic made itself can stop `common/V1.0.59.112`. This happens when the index covers one of the new
+`MEDIUMTEXT` columns together with another column (error 1071, `Specified key was too long`), or when it covers any
+column that this migration widens and the table has the row format `COMPACT` or `REDUNDANT` (error 1709,
+`Index column size too large`). The migration then fails and changes no value. Keep the service stopped and look at `SHOW CREATE TABLE`
+for the five tables: CARLOS and OSCAR 19 index only `ID` and `demographic_no` there. Note the definition of any other
+index and remove it with `ALTER TABLE <table> DROP INDEX <name>`. Check that only `1.0.59.112` is recorded as failed, then
+run `sudo carlos-ctl db-repair`, `sudo carlos-ctl db-migrate` and `sudo carlos-ctl db-validate`. A clinic that needs the
+index can make it again afterwards with a length for each text column, such as `c_surname(50)`. An index on one text
+column alone, in the default row format, does not stop the migration: MariaDB keeps it and limits it to the first 768
+characters.
+
+A server with `innodb_strict_mode` refuses to rebuild some of the tables of 108 to 112, because a row with
+every column full would not fit into a page. These migrations switch it off (and raise `group_concat_max_len`)
+while they run, execute each `ALTER TABLE` under `STRICT_ALL_TABLES,NO_AUTO_VALUE_ON_ZERO,ALLOW_INVALID_DATES`,
+and restore the session's previous values even when they fail. `common/V1.0.59.107` likewise runs under
+`ALLOW_INVALID_DATES,NO_AUTO_VALUE_ON_ZERO`, and `on/V1.0.59.101` restores `sql_mode` inside an exit handler.
+The rows that are stored fit as before.
+
+The next available version is `V1.0.59.113`.
 
 Verify a backup before upgrading. Keep the service stopped if the conversion fails.
 Check `sudo carlos-ctl db-info`, fix the cause and confirm that only the failed

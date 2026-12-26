@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/Fingerprint.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 81.81818181818181,
+    "instructions": 89.47368421052632,
+    "branches": 100.0,
+    "missedLines": [
+      50,
+      51
+    ],
+    "missedBranchLines": [],
+    "executableLines": 11,
+    "sourceBlob": "48b9e1593c9262dcb39560811ef2b4af1cabd537"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

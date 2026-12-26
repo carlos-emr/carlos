@@ -24,6 +24,7 @@
 
 
     Now maintained by the CARLOS EMR Project (2026+).
+    Modifications by CARLOS Contributors, 2026.
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
@@ -83,7 +84,7 @@
 
 
     <script type="text/javascript" language="Javascript">
-        var choiceFormat = null;//new Array(6,7,8,9,10,11,12,14,15,17,18,20,21,22,23,24,25,27,28,30,31,33,34,36,37,38,39,40,41,42,43,44,45,46,47,49,50,52,53,55,56,58,59,60,61,63,64,65,66,68);
+        var choiceFormat = new Array(6, 7, 8, 9, 10, 12);
         var allNumericField = null;
         var allMatch = null;
         var action = "/<%=project_home%>/form/formname";
@@ -95,8 +96,8 @@
         }
 
         function goToPage2() {
-            var checkboxes = new Array(1, 2, 3, 4);
-            if (is1CheckboxChecked(0, checkboxes) == true && isFormCompleted(1, 9, 2, 0) == true) {
+            var checkboxes = choiceFormat;
+            if (is1CheckboxChecked(0, checkboxes) == true && isFormCompleted(6, 9, 2, 0) == true) {
                 document.getElementById('page1').style.display = 'none';
                 document.getElementById('page2').style.display = 'block';
                 document.getElementById('page3').style.display = 'none';
@@ -111,8 +112,6 @@
         }
 
         function goToPage3() {
-            var checkboxes = new Array(15, 17, 18, 20, 21, 22, 23, 24, 25, 27);
-            var numericFields = new Array(57, 58, 59, 60);
             if (isFormCompleted(15, 23, 0, 9) == true) {
                 document.getElementById('page1').style.display = 'none';
                 document.getElementById('page2').style.display = 'none';
@@ -126,7 +125,7 @@
                 if (isFormCompleted(24, 32, 0, 9) == true)
                     return true;
             } else {
-                if (isFormCompleted(15, 23, 0, 9) == true && isFormCompleted(1, 9, 2, 0) == true && isFormCompleted(24, 32, 0, 9) == true)
+                if (isFormCompleted(15, 23, 0, 9) == true && isFormCompleted(6, 9, 2, 0) == true && isFormCompleted(24, 32, 0, 9) == true)
                     return true;
             }
             return false;

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/plan/Registration.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 97.52066115702479,
+    "branches": 87.5,
+    "missedLines": [],
+    "missedBranchLines": [
+      44,
+      73
+    ],
+    "executableLines": 21,
+    "sourceBlob": "b8d53a3195852446bc959ed349856ad74095480c"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

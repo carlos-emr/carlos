@@ -93,7 +93,7 @@ the shipped manifests. For verification, add `--check` to generation.
 
 Outputs (generated — never hand-edit): `debian/assets/o19-manifest/
 o19map_schema.json`, `o19map_props.json`, `o19_preflight.json` (schema
-`"format": 6`, properties `"format": 1`, preflight `"format": 2`, which the
+`"format": 8`, properties `"format": 1`, preflight `"format": 2`, which the
 CLI's loader checks) and, with `--ctl-src`, the two
 marker-delimited blocks in the CLI's `o19_preflight.py` (the data block and
 the schema-patch block, below). Any O19 table
@@ -137,15 +137,25 @@ The excerpt supplies only the source declarations. The Flyway schema
 determines which columns have a live destination. Older dumps can omit
 any of these tables.
 
-The pinned CLI copies whole tables. Mixed Rourke editions share the same
-checkbox table and can reuse the same numeric IDs, so the manifest archives
-`form_boolean_value` intact. During the first clinical startup, a transaction
-copies answers with an exact edition and an imported Rourke 2017 parent,
-then records completion in `property`. Neither the archive nor a newly
-created form can supply an imported parent ID. Verification and cleanup
-continue to compare the full original archive.
+Five of these tables are also native form histories: `formRourke2017`,
+`form_boolean_value` and the three `formBCAR2020` tables. With the optional
+`formInvoice` they make up `NATIVE_FORM_TABLES`. Since format 8 either
+province copies all six verbatim (`"native_form": "verbatim-v1"`). The pinned
+CLI refuses any other rule for them, so they take no value expression, no
+preserved input and no archive class. The generator compares the
+[Galaxy excerpt](fixtures/galaxy-native-tables.sql) with the `stable` excerpt
+and stops when a column, a type, a nullability or a primary key differs.
 
-`PRESERVE_EXPRESSION_INPUTS` keeps the original Rourke ID, Ocean queue flag
+Mixed Rourke editions share the same checkbox table and can reuse the same
+numeric IDs. The CLI therefore refuses a source whose `form_boolean_value`
+holds answers of another edition, or answers without their Rourke 2017 form.
+Schema map `o19map-11` archived that table instead. For a database imported
+with it, the first clinical startup still copies the answers with an exact
+edition and an imported Rourke 2017 parent, then records completion in
+`property`. It uses `import_archived_ID` and
+`import_archived_form_boolean_value`, which later maps no longer create.
+
+`PRESERVE_EXPRESSION_INPUTS` keeps the original Ocean queue flag
 and DHIR status alongside their live values. The derived values keep old
 attachments out of new referrals and hold incomplete registry acknowledgements
 for reconciliation. The import normalizes case and surrounding whitespace on

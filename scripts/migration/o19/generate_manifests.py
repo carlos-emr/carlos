@@ -77,7 +77,11 @@ MANIFEST_FORMAT = 1
 #: win on every clinic-customised status: it must refuse, not misread.
 #: Format 6 requires the importer to derive clinic preferences after
 #: replacing the Facility seed. Format 5 silently keeps install defaults.
-SCHEMA_MANIFEST_FORMAT = 6
+# Format 7 requires verbatim native form copies, including zero dates,
+# and validation of every revision, patient link and child answer.
+# Format 8 requires clinical Invoice verification and an Ontario BC-AR
+# destination. Older importers could silently archive personal invoices.
+SCHEMA_MANIFEST_FORMAT = 8
 #: Preflight format 2 adds APPOINTMENT_STATUS_RULES to the inlined block.
 PREFLIGHT_MANIFEST_FORMAT = 2
 
@@ -1114,6 +1118,15 @@ def _depths(text: str) -> List[int]:
         elif c == "}":
             depth -= 1
     return out
+
+
+#: Columns that keep the fallback of a primitive column although the
+#: entity can load NULL by now (`Prevention` holds both as `Character`).
+#: The import has to stay as the released carlos-ctl does it: its own copy
+#: of the manifest carries these columns, and the value that it stores for
+#: a missing state decides whether a dashboard counts the prevention.
+#: Remove this together with the next carlos-ctl release.
+KEPT_PRIMITIVE_COLUMNS = {"preventions": ("never", "refused")}
 
 
 def scan_primitive_columns(java_root: Path, ov_schema=None) -> Dict[str, List[str]]:
@@ -3208,7 +3221,8 @@ def primitive_columns(copy_tables: List[str], carlos: Schema,
     lowered = {t.lower(): cols for t, cols in scanned.items()}
     out: Dict[str, List[str]] = {}
     for table in copy_tables:
-        declared = lowered.get(table.lower())
+        declared = [*lowered.get(table.lower(), ()),
+                    *KEPT_PRIMITIVE_COLUMNS.get(table, ())]
         if not declared:
             continue
         have = {c.lower(): c for c in carlos.tables[table]}
@@ -3709,6 +3723,46 @@ def with_stable_tables(o19: Schema, carlos: Schema, province: str, ov) -> Schema
     return combined
 
 
+NATIVE_FORM_TABLES = frozenset({"formRourke2017", "form_boolean_value", "formInvoice",
+                                "formBCAR2020", "formBCAR2020Data", "formBCAR2020Text"})
+
+
+def native_form_schema() -> Schema:
+    """The declarations of the optional clinical histories that OSCAR's own scripts do not create."""
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    schema = load_schema([fixtures / "galaxy-native-tables.sql", fixtures / "legacy-invoice.sql"])
+    if set(schema.tables) != NATIVE_FORM_TABLES:
+        raise SystemExit("Unexpected optional native form schema")
+    return schema
+
+
+def add_native_form_tables(source: Schema, target: Schema, province: str) -> None:
+    """Preserve optional clinical histories outside the pinned upstream schema.
+
+    The Invoice fixture represents the historic JSP declaration. Galaxy
+    separately added the Rourke and antenatal tables, which upstream's
+    `stable` branch has too (STABLE_COPY_TABLES): there only the spelling
+    of a default may differ, never a column, its type, its nullability or
+    a key. Ontario installations can contain all six. Keep the upstream
+    patch fingerprint unchanged.
+    """
+    def declared(columns: Dict[str, str]) -> Dict[str, Tuple[str, Optional[bool]]]:
+        return {c: (column_base_type(d), column_nullable(d)) for c, d in columns.items()}
+
+    patch = native_form_schema()
+    for name in sorted(NATIVE_FORM_TABLES):
+        columns = patch.tables[name]
+        if name in source.tables and (
+                declared(source.tables[name]) != declared(columns)
+                or list(source.pks.get(name) or ()) != list(patch.pks.get(name) or ())):
+            raise SystemExit(f"Review overlapping OSCAR schema for {name}")
+        if set(columns) != set(target.tables.get(name, {})):
+            raise SystemExit(f"Native form column drift for {name} in {province}")
+        source.tables[name] = columns.copy()
+        if name in patch.pks:
+            source.pks[name] = list(patch.pks[name])
+
+
 def province_install_tables(oscar: Path) -> Dict[str, frozenset]:
     """Each province's tables (lower-cased) as its OSCAR 19 install
     scripts create them: o19_sql_sources without the dated
@@ -3789,7 +3843,10 @@ def build_profile(oscar: Path, province: str, ov_schema,
             raise SystemExit("SEED_COUNT_ADDITIONS: invalid fresh reference count for " + t)
         seed_counts[t] += n
 
+    add_native_form_tables(o19, carlos, province)
     tables = build_tables(o19, carlos, ov_schema, province)
+    for name in sorted(NATIVE_FORM_TABLES):
+        tables[name]["native_form"] = "verbatim-v1"
     unknown = sorted(t for t, e in tables.items() if e["class"] == "unknown")
     if unknown:
         print("NOTE: {0} O19-only tables are UNCLASSIFIED (class 'unknown') "

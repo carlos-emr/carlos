@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/contract/package-info.java",
+  "kind": "exclusion",
+  "exclusion": {
+    "reason": "Package documentation has no executable bytecode. The linked test exercises the package through its callers.",
+    "tests": [
+      "src/test/java/io/github/carlos_emr/carlos/form/engine/compiler/PackageRulesUnitTest.java"
+    ]
+  },
+  "sourceBlob": "768dde303222bb396f02bc1e86d48853f31a445b",
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+}

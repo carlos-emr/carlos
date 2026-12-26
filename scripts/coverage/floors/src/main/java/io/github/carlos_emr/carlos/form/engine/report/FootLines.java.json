@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/report/FootLines.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.62264150943396,
+    "branches": 95.89041095890411,
+    "missedLines": [],
+    "missedBranchLines": [
+      154,
+      161,
+      214
+    ],
+    "executableLines": 81,
+    "sourceBlob": "3754cb9a2534a486dc8144c3054c4db86e510442"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

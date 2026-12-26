@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/AllergyReader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 97.90575916230367,
+    "branches": 75.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      52,
+      63
+    ],
+    "executableLines": 22,
+    "sourceBlob": "0d29bb9c948ac759df0031f260dd65c117d2d53c"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

@@ -254,16 +254,16 @@ public class FormIntakeInfo extends RehabStudyAssessment {
             new Text<>("weight", form -> form.weight, (form, value) -> form.weight = value),
             new Text<>("height", form -> form.height, (form, value) -> form.height = value));
 
-    @Column(name = "sex", columnDefinition = "varchar(1)")
+    @Column(name = "sex", columnDefinition = "varchar(255)")
     private String sex;
     @Temporal(TemporalType.DATE)
     @Column(name = "dob", columnDefinition = "date")
     private Date dob;
-    @Column(name = "phone", columnDefinition = "varchar(40)")
+    @Column(name = "phone", columnDefinition = "varchar(255)")
     private String phone;
-    @Column(name = "contact", columnDefinition = "varchar(20)")
+    @Column(name = "contact", columnDefinition = "varchar(255)")
     private String contact;
-    @Column(name = "ethnoCulturalGr", columnDefinition = "varchar(255)")
+    @Column(name = "ethnoCulturalGr", columnDefinition = "mediumtext")
     private String ethnoCulturalGr;
     @Column(name = "accommodationHouse", columnDefinition = "tinyint(1)")
     private Byte accommodationHouse;
@@ -365,7 +365,7 @@ public class FormIntakeInfo extends RehabStudyAssessment {
     private String actVolunteering;
     @Column(name = "ActCaregiving", columnDefinition = "int(4)")
     private String actCaregiving;
-    @Column(name = "anyHealthPb", columnDefinition = "varchar(255)")
+    @Column(name = "anyHealthPb", columnDefinition = "mediumtext")
     private String anyHealthPb;
     @Column(name = "smkY", columnDefinition = "tinyint(1)")
     private Byte smkY;
@@ -373,7 +373,7 @@ public class FormIntakeInfo extends RehabStudyAssessment {
     private Byte smkN;
     @Column(name = "nbCigarettes", columnDefinition = "int(5)")
     private String nbCigarettes;
-    @Column(name = "howLongSmk", columnDefinition = "varchar(20)")
+    @Column(name = "howLongSmk", columnDefinition = "varchar(255)")
     private String howLongSmk;
     @Column(name = "didSmkY", columnDefinition = "tinyint(1)")
     private Byte didSmkY;
@@ -381,7 +381,7 @@ public class FormIntakeInfo extends RehabStudyAssessment {
     private Byte didSmkN;
     @Column(name = "didNbCigarettes", columnDefinition = "int(5)")
     private String didNbCigarettes;
-    @Column(name = "didHowLongSmk", columnDefinition = "varchar(20)")
+    @Column(name = "didHowLongSmk", columnDefinition = "varchar(255)")
     private String didHowLongSmk;
     @Column(name = "alcoholY", columnDefinition = "tinyint(1)")
     private Byte alcoholY;
@@ -551,9 +551,9 @@ public class FormIntakeInfo extends RehabStudyAssessment {
     private Byte weightN;
     @Column(name = "weightDoNotKnow", columnDefinition = "tinyint(1)")
     private Byte weightDoNotKnow;
-    @Column(name = "weight", columnDefinition = "varchar(10)")
+    @Column(name = "weight", columnDefinition = "varchar(255)")
     private String weight;
-    @Column(name = "height", columnDefinition = "varchar(10)")
+    @Column(name = "height", columnDefinition = "varchar(255)")
     private String height;
 
     /** The answer columns in physical order; the shared header is mapped by the superclass. */

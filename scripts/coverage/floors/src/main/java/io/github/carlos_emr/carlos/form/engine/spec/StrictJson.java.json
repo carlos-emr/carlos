@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/spec/StrictJson.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 93.33333333333333,
+    "instructions": 96.045197740113,
+    "branches": 85.71428571428571,
+    "missedLines": [
+      84,
+      85
+    ],
+    "missedBranchLines": [
+      75,
+      111
+    ],
+    "executableLines": 30,
+    "sourceBlob": "4751df64589c522800d3413b2116992de5dc78d9"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

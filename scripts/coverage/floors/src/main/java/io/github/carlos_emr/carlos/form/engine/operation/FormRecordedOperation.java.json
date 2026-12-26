@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/FormRecordedOperation.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 98.41269841269842,
+    "branches": 88.88888888888889,
+    "missedLines": [],
+    "missedBranchLines": [
+      56,
+      66
+    ],
+    "executableLines": 20,
+    "sourceBlob": "6219c8563c65528c0a33486a11c2a0267232b173"
+  },
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+}

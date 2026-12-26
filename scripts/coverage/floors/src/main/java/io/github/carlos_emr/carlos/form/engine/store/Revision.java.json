@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/Revision.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 20.0,
+    "instructions": 57.69230769230769,
+    "branches": 100.0,
+    "missedLines": [
+      42,
+      43,
+      48,
+      49
+    ],
+    "missedBranchLines": [],
+    "executableLines": 5,
+    "sourceBlob": "667e53d24842abbec14a28e6d27dc2be2abc8119"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

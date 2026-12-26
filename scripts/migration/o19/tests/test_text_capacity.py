@@ -55,6 +55,26 @@ class TestHistoricalDeclarations(TestCase):
         self.assertEqual(schema.tables["current"]["renamed"], "VARCHAR(2)")
         self.assertEqual(schema.largest["current"]["renamed"], "VARCHAR(500)")
 
+    def test_histories_outside_the_upstream_schema_are_judged_when_the_baseline_has_them(self):
+        """An older baseline has none of these tables and must still be audited."""
+        manifest = json.loads((ROOT / "debian/assets/o19-manifest/o19map_schema.json").read_text())
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "source.sql").write_text("CREATE TABLE sample(value TEXT);")
+            baseline = root / "database/mysql/migration"
+            for province in ("common", "on", "bc"):
+                (baseline / province).mkdir(parents=True)
+            (baseline / "common/V1__base.sql").write_text("CREATE TABLE sample(value TEXT);")
+            with mock.patch.object(capacity_audit.g, "o19_sql_sources", return_value=["source.sql"]):
+                self.assertEqual(capacity_audit.audit(root, root, manifest), [])
+                for script in ("common/V1.0.59.102__preserve_optional_invoice_history.sql", "on/V1.0.59.103__preserve_antenatal_2020_history.sql",
+                               "bc/V1.0.6__restore_live_legacy_bc_tables_and_reference_data.sql"):
+                    (baseline / script).write_text((ROOT / "database/mysql/migration" / script).read_text(encoding="utf-8"), encoding="utf-8")
+                rows = capacity_audit.audit(root, root, manifest)
+        self.assertEqual({(row["table"], row["column"], row["target"].split()[0].lower(), row["new_type"], tuple(row["provinces"])) for row in rows},
+                         {("formBCAR2020Text", "val", "text", "MEDIUMTEXT", ("on", "bc")),
+                          ("formInvoice", "comments", "text", "MEDIUMTEXT", ("on", "bc"))})
+
     def test_missing_source_or_empty_glob_refuses_audit_before_parsing(self):
         """A partial checkout must not produce an apparently complete inventory."""
         with tempfile.TemporaryDirectory() as temporary:

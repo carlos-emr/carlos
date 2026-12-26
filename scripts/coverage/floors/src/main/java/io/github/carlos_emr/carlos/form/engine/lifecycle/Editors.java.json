@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/Editors.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 96.01910828025478,
+    "branches": 81.81818181818181,
+    "missedLines": [
+      109,
+      113
+    ],
+    "missedBranchLines": [
+      108,
+      110,
+      113,
+      128,
+      160,
+      161,
+      179,
+      181,
+      185,
+      188,
+      209,
+      217,
+      218,
+      240,
+      247
+    ],
+    "executableLines": 110,
+    "sourceBlob": "14275d976b7931ad2fa6689450ed60c9ae8077da"
+  },
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+}

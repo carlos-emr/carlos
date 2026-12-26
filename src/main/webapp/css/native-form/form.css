@@ -1,0 +1,982 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+/*
+ * Everything that CARLOS adds to a native form. The sheet of the form is drawn in one of two looks:
+ *   nf-carlos: the normal CARLOS appearance, for forms without a design of their own
+ *   nf-plain: the browser's defaults, for forms that bring their complete appearance
+ * Rules of a package follow these rules and are more specific, so they always win inside the sheet. Only the mark of a
+ * ticked box belongs to the engine.
+ */
+#native-form {
+    max-width: 100%;
+    padding: 8px 12px 24px;
+}
+
+#native-form [hidden],
+.nf-suggestions[hidden],
+.nf-dialog [hidden] {
+    display: none !important;
+}
+
+#native-form :focus-visible,
+.nf-dialog :focus-visible {
+    outline: 3px solid #0a58ca;
+    outline-offset: 1px;
+}
+
+#native-form .nf-page:focus,
+#native-form .nf-problems:focus,
+.nf-dialog .nf-dialog-title:focus {
+    outline: none;
+}
+
+/* ---- around the sheet */
+
+/* A long form is saved from its end: whether that worked has to be visible there. */
+/* The page prints this line above the form. It is on paper as well: a printed form has to say whose it is. */
+.native-form-patient {
+    padding: 4px 12px 0;
+    font-size: 0.875rem;
+}
+
+.nf-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 16px;
+    margin: 0 -12px 4px;
+    padding: 4px 12px;
+    background: #fff;
+}
+
+.nf-header.nf-tall {
+    position: static;
+}
+
+/* A box of a package can lie outside the sheet. It must never cover whose form this is, or what CARLOS says about it. */
+.native-form-patient,
+.nf-notices,
+.nf-problems {
+    position: relative;
+    z-index: 19;
+    background-color: #fff;
+}
+
+.nf-title {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 600;
+}
+
+.nf-state {
+    color: #495057;
+}
+
+.nf-state.nf-urgent {
+    color: #b02a37;
+    font-weight: 600;
+}
+
+.nf-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px 16px;
+    margin-bottom: 8px;
+    padding: 6px 12px;
+}
+
+.nf-notice p,
+.nf-notice ul,
+.nf-problems p,
+.nf-problems ul {
+    margin-bottom: 0;
+}
+
+.nf-notice-text {
+    flex: 1 1 300px;
+}
+
+.nf-notice-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.nf-problems {
+    margin-bottom: 8px;
+    padding: 6px 12px;
+    border: 1px solid #b02a37;
+    border-left-width: 6px;
+    background: #fff5f5;
+}
+
+.nf-print-note,
+.nf-print-list {
+    display: none;
+}
+
+/* ---- small parts, the same in both looks */
+
+.nf-link {
+    display: inline;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #0a58ca;
+    font: inherit;
+    text-align: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+#native-form .nf-pressable {
+    cursor: pointer;
+}
+
+/* A reference without an address, whatever the package gives it to look like a link. */
+#native-form .nf-no-link {
+    color: inherit !important;
+    cursor: inherit !important;
+    text-decoration: none !important;
+}
+
+.nf-error {
+    display: block;
+    width: fit-content;
+    max-width: 32em;
+    color: #b02a37;
+    font-size: 0.875rem;
+    line-height: 1.3;
+    white-space: normal;
+}
+
+/*
+ * What CARLOS says about an answer stands below its line and never makes a column wider: the fields beside it would pay for
+ * that, and a date of birth would lose its year.
+ */
+.nf-remark {
+    display: block;
+    box-sizing: border-box;
+    width: 0;
+    min-width: 100%;
+    font-size: 0.875rem;
+    line-height: 1.3;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.nf-error-text {
+    margin-left: 4px;
+}
+
+.nf-remark.nf-warning,
+.nf-lack {
+    padding: 0 4px;
+    border: 1px solid #997404;
+    background: #fff3cd;
+    color: #332701;
+}
+
+.nf-error.nf-caution {
+    color: #664d03;
+}
+
+@media screen {
+    #native-form .nf-doubtful {
+        outline: 2px dashed #997404;
+        outline-offset: -1px;
+    }
+
+    #native-form .nf-doubtful:focus-visible {
+        outline: 3px dashed #997404;
+        outline-offset: 1px;
+    }
+}
+
+#native-form [aria-invalid="true"] {
+    outline: 2px solid #b02a37;
+    outline-offset: -1px;
+}
+
+#native-form [aria-invalid="true"]:focus-visible {
+    outline: 3px solid #b02a37;
+    outline-offset: 1px;
+}
+
+#native-form .nf-counter {
+    margin-left: 4px;
+    color: #495057;
+    font-size: 0.8125rem;
+}
+
+#native-form .nf-counter.nf-over {
+    color: #b02a37;
+    font-weight: 600;
+}
+
+/* ---- sheet */
+
+.nf-sheet {
+    position: relative;
+    isolation: isolate;
+}
+
+@media screen {
+    /* Before printing, the pages that will be on paper are laid out to be measured. */
+    #native-form .nf-sheet:not(.nf-measuring) .nf-away,
+    #native-form .nf-print-current .nf-away {
+        display: none !important;
+    }
+}
+
+/*
+ * The plain look gives back what the browser itself does with an element, including the old attributes of tables and
+ * fonts, and takes away what Bootstrap and CARLOS add. Parts of the engine keep their own appearance.
+ */
+#native-form .nf-plain {
+    color: #000;
+    background: #fff;
+    font: medium serif;
+    line-height: normal;
+    text-align: start;
+    letter-spacing: normal;
+}
+
+#native-form :where(.nf-plain *:not(.nf-own, .nf-own *)) {
+    all: revert-layer;
+}
+
+#native-form .nf-plain .nf-own {
+    font-family: system-ui, sans-serif;
+}
+
+#native-form .nf-plain i.nf-own {
+    font-family: "Font Awesome 6 Free", sans-serif;
+}
+
+/* Defaults inside the sheet have the weight of one id, so that every rule of a package, which also has a class, wins. */
+#native-form :where(.nf-spread) {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+#native-form :where(.nf-lines) {
+    white-space: pre-line;
+}
+
+/*
+ * The mark of a ticked box and of a chosen option is an answer, so no rule of a package can take it away. A browser that
+ * draws the box itself ignores all of this. As soon as a package has a rule with "appearance: none", it draws no mark any
+ * more, and this one is seen. The id stands twice so that this is stronger than every rule that a package can write.
+ */
+#native-form#native-form .nf-sheet input:is([type=checkbox], [type=radio]):checked {
+    border-width: 1px !important;
+    background: #fff center / contain no-repeat !important;
+    print-color-adjust: exact !important;
+}
+
+#native-form#native-form .nf-sheet input[type=checkbox]:checked {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 13'%3e%3cpath d='M2.5 6.5 5 9.5l5-6.5' fill='none' stroke='%23000' stroke-width='2'/%3e%3c/svg%3e") !important;
+}
+
+#native-form#native-form .nf-sheet input[type=radio]:checked {
+    background-image: radial-gradient(#000 50%, transparent 55%) !important;
+}
+
+/* The boxes of the CARLOS look have the colours that they have everywhere in CARLOS. */
+#native-form#native-form .nf-carlos input.form-check-input[type=checkbox]:checked {
+    background-color: var(--carlos-primary) !important;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%23fff' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/%3e%3c/svg%3e") !important;
+}
+
+/* The text of a long field, for paper only: like the field on the screen, unless the package has a rule for paper. */
+#native-form :where(.nf-print-copy) {
+    box-sizing: var(--nf-box-sizing);
+    width: var(--nf-width);
+    max-width: 100%;
+    border: var(--nf-border);
+    padding: var(--nf-padding);
+    font: var(--nf-font);
+    text-align: var(--nf-text-align);
+}
+
+#native-form :where(.nf-calendar-button) {
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-size: inherit;
+    line-height: inherit;
+    cursor: pointer;
+}
+
+#native-form :where(.nf-choice) {
+    margin-right: 0.75em;
+}
+
+#native-form :where(.nf-choice input) {
+    vertical-align: middle;
+}
+
+:is(#native-form, .nf-dialog) :where(.nf-together) {
+    white-space: nowrap;
+}
+
+/* In a page that the compiler wrote, a narrow cell breaks the words of an answer, but never between them and their circle. */
+#native-form :where(.nf-option) {
+    display: inline-flex;
+    gap: 0.3em;
+    align-items: baseline;
+}
+
+#native-form :where(.nf-rows .nf-option) {
+    margin-right: 0.75em;
+}
+
+#native-form :where(.nf-as-link, .nf-as-plain, .nf-page-links .nf-link) {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
+    cursor: pointer;
+}
+
+#native-form :where(.nf-as-link, .nf-page-links .nf-link) {
+    color: #0a58ca;
+    text-decoration: underline;
+}
+
+#native-form :where(button:disabled) {
+    cursor: default;
+}
+
+#native-form :where(.nf-page-links, .nf-plain ul.nav) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin: 0 0 6px;
+    padding: 0;
+    list-style: none;
+}
+
+#native-form :where(.nf-plain nav [aria-current], .nf-plain nav [aria-selected="true"], .nf-page-links [aria-current]) {
+    color: inherit;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+#native-form :where(ol.nf-page-links) {
+    counter-reset: step;
+}
+
+#native-form :where(ol.nf-page-links li)::before {
+    counter-increment: step;
+    content: counter(step) ". ";
+}
+
+#native-form :where(.nf-align-center) {
+    text-align: center;
+}
+
+#native-form :where(.nf-align-right) {
+    text-align: right;
+}
+
+#native-form :where(.nf-align-justify) {
+    display: flex;
+    justify-content: space-between;
+}
+
+/*
+ * A message must neither push the cells of a designed page apart nor cover the next question. It is a mark at the question,
+ * and opens where the focus or the pointer is. The list after a save shows all texts.
+ */
+#native-form .nf-plain .nf-error {
+    position: absolute;
+    z-index: 5;
+    width: max-content;
+    margin: -8px 0 0 -8px;
+    padding: 0 2px;
+    border: 1px solid #b02a37;
+    border-radius: 3px;
+    background: #fff;
+    font-size: 0.8125rem;
+}
+
+#native-form .nf-plain .nf-error.nf-caution {
+    border-color: #997404;
+    background: #fff3cd;
+}
+
+#native-form .nf-plain .nf-error-text {
+    display: none;
+}
+
+#native-form .nf-plain :is(.nf-error:hover, :hover + .nf-error, :focus ~ .nf-error, :focus-within + .nf-error) {
+    z-index: 6;
+    margin: 1px 0 0;
+}
+
+#native-form .nf-plain :is(.nf-error:hover, :hover + .nf-error, :focus ~ .nf-error, :focus-within + .nf-error) .nf-error-text {
+    display: inline;
+}
+
+/* ---- CARLOS look */
+
+.nf-carlos .nf-page {
+    padding: 4px 0 12px;
+}
+
+.nf-carlos h2,
+.nf-carlos legend {
+    font-size: 1.05rem;
+    font-weight: 600;
+}
+
+.nf-carlos .form-control,
+.nf-carlos .form-select {
+    display: inline-block;
+    width: auto;
+    max-width: 100%;
+    vertical-align: middle;
+}
+
+.nf-carlos .form-check-input {
+    margin-top: 0;
+    border-color: #6c757d;
+    vertical-align: middle;
+}
+
+.nf-carlos output {
+    display: inline-block;
+    min-width: 4em;
+    min-height: 1.75em;
+    padding: 1px 8px;
+    border-radius: 4px;
+    background: #f1f3f5;
+    font-weight: 600;
+}
+
+.nf-carlos .form-control[readonly],
+.nf-carlos .form-control:disabled,
+.nf-carlos .form-select:disabled {
+    background-color: #f1f3f5;
+    color: #212529;
+    opacity: 1;
+}
+
+.nf-carlos .nf-question {
+    margin: 0 0 12px;
+    padding: 0;
+    border: 0;
+}
+
+.nf-carlos .nf-question input.form-control:not([size]) {
+    width: min(100%, 24em);
+}
+
+.nf-carlos .nf-question input[data-kind="date"]:not([size]),
+.nf-carlos .nf-question input[data-kind="number"]:not([size]) {
+    width: 9em;
+}
+
+.nf-carlos .nf-question textarea:not([cols]) {
+    width: min(100%, 48em);
+}
+
+.nf-carlos .nf-label {
+    display: block;
+    float: none;
+    width: auto;
+    margin-bottom: 2px;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.nf-carlos .nf-required::after {
+    content: " *";
+    color: #b02a37;
+}
+
+/* A package that writes one label after the other means one line, not that a button touches the word before it. */
+.nf-carlos :where(label:not(.nf-option):has(> input:is([type="radio"], [type="checkbox"]))) {
+    margin-right: 0.75em;
+}
+
+.nf-carlos .nf-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+}
+
+.nf-carlos .nf-rows {
+    width: 100%;
+    margin-bottom: 8px;
+    border-collapse: collapse;
+}
+
+.nf-carlos .nf-rows caption {
+    caption-side: top;
+    padding: 0 0 4px;
+    color: inherit;
+    font-weight: 600;
+}
+
+.nf-carlos .nf-rows th,
+.nf-carlos .nf-rows td {
+    padding: 4px 8px;
+    border-bottom: 1px solid #dee2e6;
+    text-align: left;
+    vertical-align: top;
+}
+
+.nf-carlos .nf-row-actions .btn {
+    margin: 0 4px 4px 0;
+}
+
+.nf-carlos .nf-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 8px 0;
+}
+
+.nf-carlos .nf-align-center {
+    justify-content: center;
+}
+
+.nf-carlos .nf-align-right {
+    justify-content: flex-end;
+}
+
+.nf-carlos .nf-align-justify {
+    justify-content: space-between;
+}
+
+.nf-carlos .nf-navigation {
+    margin: 4px 0 8px;
+}
+
+.nf-carlos .nf-navigation-pager,
+.nf-carlos .nf-steps-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+}
+
+/* ---- plots */
+
+.nf-plot {
+    margin: 0;
+}
+
+.nf-plot-area {
+    position: relative;
+    display: inline-block;
+    max-width: 100%;
+}
+
+.nf-plot-area img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+}
+
+.nf-plot-drawing {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.nf-plot-plain .nf-plot-area {
+    display: block;
+}
+
+.nf-plot-plain .nf-plot-drawing {
+    position: static;
+    height: auto;
+}
+
+.nf-plot-frame {
+    fill: none;
+    stroke: #6c757d;
+    stroke-width: 0.75;
+}
+
+.nf-plot-text {
+    font: 9px system-ui, sans-serif;
+}
+
+.nf-plot-point:hover {
+    opacity: 0.6;
+}
+
+/* ---- dialogs and lists on top of the page */
+
+.nf-dialog {
+    width: min(94vw, 34rem);
+    max-height: 92vh;
+    padding: 12px 16px;
+    border: 1px solid #6c757d;
+    border-radius: 6px;
+    background: #fff;
+    color: #212529;
+    box-shadow: 0 6px 24px rgb(0 0 0 / 30%);
+}
+
+.nf-dialog.nf-wide {
+    width: min(96vw, 64rem);
+}
+
+.nf-dialog.nf-calendar-dialog {
+    width: auto;
+}
+
+.nf-dialog::backdrop {
+    background: rgb(0 0 0 / 25%);
+}
+
+.nf-dialog-title {
+    margin: 0 0 8px;
+    font-size: 1.05rem;
+    font-weight: 600;
+}
+
+.nf-dialog-body {
+    max-height: 70vh;
+    overflow: auto;
+    padding: 2px;
+}
+
+.nf-dialog-body p {
+    white-space: pre-line;
+}
+
+.nf-dialog-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-top: 12px;
+}
+
+.nf-dialog-field {
+    display: block;
+    margin: 8px 0;
+}
+
+.nf-entry-section {
+    margin: 0 0 10px;
+    padding: 0;
+    border: 0;
+}
+
+.nf-entry-section legend {
+    float: none;
+    margin: 0 0 4px;
+    border-bottom: 1px solid #ced4da;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+/* The label stands before its field; in a narrow window or beside long words it stands above it. */
+.nf-entry {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+    margin-bottom: 6px;
+}
+
+.nf-entry-label {
+    flex: 0 0 10rem;
+}
+
+.nf-entry-required::after {
+    content: " *";
+    /* The field itself says that it is required. */
+    content: " *" / "";
+    color: #b02a37;
+}
+
+.nf-entry-control {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.nf-entry .form-select {
+    flex: 0 1 auto;
+    width: auto;
+    max-width: 100%;
+}
+
+.nf-entry .nf-error {
+    flex-basis: 100%;
+}
+
+.nf-entry .nf-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+}
+
+.nf-entry .nf-calendar-button {
+    padding: 2px 4px;
+    border: 0;
+    background: none;
+}
+
+/* What was sent stays readable while its answer is not certain. */
+.nf-entry :is(input, select):disabled {
+    color: #212529;
+    opacity: 1;
+}
+
+.nf-entry-status {
+    margin: 8px 0 0;
+}
+
+.nf-entry-status:empty {
+    display: none;
+}
+
+.nf-dialog-buttons [aria-disabled="true"] {
+    opacity: 0.65;
+}
+
+.nf-tick-buttons {
+    display: flex;
+    gap: 6px;
+    margin: 6px 0;
+}
+
+.nf-choice-list {
+    margin: 6px 0;
+    padding: 0;
+    list-style: none;
+}
+
+.nf-dialog .nf-choice-button {
+    width: 100%;
+    color: #212529;
+    margin-bottom: 4px;
+    text-align: left;
+    white-space: pre-line;
+}
+
+.nf-dialog .nf-choice-button:is(:hover, .active) {
+    color: #fff;
+}
+
+.nf-document {
+    width: 100%;
+    height: 62vh;
+    border: 1px solid #adb5bd;
+}
+
+.nf-help-image {
+    max-width: 100%;
+}
+
+.nf-calendar-head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.nf-calendar-head input {
+    width: 6.5em;
+}
+
+.nf-calendar {
+    margin: 6px auto 0;
+    text-align: center;
+}
+
+.nf-calendar th {
+    padding: 2px 4px;
+    font-size: 0.8125rem;
+}
+
+.nf-day {
+    width: 2.4em;
+    height: 2.2em;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+}
+
+.nf-day:hover {
+    background: #e9ecef;
+}
+
+.nf-day.nf-other-month {
+    color: #6c757d;
+}
+
+.nf-day[aria-current] {
+    border-color: #0a58ca;
+}
+
+.nf-day.nf-selected {
+    background: #0a58ca;
+    color: #fff;
+}
+
+.nf-suggestions {
+    position: absolute;
+    z-index: 1000;
+    max-height: 16em;
+    overflow: auto;
+    border: 1px solid #6c757d;
+    background: #fff;
+    color: #212529;
+    box-shadow: 0 3px 10px rgb(0 0 0 / 25%);
+}
+
+.nf-suggestions [role="option"] {
+    padding: 3px 10px;
+    cursor: pointer;
+    white-space: pre-line;
+}
+
+.nf-suggestions [role="option"]:hover,
+.nf-suggestions [aria-selected="true"] {
+    background: #0a58ca;
+    color: #fff;
+}
+
+@media not print {
+    #native-form .nf-print-copy {
+        display: none !important;
+    }
+}
+
+/* ---- paper */
+
+@media print {
+    #native-form,
+    .native-form-patient {
+        padding: 0;
+    }
+
+    /* A designed page brings its own heading. */
+    #native-form:has(.nf-plain) .nf-header,
+    .nf-header .nf-state,
+    .nf-notices,
+    .nf-problems,
+    .nf-suggestions,
+    #native-form .nf-sheet :is(.nf-navigation, .nf-actions, .nf-calendar-button, .nf-row-actions, .nf-row-add, .nf-command:not(.nf-on-paper), .nf-error, .nf-counter, .nf-returned, :is(.nf-remark, .nf-no-picture) .nf-link),
+    #native-form .nf-print-current .nf-away {
+        display: none !important;
+    }
+
+    .nf-header {
+        position: static;
+        margin: 0;
+        padding: 0;
+    }
+
+    /* Where the cursor was means nothing on paper. */
+    #native-form :focus {
+        outline: none !important;
+        box-shadow: none !important;
+    }
+
+    /* On the screen a pale control says that it cannot be used. On paper it would only be hard to read. */
+    #native-form :where(input, select, textarea):disabled {
+        color: #000;
+        opacity: 1;
+    }
+
+    /*
+     * A browser draws a box that cannot be changed so pale that a printer without colours can lose the tick. The box is
+     * drawn here instead, and its mark comes from the rule for every ticked box.
+     */
+    #native-form .nf-sheet :where(input:is([type=checkbox], [type=radio]):disabled:not(.form-check-input)) {
+        appearance: none;
+        width: 13px;
+        height: 13px;
+        border: 1px solid #000;
+        border-radius: 2px;
+        background: #fff;
+    }
+
+    #native-form .nf-sheet :where(input[type=radio]:disabled) {
+        border-radius: 50%;
+    }
+
+    /* The handle in the corner of a text area is for a mouse. */
+    #native-form textarea {
+        resize: none !important;
+    }
+
+    .nf-print-note:not(:empty) {
+        display: block;
+        font-weight: bold;
+    }
+
+    .nf-print-list {
+        display: block;
+        margin-top: 8px;
+        border-top: 1px solid #000;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+    }
+
+    /* A page that is not printed takes no paper: neither a closed one, nor the others when only the open one is printed. */
+    #native-form .nf-print-all .nf-page:not([hidden]) ~ .nf-page,
+    #native-form .nf-print-current .nf-page:not([hidden], .nf-away) ~ .nf-page {
+        break-before: page;
+    }
+
+    #native-form .nf-sheet .nf-print-long {
+        display: none !important;
+    }
+
+    #native-form .nf-sheet .nf-print-copy {
+        position: static !important;
+        height: auto !important;
+        max-height: none !important;
+        overflow: visible !important;
+        overflow-wrap: anywhere !important;
+        white-space: pre-wrap !important;
+        break-inside: auto !important;
+        box-decoration-break: slice;
+    }
+
+    #native-form :where(.nf-carlos .form-control, .nf-carlos .form-select) {
+        border-color: #999;
+        background: none;
+    }
+}

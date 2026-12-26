@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRevision;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportListedSourceDto;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportRawCellDto;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto;
@@ -64,6 +65,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 @Transactional(readOnly = true, propagation = Propagation.MANDATORY)
 public class CdsExportDataSummaryReadDao {
+    private static final String PATIENT_PARAMETER = "patient";
+
     /** Sentinel engine of a profile table this installation does not have. */
     public static final String ABSENT = "ABSENT";
 
@@ -98,6 +101,9 @@ public class CdsExportDataSummaryReadDao {
 
     /** The longest stored value of a keyless table: 255 four-byte characters. */
     private static final int KEYLESS_VALUE_BYTES = 1_020;
+
+    /** One row per record of the form engine, with the original row that the record continues. */
+    private static final String CONTINUED = "native_form_instance";
 
     @PersistenceContext private EntityManager entityManager;
 
@@ -165,7 +171,11 @@ public class CdsExportDataSummaryReadDao {
         var binary = new java.util.HashSet<String>();
         var integers = new java.util.HashSet<String>();
         for (var column : schema.columns()) {
-            if (column.charset() != null && !column.charset().equals("utf8mb4")) throw invalid();
+            // Binary-collated ASCII identifiers have the same byte representation in UTF-8.
+            boolean nativeNoteKey = table.equals("native_form_note")
+                    && Set.of("form_class", "note_key").contains(column.name())
+                    && "ascii".equals(column.charset()) && "ascii_bin".equals(column.collation());
+            if (column.charset() != null && !column.charset().equals("utf8mb4") && !nativeNoteKey) throw invalid();
             columns.add(column.name());
             String type = column.type();
             if (type.matches("(?:tiny|medium|long)?blob|(?:var)?binary\\([0-9]+\\)"))
@@ -273,6 +283,83 @@ public class CdsExportDataSummaryReadDao {
         return new CdsExportTableSchemaDto(plan.table(), engine, captured, primary);
     }
 
+    /**
+     * Capture the sole printable revision in the same snapshot as its clinical rows. The planner
+     * orders these tables by numeric ID. Operational retry and operator metadata never enter
+     * the capture. The outer join distinguishes a genuine legacy row from a missing revision.
+     */
+    public ReportRevision reportRevision(Plan plan, int patient) {
+        patient(patient);
+        String root = switch (plan.table()) {
+            case "formRourke2017" -> "formRourke2017";
+            case "formRourke2020" -> "formRourke2020";
+            default -> null;
+        };
+        if (root == null) return null;
+        // This query requires InnoDB on native_form_ledger so snapshot isolation covers the ledger pin.
+        // For a captured 2017 revision its companion note table must also be available in the snapshot, even if this visit has no notes.
+        if (!"InnoDB".equals(engine("native_form_ledger"))) throw invalid();
+        if ("formRourke2017".equals(root) && !"InnoDB".equals(engine("native_form_note"))) throw invalid();
+        String statement = """
+                SELECT f.ID, l.form_key, l.edition, l.manifest_sha256
+                  FROM (SELECT ID, demographic_no FROM %s WHERE demographic_no = :patient ORDER BY ID DESC LIMIT 1) f
+                  LEFT JOIN native_form_ledger l
+                    ON l.native_table = :table AND l.demographic_no = f.demographic_no AND l.record_id = f.ID
+                """.formatted(root);
+        var result = rows(CdsExportPatientTableReadSupport.query(entityManager, statement)
+                .setParameter("table", root).setParameter(PATIENT_PARAMETER, patient));
+        if (result.size() != 1) throw invalid();
+        var row = result.getFirst();
+        return new ReportRevision(patient, root, Math.toIntExact(number(row[0])),
+                (String) row[1], (String) row[2],
+                row[3] == null ? null : java.util.HexFormat.of().formatHex((byte[]) row[3]));
+    }
+
+    /**
+     * Whether a record of the form engine continues a row of an original table that stands in the
+     * chart of another patient. No save writes such a reference, a change of the database by hand
+     * can. The answers of that record may then belong to either of the two.
+     */
+    // Identifiers come only from the pinned catalogue plan; source and patient are bound.
+    public boolean continuesAnotherChart(Plan plan, int patient) {
+        patient(patient);
+        if (!plan.table().equals("native_form_revision") || engine(CONTINUED) == null) return false;
+        var catalogue = CdsExportSourceCatalogue.current();
+        var continued =
+                rows(
+                        CdsExportPatientTableReadSupport.query(
+                                        entityManager,
+                                        "select distinct source_key,1 from `"
+                                                + CONTINUED
+                                                + "` where demographic_no=:patient and source_record_id is not null")
+                                .setParameter(PATIENT_PARAMETER, patient));
+        for (var origin : continued) {
+            String table = (String) origin[0];
+            if (catalogue.tables().get(table) != CdsExportSourceCatalogue.Disposition.DOCUMENT) continue;
+            Plan original = plan(table);
+            if (!original.numericIdentity() || !readable(original)) continue;
+            var elsewhere =
+                    rows(
+                            CdsExportPatientTableReadSupport.query(
+                                            entityManager,
+                                            "select count(*),1 from `"
+                                                    + CONTINUED
+                                                    + "` i join `"
+                                                    + table
+                                                    + "` d on d.`"
+                                                    + original.keys().getFirst()
+                                                    + "`=i.source_record_id where i.demographic_no=:patient"
+                                                    + " and i.source_key=:source and "
+                                                    + ownership(table, catalogue)
+                                                    + " is not true")
+                                    .setParameter(PATIENT_PARAMETER, patient)
+                                    .setParameter("source", table));
+            if (elsewhere.size() != 1) throw invalid();
+            if (number(elsewhere.getFirst()[0]) != 0) return true;
+        }
+        return false;
+    }
+
     /** The selected patient's rows; zero for a table this database does not have. */
     public long count(Plan plan, int patient) {
         patient(patient);
@@ -285,7 +372,7 @@ public class CdsExportDataSummaryReadDao {
                                                 + plan.table()
                                                 + "` d where "
                                                 + predicate(plan.table()))
-                                .setParameter("patient", patient));
+                                .setParameter(PATIENT_PARAMETER, patient));
         if (found.size() != 1) throw invalid();
         long count = number(found.getFirst()[0]);
         if (count < 0) throw invalid();
@@ -315,7 +402,7 @@ public class CdsExportDataSummaryReadDao {
         keyQuery.append(" order by ").append(keyList);
         var query =
                 CdsExportPatientTableReadSupport.query(entityManager, keyQuery.toString())
-                        .setParameter("patient", patient)
+                        .setParameter(PATIENT_PARAMETER, patient)
                         .setMaxResults(limit);
         if (after != null) bind(query, plan, "a", after);
         var keys = new ArrayList<List<Object>>();
@@ -359,7 +446,7 @@ public class CdsExportDataSummaryReadDao {
                     .append(keyList);
             var values =
                     CdsExportPatientTableReadSupport.query(entityManager, projection.toString())
-                            .setParameter("patient", patient)
+                            .setParameter(PATIENT_PARAMETER, patient)
                             .setParameter("inline", inline)
                             .setMaxResults(keys.size() + 1);
             bind(values, plan, "f", keys.getFirst());
@@ -436,7 +523,7 @@ public class CdsExportDataSummaryReadDao {
                 rows(
                         CdsExportPatientTableReadSupport.query(
                                         entityManager, projection.toString())
-                                .setParameter("patient", patient)
+                                .setParameter(PATIENT_PARAMETER, patient)
                                 .setFirstResult((int) offset)
                                 .setMaxResults(limit));
         var result = new ArrayList<Row>();
@@ -507,7 +594,7 @@ public class CdsExportDataSummaryReadDao {
                                         + compare(plan, "=", "k"))
                         .setParameter("position", offset + 1)
                         .setParameter("length", length)
-                        .setParameter("patient", patient)
+                        .setParameter(PATIENT_PARAMETER, patient)
                         .setMaxResults(2);
         bind(query, plan, "k", key);
         var found = rows(query);
@@ -541,7 +628,7 @@ public class CdsExportDataSummaryReadDao {
                                                     + table
                                                     + "` d where "
                                                     + predicate(table))
-                                    .setParameter("patient", patient));
+                                    .setParameter(PATIENT_PARAMETER, patient));
             if (found.size() != 1) throw invalid();
             long count = number(found.getFirst()[0]);
             if (count > 0) result.add(new CdsExportListedSourceDto(table, count));
@@ -659,14 +746,16 @@ public class CdsExportDataSummaryReadDao {
         for (int i = 0; i < plan.keys().size(); i++) query.setParameter(prefix + i, key.get(i));
     }
 
-    /** Exact key values: integers as Long, character keys as their stored text. */
-    private static List<Object> key(Plan plan, Object[] row, int offset) {
+    /**
+     * Exact key values: integers as Long, character keys as their stored text. A part of a key can be empty text: an answer
+     * of the form engine that stands in no table of the form has an empty row key.
+     */
+    static List<Object> key(Plan plan, Object[] row, int offset) {
         var key = new ArrayList<Object>();
         for (int i = 0; i < plan.keys().size(); i++) {
             Object value = row[offset + i];
             if (plan.integerKeys().contains(plan.keys().get(i))) key.add(number(value));
-            else if (value instanceof String text && !text.isEmpty() && text.length() <= 255)
-                key.add(text);
+            else if (value instanceof String text && text.length() <= 255) key.add(text);
             else throw invalid();
         }
         return List.copyOf(key);

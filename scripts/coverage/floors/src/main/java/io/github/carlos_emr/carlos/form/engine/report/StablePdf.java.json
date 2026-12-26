@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/report/StablePdf.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 85.71428571428571,
+    "instructions": 94.0,
+    "branches": 100.0,
+    "missedLines": [
+      52,
+      53,
+      54,
+      76,
+      77,
+      93,
+      94,
+      101,
+      113,
+      114
+    ],
+    "missedBranchLines": [
+      51,
+      75,
+      97,
+      99,
+      101
+    ],
+    "executableLines": 54,
+    "sourceBlob": "a277233ab1fd2e4b84e9f79445913907302780e1"
+  },
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+}

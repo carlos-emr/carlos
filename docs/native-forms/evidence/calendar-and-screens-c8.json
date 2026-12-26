@@ -1,0 +1,197 @@
+{
+  "scope": "Synthetic demo Chromium, CARLOS d09 stock versus Java 25 candidate WAR. Initial screens, no clinical writes.",
+  "candidate_sha256": "a37c9ce512a9bbf19ae947c9868381661e35eb6413d9fe069538a7c86359a48c",
+  "stock_sha256": "f4d84411e84b42f79156d4e736f95b8d831c428a026926bf841c97ab43715328",
+  "wide": {
+    "2minwalk": {
+      "dimensions": [
+        1280,
+        960
+      ],
+      "different_pixels": 0,
+      "bounding_box": null,
+      "status": 200,
+      "console_errors": 0,
+      "network_errors": 0
+    },
+    "caregiver-sf36": {
+      "dimensions": [
+        1280,
+        960
+      ],
+      "different_pixels": 0,
+      "bounding_box": null,
+      "status": 200,
+      "console_errors": 0,
+      "network_errors": 0
+    },
+    "cesd": {
+      "dimensions": [
+        1280,
+        960
+      ],
+      "different_pixels": 0,
+      "bounding_box": null,
+      "status": 200,
+      "console_errors": 0,
+      "network_errors": 0
+    },
+    "falls-history": {
+      "dimensions": [
+        1280,
+        960
+      ],
+      "different_pixels": 0,
+      "bounding_box": null,
+      "status": 200,
+      "console_errors": 0,
+      "network_errors": 0
+    },
+    "home-fast": {
+      "dimensions": [
+        1280,
+        960
+      ],
+      "different_pixels": 0,
+      "bounding_box": null,
+      "status": 200,
+      "console_errors": 0,
+      "network_errors": 0
+    },
+    "internet-access": {
+      "dimensions": [
+        1280,
+        960
+      ],
+      "different_pixels": 0,
+      "bounding_box": null,
+      "status": 200,
+      "console_errors": 0,
+      "network_errors": 0
+    },
+    "risk-assessment": {
+      "dimensions": [
+        1280,
+        960
+      ],
+      "different_pixels": 0,
+      "bounding_box": null,
+      "status": 200,
+      "console_errors": 0,
+      "network_errors": 0
+    },
+    "satisfaction-scale": {
+      "dimensions": [
+        1280,
+        960
+      ],
+      "different_pixels": 0,
+      "bounding_box": null,
+      "status": 200,
+      "console_errors": 0,
+      "network_errors": 0
+    },
+    "sf36": {
+      "dimensions": [
+        1280,
+        960
+      ],
+      "different_pixels": 0,
+      "bounding_box": null,
+      "status": 200,
+      "console_errors": 0,
+      "network_errors": 0
+    },
+    "treatment-preference": {
+      "dimensions": [
+        1280,
+        960
+      ],
+      "different_pixels": 0,
+      "bounding_box": null,
+      "status": 200,
+      "console_errors": 0,
+      "network_errors": 0
+    }
+  },
+  "narrow": {
+    "2minwalk": {
+      "dimensions": [
+        768,
+        768
+      ],
+      "different_pixels": 0,
+      "bounding_box": null,
+      "status": 200,
+      "console_errors": 0,
+      "network_errors": 0
+    },
+    "internet-access": {
+      "dimensions": [
+        768,
+        768
+      ],
+      "different_pixels": 0,
+      "bounding_box": null,
+      "status": 200,
+      "console_errors": 0,
+      "network_errors": 0
+    },
+    "treatment-preference": {
+      "dimensions": [
+        768,
+        768
+      ],
+      "different_pixels": 0,
+      "bounding_box": null,
+      "status": 200,
+      "console_errors": 0,
+      "network_errors": 0
+    },
+    "falls-history": {
+      "dimensions": [
+        768,
+        768
+      ],
+      "different_pixels": 0,
+      "bounding_box": null,
+      "status": 200,
+      "console_errors": 0,
+      "network_errors": 0
+    },
+    "risk-assessment": {
+      "dimensions": [
+        768,
+        768
+      ],
+      "different_pixels": 0,
+      "bounding_box": null,
+      "status": 200,
+      "console_errors": 0,
+      "network_errors": 0
+    }
+  },
+  "calendar": {
+    "target": "p1_date1w",
+    "invalidRejected": true,
+    "confirmed": "29/02/2024",
+    "cancelRetained": true,
+    "dayClick": "2024-02-14",
+    "draftOnly": true,
+    "cancelDayRetained": true,
+    "noPost": true,
+    "unchangedState": true,
+    "complete": true,
+    "console_errors": 0
+  },
+  "measurement": {
+    "measuredRead": true,
+    "readStatus": 200,
+    "observedDate": "2024-02-29",
+    "cancelRetainedFormField": true,
+    "noWrite": true,
+    "rowsUnchanged": true,
+    "complete": true,
+    "console_errors": 0
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/Evidence.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 91.66666666666667,
+    "instructions": 90.85365853658537,
+    "branches": 91.66666666666667,
+    "missedLines": [
+      71,
+      72
+    ],
+    "missedBranchLines": [
+      56
+    ],
+    "executableLines": 24,
+    "sourceBlob": "66767753f6d2ac0f05b1de9e097dd68c91ecf91e"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

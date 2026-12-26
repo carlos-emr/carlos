@@ -170,7 +170,14 @@ class TestOscar15SiteFixture(unittest.TestCase):
                 self.assertEqual(column["source_type"],
                                  self.declared[(table, source)], name)
         self.assertEqual(counts, {"adaptive": 11, "needs-ruling": 7,
-                                  "dropped": 15, "absent": 4})
+                                  "dropped": 15, "absent": 14})
+        # Ten of the absent ones are the order fields that V1.0.59.101 keeps.
+        self.assertEqual({(t, c["column"]) for t, c in decided if c["decision"] == "absent"},
+                         {("DemographicContact", "programNo"), ("DigitalSignature", "ModuleType"),
+                          ("lst_orgcd", "codeCsv"), ("lst_orgcd", "fullCode")}
+                         | {("formLabReq07", name) for name in (
+                             "copy2clinician", "copyAddress", "copyFname", "copyLname", "fobt_CCC",
+                             "fobt_nonCCC", "psa_free", "psa_insured", "psa_total", "psa_uninsured")})
         self.assertEqual({c["column"] for t, c in decided
                           if t == "DHIRSubmissionLog" and c["decision"] == "dropped"},
                          {"contentLocation", "status"})

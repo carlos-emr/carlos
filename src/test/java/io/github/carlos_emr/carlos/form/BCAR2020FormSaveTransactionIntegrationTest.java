@@ -64,6 +64,10 @@ class BCAR2020FormSaveTransactionIntegrationTest extends CarlosTestBase {
         actor = mock(LoggedInInfo.class);
         when(actor.getLoggedInProviderNo()).thenReturn("999998");
         source = tx.execute(status -> {
+            em.createNativeQuery("""
+                    INSERT INTO demographic (demographic_no, first_name, last_name, sex)
+                    VALUES (5299, 'BC-AR', 'Synthetic', 'F')
+                    """).executeUpdate();
             FormBCAR2020 header = new FormBCAR2020();
             header.setDemographicNo(5299);
             header.setProviderNo("999997");
@@ -95,6 +99,7 @@ class BCAR2020FormSaveTransactionIntegrationTest extends CarlosTestBase {
                 em.createQuery("DELETE FROM FormBCAR2020Text WHERE formId = :id").setParameter("id", id).executeUpdate();
                 forms.remove(id);
             }
+            em.createNativeQuery("DELETE FROM demographic WHERE demographic_no=5299").executeUpdate();
         });
     }
 
@@ -260,6 +265,8 @@ class BCAR2020FormSaveTransactionIntegrationTest extends CarlosTestBase {
             assertThat(action.saveAndExit()).isEqualTo("exit");
             assertThat(committed[0]).isTrue();
             committed[0] = false;
+            Integer latest = tx.execute(status -> forms.getLatestActiveFormIdByDemographic(5299));
+            request.setParameter("formId", latest.toString());
             assertThat(action.save()).isEqualTo("none");
             assertThat(committed[0]).isTrue();
             assertThat(response.getRedirectedUrl()).startsWith("/form/formBCAR2020Attachments?demographic_no=5299&formId=");

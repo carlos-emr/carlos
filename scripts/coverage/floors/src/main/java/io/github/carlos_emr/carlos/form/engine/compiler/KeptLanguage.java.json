@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/KeptLanguage.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 91.17647058823529,
+    "missedLines": [],
+    "missedBranchLines": [
+      51,
+      61,
+      79
+    ],
+    "executableLines": 27,
+    "sourceBlob": "9df5782e94c4051cbb923888a07405ac9c940beb"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

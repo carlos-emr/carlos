@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/PreventionAppendOperation.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.57142857142857,
+    "instructions": 97.5,
+    "branches": 92.1875,
+    "missedLines": [
+      141
+    ],
+    "missedBranchLines": [
+      118,
+      138,
+      156,
+      162
+    ],
+    "executableLines": 70,
+    "sourceBlob": "e447144c35b639e2615307b2a2124ddddfd5c609"
+  },
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+}

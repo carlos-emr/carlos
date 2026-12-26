@@ -33,14 +33,18 @@ package io.github.carlos_emr.carlos.commn.dao.forms;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import org.hibernate.Session;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.model.FormBooleanValue;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
 
+import io.github.carlos_emr.carlos.form.model.FormRourke2020Constants;
+import io.github.carlos_emr.carlos.form.LegacyRourkeRevision;
 import jakarta.persistence.Query;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
+import java.util.Properties;
 
 @Repository
 public class Rourke2020Dao extends AbstractDaoImpl<FormRourke2020> {
@@ -59,17 +63,48 @@ public class Rourke2020Dao extends AbstractDaoImpl<FormRourke2020> {
         return query.getResultList();
     }
 
+    /** The legacy entity omits archived. Archiving the newest row must not reactivate an older revision. */
+    public boolean isLatestActiveRevision(int patient, int revision) {
+        return !entityManager.createNativeQuery("""
+                SELECT ID FROM formRourke2020
+                 WHERE demographic_no = :patient AND ID = :revision AND archived = 0
+                   AND ID = (SELECT MAX(ID) FROM formRourke2020 WHERE demographic_no = :patient)
+                """)
+                .setParameter("patient", patient)
+                .setParameter("revision", revision)
+                .getResultList().isEmpty();
+    }
+
+    /** A boxed ID must load the same recorded choices as a primitive ID. */
     @Override
     public FormRourke2020 find(int id) {
+        return find(Integer.valueOf(id));
+    }
+
+    @Override
+    public FormRourke2020 find(Object id) {
         // get form
         FormRourke2020 form = super.find(id);
+        if (form == null) return null;
 
         // set boolean fields from FormBooleanValues
         FormBooleanValueDao formBooleanValueDao = SpringUtils.getBean(FormBooleanValueDao.class);
-        HashMap<String, FormBooleanValue> booleanValueMap = formBooleanValueDao.findAllForForm(form);
-        form.setBooleanValueMap(booleanValueMap);
+        form.setBooleanValueMap(formBooleanValueDao.findRourkeChoices(form));
 
         return form;
+    }
+
+    /** Lock, merge and append in a single Spring transaction, including every batch of child rows. */
+    @Transactional(rollbackFor = Exception.class)
+    public int appendRevision(FormRourke2020 draft, Properties posted) {
+        int sourceId = entityManager.unwrap(Session.class).doReturningWork(connection ->
+                LegacyRourkeRevision.lockSource(connection, draft, posted.getProperty("formId")));
+        SpringUtils.getBean(OriginalFormTable.class).requireWritable(FormRourke2020.FORM_TABLE);
+        FormRourke2020 source = sourceId == 0 ? null : find(sourceId);
+        draft.preserveBooleanValues(posted, id -> id == sourceId ? source : null,
+                FormRourke2020Constants.BOOLEAN_FIELD_NAMES, FormRourke2020Constants.BOOLEAN_FIELD_SUFFIXES);
+        if (source != null) LegacyRourkeRevision.retain2020Fields(source, draft);
+        return saveEntity(draft).getId();
     }
 
     @Override

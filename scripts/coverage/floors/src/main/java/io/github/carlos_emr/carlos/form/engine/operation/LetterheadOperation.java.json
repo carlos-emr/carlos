@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/LetterheadOperation.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 96.45868465430017,
+    "branches": 67.6470588235294,
+    "missedLines": [],
+    "missedBranchLines": [
+      70,
+      80,
+      86,
+      87,
+      91,
+      110,
+      111,
+      117
+    ],
+    "executableLines": 50,
+    "sourceBlob": "48cd365431db70c73920b172157990d123db913f"
+  },
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+}

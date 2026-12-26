@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/FormContext.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 91.66666666666667,
+    "instructions": 88.3743842364532,
+    "branches": 75.0,
+    "missedLines": [
+      228,
+      229,
+      230,
+      231,
+      232,
+      293,
+      294,
+      295,
+      305
+    ],
+    "missedBranchLines": [
+      116,
+      124,
+      125,
+      156,
+      168,
+      191,
+      193,
+      199,
+      200,
+      207,
+      213,
+      214,
+      220,
+      229,
+      230,
+      250,
+      258,
+      267,
+      292,
+      316
+    ],
+    "executableLines": 108,
+    "sourceBlob": "1113c10361f9d415de100867ffde63955f4f0062"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

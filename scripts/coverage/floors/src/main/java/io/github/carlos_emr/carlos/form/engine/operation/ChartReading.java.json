@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/ChartReading.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.96969696969697,
+    "instructions": 96.98492462311557,
+    "branches": 93.75,
+    "missedLines": [
+      125
+    ],
+    "missedBranchLines": [
+      51,
+      79,
+      96,
+      105,
+      119
+    ],
+    "executableLines": 33,
+    "sourceBlob": "05274639255ff3194a82e84d9e09fb3cd6202051"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

@@ -1,0 +1,207 @@
+{
+  "form": "bc-ar-2020",
+  "syntheticOnly": true,
+  "timeZone": "America/Vancouver",
+  "packageSha256": "1b8a125c9cfa6b4fd96a6d3aea151ebf6984f93a57cd41713bca3912c3d2b466",
+  "initialWarSha256": "97ef7a2de3e06dae0c8c4b1a27a5ff0eaa4cf28ba538051e13a7c83989ec5909",
+  "history": {
+    "source": "OSCAR 19 BC 5040 SQL fixture",
+    "method": "Isolated copy for one synthetic chart. Only the demographic foreign key on the seven headers was reassigned. Revisions 1 through 7 kept their IDs.",
+    "comparison": "Decoded all columns from hexadecimal in UTC. Compared sorted rows with the UTF-8 source, including CRLF, before and after clinician edits.",
+    "beforeAndAfter": {
+      "formBCAR2020": {
+        "rows": 7,
+        "cells": 35,
+        "sha256": "b0026668f0aadd80bf755fe9b0d3adacbc1edfac77472ecb232e9eafeb59ebe0"
+      },
+      "formBCAR2020Data": {
+        "rows": 176,
+        "cells": 1056,
+        "sha256": "3e43e47fd7968dbdb69d77785ccfde621922c0655000ab8b40bd655c0e656f02"
+      },
+      "formBCAR2020Text": {
+        "rows": 2,
+        "cells": 12,
+        "sha256": "1369a86f83e5384a267f5d2174eb232aa59eaa162214ba248df2342e1feea74e"
+      }
+    },
+    "importedPagesOpened": 6,
+    "populatedAnswersCheckedByPage": [
+      7,
+      3,
+      1,
+      1,
+      1,
+      2
+    ],
+    "update": "Saved visit 42 as revision 8 and reopened both versions. Every other child value, provider and timestamp was unchanged.",
+    "totalAppendsIncludingSeparateNewFormJourney": 6
+  },
+  "chart": {
+    "reference": "OSCAR 19.5036. Ran all ten controls on a separate synthetic chart with matching current data. Four requests returned HTTP 200. Six notes were already in the original page.",
+    "comparison": "All ten controls preserved existing answers. The appended text matched OSCAR after excluding an archived risk factor returned by the original application.",
+    "currentChartSections": [
+      "fetchMedications",
+      "fetchLongTermMedications",
+      "OMeds",
+      "fetchAllergies",
+      "SocHistory",
+      "FamHistory",
+      "MedHistory",
+      "Concerns",
+      "Reminders",
+      "fetchRiskFactors"
+    ],
+    "candidateReadsAtClick": 10,
+    "candidateReadStatus": 200,
+    "candidateExcluded": [
+      "Superseded notes",
+      "Locked notes",
+      "Archived notes",
+      "Archived medications",
+      "Archived allergies"
+    ],
+    "persistedDestinations": 3,
+    "oversizedImportBlocked": true,
+    "oversizedManualEditBlocked": true,
+    "chartMeasurementTypes": [
+      "WT",
+      "HT",
+      "BP",
+      "HR"
+    ],
+    "measurementReads": 9,
+    "measurementWrites": 4,
+    "cancelledWrites": 0,
+    "duplicateWritesOnSelection": 0,
+    "reopenedCalculations": [
+      "BMI",
+      "EDD from LMP across leap day"
+    ]
+  },
+  "reports": {
+    "attachmentsOnly": {
+      "selected": [
+        6
+      ],
+      "sheets": 5,
+      "extraLinesVerifiedExactlyOnce": 180,
+      "privacyStatement": true
+    },
+    "subset": {
+      "selected": [
+        1,
+        3
+      ],
+      "sheets": 2,
+      "attachmentsExcluded": true
+    },
+    "unsupportedCharacter": {
+      "status": 422,
+      "warning": true,
+      "storedAnswerPreserved": true
+    },
+    "referralHospital": {
+      "initialStatus": 422,
+      "reason": "The original page 2 template clipped a 26-character referral hospital name at character 8.",
+      "correctedTemplateSha256": "887b94880d53393bd19e3f4f77b25d9098ac5ae1437b5428092bea550f985d05",
+      "isolatedJasperChecks": [
+        "Page 2 only",
+        "All six pages",
+        "Full name above patient header and pointer in original box",
+        "Refused unreadable 255-letter field"
+      ]
+    }
+  },
+  "additionalTests": {
+    "server": "JUnit checked denied patient and issue access, archived and locked notes, missing fonts and rendering failures.",
+    "browser": "Playwright intercepted 403, 503, missing note, wrong section and transport errors. The previous answer remained visible and unchanged."
+  },
+  "restoredApplication": {
+    "warSha256": "024c92be98b9ad61892a7cd4cef123e84bd7b147825f6d65b229479f1f2a7a56",
+    "mode": "Playwright on the restored BC profile. Four report POSTs, zero clinical edits. No unsolicited chart reads or browser errors.",
+    "restart": "The test host ran out of memory after five complete revision groups. After a restart of the same WAR on the same database, the test restarted at revision six and checked all remaining groups.",
+    "history": {
+      "sourceRevisions": 7,
+      "editedImportRevisions": 1,
+      "screensPerRevision": 6,
+      "controlsByScreen": [
+        349,
+        306,
+        369,
+        52,
+        52,
+        16
+      ],
+      "expectedValues": "Read the original OSCAR rows by revision and page, applying the declared defaults and repeated controls. Compared current synthetic chart identity with the read-only identity fields. Normalized textarea CRLF to LF only in the browser.",
+      "sourceControls": 8008,
+      "updatedControls": 1144,
+      "mismatches": 0,
+      "originalChildren": {
+        "clinicalAnswers": 130,
+        "storedIdentityValues": 21,
+        "providerMetadata": 27
+      },
+      "sourceRowsRechecked": 185,
+      "measurementsBefore": 4,
+      "measurementsAfter": 4
+    },
+    "separateNewRecord": {
+      "mountedReceiptsIncludingTheEditedImport": 6,
+      "links": "Checked the source ID for each revision, the signed-in provider and the active manifest digest. All receipts contained an editor identifier, command digest and security identifier.",
+      "revisionsChecked": 5,
+      "pageOne": "Each retained four measurements with matching chart entries, BMI, LMP and EDD.",
+      "attachments": "The last four revisions retained three enabled attachment fields. Their content matched the populated trial including the multiline version and the version with an unsupported print character."
+    },
+    "sixPageComparison": {
+      "method": "Rendered the isolated Jasper report and the report downloaded from restored CARLOS at 110 dpi using pdftoppm. Compared the full PNG bytes on each page.",
+      "matchingSheets": 6,
+      "sheetSha256": [
+        "2abe5fce0a7d8c53da4ae5c715ae59acd0d0e30d74660b904af4761815526fb8",
+        "a1437e3bb06b09ac95c329eb77cb6f6b13d9fc08a4d755d442a14ae44c54e2c2",
+        "6242f7b6ad7d38a068af282e08705d87d9626a79948ad51697f5270d261ade53",
+        "c725c3c29749e4b734f96b33636dffb6febd272946b7b5bc2e69e9fb3d039b3c",
+        "3ea202ed8a1c8b7132ffa1a0014175bd117b1123b919ec81d1b1edc38843e98a",
+        "5d0b7efc19bb1b57644e11a61f55db70d85b5bd17ed27ff4d6499535c855a8a6"
+      ]
+    },
+    "reports": [
+      {
+        "selection": [
+          2
+        ],
+        "http": 200,
+        "sheets": 1,
+        "checks": "Full referral hospital name once, with the in-box pointer."
+      },
+      {
+        "selection": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "http": 200,
+        "sheets": 6,
+        "checks": "Full referral hospital, visit 42 edit, end of the multiline note and privacy statement."
+      },
+      {
+        "selection": [
+          6
+        ],
+        "http": 200,
+        "sheets": 5,
+        "checks": "All 180 added lines exactly once."
+      },
+      {
+        "selection": [
+          6
+        ],
+        "http": 422,
+        "checks": "The original unsupported character remained stored. The report window showed a warning and exported no PDF."
+      }
+    ]
+  }
+}

@@ -1,0 +1,208 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.compiler;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNoException;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+
+import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
+import java.nio.file.Path;
+import java.util.Objects;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+@Tag("unit")
+@DisplayName("Rules for the reports of a package")
+class ReportCompilerUnitTest {
+    private static final String PLOT = "{'chart': {'x': {'type': '%s', 'min': %s, 'max': %s, 'from': 100, 'to': 300}, 'y': {'min': 0, 'max': 50, 'from': 400, 'to': 200},"
+            + " 'outside': [{'area': [[%s, 0], [%s, 50], [%s, 50]]}], 'series': [{'points': [{'x': %s, 'y': 5}]}]}}";
+    @TempDir
+    private Path folder;
+
+    private void compile(SamplePackage form) throws SpecException {
+        form.write(folder);
+        SamplePackage.compiler().compile(folder);
+    }
+
+    private SpecException refused(SamplePackage form) {
+        return catchThrowableOfType(SpecException.class, () -> compile(form));
+    }
+
+    private static SamplePackage plot(String type, String min, String max, String corner) {
+        String x = type.equals("date") ? "{'item': 'measuredOn'}" : "5";
+        return SamplePackage.of("shape-map").set("reports", "/plots", PLOT.formatted(type, min, max, corner, corner, corner, x))
+                .set("reports", "/reports/map/sheets/0/marks/-", "{'kind': 'plot', 'plot': 'chart'}");
+    }
+
+    /** The chart goes from 100 to 300 and from 200 to 400 on a paper of 612 by 792. */
+    @ParameterizedTest
+    @CsvSource(quoteCharacter = '"', delimiter = '|', value = {
+        "72 | 4 | 468 | 26 | |", "72 | 174 | 468 | 26 | |", "0 | 0 | 100 | 792 | |", "300 | 300 | 312 | 26 | |",
+        "72 | 4 | 541 | 26 | /width | goes from 0 to 612",
+        "72 | 770 | 468 | 23 | /height | goes from 0 to 792",
+        "72 | 175 | 468 | 26 | '' | lies on the chart"})
+    void shouldRefuseBoxForSentences_offThePaperOrOnTheChart(String x, String y, String width, String height, String part, String message) throws Exception {
+        var form = plot("decimal", "0", "10", "1").set("reports", "/plots/chart/notices", "{'x': %s, 'y': %s, 'width': %s, 'height': %s}".formatted(x, y, width, height));
+        if (part == null) compile(form);
+        else assertThat(refused(form)).hasMessageContaining(message).extracting(SpecException::pointer).isEqualTo("/plots/chart/notices" + part.replace("'", ""));
+    }
+
+    @Test
+    void shouldAcceptListedAnswer_withSheetsOfTheReport() {
+        assertThatNoException().isThrownBy(() -> compile(SamplePackage.of("shape-map").set("reports", "/reports/map/unplaced/0/sheets", "['front']")));
+    }
+
+    @Test
+    void shouldRefuseListedAnswer_whenItsSheetIsUnknown() {
+        // A misspelt sheet would hide the answer from every report.
+        assertThat(refused(SamplePackage.of("shape-map").set("reports", "/reports/map/unplaced/0/sheets", "['frnt']"))).hasMessageContaining("frnt")
+                .extracting(SpecException::pointer).isEqualTo("/reports/map/unplaced/0/sheets/0");
+    }
+
+    @Test
+    void shouldRefuseDefaultSelection_thatTheReportDoesNotHave() {
+        assertThat(refused(SamplePackage.of("shape-map").set("reports", "/reports/map/defaultSelection", "'frnt'"))).hasMessageContaining("frnt")
+                .extracting(SpecException::pointer).isEqualTo("/reports/map/defaultSelection");
+    }
+
+    /** Three ticks of one question had one label, so a tick at "no" was printed as the topic with a Yes behind it. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "Shape: circle | Shape: square | | ",
+        " | | | ",
+        "Shape | Shape: square | circle | 1",
+        "Shape: circle | Shape | square | 2",
+        "Circle or square | circle  or SQUARE | circleSeen | 2",
+        "Circle, area | | | ",
+        "Area: circle | area | area | 2",
+    })
+    void shouldRefuseLabel_thatDoesNotTellAnswersApart(String circle, String square, String named, String entry) throws Exception {
+        var form = SamplePackage.of("shape-map").set("behaviour", "/choices", "[{'members': ['circleSeen', 'squareSeen', 'outline']}]");
+        for (String[] tick : new String[][] {{"circleSeen", circle}, {"squareSeen", square}}) {
+            form = form.set("reports", "/reports/map/unplaced/-", "{'item': '%s'%s}".formatted(tick[0], tick[1] == null ? "" : ", 'label': '" + tick[1] + "'"));
+        }
+        if (named == null) compile(form);
+        else assertThat(refused(form)).hasMessageContainingAll("\"" + named + "\"", "1".equals(entry) ? "circleSeen" : "squareSeen").extracting(SpecException::pointer).isEqualTo("/reports/map/unplaced/" + entry + "/label");
+    }
+
+    /** A name that never stands on paper cannot be mistaken for another one. */
+    @ParameterizedTest
+    @CsvSource(quoteCharacter = '"', delimiter = '|', value = {"true | ", "false | , 'when': {'not': {'answered': {'item': 'remark'}}}"})
+    void shouldCompareOnlyNames_thatCanBePrinted(boolean accepted, String when) throws Exception {
+        var form = SamplePackage.of("shape-map").set("reports", "/reports/map/unplaced/-", "{'item': 'circleSeen', 'label': 'Shape'}")
+                .set("reports", "/reports/map/unplaced/-", "{'item': 'squareSeen', 'label': 'Shape', 'print': 'omit', 'reason': 'FAKE'" + Objects.requireNonNullElse(when, "") + "}");
+        if (accepted) compile(form);
+        else assertThat(refused(form)).hasMessageContaining("same name as \"circleSeen\"");
+    }
+
+    /** A landscape sheet with a body came out upright. */
+    @ParameterizedTest
+    @CsvSource(quoteCharacter = '"', delimiter = '|', value = {"'size': [842, 595], | size", "'size': [595, 842], | size", "'background': {'asset': 'assets/grid.png'}, | background", "'foot': {'x': 300, 'y': 20}, | foot",
+        "'size': [612, 792], | ", " | "})
+    void shouldRefuseASheetWithABody_thatIsNoLetterPaper(String more, String pointer) throws Exception {
+        String fields = Stream.of("measuredOn", "circleSeen", "squareSeen", "outline", "shapeSize", "edgeTop", "edgeLeft", "edgeSum", "remark").map("{'kind': 'field', 'item': '%s'}"::formatted).collect(Collectors.joining(", "));
+        String sheet = "{'id': 'front', %s'body': [%s]}".formatted(Objects.requireNonNullElse(more, ""), fields);
+        var form = SamplePackage.of("shape-map").set("reports", "/reports/map/sheets/0", sheet);
+        if (pointer == null) compile(form);
+        else assertThat(refused(form)).hasMessageContaining("marks").extracting(SpecException::pointer).isEqualTo("/reports/map/sheets/0/" + pointer);
+    }
+
+    /** A row of the chart is no answer of the form, so nobody would miss its tick behind the form. */
+    @ParameterizedTest
+    @CsvSource(quoteCharacter = '"', delimiter = '|', value = {
+        "{'kind': 'mark', 'when': {'eq': [{'var': 'row', 'field': 'value'}, '1']}, 'x': 60, 'y': 50} | ",
+        "{'kind': 'box', 'when': {'eq': [{'var': 'row', 'field': 'value'}, '1']}, 'x': 60, 'y': 50, 'width': 9, 'height': 9} | ",
+        "{'kind': 'caption', 'text': 'high', 'when': {'eq': [{'var': 'row', 'field': 'value'}, '1']}, 'x': 60, 'y': 50} | accepted",
+        "{'kind': 'line', 'x': 60, 'y': 50, 'x2': 69, 'y2': 50} | accepted",
+    })
+    void shouldRefuseTickOfARow_thatCanGoOnBehindTheForm(String mark, String accepted) throws Exception {
+        String rows = "{'kind': 'rows', 'from': {'result': 'earlierLengths'}, 'step': 9, %s'marks': [{'kind': 'text', 'value': {'var': 'row', 'field': 'value'}, 'x': 9, 'y': 50}, " + mark + "]}";
+        var goesOn = SamplePackage.of("shape-map").set("reports", "/reports/map/sheets/0/marks/0", rows.formatted(""));
+        if (accepted == null) assertThat(refused(goesOn)).hasMessageContaining("overflow").extracting(SpecException::pointer).isEqualTo("/reports/map/sheets/0/marks/0/marks/1");
+        else compile(goesOn);
+        compile(SamplePackage.of("shape-map").set("reports", "/reports/map/sheets/0/marks/0", rows.formatted("'overflow': 'refuse', ")));
+    }
+
+    /** The marks of a sheet can be measured in pixels of its art, a chart without art never is. Its points were drawn beside the paper without a word. */
+    @ParameterizedTest
+    @CsvSource(quoteCharacter = '"', delimiter = '|', value = {"/x/to | 612 | ", "/x/to | 1027 | goes from 0 to 612", "/x/from | -1 | goes from 0 to 612", "/y/from | 793 | goes from 0 to 792",
+        "/background | {'asset': 'assets/grid.png'} | goes from 0 to 16"})
+    void shouldRefuseChart_thatGoesBesideThePaper(String part, String value, String message) throws Exception {
+        var form = plot("decimal", "0", "10", "1").set("reports", "/plots/chart" + part, value);
+        if (message == null) compile(form);
+        else assertThat(refused(form)).hasMessageContaining(message).extracting(SpecException::pointer).isEqualTo("/plots/chart" + ("/background".equals(part) ? "/x/from" : part));
+    }
+
+    @Test
+    void shouldAcceptDates_onADateAxis() {
+        assertThatNoException().isThrownBy(() -> compile(plot("date", "'2026-01-01'", "'2026-12-31'", "'2026-02-28'")));
+    }
+
+    @ParameterizedTest
+    @CsvSource(quoteCharacter = '"', delimiter = '|', value = {
+        "decimal | '2026-01-01' | 10 | 1 | /plots/chart/x/min",
+        "decimal | 0 | 10 | '2026-01-01' | /plots/chart/outside/0/area/0/0",
+        "date | '2026-01-01' | '2026-02-30' | 1 | /plots/chart/x/max",
+        "date | '2026-01-01' | '2026-01-01' | 1 | /plots/chart/x",
+    })
+    void shouldRefuseAxis_withAnEndThatHasNoPlace(String type, String min, String max, String corner, String pointer) {
+        assertThat(refused(plot(type, min, max, corner))).extracting(SpecException::pointer).isEqualTo(pointer);
+    }
+
+    @Test
+    void shouldRefuseTextMark_whenScaledFontMinSizeOrLeadingFallsBelowLegibilityFloor() throws Exception {
+        var tinyFont = SamplePackage.of("shape-map").set("reports", "/reports/map/sheets/0/marks/9/font", "{'size': 3.5}");
+        assertThat(refused(tinyFont)).hasMessageContaining("4.0 pt").extracting(SpecException::pointer).isEqualTo("/reports/map/sheets/0/marks/9/font/size");
+
+        var tinyMin = SamplePackage.of("shape-map").set("reports", "/reports/map/sheets/0/marks/9/minSize", "3.0");
+        assertThat(refused(tinyMin)).hasMessageContaining("4.0 pt").extracting(SpecException::pointer).isEqualTo("/reports/map/sheets/0/marks/9/minSize");
+
+        var tightLeading = SamplePackage.of("shape-map").set("reports", "/reports/map/sheets/0/marks/9/leading", "2.5");
+        assertThat(refused(tightLeading)).hasMessageContaining("too tight").extracting(SpecException::pointer).isEqualTo("/reports/map/sheets/0/marks/9/leading");
+
+        // At 4.0 pt with 3.2 pt leading (0.8x), the mark meets the floor and compiles cleanly.
+        var atFloor = SamplePackage.of("shape-map")
+                .set("reports", "/reports/map/sheets/0/marks/9/minSize", "4.0")
+                .set("reports", "/reports/map/sheets/0/marks/9/leading", "3.2");
+        assertThatNoException().isThrownBy(() -> compile(atFloor));
+    }
+
+    @Test
+    void shouldAllowZeroWeightFilledBox_whileRefusingZeroLineWeightAndZeroTextWidth() throws Exception {
+        var borderlessFill = SamplePackage.of("shape-map")
+                .set("reports", "/reports/map/sheets/0/marks/-", "{'kind': 'box', 'x': 10, 'y': 10, 'width': 20, 'height': 12, 'fill': '#ffffff', 'weight': 0}");
+        assertThatNoException().isThrownBy(() -> compile(borderlessFill));
+
+        var zeroLine = SamplePackage.of("shape-map")
+                .set("reports", "/reports/map/sheets/0/marks/-", "{'kind': 'line', 'x': 10, 'y': 10, 'x2': 30, 'y2': 10, 'weight': 0}");
+        assertThat(refused(zeroLine)).extracting(SpecException::pointer).isEqualTo("/reports/map/sheets/0/marks/10/weight");
+
+        var zeroTextWidth = SamplePackage.of("shape-map")
+                .set("reports", "/reports/map/sheets/0/marks/9/width", "0");
+        assertThat(refused(zeroTextWidth)).extracting(SpecException::pointer).isEqualTo("/reports/map/sheets/0/marks/9/width");
+    }
+}

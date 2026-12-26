@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/RecordLoader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 94.82758620689656,
+    "instructions": 93.05799648506151,
+    "branches": 83.08823529411765,
+    "missedLines": [
+      150,
+      151,
+      214,
+      215,
+      273,
+      274
+    ],
+    "missedBranchLines": [
+      94,
+      110,
+      128,
+      148,
+      167,
+      169,
+      172,
+      203,
+      204,
+      205,
+      206,
+      241,
+      262,
+      269,
+      279,
+      286,
+      318
+    ],
+    "executableLines": 115,
+    "sourceBlob": "36de562ce88c5ec1c9b1abee2ec8c4a70278d521"
+  },
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+}

@@ -3,11 +3,19 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationClinicalData2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 192,
-    "lines": 85.71428571428571,
-    "instructions": 87.36263736263736,
-    "branches": 75.0,
-    "sourceBlob": "c840d894f4feaac36c18969122ebb62581bdd2e7"
+    "lines": 94.44444444444444,
+    "instructions": 95.78947368421052,
+    "branches": 87.5,
+    "missedLines": [
+      139,
+      184
+    ],
+    "missedBranchLines": [
+      92,
+      111
+    ],
+    "executableLines": 36,
+    "sourceBlob": "aaf7d91f862307ff9b6b51c5bc9b5b59a0d288aa"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "18e92d9f79d17e575e000f4b50cf72542b8adac70c060b9742a37a690da76cef"
 }

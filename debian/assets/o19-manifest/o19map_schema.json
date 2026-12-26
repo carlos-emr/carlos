@@ -1,8 +1,8 @@
 {
- "format": 6,
+ "format": 8,
  "kind": "o19map-schema",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-11+88fa160d",
+ "SCHEMA_MAP_VERSION": "o19map-13+11e82b0d",
  "O19_PROFILE": "on",
  "O19_SOURCE_COMMIT": "a7900d569d3faf741993e5e1da8c14021bbefede",
  "O19_STABLE_SOURCE_COMMIT": "b425be066fa17f7dff0a4e0ee58e41bf89b83d81",
@@ -4298,6 +4298,41 @@
     "toDoProstateCancer"
    ]
   },
+  "formBCAR2020": {
+   "class": "copy",
+   "cols": [
+    "id",
+    "demographic_no",
+    "provider_no",
+    "formCreated",
+    "formEdited"
+   ],
+   "native_form": "verbatim-v1"
+  },
+  "formBCAR2020Data": {
+   "class": "copy",
+   "cols": [
+    "form_id",
+    "provider_no",
+    "page_no",
+    "field",
+    "val",
+    "field_edited"
+   ],
+   "native_form": "verbatim-v1"
+  },
+  "formBCAR2020Text": {
+   "class": "copy",
+   "cols": [
+    "form_id",
+    "provider_no",
+    "page_no",
+    "field",
+    "val",
+    "field_edited"
+   ],
+   "native_form": "verbatim-v1"
+  },
   "formBCHP": {
    "class": "copy",
    "cols": [
@@ -5662,6 +5697,33 @@
     "infoN"
    ]
   },
+  "formInvoice": {
+   "class": "copy",
+   "cols": [
+    "ID",
+    "demographic_no",
+    "provider_no",
+    "formCreated",
+    "formEdited",
+    "patientName",
+    "c_address",
+    "c_address2",
+    "c_phone",
+    "dateOfBirth",
+    "patientSex",
+    "c_phn",
+    "date_invoice",
+    "invoiceTo",
+    "invoiceRef",
+    "date_service",
+    "serviceType",
+    "amountBilled",
+    "comments",
+    "signature",
+    "date_signature"
+   ],
+   "native_form": "verbatim-v1"
+  },
   "formLabReq": {
    "class": "copy",
    "cols": [
@@ -5860,40 +5922,18 @@
     "v_immune_HepatitisC",
     "v_immune_HepatitisB",
     "v_immune_HepatitisA",
-    "patientChartNo"
-   ],
-   "dropped": {
-    "fobt_nonCCC": {
-     "nondefault": "s.`fobt_nonCCC` IS NOT NULL AND s.`fobt_nonCCC` <> ''"
-    },
-    "fobt_CCC": {
-     "nondefault": "s.`fobt_CCC` IS NOT NULL AND s.`fobt_CCC` <> ''"
-    },
-    "psa_total": {
-     "nondefault": "s.`psa_total` IS NOT NULL AND s.`psa_total` <> ''"
-    },
-    "psa_free": {
-     "nondefault": "s.`psa_free` IS NOT NULL AND s.`psa_free` <> ''"
-    },
-    "psa_insured": {
-     "nondefault": "s.`psa_insured` IS NOT NULL AND s.`psa_insured` <> ''"
-    },
-    "psa_uninsured": {
-     "nondefault": "s.`psa_uninsured` IS NOT NULL AND s.`psa_uninsured` <> ''"
-    },
-    "copy2clinician": {
-     "nondefault": "s.`copy2clinician` IS NOT NULL AND s.`copy2clinician` <> ''"
-    },
-    "copyLname": {
-     "nondefault": "s.`copyLname` IS NOT NULL AND s.`copyLname` <> ''"
-    },
-    "copyFname": {
-     "nondefault": "s.`copyFname` IS NOT NULL AND s.`copyFname` <> ''"
-    },
-    "copyAddress": {
-     "nondefault": "s.`copyAddress` IS NOT NULL AND s.`copyAddress` <> ''"
-    }
-   }
+    "patientChartNo",
+    "copy2clinician",
+    "copyLname",
+    "copyFname",
+    "copyAddress",
+    "psa_free",
+    "psa_total",
+    "psa_insured",
+    "psa_uninsured",
+    "fobt_nonCCC",
+    "fobt_CCC"
+   ]
   },
   "formLabReq10": {
    "class": "copy",
@@ -9612,14 +9652,7 @@
     "p4_physical48m",
     "p4_nippisingattained"
    ],
-   "dropped": {
-    "ID": {
-     "nondefault": "s.`ID` IS NOT NULL AND s.`ID` <> 0"
-    }
-   },
-   "value_exprs": {
-    "ID": "s.`ID`"
-   }
+   "native_form": "verbatim-v1"
   },
   "formSF36": {
    "class": "copy",
@@ -10524,7 +10557,14 @@
    ]
   },
   "form_boolean_value": {
-   "class": "archive"
+   "class": "copy",
+   "cols": [
+    "form_name",
+    "form_id",
+    "field_name",
+    "value"
+   ],
+   "native_form": "verbatim-v1"
   },
   "form_hsfo2_visit": {
    "class": "copy",
@@ -16647,6 +16687,29 @@
    "examGenitalia",
    "toDoProstateCancer"
   ],
+  "formBCAR2020": [
+   "id",
+   "demographic_no",
+   "provider_no",
+   "formCreated",
+   "formEdited"
+  ],
+  "formBCAR2020Data": [
+   "form_id",
+   "provider_no",
+   "page_no",
+   "field",
+   "val",
+   "field_edited"
+  ],
+  "formBCAR2020Text": [
+   "form_id",
+   "provider_no",
+   "page_no",
+   "field",
+   "val",
+   "field_edited"
+  ],
   "formBCHP": [
    "ID",
    "demographic_no",
@@ -17961,6 +18024,29 @@
    "infoY",
    "infoN"
   ],
+  "formInvoice": [
+   "ID",
+   "demographic_no",
+   "provider_no",
+   "formCreated",
+   "formEdited",
+   "patientName",
+   "c_address",
+   "c_address2",
+   "c_phone",
+   "dateOfBirth",
+   "patientSex",
+   "c_phn",
+   "date_invoice",
+   "invoiceTo",
+   "invoiceRef",
+   "date_service",
+   "serviceType",
+   "amountBilled",
+   "comments",
+   "signature",
+   "date_signature"
+  ],
   "formLabReq": [
    "ID",
    "demographic_no",
@@ -18154,7 +18240,17 @@
    "v_immune_HepatitisC",
    "v_immune_HepatitisB",
    "v_immune_HepatitisA",
-   "patientChartNo"
+   "patientChartNo",
+   "copy2clinician",
+   "copyLname",
+   "copyFname",
+   "copyAddress",
+   "psa_free",
+   "psa_total",
+   "psa_insured",
+   "psa_uninsured",
+   "fobt_nonCCC",
+   "fobt_CCC"
   ],
   "formLabReq10": [
    "ID",
@@ -22698,6 +22794,12 @@
    "WHRBLastData",
    "WHRBLastDataEnteredDate"
   ],
+  "form_boolean_value": [
+   "form_name",
+   "form_id",
+   "field_name",
+   "value"
+  ],
   "form_hsfo2_visit": [
    "ID",
    "demographic_no",
@@ -26763,7 +26865,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-11+f5e13e31",
+   "SCHEMA_MAP_VERSION": "o19map-13+d7da9e71",
    "O19_PROFILE": "bc",
    "TABLES": {
     "AppDefinition": {
@@ -33402,7 +33504,8 @@
       "provider_no",
       "formCreated",
       "formEdited"
-     ]
+     ],
+     "native_form": "verbatim-v1"
     },
     "formBCAR2020Data": {
      "class": "copy",
@@ -33413,7 +33516,8 @@
       "field",
       "val",
       "field_edited"
-     ]
+     ],
+     "native_form": "verbatim-v1"
     },
     "formBCAR2020Text": {
      "class": "copy",
@@ -33424,7 +33528,8 @@
       "field",
       "val",
       "field_edited"
-     ]
+     ],
+     "native_form": "verbatim-v1"
     },
     "formBCBirthSumMo": {
      "class": "copy",
@@ -36750,6 +36855,33 @@
       "infoY",
       "infoN"
      ]
+    },
+    "formInvoice": {
+     "class": "copy",
+     "cols": [
+      "ID",
+      "demographic_no",
+      "provider_no",
+      "formCreated",
+      "formEdited",
+      "patientName",
+      "c_address",
+      "c_address2",
+      "c_phone",
+      "dateOfBirth",
+      "patientSex",
+      "c_phn",
+      "date_invoice",
+      "invoiceTo",
+      "invoiceRef",
+      "date_service",
+      "serviceType",
+      "amountBilled",
+      "comments",
+      "signature",
+      "date_signature"
+     ],
+     "native_form": "verbatim-v1"
     },
     "formLabReq": {
      "class": "copy",
@@ -41166,14 +41298,7 @@
       "p4_physical48m",
       "p4_nippisingattained"
      ],
-     "dropped": {
-      "ID": {
-       "nondefault": "s.`ID` IS NOT NULL AND s.`ID` <> 0"
-      }
-     },
-     "value_exprs": {
-      "ID": "s.`ID`"
-     }
+     "native_form": "verbatim-v1"
     },
     "formSF36": {
      "class": "copy",
@@ -42128,7 +42253,14 @@
      ]
     },
     "form_boolean_value": {
-     "class": "archive"
+     "class": "copy",
+     "cols": [
+      "form_name",
+      "form_id",
+      "field_name",
+      "value"
+     ],
+     "native_form": "verbatim-v1"
     },
     "form_hsfo2_visit": {
      "class": "copy",
@@ -54329,6 +54461,29 @@
      "infoY",
      "infoN"
     ],
+    "formInvoice": [
+     "ID",
+     "demographic_no",
+     "provider_no",
+     "formCreated",
+     "formEdited",
+     "patientName",
+     "c_address",
+     "c_address2",
+     "c_phone",
+     "dateOfBirth",
+     "patientSex",
+     "c_phn",
+     "date_invoice",
+     "invoiceTo",
+     "invoiceRef",
+     "date_service",
+     "serviceType",
+     "amountBilled",
+     "comments",
+     "signature",
+     "date_signature"
+    ],
     "formLabReq": [
      "ID",
      "demographic_no",
@@ -58751,6 +58906,12 @@
      "w_payeename",
      "w_pracno",
      "w_pracname"
+    ],
+    "form_boolean_value": [
+     "form_name",
+     "form_id",
+     "field_name",
+     "value"
     ],
     "form_hsfo2_visit": [
      "ID",

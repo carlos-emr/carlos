@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/report/ReportContext.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 93.42105263157895,
+    "instructions": 92.19088937093275,
+    "branches": 84.44444444444444,
+    "missedLines": [
+      127,
+      201,
+      202,
+      212,
+      224
+    ],
+    "missedBranchLines": [
+      109,
+      123,
+      125,
+      127,
+      163,
+      218
+    ],
+    "executableLines": 76,
+    "sourceBlob": "b00b95bfeea0db49c1976fa7d33ad15ad61c6f97"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/StorageCompiler.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 99.11504424778761,
+    "instructions": 96.49787032654993,
+    "branches": 86.98224852071006,
+    "missedLines": [
+      249,
+      256
+    ],
+    "missedBranchLines": [
+      93,
+      99,
+      102,
+      121,
+      122,
+      132,
+      155,
+      164,
+      185,
+      198,
+      218,
+      219,
+      220,
+      238,
+      242,
+      246,
+      254,
+      255,
+      267,
+      272,
+      302,
+      318,
+      353,
+      382,
+      391
+    ],
+    "executableLines": 226,
+    "sourceBlob": "24d2a486ecbaa082a782200ea2b18a7527752ef9"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

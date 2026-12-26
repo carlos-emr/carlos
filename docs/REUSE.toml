@@ -67,6 +67,7 @@ path = [
   "migration/ebs-without-jasypt.md",
   "mobile-oauth.md",
   "modern-chart-cutover.md",
+  "native-forms/**/*.md",
   "o*.md",
   "oauth-*.md",
   "oneid-identity-profile.md",

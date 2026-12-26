@@ -315,21 +315,29 @@ class Rourke2020PdfReportIntegrationTest extends CarlosTestBase {
             String text = new PDFTextStripper().getText(pdf);
             for (int line = 1; line <= 6; line++) assertThat(text).contains("FAKE-CONCERN-" + line, "FAKE-PLAN-" + line);
             PDFTextStripperByArea headCircumference = new PDFTextStripperByArea();
-            headCircumference.addRegion("value", new Rectangle2D.Double(956, 432, 60, 22));
+            headCircumference.addRegion("value", new Rectangle2D.Double(956, 413, 60, 41));
             headCircumference.extractRegions(pdf.getPage(0));
-            assertThat(headCircumference.getTextForRegion("value").strip()).isEqualTo("47.25 cm");
+            assertThat(headCircumference.getTextForRegion("value").strip().replaceAll("\\s+", " ")).isEqualTo("47.25 cm");
         }
     }
 
+    /** Smaller letters are not enough for sixty lines: the box names a sign, and the whole text stands behind the guide. */
     @Test
-    void shouldRefuseEntries_tooLongToReadAtTheSmallestSize() {
+    void shouldContinueEntries_tooLongToReadAtTheSmallestSize() throws Exception {
         Properties values = recordProperties("FAKE-TOO-LONG");
-        values.setProperty("p4_problems18m", "FAKE plan line\n".repeat(60));
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-        assertThatThrownBy(() -> Rourke2020PdfReport.write(output, values, List.of(4)))
-                .isInstanceOf(Rourke2020PdfReport.RenderingException.class)
-                .hasMessageContaining("does not fit").hasMessageNotContaining("FAKE");
-        assertThat(output.size()).isZero();
+        values.setProperty("p4_problems18m", "FAKE plan line\n".repeat(60).strip());
+        values.setProperty("p4_signature18m", "FAKE-SIGNATURE " + "WORD ".repeat(60).strip());
+        try (PDDocument pdf = Loader.loadPDF(print(values, List.of(4)))) {
+            PDFTextStripper text = new PDFTextStripper();
+            text.setEndPage(1);
+            assertThat(text.getText(pdf)).contains("See (a) on the added page", "See (b) on the added page").doesNotContain("FAKE plan line", "FAKE-SIGNATURE");
+            text.setStartPage(2);
+            text.setEndPage(pdf.getNumberOfPages());
+            String added = text.getText(pdf);
+            assertThat(added).contains("Rourke Baby Record 2020 — text that continues", "FAKE-TOO-LONG", "(a) Page 4", "(b) Page 4", "FAKE-SIGNATURE");
+            assertThat(added.split("FAKE plan line", -1)).hasSize(61);
+            assertThat(added.split("WORD", -1)).hasSize(61);
+        }
     }
 
     @Test
@@ -352,13 +360,11 @@ class Rourke2020PdfReportIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldRefuseClippedText_withoutWritingAnyPdfBytes() {
-        Properties values = recordProperties("FAKE-" + "LONG-NAME-".repeat(200));
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-        assertThatThrownBy(() -> Rourke2020PdfReport.write(output, values, List.of(1)))
-                .isInstanceOf(Rourke2020PdfReport.RenderingException.class)
-                .hasMessageContaining("does not fit").hasMessageNotContaining("FAKE");
-        assertThat(output.size()).isZero();
+    void shouldPrintAnOverlongName_onTheAddedSheet() throws Exception {
+        String name = "FAKE-" + "LONG-NAME-".repeat(60);
+        try (PDDocument pdf = Loader.loadPDF(print(recordProperties(name), List.of(1)))) {
+            assertThat(new PDFTextStripper().getText(pdf).replaceAll("\\s+", "")).contains("FAKE-LONG-NAME-LONG-NAME-", "\u2026(a)", "(a)Page1" + name);
+        }
     }
 
     @Test
@@ -449,6 +455,95 @@ class Rourke2020PdfReportIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldKeepEachMarkBesideItsQuestionOnThePaperGuide() throws Exception {
+        // Sample the centre of each circle so adjacent, tightly spaced images cannot overlap the test area.
+        assertOnlySelectedRows(1, List.of(
+                new PaperMark("p1_nightWakingOk", 598, 900),
+                new PaperMark("p1_makingEndsMeetInquiryOk", 598, 997)), List.of(
+                new PaperMark("p1_cryingOk", 598, 925),
+                new PaperMark("p1_pFatigueOk", 598, 973)));
+        assertOnlySelectedRows(2, List.of(
+                new PaperMark("p2_iron6mOk", 1126, 759),
+                new PaperMark("p2_formulaFeeding2mOk", 72, 715),
+                new PaperMark("p2_HeartLungsAbdomen4mOk", 593, 1588)),
+                List.of(new PaperMark("p2_allergenic6mOk", 1126, 804),
+                        new PaperMark("p2_HeartLungsAbdomen6mOk", 1126, 1611)));
+        assertOnlySelectedRows(3, List.of(
+                new PaperMark("p3_inquireVegetarian15mOk", 1131, 823),
+                new PaperMark("p3_SafeSleepOk", 72, 985),
+                new PaperMark("p3_firearmSafetyOk", 71, 1028),
+                new PaperMark("p3_hotWaterOk", 71, 1071)), List.of(
+                new PaperMark("p3_independentSelfFeed15mOk", 1131, 802),
+                new PaperMark("p3_pacifierOk", 71, 1049)));
+    }
+
+    private record PaperMark(String field, int x, int y) {
+        int[] centre(BufferedImage page) {
+            return page.getRGB(x + 4, y + 5, 12, 14, null, 0, 12);
+        }
+    }
+
+    private static void assertOnlySelectedRows(int page, List<PaperMark> first, List<PaperMark> second) throws Exception {
+        var blank = atTemplateScale(recordProperties(""), page);
+        var checks = recordProperties("");
+        var concerns = recordProperties("");
+        first.forEach(mark -> checks.setProperty(mark.field(), "checked"));
+        second.forEach(mark -> concerns.setProperty(mark.field() + "Concerns", "checked"));
+        var checked = atTemplateScale(checks, page);
+        var crossed = atTemplateScale(concerns, page);
+        for (var mark : first) {
+            assertThat(mark.centre(checked)).as(mark.field()).isNotEqualTo(mark.centre(blank));
+            assertThat(mark.centre(crossed)).as(mark.field()).isEqualTo(mark.centre(blank));
+        }
+        for (var mark : second) {
+            assertThat(mark.centre(crossed)).as(mark.field()).isNotEqualTo(mark.centre(blank));
+            assertThat(mark.centre(checked)).as(mark.field()).isEqualTo(mark.centre(blank));
+        }
+    }
+
+
+    @Test
+    void shouldPrintTheSelectedSixMonthHandAndLaterNutritionAnswers() throws Exception {
+        var development = recordProperties("");
+        String hand = "p2_NoPersistentClosed6m";
+        development.setProperty(hand + "NotDiscussed", "checked");
+        int[] absent = markPixels(development, 2, 1126, 1423);
+        development.remove(hand + "NotDiscussed");
+        assertThat(markPixels(development, 2, 1126, 1423)).isEqualTo(absent);
+        development.setProperty(hand + "Ok", "checked");
+        int[] check = markPixels(development, 2, 1126, 1423);
+        assertThat(check).isNotEqualTo(absent);
+        development.remove(hand + "Ok");
+        development.setProperty(hand + "OkConcerns", "checked");
+        assertThat(markPixels(development, 2, 1126, 1423)).isNotEqualTo(absent).isNotEqualTo(check);
+
+        var nutrition = recordProperties("");
+        BufferedImage blank = atTemplateScale(nutrition, 4);
+        nutrition.setProperty("p4_breastFeeding18mOkConcerns", "checked");
+        nutrition.setProperty("p4_breastFeeding24mOkConcerns", "checked");
+        nutrition.setProperty("p4_foodguide24mOkConcerns", "checked");
+        BufferedImage marked = atTemplateScale(nutrition, 4);
+        assertVisibleMark(blank, marked, 72, 613);
+        assertVisibleMark(blank, marked, 598, 613);
+        assertVisibleMark(blank, marked, 598, 696);
+    }
+
+    private static BufferedImage atTemplateScale(Properties values, int page) throws Exception {
+        try (PDDocument pdf = Loader.loadPDF(print(values, List.of(page)))) {
+            return new PDFRenderer(pdf).renderImageWithDPI(0, 72);
+        }
+    }
+
+    private static int[] markPixels(Properties values, int page, int x, int y) throws Exception {
+        return atTemplateScale(values, page).getRGB(x, y, 20, 24, null, 0, 20);
+    }
+
+    private static void assertVisibleMark(BufferedImage blank, BufferedImage marked, int x, int y) {
+        assertThat(marked.getRGB(x, y, 20, 24, null, 0, 20)).as("nutrition mark at (%s, %s)", x, y)
+                .isNotEqualTo(blank.getRGB(x, y, 20, 24, null, 0, 20));
+    }
+
+    @Test
     void shouldPrintAllSevenNotes_onLabelledContinuationPages() throws Exception {
         Properties values = recordProperties("FAKE-NOTES");
         List<String> fields = List.of("p2_development2m", "p2_development4m", "p2_development6m",
@@ -477,6 +572,21 @@ class Rourke2020PdfReportIntegrationTest extends CarlosTestBase {
             PDFTextStripper text = new PDFTextStripper();
             text.setStartPage(2);
             assertThat(text.getText(pdf)).contains("FAKE-Łucja", note);
+        }
+    }
+
+    /** The name with its alias can be longer than the line of the note sheet at its usual size. */
+    @Test
+    void shouldPrintTheCompleteName_onTheNoteSheet() throws Exception {
+        String name = "FAKE-WOLFESCHLEGELSTEINHAUSENBERGERDORFF, MARGARET WILHELMINA ALEXANDRA (FAKE-PEGGY ANNE)";
+        Properties values = recordProperties(name);
+        values.setProperty("p2_development2m", "FAKE note");
+        try (PDDocument pdf = Loader.loadPDF(print(values, List.of(2)))) {
+            // The guide itself has only the beginning, which leads to the second page. The notes stand behind it.
+            assertThat(pdf.getNumberOfPages()).isEqualTo(3);
+            PDFTextStripper text = new PDFTextStripper();
+            text.setStartPage(3);
+            assertThat(text.getText(pdf).replaceAll("\\s+", " ")).contains(name, "FAKE note");
         }
     }
 

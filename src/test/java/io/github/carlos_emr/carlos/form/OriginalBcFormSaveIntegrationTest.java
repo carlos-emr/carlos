@@ -72,6 +72,7 @@ class OriginalBcFormSaveIntegrationTest {
         database = new BcFormTables("formBCAR", "formBCAR2007", "formBCAR2012", "formBCNewBorn", "formBCNewBorn2008");
         beans = opened(mockStatic(SpringUtils.class));
         bean(DataSource.class, database.source);
+        bean(OriginalFormTable.class, mock(OriginalFormTable.class));
         bean(DemographicExtDao.class, mock(DemographicExtDao.class));
         var demographics = mock(DemographicManager.class);
         when(demographics.getDemographic(any(), anyInt())).thenReturn(patient());

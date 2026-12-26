@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "id": "first-form",
+  "edition": "2026",
+  "release": "1.0.0",
+  "title": "FAKE walking diary",
+  "language": "en",
+  "region": "CA",
+  "license": "AGPL-3.0-only",
+  "copyright": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "pages": [
+    {
+      "text": "Today",
+      "items": [
+        {"id": "visitDate", "type": "date"},
+        {"id": "weight", "type": "decimal"},
+        {"id": "hasPain", "type": "boolean"},
+        {"id": "painWhere", "type": "string", "maxLength": 80},
+        {"id": "remarks", "type": "text", "maxLength": 2000}
+      ]
+    },
+    {
+      "text": "Walks",
+      "items": [
+        {"id": "walks", "type": "group", "text": "Walks", "max": 60, "items": [{"id": "walkDay", "type": "date"}, {"id": "walkMinutes", "type": "decimal"}]},
+        {"id": "totalMinutes", "type": "decimal"},
+        {"id": "reviewedOn", "type": "date", "required": true}
+      ]
+    }
+  ]
+}

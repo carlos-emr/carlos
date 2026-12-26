@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 const assert = require('node:assert/strict');
+const {createHash} = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
@@ -53,4 +54,31 @@ test('chart and shared script integrity matches the shipped files, including def
   }
   const filter = fs.readFileSync(path.join(root, 'src/main/java/io/github/carlos_emr/carlos/app/LogoutBroadcastFilter.java'), 'utf8');
   assert.ok(filter.includes(integrity('src/main/webapp/share/javascript/logoutBroadcast.js')));
+});
+
+test('every pinned script and stylesheet of the application matches its shipped file', () => {
+  // The other checks name their pages. This one reads all of them, so a new page is covered from its first day.
+  const web = path.join(root, 'src/main/webapp');
+  const pages = fs.readdirSync(web, {recursive: true}).filter(name => /\.(?:jspf?|html?|tagf?)$/.test(name));
+  const pinned = new Set();
+  for (const page of pages) {
+    const markup = fs.readFileSync(path.join(web, page), 'utf8');
+    for (const [tag] of markup.matchAll(/<(?:script|link)\b(?:[^<>"']|"[^"]*"|'[^']*')*>/gi)) {
+      const [, algorithm, expected] = /\sintegrity\s*=\s*["'](sha\d+)-([^"']+)["']/.exec(tag) || [];
+      if (!algorithm) continue;
+      const address = /\s(?:src|href)\s*=\s*["']([^"']+)["']/.exec(tag);
+      assert.ok(address, page + ' pins an element without an address');
+      const file = address[1].replace(/^(?:\$\{[^}]*\}|<%=.*?%>)+/, '').split('?')[0];
+      if (/^(?:https?:)?\/\//.test(file)) continue;
+      const shipped = file.startsWith('/') ? path.join(web, file) : path.resolve(web, path.dirname(page), file);
+      assert.ok(fs.existsSync(shipped), page + ' pins ' + file + ', which is not shipped');
+      const actual = createHash(algorithm).update(fs.readFileSync(shipped)).digest('base64');
+      assert.equal(expected, actual, page + ' has an old integrity value for ' + file + ': the browser would refuse it');
+      pinned.add(page.split(path.sep).join('/'));
+    }
+  }
+  // A pattern that stops finding the tags would pass without having compared anything.
+  for (const page of ['chartspace/chartSpace.jsp', 'demographic/edit.jsp', 'form/engine/form.jsp']) {
+    assert.ok(pinned.has('WEB-INF/jsp/' + page), page + ' was not read');
+  }
 });

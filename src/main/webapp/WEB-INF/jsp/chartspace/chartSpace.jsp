@@ -99,6 +99,8 @@
 <fmt:message key="chartspace.chartSpace.flagOverdue" var="csFlagOverdue"/>
 <fmt:message key="chartspace.chartSpace.flagHighPriority" var="csFlagHighPriority"/>
 <fmt:message key="chartspace.chartSpace.flagNoReport" var="csFlagNoReport"/>
+<fmt:message key="form.engine.history.reportUnknown" var="csFlagReportUnknown"/>
+<fmt:message key="chartspace.chartSpace.flagUnavailable" var="csFlagUnavailable"/>
 <fmt:message key="chartspace.detail.service" var="csDetail_service"/>
 <fmt:message key="chartspace.detail.consultant" var="csDetail_consultant"/>
 <fmt:message key="chartspace.detail.consultStatus" var="csDetail_consultStatus"/>
@@ -536,7 +538,7 @@
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-allergies.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-yaL/0GLknhXKXKFioE57gOAUpzK0oTFSFzjJBz1njt/HJiz+HgY3Sba6pt6lf4Ra"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-medications.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-HNLboVYnxPDpONr5QSYIEKNdPoBWtPVlSAfm6N8y4Zd9RFgHi4PfWUBH0+KHNhgx"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-preventions.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-0KJGJcSBq8pftv58DK9P7Il+tMWIvWgjq/rpnKN/usPdtKLCVBDF/fTrur9Adbqw"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-rows.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-RzXbsw8GotckpXMgy/460K02k5vFGXH7REi4pRIBpihmYPPDZlndVC7pa5SRDY7M"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-rows.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-oKkQO+tMliDYXAWR1XKnXeCrm3UrJQG+uvJxA/K4iWDcHdhHuo8WqiuqmgRzG8gn"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-ocean.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-jm7JYdttoaxqHcYBanoz4AvfRYJt9woX05G2+T2wxH8G42LfSAi8NcYw3TTmp7BF"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-photo.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-pSssg5hcxpVh0CS6gyraLGQl7g0Fx1omyCE3mJFAmyXQR+KVw/CmjJFqiqIC0F0U"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-notes.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-8Qcg+kAk5qRPOqrw4pP215LayY3PSV5AmE6PgnDaNbk4A94RESIsOKQxIAz6bLhz"></script>
@@ -796,6 +798,8 @@
     <span data-label="flags.OVERDUE"><carlos:encode value="${csFlagOverdue}"/></span>
     <span data-label="flags.HIGH_PRIORITY"><carlos:encode value="${csFlagHighPriority}"/></span>
     <span data-label="flags.NO_REPORT"><carlos:encode value="${csFlagNoReport}"/></span>
+    <span data-label="flags.REPORT_UNKNOWN"><carlos:encode value="${csFlagReportUnknown}"/></span>
+    <span data-label="flags.UNAVAILABLE"><carlos:encode value="${csFlagUnavailable}"/></span>
     <span data-label="details.service"><carlos:encode value="${csDetail_service}"/></span>
     <span data-label="details.consultant"><carlos:encode value="${csDetail_consultant}"/></span>
     <span data-label="details.consultStatus"><carlos:encode value="${csDetail_consultStatus}"/></span>

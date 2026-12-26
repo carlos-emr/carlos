@@ -329,10 +329,22 @@ test('no stored clinical text is printed raw: every output is a CARLOS encoder (
   }
   assert(printed.includes(contextRootBase), 'the <base href> is the encoded context root');
   assert(body.includes('<carlos:encode value="<%= error %>"/>'), 'action errors are encoded');
+  // A conditional tag controls visibility. It never renders the attribute as text.
+  const historyGuard = '<c:if test="${not empty requestScope.fluShotHistoryWarning}">';
+  const encodedHistory = '<carlos:encode value="${requestScope.fluShotHistoryWarning}"/>';
+  for (const screen of [body]) {
+    const start = screen.indexOf(historyGuard);
+    const end = screen.indexOf('</c:if>', start);
+    const warning = screen.indexOf(encodedHistory);
+    assert(start >= 0 && warning > start && warning < end, 'the VT screen encodes the billing warning inside its guard');
+    assert(!screen.replace(historyGuard, '').replace(encodedHistory, '').includes('fluShotHistoryWarning'),
+      'no other output of the history warning is allowed');
+  }
   // Remove every encoded output in place, then nothing but server-controlled EL may remain. Checking each
   // occurrence where it stands (not whether the same expression is encoded somewhere else) means a raw
   // ${requestScope.BPLastData} cannot hide behind an encoded one.
   const remaining = body
+    .replace(historyGuard, '')
     .replace(/<carlos:encode\s+value="[^"]*"\s*\/>/g, '')
     .replace(/\$\{carlos:for\w+\([^}]*\)\}/g, '');
   const rawEl = [...remaining.matchAll(/\$\{([^}]*)}/g)].map(match => match[1].trim());

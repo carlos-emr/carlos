@@ -49,8 +49,12 @@ import java.sql.SQLException;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.Properties;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
+import static io.github.carlos_emr.carlos.form.RourkeLegacyDisplay.BIRTH_DATE;
+import static io.github.carlos_emr.carlos.form.RourkeLegacyDisplay.DISPLAY_DATE;
 
 public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPrint {
 
@@ -60,98 +64,48 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
 
     private String graphType;
 
-    public Properties getFormRecord(LoggedInInfo loggedInInfo, int demographicNo, int existingID) {
-        Properties props = new Properties();
-
-        Demographic demo = demographicManager.getDemographic(loggedInInfo, demographicNo);
-        String updated = "false";
-        Date dob = null;
-
-        if (demo != null) {
-            if (existingID <= 0) {
-                // Set form defaults
-                props.setProperty("demographic_no", String.valueOf(demographicNo));
-                props.setProperty("c_pName", demo.getFormattedName());
-                props.setProperty("formCreated", UtilDateUtilities.DateToString(new Date(), "dd/MM/yyyy"));
-                dob = UtilDateUtilities.calcDate(demo.getYearOfBirth(), demo.getMonthOfBirth(), demo.getDateOfBirth());
-                props.setProperty("c_birthDate", UtilDateUtilities.DateToString(dob, "dd/MM/yyyy"));
-                String postal = demo.getPostal();
-                if (postal != null && postal.length() >= 6) {
-                    postal = postal.replaceAll("\\s+", "");
-                    postal = postal.substring(0, 3);
-                } else {
-                    postal = "";
-                }
-
-                props.setProperty("c_fsa", postal);
-
-            } else {
-
-                Rourke2020Dao rourke2020Dao = SpringUtils.getBean(Rourke2020Dao.class);
-                FormRourke2020 form = rourke2020Dao.find(existingID);
-                props = form.toProperties();
-                String rourkeVal = props.getProperty("c_pName", "");
-                String demoVal = demo.getFormattedName();
-
-                if (!rourkeVal.equals(demoVal)) {
-                    props.setProperty("c_pName", demoVal);
-                    updated = "true";
-                }
-
-                rourkeVal = props.getProperty("c_birthDate", "");
-                dob = UtilDateUtilities.calcDate(demo.getYearOfBirth(), demo.getMonthOfBirth(), demo.getDateOfBirth());
-                demoVal = UtilDateUtilities.DateToString(dob, "dd/MM/yyyy");
-
-                if (!rourkeVal.equals(demoVal)) {
-                    props.setProperty("c_birthDate", demoVal);
-                    updated = "true";
-                }
-
-                String gestationalAge = "";
-                if (form.getStartOfGestation() != null) {
-                    gestationalAge = calculateGestationalAgeInWeeks(form.getStartOfGestation(), dob) + " weeks";
-                }
-                props.setProperty("c_gestationalAge", gestationalAge);
-
-                demoVal = demo.getPostal();
-                if (demoVal != null && demoVal.length() >= 6) {
-                    demoVal = demoVal.replaceAll("\\s+", "");
-                    demoVal = demoVal.substring(0, 3);
-                    rourkeVal = props.getProperty("c_fsa", "");
-                    if (!rourkeVal.equals(demoVal)) {
-                        props.setProperty("c_fsa", demoVal);
-                        updated = "true";
-                    }
-                }
-            }
-        }
-        props.setProperty("updated", updated);
-
-        if (dob != null) {
-            //set startdate for second page as defined in config file
-            Calendar cal = Calendar.getInstance();
-            cal.setTime(dob);
-            cal.add(Calendar.YEAR, 2);
-            props.setProperty("__startDate", UtilDateUtilities.DateToString(cal.getTime(), "dd/MM/yyyy"));
-        }
-
-        //don't forget to set the xAxis scale for the 2 pages
-        props.setProperty("__xDateScale_1", String.valueOf(Calendar.MONTH));
-        props.setProperty("__xDateScale_2", String.valueOf(Calendar.YEAR));
-
-        return props;
+    /** A saved report or read-only view must use the identity recorded with that revision. */
+    @Override
+    public Properties getFormRecord(LoggedInInfo actor, int patient, int source) {
+        return loadRecord(actor, patient, source, false);
     }
 
+    /** Only the legacy editor may offer current chart data for an existing form. */
+    public Properties getEditorRecord(LoggedInInfo actor, int patient, int source) {
+        return loadRecord(actor, patient, source, source > 0 && RourkeDemographics.canEdit(actor, patient));
+    }
+
+    private Properties loadRecord(LoggedInInfo actor, int patient, int source, boolean editing) {
+        // Keep the demographic read authorization for both historical and editable records.
+        Demographic chart = demographicManager.getDemographic(actor, patient);
+        if (source <= 0) return RourkeLegacyDisplay.newRecord(chart, patient);
+        if (chart == null || !Integer.valueOf(patient).equals(chart.getDemographicNo())) {
+            throw new SecurityException("Selected chart unavailable");
+        }
+
+        var dao = SpringUtils.getBean(Rourke2020Dao.class);
+        var form = stored(dao, patient, source);
+        var props = form.toProperties();
+        Date dob = form.getC_birthDate();
+        boolean updated = false;
+        if (editing && !props.containsKey("__unavailableChoices") && dao.isLatestActiveRevision(patient, source)) {
+            var changes = RourkeDemographics.changes(chart, props::getProperty);
+            props.putAll(changes);
+            updated = !changes.isEmpty();
+            if (changes.containsKey(BIRTH_DATE)) dob = RourkeLegacyDisplay.chartBirthDate(chart);
+        }
+
+        var weeks = completedGestationalWeeks(form.getStartOfGestation(), dob);
+        props.setProperty("c_gestationalAge", weeks.isPresent() ? weeks.getAsInt() + " weeks" : "");
+        return RourkeLegacyDisplay.withDisplaySettings(props, dob, updated);
+    }
+
+    @Override
     public int saveFormRecord(Properties props) throws SQLException {
-        FrmRecordHelp frmRec = new FrmRecordHelp();
-        frmRec.setDateFormat("dd/MM/yyyy");
-
-        FormRourke2020 newForm = new FormRourke2020(props);
-        newForm.createBooleanValueMapFromFormProperties(props);
-        Rourke2020Dao rourke2020Dao = SpringUtils.getBean(Rourke2020Dao.class);
-        rourke2020Dao.saveEntity(newForm);
-
-        return newForm.getId();
+        LegacyRourkeRevision.check2020Fields(props);
+        var draft = new FormRourke2020(props);
+        draft.createBooleanValueMapFromFormProperties(props);
+        return SpringUtils.getBean(Rourke2020Dao.class).appendRevision(draft, props);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -164,6 +118,11 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
             retval = true;
         }
         return retval;
+    }
+
+    /** Use the exact printed revision. The legacy editor refreshes demographics for editing only. */
+    private Properties savedGrowthRecord(int patient, int revision) {
+        return stored(SpringUtils.getBean(Rourke2020Dao.class), patient, revision).toProperties();
     }
 
     private static FormRourke2020 stored(Rourke2020Dao dao, int patient, int revision) {
@@ -185,7 +144,7 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
         if (!lengthGraph && !HEAD_CIRCUMFERENCE_GRAPH.equals(requestedGraph)) {
             throw new IllegalArgumentException("Unknown growth graph");
         }
-        Properties saved = stored(SpringUtils.getBean(Rourke2020Dao.class), demographicNo, existingID).toProperties();
+        var saved = savedGrowthRecord(demographicNo, existingID);
         LocalDate birth = RourkeGrowthHistory.addSnapshot(props, saved,
                 () -> demographicManager.getDemographic(loggedInInfo, demographicNo), demographicNo);
         RourkeGrowthHistory.addLatest(props, loggedInInfo, demographicNo);
@@ -265,7 +224,6 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
         return props;
     }
 
-
     public String findActionValue(String submit) throws SQLException {
         return ((new FrmRecordHelp()).findActionValue(submit));
     }
@@ -285,6 +243,9 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
     @Override
     public void PrintJasperPdf(OutputStream os, LoggedInInfo loggedInInfo, Integer demographicNo,
                                Integer formId, List<Integer> pagesToPrint) {
+        if (demographicNo == null || formId == null) {
+            throw new IllegalArgumentException("Missing record identity");
+        }
         try {
             Rourke2020PdfReport.write(os, getFormRecord(loggedInInfo, demographicNo, formId), pagesToPrint);
         } catch (JRException e) {
@@ -292,8 +253,18 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
         }
     }
 
-    /** Counts completed calendar weeks, including a birth exactly on a weekly boundary. */
-    public static int calculateGestationalAgeInWeeks(Date pregnancyStartDate, Date birthDate) {
+    /**
+     * Counts completed calendar weeks, returning empty when either date is null or {@code birthDate}
+     * precedes {@code pregnancyStartDate} (including 1 to 6 days before start of gestation).
+     *
+     * @param pregnancyStartDate Date start of gestation, may be null
+     * @param birthDate Date birth date, may be null
+     * @return OptionalInt completed gestational weeks, or empty when absent or inverted
+     */
+    static OptionalInt completedGestationalWeeks(Date pregnancyStartDate, Date birthDate) {
+        if (pregnancyStartDate == null || birthDate == null) {
+            return OptionalInt.empty();
+        }
         Calendar start = Calendar.getInstance();
         start.setTime(pregnancyStartDate);
         Calendar end = Calendar.getInstance();
@@ -303,6 +274,21 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
                 start.get(Calendar.DAY_OF_MONTH));
         LocalDate last = LocalDate.of(end.get(Calendar.YEAR), end.get(Calendar.MONTH) + 1,
                 end.get(Calendar.DAY_OF_MONTH));
-        return (int) Math.max(0, ChronoUnit.WEEKS.between(first, last));
+        if (last.isBefore(first)) {
+            return OptionalInt.empty();
+        }
+        return OptionalInt.of((int) ChronoUnit.WEEKS.between(first, last));
+    }
+
+    /**
+     * Counts completed calendar weeks, including a birth exactly on a weekly boundary.
+     * Returns {@code -1} when either date is null or {@code birthDate} precedes {@code pregnancyStartDate}.
+     *
+     * @param pregnancyStartDate Date start of gestation, may be null
+     * @param birthDate Date birth date, may be null
+     * @return int completed gestational weeks, or {@code -1} when absent or inverted
+     */
+    public static int calculateGestationalAgeInWeeks(Date pregnancyStartDate, Date birthDate) {
+        return completedGestationalWeeks(pregnancyStartDate, birthDate).orElse(-1);
     }
 }

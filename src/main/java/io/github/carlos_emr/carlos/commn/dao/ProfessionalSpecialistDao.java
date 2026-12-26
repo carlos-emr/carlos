@@ -74,6 +74,27 @@ public interface ProfessionalSpecialistDao extends AbstractDao<ProfessionalSpeci
 
     List<ProfessionalSpecialist> findByReferralNo(String referralNo);
 
+    /** Return at most two active records, enough to distinguish a unique exact match from ambiguity. */
+    List<ProfessionalSpecialist> findActiveReferralCandidates(List<String> numbers);
+
+    /**
+     * Entries with one of these referral numbers, as they are written, by name. Hidden entries are included, removed ones are not.
+     *
+     * @param limit most entries to return
+     */
+    List<ProfessionalSpecialist> findByReferralNumbers(List<String> numbers, int limit);
+
+    /**
+     * Visible entries that match everything given, by name. Without any text this is the whole directory.
+     *
+     * @param lastName part of the last name, or empty
+     * @param firstName part of the first name, or empty
+     * @param specialty part of the specialty, or empty
+     * @param words each of them has to occur in the name, the specialty or the referral number
+     * @param limit most entries to return
+     */
+    List<ProfessionalSpecialist> searchDirectory(String lastName, String firstName, String specialty, List<String> words, int limit);
+
     /**
      * Finds non-deleted specialists whose referral number starts with the supplied literal prefix
      * (with LIKE metacharacters escaped).

@@ -57,20 +57,35 @@ class RehabStudyEntitySchemaContractUnitTest {
             "formCreated", "date", "formEdited", "timestamp", "studyID", "varchar(20)");
 
     /**
-     * The one widening a later migration made to a questionnaire column: the phone number the
-     * intake form copies from the chart holds its readable form (at most 36 characters). The
-     * generator applies the same widening ({@code LATER_WIDENINGS}).
+     * A widening that a later migration made to a questionnaire column: the phone number that the
+     * intake form copies from the chart holds its readable form (at most 36 characters), and every
+     * text of two forms is as long as in OSCAR 19 for British Columbia. The generator applies the
+     * last one of each column ({@code LATER_WIDENINGS}).
      */
     private record Widening(String migration, String table, String column, String type) { }
 
-    private static final List<Widening> WIDENINGS = List.of(
-            new Widening("V1.0.59.71__phone_number_columns_and_archive.sql", "formIntakeInfo", "phone",
-                    "varchar(40)"));
+    private static final String OSCAR_19 = "V1.0.59.112__widen_form_texts_to_oscar_19_lengths.sql";
+    /** The number of the study is in the header, which all entities share, so its mapping keeps the older length. */
+    private static final String STUDY = "studyID";
+    private static final List<Widening> WIDENINGS = Stream.of(
+            Stream.of(new Widening("V1.0.59.71__phone_number_columns_and_archive.sql", "formIntakeInfo", "phone",
+                    "varchar(40)")),
+            Stream.of(STUDY, "sex", "phone", "contact", "howLongSmk", "didHowLongSmk", "weight", "height")
+                    .map(column -> new Widening(OSCAR_19, "formIntakeInfo", column, "varchar(255)")),
+            Stream.of("ethnoCulturalGr", "anyHealthPb")
+                    .map(column -> new Widening(OSCAR_19, "formIntakeInfo", column, "mediumtext")),
+            Stream.of(STUDY, "timeDaily", "timeWeekly")
+                    .map(column -> new Widening(OSCAR_19, "formInternetAccess", column, "varchar(255)")),
+            Stream.of(new Widening(OSCAR_19, "formInternetAccess", "internetOtherTx", "mediumtext")))
+            .flatMap(widenings -> widenings).toList();
     // A call that hands a table to a stored procedure is DDL on that table when the procedure
     // alters it (V1.0.59.71's carlos_widen_phone_71 builds its ALTER TABLE at run time).
     private static final Pattern WIDEN_CALL = Pattern.compile(
             "(?i)\\bCALL\\s+carlos_widen_phone_71\\s*\\(\\s*'([A-Za-z0-9_]+)'\\s*,\\s*'([A-Za-z0-9_]+)'"
                     + "\\s*,\\s*(\\d+)\\s*\\)\\s*;");
+    // V1.0.59.112 lists table, column and type, and builds its ALTER TABLE at run time as well.
+    private static final Pattern WIDEN_ROW = Pattern.compile(
+            "\\bSELECT\\s+'([A-Za-z0-9_]+)'\\s*,\\s*'([A-Za-z0-9_]+)'\\s*,\\s*'(MEDIUMTEXT|VARCHAR\\(\\d+\\))'");
 
     private record PhysicalColumn(String name, String type, String rest) { }
 
@@ -93,8 +108,8 @@ class RehabStudyEntitySchemaContractUnitTest {
             Matcher matcher = COLUMN.matcher(trimmed);
             if (trimmed.startsWith("`") && matcher.matches()) {
                 String type = WIDENINGS.stream()
-                        .filter(w -> w.table().equals(table) && w.column().equals(matcher.group(1)))
-                        .map(Widening::type).findFirst().orElse(matcher.group(2));
+                        .filter(w -> w.table().equals(table) && w.column().equals(matcher.group(1)) && !w.column().equals(STUDY))
+                        .map(Widening::type).reduce((first, last) -> last).orElse(matcher.group(2));
                 columns.add(new PhysicalColumn(matcher.group(1), type.toLowerCase(Locale.ROOT),
                         matcher.group(3).strip()));
             }
@@ -176,7 +191,7 @@ class RehabStudyEntitySchemaContractUnitTest {
                 assertThat(field.getAnnotation(Temporal.class).value()).isEqualTo(TemporalType.DATE);
             } else if (expected == String.class) {
                 // Numeric answers stay the posted text, as the retired records bound them.
-                assertThat(answer.type()).matches("(varchar|char|int)\\(\\d+\\)|double");
+                assertThat(answer.type()).matches("(varchar|char|int)\\(\\d+\\)|mediumtext|double");
             }
         }
     }
@@ -247,6 +262,9 @@ class RehabStudyEntitySchemaContractUnitTest {
                 .containsExactly(new Widening("V9__x.sql", "formSF36", "*", "DDL"));
         assertThat(questionnaireChanges("V9__x.sql",
                 "CALL carlos_widen_phone_71('demographic', 'phone', 32);", tables)).isEmpty();
+        assertThat(questionnaireChanges("V9__x.sql",
+                "UNION ALL SELECT 'formSF36', 'Q1Ex', 'VARCHAR(300)' UNION ALL SELECT 'formBCAR', 'c_city', 'MEDIUMTEXT'", tables))
+                .containsExactly(new Widening("V9__x.sql", "formSF36", "Q1Ex", "varchar(300)"));
     }
 
     /**
@@ -264,6 +282,8 @@ class RehabStudyEntitySchemaContractUnitTest {
             call.appendReplacement(rest, "");
         }
         call.appendTail(rest);
+        WIDEN_ROW.matcher(sql).results().filter(row -> tables.contains(row.group(1)))
+                .map(row -> new Widening(migration, row.group(1), row.group(2), row.group(3).toLowerCase(Locale.ROOT))).forEach(changes::add);
         for (String table : tables) {
             // Any other DDL on these tables, or a table handed to a procedure, would change the mapping.
             Pattern ddl = Pattern.compile("(?i)\\b(ALTER|CREATE|DROP|RENAME)\\s+TABLE\\s+"

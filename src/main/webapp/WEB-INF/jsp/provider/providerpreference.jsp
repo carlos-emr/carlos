@@ -1630,13 +1630,13 @@
 </form>
 
 <oscar:oscarPropertiesCheck property="billregion" value="ON">
-    <security:oscarSec roleName="<%=roleName$%>" objectName="_oneid.use" rights="r" reverse="<%=false%>">
+    <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_oneid.use" rights="r" reverse="false">
         <div class="container-fluid px-3 pb-3">
             <div class="card">
                 <div class="card-body d-flex justify-content-between align-items-center py-2">
                     <span><fmt:message key="oneid.pref.accountLabel"/></span>
                     <a class="btn btn-outline-primary btn-sm"
-                       href="<%= request.getContextPath() %>/provider/oneIdAccount">
+                       href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/provider/oneIdAccount">
                         <fmt:message key="oneid.pref.manageAccountButton"/>
                     </a>
                 </div>

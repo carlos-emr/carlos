@@ -13,6 +13,24 @@ during rehearsal fixture generation is the upstream OSCAR EMR repository.
 | `demo-data/demo.sql` | `release/demo.sql` | GPL-2.0-or-later (relicensed from GPL v2 under copyright holder Peter Hutten-Czapski's grant; see `docs/legal/relicensing/phc-gpl2-plus-grant.md`). Upstream's synthetic demonstration dataset: invented patients, providers and encounters for training installs — no real person or clinic. |
 | `properties/oscar_mcmaster.properties` | `src/main/resources/oscar_mcmaster.properties` | GPL (upstream project license; file header preserved). Byte-identical except that every secret value (passwords, API keys, conformance keys) reads `<redacted-in-fixture>`; upstream's placeholder account names (`db_username=root`, `OMD_HRM_USER=mcmu`, …) are upstream's own published values rather than a clinic's credentials, so they are kept byte-identical. That is a statement about this fixture, not a classification of the keys: the toolchain treats those key NAMES as credential-shaped (`o19map_props.SECRET_DEFAULT_KEYS`), so no value for them ever reaches the generated `O19_DEFAULTS` baseline and a clinic's real value is always surfaced for review instead of being diffed against a stock one. Re-vendoring must preserve both halves: the fixture may carry upstream's placeholder, the shipped manifest carries no value for these keys at all. `faxIdentifier` is kept as shipped for the same reason: it is upstream's stock value for the OSCAR fax relay, which O19 ships disabled (`faxEnable=no`) and CARLOS does not carry at all — the props manifest classifies it `dropped-flag`. Keeping it also keeps it in the generated `O19_DEFAULTS` baseline, so a clinic that never touched the value is still recognised as unmodified rather than reported as a clinic override. |
 
+The separate `galaxy-native-tables.sql` supplement contains the database
+identifiers, column declarations and keys of five optional native form tables
+from `/usr/share/oscar-emr/patch.sql` in two OSCAR Galaxy packages. The five
+definitions agree. The SHA-256 digests below identify the full source scripts.
+
+| Galaxy package build | patch.sql SHA-256 |
+|---|---|
+| 19-99~5036 | `0badc7adef438887fad55fec4770288a13b4eb64c41da773569c5b44cba2cc89` |
+| 19-99~5040 | `f91e15c860fbd65f88a6dfbf9101c8364428d2b994ccbfaa224b3d801a65e81a` |
+
+For reproduction, take the CREATE declarations for formRourke2017,
+form_boolean_value, formBCAR2020, formBCAR2020Data and formBCAR2020Text
+in that order. Omit the IF NOT EXISTS guard and storage engine options.
+Normalize indentation and keep the original column and key spellings.
+This parser fixture carries no clinical text, answers or patient data.
+Do not execute it against a clinical database. The target schema comes
+from CARLOS migrations.
+
 `stable-tables.sql` contains schema declarations from the same repository's
 `stable` branch at `b425be066fa17f7dff0a4e0ee58e41bf89b83d81` (2026-06-13,
 GNU GPL v2 per upstream `COPYING`). It contains no rows. To reproduce it,
@@ -110,3 +128,14 @@ CARLOS header on purpose: they are upstream files, kept as close to verbatim
 as the redaction above allows, so that re-vendoring is a copy rather than a
 merge. Do not edit the vendored files: re-vendor from upstream and update the
 commit hash above instead.
+
+## Optional personal Invoice
+
+The column list and widths in `legacy-invoice.sql` represent the historical
+`src/main/webapp/form/formInvoice.jsp` declaration at OSCAR
+`a7900d569d3faf741993e5e1da8c14021bbefede`, with the schema used by the
+[historical installation trial](../../../../docs/native-forms/release-2026.08.md#supplemental-historical-installations).
+The JSP in the 19.5036 trial had SHA-256
+`a63cf3e923b4565f60fe0182ce659cac1e0ef21b8215d33975303ebac0410ba9`.
+The stock database did not create this table. Treat a missing table as
+absent and reject a present table whose clinical columns do not match.

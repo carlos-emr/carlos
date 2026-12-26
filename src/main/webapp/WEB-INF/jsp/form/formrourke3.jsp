@@ -361,13 +361,13 @@
                 <td>
                     <table width="100%">
                         <tr>
-                            <td align="center"><fmt:message key="form.rourke.heightShort"/><br>
+                            <td align="center"><fmt:message key="form.rourke.heightShort"/> <small>(cm)</small><br>
                                 <input type="text" class="wide" name="p3_ht18m" size="4"
                                        maxlength="5" value="<carlos:encode value='<%= props.getProperty("p3_ht18m", "") %>' context="htmlAttribute"/>"></td>
-                            <td align="center"><fmt:message key="form.rourke.weightShort"/><br>
+                            <td align="center"><fmt:message key="form.rourke.weightShort"/> <small>(kg)</small><br>
                                 <input type="text" class="wide" name="p3_wt18m" size="4"
                                        maxlength="5" value="<carlos:encode value='<%= props.getProperty("p3_wt18m", "") %>' context="htmlAttribute"/>"></td>
-                            <td align="center"><fmt:message key="form.rourke.headCircumferenceShort"/><br>
+                            <td align="center"><fmt:message key="form.rourke.headCircumferenceShort"/> <small>(cm)</small><br>
                                 <input type="text" class="wide" name="p3_hc18m" size="4"
                                        maxlength="5" value="<carlos:encode value='<%= props.getProperty("p3_hc18m", "") %>' context="htmlAttribute"/>"></td>
                         </tr>
@@ -376,10 +376,10 @@
                 <td>
                     <table width="100%">
                         <tr>
-                            <td align="center"><fmt:message key="form.rourke.heightShort"/><br>
+                            <td align="center"><fmt:message key="form.rourke.heightShort"/> <small>(cm)</small><br>
                                 <input type="text" class="wide" name="p3_ht2y" size="4"
                                        maxlength="5" value="<carlos:encode value='<%= props.getProperty("p3_ht2y", "") %>' context="htmlAttribute"/>"></td>
-                            <td align="center"><fmt:message key="form.rourke.weightShort"/><br>
+                            <td align="center"><fmt:message key="form.rourke.weightShort"/> <small>(kg)</small><br>
                                 <input type="text" class="wide" name="p3_wt2y" size="4"
                                        maxlength="5" value="<carlos:encode value='<%= props.getProperty("p3_wt2y", "") %>' context="htmlAttribute"/>"></td>
                         </tr>
@@ -388,10 +388,10 @@
                 <td>
                     <table width="100%">
                         <tr>
-                            <td align="center"><fmt:message key="form.rourke.heightShort"/><br>
+                            <td align="center"><fmt:message key="form.rourke.heightShort"/> <small>(cm)</small><br>
                                 <input type="text" class="wide" name="p3_ht4y" size="4"
                                        maxlength="5" value="<carlos:encode value='<%= props.getProperty("p3_ht4y", "") %>' context="htmlAttribute"/>"></td>
-                            <td align="center"><fmt:message key="form.rourke.weightShort"/><br>
+                            <td align="center"><fmt:message key="form.rourke.weightShort"/> <small>(kg)</small><br>
                                 <input type="text" class="wide" name="p3_wt4y" size="4"
                                        maxlength="5" value="<carlos:encode value='<%= props.getProperty("p3_wt4y", "") %>' context="htmlAttribute"/>"></td>
                         </tr>

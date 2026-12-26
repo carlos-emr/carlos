@@ -130,7 +130,16 @@ Depends:
 # program index and access settings when importing.
 # 1.5.2 reads the format-6 manifest and verifies clinic settings after
 # the OSCAR 19 import replaces the installed Facility rows.
- carlos-ctl (>= 1.5.2),
+# 1.5.4 reads the format-7 manifest and verifies verbatim OSCAR Galaxy
+# native form histories, including patient links and page answers.
+# 1.5.5 reads the format-8 manifest, protects interrupted native copies
+# and checks the Invoice and BC-AR 2020 destinations on both profiles.
+# 1.6.0 adds carlos-ctl forms package lifecycle management, reports
+# incompatible BC Rourke 2009 source tables during dry-run assessment,
+# and hardens native-form backup and restore verification.
+# 1.6.1 decouples formsroot property parsing from eager o19 manifest loading
+# so carlos-ctl imports and runs cleanly before carlos-emr manifests are present.
+ carlos-ctl (>= 1.6.1),
  debconf (>= 0.5) | debconf-2.0,
 # --- eForm renderer (vendored Chromium under /usr/lib/carlos-emr/chromium) ---
 # Chromium's direct DT_NEEDED set, minus what the Essential/base system already

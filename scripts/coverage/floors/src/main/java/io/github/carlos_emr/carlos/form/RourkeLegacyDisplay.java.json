@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/RourkeLegacyDisplay.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 22,
+    "sourceBlob": "adc63c6fba0c94f6eeb2133547113cb9898d71b9"
+  },
+  "evidenceSha256": "610aa0cb4a5a8064000fa1cce197324f77e5298bd3c3ab6bc67efff777187bdf"
+}

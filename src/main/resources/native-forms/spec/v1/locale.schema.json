@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://carlos-emr.github.io/native-forms/spec/v1/locale.schema.json",
+  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "title": "Reviewed wording in one language",
+  "type": "object", "additionalProperties": false, "required": ["format", "language", "messages"],
+  "properties": {
+    "format": {"const": 1},
+    "language": {"$ref": "common.schema.json#/$defs/language"},
+    "messages": {"$comment": "{name} stands for a value of with; every other brace and every apostrophe is printed as it is. The names below form.engine belong to CARLOS: a package cannot reword its messages.", "type": "object", "maxProperties": 20000, "propertyNames": {"pattern": "^(?!form[.]engine[.])[A-Za-z][A-Za-z0-9_.-]{0,127}$"},
+                 "additionalProperties": {"type": "string", "maxLength": 20000}}
+  }
+}

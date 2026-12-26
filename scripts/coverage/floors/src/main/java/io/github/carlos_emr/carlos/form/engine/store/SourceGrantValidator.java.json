@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/SourceGrantValidator.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 98.98989898989899,
+    "branches": 78.57142857142857,
+    "missedLines": [],
+    "missedBranchLines": [
+      59,
+      65,
+      68,
+      79,
+      82
+    ],
+    "executableLines": 29,
+    "sourceBlob": "f0b9c88c4148bfb97c5090dde533365798914cb8"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

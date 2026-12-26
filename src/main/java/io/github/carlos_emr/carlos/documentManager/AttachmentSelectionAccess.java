@@ -7,6 +7,7 @@ import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
+import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.managers.FormsManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -64,14 +65,24 @@ public class AttachmentSelectionAccess {
                 }
                 case HRM -> hrms.findByHrmDocumentId(id).stream().anyMatch(link ->
                         String.valueOf(patient).equals(String.valueOf(link.getDemographicNo())));
-                case FORM -> forms.getEncounterFormsbyDemographicNumber(info, patient, true, false)
-                        .stream().anyMatch(form -> value.equals(form.getFormId())
-                                && Integer.valueOf(patient).equals(form.demographicId));
+                case FORM -> isAttachableForm(info, patient, value, existing);
                 default -> false;
             };
             if (!owned) throw new IllegalArgumentException("Attachment does not belong to this patient");
         }
         return true;
+    }
+
+    /** The number alone is stored, so only forms that can be attached count: others have records with the same numbers. */
+    private boolean isAttachableForm(LoggedInInfo info, int patient, String value, Collection<String> existing) {
+        try {
+            return forms.getEncounterFormsbyDemographicNumber(info, patient, true, true).stream()
+                    .anyMatch(form -> value.equals(form.getFormId()) && Integer.valueOf(patient).equals(form.demographicId));
+        } catch (HistoryUnavailable unreadable) {
+            // Nothing new is accepted unchecked, but a fault must not take away what is attached already.
+            if (existing.contains(value)) return true;
+            throw unreadable;
+        }
     }
 
     /**

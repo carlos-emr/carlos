@@ -1,0 +1,101 @@
+{
+  "resourceType": "Questionnaire",
+  "meta": {"profile": ["https://carlos-emr.github.io/native-forms/StructureDefinition/native-questionnaire|1.0.0"]},
+  "implicitRules": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-rendering-criticalExtension",
+  "language": "en",
+  "extension": [
+    {
+      "url": "https://carlos-emr.github.io/native-forms/StructureDefinition/native-layout",
+      "valueAttachment": {
+        "contentType": "application/json",
+        "data": "eyJmb3JtYXQiOjEsImxheW91dCI6eyJzaGVldCI6eyJwcmludCI6eyJzaXplIjoibGV0dGVyIiwibWFyZ2luIjoiMTJtbSJ9fSwic3R5bGVzIjpbeyJzZWxlY3QiOiJoMiIsInNldCI6eyJmb250LXNpemUiOiIxLjJlbSIsIm1hcmdpbiI6IjAgMCA4cHgifX0seyJzZWxlY3QiOiIuc2NvcmVzIHRkLCAuc2NvcmVzIHRoIiwic2V0Ijp7InBhZGRpbmciOiIycHggOHB4IiwiYm9yZGVyIjoiMXB4IHNvbGlkICM5OTk5OTkifX0seyJzZWxlY3QiOiJsYWJlbDpoYXMoaW5wdXQ6Y2hlY2tlZCkiLCJzZXQiOnsiZm9udC13ZWlnaHQiOiJib2xkIn19XSwibmF2aWdhdGlvbiI6eyJzdHlsZSI6InRhYnMiLCJzaG93Ijoib25lIiwic2F2ZU9uTGVhdmUiOiJuZXZlciJ9LCJjb250cm9scyI6eyJ0b2JhY2NvTmV2ZXIiOnsiY29udHJvbCI6InJhZGlvIn0sInRvYmFjY29Gb3JtZXIiOnsiY29udHJvbCI6InJhZGlvIn0sInRvYmFjY29DdXJyZW50Ijp7ImNvbnRyb2wiOiJyYWRpbyJ9LCJjb21mb3J0U2NvcmUiOnsiY29udHJvbCI6Im51bWJlciIsIm51bWJlciI6eyJtaW4iOjAsIm1heCI6MTAsImludGVnZXJEaWdpdHMiOjIsImZyYWN0aW9uRGlnaXRzIjoxfSwic2l6ZSI6NH0sIm1vYmlsaXR5U2NvcmUiOnsiY29udHJvbCI6Im51bWJlciIsIm51bWJlciI6eyJtaW4iOjAsIm1heCI6MTAsImludGVnZXJEaWdpdHMiOjIsImZyYWN0aW9uRGlnaXRzIjoxfSwic2l6ZSI6NH0sInRvdGFsU2NvcmUiOnsiY29udHJvbCI6InJlYWRvdXQifSwiY29udGFjdE1ldGhvZCI6eyJjb250cm9sIjoic2VsZWN0IiwiYmxhbmsiOnsidGV4dCI6Im5vdENob3NlbiJ9LCJjaG9pY2VzIjp7InBob25lIjp7InRleHQiOiJieVRlbGVwaG9uZSJ9LCJtYWlsIjp7InRleHQiOiJieUxldHRlciJ9fX0sImNoYW5nZU5vdGUiOnsiY29udHJvbCI6InRleHRhcmVhIiwicm93cyI6MywiY29scyI6NjAsImNvdW50ZXIiOnsiY2hhcmFjdGVycyI6NTAwfX0sIm5leHRWaXNpdFdlZWtzIjp7ImNvbnRyb2wiOiJudW1iZXIiLCJudW1iZXIiOnsibWluIjoxLCJtYXgiOjUyLCJmcmFjdGlvbkRpZ2l0cyI6MH19fSwicGFnZXMiOlt7ImlkIjoidmlzaXQiLCJsYWJlbCI6IlZpc2l0IiwiaXRlbXMiOlt7ImtpbmQiOiJlbGVtZW50IiwidGFnIjoiaDIiLCJpdGVtcyI6WyJWaXNpdCJdfSx7ImtpbmQiOiJlbGVtZW50IiwidGFnIjoicCIsIml0ZW1zIjpbeyJraW5kIjoiZWxlbWVudCIsInRhZyI6ImxhYmVsIiwiZm9yIjoicGF0aWVudE5hbWUiLCJpdGVtcyI6WyJQYXRpZW50Il19LCIgIix7ImtpbmQiOiJmaWVsZCIsIml0ZW0iOiJwYXRpZW50TmFtZSJ9LCIgIix7ImtpbmQiOiJlbGVtZW50IiwidGFnIjoibGFiZWwiLCJmb3IiOiJiaXJ0aERhdGUiLCJpdGVtcyI6WyJEYXRlIG9mIGJpcnRoIl19LCIgIix7ImtpbmQiOiJmaWVsZCIsIml0ZW0iOiJiaXJ0aERhdGUifSwiICIseyJraW5kIjoiZWxlbWVudCIsInRhZyI6InNwYW4iLCJ3aGVuIjp7ImFuc3dlcmVkIjp7ImRlcml2ZWQiOiJhZ2VBdFZpc2l0In19LCJpdGVtcyI6W3sia2luZCI6InRleHQiLCJ0ZXh0Ijp7InRleHQiOiJhZ2VBdFZpc2l0Iiwid2l0aCI6eyJ5ZWFycyI6eyJkZXJpdmVkIjoiYWdlQXRWaXNpdCJ9fX19XX1dfSx7ImtpbmQiOiJlbGVtZW50IiwidGFnIjoicCIsIml0ZW1zIjpbeyJraW5kIjoiZWxlbWVudCIsInRhZyI6ImxhYmVsIiwiZm9yIjoidmlzaXREYXRlIiwiYXR0cmlidXRlcyI6eyJ0aXRsZSI6eyJ0ZXh0IjoidmlzaXREYXRlSGludCJ9fSwiaXRlbXMiOlsiRGF0ZSBvZiB2aXNpdCJdfSwiICIseyJraW5kIjoiZmllbGQiLCJpdGVtIjoidmlzaXREYXRlIiwiY29tbWFuZHMiOnsiZG91YmxlQ2xpY2siOnsibmFtZSI6InNldFRvZGF5Iiwid2l0aCI6eyJ0YXJnZXQiOiJ2aXNpdERhdGUifX0sImtleSI6eyJBbHQrVCI6eyJuYW1lIjoic2V0VG9kYXkiLCJ3aXRoIjp7InRhcmdldCI6InZpc2l0RGF0ZSJ9fX19fSx7ImtpbmQiOiJpY29uIiwiaWNvbiI6ImNhbGVuZGFyIiwiY2FsZW5kYXIiOiJ2aXNpdERhdGUifV19LHsia2luZCI6ImVsZW1lbnQiLCJ0YWciOiJmaWVsZHNldCIsIml0ZW1zIjpbeyJraW5kIjoiZWxlbWVudCIsInRhZyI6ImxlZ2VuZCIsIml0ZW1zIjpbIlRvYmFjY28iXX0seyJraW5kIjoiZWxlbWVudCIsInRhZyI6ImxhYmVsIiwiaXRlbXMiOlt7ImtpbmQiOiJmaWVsZCIsIml0ZW0iOiJ0b2JhY2NvTmV2ZXIifSwiIG5ldmVyIl19LHsia2luZCI6ImVsZW1lbnQiLCJ0YWciOiJsYWJlbCIsIml0ZW1zIjpbeyJraW5kIjoiZmllbGQiLCJpdGVtIjoidG9iYWNjb0Zvcm1lciJ9LCIgYmVmb3JlIl19LHsia2luZCI6ImVsZW1lbnQiLCJ0YWciOiJsYWJlbCIsIml0ZW1zIjpbeyJraW5kIjoiZmllbGQiLCJpdGVtIjoidG9iYWNjb0N1cnJlbnQifSwiIG5vdyJdfV19LHsia2luZCI6ImVsZW1lbnQiLCJ0YWciOiJ0YWJsZSIsImNsYXNzZXMiOlsic2NvcmVzIl0sIml0ZW1zIjpbeyJraW5kIjoiZWxlbWVudCIsInRhZyI6InRib2R5IiwiaXRlbXMiOlt7ImtpbmQiOiJlbGVtZW50IiwidGFnIjoidHIiLCJpdGVtcyI6W3sia2luZCI6ImVsZW1lbnQiLCJ0YWciOiJ0aCIsIml0ZW1zIjpbIkNvbWZvcnQiXX0seyJraW5kIjoiZWxlbWVudCIsInRhZyI6InRoIiwiaXRlbXMiOlsiTW9iaWxpdHkiXX0seyJraW5kIjoiZWxlbWVudCIsInRhZyI6InRoIiwiaXRlbXMiOlsiVG90YWwiXX1dfSx7ImtpbmQiOiJlbGVtZW50IiwidGFnIjoidHIiLCJpdGVtcyI6W3sia2luZCI6ImVsZW1lbnQiLCJ0YWciOiJ0ZCIsIml0ZW1zIjpbeyJraW5kIjoiZmllbGQiLCJpdGVtIjoiY29tZm9ydFNjb3JlIn1dfSx7ImtpbmQiOiJlbGVtZW50IiwidGFnIjoidGQiLCJpdGVtcyI6W3sia2luZCI6ImZpZWxkIiwiaXRlbSI6Im1vYmlsaXR5U2NvcmUifV19LHsia2luZCI6ImVsZW1lbnQiLCJ0YWciOiJ0ZCIsIml0ZW1zIjpbeyJraW5kIjoiZmllbGQiLCJpdGVtIjoidG90YWxTY29yZSJ9XX1dfV19XX0seyJraW5kIjoiZWxlbWVudCIsInRhZyI6InAiLCJpdGVtcyI6WyJIYXMgYSBtZWRpY2luZSBjaGFuZ2VkPyAiLHsia2luZCI6ImVsZW1lbnQiLCJ0YWciOiJsYWJlbCIsIml0ZW1zIjpbeyJraW5kIjoiZmllbGQiLCJpdGVtIjoibWVkaWNpbmVDaGFuZ2VkIiwib3B0aW9uIjoieWVzIn0sIiB5ZXMiXX0seyJraW5kIjoiZWxlbWVudCIsInRhZyI6ImxhYmVsIiwiaXRlbXMiOlt7ImtpbmQiOiJmaWVsZCIsIml0ZW0iOiJtZWRpY2luZUNoYW5nZWQiLCJvcHRpb24iOiJubyJ9LCIgbm8iXX1dfSx7ImtpbmQiOiJlbGVtZW50IiwidGFnIjoicCIsIml0ZW1zIjpbeyJraW5kIjoiZWxlbWVudCIsInRhZyI6ImxhYmVsIiwiZm9yIjoiY2hhbmdlTm90ZSIsIml0ZW1zIjpbIldoYXQgaGFzIGNoYW5nZWQ/Il19LHsia2luZCI6ImVsZW1lbnQiLCJ0YWciOiJiciJ9LHsia2luZCI6ImZpZWxkIiwiaXRlbSI6ImNoYW5nZU5vdGUifV19XX0seyJpZCI6ImZvbGxvd1VwIiwibGFiZWwiOiJGb2xsb3ctdXAifV19LCJjb21wYW5pb25zIjp7InJlZ2lzdHJhdGlvbiI6eyJwYXRoIjoiYXNzZXRzL3JlZ2lzdHJhdGlvbi5qc29uIiwic2hhMjU2IjoiM2UwN2MzNjRhNWJlMjdhOTBjZTRkYWQ2MDYyZjlmNGMzNjY3OGVhMWVkNDAzNGY0MzYwNTdhMDFjNmRjNmFjMiJ9LCJiZWhhdmlvdXIiOnsicGF0aCI6ImFzc2V0cy9iZWhhdmlvdXIuanNvbiIsInNoYTI1NiI6ImVkMDU4YTQ4YjBjZjk3YzRjMmY4NjI5NmJiYjM3NmZlODAwYjNlMWM3ZWI4MjkwNWE0YmNjNzQyYmI3ODM2NzIifSwic3RvcmFnZSI6eyJwYXRoIjoiYXNzZXRzL3N0b3JhZ2UuanNvbiIsInNoYTI1NiI6ImU1YmI5MTMwM2NlNTQ0M2FlNDMyMzMzMWUyOTRlNTEyMjU4YTlmNzU2MTRiNTEwMDM0NWRiZjkzYTE2MDc4MTAifSwicmVwb3J0cyI6eyJwYXRoIjoiYXNzZXRzL3JlcG9ydHMuanNvbiIsInNoYTI1NiI6IjFmOTE5NzRmMTA0NTdlNjYzNGY0ZTc5ZmU4ZjU1MGY4ZjQxNDljODYyNmJiMDJjYjBkOGJiNTBmNGEyNTI2OWEifSwibG9jYWxlcyI6eyJlbiI6eyJwYXRoIjoiYXNzZXRzL2xvY2FsZS9lbi5qc29uIiwic2hhMjU2IjoiNjdkYzMyOWI2MTJkMWI0ZGEzM2Q5ZjUxMzg1YWU4YjJiYThiY2Y1YjBmZmQ2YTljNTgzMWNhNTgzODE2Y2U1OCJ9LCJmciI6eyJwYXRoIjoiYXNzZXRzL2xvY2FsZS9mci5qc29uIiwic2hhMjU2IjoiNjc4NTE4NjI4ZmUyYTZkYThhNzJlMjE3NzhmMjNmYjU5NGY1ZmExYmRiMGRmZmU1MjVlNDM5Yzk1MWIyN2Q0MyJ9fX19"
+      }
+    },
+    {
+      "url": "http://hl7.org/fhir/StructureDefinition/artifact-versionAlgorithm",
+      "valueCoding": {"system": "http://hl7.org/fhir/version-algorithm", "code": "semver"}
+    }
+  ],
+  "modifierExtension": [
+    {
+      "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-rendering-criticalExtension",
+      "valueCanonical": "https://carlos-emr.github.io/native-forms/StructureDefinition/native-layout"
+    }
+  ],
+  "url": "https://carlos-emr.github.io/native-forms/Questionnaire/visit-check",
+  "version": "1.0.0",
+  "title": "FAKE visit check",
+  "status": "draft",
+  "experimental": true,
+  "copyright": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "item": [
+    {
+      "linkId": "page-1",
+      "text": "Visit",
+      "type": "group",
+      "item": [
+        {"linkId": "patientName", "type": "string", "text": "Patient", "readOnly": true, "maxLength": 120},
+        {"linkId": "birthDate", "type": "date", "text": "Date of birth"},
+        {"linkId": "visitDate", "type": "date", "text": "Date of visit", "required": true},
+        {"linkId": "tobaccoNever", "type": "boolean", "text": "Never used tobacco"},
+        {"linkId": "tobaccoFormer", "type": "boolean", "text": "Used tobacco before"},
+        {"linkId": "tobaccoCurrent", "type": "boolean", "text": "Uses tobacco now"},
+        {"linkId": "comfortScore", "type": "decimal", "text": "Comfort (0 to 10)"},
+        {"linkId": "mobilityScore", "type": "decimal", "text": "Mobility (0 to 10)"},
+        {"linkId": "totalScore", "type": "decimal", "text": "Total", "readOnly": true},
+        {"linkId": "medicineChanged", "type": "boolean", "text": "Has a medicine changed?"},
+        {"linkId": "changeNote", "type": "text", "text": "What has changed?", "maxLength": 500}
+      ]
+    },
+    {
+      "linkId": "page-2",
+      "text": "Follow-up",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "medicines",
+          "type": "group",
+          "text": "Medicines",
+          "extension": [{"url": "http://hl7.org/fhir/StructureDefinition/questionnaire-maxOccurs", "valueInteger": 20}],
+          "repeats": true,
+          "item": [
+            {"linkId": "medicineName", "type": "string", "text": "Name", "required": true, "maxLength": 100},
+            {"linkId": "medicineDose", "type": "string", "text": "Dose", "maxLength": 60},
+            {"linkId": "medicineStart", "type": "date", "text": "Started"},
+            {"linkId": "medicineDaily", "type": "boolean", "text": "Every day"}
+          ]
+        },
+        {
+          "linkId": "contactMethod",
+          "type": "choice",
+          "text": "Preferred contact",
+          "answerOption": [
+            {
+              "valueCoding": {
+                "system": "https://carlos-emr.github.io/native-forms/CodeSystem/visit-check/contactMethod",
+                "code": "phone",
+                "display": "Telephone"
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "https://carlos-emr.github.io/native-forms/CodeSystem/visit-check/contactMethod",
+                "code": "mail",
+                "display": "Letter"
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "https://carlos-emr.github.io/native-forms/CodeSystem/visit-check/contactMethod",
+                "code": "visit",
+                "display": "At the next visit"
+              }
+            }
+          ]
+        },
+        {"linkId": "nextVisitWeeks", "type": "decimal", "text": "Next visit in weeks"},
+        {"linkId": "comments", "type": "text", "text": "Comments", "maxLength": 2000}
+      ]
+    }
+  ]
+}

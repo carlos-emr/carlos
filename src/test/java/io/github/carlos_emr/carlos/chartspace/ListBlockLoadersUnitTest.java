@@ -33,6 +33,7 @@ import static org.mockito.Mockito.when;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -42,20 +43,18 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
-import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
-import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
-import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctViewConsultationRequestsUtil;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEForm2Action;
+import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
+import io.github.carlos_emr.carlos.form.engine.operation.HistoryMarkResolver.Mark;
+import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
@@ -318,128 +317,96 @@ class ListBlockLoadersUnitTest {
     @Nested
     @DisplayName("Forms")
     class Forms {
+        private static final String FORWARD = "/form/forwardshortcutname?formname=";
+        private final FakeForms site = new FakeForms();
+        private final Map<Integer, Mark> marks = new HashMap<>();
 
-        private EncounterForm form(String name, String table) {
-            EncounterForm form = new EncounterForm();
-            form.setFormName(name);
-            form.setFormTable(table);
-            return form;
-        }
-
-        @Test
-        void shouldMatchXmlFormsByName_whenSeveralShareTheSameTable() {
+        private RowBlockDto load() {
             allow("_form");
-            EncounterFormDao dao = mock(EncounterFormDao.class);
-            when(dao.findAll()).thenReturn(List.of(form("First", "form"), form("Second", "form"),
-                    form("AR1", "form"), form("AR2", "form")));
-            when(dao.findLatestPatientFormId("form", "2", "First", false)).thenReturn("7");
-            when(dao.findLatestPatientFormId("form", "2", "Second", false)).thenReturn("0");
-            when(dao.findLatestPatientFormId("form", "2", "ar1_99_12", false)).thenReturn("8");
-            when(dao.findLatestPatientFormId("form", "2", "ar2_99_08", false)).thenReturn("0");
-            when(dao.findPatientHistory("form", "2", false)).thenReturn(List.of(
-                    new EncounterFormDao.HistoryRow(8, 2, day(2025, 1, 1), day(2025, 1, 1)),
-                    new EncounterFormDao.HistoryRow(7, 2, day(2024, 1, 1), day(2024, 1, 1))));
-            RowBlockDto dto = new FormBlockLoader(security, dao).load(info, 2);
-            assertThat(dto.items()).extracting(RowBlockDto.Row::title).containsExactly("AR1", "First");
-            assertThat(dto.items()).extracting(RowBlockDto.Row::date).containsExactly("2025-01-01", "2024-01-01");
-        }
-
-        /**
-         * FrmData.getShortcutFormValue opens AR1 in the latest AR2005 record, else the latest AR
-         * record, and AR2 in the latest AR record, before their own XML rows; the row is dated by
-         * the record the link opens.
-         */
-        @ParameterizedTest(name = "AR2005 record started: {0}")
-        @ValueSource(booleans = {true, false})
-        @DisplayName("should date the old antenatal forms by the record their latest link opens")
-        void shouldDateAntenatalForms_byTheRecordTheirShortcutOpens(boolean ar2005Started) {
-            allow("_form");
-            EncounterFormDao dao = mock(EncounterFormDao.class);
-            when(dao.findAll()).thenReturn(List.of(form("AR1", "form"), form("AR2", "form")));
-            when(dao.findByFormName("AR2005")).thenReturn(List.of(form("AR2005", "formONAREnhanced")));
-            when(dao.findByFormName("AR")).thenReturn(List.of(form("AR", "formONAR")));
-            when(dao.findLatestPatientFormId("form", "2", "ar1_99_12", false)).thenReturn("8");
-            when(dao.findLatestPatientFormId("form", "2", "ar2_99_08", false)).thenReturn("9");
-            when(dao.findPatientHistory("form", "2", false)).thenReturn(List.of(
-                    new EncounterFormDao.HistoryRow(9, 2, day(2023, 1, 1), day(2023, 1, 1)),
-                    new EncounterFormDao.HistoryRow(8, 2, day(2024, 1, 1), day(2024, 1, 1))));
-            try (MockedStatic<EctFormData> forms = mockStatic(EctFormData.class)) {
-                forms.when(() -> EctFormData.getShortcutLatestPatientForm("2", "formONAREnhanced")).thenReturn(ar2005Started
-                        ? new EctFormData.PatientForm("AR2005", 31, 2, day(2026, 3, 1), day(2026, 3, 3)) : null);
-                forms.when(() -> EctFormData.getShortcutLatestPatientForm("2", "formONAR"))
-                        .thenReturn(new EctFormData.PatientForm("AR", 21, 2, day(2025, 6, 1), day(2025, 6, 6)));
-
-                RowBlockDto dto = new FormBlockLoader(security, dao).load(info, 2);
-
-                assertThat(dto.items()).extracting(RowBlockDto.Row::title).containsExactly("AR1", "AR2");
-                assertThat(dto.items()).extracting(RowBlockDto.Row::date)
-                        .containsExactly(ar2005Started ? "2026-03-03" : "2025-06-06", "2025-06-06");
-            }
-        }
-
-        @Test
-        @DisplayName("should date an old antenatal form by its own XML row when no newer record is started")
-        void shouldDateAntenatalForm_byItsOwnRowWhenNoNewerRecordExists() {
-            allow("_form");
-            EncounterFormDao dao = mock(EncounterFormDao.class);
-            when(dao.findAll()).thenReturn(List.of(form("AR1", "form")));
-            when(dao.findByFormName("AR2005")).thenReturn(List.of(form("AR2005", "formONAREnhanced")));
-            when(dao.findByFormName("AR")).thenReturn(List.of(form("AR", "formONAR")));
-            when(dao.findLatestPatientFormId("form", "2", "ar1_99_12", false)).thenReturn("8");
-            when(dao.findPatientHistory("form", "2", false)).thenReturn(List.of(
-                    new EncounterFormDao.HistoryRow(8, 2, day(2024, 1, 1), day(2024, 1, 1))));
-            try (MockedStatic<EctFormData> forms = mockStatic(EctFormData.class)) {
-                RowBlockDto dto = new FormBlockLoader(security, dao).load(info, 2);
-
-                assertThat(dto.items()).extracting(RowBlockDto.Row::date).containsExactly("2024-01-01");
-                forms.verify(() -> EctFormData.getShortcutLatestPatientForm("2", "formONAREnhanced"));
-                forms.verify(() -> EctFormData.getShortcutLatestPatientForm("2", "formONAR"));
-            }
+            return new FormBlockLoader(security, site.history(), (who, form) -> marks.getOrDefault(form.ref().id(), Mark.NONE)).load(info, 2);
         }
 
         @Test
         @DisplayName("should list each started form by its latest row, most recent first, flagging a requisition without a report")
         void shouldListStartedForms_mostRecentFirst() {
-            allow("_form");
-            Map<String, EctFormData.PatientForm> latest = Map.of(
-                    "formRourke", new EctFormData.PatientForm("Rourke", 5, 2, day(2024, 1, 1), day(2024, 2, 2)),
-                    FormBlockLoader.LAB_REQUISITION_TABLE,
-                    new EctFormData.PatientForm("Lab Req", 7, 2, day(2025, 1, 1), day(2025, 3, 3)));
-            FormBlockLoader loader = new FormBlockLoader(security, new FormBlockLoader.FormReads() {
-                @Override
-                public List<EncounterForm> encounterForms() {
-                    return List.of(form("Rourke 2017", "formRourke"), form("Lab Req 2007", FormBlockLoader.LAB_REQUISITION_TABLE),
-                            form("Never started", "formUnused"), form("Link only", ""));
-                }
+            site.register("Rourke 2017", "../form/formrourke2017complete.jsp?demographic_no=", "formRourke", 1);
+            site.register("Lab Req 2007", "../form/formlabreq07.jsp?demographic_no=", "formLabReq07", 2);
+            site.register("Never started", "../form/formannual.jsp?demographic_no=", "formUnused", 3);
+            site.register("Link only", "../form/formchf.jsp?demographic_no=", "", 4);
+            site.row(2, "formRourke", 5, "2024-02-02", "101", null);
+            site.row(2, "formLabReq07", 6, "2025-01-01", "101", null);
+            site.row(2, "formLabReq07", 7, "2025-03-03", "101", null);
+            marks.put(7, Mark.WAITING);
+            marks.put(5, Mark.UNKNOWN);
 
-                @Override
-                public EctFormData.PatientForm latestPatientForm(String demographicNo, String table, String formName) {
-                    assertThat(demographicNo).isEqualTo("2");
-                    return latest.get(table);
-                }
+            RowBlockDto dto = load();
 
-                @Override
-                public boolean hasLabReport(String requisitionFormId) {
-                    return false;
-                }
-            });
-
-            RowBlockDto dto = loader.load(info, 2);
-
+            assertThat(dto.status()).isEqualTo(BlockStatus.OK);
+            assertThat(dto.incomplete()).isFalse();
             assertThat(dto.items()).extracting(RowBlockDto.Row::title).containsExactly("Lab Req 2007", "Rourke 2017");
             assertThat(dto.items().get(0).flags()).containsExactly(RowFlag.NO_REPORT);
             assertThat(dto.items().get(0).date()).isEqualTo("2025-03-03");
-            assertThat(dto.items().get(1).flags()).isEmpty();
-            assertThat(dto.items().get(1).path())
-                    .isEqualTo("/form/forwardshortcutname?formname=Rourke+2017&demographic_no=2&formId=latest");
+            assertThat(dto.items().get(1).flags()).containsExactly(RowFlag.REPORT_UNKNOWN);
+            marks.clear();
+            assertThat(load().items()).allMatch(row -> row.flags().isEmpty());
+            assertThat(dto.items().get(1).path()).isEqualTo(FORWARD + "Rourke+2017&demographic_no=2&formId=latest");
+        }
+
+        @Test
+        void shouldFlagAndExplainForm_whenItIsNotInstalled() {
+            site.describe("closed");
+            site.row(2, "closed", 5, "2024-02-02", "101", null);
+
+            RowBlockDto.Row row = load().items().getFirst();
+
+            assertThat(row.title()).isEqualTo("FAKE history closed");
+            assertThat(row.flags()).containsExactly(RowFlag.UNAVAILABLE);
+            assertThat(row.hint()).contains("The saved record is kept");
+            assertThat(row.path()).isEqualTo("/form/native?source=closed&demographic_no=2&formId=5");
+        }
+
+        @Test
+        void shouldSayThatListIsIncomplete_whenOneSourceCannotBeRead() {
+            site.register("Annual", "../form/formannual.jsp?demographic_no=", "formAnnual", 1);
+            site.register("CHF", "../form/formchf.jsp?demographic_no=", "formchf", 2);
+            site.row(2, "formAnnual", 5, "2024-02-02", "101", null);
+            site.failures.put("formchf", new StorageMismatch(StorageMismatch.Reason.UNAVAILABLE, "formchf"));
+
+            RowBlockDto dto = load();
+
+            assertThat(dto.incomplete()).isTrue();
+            assertThat(dto.items()).extracting(RowBlockDto.Row::title).containsExactly("Annual", "CHF");
+            assertThat(dto.items().get(1).flags()).containsExactly(RowFlag.UNAVAILABLE);
         }
 
         @Test
         @DisplayName("should answer NO_ACCESS when _form read is missing")
         void shouldReturnNoAccess_whenFormReadMissing() {
-            FormBlockLoader loader = new FormBlockLoader(security, mock(FormBlockLoader.FormReads.class));
+            assertThat(new FormBlockLoader(security, site.history(), (who, form) -> Mark.NONE).load(info, 2).status()).isEqualTo(BlockStatus.NO_ACCESS);
+        }
 
-            assertThat(loader.load(info, 2).status()).isEqualTo(BlockStatus.NO_ACCESS);
+        @Test
+        void shouldListFormsOfBilling_whenTheUserHasOnlyThatRight() {
+            when(security.hasPrivilegeReadOnly(info, "_billing", "r", "2")).thenReturn(true);
+            site.grants.remove("_form:r");
+            site.grants.add("_billing:r");
+            site.describe("b");
+            site.installFor("_billing", "bill", "b");
+            site.register("Annual", "../form/formannual.jsp?demographic_no=", "formAnnual", 1);
+            site.row(2, "formAnnual", 5, "2024-02-02", "101", null);
+            site.row(2, "b", 6, "2024-02-03", "101", null);
+
+            RowBlockDto dto = new FormBlockLoader(security, site.history(), (who, form) -> Mark.NONE).load(info, 2);
+
+            assertThat(dto.incomplete()).isFalse();
+            assertThat(dto.items()).extracting(RowBlockDto.Row::title).containsExactly("FAKE bill");
+        }
+
+        @Test
+        void shouldReturnNoAccess_whenPatientIsClosedToTheUser() {
+            site.locked.add(2);
+
+            assertThat(load().status()).isEqualTo(BlockStatus.NO_ACCESS);
         }
     }
 

@@ -97,6 +97,8 @@ class FrmRecordCheckboxRoundTripIntegrationTest {
 
         spring = mockStatic(SpringUtils.class);
         spring.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(source);
+        var originals = mock(OriginalFormTable.class);
+        spring.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(originals);
         // FrmRecord's constructor looks both up; saving and reopening a form uses neither.
         var demographicManager = mock(DemographicManager.class);
         var demographicExtDao = mock(DemographicExtDao.class);

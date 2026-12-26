@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/StoreJdbc.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 25.0,
+    "instructions": 13.20754716981132,
+    "branches": 0.0,
+    "missedLines": [
+      56,
+      67,
+      68,
+      69,
+      70,
+      71,
+      73,
+      80,
+      84,
+      85,
+      86,
+      87,
+      93,
+      94,
+      98,
+      99,
+      100,
+      101,
+      107,
+      108,
+      110,
+      112,
+      113,
+      115
+    ],
+    "missedBranchLines": [
+      70,
+      73,
+      86,
+      93,
+      100,
+      107,
+      112
+    ],
+    "executableLines": 32,
+    "sourceBlob": "4716454d7699fc1f40b8c99c43249d6f7ffed82f"
+  },
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+}

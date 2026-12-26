@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/MessageComposer.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.55172413793103,
+    "instructions": 84.45692883895131,
+    "branches": 69.33333333333333,
+    "missedLines": [
+      66,
+      67
+    ],
+    "missedBranchLines": [
+      55,
+      57,
+      70,
+      71,
+      96,
+      98,
+      100,
+      111,
+      113,
+      120,
+      121,
+      123,
+      125,
+      131,
+      132,
+      134,
+      145,
+      165
+    ],
+    "executableLines": 58,
+    "sourceBlob": "1f18425482526c9de10656d5bbb7a2d1412ef5bf"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

@@ -220,7 +220,7 @@
                                        cellpadding="0">
                                     <tr class="">
                                         <td colspan="6">Below is a list of the ways you might have
-                                            felt or behaved. Please tell me how often you often you have felt
+                                            felt or behaved. Please tell me how often you have felt
                                             this way during the past week.
                                         </td>
                                     </tr>

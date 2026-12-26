@@ -51,11 +51,11 @@ public class FormInternetAccess extends RehabStudyAssessment {
     private Byte internetWork;
     @Column(name = "internetOther", columnDefinition = "tinyint(1)")
     private Byte internetOther;
-    @Column(name = "internetOtherTx", columnDefinition = "varchar(255)")
+    @Column(name = "internetOtherTx", columnDefinition = "mediumtext")
     private String internetOtherTx;
-    @Column(name = "timeDaily", columnDefinition = "varchar(2)")
+    @Column(name = "timeDaily", columnDefinition = "varchar(255)")
     private String timeDaily;
-    @Column(name = "timeWeekly", columnDefinition = "varchar(3)")
+    @Column(name = "timeWeekly", columnDefinition = "varchar(255)")
     private String timeWeekly;
     @Column(name = "infoY", columnDefinition = "tinyint(1)")
     private Byte infoY;

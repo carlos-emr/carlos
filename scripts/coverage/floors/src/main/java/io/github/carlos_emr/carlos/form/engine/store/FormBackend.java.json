@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/FormBackend.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 62.5,
+    "instructions": 89.91596638655462,
+    "branches": 100.0,
+    "missedLines": [
+      46,
+      47,
+      54,
+      108,
+      119,
+      135
+    ],
+    "missedBranchLines": [],
+    "executableLines": 16,
+    "sourceBlob": "95267f9ebe960722fd0698cf8c41940f69f82e21"
+  },
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+}

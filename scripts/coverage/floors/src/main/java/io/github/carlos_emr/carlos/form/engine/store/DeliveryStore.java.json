@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/DeliveryStore.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 66.66666666666667,
+    "instructions": 90.0,
+    "branches": 100.0,
+    "missedLines": [
+      54
+    ],
+    "missedBranchLines": [],
+    "executableLines": 3,
+    "sourceBlob": "dc785e7917cdeb20ca46f984e039734edea59866"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

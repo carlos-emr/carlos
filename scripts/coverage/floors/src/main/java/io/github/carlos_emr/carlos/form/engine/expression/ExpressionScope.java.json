@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/expression/ExpressionScope.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 75.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      35
+    ],
+    "executableLines": 3,
+    "sourceBlob": "28e47ed0aee262aadd28ca7855f03cfdf9b4ed8c"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

@@ -1,0 +1,92 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.operation;
+
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.SxmlMisc;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+import org.springframework.stereotype.Component;
+
+/**
+ * Clinician in whose name a new order is made. Name, number and specialty always describe one person: an order with one
+ * clinician's name and another's number is a false order, so there is no parameter that could ask for it.
+ */
+@Component
+class OrderingPractitionerOperation extends ClinicalOperation {
+    private static final Pattern SPECIALTY = Pattern.compile("[A-Za-z0-9]{1,4}");
+
+    private final DemographicManager charts;
+    private final ProviderDao providers;
+    private final SiteSettings settings;
+
+    OrderingPractitionerOperation(SecurityInfoManager security, DemographicManager charts, ProviderDao providers, SiteSettings settings) {
+        super(DeclaredContracts.ORDERING_PRACTITIONER, security);
+        this.charts = charts;
+        this.providers = providers;
+        this.settings = settings;
+    }
+
+    @Override
+    List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
+        if (context.record() != null) {
+            throw new OperationFailure("orderClinician");
+        }
+        boolean pair = "pair".equals(input.choice("siteOverride", "pair", "none"));
+        boolean keepUserName = "user".equals(input.choice("unnumbered", "user", "blank"));
+        var chartProvider = Row.blankToNull(charts.getDemographic(context.user(), context.demographicNo()).getProviderNo());
+        var row = new Row();
+        if (chartProvider == null && input.flag("requireChartProvider", false)) return List.of(row.text("warning", "noChartProvider").map());
+        if (pair) {
+            var site = settings.orderingPractitioner();
+            if (site.name() != null && site.number() != null) {
+                return List.of(row.text("name", site.name()).text("siteNumber", site.number()).text("source", "site").map());
+            }
+            if (site.name() != null || site.number() != null) row.text("siteWarning", "siteSettingIncomplete");
+        }
+        var user = providers.getProvider(context.user().getLoggedInProviderNo());
+        if (numbered(user)) return List.of(describe(row, user).text("source", "user").map());
+        var other = chartProvider == null ? null : providers.getProvider(chartProvider);
+        if (numbered(other)) {
+            return List.of(describe(row, other).text("source", "chartProvider").text("warning", "chartProviderNumber").map());
+        }
+        if (keepUserName && user != null) row.text("name", user.getFormattedName());
+        return List.of(row.text("source", "none").text("warning", "noNumber").map());
+    }
+
+    private static boolean numbered(Provider provider) {
+        return provider != null && Row.blankToNull(provider.getOhipNo()) != null;
+    }
+
+    private static Row describe(Row row, Provider provider) {
+        return row.text("name", provider.getFormattedName()).text("billingNumber", provider.getOhipNo()).text("specialty", specialty(provider));
+    }
+
+    /** Null when none is recorded, or the comments of the provider are damaged. */
+    private static String specialty(Provider provider) {
+        var stored = Row.blankToNull(SxmlMisc.getXmlContent(provider.getComments(), "xml_p_specialty_code"));
+        return stored != null && SPECIALTY.matcher(stored).matches() ? stored : null;
+    }
+}

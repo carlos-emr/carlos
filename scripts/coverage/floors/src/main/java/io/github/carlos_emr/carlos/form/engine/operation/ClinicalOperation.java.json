@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/ClinicalOperation.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.59154929577464,
+    "instructions": 97.94344473007712,
+    "branches": 90.0,
+    "missedLines": [
+      61
+    ],
+    "missedBranchLines": [
+      116,
+      135,
+      140,
+      146
+    ],
+    "executableLines": 71,
+    "sourceBlob": "b3a2c7b171b964ef2e9f2b1db3f631774148f833"
+  },
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+}

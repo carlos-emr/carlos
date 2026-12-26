@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/history/ChartHistory.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.82738780207134,
+    "branches": 96.5065502183406,
+    "missedLines": [],
+    "missedBranchLines": [
+      255,
+      293,
+      307,
+      316,
+      328,
+      338,
+      348,
+      356,
+      396,
+      422,
+      423,
+      435
+    ],
+    "executableLines": 241,
+    "sourceBlob": "7324aab4e8fd4df4a08c46add78999fc78b77b06"
+  },
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+}

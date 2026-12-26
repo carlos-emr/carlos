@@ -511,7 +511,7 @@ class PackageLifecycleTest(unittest.TestCase):
         for role in ('clean', *BASELINE_TAGS, 'o19-resume'):
             cell = {'role': role, 'profile': 'ON', 'source': source, 'warSha256': 'c' * 64,
                 'failureType': None, 'assertions': dict.fromkeys(CELL_ASSERTIONS, True),
-                'dependencyContract': {'floor': '1.5.2', 'installedCli': '1.5.2', 'olderCliRefused': True,
+                'dependencyContract': {'floor': '1.6.1', 'installedCli': '1.6.1', 'olderCliRefused': True,
                     'compatibleCliResolved': True, 'statePreserved': True},
                 'initialDeployment': {'scope': 'installed-package-application', 'packageSha256': 'd' * 64,
                     'contentSha256': 'e' * 64},
@@ -573,18 +573,24 @@ class PackageLifecycleTest(unittest.TestCase):
                     require_drugref_deferral(100, path)
 
     def test_resume_requires_the_candidate_versions_and_all_three_configured_at_completion(self):
+        from lifecycle_baselines import candidate_cli
+        cli_version = candidate_cli(gate.read_json(gate.ROOT / 'docs/testing/release-2026.08-lifecycle-baselines.json'))['version']
         version = '2026.08.0~beta11'
         rows = (f'carlos-emr\t{version}\tinstall ok installed\n'
                 f'carlos-emr-drugref\t{version}\tinstall ok half-configured\n'
-                'carlos-ctl\t1.5.2\tinstall ok installed\n')
+                f'carlos-ctl\t{cli_version}\tinstall ok installed\n')
         with patch('o19_package_lifecycle.subprocess.check_output', return_value=rows) as query:
             require_candidate_packages(version, 'half-configured')
             with self.assertRaises(EvidenceError):
                 require_candidate_packages(version, 'installed')
             query.return_value = rows.replace('half-configured', 'installed')
             require_candidate_packages(version, 'installed')
-            query.return_value = query.return_value.replace('1.5.2', '1.3.7')
-            with self.assertRaises(EvidenceError):
+            for previous in ('1.3.7', '1.5.2', '1.5.3', '1.5.4', '1.5.5', '1.6.0'):
+                query.return_value = rows.replace('half-configured', 'installed').replace(cli_version, previous)
+                with self.subTest(previous=previous), self.assertRaises(EvidenceError):
+                    require_candidate_packages(version, 'installed')
+            query.return_value = rows.replace('half-configured', 'installed').replace(cli_version, '1.6.2')
+            with patch('o19_package_lifecycle.candidate_cli', return_value={'version': '1.6.2'}):
                 require_candidate_packages(version, 'installed')
 
     def test_fixture_resume_acknowledges_only_the_reviewed_vendor_columns_and_missing_scan(self):
@@ -650,9 +656,14 @@ class PackageLifecycleTest(unittest.TestCase):
         dependency = f'carlos-ctl (>= {CANDIDATE_CLI_FLOOR})'
         self.assertIn('\n ' + dependency + ',\n', (gate.ROOT / 'debian/control').read_text())
         packages = {name: {'path': '/' + name + '.deb'} for name in ('emr', 'ctl', 'drugref')}
-        for role, version, below_floor in [('clean', '1.5.2', False), ('previous', '1.3.5', True),
+        for role, version, below_floor in [('clean', '1.6.1', False), ('beta10', '1.3.7', True),
+                                          ('previous', '1.3.5', True), ('upgrade', '1.6.0', True),
+                                          ('upgrade', '1.5.5', True),
+                                          ('upgrade', '1.5.4', True),
+                                          ('upgrade', '1.5.3', True),
+                                          ('upgrade', '1.5.2', True),
                                           ('main', '1.3.1', True), ('historical', '1.3.0', True)]:
-            with self.subTest(role=role), tempfile.TemporaryDirectory() as directory, \
+            with self.subTest(role=role, version=version), tempfile.TemporaryDirectory() as directory, \
                     patch.object(cell, 'OUTPUT', Path(directory)), \
                     patch.object(cell.subprocess, 'check_output', side_effect=['nginx, ' + dependency, version, version + '\n']), \
                     patch.object(cell.state, 'clinical_state', return_value={}), patch.object(cell.state, 'stored_files', return_value={}), \
@@ -735,7 +746,7 @@ document={'schemaVersion':1,'source':source,'profile':'ON','warSha256':gate.dige
 for role in ['clean', *BASELINE_TAGS, 'o19-resume']:
  cell={'role':role,'profile':'ON','source':source,'warSha256':gate.digest(artifact),'failureType':None,
   'assertions':dict.fromkeys(CELL_ASSERTIONS,True),
-  'dependencyContract':{'floor':'1.5.2','installedCli':'1.5.2','olderCliRefused':True,'compatibleCliResolved':True,'statePreserved':True},
+  'dependencyContract':{'floor':'1.6.1','installedCli':'1.6.1','olderCliRefused':True,'compatibleCliResolved':True,'statePreserved':True},
   'initialDeployment':{'scope':'installed-package-application','packageSha256':'d'*64,'contentSha256':'e'*64},
   'candidateDeployment':{'scope':'installed-package-application','warSha256':gate.digest(artifact),'contentSha256':'f'*64}}
  if role!='clean':

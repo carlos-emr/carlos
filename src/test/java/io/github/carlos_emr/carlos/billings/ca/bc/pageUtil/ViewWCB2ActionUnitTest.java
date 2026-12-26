@@ -21,12 +21,13 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import static jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.Date;
@@ -37,22 +38,24 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.dao.DataAccessResourceFailureException;
-import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingBCDao;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -72,21 +75,25 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
     private static final String PROVIDER = "97001";
 
     private MockHttpServletRequest request;
+    private MockHttpServletResponse response;
+    private LoggedInInfo login;
     private MockedStatic<ServletActionContext> servlet;
     private DemographicManager demographics;
     private BillingmasterDAO billingmasterDao;
     private ProviderDao providerDao;
 
     @BeforeEach
-    void wire() throws Exception {
+    void wire() {
         request = new MockHttpServletRequest();
         MockHttpSession session = new MockHttpSession();
         request.setSession(session);
-        LoggedInInfo login = mock(LoggedInInfo.class);
+        login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn(PROVIDER);
         LoggedInInfo.setLoggedInInfoIntoSession(session, login);
         servlet = mockStatic(ServletActionContext.class);
         servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        response = new MockHttpServletResponse();
+        servlet.when(ServletActionContext::getResponse).thenReturn(response);
 
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_billing"), eq("r"), any())).thenReturn(true);
@@ -126,14 +133,30 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
         return demographic;
     }
 
-    private WCBForm open(String formId) {
+    private void prepareRequest(String formId) {
         request.setParameter("demographic_no", PATIENT);
         request.setParameter("provNo", PROVIDER);
         request.setParameter("formId", formId);
+    }
+
+    private WCBForm open(String formId) {
+        prepareRequest(formId);
         assertThat(new ViewWCB2Action().execute()).isEqualTo("success");
         Object form = request.getAttribute("WCBForm");
         assertThat(form).as("the WCBForm request attribute the page reads").isInstanceOf(WCBForm.class);
         return (WCBForm) form;
+    }
+
+    @ParameterizedTest
+    @CsvSource({"042,0", "42,07", "42,invalid", "invalid,0"})
+    void shouldRejectInvalidIdentifiers_beforeLoadingAForm(String patientNumber, String formId) {
+        prepareRequest(formId);
+        request.setParameter("demographic_no", patientNumber);
+        assertThat(new ViewWCB2Action().execute()).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(SC_BAD_REQUEST);
+        assertThat(response.isCommitted()).isTrue();
+        assertThat(request.getAttribute("WCBForm")).isNull();
+        verifyNoInteractions(demographics, billingmasterDao, providerDao);
     }
 
     @Test

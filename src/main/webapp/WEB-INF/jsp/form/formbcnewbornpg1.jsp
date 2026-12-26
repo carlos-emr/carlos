@@ -683,7 +683,7 @@
                         </tr>
                         <tr>
                             <td colspan="2"><span class="small9"> <a href=#
-                                                                     onClick="popupFixedPage(600, 300, 'form/formbcarpg1namepopup?fieldname=c_phyMid'); return false;"><fmt:message key='form.bcnewborn.physicianMidwifeName'/></a></span><br>
+                                                                     onClick="popupFixedPage(600, 300, 'form/formbcarpg1namepopup?fieldname=c_phyMid&amp;demographic_no=<carlos:encode value='<%= Integer.toString(demoNo) %>' context="javaScriptAttribute"/>'); return false;"><fmt:message key='form.bcnewborn.physicianMidwifeName'/></a></span><br>
                                 <input type="text" name="c_phyMid" style="width: 100%" size="30"
                                        maxlength="60" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_phyMid", "")) %>"
                                        @oscar.formDB/></td>
@@ -1118,7 +1118,7 @@
                         </tr>
                         <tr>
                             <td></td>
-                            <td>OBVIOUS ANOMALY(descibe below):</td>
+                            <td>OBVIOUS ANOMALY(describe below):</td>
                             <td><input type="checkbox" name="pg1_stillObviN"
                                     <%= props.getProperty("pg1_stillObviN", "") %> @oscar.formDB
                                        dbType="tinyint(1)"/></td>
@@ -1128,7 +1128,7 @@
                         </tr>
                         <tr>
                             <td></td>
-                            <td colspan="4" align="right">umblical cord length <input
+                            <td colspan="4" style="text-align: right">umbilical cord length <input
                                     type="text" name="pg1_stillUmbCordLen" size="6" maxlength="10"
                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_stillUmbCordLen", "")) %>"
                                     @oscar.formDB/> cm
@@ -1144,8 +1144,7 @@
                     <table class="small8" width="100%" border="0" cellspacing="0"
                            cellpadding="0">
                         <tr>
-                            <td colspan="4"><b><span class="small9">3.
-					<fmt:message key='form.bcnewborn.resuscitationSummary'/></span></b> (Use Hospital Progress Notes if insufficient
+                            <td colspan="4"><b><span class="small9"><fmt:message key='form.bcnewborn.resuscitationSummary'/></span></b> (Use Hospital Progress Notes if insufficient
                                 space for narrative)
                             </td>
                         </tr>
@@ -1180,7 +1179,7 @@
                             <td></td>
                             <td><input type="checkbox" name="pg1_ResMegCord"
                                     <%= props.getProperty("pg1_ResMegCord", "") %> @oscar.formDB
-                                       dbType="tinyint(1)"/> MEG. BELOW CORDS
+                                       dbType="tinyint(1)"/> MEC. BELOW CORDS
                             </td>
                             <td><input type="checkbox" name="pg1_ResStoSuct"
                                     <%= props.getProperty("pg1_ResStoSuct", "") %> @oscar.formDB
@@ -1343,7 +1342,7 @@
                                                          value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_phyHistWk", "")) %>"
                                                          @oscar.formDB/> wks.
                             </td>
-                            <td>GESTATIONAL AGE FROM<br>
+                            <td>GESTATIONAL AGE<br>
                                 BY EXAM <i>(see reverse)</i> <input type="text" name="pg1_phyAgeWk"
                                                                     size="6" maxlength="6"
                                                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_phyAgeWk", "")) %>"
@@ -1627,9 +1626,7 @@
                                 <table class="small8" width="100%" border="0" cellspacing="0"
                                        cellpadding="0">
                                     <tr>
-                                        <td width="15%"><fmt:message key='form.bcnewborn.genitorectal'/><br>
-                                            RECTAL
-                                        </td>
+                                        <td style="width: 15%"><fmt:message key='form.bcnewborn.genitorectal'/></td>
                                         <td width="10%"><input type="checkbox" name="pg1_phy9Genito"
                                                 <%= props.getProperty("pg1_phy9Genito", "") %> @oscar.formDB
                                                                dbType="tinyint(1)"/></td>
@@ -1660,9 +1657,7 @@
                                 <table class="small8" width="100%" border="0" cellspacing="0"
                                        cellpadding="0">
                                     <tr>
-                                        <td width="15%"><fmt:message key='form.bcnewborn.musculoskeletal'/><br>
-                                            SKELETAL
-                                        </td>
+                                        <td style="width: 15%"><fmt:message key='form.bcnewborn.musculoskeletal'/></td>
                                         <td width="10%"><input type="checkbox" name="pg1_phy10Muscu"
                                                 <%= props.getProperty("pg1_phy10Muscu", "") %> @oscar.formDB
                                                                dbType="tinyint(1)"/></td>
@@ -1692,9 +1687,7 @@
                                 <table class="small8" width="100%" border="0" cellspacing="0"
                                        cellpadding="0">
                                     <tr>
-                                        <td width="15%"><fmt:message key='form.bcnewborn.neurological'/><br>
-                                            LOGICAL
-                                        </td>
+                                        <td style="width: 15%"><fmt:message key='form.bcnewborn.neurological'/></td>
                                         <td width="10%"><input type="checkbox" name="pg1_phy11Neuro"
                                                 <%= props.getProperty("pg1_phy11Neuro", "") %> @oscar.formDB
                                                                dbType="tinyint(1)"/></td>
@@ -1728,7 +1721,7 @@
                                 <table class="small8" width="100%" border="0" cellspacing="0"
                                        cellpadding="0">
                                     <tr>
-                                        <td width="15%"><fmt:message key='form.bcnewborn.other'/></td>
+                                        <td style="width: 15%"><fmt:message key='form.bcnewborn.examOther'/></td>
                                         <td colspan="4"><textarea name="pg1_phy12Other"
                                                                   style="width: 100%" cols="30" rows="2" @oscar.formDB
                                                                   dbType="varchar(255)"><carlos:encode value='<%= props.getProperty("pg1_phy12Other", "") %>'/></textarea>

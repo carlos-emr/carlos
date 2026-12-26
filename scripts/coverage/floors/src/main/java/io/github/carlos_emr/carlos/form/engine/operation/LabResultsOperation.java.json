@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/LabResultsOperation.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.9010989010989,
+    "instructions": 98.06295399515739,
+    "branches": 97.10144927536231,
+    "missedLines": [
+      128
+    ],
+    "missedBranchLines": [
+      173,
+      195,
+      211,
+      228
+    ],
+    "executableLines": 85,
+    "sourceBlob": "252abf7d836203e14a6da6fc31993ac9d92f99bc"
+  },
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+}

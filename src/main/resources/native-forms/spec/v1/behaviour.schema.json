@@ -1,0 +1,240 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://carlos-emr.github.io/native-forms/spec/v1/behaviour.schema.json",
+  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "title": "Initial values, rules, commands and clinical operations",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format"],
+  "properties": {
+    "format": {"const": 1},
+    "prefill": {
+      "$comment": "Applied by the server to a new record only. The clinician can change the value unless the question is read-only.",
+      "type": "array", "maxItems": 10000,
+      "items": {"type": "object", "additionalProperties": false, "required": ["item", "value"],
+        "properties": {"item": {"$ref": "common.schema.json#/$defs/linkId"}, "value": {"$ref": "common.schema.json#/$defs/expression"},
+          "when": {"$ref": "common.schema.json#/$defs/expression"},
+          "record": {"$comment": "always (default): saved with the first revision even if untouched. page: saved when its page is saved for the first time. offered: shown, and saved only if the clinician changes it.", "enum": ["always", "page", "offered"]},
+          "overflow": {"$comment": "A value longer than its column. refuse (default): shown in full with a warning, and not saved until it is shortened, so not for a text that the clinician cannot edit. A number of somebody and a code (operations.md, Numbers and codes) can only be refuse or blank.", "enum": ["refuse", "ellipsis", "cut", "blank"]},
+          "missing": {"$comment": "What to tell the clinician when the chart has no value.", "$ref": "common.schema.json#/$defs/message"}}}
+    },
+    "live": {
+      "$comment": "Questions that always show the current chart value. The saved copy is replaced when the form is saved.",
+      "type": "array", "maxItems": 200,
+      "items": {"type": "object", "additionalProperties": false, "required": ["item", "value"],
+        "properties": {"item": {"$ref": "common.schema.json#/$defs/linkId"}, "value": {"$ref": "common.schema.json#/$defs/expression"}}}
+    },
+    "chartRefresh": {
+      "$comment": "Offers to copy changed chart values into an existing record. Nothing changes until the clinician accepts and saves.",
+      "type": "object", "additionalProperties": false, "required": ["items"],
+      "properties": {"mode": {"$comment": "offer (default): the page offers the changed values at the opening. command: only the command refreshChart does. warn: the page only says that the chart has changed.", "enum": ["offer", "command", "warn"]}, "message": {"$ref": "common.schema.json#/$defs/message"},
+        "items": {"type": "array", "minItems": 1, "maxItems": 200, "items": {"type": "object", "additionalProperties": false, "required": ["item", "value"],
+          "properties": {"item": {"$ref": "common.schema.json#/$defs/linkId"}, "value": {"$ref": "common.schema.json#/$defs/expression"},
+                         "label": {"$ref": "common.schema.json#/$defs/message"}}}}}
+    },
+    "derived": {
+      "$comment": "Named values calculated from answers, chart facts and other derived values. They are shown and used but never stored.",
+      "type": "object", "maxProperties": 2000,
+      "propertyNames": {"$ref": "common.schema.json#/$defs/id"},
+      "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["value"],
+        "properties": {"value": {"$ref": "common.schema.json#/$defs/expression"}, "type": {"enum": ["text", "decimal", "boolean", "date"]}}}
+    },
+    "calculations": {
+      "$comment": "Stored results. automatic: when an input changes. command: only by the calculate step. Opening a saved record never recalculates it.",
+      "type": "array", "maxItems": 5000,
+      "items": {"type": "object", "additionalProperties": false, "required": ["item", "value"],
+        "properties": {"item": {"$ref": "common.schema.json#/$defs/linkId"}, "value": {"$ref": "common.schema.json#/$defs/expression"},
+          "mode": {"$comment": "Default: automatic. command needs override allowed: such a result can be older than the answers that it is made of.", "enum": ["automatic", "command"]},
+          "override": {"$comment": "locked (default): the server recomputes and refuses another value, and nobody can type one, also without readOnly at the question. allowed: the clinician can type a different value.", "enum": ["locked", "allowed"]},
+          "missing": {"$comment": "What happens to a stored result when it can no longer be calculated: not answered (default), an empty text, or unchanged.", "enum": ["clear", "blank", "keep"]}}}
+    },
+    "choices": {
+      "$comment": "Relations between separate yes/no answers.",
+      "type": "array", "maxItems": 5000,
+      "items": {"type": "object", "additionalProperties": false, "required": ["members"],
+        "properties": {"members": {"type": "array", "minItems": 2, "maxItems": 200, "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/linkId"}},
+          "relation": {"$comment": "exclusive (default): at most one is yes. mirror: always the same answer. A rule that clears one of them clears all, and none is calculated or copied.", "enum": ["exclusive", "mirror"]},
+          "clearable": {"$comment": "The chosen member can be taken back by choosing it again. Default: false.", "type": "boolean"},
+          "required": {"$comment": "One member has to be chosen before the form is completed.", "type": "boolean"},
+          "label": {"$ref": "common.schema.json#/$defs/message"}}}
+    },
+    "dependencies": {
+      "type": "array", "maxItems": 5000,
+      "items": {"type": "object", "additionalProperties": false, "required": ["items", "when", "effect"],
+        "properties": {"items": {"type": "array", "minItems": 1, "maxItems": 2000, "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/linkId"}},
+          "when": {"$ref": "common.schema.json#/$defs/expression"},
+          "effect": {"$comment": "What the question is while the condition is true. enable: it can be answered. show: its field, its message and its label (for) are seen; give the elements around them the same condition in when. require: it has to be answered. lock: its answer cannot be changed.", "enum": ["enable", "show", "require", "lock"]},
+          "otherwise": {"$comment": "Default: keep. What the clinician's own change does to answers that no longer apply. History is never cleared by opening it, nor by turning a condition on and off again. The window keeps what it clears and gives it back when the condition holds again, unless the clinician has answered there since. The condition cannot follow from an answer that it clears.", "enum": ["keep", "clear"]},
+          "on": {"$comment": "When a requirement is checked. Default: save, which is every save, also one that completes the form. complete: only when the form is completed. leavePage: before any other page opens. nextPage: only when the clinician goes on with Next.", "type": "array", "uniqueItems": true, "items": {"enum": ["save", "complete", "print", "leavePage", "nextPage"]}},
+          "message": {"$ref": "common.schema.json#/$defs/message"}}}
+    },
+    "copies": {
+      "$comment": "While the condition is true the target follows the source and is locked.",
+      "type": "array", "maxItems": 1000,
+      "items": {"type": "object", "additionalProperties": false, "required": ["from", "to"],
+        "properties": {"from": {"$ref": "common.schema.json#/$defs/linkId"}, "to": {"$ref": "common.schema.json#/$defs/linkId"},
+          "when": {"$ref": "common.schema.json#/$defs/expression"}}}
+    },
+    "checks": {
+      "type": "array", "maxItems": 5000,
+      "items": {"type": "object", "additionalProperties": false, "required": ["id", "valid", "message"],
+        "properties": {"id": {"$ref": "common.schema.json#/$defs/id"},
+          "valid": {"$comment": "Checked when it is false. A missing value counts as valid unless the expression says otherwise.", "$ref": "common.schema.json#/$defs/expression"},
+          "items": {"$comment": "Questions that the check is about: the page leads to them, and scope edited looks at them, so name every question that valid reads. When all belong to one repeating group, the check is made for each row, item reads the answer of that row, and the message has its number.", "type": "array", "maxItems": 200, "items": {"$ref": "common.schema.json#/$defs/linkId"}},
+          "severity": {"$comment": "error (default) refuses, confirm asks, warning informs in a dialog that has to be closed before the save goes on.", "enum": ["error", "confirm", "warning"]},
+          "on": {"$comment": "Default: save, which is every save, also one that completes the form. complete: only when the form is completed. change: when one of the items was answered or has a new result. leavePage: before any other page opens. nextPage: only when the clinician goes on with Next. An error check that looks at a question before Next also stops at an entry that cannot be read.", "type": "array", "uniqueItems": true, "items": {"enum": ["change", "save", "complete", "print", "leavePage", "nextPage", "open"]}},
+          "scope": {"$comment": "edited: only when one of the items was changed in this editor, so old answers never block a save. always: whatever was changed. Without it a check is always for one without items and for one whose on has complete but not save, because a form can be saved today and completed tomorrow. Every other check is edited.", "enum": ["edited", "always"]},
+          "message": {"$ref": "common.schema.json#/$defs/message"}}}
+    },
+    "commands": {
+      "type": "object", "maxProperties": 2000,
+      "propertyNames": {"$ref": "common.schema.json#/$defs/id"},
+      "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["steps"],
+        "properties": {
+          "arguments": {"$comment": "Argument name and type. An item argument names a question at each place of use.", "type": "object", "maxProperties": 32,
+            "propertyNames": {"$ref": "common.schema.json#/$defs/id"}, "additionalProperties": {"enum": ["item", "text", "decimal", "boolean", "date"]}},
+          "readOnly": {"$comment": "Available for a record that is only being read.", "type": "boolean"},
+          "steps": {"$ref": "#/$defs/steps"}}}
+    },
+    "events": {
+      "type": "array", "maxItems": 10000,
+      "items": {"type": "object", "additionalProperties": false, "required": ["on", "command"],
+        "properties": {"on": {"enum": ["open", "change", "click", "doubleClick", "focus", "leave", "key"]},
+          "key": {"type": "string", "pattern": "^((Alt|Ctrl|Shift)[+])?(F[1-9]|F1[0-2]|Enter|Delete|Escape|[A-Z])$"},
+          "items": {"type": "array", "maxItems": 5000, "items": {"$ref": "common.schema.json#/$defs/linkId"}},
+          "command": {"$ref": "layout.schema.json#/$defs/command"}}}
+    },
+    "operations": {
+      "$comment": "Named uses of the host's clinical operations. The host checks its own privileges for each one.",
+      "type": "object", "maxProperties": 500,
+      "propertyNames": {"$ref": "common.schema.json#/$defs/id"},
+      "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["operation"],
+        "properties": {
+          "operation": {"type": "string", "pattern": "^[a-z][A-Za-z]*([.][a-z][A-Za-z]*)*@[1-9][0-9]*$"},
+          "input": {"type": "object", "maxProperties": 64, "propertyNames": {"$ref": "common.schema.json#/$defs/id"},
+                    "additionalProperties": {"$comment": "An expression, or a plain list or object for a parameter that the operation documents as fixed.", "type": ["string", "number", "boolean", "null", "object", "array"]}},
+          "load": {"$comment": "open (default): read with the record. demand: read when a command invokes it.", "enum": ["open", "demand"]},
+          "when": {"$comment": "Only with load open. The condition of a command is at its step.", "$ref": "common.schema.json#/$defs/expression"},
+          "unavailable": {"$comment": "Shown when the operation fails or is not allowed.", "$ref": "common.schema.json#/$defs/message"}}}
+    },
+    "effects": {
+      "$comment": "Clinical writes made by the server in the same transaction as the saved revision.",
+      "type": "array", "maxItems": 1000,
+      "items": {"type": "object", "additionalProperties": false, "required": ["id", "operation", "on"],
+        "properties": {"id": {"$ref": "common.schema.json#/$defs/id"},
+          "label": {"$comment": "What the entry is called when it is refused, left out or still to be made. It can begin a sentence. Without it the message names the questions that the entry is made of, or says only that it is an entry in the chart.", "$ref": "common.schema.json#/$defs/message"},
+          "operation": {"type": "string", "pattern": "^[a-z][A-Za-z]*([.][a-z][A-Za-z]*)*@[1-9][0-9]*$"},
+          "on": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/id"}},
+          "when": {"$ref": "common.schema.json#/$defs/expression"},
+          "edited": {"$comment": "Only if one of these answers was changed in this editor: a suggestion that is confirmed as it stands was not. When all belong to one repeating group, once for each such row, whose answers the condition and the input can read.", "type": "array", "maxItems": 200, "items": {"$ref": "common.schema.json#/$defs/linkId"}},
+          "input": {"type": "object", "maxProperties": 128, "propertyNames": {"$ref": "common.schema.json#/$defs/id"},
+                    "additionalProperties": {"type": ["string", "number", "boolean", "null", "object", "array"]}},
+          "assign": {"$comment": "Answers that take what the write gave, such as the number of an entry that it made. {\"var\": \"row\"} is its result. The effect is then carried out before the revision is written.",
+                     "type": "object", "minProperties": 1, "maxProperties": 20, "propertyNames": {"$ref": "common.schema.json#/$defs/linkId"},
+                     "additionalProperties": {"$ref": "common.schema.json#/$defs/expression"}}}}
+    },
+    "lifecycle": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "submissions": {"$comment": "Extra ways to save besides save and saveExit. A command reaches one with the step submit. Checks and effects can refer to them.", "type": "object", "maxProperties": 16,
+          "propertyNames": {"$ref": "common.schema.json#/$defs/id"},
+          "additionalProperties": {"type": "object", "additionalProperties": false,
+            "properties": {"complete": {"$comment": "This save completes the form. Default: whether completeOn names it.", "type": "boolean"}, "then": {"$comment": "stay (default) and continue: the form remains open. exit: it closes.", "enum": ["stay", "exit", "continue"]}, "readOnlyAfter": {"$comment": "The record cannot be edited after this save. Default: readOnlyAfterSave.", "type": "boolean"}}}},
+        "completeOn": {"$comment": "Submissions that complete the form. Default: saveExit.", "type": "array", "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/id"}},
+        "autosave": {"type": "object", "additionalProperties": false, "required": ["mode"],
+          "properties": {"mode": {"$comment": "draft: private until saved, also without this entry. revision: each timed save is chart history. off: what was typed since the last save is lost with the session.", "enum": ["off", "draft", "revision"]},
+                         "seconds": {"$comment": "Default: 60.", "type": "integer", "minimum": 5, "maximum": 3600}}},
+        "saveWhen": {"$comment": "changed (default): Save is offered after a change. always: also without one.", "enum": ["changed", "always"]},
+        "confirmSave": {"$comment": "Question before a submission is saved. A submission without an entry is saved at once.", "type": "object", "minProperties": 1, "maxProperties": 18,
+          "propertyNames": {"$ref": "common.schema.json#/$defs/id"}, "additionalProperties": {"$ref": "common.schema.json#/$defs/message"}},
+        "readOnlyAfterSave": {"$comment": "A saved record is never edited again. A change starts a new record.", "type": "boolean"},
+        "encounterText": {"$comment": "Text offered to the open encounter note when the form is completed.", "$ref": "common.schema.json#/$defs/message"},
+        "enterSaves": {"type": "boolean"},
+        "initialFocus": {"$ref": "common.schema.json#/$defs/linkId"}
+      }
+    },
+    "links": {
+      "$comment": "Destinations inside CARLOS from the host's list, or a site setting that holds an address.",
+      "type": "object", "maxProperties": 100,
+      "propertyNames": {"$ref": "common.schema.json#/$defs/id"},
+      "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["to"],
+        "properties": {"to": {"$ref": "common.schema.json#/$defs/id"}, "with": {"type": "object", "maxProperties": 32, "additionalProperties": {"$ref": "common.schema.json#/$defs/expression"}},
+                       "asset": {"$ref": "common.schema.json#/$defs/assetPath"},
+                       "width": {"type": "integer", "minimum": 200, "maximum": 4000}, "height": {"type": "integer", "minimum": 200, "maximum": 4000}}}
+    }
+  },
+  "$defs": {
+    "target": {"$comment": "A question, or an argument of type item.", "oneOf": [
+      {"$ref": "common.schema.json#/$defs/linkId"},
+      {"type": "object", "additionalProperties": false, "required": ["var"], "properties": {"var": {"$ref": "common.schema.json#/$defs/id"}}}]},
+    "steps": {"type": "array", "minItems": 1, "maxItems": 200, "items": {"$ref": "#/$defs/step"}},
+    "entry": {
+      "$comment": "Field of a window for entries.",
+      "type": "object", "additionalProperties": false, "required": ["id", "label", "type"],
+      "properties": {
+        "id": {"$ref": "common.schema.json#/$defs/id"},
+        "label": {"$ref": "common.schema.json#/$defs/message"},
+        "type": {"$comment": "partialDate: a text that is yyyy-MM-dd, yyyy-MM or yyyy.", "enum": ["text", "decimal", "date", "partialDate", "boolean", "choice"]},
+        "value": {"$comment": "What the field holds when the window opens.", "$ref": "common.schema.json#/$defs/expression"},
+        "required": {"type": "boolean"},
+        "when": {"$comment": "The field is offered only then, and has no value otherwise. It can read the fields before it.", "$ref": "common.schema.json#/$defs/expression"},
+        "maxLength": {"type": "integer", "minimum": 1, "maximum": 100000},
+        "unit": {"$comment": "Shown after the field.", "$ref": "common.schema.json#/$defs/message"},
+        "control": {"$comment": "How a choice is shown. Absent: select.", "enum": ["radio", "select"]},
+        "from": {"$comment": "Choices from the rows of an operation. They stand before the options.", "type": "object", "additionalProperties": false, "required": ["rows", "label", "value"],
+          "properties": {"rows": {"$ref": "common.schema.json#/$defs/expression"}, "label": {"$ref": "common.schema.json#/$defs/expression"}, "value": {"$ref": "common.schema.json#/$defs/expression"}}},
+        "options": {"type": "array", "minItems": 1, "maxItems": 1000, "items": {"type": "object", "additionalProperties": false, "required": ["label", "value"],
+          "properties": {"label": {"$ref": "common.schema.json#/$defs/message"}, "value": {"type": "string", "minLength": 1, "maxLength": 255}}}}
+      }
+    },
+    "step": {
+      "type": "object", "required": ["do"],
+      "properties": {"do": {"enum": ["assign", "clear", "calculate", "confirm", "alert", "choose", "ask", "enter", "invoke", "open", "submit", "exit", "print", "page", "focus", "toggle", "rows", "refresh", "stop", "help"]},
+                     "when": {"$ref": "common.schema.json#/$defs/expression"}},
+      "oneOf": [
+        {"required": ["assign"], "properties": {"do": {"const": "assign"}, "when": true, "assign": {"type": "array", "minItems": 1, "maxItems": 2000, "items": {
+           "type": "object", "additionalProperties": false, "required": ["item", "value"],
+           "properties": {"item": {"$ref": "#/$defs/target"}, "value": {"$ref": "common.schema.json#/$defs/expression"},
+                          "ifEmpty": {"$comment": "Only when the question has no answer.", "type": "boolean"}, "when": {"$ref": "common.schema.json#/$defs/expression"}}}},
+           "confirmReplace": {"$comment": "Ask before an existing different answer is replaced.", "$ref": "common.schema.json#/$defs/message"}}, "additionalProperties": false},
+        {"required": ["items"], "properties": {"do": {"const": "clear"}, "when": true, "items": {"type": "array", "minItems": 1, "maxItems": 2000, "items": {"$ref": "#/$defs/target"}}}, "additionalProperties": false},
+        {"properties": {"do": {"const": "calculate"}, "when": true, "items": {"type": "array", "items": {"$ref": "#/$defs/target"}}}, "additionalProperties": false},
+        {"required": ["message"], "properties": {"do": {"enum": ["confirm", "alert"]}, "when": true, "message": {"$ref": "common.schema.json#/$defs/message"},
+           "stop": {"$comment": "End the command after this alert.", "type": "boolean"}}, "additionalProperties": false},
+        {"required": ["as"], "properties": {"do": {"const": "choose"}, "when": true, "title": {"$ref": "common.schema.json#/$defs/message"},
+           "options": {"type": "array", "minItems": 1, "maxItems": 1000, "items": {"oneOf": [{"type": "string", "maxLength": 1000},
+             {"type": "object", "additionalProperties": false, "required": ["label", "value"], "properties": {"label": {"$ref": "common.schema.json#/$defs/message"}, "value": {"type": ["string", "number", "boolean", "null"]}}}]}},
+           "from": {"$comment": "Rows of an operation result.", "$ref": "common.schema.json#/$defs/expression"}, "label": {"$ref": "common.schema.json#/$defs/expression"},
+           "multiple": {"type": "boolean"}, "other": {"$comment": "Offer a free text entry.", "$ref": "common.schema.json#/$defs/message"}, "selected": {"$ref": "common.schema.json#/$defs/expression"},
+           "as": {"$ref": "common.schema.json#/$defs/id"}}, "additionalProperties": false},
+        {"required": ["message", "as"], "properties": {"do": {"const": "ask"}, "when": true, "message": {"$ref": "common.schema.json#/$defs/message"},
+           "type": {"enum": ["text", "decimal", "date"]}, "value": {"$ref": "common.schema.json#/$defs/expression"}, "as": {"$ref": "common.schema.json#/$defs/id"}}, "additionalProperties": false},
+        {"$comment": "A window with fields of its own. What is entered there is never part of the record. Later steps read it as {\"var\": as, \"field\": id}.",
+         "required": ["title", "sections", "as"], "properties": {"do": {"const": "enter"}, "when": true, "title": {"$ref": "common.schema.json#/$defs/message"}, "as": {"$ref": "common.schema.json#/$defs/id"},
+           "sections": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"type": "object", "additionalProperties": false, "required": ["fields"], "properties": {
+             "title": {"$ref": "common.schema.json#/$defs/message"}, "fields": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/$defs/entry"}}}}},
+           "accept": {"$comment": "Words of the button that takes the entries.", "$ref": "common.schema.json#/$defs/message"},
+           "operation": {"$comment": "A write that this button carries out. The window stays open until it has succeeded.", "$ref": "common.schema.json#/$defs/id"},
+           "input": {"type": "object", "maxProperties": 64, "additionalProperties": {"$ref": "common.schema.json#/$defs/expression"}}}, "additionalProperties": false},
+        {"required": ["operation"], "properties": {"do": {"const": "invoke"}, "when": true, "operation": {"$ref": "common.schema.json#/$defs/id"}, "as": {"$ref": "common.schema.json#/$defs/id"},
+           "input": {"type": "object", "maxProperties": 64, "additionalProperties": {"$ref": "common.schema.json#/$defs/expression"}}}, "additionalProperties": false},
+        {"required": ["link"], "properties": {"do": {"const": "open"}, "when": true, "link": {"$ref": "common.schema.json#/$defs/id"}, "saved": {"$comment": "Requires a saved record and warns about unsaved changes.", "type": "boolean"},
+           "as": {"$comment": "Values returned by a lookup window.", "$ref": "common.schema.json#/$defs/id"}}, "additionalProperties": false},
+        {"required": ["submission"], "properties": {"do": {"const": "submit"}, "when": true, "submission": {"$ref": "common.schema.json#/$defs/id"}}, "additionalProperties": false},
+        {"properties": {"do": {"enum": ["exit", "stop", "refresh"]}, "when": true}, "additionalProperties": false},
+        {"properties": {"do": {"const": "print"}, "when": true, "report": {"$comment": "Absent: the browser prints the screen.", "$ref": "common.schema.json#/$defs/id"},
+           "selection": {"$ref": "common.schema.json#/$defs/id"},
+           "pages": {"$comment": "choose: only with a report. The user ticks which of its selections are printed. The others are only for the screen.", "enum": ["current", "all", "ask", "choose"]}, "save": {"$comment": "changed: save first when there are changes; this is the default with a report. always: save first in every case. never: save nothing by itself; this is the default without a report. The page then asks before it prints answers that are not saved.", "enum": ["never", "changed", "always"]}}, "additionalProperties": false},
+        {"required": ["page"], "properties": {"do": {"const": "page"}, "when": true, "page": {"$ref": "common.schema.json#/$defs/expression"}}, "additionalProperties": false},
+        {"required": ["item"], "properties": {"do": {"const": "focus"}, "when": true, "item": {"$ref": "#/$defs/target"}}, "additionalProperties": false},
+        {"required": ["regions"], "properties": {"do": {"const": "toggle"}, "when": true, "regions": {"type": "array", "minItems": 1, "items": {"$ref": "common.schema.json#/$defs/id"}}, "show": {"type": "boolean"}}, "additionalProperties": false},
+        {"required": ["group", "action"], "properties": {"do": {"const": "rows"}, "when": true, "group": {"$ref": "common.schema.json#/$defs/linkId"}, "action": {"enum": ["add", "remove", "up", "down", "fill"]},
+           "from": {"$ref": "common.schema.json#/$defs/expression"}, "assign": {"type": "object", "additionalProperties": {"$ref": "common.schema.json#/$defs/expression"}}}, "additionalProperties": false},
+        {"required": ["title"], "properties": {"do": {"const": "help"}, "when": true, "title": {"$ref": "common.schema.json#/$defs/message"}, "items": {"$ref": "layout.schema.json#/$defs/nodes"},
+           "asset": {"$ref": "common.schema.json#/$defs/assetPath"},
+           "window": {"$comment": "Show it in a window of its own that stays open beside the form.", "type": "object", "additionalProperties": false, "required": ["width", "height"],
+             "properties": {"width": {"type": "integer", "minimum": 200, "maximum": 4000}, "height": {"type": "integer", "minimum": 200, "maximum": 4000}}}}, "additionalProperties": false}
+      ]
+    }
+  }
+}

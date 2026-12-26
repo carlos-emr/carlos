@@ -32,14 +32,20 @@ package io.github.carlos_emr.carlos.commn.dao.forms;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.hibernate.Session;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.model.FormBooleanValue;
 import io.github.carlos_emr.carlos.form.model.FormRourke2017;
 
+import io.github.carlos_emr.carlos.form.model.FormRourke2017Constants;
+import io.github.carlos_emr.carlos.form.LegacyRourkeRevision;
 import jakarta.persistence.Query;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Properties;
 
 
 @Repository
@@ -47,6 +53,14 @@ public class Rourke2017Dao extends AbstractDaoImpl<FormRourke2017> {
 
     public Rourke2017Dao() {
         super(FormRourke2017.class);
+    }
+
+    /** Select only the most recent revision for this chart, including records without a creation date. */
+    public Integer latestRevision(int patient) {
+        return entityManager.createQuery(
+                        "select max(r.id) from FormRourke2017 r where r.demographicNo = :patient", Integer.class)
+                .setParameter("patient", patient)
+                .getSingleResult();
     }
 
     @SuppressWarnings("unchecked")
@@ -72,12 +86,33 @@ public class Rourke2017Dao extends AbstractDaoImpl<FormRourke2017> {
 
         // set boolean fields from FormBooleanValues
         FormBooleanValueDao formBooleanValueDao = SpringUtils.getBean(FormBooleanValueDao.class);
-        HashMap<String, FormBooleanValue> booleanValueMap = formBooleanValueDao.findAllForForm(form);
-        form.setBooleanValueMap(booleanValueMap);
+        form.setBooleanValueMap(formBooleanValueDao.findRourkeChoices(form));
 
         return form;
     }
 
+
+    /** Load only this chart's exact visit, including when the current editor is unavailable. */
+    @Transactional(readOnly = true)
+    public Map<String, String> supplementalNotes(int patient, int id) {
+        return entityManager.unwrap(Session.class).doReturningWork(connection ->
+                LegacyRourkeRevision.read2017Notes(connection, patient, id));
+    }
+
+    /** Lock, merge and append in a single Spring transaction, including every batch of child rows. */
+    @Transactional(rollbackFor = Exception.class)
+    public int appendRevision(FormRourke2017 draft, Properties posted) {
+        Session session = entityManager.unwrap(Session.class);
+        var locked = session.doReturningWork(connection -> LegacyRourkeRevision.lock2017(connection, draft, posted));
+        SpringUtils.getBean(OriginalFormTable.class).requireWritable(FormRourke2017.FORM_TABLE);
+        FormRourke2017 source = locked.source() == 0 ? null : find(locked.source());
+        draft.preserveBooleanValues(posted, id -> id == locked.source() ? source : null,
+                FormRourke2017Constants.BOOLEAN_FIELD_NAMES, FormRourke2017Constants.BOOLEAN_FIELD_SUFFIXES);
+        if (source != null) LegacyRourkeRevision.retain2017Fields(source, draft);
+        FormRourke2017 saved = saveEntity(draft);
+        session.doWork(connection -> locked.appendNotes(connection, saved));
+        return saved.getId();
+    }
 
     public FormRourke2017 saveEntity(FormRourke2017 form) {
         // save FormRourke2017 object

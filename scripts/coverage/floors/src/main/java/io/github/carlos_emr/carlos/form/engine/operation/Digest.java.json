@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/Digest.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 50.0,
+    "instructions": 82.3529411764706,
+    "branches": 100.0,
+    "missedLines": [
+      38,
+      39
+    ],
+    "missedBranchLines": [],
+    "executableLines": 4,
+    "sourceBlob": "1c90012fee6bcd78e8729410b837c78940481496"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

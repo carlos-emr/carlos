@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/report/DocumentProof.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 97.94450154162385,
+    "branches": 88.46153846153847,
+    "missedLines": [],
+    "missedBranchLines": [
+      76,
+      150,
+      159,
+      162,
+      166,
+      171,
+      172,
+      173,
+      174,
+      191,
+      196,
+      208,
+      223,
+      230,
+      257
+    ],
+    "executableLines": 136,
+    "sourceBlob": "6a03ae3c8a7b0336d17556624413c587a80911b9"
+  },
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+}

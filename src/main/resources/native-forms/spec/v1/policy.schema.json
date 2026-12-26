@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://carlos-emr.github.io/native-forms/spec/v1/policy.schema.json",
+  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "title": "Installed generation and its trust decisions",
+  "description": "Written by the installer in the directory of one generation. It decides what is trusted and granted and contains no form behaviour.",
+  "type": "object", "additionalProperties": false, "required": ["format", "generation", "packages"],
+  "properties": {
+    "format": {"const": 1},
+    "generation": {"type": "string", "pattern": "^[0-9]{14}-[0-9a-f]{12}$"},
+    "packages": {"type": "array", "maxItems": 5000, "items": {
+      "type": "object", "additionalProperties": false, "required": ["id", "release", "manifest", "path", "state"],
+      "properties": {
+        "id": {"$ref": "common.schema.json#/$defs/formId"},
+        "release": {"$ref": "common.schema.json#/$defs/release"},
+        "manifest": {"$comment": "SHA-256 of the exact manifest bytes that were approved.", "$ref": "common.schema.json#/$defs/sha256"},
+        "path": {"type": "string", "pattern": "^packages/[A-Za-z0-9][A-Za-z0-9_.-]{0,127}/[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"},
+        "state": {"$comment": "active: new records and its own history. history: only records that were saved with it. revoked: never opened.", "enum": ["active", "history", "revoked"]},
+        "required": {"type": "boolean"},
+        "sources": {"type": "array", "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/id"}},
+        "names": {"$comment": "Original names and form classes that lead to this package.", "type": "array", "uniqueItems": true, "maxItems": 272, "items": {"type": "string", "minLength": 1, "maxLength": 255}},
+        "addresses": {"$comment": "Original addresses that this package answers. CARLOS never gives an address to a package by itself, because it could be one of its own pages. Names and addresses stay with the package while it has a fault, so that the original page never answers in its place.", "type": "array", "uniqueItems": true, "maxItems": 256, "items": {"$ref": "common.schema.json#/$defs/address"}},
+        "operations": {"type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 128}},
+        "settings": {"$comment": "Settings of the site and the user that the package may read.", "type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 128}},
+        "opens": {"$comment": "Reviewed list of earlier manifests whose records this release presents unchanged.", "type": "array", "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/sha256"}}
+      }}}
+  }
+}

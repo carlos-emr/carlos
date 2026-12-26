@@ -21,6 +21,138 @@ Copyright: 2001-2026 CARLOS Contributors
            2001-2012 Department of Family Medicine, McMaster University
 License: GPL-2+
 
+Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2003.sql
+       database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql
+       database/mysql/migration/common/V1.0.59.102__preserve_optional_invoice_history.sql
+       database/mysql/migration/common/V1.0.59.104__native_form_store.sql
+       database/mysql/migration/common/V1.0.59.105__index_patients_of_form_history.sql
+       database/mysql/migration/common/V1.0.59.106__index_releases_of_form_ledger.sql
+       database/mysql/migration/common/V1.0.59.107__index_patients_of_rehabilitation_study.sql
+       database/mysql/migration/common/V1.0.59.108__widen_person_numbers_of_forms.sql
+       database/mysql/migration/common/V1.0.59.110__widen_chart_copies_of_laboratory_requisitions.sql
+       database/mysql/migration/common/V1.0.59.111__widen_chart_copies_of_forms.sql
+       database/mysql/migration/common/V1.0.59.112__widen_form_texts_to_oscar_19_lengths.sql
+       database/mysql/migration/on/V1.0.59.101__preserve_labreq07_order_fields.sql
+       database/mysql/migration/on/V1.0.59.103__preserve_antenatal_2020_history.sql
+       docs/native-forms/bc-wcb.md
+       docs/native-forms/fhir/native-questionnaire.json
+       docs/native-forms/review/*
+       docs/native-forms/storage/contracts.py
+       docs/native-forms/storage/mariadb_fixture.py
+       docs/native-forms/storage/optional-invoice.sql
+       scripts/VerifyNativeFormProfiles.java
+       scripts/bc-bill-saved-report.test.js
+       scripts/deployment-xml.test.js
+       scripts/fixtures/nginx-proxy-params-legacy.conf
+       scripts/form-bc-newborn-labels.test.js
+       scripts/form-choice-history.test.js
+       scripts/migration/o19/fixtures/legacy-invoice.sql
+       scripts/migration/o19/fixtures/oscar15-site/README.md
+       scripts/migration/o19/fixtures/oscar15-site/reproduce.py
+       scripts/migration/o19/tests/test_oscar15_site_fixture.py
+       scripts/migration/o19/tests/test_stable_tables.py
+       scripts/native-chf-egfr.test.js
+       scripts/native-form-age.test.js
+       scripts/native-form-browser/*
+       scripts/native-form-expression.test.js
+       scripts/native-form-integrity.test.js
+       scripts/native-form-model.test.js
+       scripts/native-form-pixel-check.py
+       scripts/native-form-runtime.test.js
+       scripts/native-forms-acceptance.test.js
+       scripts/native-forms-check/README.md
+       scripts/native-forms-check/StoredForms.java
+       scripts/native-forms/*
+       scripts/rourke-head-chart.test.js
+       scripts/test-native-form-history-migrations.py
+       src/main/java/io/github/carlos_emr/carlos/commn/dao/FormImportChecks.java
+       src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposer.java
+       src/main/java/io/github/carlos_emr/carlos/form/FormStorageUnavailableException.java
+       src/main/java/io/github/carlos_emr/carlos/form/LegacyFormRefusal.java
+       src/main/java/io/github/carlos_emr/carlos/form/LegacyLabOrder.java
+       src/main/java/io/github/carlos_emr/carlos/form/LegacyPregnancyWeeks.java
+       src/main/java/io/github/carlos_emr/carlos/form/LegacyRourkeAge.java
+       src/main/java/io/github/carlos_emr/carlos/form/LegacyRourkeRevision.java
+       src/main/java/io/github/carlos_emr/carlos/form/NativeFormArchive.java
+       src/main/java/io/github/carlos_emr/carlos/form/OriginalFormTable.java
+       src/main/java/io/github/carlos_emr/carlos/form/Rourke2009ChoiceHistory.java
+       src/main/java/io/github/carlos_emr/carlos/form/RourkeDemographics.java
+       src/main/java/io/github/carlos_emr/carlos/form/RourkeGrowthHistory.java
+       src/main/java/io/github/carlos_emr/carlos/form/RourkeGrowthPages.java
+       src/main/java/io/github/carlos_emr/carlos/form/RourkeLegacyDisplay.java
+       src/main/java/io/github/carlos_emr/carlos/form/StaleFormRevisionException.java
+       src/main/java/io/github/carlos_emr/carlos/form/engine/*
+       src/main/java/io/github/carlos_emr/carlos/form/util/BcarPdf.java
+       src/main/java/io/github/carlos_emr/carlos/form/util/JasperContinuedText.java
+       src/main/java/io/github/carlos_emr/carlos/form/util/JasperTextGuard.java
+       src/main/java/io/github/carlos_emr/carlos/util/FormXmlChecksum.java
+       src/main/resources/db/o19/import-rourke-answers.sql
+       src/main/resources/native-forms/*
+       src/main/webapp/WEB-INF/jsp/form/engine/*
+       src/main/webapp/WEB-INF/tags/legacyGrowthGraphs.tag
+       src/main/webapp/WEB-INF/tags/legacyRourkeAge.tag
+       src/main/webapp/css/native-form/*
+       src/main/webapp/js/native-form/*
+       src/main/webapp/share/javascript/forms/form-choice-history.js
+       src/main/webapp/share/javascript/forms/form-revision-autosave.js
+       src/main/webapp/share/javascript/forms/form-saved-revision.js
+       src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/ClaimReportStorageIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/commn/dao/CdsExportDataSummaryReadDaoUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/commn/dao/FormImportChecksUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/commn/dao/FrmLabReqPreSetDaoIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/commn/dao/forms/Rourke2009GraphReadUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposerUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/RourkeExportPageJspIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/encounter/data/EctFormDataHistoryUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/BCAR2020FormSaveMariaDbIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/BcNewbornSignaturesUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionJasperPageSelectionUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionLabCoverageUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionManualSaveUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/FrmConsultantSaveUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/FrmLabReqHistoryIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2009EditorUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2009GraphUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2017EditorUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/FrmRourkeGrowthJourneyUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/FrmRourkePdfDelegationUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/LabRequisitionPagesJspIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/LegacyFormRefusalUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/LegacyLabOrderUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/LegacyPregnancyWeeksUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/LegacyRourkeAgeUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/LegacyRourkeRevisionUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/NativeGraphAssetUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/NativeQuestionnaireJspRegressionUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/OriginalFormPagesUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/OriginalFormTableUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/OriginalWritersMariaDbIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/OriginalWritersPolicyUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/Rourke2009ChoiceHistoryIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/RourkeDemographicsUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/RourkeGrowthPagesUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/engine/*
+       src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/model/Rourke2017ChoicesIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/model/Rourke2017ChoicesUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletLabCoverageUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletNewbornUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/GrowthChartWithheldUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/util/BcarPdfTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/util/BcarPdfTextFitUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/util/JasperTextGuardUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2017PdfReportIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/util/RourkeJasperChoicesIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/util/RourkeTextSizeUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/util/RourkeVisitNotesIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/view/HrmReportDisplay2ActionUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/integration/hrm/dao/HrmPollingDaoUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/integration/hrm/sftp/JschHrmSftpClientFactoryUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/integration/olis/dao/OlisPersistenceUnitTest.java
+       src/test/resources/native-forms/*
+Copyright: 2026 CARLOS Contributors
+License: AGPL-3.0-only
+
 Files: debian/*
 Copyright: 2026 CARLOS Contributors
 License: AGPL-3.0-or-later
@@ -30,6 +162,10 @@ Comment:
  and their rationale are derived. It is combinable with the GPL-2+ application
  it packages because it is an aggregate, not a derived work: nothing in
  debian/ links against the application.
+
+Files: debian/assets/tests/test_flyway_expected_notes.py
+Copyright: 2026 CARLOS Contributors
+License: AGPL-3.0-only
 
 Files: debian/assets/tomcat/server.xml
        debian/assets/tomcat/context.xml
@@ -213,6 +349,9 @@ License: AGPL-3.0-or-later
  FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more
  details.
  .
+ The complete text of version 3 appears below in the AGPL-3.0-only stanza.
+
+License: AGPL-3.0-only
  /usr/share/common-licenses does not have this license. Its complete text:
  .
                      GNU AFFERO GENERAL PUBLIC LICENSE
@@ -888,7 +1027,7 @@ License: AGPL-3.0
  details.
  .
  The complete text of the GNU Affero General Public License version 3 is above,
- under "License: AGPL-3.0-or-later".
+ under "License: AGPL-3.0-only".
 
 License: GPL-3+
  This program is free software; you can redistribute it and/or modify it under

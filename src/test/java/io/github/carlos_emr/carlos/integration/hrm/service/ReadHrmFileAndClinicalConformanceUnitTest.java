@@ -187,6 +187,83 @@ class ReadHrmFileAndClinicalConformanceUnitTest {
     }
 
     @Test
+    void shouldDistinguishMissingReferenceFromMissingPatientRecord_whenReadingAnExport(@TempDir Path tempDir)
+            throws IOException {
+        for (String reference : new String[] {null, "   "}) {
+            var absent = new ReadHRMFile(reference);
+            assertThat(absent.isUnreadable()).isFalse();
+            assertThat(absent.getReportsReceivedTotal()).isZero();
+        }
+
+        Path file = Files.writeString(tempDir.resolve("missing-record.xml"), "<OmdCds xmlns=\"cds\"/>");
+        var incomplete = new ReadHRMFile(file.toString());
+        assertThat(incomplete.isUnreadable()).isTrue();
+        assertThat(incomplete.getReportsReceivedTotal()).isZero();
+    }
+
+    @Test
+    void shouldKeepSparseReportPositionsAndPartialDates_whenOptionalElementsAreEmpty(@TempDir Path tempDir)
+            throws IOException {
+        Path file = Files.writeString(tempDir.resolve("sparse-report.xml"), """
+                <OmdCds xmlns="cds" xmlns:cdsd="cds_dt">
+                  <PatientRecord>
+                    <ReportsReceived>
+                      <Content/>
+                      <AuthorPhysician/>
+                      <OBRContent/>
+                    </ReportsReceived>
+                    <ReportsReceived>
+                      <EventDateTime><cdsd:YearOnly>2017</cdsd:YearOnly></EventDateTime>
+                      <ReceivedDateTime><cdsd:FullDate>2018-02-19</cdsd:FullDate></ReceivedDateTime>
+                      <SendingFacilityReportNumber>FAKE-R2</SendingFacilityReportNumber>
+                    </ReportsReceived>
+                  </PatientRecord>
+                </OmdCds>
+                """);
+        var reader = new ReadHRMFile(file.toString());
+
+        assertThat(reader.isUnreadable()).isFalse();
+        assertThat(reader.getReportsReceivedTotal()).isEqualTo(2);
+        assertThat(reader.getReportAuthorPhysician(0)).isNull();
+        assertThat(reader.getReportContent(0)).isNull();
+        assertThat(reader.getReportDates(0)).isNull();
+        assertThat(reader.getReportStrings(0)).isNull();
+        assertThat(reader.getReportOBRContentTotal(0)).isEqualTo(1);
+        assertThat(reader.getReportOBRStrings(0, 0)).isNull();
+        assertThat(reader.getReportOBRContent(0, -1)).isNull();
+        assertThat(reader.getReportOBRContent(0, 1)).isNull();
+
+        assertThat(reader.getReportContent(1)).isNull();
+        assertThat(reader.getReportStrings(1)).containsEntry("sendingfacilityreportnumber", "FAKE-R2");
+        var dates = reader.getReportDates(1);
+        assertThat(dates.get("eventdatetime").get(Calendar.YEAR)).isEqualTo(2017);
+        assertThat(dates.get("receiveddatetime").get(Calendar.DAY_OF_MONTH)).isEqualTo(19);
+        assertThat(reader.getReportOBRContentTotal(1)).isZero();
+    }
+
+    @Test
+    void shouldReturnNoValuesBeyondTheRecord_whenReadingAValidSingleReport() {
+        Path file = Path.of("src/test/resources/hrm/conformance/fake-hrm-optional-nodes.xml");
+        var reader = new ReadHRMFile(file.toString());
+        assertThat(reader.isUnreadable()).isFalse();
+        assertThat(reader.getReportsReceivedTotal()).isEqualTo(1);
+        assertThat(reader.getTransactionMessageUniqueID(0)).isEqualTo("FAKE-MSG-OPT-9001");
+
+        for (int index : new int[] {-1, 1}) {
+            assertThat(reader.getReportsReceived(index)).isNull();
+            assertThat(reader.getReportMediaFile(index)).isNull();
+            assertThat(reader.getReportAuthorPhysician(index)).isNull();
+            assertThat(reader.getReportContent(index)).isNull();
+            assertThat(reader.getReportDates(index)).isNull();
+            assertThat(reader.getReportStrings(index)).isNull();
+            assertThat(reader.getReportOBRContentTotal(index)).isZero();
+            assertThat(reader.getReportOBRStrings(index, 0)).isNull();
+            assertThat(reader.getReportOBRObservationDateTime(index, 0)).isNull();
+            assertThat(reader.getTransactionMessageUniqueID(index)).isNull();
+        }
+    }
+
+    @Test
     void shouldClassifyOntarioHealthENotifications_withoutMisclassifyingRoutineReports() {
         HrmENotificationMetadata admission = HrmENotificationClassifier.classifyFields(
                 "Medical Records Report", "ADT^A01 Inpatient Admission", "CHRIS eNotification",

@@ -3,11 +3,13 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmXmlUpload2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 104,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "f407dcc7fc49fd9ccfe731c23b422e7616e12398"
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 26,
+    "sourceBlob": "38e21e3ae1b24d45b140b78f84a64370b75823d2"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
 }

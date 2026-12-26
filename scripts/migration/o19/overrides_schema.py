@@ -45,8 +45,11 @@ ran those updates they surface through preflight's unknown-table flow (B2,
 archive-by-default).
 """
 
-# Earlier imports may already have archived a table we now copy live.
-SCHEMA_MAP_VERSION = "o19map-11"
+# Format 8 copies the native form histories (Rourke 2017 with its answers,
+# BC-AR 2020 and the Personal Invoice) verbatim on either province, and the
+# tables below that OSCAR's stable branch added go to live tables. An earlier
+# import may already have archived some of these rows: do not resume one.
+SCHEMA_MAP_VERSION = "o19map-13"
 
 # Additional source tables from upstream stable (#7152). These have empty
 # live targets and are optional on older dumps. Keep SystemPreferences on
@@ -390,10 +393,9 @@ FK_REMAP = {
 
 # Preserve established OAuth 1.0a grants across a clinic migration. Browser/security
 # sessions and unfinished authorization handshakes still stay in the archive.
-# Keep the complete checkbox set in its verified archive. At clinical
-# startup only rows tied to an imported 2017 parent enter form_boolean_value.
-# Other editions can reuse the very same ID for another patient.
-ARCHIVE_SHARED = {"SecurityToken", "ServiceRequestToken", "form_boolean_value"}
+# form_boolean_value is not here since format 8: the pinned carlos-ctl copies
+# it verbatim and first checks that every answer has its Rourke 2017 parent.
+ARCHIVE_SHARED = {"SecurityToken", "ServiceRequestToken"}
 
 # Copied verbatim, including access-token secrets. The existing carry-credentials
 # acknowledgement covers these; migration does not rotate or renew credentials.
@@ -1043,16 +1045,14 @@ CARLOSDOC_SEED_DELETES = [
 # synthesizes for them (SQL over the staging row alias `s`). The ETL
 # pre-check aborts naming any such column that lacks an entry here.
 # The CLI keeps these original values in import_archived_<column> as well
-# as writing the curated expression. The parent ID proves which Rourke
-# rows came from this import, even if a later form reuses a missing ID.
+# as writing the curated expression. A native form history takes neither
+# (generate_manifests.NATIVE_FORM_TABLES): its columns are copied verbatim.
 PRESERVE_EXPRESSION_INPUTS = {
-    "formRourke2017": {"ID"},
     "erefer_attachment": {"archived"},
     "DHIRSubmissionLog": {"status"},
 }
 
 VALUE_EXPRS = {
-    "formRourke2017": {"ID": "s.`ID`"},
     # Never deliver a source referral's documents with a new Ocean referral.
     "erefer_attachment": {"archived": "1"},
     # OSCAR persisted Error + bundleId after HTTP 201, then recorded the

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/DraftService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 99.15254237288136,
+    "instructions": 96.36363636363636,
+    "branches": 85.5072463768116,
+    "missedLines": [
+      150,
+      151,
+      156,
+      276
+    ],
+    "missedBranchLines": [
+      96,
+      99,
+      100,
+      101,
+      102,
+      149,
+      155,
+      184,
+      215,
+      216,
+      217,
+      232,
+      243,
+      259,
+      264,
+      265,
+      275,
+      284,
+      286
+    ],
+    "executableLines": 142,
+    "sourceBlob": "7b89d7377de91c5cbdb1fb51ec093c0478470ab3"
+  },
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+}

@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.form;
 
+import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -41,9 +42,11 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.io.IOException;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -53,6 +56,7 @@ import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -66,16 +70,19 @@ import static org.mockito.Mockito.when;
 @Tag("form")
 class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
 
+    private SecurityInfoManager security;
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final FrmRecord record = mock(FrmRecord.class);
+    private final RemovedForms removedForms = mock(RemovedForms.class);
     private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
     private MockedConstruction<FrmRecordFactory> factories;
 
     @BeforeEach
     void setUp() throws Exception {
-        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        security = createAndRegisterMock(SecurityInfoManager.class);
+        registerMock(RemovedForms.class, removedForms);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("1373"))).thenReturn(true);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), eq("1373"))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1373))).thenReturn(true);
@@ -132,8 +139,22 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should deny a graph before reading the chart without form read permission")
+    void shouldDenyTheGraph_whenReadAccessMissing() {
+        request.setMethod("GET");
+        request.setParameter("submit", "graph");
+        var action = new Frm2Action();
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull());
+        verify(record, never()).getGraph(any(LoggedInInfo.class), anyInt(), anyInt());
+    }
+
+    @Test
     @DisplayName("should still draw the growth graph by GET, as the graph links open it")
     void shouldDrawTheGraph_whenOpenedByGet() throws Exception {
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull())).thenReturn(true);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), isNull())).thenReturn(false);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), eq("1373"))).thenReturn(false);
         request.setMethod("GET");
         request.setParameter("submit", "graph");
         when(record.findActionValue("graph")).thenReturn("graph");
@@ -143,7 +164,68 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         assertThat(new Frm2Action().execute()).isEqualTo("graph");
 
         assertThat(response.getStatus()).isEqualTo(200);
+        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull());
         verify(record).getGraph(any(LoggedInInfo.class), eq(1373), eq(0));
+    }
+
+    @Test
+    void failedGraphReturnsTheErrorPageWithoutForwardingAPartialPdf() throws Exception {
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull())).thenReturn(true);
+        request.setMethod("GET");
+        request.setParameter("submit", "graph");
+        request.setParameter("formId", "42");
+        when(record.getGraph(any(LoggedInInfo.class), eq(1373), eq(42)))
+                .thenThrow(new IllegalStateException("Could not load prior growth history"));
+
+        assertThat(new Frm2Action().execute()).isEqualTo("failure");
+        assertThat(request.getAttribute("saveSuccess")).isEqualTo(false);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        verify(record, never()).findActionValue("graph");
+    }
+
+    @Test
+    void shouldExplainInsteadOfSaving_whenTheFormThatTookThePageOverWasRemoved() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("submit", "save");
+        when(record.saveFormRecord(any(LoggedInInfo.class), any(Properties.class)))
+                .thenThrow(new StaleFormRevisionException());
+        when(removedForms.explainUnsaved(request, response, "Rourke2017")).thenReturn(true);
+
+        assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).as("the explanation, not an error page").isEqualTo(200);
+        verify(removedForms).explainUnsaved(request, response, "Rourke2017");
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldRejectTheRetiredLetterCommand_withoutAuditingAnUpdate() {
+        request.setMethod("POST");
+        request.setParameter("submit", "saveFormLetter");
+
+        assertThat(new Frm2Action().execute()).isEqualTo("failure");
+
+        verifyNoInteractions(record);
+        assertThat(request.getAttribute("saveSuccess")).isEqualTo(false);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"save,-1", "save,0", "update,-1", "update,0", "autosaveAjax,-1", "autosaveAjax,0"})
+    void shouldNotAcknowledgeOrAuditASave_whenThereIsNoSavedId(String operation, int result) throws Exception {
+        request.setMethod("POST");
+        request.setParameter("submit", operation.equals("update") ? "save" : operation);
+        if (operation.equals("update")) request.setParameter("update", "true");
+        when(record.saveFormRecord(any(LoggedInInfo.class), any(Properties.class))).thenReturn(result);
+
+        assertThat(new Frm2Action().execute()).isEqualTo("failure");
+
+        assertThat(request.getAttribute("saveSuccess")).isEqualTo(false);
+        assertThat(response.getRedirectedUrl()).isNull();
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        verify(record).saveFormRecord(any(LoggedInInfo.class), any(Properties.class));
+        verify(record, never()).findActionValue(any());
+        logActionMock.verifyNoInteractions();
     }
 
     @Test

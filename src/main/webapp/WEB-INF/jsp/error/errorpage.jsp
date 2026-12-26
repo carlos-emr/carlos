@@ -231,6 +231,12 @@
         <c:if test="${not empty carlosReportLimitKey}">
             <p id="report-limit" class="alert alert-warning" role="alert"><fmt:message key="${carlosReportLimitKey}"><fmt:param value="${carlosReportLimitValue}"/></fmt:message><c:if test="${not empty carlosReportLimitSetting}"> <fmt:message key="report.limit.administratorCanRaise"><fmt:param value="${carlosReportLimitSetting}"/></fmt:message></c:if></p>
         </c:if>
+        <c:if test="${_responseStatus eq 503 and requestScope.nativeFormArchiveTimeMismatch eq true}">
+            <p id="native-form-time" class="alert alert-warning" role="alert"><fmt:message key="error.nativeForm.archiveTimeMismatch"/></p>
+        </c:if>
+        <c:if test="${_responseStatus eq 503 and requestScope.nativeFormStorageUnavailable eq true}">
+            <p id="native-form-storage" class="alert alert-warning" role="alert"><fmt:message key="error.nativeForm.storageUnavailable"/></p>
+        </c:if>
         <%-- Published by RefusalNotice for a 4xx refusal: a resource-bundle key the application
              chose, never request text, so nothing the user or an attacker sent is echoed (#5897). --%>
         <c:if test="${not empty carlosRefusalKey and _responseStatus >= 400 and _responseStatus < 500}">

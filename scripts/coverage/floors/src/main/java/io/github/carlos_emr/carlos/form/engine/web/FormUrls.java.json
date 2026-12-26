@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/web/FormUrls.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 88.88888888888889,
+    "instructions": 96.73913043478261,
+    "branches": 91.66666666666667,
+    "missedLines": [
+      41,
+      42
+    ],
+    "missedBranchLines": [
+      73
+    ],
+    "executableLines": 18,
+    "sourceBlob": "adc751378f1fd86058cafafd62a61801e0c4b0ab"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

@@ -1,13 +1,13 @@
 {
  "counts": {
   "columns": {
-   "absent": 4,
+   "absent": 14,
    "adaptive": 11,
    "archived": 0,
    "dropped": 15,
    "needs-ruling": 7
   },
-  "manifest_tables_absent": 81,
+  "manifest_tables_absent": 85,
   "manifest_tables_absent_cleared": 0,
   "tables": {
    "archive": 89,
@@ -38,6 +38,10 @@
   "form_boolean_value",
   "form_hsfo_visit",
   "formBCAR2007",
+  "formBCAR2020",
+  "formBCAR2020Data",
+  "formBCAR2020Text",
+  "formInvoice",
   "formRourke2017",
   "functionalCentreAdmission",
   "group_note_link",
@@ -105,7 +109,7 @@
  ],
  "manifest_tables_absent_cleared": [],
  "province": "on",
- "schema_map_version": "o19map-11+88fa160d",
+ "schema_map_version": "o19map-13+11e82b0d",
  "source_fingerprint": {
   "absent_before_level": [
    "update-2008-04-22.sql",
@@ -1668,9 +1672,71 @@
    "table": "formLabReq"
   },
   {
-   "columns": [],
+   "columns": [
+    {
+     "column": "copy2clinician",
+     "decision": "absent",
+     "reason": "mapped, but not in this dump: the CARLOS column takes its default"
+    },
+    {
+     "column": "copyAddress",
+     "decision": "absent",
+     "reason": "mapped, but not in this dump: the CARLOS column takes its default"
+    },
+    {
+     "column": "copyFname",
+     "decision": "absent",
+     "reason": "mapped, but not in this dump: the CARLOS column takes its default"
+    },
+    {
+     "column": "copyLname",
+     "decision": "absent",
+     "reason": "mapped, but not in this dump: the CARLOS column takes its default"
+    },
+    {
+     "column": "fobt_CCC",
+     "decision": "absent",
+     "reason": "mapped, but not in this dump: the CARLOS column takes its default"
+    },
+    {
+     "column": "fobt_nonCCC",
+     "decision": "absent",
+     "reason": "mapped, but not in this dump: the CARLOS column takes its default"
+    },
+    {
+     "column": "psa_free",
+     "decision": "absent",
+     "reason": "mapped, but not in this dump: the CARLOS column takes its default"
+    },
+    {
+     "column": "psa_insured",
+     "decision": "absent",
+     "reason": "mapped, but not in this dump: the CARLOS column takes its default"
+    },
+    {
+     "column": "psa_total",
+     "decision": "absent",
+     "reason": "mapped, but not in this dump: the CARLOS column takes its default"
+    },
+    {
+     "column": "psa_uninsured",
+     "decision": "absent",
+     "reason": "mapped, but not in this dump: the CARLOS column takes its default"
+    }
+   ],
    "decision": "copy",
-   "notes": [],
+   "notes": [
+    "formLabReq07.copy2clinician absent from this dump \u2014 target default used",
+    "formLabReq07.copyLname absent from this dump \u2014 target default used",
+    "formLabReq07.copyFname absent from this dump \u2014 target default used",
+    "formLabReq07.copyAddress absent from this dump \u2014 target default used",
+    "formLabReq07.psa_free absent from this dump \u2014 target default used",
+    "formLabReq07.psa_total absent from this dump \u2014 target default used",
+    "formLabReq07.psa_insured absent from this dump \u2014 target default used",
+    "formLabReq07.psa_uninsured absent from this dump \u2014 target default used",
+    "formLabReq07.fobt_nonCCC absent from this dump \u2014 target default used",
+    "formLabReq07.fobt_CCC absent from this dump \u2014 target default used"
+   ],
    "reason": "copied id for id",
    "table": "formLabReq07"
   },

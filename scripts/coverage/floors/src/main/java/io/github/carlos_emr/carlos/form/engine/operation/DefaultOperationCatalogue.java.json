@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/DefaultOperationCatalogue.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.00990099009901,
+    "branches": 89.28571428571429,
+    "missedLines": [],
+    "missedBranchLines": [
+      58,
+      64,
+      84,
+      99
+    ],
+    "executableLines": 34,
+    "sourceBlob": "e193a77d27cb5146484b846e243bd8b52fd5a753"
+  },
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+}

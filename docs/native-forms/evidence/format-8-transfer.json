@@ -1,0 +1,174 @@
+{
+  "scope": "47 synthetic native workflows with imported rows. OSCAR 19.5036 with original and 19.5040 provincial schemas, plus the listed supplemental fixtures. P4 and P7 ran on schema copies before transactional chart loading. Rourke 2017, BC-AR 2020, Rourke 2020 and the detached Rourke 2009 pilot are separate.",
+  "warSha256": "97ef7a2de3e06dae0c8c4b1a27a5ff0eaa4cf28ba538051e13a7c83989ec5909",
+  "cliVersion": "1.5.5",
+  "packageSha256": "d4c8831662f69a4cd2b008a921e3afd89c359f93e36180dafbcb325cfc80ae7d",
+  "format": 8,
+  "profiles": {
+    "on": {
+      "manifest": "o19map-12+9b55a721",
+      "packages": 36,
+      "profileCopies": 36,
+      "sourceRows": 38,
+      "sourceCells": 4829,
+      "extraTargetNulls": 10,
+      "unchangedUnrelated": 27,
+      "appended": 37,
+      "linked": 37,
+      "new": 0,
+      "pinned": 37,
+      "namedZone": "America/Toronto",
+      "clockDeltas": {
+        "0": 37
+      },
+      "mismatchRaw": [],
+      "mismatchUTC": [],
+      "sqlWidthChecks": 0,
+      "sqlCapacityChecks": 2535,
+      "sourceNulls": 1252,
+      "sourceEmpty": 1025,
+      "chartRowsAfter": 75,
+      "changedHistoricalCells": 0,
+      "unexpectedRows": 0,
+      "mismatches": 0,
+      "uncheckedTables": 0,
+      "brokenPatientOrSourceLinks": 0,
+      "reviewedCloneDdlWarnings139": [],
+      "preservedImportSha256": "01f957da60404085affcdab79fbfd03f2fe3932d132aa0dd27b4033ae9dfa114",
+      "browserJoinsSha256": "8aa4b2e82a4eed74db344ff86e935b60b43acc4fc3ba1f6c3aecd459f0060b4f"
+    },
+    "bc": {
+      "manifest": "o19map-12+e0c38e8f",
+      "packages": 11,
+      "profileCopies": 11,
+      "sourceRows": 20,
+      "sourceCells": 11396,
+      "extraTargetNulls": 1,
+      "unchangedUnrelated": 0,
+      "appended": 17,
+      "linked": 15,
+      "new": 2,
+      "pinned": 17,
+      "namedZone": "America/Vancouver",
+      "clockDeltas": {
+        "0": 14,
+        "-1": 1
+      },
+      "mismatchRaw": [],
+      "mismatchUTC": [],
+      "sqlWidthChecks": 544,
+      "sqlCapacityChecks": 1763,
+      "sourceNulls": 3172,
+      "sourceEmpty": 5331,
+      "chartRowsAfter": 37,
+      "changedHistoricalCells": 0,
+      "unexpectedRows": 0,
+      "mismatches": 0,
+      "uncheckedTables": 0,
+      "brokenPatientOrSourceLinks": 0,
+      "reviewedCloneDdlWarnings139": [
+        "formBCAR",
+        "formBCAR2007",
+        "formBCAR2012",
+        "formBCClientChartChecklist"
+      ],
+      "preservedImportSha256": "775ab60c41812bd31c6f0b61ccac2711ed41c88bb608a876b321a375cb58f2dd",
+      "browserJoinsSha256": "6a3ec5c318f30e6080dcf90912611515a88310250e25ffdc05da9c0efa57f983"
+    }
+  },
+  "seriesSha256": "84964ec2041e9dcfca7d4fd1fecb5630cb80deb107b91e8f46f79491a94980b7",
+  "provenance": {
+    "GUI": {
+      "rows": 29,
+      "cells": 4864,
+      "nulls": 956,
+      "empty": 1634
+    },
+    "SQL supplemental": {
+      "rows": 6,
+      "cells": 804,
+      "nulls": 761,
+      "empty": 0
+    },
+    "Rehabilitation GUI": {
+      "rows": 10,
+      "cells": 1136,
+      "nulls": 0,
+      "empty": 29
+    },
+    "Optional Invoice GUI": {
+      "rows": 1,
+      "cells": 21,
+      "nulls": 0,
+      "empty": 1
+    },
+    "Historical BC Synthetic SQL before upgrade": {
+      "rows": 3,
+      "cells": 2350,
+      "nulls": 2264,
+      "empty": 0
+    },
+    "Historical BC OSCAR native Save": {
+      "rows": 9,
+      "cells": 7050,
+      "nulls": 443,
+      "empty": 4692
+    }
+  },
+  "totals": {
+    "packages": 47,
+    "profileCopies": 47,
+    "sourceRows": 58,
+    "sourceCells": 16225,
+    "sourceNulls": 4424,
+    "sourceEmpty": 6356,
+    "extraTargetNulls": 11,
+    "unchangedUnrelated": 27,
+    "appended": 54,
+    "linked": 52,
+    "new": 2,
+    "pinned": 54,
+    "chartRowsAfter": 112,
+    "changedHistoricalCells": 0,
+    "unexpectedRows": 0,
+    "mismatches": 0,
+    "uncheckedTables": 0,
+    "brokenPatientOrSourceLinks": 0,
+    "sqlWidthChecks": 544,
+    "sqlCapacityChecks": 4298
+  },
+  "restore": {
+    "warSha256": "024c92be98b9ad61892a7cd4cef123e84bd7b147825f6d65b229479f1f2a7a56",
+    "profiles": {
+      "bc": {
+        "tables": 508,
+        "ledgerReceipts": 24,
+        "dataDigest": "a87e43a83b1744ee4b58615050af1e8fc083871af09e21ae96523c224c6bc67c",
+        "clinicalTables": 11,
+        "directRevisionOpens": 37,
+        "physicalRows": 37,
+        "physicalCells": 20444,
+        "latestLinks": 11,
+        "controlChecks": 22993,
+        "formPosts": 0,
+        "differences": 0,
+        "controlsThroughShortcuts": 4664
+      },
+      "on": {
+        "tables": 478,
+        "ledgerReceipts": 39,
+        "dataDigest": "1ac7e9939c94eda1ea1a0471f5b968a3572917210dd8080c403b1d1b406f7ee9",
+        "clinicalTables": 36,
+        "directRevisionOpens": 77,
+        "physicalRows": 75,
+        "physicalCells": 9571,
+        "latestLinks": 33,
+        "controlChecks": 12428,
+        "formPosts": 0,
+        "differences": 0,
+        "controlsThroughShortcuts": 5713
+      }
+    },
+    "criteria": "Exact original IDs and authorized historical and latest links after full database restore. Includes the two CARLOS-only Rourke 2020 records. Audit and login effects are excluded from the clinical write check."
+  }
+}

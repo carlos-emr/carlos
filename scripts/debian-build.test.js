@@ -18,17 +18,22 @@ test('source Debian build clears stale versioned WARs before selecting its outpu
 // reads: every shipped OSCAR 19 manifest parses and carries its kind's format -- a
 // malformed one fails an import at a clinic, not a build, unless it is caught
 // here. The recipe is run against a tree of manifests, good and bad.
-for (const [label, body, expected] of [
-  ['the shipped manifests', null, 0],
-  ['an older schema format', '{"format": 5, "kind": "o19map-schema"}', 1],
-  ['a newer schema format', '{"format": 7, "kind": "o19map-schema"}', 1],
-  ['a props manifest with the preflight format', '{"format": 2, "kind": "o19map-props"}', 1],
-  ['the older preflight format', '{"format": 1, "kind": "o19-preflight"}', 1],
-  ['a preflight manifest with the schema format', '{"format": 6, "kind": "o19-preflight"}', 1],
-  ['an unknown kind', '{"format": 1, "kind": "unknown"}', 1],
-  ['a boolean format', '{"format": true, "kind": "o19map-schema"}', 1],
-  ['a manifest with no kind', '{"format": 1}', 1],
-  ['a file that is not JSON', '{not json', 1],
+for (const [label, name, body] of [
+  ['the shipped manifests', null, null],
+  ['the previous schema format', 'o19map_schema.json', '{"format":7,"kind":"o19map-schema"}'],
+  ['a newer schema format', 'o19map_schema.json', '{"format":9,"kind":"o19map-schema"}'],
+  ['a string format', 'o19map_schema.json', '{"format":"8","kind":"o19map-schema"}'],
+  ['a floating-point format', 'o19map_schema.json', '{"format":8.0,"kind":"o19map-schema"}'],
+  ['a boolean format', 'o19map_schema.json', '{"format":true,"kind":"o19map-schema"}'],
+  ['a duplicate format', 'o19map_schema.json', '{"format":7,"format":8,"kind":"o19map-schema"}'],
+  ['a props manifest with the preflight format', 'o19map_props.json', '{"format":2,"kind":"o19map-props"}'],
+  ['the older preflight format', 'o19_preflight.json', '{"format":1,"kind":"o19-preflight"}'],
+  ['a preflight manifest with the schema format', 'o19_preflight.json', '{"format":8,"kind":"o19-preflight"}'],
+  ['an unknown kind', 'o19map_schema.json', '{"format":8,"kind":"unknown"}'],
+  ['a manifest with no kind', 'o19map_schema.json', '{"format":8}'],
+  ['a file that is not JSON', 'o19map_schema.json', '{not json'],
+  ['a missing manifest', 'o19map_schema.json', null],
+  ['an unregistered payload', 'zz_bad.json', '{"format":8,"kind":"o19map-schema"}'],
 ]) {
   test(`dh_auto_test validates every shipped OSCAR 19 manifest (${label})`, () => {
     const os = require('node:os');
@@ -52,15 +57,24 @@ for (const [label, body, expected] of [
       for (const name of Object.keys(stock.assets)) {
         fs.copyFileSync(path.join(sourceAssets, name), path.join(fixtureAssets, name));
       }
-      if (body !== null) fs.writeFileSync(path.join(dir, 'zz_bad.json'), body);
-      const result = spawnSync('sh', ['-c', recipe], {
+      // A recipe line fails the build immediately. Run all preceding checks
+      // in the fixture too, so another missing input cannot mask a failure.
+      for (const file of ['debian/test-address-index.py', 'debian/build-address-index.py',
+        'scripts/ci/installed_o19_manifests.py']) {
+        const destination = path.join(root, file);
+        fs.mkdirSync(path.dirname(destination), { recursive: true });
+        fs.copyFileSync(path.join(__dirname, '..', file), destination);
+      }
+      if (name && body === null) fs.unlinkSync(path.join(dir, name));
+      else if (name) fs.writeFileSync(path.join(dir, name), body);
+      const result = spawnSync('sh', ['-ec', recipe], {
         cwd: root,
         encoding: 'utf8',
-        env: body === null ? process.env : { ...process.env, PYTHONOPTIMIZE: '1' },
+        env: !name ? process.env : { ...process.env, PYTHONOPTIMIZE: '1' },
       });
       assert.ifError(result.error);
-      assert.equal(result.status, expected, result.stderr);
-      if (expected !== 0) assert.match(result.stderr, /zz_bad\.json/);
+      assert.equal(result.status, name ? 1 : 0, result.stderr);
+      if (name) assert.ok(result.stderr.includes(name), result.stderr);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

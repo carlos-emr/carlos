@@ -29,14 +29,17 @@
 package io.github.carlos_emr.carlos.webserv.rest;
 
 
-import java.text.DateFormat;
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
+import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.ResourceBundle;
+import java.util.Set;
 
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
@@ -46,14 +49,18 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 
-import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.AppDefinitionDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao.EFormSortOrder;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
-import io.github.carlos_emr.carlos.commn.model.EncounterForm;
+import io.github.carlos_emr.carlos.encounter.data.EctFormData;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
+import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
+import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
 import io.github.carlos_emr.carlos.managers.FormsManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -71,8 +78,6 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.SummaryItemTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.SummaryTo1;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
-
-import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 
 
 /**
@@ -97,14 +102,19 @@ public class FormsService extends AbstractServiceImpl {
      */
     private static final String SECOBJ_FORMS = "_newCasemgmt.forms";
 
-    @Autowired
-    private FormsManager formsManager;
+    private final FormsManager formsManager;
+    private final FormHistory formHistory;
 
     @Autowired
     private AppDefinitionDao appDefinitionDao;
 
     @Autowired
     private SecurityInfoManager securityInfoManager;
+
+    public FormsService(FormsManager formsManager, FormHistory formHistory) {
+        this.formsManager = formsManager;
+        this.formHistory = formHistory;
+    }
 
     /**
      * Enforces read access on a single security object for a non-patient-scoped read (global form
@@ -223,40 +233,32 @@ public class FormsService extends AbstractServiceImpl {
         requireRead(SECOBJ_FORMS, patientId);
         FormListTo1 formListTo1 = new FormListTo1();
 
-        List<EncounterForm> encounterForms = formsManager.getAllEncounterForms();
-        Collections.sort(encounterForms, EncounterForm.BC_FIRST_COMPARATOR);
-
-        for (EncounterForm encounterForm : encounterForms) {
-            String table = StringUtils.trimToNull(encounterForm.getFormTable());
-            if (table != null) {
-
-                EctFormData.PatientForm[] pforms = EctFormData.getPatientFormsFromLocalAndRemote(getLoggedInInfo(), patientId, table);
-                int formId = 0;
-                String name = encounterForm.getFormName();
-
-                if (pforms.length > 0) {
-
-                    EctFormData.PatientForm pfrm = pforms[0];
-                    formId = Integer.parseInt(pfrm.getFormId());
-                    Date date;
-
-                    //d-MMM-y
-                    DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX");
-                    String dateStr = pfrm.getCreated();
-                    try {
-                        date = formatter.parse(dateStr);
-                    } catch (ParseException ex) {
-                        date = null;
-                    }
-
-                    formListTo1.add(FormTo1.create(null, demographicNo, formId, FormsManager.FORM, name, null, null, date, false));
-
+        ChartForms forms = formHistory.chart(getLoggedInInfo(), demographicNo);
+        // A client must not take a list with a gap for the whole history.
+        Set<String> problems = new LinkedHashSet<>();
+        forms.problems().forEach(problem -> problems.add((problem.label() == null ? "" : problem.label() + ": ") + problem.clinical()));
+        Map<Integer, Boolean> open = new HashMap<>(Map.of(demographicNo, true));
+        for (List<HistoryEntry> records : forms.byForm(EctFormData.CHART_ORDER)) {
+            // A merged patient has records under each earlier number. A form can only be opened with the number that it stands under.
+            Set<Integer> charts = new HashSet<>();
+            for (HistoryEntry newest : records) {
+                if (!charts.add(newest.demographicNo())) continue;
+                if (open.computeIfAbsent(newest.demographicNo(), this::mayReadForms)) {
+                    formListTo1.add(FormTo1.create(null, newest.demographicNo(), newest.ref().id(), FormsManager.FORM,
+                            newest.label(), null, null, newest.created() == null ? null : Timestamp.valueOf(newest.created()), false));
+                } else {
+                    problems.add(HandlerProblem.of(HandlerState.WITHHELD, null, null, "merged chart").in(getLoggedInInfo().getLocale(), null).clinical());
                 }
-
             }
         }
+        formListTo1.getProblems().addAll(problems);
 
         return formListTo1;
+    }
+
+    /** The history knows the rights of the forms, not the one of this service. Nobody asked for this chart, so the check locks nothing. */
+    private boolean mayReadForms(Integer demographicNo) {
+        return securityInfoManager.hasPrivilegeReadOnly(getLoggedInInfo(), SECOBJ_FORMS, SecurityInfoManager.READ, demographicNo.toString());
     }
 
     @GET

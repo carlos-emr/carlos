@@ -18,6 +18,8 @@ import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.util.JDBCUtil;
+import io.github.carlos_emr.carlos.util.JDBCUtil.XmlImportException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -86,6 +88,8 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
     private ZipFile archive(Map<String, String> entries) throws Exception {
         Path file = Files.createTempFile(temporary, "form-import-", ".zip");
         try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(file))) {
+            zip.putNextEntry(new ZipEntry("notes/"));
+            zip.closeEntry();
             for (var entry : entries.entrySet()) {
                 zip.putNextEntry(new ZipEntry(entry.getKey()));
                 zip.write(entry.getValue().getBytes(StandardCharsets.UTF_8));
@@ -105,8 +109,16 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
         assertThat(values.raw("notes")).isEqualTo("  O'Brien & FAKE  ");
         assertThat(values.raw("rawHistory")).isNull();
         assertThat(values.raw("formCreated")).isEqualTo("2026-01-02");
+        assertThat(forms.findNewestPatientHistory(table, "101").id()).isEqualTo(id.intValue());
+        assertThat(forms.findNewestPatientHistory(table, "202")).isNull();
+        assertThat(forms.importedRowExists(table, "101", "2026-10-31T12:34:56")).isTrue();
+        assertThat(forms.importedRowExists(table, "202", "2026-10-31T12:34:56")).isFalse();
         assertThat(forms.findPatientRecord(table, id.intValue(), 202)).isNull();
-        assertThat(service.importEntry(input(body("replacement")), name("2026-10-31T12:34:56"))).isNull();
+        assertThat(service.importEntry(input(body("  O&apos;Brien &amp; FAKE  ")), name("2026-10-31T12:34:56"))).isNull();
+        var replacement = input(body("replacement"));
+        var fileName = name("2026-10-31T12:34:56");
+        assertThatThrownBy(() -> service.importEntry(replacement, fileName))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("conflicts");
         assertThat(count()).isEqualTo(1);
     }
 
@@ -127,6 +139,8 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
         assertThat(values.raw("blankCost")).isNull();
         assertThat(Double.parseDouble(values.raw("zeroCost"))).isZero();
         assertThat(values.raw("decimalCost")).isEqualTo("12.50");
+        assertThat(service.importEntry(input(xml), name("2026-10-31T12:34:56"))).isNull();
+        assertThat(count()).isEqualTo(1);
         assertThat(values.raw("blankDate")).isNull();
         assertThat(values.raw("filledDate")).isEqualTo("2026-03-15");
         assertThat(values.raw("notes")).isEmpty();
@@ -152,7 +166,7 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
         entries.put("bad.xml", "<Results/>");
         try (ZipFile archive = archive(entries)) {
             assertThatThrownBy(() -> service.importArchive(archive))
-                    .isInstanceOf(io.github.carlos_emr.carlos.util.JDBCUtil.XmlImportException.class);
+                    .isInstanceOf(XmlImportException.class);
         }
         assertThat(count()).isZero();
     }
@@ -196,5 +210,166 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
         }
         assertThat(row.text("NOTES")).isEqualTo("FAKE");
         assertThat(row.raw("rawHistory")).isNull();
+    }
+
+    private String snapshotXml() throws Exception {
+        var bytes = new java.io.ByteArrayOutputStream();
+        try (var connection = dataSource.getConnection(); var statement = connection.createStatement();
+                var rows = statement.executeQuery("SELECT * FROM " + table)) {
+            var snapshot = JDBCUtil.toDocument(rows);
+            io.github.carlos_emr.carlos.utility.XmlUtils.createSecureTransformerFactory().newTransformer()
+                    .transform(new javax.xml.transform.dom.DOMSource(snapshot), new javax.xml.transform.stream.StreamResult(bytes));
+        }
+        return bytes.toString(StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void shouldRejectRemovedFieldBeforeInsertOrDuplicateCheck_whenSourceIsVersioned() throws Exception {
+        String stamp = "2026-05-11T11:29:00";
+        jdbc.update("INSERT INTO " + table + " (demographic_no,formEdited,notes,rawHistory) VALUES (101,?,?,?)",
+                stamp, "first", "second");
+        String complete = snapshotXml();
+        String partial = complete.replaceFirst("(?i)<rawHistory>second</rawHistory>", "");
+        assertThat(partial).doesNotContain("second").contains("first", "sourceSha256=");
+        assertThat(service.importEntry(input(complete), name(stamp))).isNull();
+        assertThatThrownBy(() -> service.importEntry(input(partial), name(stamp)))
+                .isInstanceOf(XmlImportException.class).hasMessageContaining("Incomplete");
+        assertThat(jdbc.queryForObject("SELECT rawHistory FROM " + table, String.class)).isEqualTo("second");
+        jdbc.update("DELETE FROM " + table);
+        try (var zip = archive(Map.of(name(stamp), partial, name("2026-05-11T10:29:00"), body("earlier")))) {
+            assertThatThrownBy(() -> service.importArchive(zip))
+                    .isInstanceOf(XmlImportException.class).hasMessageContaining("Incomplete");
+        }
+        assertThatThrownBy(() -> service.importEntry(input(partial), name(stamp)))
+                .isInstanceOf(XmlImportException.class).hasMessageContaining("Incomplete");
+        String missingProof = complete.replaceFirst(" sourceSha256=\"[a-f0-9]+\"", "");
+        assertThatThrownBy(() -> service.importEntry(input(missingProof), name(stamp)))
+                .isInstanceOf(XmlImportException.class).hasMessageContaining("Missing source checksum");
+        assertThat(count()).isZero();
+    }
+
+    @Test
+    void shouldUseTheSourceInventory_whenTargetHasGainedANewColumn() throws Exception {
+        String stamp = "2026-05-11T11:29:00";
+        jdbc.update("INSERT INTO " + table + " (demographic_no,formEdited,notes,rawHistory) VALUES (101,?,?,?)",
+                stamp, "first", "second");
+        String source = snapshotXml();
+        jdbc.update("DELETE FROM " + table);
+        jdbc.execute("ALTER TABLE " + table + " ADD COLUMN addedLater VARCHAR(20)");
+        assertThat(service.importEntry(input(source), name(stamp))).isPositive();
+        assertThat(service.importEntry(input(source), name(stamp))).isNull();
+        var restored = jdbc.queryForMap("SELECT * FROM " + table);
+        assertThat(restored).containsEntry("notes", "first")
+                .containsEntry("rawHistory", "second");
+        assertThat(restored.get("addedLater")).isNull();
+    }
+
+    @Test
+    void shouldPreserveNullEmptyZeroAndLineBreaks_whenReplayingGeneratedXml() throws Exception {
+        String stamp = "2026-05-11T11:29:00";
+        jdbc.update("INSERT INTO " + table + " (demographic_no,formEdited,notes,rawHistory,zeroScore,`24UAComments`)"
+                + " VALUES (?, ?, ?, ?, ?, ?)", 101, stamp, "", null, 0, "FAKE & é\r\nsecond");
+        String xml = snapshotXml();
+        jdbc.update("DELETE FROM " + table);
+        assertThat(xml).contains("sqlNull=\"true\"").contains("carlosNulls=\"1\"");
+        try (var archive = archive(Map.of(name(stamp), xml))) {
+            assertThat(service.importArchive(archive)).isEqualTo(1);
+            assertThat(service.importArchive(archive)).isEqualTo(1);
+        }
+        assertThat(count()).isEqualTo(1);
+        var row = jdbc.queryForMap("SELECT * FROM " + table);
+        assertThat(row).containsEntry("notes", "");
+        assertThat(row.get("rawHistory")).isNull();
+        assertThat(row).containsEntry("zeroScore", 0)
+                .containsEntry("24UAComments", "FAKE & é\r\nsecond");
+        try (var archive = archive(Map.of(name(stamp), xml.replace("FAKE", "CHANGED"),
+                name("2026-05-11T11:28:00"), body("earlier")))) {
+            assertThatThrownBy(() -> service.importArchive(archive))
+                    .isInstanceOf(XmlImportException.class).hasMessageContaining("altered");
+        }
+        assertThat(count()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRefuseAmbiguousRepeatedAndMissingHours_evenWhenTheNominalOffsetMatches() {
+        var toronto = java.time.ZoneId.of("America/Toronto");
+        var vancouver = java.time.ZoneId.of("America/Vancouver");
+        assertThatThrownBy(() -> FormXmlImportService.requireUnambiguousTime("20261101013000", toronto))
+                .hasMessageContaining("Ambiguous");
+        assertThatThrownBy(() -> FormXmlImportService.requireUnambiguousTime("20251102013000", vancouver))
+                .hasMessageContaining("Ambiguous");
+        assertThatThrownBy(() -> FormXmlImportService.requireUnambiguousTime("2026-03-08T02:45:00", toronto))
+                .hasMessageContaining("missing");
+        assertThatThrownBy(() -> FormXmlImportService.requireUnambiguousTime("20260230081500", toronto))
+                .hasMessageContaining("Invalid");
+        assertThatCode(() -> FormXmlImportService.requireUnambiguousTime("20261101023000", toronto)).doesNotThrowAnyException();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<Row><notes sqlNull='true'>hidden</notes></Row>",
+            "<Row><notes sqlNull='false'/></Row>",
+            "<Row><notes/><NOTES/></Row>",
+            "<Row/><Row/>",
+            "<Row><notes><nested/></notes></Row>",
+            "<Row/>", "answer", "<Row><ID>1</ID></Row>", "<Other/>", "<Row>answer</Row>"
+    })
+    void shouldRejectContradictoryOrMalformedVersionedAnswers_beforeAnyInsert(String data) {
+        String xml = "<Results carlosNulls='1'>" + data.replace("<Row>", "<Row sourceSha256='0'>") + "</Results>";
+        assertThatThrownBy(() -> service.importEntry(input(xml), name("2026-10-31T12:34:56")))
+                .isInstanceOf(XmlImportException.class);
+        assertThat(count()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<Results/>", "<Results><Row><ID>1</ID></Row></Results>",
+            "<Results><Row><notes>A</notes></Row><Row><zeroCost>1</zeroCost></Row></Results>",
+            "<Results carlosNulls='2'/>", "<Other carlosNulls='1'/>",
+            "<Results><Row><notes sqlNull='true'/></Row></Results>",
+            "<Results><Row carlosNulls='1'/></Results>",
+            "<Results><Row><notes>A</notes><notes>B</notes></Row></Results>"
+    })
+    void shouldRejectUnknownOrUnmarkedNullEncodings(String xml) {
+        assertThatThrownBy(() -> service.importEntry(input(xml), name("2026-10-31T12:34:56")))
+                .isInstanceOf(XmlImportException.class);
+        assertThat(count()).isZero();
+    }
+
+    @Test
+    void shouldKeepXmlWhitespaceAndCdataAndRefuseConflictingVersions() throws Exception {
+        String stamp = "2026-10-31T12:34:56";
+        jdbc.update("INSERT INTO " + table + " (demographic_no,formEdited,notes) VALUES (101,?,?)", stamp, " FAKE ");
+        String xml = snapshotXml().replace("> FAKE <", "> <![CDATA[FAKE]]> <");
+        assertThat(xml).contains("<![CDATA[FAKE]]>");
+        jdbc.update("DELETE FROM " + table);
+        service.importEntry(input(xml), name(stamp));
+        assertThat(jdbc.queryForObject("SELECT notes FROM " + table, String.class)).isEqualTo(" FAKE ");
+        assertThatThrownBy(() -> service.importEntry(input(body(" FAKE <NOTES/>")), name(stamp)))
+                .isInstanceOf(XmlImportException.class);
+        String conflicting = "<Results><Row><notes> FAKE </notes><NOTES>other</NOTES></Row></Results>";
+        assertThatThrownBy(() -> service.importEntry(input(conflicting), name(stamp)))
+                .isInstanceOf(XmlImportException.class);
+        jdbc.update("INSERT INTO " + table + " (demographic_no,formEdited,notes) VALUES (101,?,?)", stamp, " FAKE ");
+        var replayed = input(xml);
+        var fileName = name(stamp);
+        assertThatThrownBy(() -> service.importEntry(replayed, fileName)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldTreatEmptyLegacyNumbersAsNullOnReplay() throws Exception {
+        String stamp = "2026-10-31T12:34:56";
+        String xml = "<Results><Row><blankScore/><notes/></Row></Results>";
+        service.importEntry(input(xml), name(stamp));
+        assertThat(service.importEntry(input(xml), name(stamp))).isNull();
+        assertThat(count()).isEqualTo(1);
+    }
+    @Test
+    void shouldRejectAliasesOfTheSamePatientAndTimeBeforeEitherWrite() throws Exception {
+        try (var zip = archive(Map.of(name("2026-10-31T12:34:56"), body("test"),
+                table + "_0101_20261031123456.xml", body("test")))) {
+            assertThatThrownBy(() -> service.importArchive(zip)).hasMessageContaining("Duplicate form XML identity");
+        }
+        assertThat(count()).isZero();
     }
 }

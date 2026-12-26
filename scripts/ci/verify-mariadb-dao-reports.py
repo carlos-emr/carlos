@@ -66,7 +66,7 @@ CRITICAL = {
     "MariaDbDaoHarnessIntegrationTest": 1,
     "MeasurementDaoIntegrationTest": 1,
     "MeasurementsExtDaoIntegrationTest": 1,
-    "ProviderLabRoutingDaoIntegrationTest": 1,
+    "ProviderLabRoutingDaoIntegrationTest": 3,
     "BillingONCHeader1DaoIntegrationTest": 1,
 }
 # Surefire's default JUnit 5 names distinguish both boolean invocations. Counts
@@ -155,6 +155,8 @@ REQUIRED_CASES = {
         "shouldLeaveTheClaimOpenAndSequenceUntouched_whenTheIcbcCheckDigitIsWrong",
         "shouldKeepAmbiguousWcbInvoicesPending_whenTwoFeeLinesShareAnInvoice",
         "shouldLinkIncompleteWorkSafeReports_withoutPublishingOrMarkingBilled",
+        "shouldHandOffThePersistedLegacyReportAndBothFees_whenSavingAndBillingWithoutAPackage",
+        "shouldRefuseLegacyBillingHandoff_whenTheChartReferencesAnUnavailableWcbPackage",
     },
     "BillingOnSiteVisibilityIntegrationTest": {
         "shouldShowUnassignedBillersAndDisks_whenSingleSiteHasSeededPrivacyGrant",
@@ -556,7 +558,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                            "AntenatalReportDaoIntegrationTest": 5,
                            "EFormGroupDaoIntegrationTest": 9,
                            "BcBillingDaoTransactionIntegrationTest": 7,
-                           "TeleplanExportMariaDbIntegrationTest": 49,
+                           "TeleplanExportMariaDbIntegrationTest": 51,
                            "BCAR2020FormSaveTransactionIntegrationTest": 15,
                            "DemographicMergeMariaDbIntegrationTest": 9,
                            "DemographicUpdateDaoTransactionIntegrationTest": 30,

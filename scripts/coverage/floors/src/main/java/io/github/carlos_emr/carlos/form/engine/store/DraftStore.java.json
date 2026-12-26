@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/DraftStore.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 88.88888888888889,
+    "instructions": 93.87755102040816,
+    "branches": 80.0,
+    "missedLines": [
+      73
+    ],
+    "missedBranchLines": [
+      52
+    ],
+    "executableLines": 9,
+    "sourceBlob": "f65f6b3ed05d865116beea38fc68f35a42b0767e"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

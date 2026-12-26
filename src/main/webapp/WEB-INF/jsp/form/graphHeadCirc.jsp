@@ -162,7 +162,8 @@
         }
 
         function graphHC(age, hc) {
-            if ((hc != "") && (age != "") && isInteger(hc) && isInteger(age)) {
+            // Age comes from the server as a number. Zero is the birth measurement.
+            if (Number.isFinite(age) && hc !== "" && isInteger(hc)) {
                 if ((hc >= 28) && (hc < 54) && (age >= 0) && (age < 38)) {
                     fHeadCirc(age, hc, "<img src='<%=red%>'>");
                 }

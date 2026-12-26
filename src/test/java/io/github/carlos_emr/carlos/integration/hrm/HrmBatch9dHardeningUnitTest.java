@@ -81,6 +81,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -92,7 +93,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.QualifierAnnotationAutowireCandidateResolver;
+import org.springframework.beans.factory.config.DependencyDescriptor;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.context.ApplicationContext;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -116,6 +123,31 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
     private static final String FAKE_AES_HEX = "0123456789abcdef0123456789abcdef";
     private static final String FAKE_PASSPHRASE = "FAKE-passphrase-9d";
     private static String encryptedSshKeyPem;
+
+    @Test
+    void hrmClockRemainsAvailableByNameWithoutCompetingForOneIdInjection() throws NoSuchFieldException {
+        var beans = new DefaultListableBeanFactory();
+        beans.setAutowireCandidateResolver(new QualifierAnnotationAutowireCandidateResolver());
+        var reader = new XmlBeanDefinitionReader(beans);
+        reader.loadBeanDefinitions(new ClassPathResource("applicationContextOneId.xml"));
+        reader.loadBeanDefinitions(new ClassPathResource("applicationContextHrmSftp.xml"));
+        reader.loadBeanDefinitions(new ClassPathResource("applicationContextOlis.xml"));
+
+        // The UTC factories can return the same instance. Assert the selected bean names.
+        record Consumer(Clock audit, @Qualifier("olisClock") Clock olis) { }
+        var selected = new HashSet<String>();
+        var audit = new DependencyDescriptor(Consumer.class.getDeclaredField("audit"), true);
+        beans.resolveDependency(audit, null, selected, null);
+        assertThat(selected).containsExactly("oneIdClock");
+        selected.clear();
+        var olis = new DependencyDescriptor(Consumer.class.getDeclaredField("olis"), true);
+        beans.resolveDependency(olis, null, selected, null);
+        assertThat(selected).containsExactly("olisClock");
+
+        assertThat(beans.getBean(Clock.class)).isSameAs(beans.getBean("oneIdClock"));
+        assertThat(beans.getBean("hrmClock", Clock.class).getZone()).isEqualTo(ZoneOffset.UTC);
+        assertThat(beans.getBeanDefinition("hrmClock").isAutowireCandidate()).isFalse();
+    }
 
     @BeforeAll
     static void initVaultCryptoAndTestKey() throws Exception {

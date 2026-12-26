@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://carlos-emr.github.io/native-forms/spec/v1/storage.schema.json",
+  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "title": "Where answers are kept",
+  "description": "A new form uses the generic backend and needs nothing else. The mapped backend describes how answers correspond to existing columns of a source that the site has granted. It never names a table.",
+  "type": "object",
+  "required": ["format", "backend"],
+  "oneOf": [
+    {"additionalProperties": false, "properties": {"format": {"const": 1}, "backend": {"const": "generic"}}},
+    {"$ref": "#/$defs/mapped"}
+  ],
+  "$defs": {
+    "mapped": {
+      "additionalProperties": false,
+      "required": ["format", "backend", "source", "record", "fields"],
+      "properties": {
+        "format": {"const": 1},
+        "backend": {"enum": ["mapped", "continued"]},
+        "source": {"$comment": "Key of a source in the site inventory. The inventory holds the physical relation names. The key of a relation that already exists is its table name.", "$ref": "common.schema.json#/$defs/id"},
+        "record": {
+          "type": "object", "additionalProperties": false, "required": ["id", "patient"],
+          "properties": {
+            "id": {"$ref": "common.schema.json#/$defs/column"},
+            "patient": {"$ref": "common.schema.json#/$defs/column"},
+            "author": {"type": "object", "additionalProperties": false, "required": ["column"],
+              "properties": {"column": {"$ref": "common.schema.json#/$defs/column"}, "set": {"$comment": "Default: revision.", "enum": ["revision", "create"]}}},
+            "created": {"$ref": "#/$defs/moment"},
+            "edited": {"$ref": "#/$defs/moment"},
+            "page": {"$comment": "Column that keeps the page of the last save, with its code for each page. The record opens there again.", "type": "object", "additionalProperties": false, "required": ["column", "codes"],
+              "properties": {"column": {"$ref": "common.schema.json#/$defs/column"},
+                             "item": {"$comment": "Question that reads the stored code, for a condition on it. Nobody can edit it: every save writes the code of its page.", "$ref": "common.schema.json#/$defs/linkId"},
+                             "codes": {"type": "object", "minProperties": 1, "maxProperties": 200, "propertyNames": {"$ref": "common.schema.json#/$defs/id"}, "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 255}}}},
+            "readOnlyWhen": {"$comment": "Stored values that make a record read-only.", "type": "object", "additionalProperties": false, "required": ["column", "not"],
+              "properties": {"column": {"$ref": "common.schema.json#/$defs/column"}, "not": {"type": "array", "items": {"type": ["string", "null"]}}}}
+          }
+        },
+        "children": {
+          "$comment": "The name of a child is the name under which the inventory of the site lists its relation.",
+          "type": "object", "maxProperties": 8,
+          "propertyNames": {"$ref": "common.schema.json#/$defs/id"},
+          "additionalProperties": {"oneOf": [
+            {"type": "object", "additionalProperties": false, "required": ["kind", "owner"],
+            "properties": {
+              "kind": {"$comment": "flags: one row per recorded yes or no. cells: one row per value with coordinates. rows: one row per occurrence of a repeating group (runtime.md).", "enum": ["flags", "cells", "rows"]},
+              "owner": {"$ref": "common.schema.json#/$defs/column"},
+              "patient": {"$ref": "common.schema.json#/$defs/column"},
+              "match": {"$comment": "Fixed columns that belong to the form, such as its original class name.", "type": "object", "maxProperties": 4,
+                        "propertyNames": {"$ref": "common.schema.json#/$defs/column"}, "additionalProperties": {"type": ["string", "integer"]}},
+              "key": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"$ref": "common.schema.json#/$defs/column"}},
+              "value": {"$ref": "common.schema.json#/$defs/column"},
+              "id": {"$ref": "common.schema.json#/$defs/column"},
+              "order": {"$comment": "Position of the row, written by the engine: 1, 2, 3.", "$ref": "common.schema.json#/$defs/column"},
+              "group": {"$ref": "common.schema.json#/$defs/linkId"},
+              "author": {"$ref": "common.schema.json#/$defs/column"},
+              "edited": {"$ref": "common.schema.json#/$defs/column"},
+              "limit": {"type": "object", "additionalProperties": false, "properties": {"characters": {"type": "integer", "minimum": 1}, "bytes": {"type": "integer", "minimum": 1}}},
+              "longer": {"$comment": "Child that takes values above this limit.", "$ref": "common.schema.json#/$defs/id"},
+              "optional": {"$comment": "The relation can be missing on a site. Its answers are then unavailable, not empty.", "type": "boolean"}
+            }},
+            {"$comment": "A list that the record itself holds as JSON text in one column, one object per occurrence of a repeating group. Only read, so it needs the backend continued. The key of its fields is the name of one property.",
+             "type": "object", "additionalProperties": false, "required": ["kind", "column", "group"],
+             "properties": {
+              "kind": {"const": "list"},
+              "column": {"$ref": "common.schema.json#/$defs/column"},
+              "group": {"$ref": "common.schema.json#/$defs/linkId"},
+              "at": {"$comment": "Property that holds the list when the stored text is an object. A text that is the list itself is always read.", "type": "string", "pattern": "^[^\\u0000-\\u001f\\u007f]{1,64}$"},
+              "beside": {"$comment": "Questions that read other properties of the object around the list: link id and name of the property. Nobody can edit them, and only the old record itself has them, not its continuation.", "type": "object", "minProperties": 1, "maxProperties": 50,
+                         "propertyNames": {"$ref": "common.schema.json#/$defs/linkId"}, "additionalProperties": {"type": "string", "pattern": "^[^\\u0000-\\u001f\\u007f]{1,64}$"}}
+            }}
+          ]}
+        },
+        "fields": {
+          "type": "object", "minProperties": 1, "maxProperties": 10000,
+          "propertyNames": {"$ref": "common.schema.json#/$defs/linkId"},
+          "additionalProperties": {"$ref": "#/$defs/field"}
+        },
+        "columns": {
+          "$comment": "Columns that belong to the record but have no question. The value is set by the server, only with the backend mapped: a continued record does not write into the old table. A copy for lists and reports, never read back as an answer. A text from the chart needs slice with the length of the column; a number of somebody and a code (operations.md, Numbers and codes) stand there completely or not at all. A recorded value is shown among the details, except a constant that is the same in every record. retained can name the column too, for a label, the other list, or a default that decides only which value is not shown.",
+          "type": "object", "maxProperties": 200,
+          "propertyNames": {"$ref": "common.schema.json#/$defs/column"},
+          "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["set", "value"],
+            "properties": {"set": {"enum": ["create", "revision"]}, "value": {"$ref": "common.schema.json#/$defs/expression"}, "codec": {"$ref": "#/$defs/codec"}}}
+        },
+        "retained": {
+          "$comment": "Columns without a question: their label, the value that means nothing was recorded, and the list in which a recorded value is shown. A column that is not listed anywhere is copied unchanged and shown in the same way.",
+          "type": "array", "maxItems": 2000,
+          "items": {"type": "object", "additionalProperties": false, "required": ["column"],
+            "properties": {"column": {"$ref": "common.schema.json#/$defs/column"}, "label": {"$ref": "common.schema.json#/$defs/message"},
+                           "group": {"$ref": "common.schema.json#/$defs/keptGroup"},
+                           "sources": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/id"}},
+                           "default": {"type": ["string", "null"]}}}
+        },
+        "xmlArchive": {"$comment": "Write the original XML copy of a saved row when the site keeps them.", "type": "boolean"}
+      }
+    },
+    "moment": {"type": "object", "additionalProperties": false, "required": ["column"],
+      "properties": {"column": {"$ref": "common.schema.json#/$defs/column"}, "codec": {"enum": ["date", "timestamp", "text"]},
+                     "set": {"$comment": "Default: create for created, revision for edited.", "enum": ["create", "revision"]}, "oncePerSecond": {"$comment": "Keep edit times of one patient distinct, as the original archive names need.", "type": "boolean"},
+                     "item": {"$comment": "Question that shows and edits this value.", "$ref": "common.schema.json#/$defs/linkId"}}},
+    "codec": {"$comment": "How a column value is read and written. Default: what fits the type of the question and of the column.", "enum": ["text", "flag", "integer", "decimal", "date", "timestamp", "time", "dateText", "code", "flagText", "opaque"]},
+    "field": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "column": {"$ref": "common.schema.json#/$defs/column"},
+        "child": {"$ref": "common.schema.json#/$defs/id"},
+        "key": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": ["string", "integer"]}},
+        "codec": {"$ref": "#/$defs/codec"},
+        "yes": {"$comment": "Stored text of a chosen flagText value, and of a cleared one.", "type": "string", "maxLength": 32},
+        "no": {"type": ["string", "null"], "maxLength": 32},
+        "readAsYes": {"$comment": "Further stored texts that are read as a chosen flagText value. What is written is always yes.",
+                      "type": "array", "minItems": 1, "maxItems": 20, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 32}},
+        "cleared": {"$comment": "What a deliberately cleared answer becomes. A yes or no question over a column that cannot be NULL has to state it. zero belongs to a yes or no question only.", "enum": ["null", "blank", "zero", "remove"]},
+        "unset": {"$comment": "What an untouched answer becomes in a new record. A yes or no question over a column that cannot be NULL has to state it. zero belongs to a yes or no question only.", "enum": ["null", "blank", "zero", "absent"]},
+        "format": {"$comment": "Date pattern of a dateText column.", "enum": ["yyyy-MM-dd", "yyyy/MM/dd", "dd/MM/yyyy", "dd-MM-yyyy", "MM/dd/yyyy", "typed"]},
+        "oneDigit": {"$comment": "Only for a dateText question whose original page took a day or a month with one digit, such as 1/6/2026, in the order of format. Such a text is read as this day, stays as it is until the question is edited, and is shown beside it. What is written has two digits.", "type": "boolean"},
+        "ignoreCase": {"type": "boolean"},
+        "sources": {"$comment": "Source shapes that have this column. Absent: all.", "type": "array", "items": {"$ref": "common.schema.json#/$defs/id"}},
+        "immutable": {"$comment": "Written with the first revision and never changed.", "type": "boolean"}
+      },
+      "oneOf": [{"required": ["column"]}, {"required": ["child", "key"]}]
+    }
+  }
+}

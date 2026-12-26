@@ -142,7 +142,7 @@ Install the hash-pinned Python parser and the system prerequisites used by the
 selected checks (`xmllint`, restic, nginx/ModSecurity/CRS, and so on).
 
 For `node-all`, set `CARLOS_CTL_SRC` to a separate checkout of the CLI release
-named by `debian/carlos-ctl.pin` (currently tag `1.3.1`). The Node suite exercises
+named by `debian/carlos-ctl.pin`. The Node suite exercises
 that CLI's installation and proxy contracts; omitting its source skips four
 cases and cannot produce passing release evidence. Use the published tag, with
 the pin's fallback commit only when that tag is unavailable, as CI does.
@@ -182,11 +182,104 @@ checkout and publishes the candidate without replacement.
   --check java-native-flyway --evidence /tmp/carlos-release-evidence
 ```
 
-The native checks require an explicitly selected disposable server URL ending
+The generated and Flyway schema checks require an explicitly selected disposable server URL ending
 in `/`, without a database, query or embedded credentials. Credentials use the
 separate native-test environment variables. Each test harness creates and drops
 only its randomly named schema. Shipped Flyway schemas are not repaired by
 test-only DDL.
+
+### Native form storage
+
+The tests of the native form store and of the chart loaders need a complete Ontario or BC schema. The
+ordinary H2 run skips them. `java-native-form-store-on` and `java-native-form-store-bc` run them:
+
+```sh
+export CARLOS_TEST_MARIADB_URL=jdbc:mariadb://127.0.0.1:3306/
+"$python" scripts/ci/native-form-databases.py run on /tmp/native-forms-on
+"$python" scripts/ci/native-form-databases.py run bc /tmp/native-forms-bc
+```
+
+The command needs the `mariadb` client, JDK 25, Maven and a disposable MariaDB 11.8 server with 32 KB pages. It
+creates a randomly named database with the packaged migrations and drops it at the end.
+
+The routed skips of `java-all` are the only list of these classes and cases. The command reads it, runs those
+classes and requires that every case passed. After adding a test, add its route there and nowhere else. The H2 gate
+refuses a skipped case without a route.
+
+### Installed native forms
+
+The ordinary H2 run needs no form packages or additional database. The release
+plan routes 55 skipped templates and methods to 110 exact invocations in
+`java-native-forms`. The nine selected classes also run ten unconditional
+cases, for a minimum of 120 passes. The 15 catalogue checks cover the
+three bundled routes, their active release pins and Walk records with no
+verified source. All 26 rehabilitation workflow cases
+must pass, including both integer overflow inputs and all three invalid
+decimal inputs. The installed BC-AR tests must show that conflicting imported choices
+remain visible and survive unrelated edits. Set `CARLOS_FORMS_TEST_ROOT` to the absolute path of the qualified
+`carlos-forms` checkout, with each package immediately beneath it.
+
+`java-native-rourke` separately runs four checks against the licensed 2017
+package. Set `CARLOS_RBR_TEST_ROOT` to the absolute path of the
+`carlos-forms-rourke` checkout. Package selection uses format-1
+`authoring/grants.json` installed into a generation `policy.json` (superseding
+the retired format-2 qualification catalogue). Keep both package roots and the
+private evidence directory separate. Neither package content nor reports belong
+in CI uploads.
+
+Use a fresh, isolated MariaDB 11.8 instance on loopback port 3306. Apply the
+Ontario CARLOS Flyway migrations to an empty `cds_export_test` reference
+schema. Create a separate, empty `utf8mb4` database named `rbrqa` followed
+by six random lowercase hexadecimal digits. Give the identically named test
+account only SELECT, INSERT and UPDATE on this new database. Set
+`CARLOS_RBR_QA_DATABASE` to its name and supply `CARLOS_RBR_QA_PASSWORD`
+through the private test environment. Only the Rourke lane maps these to
+the JUnit fixture's `RBR_QA_*` variables. Leave those variables unset outside
+the lane.
+
+As the disposable fixture owner, select the new, empty `rbrqa…` database
+and run this synthetic seed once. It copies only table definitions from
+the reference schema. The trigger exercises rollback when the note batch fails.
+
+```sql
+CREATE TABLE demographic (demographic_no INT PRIMARY KEY) ENGINE=InnoDB;
+INSERT INTO demographic VALUES (555005), (42);
+CREATE TABLE formRourke2017 LIKE cds_export_test.formRourke2017;
+CREATE TABLE formRourke2020 LIKE cds_export_test.formRourke2020;
+CREATE TABLE form_boolean_value LIKE cds_export_test.form_boolean_value;
+CREATE TABLE native_form_note LIKE cds_export_test.native_form_note;
+INSERT INTO formRourke2017
+    (ID, demographic_no, provider_no, formCreated, formEdited, c_pName, c_birthDate)
+VALUES (1, 555005, '999998', '2026-12-19', '2026-12-19 08:00:00', 'DEMO, Sam', '2026-01-16');
+INSERT INTO form_boolean_value (form_name, form_id, field_name, value) VALUES
+    ('formRourke2017', 1, 'UnmappedRaw', 7),
+    ('formRourke2017', 1, 'Archived_null', NULL),
+    ('formRourke2017', 1, 'ArchivedFalse', 0),
+    ('formRourke2017', 1, 'ArchivedTrue', 1),
+    ('formRourke2009', 1, 'wrong_discriminator', 1);
+DELIMITER $$
+CREATE TRIGGER reject_note BEFORE INSERT ON native_form_note FOR EACH ROW
+BEGIN
+    IF NEW.note_key = 'p4_immunization' AND NEW.note_text = 'FAIL_TEST' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Synthetic note failure';
+    END IF;
+END$$
+DELIMITER ;
+```
+
+```sh
+"$python" scripts/ci/verify-release-evidence.py run \
+  --check java-native-forms --evidence /tmp/carlos-release-evidence
+"$python" scripts/ci/verify-release-evidence.py run \
+  --check java-native-rourke --evidence /tmp/carlos-release-evidence
+```
+
+Dispose of the fixture instance and its credentials after the run. The
+separate `java-cds-transfer-export` lane verifies that supplemental notes
+stay with the correct patient and saved revision. Both new lanes require
+fresh class identities and JaCoCo coverage.
+
+### Installed application
 
 Run packaged checks **inside the disposable installed package**, beside the
 loopback `BASE_URL`. The verifier compares every installed application file

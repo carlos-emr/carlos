@@ -46,6 +46,7 @@ class Rourke2017PersistenceIntegrationTest {
             var patient = mock(Demographic.class);
             spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(patients);
             when(patients.getDemographic(user, 999901)).thenReturn(patient);
+            when(patient.getDemographicNo()).thenReturn(999901);
             when(patient.getFormattedName()).thenReturn("Example, Patient");
             when(patient.getYearOfBirth()).thenReturn("2025");
             when(patient.getMonthOfBirth()).thenReturn("01");

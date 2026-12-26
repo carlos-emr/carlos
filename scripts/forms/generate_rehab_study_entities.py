@@ -78,13 +78,17 @@ HEADER_ALTERNATIVES = {"demographic_no": {"int(10) NOT NULL DEFAULT 0"}}
 # keeps the original type; RehabStudyEntitySchemaContractUnitTest allows exactly these changes,
 # each from its named migration, and fails on any other later DDL on these tables.
 LATER_WIDENINGS = {
-    # V1.0.59.71 (#7148): the readable form of a contact phone number, at most 36 characters.
-    ("formIntakeInfo", "phone"): "varchar(40)",
+    # V1.0.59.112: the lengths of OSCAR 19 in British Columbia. V1.0.59.71 (#7148) had made the phone
+    # number longer before. studyID is longer too, but the entities share its mapping.
+    **{("formIntakeInfo", column): "varchar(255)" for column in ("sex", "phone", "contact", "howLongSmk", "didHowLongSmk", "weight", "height")},
+    **{("formIntakeInfo", column): "mediumtext" for column in ("ethnoCulturalGr", "anyHealthPb")},
+    **{("formInternetAccess", column): "varchar(255)" for column in ("timeDaily", "timeWeekly")},
+    ("formInternetAccess", "internetOtherTx"): "mediumtext",
 }
 
 # Physical type -> (column kind, Java type). Integer and floating-point answers stay text:
 # the legacy form bound them as strings and the server converts nonblank values.
-TEXT_TYPE = re.compile(r"^(?:varchar|char)\(\d+\)$|^int\(\d+\)$|^double$")
+TEXT_TYPE = re.compile(r"^(?:varchar|char)\(\d+\)$|^mediumtext$|^int\(\d+\)$|^double$")
 COLUMN_LINE = re.compile(r"^\s*`([^`]+)`\s+(\S+)(.*?),?\s*$")
 
 

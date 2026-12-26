@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/catalog/FormCatalog.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 55.55555555555556,
+    "instructions": 91.11111111111111,
+    "branches": 100.0,
+    "missedLines": [
+      66,
+      71,
+      86,
+      91
+    ],
+    "missedBranchLines": [],
+    "executableLines": 9,
+    "sourceBlob": "85d8e0bea704937690796b73cfb5a83bc1e5f429"
+  },
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+}

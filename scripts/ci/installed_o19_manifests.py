@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 CONTRACTS = {
-    'o19map_schema.json': ('o19map-schema', 6),
+    'o19map_schema.json': ('o19map-schema', 8),
     'o19map_props.json': ('o19map-props', 1),
     'o19_preflight.json': ('o19-preflight', 2),
     'stock-eform-assets.json': ('o19-stock-eform-assets', 1),
@@ -38,7 +38,8 @@ def verify_manifest(path, name):
     return None
 
 
-def verify(directory):
+def verify(directory, *, package=False):
+    """Check installed headers. The build must also cover every file it ships."""
     problems = []
     formats = {}
     for name, (_kind, version) in CONTRACTS.items():
@@ -47,12 +48,20 @@ def verify(directory):
             problems.append(problem)
         else:
             formats[name] = version
+    if package:
+        # debian/rules installs every *.json in this source directory.
+        # Existing hosts may also have locally managed files.
+        for path in sorted(Path(directory).glob('*.json')):
+            if path.name not in CONTRACTS:
+                problems.append(verify_manifest(path, path.name))
     return {'ready': not problems, 'formats': formats, 'problems': problems}
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
-    result = verify(parser.parse_args().directory)
+    parser.add_argument('--package', action='store_true', help='also reject unregistered package manifests')
+    args = parser.parse_args()
+    result = verify(args.directory, package=args.package)
     print(json.dumps(result, sort_keys=True))
     raise SystemExit(0 if result['ready'] else 1)

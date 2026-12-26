@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/plan/FormPlan.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 98.9010989010989,
+    "branches": 70.58823529411765,
+    "missedLines": [
+      117,
+      141,
+      146,
+      147,
+      161,
+      162,
+      165,
+      170,
+      171
+    ],
+    "missedBranchLines": [
+      81,
+      86,
+      91,
+      103,
+      105,
+      140,
+      164
+    ],
+    "executableLines": 42,
+    "sourceBlob": "3c4e6099380d7ac42d560ea974aa4c66b2f5d018"
+  },
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+}

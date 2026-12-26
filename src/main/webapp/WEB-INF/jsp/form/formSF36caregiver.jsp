@@ -24,6 +24,7 @@
 
 
     Now maintained by the CARLOS EMR Project (2026+).
+    Modifications by CARLOS Contributors, 2026.
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
@@ -75,14 +76,14 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <title>Caregiver: Health Status Quetionnaire (SF36)</title>
+        <title>Caregiver: Health Status Questionnaire (SF36)</title>
         <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
     </head>
 
 
     <script type="text/javascript" language="Javascript">
-        var choiceFormat = new Array(6, 10, 12, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 62, 64, 68, 70, 74, 76, 81, 82, 86, 88, 92, 94, 98, 100, 104, 106, 111, 113, 117, 119, 123, 125, 129, 131, 135, 137, 141, 143, 147, 149, 153, 155, 159, 161, 165, 167, 171, 173, 177, 179, 183, 185, 189, 191, 195, 197, 201, 204, 208);
+        var choiceFormat = new Array(6, 10, 12, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 62, 64, 68, 70, 74, 76, 80, 82, 86, 88, 92, 94, 98, 100, 104, 106, 111, 113, 117, 119, 123, 125, 129, 131, 135, 137, 141, 143, 147, 149, 153, 155, 159, 161, 165, 167, 171, 173, 177, 179, 183, 185, 189, 191, 195, 197, 201, 203, 208);
         var allNumericField = null;
         var allMatch = null;
         var action = "/<%=project_home%>/form/formname";
@@ -139,7 +140,7 @@
         }
 
         function goToPage4() {
-            var checkboxes = new Array(58, 62, 64, 68, 70, 74, 76, 81, 82, 86, 88, 92, 94, 98);
+            var checkboxes = new Array(58, 62, 64, 68, 70, 74, 76, 80, 82, 86, 88, 92, 94, 98);
             if (is1CheckboxChecked(0, checkboxes) == true && isFormCompleted(58, 99, 7, 0) == true) {
                 document.getElementById('page1').style.display = 'none';
                 document.getElementById('page2').style.display = 'none';
@@ -235,7 +236,7 @@
                     <table border="0" cellspacing="0" cellpadding="0" width="740px"
                            height="10%">
                         <tr>
-                            <th class="subject">Caregiver: Health Status Quetionnaire
+                            <th class="subject">Caregiver: Health Status Questionnaire
                                 (SF36)
                             </th>
                         </tr>
@@ -256,7 +257,7 @@
                                     <tr>
                                         <td colspan="4">This survey asks for your views about your
                                             health. This information will be summarized in your medical
-                                            record and will help keep track of how you feel and how card card-body bg-body-tertiary you
+                                            record and will help keep track of how you feel and how well you
                                             are able to do your usual activities.
                                         </td>
                                     </tr>
@@ -569,7 +570,7 @@
                                                 <tr>
                                                     <td valign="center">i.</td>
                                                     <td valign="center">Walking <font
-                                                            style="text-decoration: underline">one blocks</font></td>
+                                                            style="text-decoration: underline">one block</font></td>
                                                     <td align="center" bgcolor="white"><input type="checkbox"
                                                                                               class="bigCheckbox"
                                                                                               name="Q3iYesLot"
@@ -592,7 +593,7 @@
                                                     <td valign="center">Bathing and dressing yourself</td>
                                                     <td align="center" bgcolor="white"><input type="checkbox"
                                                                                               class="bigCheckbox"
-                                                                                              name="Q3jesLot"
+                                                                                              name="Q3jYesLot"
                                                             <%= props.getProperty("Q3jYesLot", "") %> /></td>
                                                     <td align="center" bgcolor="white"><input type="checkbox"
                                                                                               class="bigCheckbox"
@@ -647,7 +648,7 @@
                                                     <th width="8%" align="center">All of the time</th>
                                                     <th width="8%" align="center">Most of the time</th>
                                                     <th width="8%" align="center">Some of the time</th>
-                                                    <th width="8%" align="center">A litte of the time</th>
+                                                    <th scope="col" style="width: 8%; text-align: center">A little of the time</th>
                                                     <th width="8%" align="center">None of the time</th>
                                                     <th width="22%" align="center">Comments</th>
                                                 </tr>
@@ -782,7 +783,7 @@
                                         <th width="3%" valign="top">5.</th>
                                         <th valign="top" class="question">During the <font
                                                 style="text-decoration: underline">past 4 weeks</font>, how much
-                                            of the time have you had any of the following problmes with your
+                                            of the time have you had any of the following problems with your
                                             work or other regular daily activities <font
                                                     style="text-decoration: underline">as a result of any
                                                 emotional problems</font> (such as feeling depressed or anxious)?
@@ -798,7 +799,7 @@
                                                     <th width="8%" align="center">All of the time</th>
                                                     <th width="8%" align="center">Most of the time</th>
                                                     <th width="8%" align="center">Some of the time</th>
-                                                    <th width="8%" align="center">A litte of the time</th>
+                                                    <th scope="col" style="width: 8%; text-align: center">A little of the time</th>
                                                     <th width="8%" align="center">None of the time</th>
                                                     <th width="22%" align="center">Comments</th>
                                                 </tr>

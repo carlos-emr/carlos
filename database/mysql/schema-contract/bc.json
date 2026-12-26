@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "6734b41f89ca407ede635bd0b220fb329829c3c6d1e91175ff103eafdb5ba351",
+ "migration_sha256": "4597e6262c0a1673a57dded8bf7594bddba5c043a5786c244f71afb13c4f9cf0",
  "province": "bc",
  "schema": {
   "checks": [
@@ -28,6 +28,121 @@
     "chartspace_layout",
     "chk_chartspace_layout_owner",
     "`scope` = 'clinic' and `provider_no` = '' or `scope` = 'provider' and `provider_no` <> ''"
+   ],
+   [
+    "native_form_answer",
+    "ck_native_answer_row",
+    "`link_id` <> '' and (`row_key` = '' and `ordinal` = 0 or `row_key` <> '' and `ordinal` > 0)"
+   ],
+   [
+    "native_form_answer",
+    "ck_native_answer_state",
+    "`answer_state` = 'NULL' and `value_text` is null or `answer_state` = 'BLANK' and `value_text` is not null and octet_length(`value_text`) = 0 or `answer_state` = 'VALUE' and `value_text` is not null and octet_length(`value_text`) > 0 or `answer_state` = 'UNREPRESENTED' and `value_text` is not null"
+   ],
+   [
+    "native_form_delivery",
+    "ck_native_delivery_content",
+    "(`payload` is null or json_valid(`payload`)) and (`result` is null or json_valid(`result`))"
+   ],
+   [
+    "native_form_delivery",
+    "ck_native_delivery_identity",
+    "`receipt_id` <> '' and `effect_key` <> '' and `operation` <> '' and `demographic_no` > 0 and `security_no` > 0 and `provider_no` <> ''"
+   ],
+   [
+    "native_form_delivery",
+    "ck_native_delivery_record",
+    "`record_source` is null and `record_id` is null or `record_source` is not null and `record_source` <> '' and `record_id` is not null and `record_id` > 0"
+   ],
+   [
+    "native_form_delivery",
+    "ck_native_delivery_state",
+    "`delivery_state` in ('PENDING','SENT','ACKNOWLEDGED','FAILED')"
+   ],
+   [
+    "native_form_draft",
+    "ck_native_draft_base",
+    "`base_source` = '' and `base_id` = 0 and `base_fingerprint` is null or `base_source` <> '' and `base_id` > 0 and `base_fingerprint` is not null"
+   ],
+   [
+    "native_form_draft",
+    "ck_native_draft_identity",
+    "`security_no` > 0 and `demographic_no` > 0 and `form_key` <> '' and `provider_no` <> ''"
+   ],
+   [
+    "native_form_draft",
+    "ck_native_draft_patch",
+    "json_type(`patch`) = 'OBJECT'"
+   ],
+   [
+    "native_form_instance",
+    "ck_native_instance_identity",
+    "`demographic_no` > 0 and `form_key` <> '' and `provider_no` <> '' and `security_no` > 0 and (`appointment_no` is null or `appointment_no` > 0)"
+   ],
+   [
+    "native_form_instance",
+    "ck_native_instance_origin",
+    "`source_record_id` is null or `source_key` is not null and `source_record_id` > 0"
+   ],
+   [
+    "native_form_ledger",
+    "ck_native_form_identity",
+    "`demographic_no` > 0 and `record_id` > 0 and `security_no` > 0 and `provider_no` <> '' and `native_table` <> '' and `form_key` <> '' and `edition` <> ''"
+   ],
+   [
+    "native_form_ledger",
+    "ck_native_form_origin",
+    "`origin` = 'MOUNTED' and `editor_id` is not null and `source_id` is not null and `source_id` >= 0 and `command_sha256` is not null or `origin` in ('OSCAR19','CARLOS') and `editor_id` is null and `source_id` is null and `command_sha256` is null"
+   ],
+   [
+    "native_form_release",
+    "ck_native_release_access",
+    "json_type(`access_policy`) = 'OBJECT'"
+   ],
+   [
+    "native_form_release",
+    "ck_native_release_identity",
+    "`form_key` <> '' and `edition` <> '' and `form_release` <> '' and `specification` <> '' and `language_tag` <> '' and `label` <> ''"
+   ],
+   [
+    "native_form_revision",
+    "ck_native_revision_chain",
+    "`revision_no` = 1 and `previous_no` is null or `revision_no` > 1 and `previous_no` is not null and `previous_no` = `revision_no` - 1"
+   ],
+   [
+    "native_form_revision",
+    "ck_native_revision_identity",
+    "`demographic_no` > 0 and `provider_no` <> '' and `security_no` > 0 and `submission` <> '' and `language_tag` <> '' and `is_complete` in (0,1)"
+   ],
+   [
+    "native_form_revision",
+    "ck_native_revision_snapshot",
+    "json_type(`snapshot`) = 'OBJECT' and `snapshot_sha256` = unhex(sha2(`snapshot`,256))"
+   ],
+   [
+    "native_form_revision",
+    "ck_native_revision_source",
+    "`source_key` is null and `source_record_id` is null or `source_key` is not null and `source_record_id` is not null and `source_record_id` > 0"
+   ],
+   [
+    "native_form_source",
+    "ck_native_source_codes",
+    "`origin` in ('carlos','imported','archived') and `counts` in ('revisions','records') and `listed` in ('listed','direct','suppressed') and `write_mode` in ('none','append','frozen')"
+   ],
+   [
+    "native_form_source",
+    "ck_native_source_continuation",
+    "`write_mode` <> 'frozen' and `high_water_id` is null and `next_id` is null or `write_mode` = 'frozen' and `high_water_id` is not null and `next_id` is not null and `high_water_id` >= 0 and `next_id` > `high_water_id`"
+   ],
+   [
+    "native_form_source",
+    "ck_native_source_identity",
+    "`source_key` <> '' and `label` <> ''"
+   ],
+   [
+    "native_form_source",
+    "ck_native_source_json",
+    "json_type(`form_names`) = 'ARRAY' and json_type(`relations`) = 'OBJECT' and json_type(`access_policy`) = 'OBJECT' and json_value(`relations`,'$.record.table') is not null"
    ],
    [
     "o19_imported_signature_owner",
@@ -28676,7 +28791,7 @@
    [
     "formAdfV2",
     "c_patientname",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -29780,7 +29895,7 @@
    [
     "formAlpha",
     "pName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -34868,7 +34983,7 @@
    [
     "formBCAR",
     "c_city",
-    "varchar(60)",
+    "varchar(80)",
     "YES",
     "NULL",
     "",
@@ -34880,7 +34995,7 @@
    [
     "formBCAR",
     "c_givenName",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -34940,7 +35055,7 @@
    [
     "formBCAR",
     "c_phyMid",
-    "varchar(60)",
+    "varchar(61)",
     "YES",
     "NULL",
     "",
@@ -34952,7 +35067,7 @@
    [
     "formBCAR",
     "c_postal",
-    "varchar(8)",
+    "varchar(9)",
     "YES",
     "NULL",
     "",
@@ -35012,7 +35127,7 @@
    [
     "formBCAR",
     "c_surname",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -35492,7 +35607,7 @@
    [
     "formBCAR",
     "pg1_deliType1",
-    "varchar(15)",
+    "varchar(30)",
     "YES",
     "NULL",
     "",
@@ -35504,7 +35619,7 @@
    [
     "formBCAR",
     "pg1_deliType2",
-    "varchar(15)",
+    "varchar(30)",
     "YES",
     "NULL",
     "",
@@ -35516,7 +35631,7 @@
    [
     "formBCAR",
     "pg1_deliType3",
-    "varchar(15)",
+    "varchar(30)",
     "YES",
     "NULL",
     "",
@@ -35528,7 +35643,7 @@
    [
     "formBCAR",
     "pg1_deliType4",
-    "varchar(15)",
+    "varchar(30)",
     "YES",
     "NULL",
     "",
@@ -35540,7 +35655,7 @@
    [
     "formBCAR",
     "pg1_deliType5",
-    "varchar(15)",
+    "varchar(30)",
     "YES",
     "NULL",
     "",
@@ -36560,7 +36675,7 @@
    [
     "formBCAR",
     "pg1_moName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -37076,7 +37191,7 @@
    [
     "formBCAR",
     "pg1_priCare",
-    "varchar(60)",
+    "varchar(61)",
     "YES",
     "NULL",
     "",
@@ -43820,7 +43935,7 @@
    [
     "formBCAR2007",
     "c_city",
-    "varchar(60)",
+    "varchar(80)",
     "YES",
     "NULL",
     "",
@@ -43832,7 +43947,7 @@
    [
     "formBCAR2007",
     "c_givenName",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -43916,7 +44031,7 @@
    [
     "formBCAR2007",
     "c_postal",
-    "varchar(8)",
+    "varchar(9)",
     "YES",
     "NULL",
     "",
@@ -43976,7 +44091,7 @@
    [
     "formBCAR2007",
     "c_surname",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -45680,7 +45795,7 @@
    [
     "formBCAR2007",
     "pg1_moName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -46184,7 +46299,7 @@
    [
     "formBCAR2007",
     "pg1_priCare",
-    "varchar(60)",
+    "varchar(61)",
     "YES",
     "NULL",
     "",
@@ -53768,7 +53883,7 @@
    [
     "formBCAR2012",
     "c_city",
-    "varchar(60)",
+    "varchar(80)",
     "YES",
     "NULL",
     "",
@@ -53780,7 +53895,7 @@
    [
     "formBCAR2012",
     "c_givenName",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -53864,7 +53979,7 @@
    [
     "formBCAR2012",
     "c_postal",
-    "varchar(8)",
+    "varchar(9)",
     "YES",
     "NULL",
     "",
@@ -53924,7 +54039,7 @@
    [
     "formBCAR2012",
     "c_surname",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -55700,7 +55815,7 @@
    [
     "formBCAR2012",
     "pg1_moName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -56228,7 +56343,7 @@
    [
     "formBCAR2012",
     "pg1_priCare",
-    "varchar(60)",
+    "varchar(61)",
     "YES",
     "NULL",
     "",
@@ -62660,7 +62775,7 @@
    [
     "formBCBirthSumMo",
     "c_city",
-    "varchar(60)",
+    "varchar(80)",
     "YES",
     "NULL",
     "",
@@ -62672,7 +62787,7 @@
    [
     "formBCBirthSumMo",
     "c_givenName",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -62720,7 +62835,7 @@
    [
     "formBCBirthSumMo",
     "c_phyMid",
-    "varchar(60)",
+    "varchar(61)",
     "YES",
     "NULL",
     "",
@@ -62732,7 +62847,7 @@
    [
     "formBCBirthSumMo",
     "c_postal",
-    "varchar(8)",
+    "varchar(9)",
     "YES",
     "NULL",
     "",
@@ -62756,7 +62871,7 @@
    [
     "formBCBirthSumMo",
     "c_surname",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -65408,7 +65523,7 @@
    [
     "formBCBirthSumMo2008",
     "c_city",
-    "varchar(60)",
+    "varchar(80)",
     "YES",
     "NULL",
     "",
@@ -65420,7 +65535,7 @@
    [
     "formBCBirthSumMo2008",
     "c_givenName",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -65468,7 +65583,7 @@
    [
     "formBCBirthSumMo2008",
     "c_phyMid",
-    "varchar(60)",
+    "varchar(61)",
     "YES",
     "NULL",
     "",
@@ -65480,7 +65595,7 @@
    [
     "formBCBirthSumMo2008",
     "c_postal",
-    "varchar(8)",
+    "varchar(9)",
     "YES",
     "NULL",
     "",
@@ -65504,7 +65619,7 @@
    [
     "formBCBirthSumMo2008",
     "c_surname",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -67364,7 +67479,7 @@
    [
     "formBCClientChartChecklist",
     "c1st0",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67376,7 +67491,7 @@
    [
     "formBCClientChartChecklist",
     "c1st1",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67388,7 +67503,7 @@
    [
     "formBCClientChartChecklist",
     "c1st10",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67400,7 +67515,7 @@
    [
     "formBCClientChartChecklist",
     "c1st11",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67412,7 +67527,7 @@
    [
     "formBCClientChartChecklist",
     "c1st2",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67424,7 +67539,7 @@
    [
     "formBCClientChartChecklist",
     "c1st3",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67436,7 +67551,7 @@
    [
     "formBCClientChartChecklist",
     "c1st4",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67448,7 +67563,7 @@
    [
     "formBCClientChartChecklist",
     "c1st5",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67460,7 +67575,7 @@
    [
     "formBCClientChartChecklist",
     "c1st6",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67472,7 +67587,7 @@
    [
     "formBCClientChartChecklist",
     "c1st7",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67484,7 +67599,7 @@
    [
     "formBCClientChartChecklist",
     "c1st8",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67496,7 +67611,7 @@
    [
     "formBCClientChartChecklist",
     "c1st9",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67508,7 +67623,7 @@
    [
     "formBCClientChartChecklist",
     "c2nd0",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67520,7 +67635,7 @@
    [
     "formBCClientChartChecklist",
     "c2nd1",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67532,7 +67647,7 @@
    [
     "formBCClientChartChecklist",
     "c2nd10",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67544,7 +67659,7 @@
    [
     "formBCClientChartChecklist",
     "c2nd2",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67556,7 +67671,7 @@
    [
     "formBCClientChartChecklist",
     "c2nd3",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67568,7 +67683,7 @@
    [
     "formBCClientChartChecklist",
     "c2nd4",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67580,7 +67695,7 @@
    [
     "formBCClientChartChecklist",
     "c2nd5",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67592,7 +67707,7 @@
    [
     "formBCClientChartChecklist",
     "c2nd6",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67604,7 +67719,7 @@
    [
     "formBCClientChartChecklist",
     "c2nd7",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67616,7 +67731,7 @@
    [
     "formBCClientChartChecklist",
     "c2nd8",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67628,7 +67743,7 @@
    [
     "formBCClientChartChecklist",
     "c2nd9",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67640,7 +67755,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd10",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67652,7 +67767,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd11",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67664,7 +67779,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd110",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67676,7 +67791,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd111",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67688,7 +67803,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd12",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67700,7 +67815,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd13",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67712,7 +67827,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd14",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67724,7 +67839,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd15",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67736,7 +67851,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd16",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67748,7 +67863,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd17",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67760,7 +67875,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd18",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67772,7 +67887,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd19",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67784,7 +67899,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd20",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67796,7 +67911,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd21",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67808,7 +67923,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd22",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67820,7 +67935,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd23",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67832,7 +67947,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd24",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67844,7 +67959,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd25",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67856,7 +67971,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd26",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67868,7 +67983,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd27",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67880,7 +67995,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd2a0",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67892,7 +68007,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd2a1",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67904,7 +68019,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd2a2",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67916,7 +68031,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd2a3",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67928,7 +68043,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd30",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67940,7 +68055,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd31",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67952,7 +68067,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd32",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67964,7 +68079,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd33",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67976,7 +68091,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd34",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -67988,7 +68103,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd35",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68000,7 +68115,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd36",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68012,7 +68127,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd37",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68024,7 +68139,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd40",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68036,7 +68151,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd50",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68048,7 +68163,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd51",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68060,7 +68175,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd52",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68072,7 +68187,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd53",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68084,7 +68199,7 @@
    [
     "formBCClientChartChecklist",
     "c3rd54",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68096,7 +68211,7 @@
    [
     "formBCClientChartChecklist",
     "cCon0",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68108,7 +68223,7 @@
    [
     "formBCClientChartChecklist",
     "cCon1",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68120,7 +68235,7 @@
    [
     "formBCClientChartChecklist",
     "cCon10",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68132,7 +68247,7 @@
    [
     "formBCClientChartChecklist",
     "cCon11",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68144,7 +68259,7 @@
    [
     "formBCClientChartChecklist",
     "cCon12",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68156,7 +68271,7 @@
    [
     "formBCClientChartChecklist",
     "cCon13",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68168,7 +68283,7 @@
    [
     "formBCClientChartChecklist",
     "cCon2",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68180,7 +68295,7 @@
    [
     "formBCClientChartChecklist",
     "cCon3",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68192,7 +68307,7 @@
    [
     "formBCClientChartChecklist",
     "cCon4",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68204,7 +68319,7 @@
    [
     "formBCClientChartChecklist",
     "cCon5",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68216,7 +68331,7 @@
    [
     "formBCClientChartChecklist",
     "cCon6",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68228,7 +68343,7 @@
    [
     "formBCClientChartChecklist",
     "cCon7",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68240,7 +68355,7 @@
    [
     "formBCClientChartChecklist",
     "cCon8",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68252,7 +68367,7 @@
    [
     "formBCClientChartChecklist",
     "cCon9",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68264,7 +68379,7 @@
    [
     "formBCClientChartChecklist",
     "cConA0",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68276,7 +68391,7 @@
    [
     "formBCClientChartChecklist",
     "cConA1",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68288,7 +68403,7 @@
    [
     "formBCClientChartChecklist",
     "cConA2",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68300,7 +68415,7 @@
    [
     "formBCClientChartChecklist",
     "cConA3",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68312,7 +68427,7 @@
    [
     "formBCClientChartChecklist",
     "cConA4",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68324,7 +68439,7 @@
    [
     "formBCClientChartChecklist",
     "cConA5",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68336,7 +68451,7 @@
    [
     "formBCClientChartChecklist",
     "cConA6",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68348,7 +68463,7 @@
    [
     "formBCClientChartChecklist",
     "cConA7",
-    "varchar(40)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68360,7 +68475,7 @@
    [
     "formBCClientChartChecklist",
     "c_address",
-    "varchar(100)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68372,7 +68487,7 @@
    [
     "formBCClientChartChecklist",
     "c_clinicName",
-    "varchar(100)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68384,7 +68499,7 @@
    [
     "formBCClientChartChecklist",
     "c_givenName",
-    "varchar(30)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -68396,7 +68511,7 @@
    [
     "formBCClientChartChecklist",
     "c_surname",
-    "varchar(30)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -69704,7 +69819,7 @@
    [
     "formBCClientChartChecklist",
     "desc1st0",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -69716,7 +69831,7 @@
    [
     "formBCClientChartChecklist",
     "desc1st1",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -69728,7 +69843,7 @@
    [
     "formBCClientChartChecklist",
     "desc2nd0",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -69740,7 +69855,7 @@
    [
     "formBCClientChartChecklist",
     "desc2nd1",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -69752,7 +69867,7 @@
    [
     "formBCClientChartChecklist",
     "desc3rd10",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -69764,7 +69879,7 @@
    [
     "formBCClientChartChecklist",
     "desc3rd11",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -69776,7 +69891,7 @@
    [
     "formBCClientChartChecklist",
     "desc3rd20",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -69788,7 +69903,7 @@
    [
     "formBCClientChartChecklist",
     "desc3rd21",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -69800,7 +69915,7 @@
    [
     "formBCClientChartChecklist",
     "desc3rd30",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -69812,7 +69927,7 @@
    [
     "formBCClientChartChecklist",
     "desc3rd31",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -69824,7 +69939,7 @@
    [
     "formBCClientChartChecklist",
     "desc3rd40",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -69836,7 +69951,7 @@
    [
     "formBCClientChartChecklist",
     "desc3rd41",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -69848,7 +69963,7 @@
    [
     "formBCClientChartChecklist",
     "desc3rd50",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -69860,7 +69975,7 @@
    [
     "formBCClientChartChecklist",
     "desc3rd51",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -69872,7 +69987,7 @@
    [
     "formBCClientChartChecklist",
     "descCon0",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -69884,7 +69999,7 @@
    [
     "formBCClientChartChecklist",
     "descCon1",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -69896,7 +70011,7 @@
    [
     "formBCClientChartChecklist",
     "descCon2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -69908,7 +70023,7 @@
    [
     "formBCClientChartChecklist",
     "descOther0",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -69920,7 +70035,7 @@
    [
     "formBCClientChartChecklist",
     "descOther1",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -69932,7 +70047,7 @@
    [
     "formBCClientChartChecklist",
     "descOther2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -69944,7 +70059,7 @@
    [
     "formBCClientChartChecklist",
     "descOther3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -69956,7 +70071,7 @@
    [
     "formBCClientChartChecklist",
     "descOther4",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -69968,7 +70083,7 @@
    [
     "formBCClientChartChecklist",
     "descOther5",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -69980,7 +70095,7 @@
    [
     "formBCClientChartChecklist",
     "descOther6",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70040,7 +70155,7 @@
    [
     "formBCClientChartChecklist",
     "patientName",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70064,7 +70179,7 @@
    [
     "formBCClientChartChecklist",
     "status1st0",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70076,7 +70191,7 @@
    [
     "formBCClientChartChecklist",
     "status1st1",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70088,7 +70203,7 @@
    [
     "formBCClientChartChecklist",
     "status1st10",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70100,7 +70215,7 @@
    [
     "formBCClientChartChecklist",
     "status1st11",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70112,7 +70227,7 @@
    [
     "formBCClientChartChecklist",
     "status1st12",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70124,7 +70239,7 @@
    [
     "formBCClientChartChecklist",
     "status1st13",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70136,7 +70251,7 @@
    [
     "formBCClientChartChecklist",
     "status1st2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70148,7 +70263,7 @@
    [
     "formBCClientChartChecklist",
     "status1st3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70160,7 +70275,7 @@
    [
     "formBCClientChartChecklist",
     "status1st4",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70172,7 +70287,7 @@
    [
     "formBCClientChartChecklist",
     "status1st5",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70184,7 +70299,7 @@
    [
     "formBCClientChartChecklist",
     "status1st6",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70196,7 +70311,7 @@
    [
     "formBCClientChartChecklist",
     "status1st7",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70208,7 +70323,7 @@
    [
     "formBCClientChartChecklist",
     "status1st8",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70220,7 +70335,7 @@
    [
     "formBCClientChartChecklist",
     "status1st9",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70232,7 +70347,7 @@
    [
     "formBCClientChartChecklist",
     "status2nd0",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70244,7 +70359,7 @@
    [
     "formBCClientChartChecklist",
     "status2nd1",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70256,7 +70371,7 @@
    [
     "formBCClientChartChecklist",
     "status2nd10",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70268,7 +70383,7 @@
    [
     "formBCClientChartChecklist",
     "status2nd11",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70280,7 +70395,7 @@
    [
     "formBCClientChartChecklist",
     "status2nd12",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70292,7 +70407,7 @@
    [
     "formBCClientChartChecklist",
     "status2nd2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70304,7 +70419,7 @@
    [
     "formBCClientChartChecklist",
     "status2nd3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70316,7 +70431,7 @@
    [
     "formBCClientChartChecklist",
     "status2nd4",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70328,7 +70443,7 @@
    [
     "formBCClientChartChecklist",
     "status2nd5",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70340,7 +70455,7 @@
    [
     "formBCClientChartChecklist",
     "status2nd6",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70352,7 +70467,7 @@
    [
     "formBCClientChartChecklist",
     "status2nd7",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70364,7 +70479,7 @@
    [
     "formBCClientChartChecklist",
     "status2nd8",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70376,7 +70491,7 @@
    [
     "formBCClientChartChecklist",
     "status2nd9",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70388,7 +70503,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd10",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70400,7 +70515,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd11",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70412,7 +70527,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd110",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70424,7 +70539,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd111",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70436,7 +70551,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd112",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70448,7 +70563,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd113",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70460,7 +70575,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd12",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70472,7 +70587,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd13",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70484,7 +70599,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd14",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70496,7 +70611,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd15",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70508,7 +70623,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd16",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70520,7 +70635,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd17",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70532,7 +70647,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd18",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70544,7 +70659,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd19",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70556,7 +70671,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd20",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70568,7 +70683,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd21",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70580,7 +70695,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd22",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70592,7 +70707,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd23",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70604,7 +70719,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd24",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70616,7 +70731,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd25",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70628,7 +70743,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd26",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70640,7 +70755,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd27",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70652,7 +70767,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd28",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70664,7 +70779,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd29",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70676,7 +70791,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd2a0",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70688,7 +70803,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd2a1",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70700,7 +70815,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd2a2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70712,7 +70827,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd2a3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70724,7 +70839,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd30",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70736,7 +70851,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd31",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70748,7 +70863,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd32",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70760,7 +70875,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd33",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70772,7 +70887,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd34",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70784,7 +70899,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd35",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70796,7 +70911,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd36",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70808,7 +70923,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd37",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70820,7 +70935,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd38",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70832,7 +70947,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd39",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70844,7 +70959,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd40",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70856,7 +70971,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd41",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70868,7 +70983,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd42",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70880,7 +70995,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd50",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70892,7 +71007,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd51",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70904,7 +71019,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd52",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70916,7 +71031,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd53",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70928,7 +71043,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd54",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70940,7 +71055,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd55",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70952,7 +71067,7 @@
    [
     "formBCClientChartChecklist",
     "status3rd56",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70964,7 +71079,7 @@
    [
     "formBCClientChartChecklist",
     "statusCon0",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70976,7 +71091,7 @@
    [
     "formBCClientChartChecklist",
     "statusCon1",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -70988,7 +71103,7 @@
    [
     "formBCClientChartChecklist",
     "statusCon10",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71000,7 +71115,7 @@
    [
     "formBCClientChartChecklist",
     "statusCon11",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71012,7 +71127,7 @@
    [
     "formBCClientChartChecklist",
     "statusCon12",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71024,7 +71139,7 @@
    [
     "formBCClientChartChecklist",
     "statusCon13",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71036,7 +71151,7 @@
    [
     "formBCClientChartChecklist",
     "statusCon2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71048,7 +71163,7 @@
    [
     "formBCClientChartChecklist",
     "statusCon3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71060,7 +71175,7 @@
    [
     "formBCClientChartChecklist",
     "statusCon4",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71072,7 +71187,7 @@
    [
     "formBCClientChartChecklist",
     "statusCon5",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71084,7 +71199,7 @@
    [
     "formBCClientChartChecklist",
     "statusCon6",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71096,7 +71211,7 @@
    [
     "formBCClientChartChecklist",
     "statusCon7",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71108,7 +71223,7 @@
    [
     "formBCClientChartChecklist",
     "statusCon8",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71120,7 +71235,7 @@
    [
     "formBCClientChartChecklist",
     "statusCon9",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71132,7 +71247,7 @@
    [
     "formBCClientChartChecklist",
     "statusConA0",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71144,7 +71259,7 @@
    [
     "formBCClientChartChecklist",
     "statusConA1",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71156,7 +71271,7 @@
    [
     "formBCClientChartChecklist",
     "statusConA10",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71168,7 +71283,7 @@
    [
     "formBCClientChartChecklist",
     "statusConA2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71180,7 +71295,7 @@
    [
     "formBCClientChartChecklist",
     "statusConA3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71192,7 +71307,7 @@
    [
     "formBCClientChartChecklist",
     "statusConA4",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71204,7 +71319,7 @@
    [
     "formBCClientChartChecklist",
     "statusConA5",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71216,7 +71331,7 @@
    [
     "formBCClientChartChecklist",
     "statusConA6",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71228,7 +71343,7 @@
    [
     "formBCClientChartChecklist",
     "statusConA7",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71240,7 +71355,7 @@
    [
     "formBCClientChartChecklist",
     "statusConA8",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71252,7 +71367,7 @@
    [
     "formBCClientChartChecklist",
     "statusConA9",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71264,7 +71379,7 @@
    [
     "formBCClientChartChecklist",
     "statusOther0",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71276,7 +71391,7 @@
    [
     "formBCClientChartChecklist",
     "statusOther1",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71288,7 +71403,7 @@
    [
     "formBCClientChartChecklist",
     "statusOther2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71300,7 +71415,7 @@
    [
     "formBCClientChartChecklist",
     "statusOther3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71312,7 +71427,7 @@
    [
     "formBCClientChartChecklist",
     "statusOther4",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71324,7 +71439,7 @@
    [
     "formBCClientChartChecklist",
     "statusOther5",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -71336,7 +71451,7 @@
    [
     "formBCClientChartChecklist",
     "statusOther6",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -76628,7 +76743,7 @@
    [
     "formBCNewBorn",
     "ar2_10List1",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -76640,7 +76755,7 @@
    [
     "formBCNewBorn",
     "ar2_10List2",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -76652,7 +76767,7 @@
    [
     "formBCNewBorn",
     "ar2_10List3",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -76664,7 +76779,7 @@
    [
     "formBCNewBorn",
     "ar2_12Analg",
-    "varchar(30)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -76700,7 +76815,7 @@
    [
     "formBCNewBorn",
     "ar2_12Method",
-    "varchar(30)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -76712,7 +76827,7 @@
    [
     "formBCNewBorn",
     "ar2_12Signature",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -76868,7 +76983,7 @@
    [
     "formBCNewBorn",
     "ar2_13Comment1",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -76880,7 +76995,7 @@
    [
     "formBCNewBorn",
     "ar2_13Comment10",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -76892,7 +77007,7 @@
    [
     "formBCNewBorn",
     "ar2_13Comment11",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -76904,7 +77019,7 @@
    [
     "formBCNewBorn",
     "ar2_13Comment12",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -76916,7 +77031,7 @@
    [
     "formBCNewBorn",
     "ar2_13Comment2",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -76928,7 +77043,7 @@
    [
     "formBCNewBorn",
     "ar2_13Comment3",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -76940,7 +77055,7 @@
    [
     "formBCNewBorn",
     "ar2_13Comment4",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -76952,7 +77067,7 @@
    [
     "formBCNewBorn",
     "ar2_13Comment5",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -76964,7 +77079,7 @@
    [
     "formBCNewBorn",
     "ar2_13Comment6",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -76976,7 +77091,7 @@
    [
     "formBCNewBorn",
     "ar2_13Comment7",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -76988,7 +77103,7 @@
    [
     "formBCNewBorn",
     "ar2_13Comment8",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77000,7 +77115,7 @@
    [
     "formBCNewBorn",
     "ar2_13Comment9",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77024,7 +77139,7 @@
    [
     "formBCNewBorn",
     "ar2_13HeadLen",
-    "varchar(6)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77180,7 +77295,7 @@
    [
     "formBCNewBorn",
     "ar2_13Weight",
-    "varchar(6)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77192,7 +77307,7 @@
    [
     "formBCNewBorn",
     "ar2_14",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77228,7 +77343,7 @@
    [
     "formBCNewBorn",
     "ar2_14Problem",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77300,7 +77415,7 @@
    [
     "formBCNewBorn",
     "ar2_15OtherHospSpec",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77324,7 +77439,7 @@
    [
     "formBCNewBorn",
     "ar2_16ComNurseWhen",
-    "varchar(20)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77348,7 +77463,7 @@
    [
     "formBCNewBorn",
     "ar2_16FamPhyWhen",
-    "varchar(20)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77372,7 +77487,7 @@
    [
     "formBCNewBorn",
     "ar2_16MidwifeWhen",
-    "varchar(20)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77396,7 +77511,7 @@
    [
     "formBCNewBorn",
     "ar2_16MinistryWhen",
-    "varchar(20)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77420,7 +77535,7 @@
    [
     "formBCNewBorn",
     "ar2_16OtherConsulWhen",
-    "varchar(20)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77444,7 +77559,7 @@
    [
     "formBCNewBorn",
     "ar2_16PediatWhen",
-    "varchar(20)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77648,7 +77763,7 @@
    [
     "formBCNewBorn",
     "c_a",
-    "varchar(4)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77660,7 +77775,7 @@
    [
     "formBCNewBorn",
     "c_address",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77672,7 +77787,7 @@
    [
     "formBCNewBorn",
     "c_city",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77684,7 +77799,7 @@
    [
     "formBCNewBorn",
     "c_g",
-    "varchar(4)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77696,7 +77811,7 @@
    [
     "formBCNewBorn",
     "c_givenName",
-    "varchar(30)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77708,7 +77823,7 @@
    [
     "formBCNewBorn",
     "c_hospitalName",
-    "varchar(80)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77720,7 +77835,7 @@
    [
     "formBCNewBorn",
     "c_hospitalNo",
-    "varchar(30)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77732,7 +77847,7 @@
    [
     "formBCNewBorn",
     "c_l",
-    "varchar(4)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77756,7 +77871,7 @@
    [
     "formBCNewBorn",
     "c_motherAge",
-    "varchar(4)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77768,7 +77883,7 @@
    [
     "formBCNewBorn",
     "c_motherName",
-    "varchar(80)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77780,7 +77895,7 @@
    [
     "formBCNewBorn",
     "c_newBornSurname",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77792,7 +77907,7 @@
    [
     "formBCNewBorn",
     "c_p",
-    "varchar(4)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77804,7 +77919,7 @@
    [
     "formBCNewBorn",
     "c_partnerAge",
-    "varchar(4)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77816,7 +77931,7 @@
    [
     "formBCNewBorn",
     "c_partnerName",
-    "varchar(80)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77828,7 +77943,7 @@
    [
     "formBCNewBorn",
     "c_phone",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77840,7 +77955,7 @@
    [
     "formBCNewBorn",
     "c_phyMid",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77852,7 +77967,7 @@
    [
     "formBCNewBorn",
     "c_postal",
-    "varchar(8)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77864,7 +77979,7 @@
    [
     "formBCNewBorn",
     "c_province",
-    "varchar(50)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77876,7 +77991,7 @@
    [
     "formBCNewBorn",
     "c_riskFactor",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77888,7 +78003,7 @@
    [
     "formBCNewBorn",
     "c_surname",
-    "varchar(30)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77900,7 +78015,7 @@
    [
     "formBCNewBorn",
     "c_t",
-    "varchar(4)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77960,7 +78075,7 @@
    [
     "formBCNewBorn",
     "pg1_HBsAg",
-    "varchar(20)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -77996,7 +78111,7 @@
    [
     "formBCNewBorn",
     "pg1_ResComment",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78008,7 +78123,7 @@
    [
     "formBCNewBorn",
     "pg1_ResCordBe",
-    "varchar(10)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78032,7 +78147,7 @@
    [
     "formBCNewBorn",
     "pg1_ResCordPco2",
-    "varchar(10)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78044,7 +78159,7 @@
    [
     "formBCNewBorn",
     "pg1_ResCordPh",
-    "varchar(10)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78056,7 +78171,7 @@
    [
     "formBCNewBorn",
     "pg1_ResCordPo2",
-    "varchar(10)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78092,7 +78207,7 @@
    [
     "formBCNewBorn",
     "pg1_ResCordUVBe",
-    "varchar(10)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78104,7 +78219,7 @@
    [
     "formBCNewBorn",
     "pg1_ResCordUVPco2",
-    "varchar(10)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78116,7 +78231,7 @@
    [
     "formBCNewBorn",
     "pg1_ResCordUVPh",
-    "varchar(10)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78128,7 +78243,7 @@
    [
     "formBCNewBorn",
     "pg1_ResCordUVPo2",
-    "varchar(10)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78176,7 +78291,7 @@
    [
     "formBCNewBorn",
     "pg1_ResIPPVStart",
-    "varchar(10)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78188,7 +78303,7 @@
    [
     "formBCNewBorn",
     "pg1_ResIPPVStop",
-    "varchar(10)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78200,7 +78315,7 @@
    [
     "formBCNewBorn",
     "pg1_ResIPPVTimeHR",
-    "varchar(10)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78212,7 +78327,7 @@
    [
     "formBCNewBorn",
     "pg1_ResIPPVTimeSpBrea",
-    "varchar(10)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78248,7 +78363,7 @@
    [
     "formBCNewBorn",
     "pg1_ResO2Start",
-    "varchar(10)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78260,7 +78375,7 @@
    [
     "formBCNewBorn",
     "pg1_ResO2Stop",
-    "varchar(10)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78272,7 +78387,7 @@
    [
     "formBCNewBorn",
     "pg1_ResSig1",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78284,7 +78399,7 @@
    [
     "formBCNewBorn",
     "pg1_ResSig2",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78296,7 +78411,7 @@
    [
     "formBCNewBorn",
     "pg1_ResSig3",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78356,7 +78471,7 @@
    [
     "formBCNewBorn",
     "pg1_RhAntib",
-    "varchar(20)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78368,7 +78483,7 @@
    [
     "formBCNewBorn",
     "pg1_Signature",
-    "varchar(80)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78392,7 +78507,7 @@
    [
     "formBCNewBorn",
     "pg1_apgarColor1",
-    "varchar(5)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78404,7 +78519,7 @@
    [
     "formBCNewBorn",
     "pg1_apgarColor10",
-    "varchar(5)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78416,7 +78531,7 @@
    [
     "formBCNewBorn",
     "pg1_apgarColor5",
-    "varchar(5)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78428,7 +78543,7 @@
    [
     "formBCNewBorn",
     "pg1_apgarHeart1",
-    "varchar(5)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78440,7 +78555,7 @@
    [
     "formBCNewBorn",
     "pg1_apgarHeart10",
-    "varchar(5)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78452,7 +78567,7 @@
    [
     "formBCNewBorn",
     "pg1_apgarHeart5",
-    "varchar(5)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78464,7 +78579,7 @@
    [
     "formBCNewBorn",
     "pg1_apgarMuscle1",
-    "varchar(5)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78476,7 +78591,7 @@
    [
     "formBCNewBorn",
     "pg1_apgarMuscle10",
-    "varchar(5)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78488,7 +78603,7 @@
    [
     "formBCNewBorn",
     "pg1_apgarMuscle5",
-    "varchar(5)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78500,7 +78615,7 @@
    [
     "formBCNewBorn",
     "pg1_apgarResp1",
-    "varchar(5)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78512,7 +78627,7 @@
    [
     "formBCNewBorn",
     "pg1_apgarResp10",
-    "varchar(5)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78524,7 +78639,7 @@
    [
     "formBCNewBorn",
     "pg1_apgarResp5",
-    "varchar(5)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78536,7 +78651,7 @@
    [
     "formBCNewBorn",
     "pg1_apgarStim1",
-    "varchar(5)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78548,7 +78663,7 @@
    [
     "formBCNewBorn",
     "pg1_apgarStim10",
-    "varchar(5)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78560,7 +78675,7 @@
    [
     "formBCNewBorn",
     "pg1_apgarStim5",
-    "varchar(5)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78572,7 +78687,7 @@
    [
     "formBCNewBorn",
     "pg1_apgarTotal1",
-    "varchar(5)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78584,7 +78699,7 @@
    [
     "formBCNewBorn",
     "pg1_apgarTotal10",
-    "varchar(5)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78596,7 +78711,7 @@
    [
     "formBCNewBorn",
     "pg1_apgarTotal5",
-    "varchar(5)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78608,7 +78723,7 @@
    [
     "formBCNewBorn",
     "pg1_bloodGrpRh",
-    "varchar(20)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78620,7 +78735,7 @@
    [
     "formBCNewBorn",
     "pg1_bloodRh",
-    "varchar(6)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78632,7 +78747,7 @@
    [
     "formBCNewBorn",
     "pg1_delRomBirthBy",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78644,7 +78759,7 @@
    [
     "formBCNewBorn",
     "pg1_delRomBirthBySig",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78692,7 +78807,7 @@
    [
     "formBCNewBorn",
     "pg1_delRomDelType",
-    "varchar(30)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78728,7 +78843,7 @@
    [
     "formBCNewBorn",
     "pg1_delRomHospNo",
-    "varchar(20)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78764,7 +78879,7 @@
    [
     "formBCNewBorn",
     "pg1_delRomTranBy",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78776,7 +78891,7 @@
    [
     "formBCNewBorn",
     "pg1_delRomTranBySig",
-    "varchar(60)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78836,7 +78951,7 @@
    [
     "formBCNewBorn",
     "pg1_evaBirG",
-    "varchar(10)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78848,7 +78963,7 @@
    [
     "formBCNewBorn",
     "pg1_evaBirP",
-    "varchar(10)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78860,7 +78975,7 @@
    [
     "formBCNewBorn",
     "pg1_evaHeadCm",
-    "varchar(10)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78872,7 +78987,7 @@
    [
     "formBCNewBorn",
     "pg1_evaHeadP",
-    "varchar(10)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78884,7 +78999,7 @@
    [
     "formBCNewBorn",
     "pg1_evaLenCm",
-    "varchar(10)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78896,7 +79011,7 @@
    [
     "formBCNewBorn",
     "pg1_evaLenP",
-    "varchar(10)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -78980,7 +79095,7 @@
    [
     "formBCNewBorn",
     "pg1_phy10Comm",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -79040,7 +79155,7 @@
    [
     "formBCNewBorn",
     "pg1_phy11Comm",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -79112,7 +79227,7 @@
    [
     "formBCNewBorn",
     "pg1_phy12Other",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -79136,7 +79251,7 @@
    [
     "formBCNewBorn",
     "pg1_phy1Comm",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -79148,7 +79263,7 @@
    [
     "formBCNewBorn",
     "pg1_phy1HR",
-    "varchar(6)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -79172,7 +79287,7 @@
    [
     "formBCNewBorn",
     "pg1_phy1RR",
-    "varchar(6)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -79184,7 +79299,7 @@
    [
     "formBCNewBorn",
     "pg1_phy1Temp",
-    "varchar(6)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -79208,7 +79323,7 @@
    [
     "formBCNewBorn",
     "pg1_phy2Comm",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -79304,7 +79419,7 @@
    [
     "formBCNewBorn",
     "pg1_phy3Comm",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -79340,7 +79455,7 @@
    [
     "formBCNewBorn",
     "pg1_phy4Comm",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -79388,7 +79503,7 @@
    [
     "formBCNewBorn",
     "pg1_phy5Comm",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -79508,7 +79623,7 @@
    [
     "formBCNewBorn",
     "pg1_phy6Comm",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -79556,7 +79671,7 @@
    [
     "formBCNewBorn",
     "pg1_phy7Comm",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -79628,7 +79743,7 @@
    [
     "formBCNewBorn",
     "pg1_phy8Comm",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -79688,7 +79803,7 @@
    [
     "formBCNewBorn",
     "pg1_phy9Comm",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -79748,7 +79863,7 @@
    [
     "formBCNewBorn",
     "pg1_phyAgeWk",
-    "varchar(6)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -79784,7 +79899,7 @@
    [
     "formBCNewBorn",
     "pg1_phyHistWk",
-    "varchar(6)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -79856,7 +79971,7 @@
    [
     "formBCNewBorn",
     "pg1_routProEyeOtherSpec",
-    "varchar(20)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -79868,7 +79983,7 @@
    [
     "formBCNewBorn",
     "pg1_routProEyeSig",
-    "varchar(50)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -79916,7 +80031,7 @@
    [
     "formBCNewBorn",
     "pg1_routProVitSig",
-    "varchar(50)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80084,7 +80199,7 @@
    [
     "formBCNewBorn",
     "pg1_stillUmbCordLen",
-    "varchar(10)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80252,7 +80367,7 @@
    [
     "formBCNewBorn",
     "pg2_11List1",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80264,7 +80379,7 @@
    [
     "formBCNewBorn",
     "pg2_11List10",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80276,7 +80391,7 @@
    [
     "formBCNewBorn",
     "pg2_11List11",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80288,7 +80403,7 @@
    [
     "formBCNewBorn",
     "pg2_11List12",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80300,7 +80415,7 @@
    [
     "formBCNewBorn",
     "pg2_11List13",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80312,7 +80427,7 @@
    [
     "formBCNewBorn",
     "pg2_11List2",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80324,7 +80439,7 @@
    [
     "formBCNewBorn",
     "pg2_11List3",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80336,7 +80451,7 @@
    [
     "formBCNewBorn",
     "pg2_11List4",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80348,7 +80463,7 @@
    [
     "formBCNewBorn",
     "pg2_11List5",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80360,7 +80475,7 @@
    [
     "formBCNewBorn",
     "pg2_11List6",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80372,7 +80487,7 @@
    [
     "formBCNewBorn",
     "pg2_11List7",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80384,7 +80499,7 @@
    [
     "formBCNewBorn",
     "pg2_11List8",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80396,7 +80511,7 @@
    [
     "formBCNewBorn",
     "pg2_11List9",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80408,7 +80523,7 @@
    [
     "formBCNewBorn",
     "pg2_Signature",
-    "varchar(80)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80588,7 +80703,7 @@
    [
     "formBCNewBorn",
     "pg3_11List1",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80600,7 +80715,7 @@
    [
     "formBCNewBorn",
     "pg3_11List10",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80612,7 +80727,7 @@
    [
     "formBCNewBorn",
     "pg3_11List11",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80624,7 +80739,7 @@
    [
     "formBCNewBorn",
     "pg3_11List12",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80636,7 +80751,7 @@
    [
     "formBCNewBorn",
     "pg3_11List13",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80648,7 +80763,7 @@
    [
     "formBCNewBorn",
     "pg3_11List2",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80660,7 +80775,7 @@
    [
     "formBCNewBorn",
     "pg3_11List3",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80672,7 +80787,7 @@
    [
     "formBCNewBorn",
     "pg3_11List4",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80684,7 +80799,7 @@
    [
     "formBCNewBorn",
     "pg3_11List5",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80696,7 +80811,7 @@
    [
     "formBCNewBorn",
     "pg3_11List6",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80708,7 +80823,7 @@
    [
     "formBCNewBorn",
     "pg3_11List7",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80720,7 +80835,7 @@
    [
     "formBCNewBorn",
     "pg3_11List8",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80732,7 +80847,7 @@
    [
     "formBCNewBorn",
     "pg3_11List9",
-    "varchar(200)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80744,7 +80859,7 @@
    [
     "formBCNewBorn",
     "pg3_Signature",
-    "varchar(80)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80780,7 +80895,7 @@
    [
     "formBCNewBorn2008",
     "A",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80828,7 +80943,7 @@
    [
     "formBCNewBorn2008",
     "Antibodies",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80876,7 +80991,7 @@
    [
     "formBCNewBorn2008",
     "BloodGroup",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80888,7 +81003,7 @@
    [
     "formBCNewBorn2008",
     "Colour10min",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80900,7 +81015,7 @@
    [
     "formBCNewBorn2008",
     "Colour1min",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80912,7 +81027,7 @@
    [
     "formBCNewBorn2008",
     "Colour5min",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80924,7 +81039,7 @@
    [
     "formBCNewBorn2008",
     "Date",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80936,7 +81051,7 @@
    [
     "formBCNewBorn2008",
     "DatePg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80948,7 +81063,7 @@
    [
     "formBCNewBorn2008",
     "DatePg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -80960,7 +81075,7 @@
    [
     "formBCNewBorn2008",
     "EDD",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81008,7 +81123,7 @@
    [
     "formBCNewBorn2008",
     "ExposuretoSubstancesOtherRisk",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81044,7 +81159,7 @@
    [
     "formBCNewBorn2008",
     "FathersAge",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81056,7 +81171,7 @@
    [
     "formBCNewBorn2008",
     "FathersName",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81068,7 +81183,7 @@
    [
     "formBCNewBorn2008",
     "G",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81080,7 +81195,7 @@
    [
     "formBCNewBorn2008",
     "HeartRate10min",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81092,7 +81207,7 @@
    [
     "formBCNewBorn2008",
     "HeartRate1min",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81104,7 +81219,7 @@
    [
     "formBCNewBorn2008",
     "HeartRate5min",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81128,7 +81243,7 @@
    [
     "formBCNewBorn2008",
     "L",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81152,7 +81267,7 @@
    [
     "formBCNewBorn2008",
     "LastName",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81164,7 +81279,7 @@
    [
     "formBCNewBorn2008",
     "MothersAge",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81176,7 +81291,7 @@
    [
     "formBCNewBorn2008",
     "MothersHospitalID",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81188,7 +81303,7 @@
    [
     "formBCNewBorn2008",
     "MothersName",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81200,7 +81315,7 @@
    [
     "formBCNewBorn2008",
     "MuscleTone10min",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81212,7 +81327,7 @@
    [
     "formBCNewBorn2008",
     "MuscleTone1min",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81224,7 +81339,7 @@
    [
     "formBCNewBorn2008",
     "MuscleTone5min",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81308,7 +81423,7 @@
    [
     "formBCNewBorn2008",
     "OxygenIPPVStart",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81320,7 +81435,7 @@
    [
     "formBCNewBorn2008",
     "OxygenIPPVStop",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81368,7 +81483,7 @@
    [
     "formBCNewBorn2008",
     "OxygenStart",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81380,7 +81495,7 @@
    [
     "formBCNewBorn2008",
     "OxygenStop",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81392,7 +81507,7 @@
    [
     "formBCNewBorn2008",
     "P",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81404,7 +81519,7 @@
    [
     "formBCNewBorn2008",
     "Pg2_formDate",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81596,7 +81711,7 @@
    [
     "formBCNewBorn2008",
     "Resp10min",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81608,7 +81723,7 @@
    [
     "formBCNewBorn2008",
     "Resp1min",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81620,7 +81735,7 @@
    [
     "formBCNewBorn2008",
     "Resp5min",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81632,7 +81747,7 @@
    [
     "formBCNewBorn2008",
     "ResptoStim10min",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81644,7 +81759,7 @@
    [
     "formBCNewBorn2008",
     "ResptoStim1min",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81656,7 +81771,7 @@
    [
     "formBCNewBorn2008",
     "ResptoStim5min",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81668,7 +81783,7 @@
    [
     "formBCNewBorn2008",
     "Rh",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81680,7 +81795,7 @@
    [
     "formBCNewBorn2008",
     "SIGNATURE",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81692,7 +81807,7 @@
    [
     "formBCNewBorn2008",
     "SIGNATUREPg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81704,7 +81819,7 @@
    [
     "formBCNewBorn2008",
     "SIGNATUREPg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81716,7 +81831,7 @@
    [
     "formBCNewBorn2008",
     "Section10Date",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81728,7 +81843,7 @@
    [
     "formBCNewBorn2008",
     "Section10DatePg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81740,7 +81855,7 @@
    [
     "formBCNewBorn2008",
     "Section10DatePg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81752,7 +81867,7 @@
    [
     "formBCNewBorn2008",
     "Section10MetabolicScreeningAge",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81764,7 +81879,7 @@
    [
     "formBCNewBorn2008",
     "Section10MetabolicScreeningAgePg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81776,7 +81891,7 @@
    [
     "formBCNewBorn2008",
     "Section10MetabolicScreeningAgePg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81788,7 +81903,7 @@
    [
     "formBCNewBorn2008",
     "Section10MetabolicScreeningBilirubinScreeningAge",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81800,7 +81915,7 @@
    [
     "formBCNewBorn2008",
     "Section10MetabolicScreeningBilirubinScreeningAgePg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -81812,7 +81927,7 @@
    [
     "formBCNewBorn2008",
     "Section10MetabolicScreeningBilirubinScreeningAgePg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -82076,7 +82191,7 @@
    [
     "formBCNewBorn2008",
     "Section11Date",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -82088,7 +82203,7 @@
    [
     "formBCNewBorn2008",
     "Section11DatePg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -82100,7 +82215,7 @@
    [
     "formBCNewBorn2008",
     "Section11DatePg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -82544,7 +82659,7 @@
    [
     "formBCNewBorn2008",
     "Section12Date",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -82556,7 +82671,7 @@
    [
     "formBCNewBorn2008",
     "Section12DatePg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -82568,7 +82683,7 @@
    [
     "formBCNewBorn2008",
     "Section12DatePg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -82652,7 +82767,7 @@
    [
     "formBCNewBorn2008",
     "Section12Other",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -82700,7 +82815,7 @@
    [
     "formBCNewBorn2008",
     "Section12Supplementation",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -82712,7 +82827,7 @@
    [
     "formBCNewBorn2008",
     "Section12SupplementationPg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -82724,7 +82839,7 @@
    [
     "formBCNewBorn2008",
     "Section12SupplementationPg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -83168,7 +83283,7 @@
    [
     "formBCNewBorn2008",
     "Section14Date1",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -83180,7 +83295,7 @@
    [
     "formBCNewBorn2008",
     "Section14Date1Pg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -83192,7 +83307,7 @@
    [
     "formBCNewBorn2008",
     "Section14Date1Pg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -83204,7 +83319,7 @@
    [
     "formBCNewBorn2008",
     "Section14Date2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -83216,7 +83331,7 @@
    [
     "formBCNewBorn2008",
     "Section14Date2Pg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -83228,7 +83343,7 @@
    [
     "formBCNewBorn2008",
     "Section14Date2Pg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -83240,7 +83355,7 @@
    [
     "formBCNewBorn2008",
     "Section14Date3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -83252,7 +83367,7 @@
    [
     "formBCNewBorn2008",
     "Section14Date3Pg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -83264,7 +83379,7 @@
    [
     "formBCNewBorn2008",
     "Section14Date3Pg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -83276,7 +83391,7 @@
    [
     "formBCNewBorn2008",
     "Section14Date4",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -83288,7 +83403,7 @@
    [
     "formBCNewBorn2008",
     "Section14Date4Pg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -83300,7 +83415,7 @@
    [
     "formBCNewBorn2008",
     "Section14Date4Pg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -83312,7 +83427,7 @@
    [
     "formBCNewBorn2008",
     "Section14Date5",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -83324,7 +83439,7 @@
    [
     "formBCNewBorn2008",
     "Section14Date5Pg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -83336,7 +83451,7 @@
    [
     "formBCNewBorn2008",
     "Section14Date5Pg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -83348,7 +83463,7 @@
    [
     "formBCNewBorn2008",
     "Section14Date6",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -83360,7 +83475,7 @@
    [
     "formBCNewBorn2008",
     "Section14Date6Pg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -83372,7 +83487,7 @@
    [
     "formBCNewBorn2008",
     "Section14Date6Pg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -83384,7 +83499,7 @@
    [
     "formBCNewBorn2008",
     "Section14Date7",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -83396,7 +83511,7 @@
    [
     "formBCNewBorn2008",
     "Section14Date7Pg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -83408,7 +83523,7 @@
    [
     "formBCNewBorn2008",
     "Section14Date7Pg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -83420,7 +83535,7 @@
    [
     "formBCNewBorn2008",
     "Section14Date8",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -83432,7 +83547,7 @@
    [
     "formBCNewBorn2008",
     "Section14Date8Pg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -83444,7 +83559,7 @@
    [
     "formBCNewBorn2008",
     "Section14Date8Pg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -84464,7 +84579,7 @@
    [
     "formBCNewBorn2008",
     "Section15HC",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -84476,7 +84591,7 @@
    [
     "formBCNewBorn2008",
     "Section15HCPg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -84488,7 +84603,7 @@
    [
     "formBCNewBorn2008",
     "Section15HCPg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -85256,7 +85371,7 @@
    [
     "formBCNewBorn2008",
     "Section15Weight",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -85268,7 +85383,7 @@
    [
     "formBCNewBorn2008",
     "Section15WeightLoss",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -85280,7 +85395,7 @@
    [
     "formBCNewBorn2008",
     "Section15WeightLossPg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -85292,7 +85407,7 @@
    [
     "formBCNewBorn2008",
     "Section15WeightLossPg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -85304,7 +85419,7 @@
    [
     "formBCNewBorn2008",
     "Section15WeightPg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -85316,7 +85431,7 @@
    [
     "formBCNewBorn2008",
     "Section15WeightPg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -85664,7 +85779,7 @@
    [
     "formBCNewBorn2008",
     "Section17OtherHospitalSpecify",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -85676,7 +85791,7 @@
    [
     "formBCNewBorn2008",
     "Section17OtherHospitalSpecifyPg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -85688,7 +85803,7 @@
    [
     "formBCNewBorn2008",
     "Section17OtherHospitalSpecifyPg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -85736,7 +85851,7 @@
    [
     "formBCNewBorn2008",
     "Section18FamilyPhsicianDate",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -85748,7 +85863,7 @@
    [
     "formBCNewBorn2008",
     "Section18FamilyPhsicianDatePg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -85760,7 +85875,7 @@
    [
     "formBCNewBorn2008",
     "Section18FamilyPhsicianDatePg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -85808,7 +85923,7 @@
    [
     "formBCNewBorn2008",
     "Section18MidwifeDate",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -85820,7 +85935,7 @@
    [
     "formBCNewBorn2008",
     "Section18MidwifeDatePg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -85832,7 +85947,7 @@
    [
     "formBCNewBorn2008",
     "Section18MidwifeDatePg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -85880,7 +85995,7 @@
    [
     "formBCNewBorn2008",
     "Section18MinistryforChildernDate",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -85892,7 +86007,7 @@
    [
     "formBCNewBorn2008",
     "Section18MinistryforChildernDatePg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -85904,7 +86019,7 @@
    [
     "formBCNewBorn2008",
     "Section18MinistryforChildernDatePg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -85952,7 +86067,7 @@
    [
     "formBCNewBorn2008",
     "Section18OtherConsultantDate",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -85964,7 +86079,7 @@
    [
     "formBCNewBorn2008",
     "Section18OtherConsultantDatePg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -85976,7 +86091,7 @@
    [
     "formBCNewBorn2008",
     "Section18OtherConsultantDatePg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86024,7 +86139,7 @@
    [
     "formBCNewBorn2008",
     "Section18PediatricianDate",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86036,7 +86151,7 @@
    [
     "formBCNewBorn2008",
     "Section18PediatricianDatePg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86048,7 +86163,7 @@
    [
     "formBCNewBorn2008",
     "Section18PediatricianDatePg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86096,7 +86211,7 @@
    [
     "formBCNewBorn2008",
     "Section18PublicHealthNurseDate",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86108,7 +86223,7 @@
    [
     "formBCNewBorn2008",
     "Section18PublicHealthNurseDatePg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86120,7 +86235,7 @@
    [
     "formBCNewBorn2008",
     "Section18PublicHealthNurseDatePg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86156,7 +86271,7 @@
    [
     "formBCNewBorn2008",
     "Section3HeartRate",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86168,7 +86283,7 @@
    [
     "formBCNewBorn2008",
     "Section3HeartRateMin",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86180,7 +86295,7 @@
    [
     "formBCNewBorn2008",
     "Section3HeartRateSec",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86192,7 +86307,7 @@
    [
     "formBCNewBorn2008",
     "Section3MinTimetoSpontaneousBrathingMin",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86204,7 +86319,7 @@
    [
     "formBCNewBorn2008",
     "Section3MinTimetoSpontaneousBrathingSec",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86240,7 +86355,7 @@
    [
     "formBCNewBorn2008",
     "Section3Respirations",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86252,7 +86367,7 @@
    [
     "formBCNewBorn2008",
     "Section3SigMD",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86264,7 +86379,7 @@
    [
     "formBCNewBorn2008",
     "Section3SigRMRN1",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86276,7 +86391,7 @@
    [
     "formBCNewBorn2008",
     "Section3SigRMRN2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86288,7 +86403,7 @@
    [
     "formBCNewBorn2008",
     "Section3Tempeature",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86300,7 +86415,7 @@
    [
     "formBCNewBorn2008",
     "Section4Birthdate",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86336,7 +86451,7 @@
    [
     "formBCNewBorn2008",
     "Section4DeliveryType",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86372,7 +86487,7 @@
    [
     "formBCNewBorn2008",
     "Section4NewBornHospital",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86384,7 +86499,7 @@
    [
     "formBCNewBorn2008",
     "Section4Sig1",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86396,7 +86511,7 @@
    [
     "formBCNewBorn2008",
     "Section4Sig2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86432,7 +86547,7 @@
    [
     "formBCNewBorn2008",
     "Section4time",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86516,7 +86631,7 @@
    [
     "formBCNewBorn2008",
     "Section5EyeProphylaxisTime",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86528,7 +86643,7 @@
    [
     "formBCNewBorn2008",
     "Section5VitaminKDosage",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86576,7 +86691,7 @@
    [
     "formBCNewBorn2008",
     "Section5VitaminKSig2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86588,7 +86703,7 @@
    [
     "formBCNewBorn2008",
     "Section5VitaminKSite",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86600,7 +86715,7 @@
    [
     "formBCNewBorn2008",
     "Section5VitaminKTime",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86612,7 +86727,7 @@
    [
     "formBCNewBorn2008",
     "Section5sig1",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86636,7 +86751,7 @@
    [
     "formBCNewBorn2008",
     "Section6BirthweightG",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86648,7 +86763,7 @@
    [
     "formBCNewBorn2008",
     "Section6BirthweightPercent",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86660,7 +86775,7 @@
    [
     "formBCNewBorn2008",
     "Section6HeadCircumferenceCM",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86672,7 +86787,7 @@
    [
     "formBCNewBorn2008",
     "Section6HeadCircumferencePercent",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86696,7 +86811,7 @@
    [
     "formBCNewBorn2008",
     "Section6LengthCM",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86708,7 +86823,7 @@
    [
     "formBCNewBorn2008",
     "Section6LengthPercent",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -86924,7 +87039,7 @@
    [
     "formBCNewBorn2008",
     "Section7umbilicalCM",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -87092,7 +87207,7 @@
    [
     "formBCNewBorn2008",
     "Section8DATE",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -87272,7 +87387,7 @@
    [
     "formBCNewBorn2008",
     "Section8GestationalAgeAntenatalHistory",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -87284,7 +87399,7 @@
    [
     "formBCNewBorn2008",
     "Section8GestationalAgeByExam",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -87560,7 +87675,7 @@
    [
     "formBCNewBorn2008",
     "Section8SIGNATURE",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -87668,7 +87783,7 @@
    [
     "formBCNewBorn2008",
     "Section8TIME",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -87824,7 +87939,7 @@
    [
     "formBCNewBorn2008",
     "Section9Date",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -87836,7 +87951,7 @@
    [
     "formBCNewBorn2008",
     "Section9DatePg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -87848,7 +87963,7 @@
    [
     "formBCNewBorn2008",
     "Section9DatePg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -88148,7 +88263,7 @@
    [
     "formBCNewBorn2008",
     "Section9PrintName",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -88160,7 +88275,7 @@
    [
     "formBCNewBorn2008",
     "Section9PrintNamePg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -88172,7 +88287,7 @@
    [
     "formBCNewBorn2008",
     "Section9PrintNamePg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -88184,7 +88299,7 @@
    [
     "formBCNewBorn2008",
     "Section9Signature",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -88196,7 +88311,7 @@
    [
     "formBCNewBorn2008",
     "Section9SignaturePg2",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -88208,7 +88323,7 @@
    [
     "formBCNewBorn2008",
     "Section9SignaturePg3",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -88316,7 +88431,7 @@
    [
     "formBCNewBorn2008",
     "SurNewBorn",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -88328,7 +88443,7 @@
    [
     "formBCNewBorn2008",
     "T",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -88340,7 +88455,7 @@
    [
     "formBCNewBorn2008",
     "Total10min",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -88352,7 +88467,7 @@
    [
     "formBCNewBorn2008",
     "Total1min",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -88364,7 +88479,7 @@
    [
     "formBCNewBorn2008",
     "Total5min",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -88388,7 +88503,7 @@
    [
     "formBCNewBorn2008",
     "c_address",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -88400,7 +88515,7 @@
    [
     "formBCNewBorn2008",
     "c_city",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -88412,7 +88527,7 @@
    [
     "formBCNewBorn2008",
     "c_givenName",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -88424,7 +88539,7 @@
    [
     "formBCNewBorn2008",
     "c_hospitalName",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -88448,7 +88563,7 @@
    [
     "formBCNewBorn2008",
     "c_phone",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -88460,7 +88575,7 @@
    [
     "formBCNewBorn2008",
     "c_phyMid",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -88472,7 +88587,7 @@
    [
     "formBCNewBorn2008",
     "c_postal",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -88484,7 +88599,7 @@
    [
     "formBCNewBorn2008",
     "c_province",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -88496,7 +88611,7 @@
    [
     "formBCNewBorn2008",
     "c_surname",
-    "varchar(70)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -88544,7 +88659,7 @@
    [
     "formBCNewBorn2008",
     "pg1_formDate",
-    "varchar(12)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -88616,7 +88731,7 @@
    [
     "formBPMH",
     "familyDrName",
-    "varchar(55)",
+    "varchar(202)",
     "YES",
     "NULL",
     "",
@@ -90452,7 +90567,7 @@
    [
     "formConsult",
     "cl_name",
-    "varchar(60)",
+    "varchar(100)",
     "YES",
     "NULL",
     "",
@@ -90464,7 +90579,7 @@
    [
     "formConsult",
     "cl_phone",
-    "varchar(40)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -90512,7 +90627,7 @@
    [
     "formConsult",
     "doc_name",
-    "varchar(60)",
+    "varchar(65)",
     "YES",
     "NULL",
     "",
@@ -90584,7 +90699,7 @@
    [
     "formConsult",
     "p_healthcard",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -90596,7 +90711,7 @@
    [
     "formConsult",
     "p_name",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -90632,7 +90747,7 @@
    [
     "formConsult",
     "t_address1",
-    "varchar(170)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -90668,7 +90783,7 @@
    [
     "formConsult",
     "t_name",
-    "varchar(60)",
+    "varchar(69)",
     "YES",
     "NULL",
     "",
@@ -91544,7 +91659,7 @@
    [
     "formCounseling",
     "cl_name",
-    "varchar(60)",
+    "varchar(100)",
     "YES",
     "NULL",
     "",
@@ -91556,7 +91671,7 @@
    [
     "formCounseling",
     "cl_phone",
-    "varchar(40)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -91604,7 +91719,7 @@
    [
     "formCounseling",
     "doc_name",
-    "varchar(60)",
+    "varchar(61)",
     "YES",
     "NULL",
     "",
@@ -91688,7 +91803,7 @@
    [
     "formCounseling",
     "p_name",
-    "varchar(60)",
+    "varchar(175)",
     "YES",
     "NULL",
     "",
@@ -91880,7 +91995,7 @@
    [
     "formDischargeSummary",
     "clientName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -92252,7 +92367,7 @@
    [
     "formDischargeSummary",
     "providerName",
-    "varchar(60)",
+    "varchar(62)",
     "YES",
     "NULL",
     "",
@@ -94244,7 +94359,7 @@
    [
     "formGrowth0_36",
     "patientName",
-    "varchar(80)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -98972,7 +99087,7 @@
    [
     "formIntakeInfo",
     "anyHealthPb",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -99224,7 +99339,7 @@
    [
     "formIntakeInfo",
     "contact",
-    "varchar(20)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -99296,7 +99411,7 @@
    [
     "formIntakeInfo",
     "didHowLongSmk",
-    "varchar(20)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -99464,7 +99579,7 @@
    [
     "formIntakeInfo",
     "ethnoCulturalGr",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -99728,7 +99843,7 @@
    [
     "formIntakeInfo",
     "height",
-    "varchar(10)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -99884,7 +99999,7 @@
    [
     "formIntakeInfo",
     "howLongSmk",
-    "varchar(20)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -100424,7 +100539,7 @@
    [
     "formIntakeInfo",
     "phone",
-    "varchar(40)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -100448,7 +100563,7 @@
    [
     "formIntakeInfo",
     "sex",
-    "varchar(1)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -100532,7 +100647,7 @@
    [
     "formIntakeInfo",
     "studyID",
-    "varchar(20)",
+    "varchar(255)",
     "NO",
     "'N/A'",
     "",
@@ -100592,7 +100707,7 @@
    [
     "formIntakeInfo",
     "weight",
-    "varchar(10)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -100784,7 +100899,7 @@
    [
     "formInternetAccess",
     "internetOtherTx",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -100832,7 +100947,7 @@
    [
     "formInternetAccess",
     "studyID",
-    "varchar(20)",
+    "varchar(255)",
     "NO",
     "'N/A'",
     "",
@@ -100844,7 +100959,7 @@
    [
     "formInternetAccess",
     "timeDaily",
-    "varchar(2)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -100856,7 +100971,7 @@
    [
     "formInternetAccess",
     "timeWeekly",
-    "varchar(3)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -100864,6 +100979,258 @@
     "utf8mb4_general_ci",
     null,
     16
+   ],
+   [
+    "formInvoice",
+    "ID",
+    "int(10)",
+    "NO",
+    null,
+    "auto_increment",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "formInvoice",
+    "amountBilled",
+    "varchar(10)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    18
+   ],
+   [
+    "formInvoice",
+    "c_address",
+    "varchar(80)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    7
+   ],
+   [
+    "formInvoice",
+    "c_address2",
+    "varchar(80)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    8
+   ],
+   [
+    "formInvoice",
+    "c_phn",
+    "varchar(20)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    12
+   ],
+   [
+    "formInvoice",
+    "c_phone",
+    "varchar(60)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    9
+   ],
+   [
+    "formInvoice",
+    "comments",
+    "text",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    19
+   ],
+   [
+    "formInvoice",
+    "dateOfBirth",
+    "varchar(10)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    10
+   ],
+   [
+    "formInvoice",
+    "date_invoice",
+    "date",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    13
+   ],
+   [
+    "formInvoice",
+    "date_service",
+    "date",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    16
+   ],
+   [
+    "formInvoice",
+    "date_signature",
+    "date",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    21
+   ],
+   [
+    "formInvoice",
+    "demographic_no",
+    "int(10)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    2
+   ],
+   [
+    "formInvoice",
+    "formCreated",
+    "date",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    4
+   ],
+   [
+    "formInvoice",
+    "formEdited",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "",
+    null,
+    null,
+    null,
+    5
+   ],
+   [
+    "formInvoice",
+    "invoiceRef",
+    "varchar(80)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    15
+   ],
+   [
+    "formInvoice",
+    "invoiceTo",
+    "varchar(80)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    14
+   ],
+   [
+    "formInvoice",
+    "patientName",
+    "varchar(80)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    6
+   ],
+   [
+    "formInvoice",
+    "patientSex",
+    "varchar(6)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    11
+   ],
+   [
+    "formInvoice",
+    "provider_no",
+    "int(10)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    3
+   ],
+   [
+    "formInvoice",
+    "serviceType",
+    "varchar(80)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    17
+   ],
+   [
+    "formInvoice",
+    "signature",
+    "varchar(60)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    20
    ],
    [
     "formLabReq",
@@ -101048,7 +101415,7 @@
    [
     "formLabReq",
     "clinicAddress",
-    "varchar(30)",
+    "varchar(60)",
     "YES",
     "NULL",
     "",
@@ -101060,7 +101427,7 @@
    [
     "formLabReq",
     "clinicCity",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -101072,7 +101439,7 @@
    [
     "formLabReq",
     "clinicPC",
-    "varchar(7)",
+    "varchar(15)",
     "YES",
     "NULL",
     "",
@@ -101216,7 +101583,7 @@
    [
     "formLabReq",
     "healthNumber",
-    "varchar(10)",
+    "varchar(20)",
     "YES",
     "NULL",
     "",
@@ -101456,7 +101823,7 @@
    [
     "formLabReq",
     "patientAddress",
-    "varchar(20)",
+    "varchar(60)",
     "YES",
     "NULL",
     "",
@@ -101468,7 +101835,7 @@
    [
     "formLabReq",
     "patientCity",
-    "varchar(20)",
+    "varchar(80)",
     "YES",
     "NULL",
     "",
@@ -101480,7 +101847,7 @@
    [
     "formLabReq",
     "patientName",
-    "varchar(40)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -101492,7 +101859,7 @@
    [
     "formLabReq",
     "patientPC",
-    "varchar(7)",
+    "varchar(9)",
     "YES",
     "NULL",
     "",
@@ -101528,7 +101895,7 @@
    [
     "formLabReq",
     "practitionerNo",
-    "varchar(14)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -101540,7 +101907,7 @@
    [
     "formLabReq",
     "provName",
-    "varchar(60)",
+    "varchar(62)",
     "YES",
     "NULL",
     "",
@@ -101564,7 +101931,7 @@
    [
     "formLabReq",
     "province",
-    "varchar(15)",
+    "varchar(20)",
     "YES",
     "NULL",
     "",
@@ -101576,7 +101943,7 @@
    [
     "formLabReq",
     "reqProvName",
-    "varchar(60)",
+    "varchar(62)",
     "YES",
     "NULL",
     "",
@@ -101684,7 +102051,7 @@
    [
     "formLabReq",
     "version",
-    "char(2)",
+    "char(3)",
     "YES",
     "NULL",
     "",
@@ -106772,7 +107139,7 @@
    [
     "formMentalHealth",
     "c_address",
-    "varchar(80)",
+    "varchar(174)",
     "YES",
     "NULL",
     "",
@@ -106820,7 +107187,7 @@
    [
     "formMentalHealth",
     "c_pName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -106844,7 +107211,7 @@
    [
     "formMentalHealth",
     "c_referredBy",
-    "varchar(30)",
+    "varchar(62)",
     "YES",
     "NULL",
     "",
@@ -107456,7 +107823,7 @@
    [
     "formMentalHealthForm1",
     "clientName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -107912,7 +108279,7 @@
    [
     "formMentalHealthForm14",
     "clientName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -112784,7 +113151,7 @@
    [
     "formRhImmuneGlobulin",
     "motherCity",
-    "varchar(60)",
+    "varchar(80)",
     "YES",
     "NULL",
     "",
@@ -112796,7 +113163,7 @@
    [
     "formRhImmuneGlobulin",
     "motherFirstname",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -112856,7 +113223,7 @@
    [
     "formRhImmuneGlobulin",
     "motherSurname",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -118424,7 +118791,7 @@
    [
     "formRourke2006",
     "c_pName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -125984,7 +126351,7 @@
    [
     "formRourke2009",
     "c_pName",
-    "varchar(60)",
+    "varchar(175)",
     "YES",
     "NULL",
     "",
@@ -161000,7 +161367,7 @@
    [
     "formchf",
     "pName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -170392,6 +170759,1398 @@
     "utf8mb4_general_ci",
     null,
     5
+   ],
+   [
+    "native_form_answer",
+    "answer_state",
+    "varchar(16)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    6
+   ],
+   [
+    "native_form_answer",
+    "demographic_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    2
+   ],
+   [
+    "native_form_answer",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "",
+    null,
+    null,
+    null,
+    12
+   ],
+   [
+    "native_form_answer",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    11
+   ],
+   [
+    "native_form_answer",
+    "link_id",
+    "varchar(191)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    3
+   ],
+   [
+    "native_form_answer",
+    "ordinal",
+    "int(11)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    5
+   ],
+   [
+    "native_form_answer",
+    "revision_id",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "native_form_answer",
+    "row_key",
+    "varchar(64)",
+    "NO",
+    "''",
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    4
+   ],
+   [
+    "native_form_answer",
+    "value_code",
+    "varchar(255)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    10
+   ],
+   [
+    "native_form_answer",
+    "value_date",
+    "date",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    9
+   ],
+   [
+    "native_form_answer",
+    "value_decimal",
+    "decimal(38,12)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    8
+   ],
+   [
+    "native_form_answer",
+    "value_text",
+    "longtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    7
+   ],
+   [
+    "native_form_delivery",
+    "command_sha256",
+    "binary(32)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    11
+   ],
+   [
+    "native_form_delivery",
+    "created_at",
+    "timestamp(6)",
+    "NO",
+    "current_timestamp(6)",
+    "",
+    null,
+    null,
+    null,
+    14
+   ],
+   [
+    "native_form_delivery",
+    "delivery_id",
+    "int(11)",
+    "NO",
+    null,
+    "auto_increment",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "native_form_delivery",
+    "delivery_state",
+    "varchar(16)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    10
+   ],
+   [
+    "native_form_delivery",
+    "demographic_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    5
+   ],
+   [
+    "native_form_delivery",
+    "effect_key",
+    "varchar(128)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    3
+   ],
+   [
+    "native_form_delivery",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "on update current_timestamp()",
+    null,
+    null,
+    null,
+    16
+   ],
+   [
+    "native_form_delivery",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    15
+   ],
+   [
+    "native_form_delivery",
+    "operation",
+    "varchar(128)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    4
+   ],
+   [
+    "native_form_delivery",
+    "payload",
+    "longtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    12
+   ],
+   [
+    "native_form_delivery",
+    "provider_no",
+    "varchar(32)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    7
+   ],
+   [
+    "native_form_delivery",
+    "receipt_id",
+    "char(36)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    2
+   ],
+   [
+    "native_form_delivery",
+    "record_id",
+    "int(11)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    9
+   ],
+   [
+    "native_form_delivery",
+    "record_source",
+    "varchar(128)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    8
+   ],
+   [
+    "native_form_delivery",
+    "result",
+    "longtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    13
+   ],
+   [
+    "native_form_delivery",
+    "security_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    6
+   ],
+   [
+    "native_form_draft",
+    "base_fingerprint",
+    "varchar(64)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    7
+   ],
+   [
+    "native_form_draft",
+    "base_id",
+    "int(11)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    5
+   ],
+   [
+    "native_form_draft",
+    "base_source",
+    "varchar(128)",
+    "NO",
+    "''",
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    4
+   ],
+   [
+    "native_form_draft",
+    "demographic_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    2
+   ],
+   [
+    "native_form_draft",
+    "form_key",
+    "varchar(128)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    3
+   ],
+   [
+    "native_form_draft",
+    "kept_at",
+    "datetime(6)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    10
+   ],
+   [
+    "native_form_draft",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "on update current_timestamp()",
+    null,
+    null,
+    null,
+    13
+   ],
+   [
+    "native_form_draft",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    12
+   ],
+   [
+    "native_form_draft",
+    "manifest_sha256",
+    "binary(32)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    8
+   ],
+   [
+    "native_form_draft",
+    "opening_day",
+    "date",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    9
+   ],
+   [
+    "native_form_draft",
+    "patch",
+    "longtext",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    11
+   ],
+   [
+    "native_form_draft",
+    "provider_no",
+    "varchar(32)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    6
+   ],
+   [
+    "native_form_draft",
+    "security_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "native_form_instance",
+    "appointment_no",
+    "int(11)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    6
+   ],
+   [
+    "native_form_instance",
+    "created_at",
+    "datetime(6)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    7
+   ],
+   [
+    "native_form_instance",
+    "demographic_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    2
+   ],
+   [
+    "native_form_instance",
+    "form_key",
+    "varchar(128)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    3
+   ],
+   [
+    "native_form_instance",
+    "instance_id",
+    "int(11)",
+    "NO",
+    null,
+    "auto_increment",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "native_form_instance",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "",
+    null,
+    null,
+    null,
+    11
+   ],
+   [
+    "native_form_instance",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    10
+   ],
+   [
+    "native_form_instance",
+    "provider_no",
+    "varchar(32)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    4
+   ],
+   [
+    "native_form_instance",
+    "security_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    5
+   ],
+   [
+    "native_form_instance",
+    "source_key",
+    "varchar(128)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    8
+   ],
+   [
+    "native_form_instance",
+    "source_record_id",
+    "int(11)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    9
+   ],
+   [
+    "native_form_ledger",
+    "command_sha256",
+    "binary(32)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    12
+   ],
+   [
+    "native_form_ledger",
+    "created_at",
+    "timestamp(6)",
+    "NO",
+    "current_timestamp(6)",
+    "",
+    null,
+    null,
+    null,
+    13
+   ],
+   [
+    "native_form_ledger",
+    "demographic_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    2
+   ],
+   [
+    "native_form_ledger",
+    "edition",
+    "varchar(128)",
+    "NO",
+    null,
+    "",
+    "ascii",
+    "ascii_bin",
+    null,
+    5
+   ],
+   [
+    "native_form_ledger",
+    "editor_id",
+    "char(36)",
+    "YES",
+    "NULL",
+    "",
+    "ascii",
+    "ascii_bin",
+    null,
+    10
+   ],
+   [
+    "native_form_ledger",
+    "form_key",
+    "varchar(128)",
+    "NO",
+    null,
+    "",
+    "ascii",
+    "ascii_bin",
+    null,
+    4
+   ],
+   [
+    "native_form_ledger",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "",
+    null,
+    null,
+    null,
+    15
+   ],
+   [
+    "native_form_ledger",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    14
+   ],
+   [
+    "native_form_ledger",
+    "manifest_sha256",
+    "binary(32)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    6
+   ],
+   [
+    "native_form_ledger",
+    "native_table",
+    "varchar(64)",
+    "NO",
+    null,
+    "",
+    "ascii",
+    "ascii_bin",
+    null,
+    1
+   ],
+   [
+    "native_form_ledger",
+    "origin",
+    "varchar(12)",
+    "NO",
+    null,
+    "",
+    "ascii",
+    "ascii_bin",
+    null,
+    7
+   ],
+   [
+    "native_form_ledger",
+    "provider_no",
+    "varchar(32)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    9
+   ],
+   [
+    "native_form_ledger",
+    "record_id",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    3
+   ],
+   [
+    "native_form_ledger",
+    "security_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    8
+   ],
+   [
+    "native_form_ledger",
+    "source_id",
+    "int(11)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    11
+   ],
+   [
+    "native_form_note",
+    "demographic_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    2
+   ],
+   [
+    "native_form_note",
+    "form_class",
+    "varchar(64)",
+    "NO",
+    null,
+    "",
+    "ascii",
+    "ascii_bin",
+    null,
+    1
+   ],
+   [
+    "native_form_note",
+    "form_id",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    3
+   ],
+   [
+    "native_form_note",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "",
+    null,
+    null,
+    null,
+    7
+   ],
+   [
+    "native_form_note",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    6
+   ],
+   [
+    "native_form_note",
+    "note_key",
+    "varchar(64)",
+    "NO",
+    null,
+    "",
+    "ascii",
+    "ascii_bin",
+    null,
+    4
+   ],
+   [
+    "native_form_note",
+    "note_text",
+    "mediumtext",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    5
+   ],
+   [
+    "native_form_release",
+    "access_policy",
+    "text",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    8
+   ],
+   [
+    "native_form_release",
+    "edition",
+    "varchar(128)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    3
+   ],
+   [
+    "native_form_release",
+    "form_key",
+    "varchar(128)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    2
+   ],
+   [
+    "native_form_release",
+    "form_release",
+    "varchar(64)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    4
+   ],
+   [
+    "native_form_release",
+    "label",
+    "varchar(255)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    7
+   ],
+   [
+    "native_form_release",
+    "language_tag",
+    "varchar(35)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    6
+   ],
+   [
+    "native_form_release",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "",
+    null,
+    null,
+    null,
+    11
+   ],
+   [
+    "native_form_release",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    10
+   ],
+   [
+    "native_form_release",
+    "manifest_sha256",
+    "binary(32)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    9
+   ],
+   [
+    "native_form_release",
+    "release_id",
+    "int(11)",
+    "NO",
+    null,
+    "auto_increment",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "native_form_release",
+    "specification",
+    "varchar(32)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    5
+   ],
+   [
+    "native_form_revision",
+    "demographic_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    3
+   ],
+   [
+    "native_form_revision",
+    "instance_id",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    2
+   ],
+   [
+    "native_form_revision",
+    "is_complete",
+    "tinyint(1)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    13
+   ],
+   [
+    "native_form_revision",
+    "language_tag",
+    "varchar(35)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    14
+   ],
+   [
+    "native_form_revision",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "",
+    null,
+    null,
+    null,
+    18
+   ],
+   [
+    "native_form_revision",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    17
+   ],
+   [
+    "native_form_revision",
+    "previous_no",
+    "int(11)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    5
+   ],
+   [
+    "native_form_revision",
+    "provider_no",
+    "varchar(32)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    9
+   ],
+   [
+    "native_form_revision",
+    "recorded_at",
+    "datetime(6)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    11
+   ],
+   [
+    "native_form_revision",
+    "release_id",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    8
+   ],
+   [
+    "native_form_revision",
+    "revision_id",
+    "int(11)",
+    "NO",
+    null,
+    "auto_increment",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "native_form_revision",
+    "revision_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    4
+   ],
+   [
+    "native_form_revision",
+    "security_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    10
+   ],
+   [
+    "native_form_revision",
+    "snapshot",
+    "longtext",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    15
+   ],
+   [
+    "native_form_revision",
+    "snapshot_sha256",
+    "binary(32)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    16
+   ],
+   [
+    "native_form_revision",
+    "source_key",
+    "varchar(128)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    6
+   ],
+   [
+    "native_form_revision",
+    "source_record_id",
+    "int(11)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    7
+   ],
+   [
+    "native_form_revision",
+    "submission",
+    "varchar(128)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    12
+   ],
+   [
+    "native_form_source",
+    "access_policy",
+    "text",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    6
+   ],
+   [
+    "native_form_source",
+    "counts",
+    "varchar(16)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    7
+   ],
+   [
+    "native_form_source",
+    "form_names",
+    "text",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    3
+   ],
+   [
+    "native_form_source",
+    "high_water_id",
+    "int(11)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    10
+   ],
+   [
+    "native_form_source",
+    "label",
+    "varchar(255)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    2
+   ],
+   [
+    "native_form_source",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "on update current_timestamp()",
+    null,
+    null,
+    null,
+    13
+   ],
+   [
+    "native_form_source",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    12
+   ],
+   [
+    "native_form_source",
+    "listed",
+    "varchar(16)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    8
+   ],
+   [
+    "native_form_source",
+    "next_id",
+    "int(11)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    11
+   ],
+   [
+    "native_form_source",
+    "origin",
+    "varchar(16)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    4
+   ],
+   [
+    "native_form_source",
+    "relations",
+    "text",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    5
+   ],
+   [
+    "native_form_source",
+    "source_key",
+    "varchar(128)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    1
+   ],
+   [
+    "native_form_source",
+    "write_mode",
+    "varchar(16)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    9
    ],
    [
     "o19_imported_signature_owner",
@@ -190057,11 +191816,33 @@
     "NO"
    ],
    [
+    "form2MinWalk",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formAdfV2",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formAdfV2",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -190079,11 +191860,33 @@
     "NO"
    ],
    [
+    "formAlpha",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formAnnual",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formAnnual",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -190101,11 +191904,33 @@
     "NO"
    ],
    [
+    "formAnnualV2",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formBCAR",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formBCAR",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -190123,6 +191948,17 @@
     "NO"
    ],
    [
+    "formBCAR2007",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formBCAR2012",
     "PRIMARY",
     0,
@@ -190134,11 +191970,33 @@
     "NO"
    ],
    [
+    "formBCAR2012",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formBCAR2020",
     "id",
     0,
     1,
     "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formBCAR2020",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -190288,11 +192146,33 @@
     "NO"
    ],
    [
+    "formBCClientChartChecklist",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formBCHP",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formBCHP",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -190310,11 +192190,33 @@
     "NO"
    ],
    [
+    "formBCINR",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formBCNewBorn",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formBCNewBorn",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -190332,11 +192234,33 @@
     "NO"
    ],
    [
+    "formBCNewBorn2008",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formBPMH",
     "PRIMARY",
     0,
     1,
     "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formBPMH",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -190354,11 +192278,33 @@
     "NO"
    ],
    [
+    "formCESD",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formCaregiver",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formCaregiver",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -190376,11 +192322,33 @@
     "NO"
    ],
    [
+    "formConsult",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formCostQuestionnaire",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formCostQuestionnaire",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -190398,11 +192366,33 @@
     "NO"
    ],
    [
+    "formCounseling",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formDischargeSummary",
     "PRIMARY",
     0,
     1,
     "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formDischargeSummary",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -190420,6 +192410,17 @@
     "NO"
    ],
    [
+    "formECARES",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formFalls",
     "PRIMARY",
     0,
@@ -190431,11 +192432,33 @@
     "NO"
    ],
    [
+    "formFalls",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formGripStrength",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formGripStrength",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -190475,11 +192498,33 @@
     "NO"
    ],
    [
+    "formGrowthChart",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formHomeFalls",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formHomeFalls",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -190497,6 +192542,17 @@
     "NO"
    ],
    [
+    "formImmunAllergy",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formIntakeInfo",
     "PRIMARY",
     0,
@@ -190508,10 +192564,65 @@
     "NO"
    ],
    [
+    "formIntakeInfo",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formInternetAccess",
     "PRIMARY",
     0,
     1,
+    "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formInternetAccess",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formInvoice",
+    "PRIMARY",
+    0,
+    1,
+    "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formInvoice",
+    "idx_invoice_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formInvoice",
+    "idx_invoice_patient",
+    1,
+    2,
     "ID",
     "A",
     null,
@@ -190530,11 +192641,33 @@
     "NO"
    ],
    [
+    "formLabReq",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formLateLifeFDIDisability",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formLateLifeFDIDisability",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -190552,11 +192685,33 @@
     "NO"
    ],
    [
+    "formLateLifeFDIFunction",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formMMSE",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formMMSE",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -190574,11 +192729,33 @@
     "NO"
    ],
    [
+    "formMentalHealth",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formMentalHealthForm1",
     "PRIMARY",
     0,
     1,
     "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formMentalHealthForm1",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -190596,11 +192773,33 @@
     "NO"
    ],
    [
+    "formMentalHealthForm14",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formMentalHealthForm42",
     "PRIMARY",
     0,
     1,
     "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formMentalHealthForm42",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -190618,11 +192817,33 @@
     "NO"
    ],
    [
+    "formNoShowPolicy",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formPalliativeCare",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formPalliativeCare",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -190640,11 +192861,33 @@
     "NO"
    ],
    [
+    "formPeriMenopausal",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formRhImmuneGlobulin",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formRhImmuneGlobulin",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -190662,6 +192905,17 @@
     "NO"
    ],
    [
+    "formRourke",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formRourke2006",
     "PRIMARY",
     0,
@@ -190673,11 +192927,33 @@
     "NO"
    ],
    [
+    "formRourke2006",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formRourke2009",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formRourke2009",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -190739,11 +193015,33 @@
     "NO"
    ],
    [
+    "formSF36",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formSF36Caregiver",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formSF36Caregiver",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -190761,11 +193059,33 @@
     "NO"
    ],
    [
+    "formSatisfactionScale",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formSelfAdministered",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formSelfAdministered",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -190783,11 +193103,33 @@
     "NO"
    ],
    [
+    "formSelfAssessment",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formSelfEfficacy",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formSelfEfficacy",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -190805,11 +193147,33 @@
     "NO"
    ],
    [
+    "formSelfManagement",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formTreatmentPref",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formTreatmentPref",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -190843,6 +193207,17 @@
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formWCB",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -190893,6 +193268,17 @@
     "NO"
    ],
    [
+    "form_hsfo2_visit",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formchf",
     "PRIMARY",
     0,
@@ -190904,11 +193290,33 @@
     "NO"
    ],
    [
+    "formchf",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formreceptionassessment",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formreceptionassessment",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -192708,6 +195116,633 @@
     "NO"
    ],
    [
+    "native_form_answer",
+    "PRIMARY",
+    0,
+    1,
+    "revision_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_answer",
+    "PRIMARY",
+    0,
+    2,
+    "link_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_answer",
+    "PRIMARY",
+    0,
+    3,
+    "row_key",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_answer",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_answer",
+    "ix_native_answer_question",
+    1,
+    1,
+    "link_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_answer",
+    "ix_native_answer_question",
+    1,
+    2,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_answer",
+    "ix_native_answer_revision",
+    1,
+    1,
+    "revision_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_answer",
+    "ix_native_answer_revision",
+    1,
+    2,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_delivery",
+    "PRIMARY",
+    0,
+    1,
+    "delivery_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_delivery",
+    "ix_native_delivery_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_delivery",
+    "ix_native_delivery_state",
+    1,
+    1,
+    "delivery_state",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_delivery",
+    "ix_native_delivery_state",
+    1,
+    2,
+    "delivery_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_delivery",
+    "uq_native_delivery_effect",
+    0,
+    1,
+    "receipt_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_delivery",
+    "uq_native_delivery_effect",
+    0,
+    2,
+    "effect_key",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_draft",
+    "PRIMARY",
+    0,
+    1,
+    "security_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_draft",
+    "PRIMARY",
+    0,
+    2,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_draft",
+    "PRIMARY",
+    0,
+    3,
+    "form_key",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_draft",
+    "PRIMARY",
+    0,
+    4,
+    "base_source",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_draft",
+    "PRIMARY",
+    0,
+    5,
+    "base_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_draft",
+    "ix_native_draft_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_instance",
+    "PRIMARY",
+    0,
+    1,
+    "instance_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_instance",
+    "ix_native_instance_chart",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_instance",
+    "ix_native_instance_chart",
+    1,
+    2,
+    "form_key",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_instance",
+    "uq_native_instance_origin",
+    0,
+    1,
+    "source_key",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_instance",
+    "uq_native_instance_origin",
+    0,
+    2,
+    "source_record_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_instance",
+    "uq_native_instance_patient",
+    0,
+    1,
+    "instance_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_instance",
+    "uq_native_instance_patient",
+    0,
+    2,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_ledger",
+    "PRIMARY",
+    0,
+    1,
+    "native_table",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_ledger",
+    "PRIMARY",
+    0,
+    2,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_ledger",
+    "PRIMARY",
+    0,
+    3,
+    "record_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_ledger",
+    "idx_native_form_release",
+    1,
+    1,
+    "manifest_sha256",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_ledger",
+    "idx_native_form_release",
+    1,
+    2,
+    "native_table",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_ledger",
+    "uq_native_form_editor",
+    0,
+    1,
+    "editor_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_note",
+    "PRIMARY",
+    0,
+    1,
+    "form_class",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_note",
+    "PRIMARY",
+    0,
+    2,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_note",
+    "PRIMARY",
+    0,
+    3,
+    "form_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_note",
+    "PRIMARY",
+    0,
+    4,
+    "note_key",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_note",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_release",
+    "PRIMARY",
+    0,
+    1,
+    "release_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_release",
+    "ix_native_release_form",
+    1,
+    1,
+    "form_key",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_release",
+    "ix_native_release_form",
+    1,
+    2,
+    "release_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_release",
+    "uq_native_release_manifest",
+    0,
+    1,
+    "manifest_sha256",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_revision",
+    "PRIMARY",
+    0,
+    1,
+    "revision_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_revision",
+    "fk_native_revision_instance",
+    1,
+    1,
+    "instance_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_revision",
+    "fk_native_revision_instance",
+    1,
+    2,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_revision",
+    "ix_native_revision_chart",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_revision",
+    "ix_native_revision_chart",
+    1,
+    2,
+    "revision_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_revision",
+    "ix_native_revision_previous",
+    1,
+    1,
+    "instance_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_revision",
+    "ix_native_revision_previous",
+    1,
+    2,
+    "previous_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_revision",
+    "ix_native_revision_release",
+    1,
+    1,
+    "release_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_revision",
+    "uq_native_revision_number",
+    0,
+    1,
+    "instance_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_revision",
+    "uq_native_revision_number",
+    0,
+    2,
+    "revision_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_revision",
+    "uq_native_revision_patient",
+    0,
+    1,
+    "revision_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_revision",
+    "uq_native_revision_patient",
+    0,
+    2,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_revision",
+    "uq_native_revision_source",
+    0,
+    1,
+    "source_key",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_revision",
+    "uq_native_revision_source",
+    0,
+    2,
+    "source_record_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_source",
+    "PRIMARY",
+    0,
+    1,
+    "source_key",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "o19_imported_signature_owner",
     "PRIMARY",
     0,
@@ -194297,6 +197332,17 @@
     0,
     1,
     "studyID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "rehabStudy2004",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -199524,6 +202570,15 @@
     null
    ],
    [
+    "formInvoice",
+    "PRIMARY",
+    1,
+    "ID",
+    null,
+    null,
+    null
+   ],
+   [
     "formLabReq",
     "PRIMARY",
     1,
@@ -200473,6 +203528,393 @@
     "PRIMARY",
     2,
     "provider_no",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_answer",
+    "PRIMARY",
+    1,
+    "revision_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_answer",
+    "PRIMARY",
+    2,
+    "link_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_answer",
+    "PRIMARY",
+    3,
+    "row_key",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_answer",
+    "fk_native_answer_revision",
+    1,
+    "revision_id",
+    "$self",
+    "native_form_revision",
+    "revision_id"
+   ],
+   [
+    "native_form_answer",
+    "fk_native_answer_revision",
+    2,
+    "demographic_no",
+    "$self",
+    "native_form_revision",
+    "demographic_no"
+   ],
+   [
+    "native_form_delivery",
+    "PRIMARY",
+    1,
+    "delivery_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_delivery",
+    "uq_native_delivery_effect",
+    1,
+    "receipt_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_delivery",
+    "uq_native_delivery_effect",
+    2,
+    "effect_key",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_draft",
+    "PRIMARY",
+    1,
+    "security_no",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_draft",
+    "PRIMARY",
+    2,
+    "demographic_no",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_draft",
+    "PRIMARY",
+    3,
+    "form_key",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_draft",
+    "PRIMARY",
+    4,
+    "base_source",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_draft",
+    "PRIMARY",
+    5,
+    "base_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_instance",
+    "PRIMARY",
+    1,
+    "instance_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_instance",
+    "fk_native_instance_source",
+    1,
+    "source_key",
+    "$self",
+    "native_form_source",
+    "source_key"
+   ],
+   [
+    "native_form_instance",
+    "uq_native_instance_origin",
+    1,
+    "source_key",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_instance",
+    "uq_native_instance_origin",
+    2,
+    "source_record_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_instance",
+    "uq_native_instance_patient",
+    1,
+    "instance_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_instance",
+    "uq_native_instance_patient",
+    2,
+    "demographic_no",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_ledger",
+    "PRIMARY",
+    1,
+    "native_table",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_ledger",
+    "PRIMARY",
+    2,
+    "demographic_no",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_ledger",
+    "PRIMARY",
+    3,
+    "record_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_ledger",
+    "uq_native_form_editor",
+    1,
+    "editor_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_note",
+    "PRIMARY",
+    1,
+    "form_class",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_note",
+    "PRIMARY",
+    2,
+    "demographic_no",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_note",
+    "PRIMARY",
+    3,
+    "form_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_note",
+    "PRIMARY",
+    4,
+    "note_key",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_release",
+    "PRIMARY",
+    1,
+    "release_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_release",
+    "uq_native_release_manifest",
+    1,
+    "manifest_sha256",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_revision",
+    "PRIMARY",
+    1,
+    "revision_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_revision",
+    "fk_native_revision_instance",
+    1,
+    "instance_id",
+    "$self",
+    "native_form_instance",
+    "instance_id"
+   ],
+   [
+    "native_form_revision",
+    "fk_native_revision_instance",
+    2,
+    "demographic_no",
+    "$self",
+    "native_form_instance",
+    "demographic_no"
+   ],
+   [
+    "native_form_revision",
+    "fk_native_revision_previous",
+    1,
+    "instance_id",
+    "$self",
+    "native_form_revision",
+    "instance_id"
+   ],
+   [
+    "native_form_revision",
+    "fk_native_revision_previous",
+    2,
+    "previous_no",
+    "$self",
+    "native_form_revision",
+    "revision_no"
+   ],
+   [
+    "native_form_revision",
+    "fk_native_revision_release",
+    1,
+    "release_id",
+    "$self",
+    "native_form_release",
+    "release_id"
+   ],
+   [
+    "native_form_revision",
+    "fk_native_revision_source",
+    1,
+    "source_key",
+    "$self",
+    "native_form_source",
+    "source_key"
+   ],
+   [
+    "native_form_revision",
+    "uq_native_revision_number",
+    1,
+    "instance_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_revision",
+    "uq_native_revision_number",
+    2,
+    "revision_no",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_revision",
+    "uq_native_revision_patient",
+    1,
+    "revision_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_revision",
+    "uq_native_revision_patient",
+    2,
+    "demographic_no",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_revision",
+    "uq_native_revision_source",
+    1,
+    "source_key",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_revision",
+    "uq_native_revision_source",
+    2,
+    "source_record_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "native_form_source",
+    "PRIMARY",
+    1,
+    "source_key",
     null,
     null,
     null
@@ -202186,6 +205628,48 @@
     "mobile_device",
     "mobile_device_client",
     "mobile_client",
+    "RESTRICT",
+    "RESTRICT"
+   ],
+   [
+    "native_form_answer",
+    "fk_native_answer_revision",
+    "native_form_revision",
+    "RESTRICT",
+    "RESTRICT"
+   ],
+   [
+    "native_form_instance",
+    "fk_native_instance_source",
+    "native_form_source",
+    "RESTRICT",
+    "RESTRICT"
+   ],
+   [
+    "native_form_revision",
+    "fk_native_revision_instance",
+    "native_form_instance",
+    "RESTRICT",
+    "RESTRICT"
+   ],
+   [
+    "native_form_revision",
+    "fk_native_revision_previous",
+    "native_form_revision",
+    "RESTRICT",
+    "RESTRICT"
+   ],
+   [
+    "native_form_revision",
+    "fk_native_revision_release",
+    "native_form_release",
+    "RESTRICT",
+    "RESTRICT"
+   ],
+   [
+    "native_form_revision",
+    "fk_native_revision_source",
+    "native_form_source",
     "RESTRICT",
     "RESTRICT"
    ],
@@ -203990,6 +207474,12 @@
     "utf8mb4_general_ci"
    ],
    [
+    "formInvoice",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
     "formLabReq",
     "InnoDB",
     "Dynamic",
@@ -204612,6 +208102,60 @@
     "InnoDB",
     "Dynamic",
     "utf8mb4_general_ci"
+   ],
+   [
+    "native_form_answer",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_bin"
+   ],
+   [
+    "native_form_delivery",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_bin"
+   ],
+   [
+    "native_form_draft",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_bin"
+   ],
+   [
+    "native_form_instance",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_bin"
+   ],
+   [
+    "native_form_ledger",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_bin"
+   ],
+   [
+    "native_form_note",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_bin"
+   ],
+   [
+    "native_form_release",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_bin"
+   ],
+   [
+    "native_form_revision",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_bin"
+   ],
+   [
+    "native_form_source",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_bin"
    ],
    [
     "o19_imported_signature_owner",

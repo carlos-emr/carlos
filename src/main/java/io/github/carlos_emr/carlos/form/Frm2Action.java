@@ -22,6 +22,7 @@
  * Ontario, Canada
  
  * <p>
+ * Modifications by CARLOS Contributors, 2026.
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
@@ -44,11 +45,13 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.form.util.JasperReportPdfPrint;
 import io.github.carlos_emr.carlos.form.util.Rourke2020PdfReport.RenderingException;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -62,6 +65,10 @@ import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public final class Frm2Action extends ActionSupport {
+    private static final String SAVE_SUCCESS = "saveSuccess";
+    private static final String FORM_CLASS_PARAMETER = "form_class";
+    private static final String PATIENT_PARAMETER = "demographic_no";
+    private static final String FORM_PRIVILEGE = "_form";
 
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
@@ -73,11 +80,12 @@ public final class Frm2Action extends ActionSupport {
     @SuppressWarnings("rawtypes")
     public String execute() {
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_form", "w", null)) {
+        String submitType = request.getParameter("submit");
+        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request),
+                FORM_PRIVILEGE, isReadOnlySubmit(submitType) ? "r" : "w", null)) {
             throw new SecurityException("missing required sec object (_form)");
         }
 
-        String submitType = request.getParameter("submit");
         // Every save comes as the form page's POST. Only the read-only graph and print-all views
         // open by GET. Refuse before the record class is constructed or any identifier is parsed.
         if (!"POST".equals(request.getMethod()) && !isReadOnlySubmit(submitType)) {
@@ -98,7 +106,7 @@ public final class Frm2Action extends ActionSupport {
         String where = "failure";
         String actionForward = where;
         boolean saveSuccess = Boolean.FALSE;
-        String formClassName = request.getParameter("form_class");
+        String formClassName = request.getParameter(FORM_CLASS_PARAMETER);
         try {
             rec = new FrmRecordFactory().factory(formClassName);
         } catch (RuntimeException ex) {
@@ -107,7 +115,7 @@ public final class Frm2Action extends ActionSupport {
             // That used to be caught by the method-level catch and forwarded to "failure";
             // keep that outcome now that the lookup runs ahead of the try block.
             log.error("Could not instantiate form {}", LogSafe.sanitize(formClassName), ex); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-            request.setAttribute("saveSuccess", saveSuccess);
+            request.setAttribute(SAVE_SUCCESS, saveSuccess);
             return actionForward;
         }
 
@@ -135,10 +143,23 @@ public final class Frm2Action extends ActionSupport {
         }
 
         PatientRecordAccess.require(securityInfoManager, loggedInInfo,
-                request.getParameter("demographic_no"), "_form", isReadOnlySubmit(submitType) ? "r" : "w");
+                request.getParameter(PATIENT_PARAMETER), FORM_PRIVILEGE, isReadOnlySubmit(submitType) ? "r" : "w");
+        // The retired letter command has no writer. Never claim an update or consume an editor.
+        if ("saveFormLetter".equals(submitType)) {
+            request.setAttribute(SAVE_SUCCESS, false);
+            return "failure";
+        }
         var coverageWarning = LabCoverage.warning(formClassName, request::getParameter);
         if (coverageWarning.isPresent()) {
             return sendLabCoverageConflict(coverageWarning.get());
+        }
+        if (rec instanceof FrmRourke2017Record) {
+            try {
+                LegacyRourkeRevision.check2017Parameters(request::getParameterValues);
+            } catch (IllegalArgumentException invalid) {
+                LegacyFormRefusal.reject(request, response, invalid);
+                return NONE;
+            }
         }
         String id = request.getParameter("formId");
         Integer formId = null;
@@ -148,13 +169,17 @@ public final class Frm2Action extends ActionSupport {
         }
 
         if (id != null && !id.isEmpty()) {
-            id = id.trim();
-            formId = Integer.parseInt(id);
+            try {
+                formId = Integer.valueOf(id.trim());
+            } catch (NumberFormatException invalidId) {
+                LegacyFormRefusal.reject(request, response, invalidId);
+                return NONE;
+            }
         }
 
         try {
 
-            Integer demographicNo = Integer.parseInt(request.getParameter("demographic_no").trim());
+            Integer demographicNo = Integer.parseInt(request.getParameter(PATIENT_PARAMETER).trim());
 
             Properties props = new Properties();
 
@@ -179,31 +204,27 @@ public final class Frm2Action extends ActionSupport {
             //if we are printing all pages of form, grab info from db and merge with current page info
             else if ("printAll".equals(request.getParameter("submit")) || "printAllJasperReport".equals(request.getParameter("submit"))) {
 
-                if (rec instanceof JasperReportPdfPrint) {
-                    boolean isRourkeForm2020 = true;
-                    List<Integer> pagesToPrint = new ArrayList<Integer>();
-                    List<String> cfgPages = Arrays.asList(request.getParameterValues("__cfgfile"));
-                    for (int i = 1; i <= 4; i++) {
-                        if (cfgPages.contains("rourke2017printCfgPg" + i)) {
-                            pagesToPrint.add(i);
-                            isRourkeForm2020 = false;
-                        } else {
-                            cfgPages.contains("rourke2020printCfgPg" + i);
-                            pagesToPrint.add(i);
-                        }
+                if (rec instanceof JasperReportPdfPrint report) {
+                    if (formId == null) {
+                        LegacyFormRefusal.reject(request, response, new IllegalArgumentException("Missing report ID"));
+                        return NONE;
                     }
-
+                    List<Integer> pagesToPrint = jasperPages(formClassName, request.getParameterValues("__cfgfile"));
+                    if (pagesToPrint.isEmpty()) {
+                        rejectReportPage();
+                        return NONE;
+                    }
                     response.setContentType("application/pdf");
-                    if (isRourkeForm2020) {
+                    if ("Rourke2020".equals(formClassName)) {
                         // Replace the print-progress popup with the PDF viewer.
                         response.setHeader("Content-Disposition", "inline; filename=\"Rourke2020_" + formId + ".pdf\"");
                     } else {
                         response.setHeader("Content-Disposition", "attachment; filename=\"Rourke2017_" + formId + ".pdf\"");
                     }
-                    writeJasperPdf((JasperReportPdfPrint) rec, loggedInInfo, demographicNo, formId, pagesToPrint);
+                    writeJasperPdf(report, loggedInInfo, demographicNo, formId, pagesToPrint);
                     return NONE;
                 } else {
-                    props = rec.getFormRecord(loggedInInfo, Integer.parseInt(request.getParameter("demographic_no")), formId);
+                    props = rec.getFormRecord(loggedInInfo, Integer.parseInt(request.getParameter(PATIENT_PARAMETER)), formId);
                     ShownTicks.clearAbsent(props, request);
 
                     String name;
@@ -246,24 +267,11 @@ public final class Frm2Action extends ActionSupport {
                 }
 
                 props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
-                newID = rec.saveFormRecord(loggedInInfo, props);
+                newID = saveRecord(rec, loggedInInfo, props);
                 LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.UPDATE, request
-                        .getParameter("form_class"), "" + newID, request.getRemoteAddr(), request.getParameter("demographic_no"));
+                        .getParameter(FORM_CLASS_PARAMETER), "" + newID, request.getRemoteAddr(), request.getParameter(PATIENT_PARAMETER));
             } else if ("autosaveAjax".equals(request.getParameter("submit"))) {
-                quickSaveForm(rec, request, response);
-                return null;
-            } else if ("saveFormLetter".equals(request.getParameter("submit"))) {
-                if (rec instanceof FrmBCAR2020Record) {
-                    throw new SQLException(FrmBCAR2020Record.RETIRED_SAVE_MESSAGE);
-                }
-                for (Enumeration varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
-                    String name = (String) varEnum.nextElement();
-                    props.setProperty(name, request.getParameter(name));
-                }
-                props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
-                LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.UPDATE, request
-                        .getParameter("form_class"), "" + newID, request.getRemoteAddr(), request.getParameter("demographic_no"));
-
+                quickSaveForm(rec, loggedInInfo, request, response);
                 return null;
             } else {
                 boolean bMulPage = request.getParameter("c_lastVisited") != null;
@@ -307,14 +315,9 @@ public final class Frm2Action extends ActionSupport {
                 }
 
                 props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
-                newID = rec.saveFormRecord(loggedInInfo, props);
-
-                if (newID > 0) {
-                    log.info("{} new form ID {} successfully saved.", LogSafe.sanitize(formClassName), LogSafe.sanitize(String.valueOf(newID))); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-                    saveSuccess = Boolean.TRUE;
-                } else {
-                    log.info("{} form ID {} failed to save.", LogSafe.sanitize(formClassName), LogSafe.sanitize(String.valueOf(formId))); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-                }
+                newID = saveRecord(rec, loggedInInfo, props);
+                log.info("{} new form ID {} successfully saved.", LogSafe.sanitize(formClassName), LogSafe.sanitize(String.valueOf(newID))); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+                saveSuccess = Boolean.TRUE;
 
                 String ip = request.getRemoteAddr();
                 LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(),
@@ -333,11 +336,11 @@ public final class Frm2Action extends ActionSupport {
             if (newID > -1) {
                 String strAction = rec.findActionValue(submitType);
                 String actionUrl = rec.createActionURL(strAction, strAction, demographicNo + "", "" + newID);
+                if (wantsLegacyReceipt(formClassName, submitType)) {
+                    return writeManualReceipt(newID, demographicNo, "exit".equals(strAction) ? null : legacySaveUrl(actionUrl));
+                }
                 if (actionUrl.startsWith(SAVE_ACTION_PREFIX)) {
-                    sendForwardNameRedirect(forwardNameRedirectUrl(
-                            request.getContextPath(),
-                            request.getParameter("form_link"),
-                            actionUrl));
+                    sendForwardNameRedirect(legacySaveUrl(actionUrl));
                     return null;
                 }
                 // A STRUTS 2 RESULT IS A NAME, NOT A PATH. createActionURL() builds a Struts 1
@@ -363,16 +366,48 @@ public final class Frm2Action extends ActionSupport {
                 savedFormId = newID;
             }
 
+        } catch (StaleFormRevisionException stale) {
+            if (!isExplained(formClassName)) LegacyFormRefusal.reject(request, response, stale);
+            return NONE;
+        } catch (FormStorageUnavailableException unavailable) {
+            LegacyFormRefusal.reject(request, response, unavailable);
+            return NONE;
         } catch (Exception ex) {
-            // throw new ServletException(ex);
             MiscUtils.getLogger().error("Exception for form {} Save failed.", LogSafe.sanitize(formClassName), ex); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
         }
 
         log.info("Forwarding form {} to {}", LogSafe.sanitize(formClassName), LogSafe.sanitize(actionForward)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
 
-        request.setAttribute("saveSuccess", saveSuccess);
+        request.setAttribute(SAVE_SUCCESS, saveSuccess);
 
         return actionForward;
+    }
+
+    private static int saveRecord(FrmRecord record, LoggedInInfo actor, Properties properties) throws SQLException {
+        int saved = record.saveFormRecord(actor, properties);
+        if (saved <= 0) throw new SQLException("Form writer returned no saved record ID");
+        return saved;
+    }
+
+    /**
+     * Both native print-all links send four repeated configuration parameters. A subset must
+     * never print unrequested pages. Preserve document order and collapse repeated selections.
+     * The 2017 link uses a lower-case initial and the 2020 link uses an upper-case initial.
+     * An empty result rejects missing, unknown or mixed-edition selections before rendering.
+     */
+    private static List<Integer> jasperPages(String formClass, String[] configurations) {
+        if (configurations == null || !isRourkeGuide(formClass)) {
+            return List.of();
+        }
+        var remaining = new HashSet<>(Arrays.asList(configurations));
+        var pages = new ArrayList<Integer>(4);
+        String legacyPrefix = formClass.toLowerCase(Locale.ROOT) + "printCfgPg";
+        for (int page = 1; page <= 4; page++) {
+            boolean current = remaining.remove(formClass + "printCfgPg" + page);
+            boolean legacy = remaining.remove(legacyPrefix + page);
+            if (current || legacy) pages.add(page);
+        }
+        return remaining.isEmpty() ? List.copyOf(pages) : List.of();
     }
 
     private void writeJasperPdf(JasperReportPdfPrint report, LoggedInInfo loggedInInfo,
@@ -417,6 +452,39 @@ public final class Frm2Action extends ActionSupport {
         return savedFormId;
     }
 
+    private String legacySaveUrl(String actionUrl) {
+        return forwardNameRedirectUrl(request.getContextPath(), request.getParameter("form_link"), actionUrl);
+    }
+
+    private static boolean isRourkeGuide(String formClassName) {
+        return "Rourke2017".equals(formClassName) || "Rourke2020".equals(formClassName);
+    }
+
+    /** Only these two legacy editors support a refusal without replacing the clinician's unsaved document. */
+    private boolean wantsLegacyReceipt(String formClassName, String operation) {
+        return ("save".equals(operation) || "exit".equals(operation))
+                && isRourkeGuide(formClassName)
+                && wantsManualReceipt();
+    }
+
+    private boolean wantsManualReceipt() {
+        return "1".equals(request.getHeader("X-Native-Manual"));
+    }
+
+    /** Both editors use the same post-commit receipt. A null redirect is the exit command. */
+    private String writeManualReceipt(int formId, int patient, String redirect) throws IOException {
+        if (formId <= 0 || patient <= 0) throw new IllegalStateException("Incomplete manual save receipt");
+        var receipt = objectMapper.createObjectNode()
+                .put("formId", formId)
+                .put("patient", patient)
+                .put("action", redirect == null ? "exit" : "save");
+        if (redirect != null) receipt.put("redirect", redirect);
+        response.setContentType("application/json");
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        objectMapper.writeValue(response.getOutputStream(), receipt);
+        return NONE;
+    }
+
     static String forwardNameRedirectUrl(String contextPath, String formLink, String actionForward) {
         if (actionForward == null || !actionForward.startsWith(SAVE_ACTION_PREFIX)) {
             throw new IllegalArgumentException("Form forward action must be a save action");
@@ -438,34 +506,44 @@ public final class Frm2Action extends ActionSupport {
         response.sendRedirect(redirectUrl);
     }
 
-    private void quickSaveForm(FrmRecord formRecord, HttpServletRequest request, HttpServletResponse response) {
+    private void quickSaveForm(FrmRecord record, LoggedInInfo actor, HttpServletRequest request,
+                               HttpServletResponse response) throws SQLException {
         Properties props = new Properties();
         for (Enumeration<String> varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
             String name = varEnum.nextElement();
             props.setProperty(name, request.getParameter(name));
         }
-        props.setProperty("provider_no", LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo());
+        props.setProperty("provider_no", actor.getLoggedInProviderNo());
+        int newFormId = saveRecord(record, actor, props);
+        LogAction.addLog(actor.getLoggedInProviderNo(),
+                LogConst.ADD, request.getParameter(FORM_CLASS_PARAMETER), String.valueOf(newFormId),
+                request.getRemoteAddr(), request.getParameter(PATIENT_PARAMETER));
+
+
+        String newUrl = "?formname=" + props.getProperty(FORM_CLASS_PARAMETER) +
+                "&demographic_no=" + props.getProperty(PATIENT_PARAMETER) +
+                (StringUtils.isNotEmpty(props.getProperty("appointmentNo")) ? "&appointmentNo=" + props.getProperty("appointmentNo") : "") +
+                "&formId=" + newFormId;
+
+        ObjectNode jsonObject = objectMapper.createObjectNode();
+        jsonObject.put("success", true);
+        jsonObject.put("newFormId", newFormId);
+        jsonObject.put("newNewUrl", newUrl);
+        jsonObject.put("formAutosaveDate", new SimpleDateFormat("h:mm a").format(new Date()));
+        JSONUtil.jsonResponse(response, jsonObject);
+
+    }
+
+    /** The form that took this page over was removed. What was typed is not saved, but still in the window. */
+    private boolean isExplained(String formClassName) {
         try {
-            int newFormId = formRecord.saveFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), props);
-            LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(),
-                    LogConst.ADD, request.getParameter("form_class"), String.valueOf(newFormId),
-                    request.getRemoteAddr(), request.getParameter("demographic_no"));
-
-
-            String newUrl = "?formname=" + props.getProperty("form_class") +
-                    "&demographic_no=" + props.getProperty("demographic_no") +
-                    (StringUtils.isNotEmpty(props.getProperty("appointmentNo")) ? "&appointmentNo=" + props.getProperty("appointmentNo") : "") +
-                    "&formId=" + newFormId;
-
-            ObjectNode jsonObject = objectMapper.createObjectNode();
-            jsonObject.put("success", true);
-            jsonObject.put("newFormId", newFormId);
-            jsonObject.put("newNewUrl", newUrl);
-            jsonObject.put("formAutosaveDate", new SimpleDateFormat("h:mm a").format(new Date()));
-            JSONUtil.jsonResponse(response, jsonObject);
-
-        } catch (Exception e) {
-            throw new RuntimeException(e);
+            RemovedForms removed = SpringUtils.getBean(RemovedForms.class);
+            return removed != null && removed.explainUnsaved(request, response, formClassName);
+        } catch (ServletException | IOException unsent) {
+            log.error("Could not explain why a form was not saved", unsent);
+            return false;
+        } catch (RuntimeException unavailable) {
+            return false;
         }
     }
 
@@ -485,5 +563,13 @@ public final class Frm2Action extends ActionSupport {
      */
     private static boolean isReadOnlySubmit(String submit) {
         return "graph".equals(submit) || "printAll".equals(submit) || "printAllJasperReport".equals(submit);
+    }
+
+    private void rejectReportPage() {
+        try {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid report page selection");
+        } catch (IOException sendError) {
+            log.error("Could not send invalid report selection response", sendError);
+        }
     }
 }

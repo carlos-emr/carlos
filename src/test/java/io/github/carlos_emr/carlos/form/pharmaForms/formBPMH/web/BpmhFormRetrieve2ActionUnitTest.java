@@ -18,6 +18,7 @@ import org.springframework.mock.web.MockHttpSession;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.commn.model.FormBPMH;
+import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2Handler;
@@ -48,6 +49,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -823,6 +825,24 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(draft.getValue().getReviewToken()).isEqualTo("stale");
         verify(request).setAttribute("bpmhReviewUnavailable", true);
         verify(handler, never()).savePreparedHistory(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void shouldSayThatNothingWasSaved_whenAnInstalledFormKeepsTheHistories() throws Exception {
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getParameter("method")).thenReturn("save");
+        var posted = new BpmhForm2Bean();
+        posted.setDemographicNo("1001");
+        posted.setFormId("0");
+        posted.setReviewToken("reviewed");
+        filled.setReviewToken("reviewed");
+        action.setForm(posted);
+        when(handler.savePreparedHistory(any())).thenThrow(new StaleFormRevisionException());
+
+        assertThat(action.execute()).isEqualTo("submissionRefused");
+
+        verify(response).setStatus(409);
+        verify(request).setAttribute("formSubmissionMessageKey", "global.formSubmission.stale");
     }
 
     @Test

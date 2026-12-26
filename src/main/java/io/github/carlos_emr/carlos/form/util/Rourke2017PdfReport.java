@@ -32,11 +32,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import net.sf.jasperreports.engine.JRException;
-import net.sf.jasperreports.engine.JRTextElement;
-import net.sf.jasperreports.engine.JasperCompileManager;
 import net.sf.jasperreports.engine.JasperPrint;
 import net.sf.jasperreports.engine.JasperReport;
 import net.sf.jasperreports.engine.fonts.FontFamily;
+import net.sf.jasperreports.engine.xml.JRXmlLoader;
 import net.sf.jasperreports.export.SimpleExporterInput;
 import net.sf.jasperreports.export.SimpleOutputStreamExporterOutput;
 import net.sf.jasperreports.pdf.JRPdfExporter;
@@ -45,8 +44,8 @@ import net.sf.jasperreports.pdf.SimplePdfExporterConfiguration;
 /**
  * Prints the four fixed Rourke 2017 pages ({@code /oscar/form/rourke2017/}) with the same font
  * rules as {@link Rourke2020PdfReport}: every text prints in the bundled DejaVu family, and a
- * character DejaVu cannot draw or text a field would clip refuses the whole PDF
- * ({@link Rourke2020PdfReport.RenderingException}, naming Rourke 2017) instead of printing an
+ * character DejaVu cannot draw refuses the whole PDF ({@link Rourke2020PdfReport.RenderingException},
+ * naming Rourke 2017), and text a field would clip continues on an added sheet, instead of printing an
  * incomplete chart. The templates name no font, so they take the bundled default.
  *
  * <p>The record values are the form's own properties ({@code FormRourke2017.toProperties()} with
@@ -63,7 +62,7 @@ public final class Rourke2017PdfReport {
     private Rourke2017PdfReport() { }
 
     /**
-     * Writes the selected pages, in order.
+     * Writes the selected pages, in order, followed by the texts that continue and by their nonempty note sheets.
      *
      * @param output receives the PDF only after every page filled and validated
      * @param recordData the form's properties as the clinician's print fills them
@@ -74,17 +73,18 @@ public final class Rourke2017PdfReport {
     public static void write(OutputStream output, Properties recordData, List<Integer> pagesToPrint)
             throws JRException {
         FontFamily family = Rourke2020PdfReport.fontFamily(FORM);
-        Map<String, Object> parameters = new HashMap<>();
-        recordData.forEach((key, value) -> parameters.put((String) key, value));
+        var parameters = Rourke2020PdfReport.Edition.GUIDE_2017.parameters(recordData);
         parameters.put("check_image", resourceUrl("check.png"));
         parameters.put("cross_image", resourceUrl("cross.png"));
         List<JasperPrint> pages = new ArrayList<>();
+        var texts = Rourke2020PdfReport.texts(family);
         for (Integer page : pagesToPrint) {
             JasperReport template = template(page);
             // The 2017 templates take the background as a location, as the clinician's print passes it.
             parameters.put("background_image", resourceUrl("page" + page + ".png"));
-            pages.add(Rourke2020PdfReport.fill(template, parameters, family, FORM));
+            pages.add(Rourke2020PdfReport.fill(texts, template, () -> source(page), parameters, page, Rourke2020PdfReport.Edition.GUIDE_2017));
         }
+        Rourke2020PdfReport.appendNotes(pages, texts, pagesToPrint, recordData, Rourke2020PdfReport.Edition.GUIDE_2017);
         JRPdfExporter exporter = new JRPdfExporter(Rourke2020PdfReport.context());
         SimplePdfExporterConfiguration configuration = new SimplePdfExporterConfiguration();
         configuration.setCompressed(true);
@@ -107,17 +107,20 @@ public final class Rourke2017PdfReport {
         }
         JasperReport cached = TEMPLATES.get(page);
         if (cached == null) {
-            try (InputStream input = Rourke2017PdfReport.class.getResourceAsStream(RESOURCE_PATH + "page" + page + ".jrxml")) {
-                if (input == null) throw new JRException("Missing Rourke 2017 template");
-                cached = JasperCompileManager.getInstance(Rourke2020PdfReport.context()).compile(input);
+            try (InputStream input = source(page)) {
+                cached = JasperContinuedText.compile(Rourke2020PdfReport.context(), JRXmlLoader.load(Rourke2020PdfReport.context(), input));
             } catch (IOException e) {
                 throw new JRException("Could not load Rourke 2017 template", e);
             }
-            // Preserve the original text and cut index so validation can detect silent clipping.
-            cached.getPropertiesMap().setProperty(JRTextElement.PROPERTY_PRINT_KEEP_FULL_TEXT, "true");
             TEMPLATES.put(page, cached);
         }
         return cached;
+    }
+
+    private static InputStream source(int page) throws IOException {
+        InputStream input = Rourke2017PdfReport.class.getResourceAsStream(RESOURCE_PATH + "page" + page + ".jrxml");
+        if (input == null) throw new IOException("Missing Rourke 2017 template");
+        return input;
     }
 
     private static String resourceUrl(String name) throws JRException {

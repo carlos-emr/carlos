@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://carlos-emr.github.io/native-forms/spec/v1/registration.schema.json",
+  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "title": "Identity, chart entries and compatible addresses",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "entries"],
+  "properties": {
+    "format": {"const": 1},
+    "names": {
+      "$comment": "Title of the form for a reader of each language, on the page and in the history. The manifest title is the fallback.",
+      "type": "object", "propertyNames": {"$ref": "common.schema.json#/$defs/language"},
+      "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 255}
+    },
+    "entries": {
+      "$comment": "What a clinician can start from the chart. The first entry is the form itself, further entries are presets of it.",
+      "type": "array", "minItems": 1, "maxItems": 128,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "label"],
+        "properties": {
+          "id": {"$ref": "common.schema.json#/$defs/formId"},
+          "label": {"$comment": "One language. The lists of forms show it to every user, or the name that the site gives it in Select Forms.", "type": "string", "minLength": 1, "maxLength": 255},
+          "provinces": {"type": "array", "uniqueItems": true, "maxItems": 13, "items": {"$ref": "common.schema.json#/$defs/province"}},
+          "menu": {
+            "$comment": "The site can override visibility and order. A form with offerNew false is still available for its history and direct address.",
+            "type": "object", "additionalProperties": false,
+            "properties": {"offerNew": {"$comment": "Default: true.", "type": "boolean"}, "order": {"$comment": "Default: 0.", "type": "integer", "minimum": 0, "maximum": 100000},
+                           "byProvince": {"type": "object", "propertyNames": {"$ref": "common.schema.json#/$defs/province"},
+                             "additionalProperties": {"type": "object", "additionalProperties": false,
+                               "properties": {"offerNew": {"type": "boolean"}, "order": {"type": "integer", "minimum": 0, "maximum": 100000}}}}}
+          },
+          "page": {"$comment": "Id of a page of the layout.", "$ref": "common.schema.json#/$defs/id"},
+          "parameters": {"type": "object", "maxProperties": 16,
+                         "propertyNames": {"$ref": "common.schema.json#/$defs/id"},
+                         "additionalProperties": {"type": "string", "maxLength": 512}}
+        }
+      }
+    },
+    "aliases": {
+      "$comment": "Original addresses and identities. Exact text, unique among installed packages. They select a definition and never a file or a class. An address works only when the policy of the site grants it.",
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "names": {"type": "array", "uniqueItems": true, "maxItems": 256, "items": {"type": "string", "minLength": 1, "maxLength": 255}},
+        "classes": {"type": "array", "uniqueItems": true, "maxItems": 16, "items": {"type": "string", "minLength": 1, "maxLength": 128}},
+        "paths": {
+          "type": "array", "maxItems": 256,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["path"],
+            "properties": {
+              "path": {"$ref": "common.schema.json#/$defs/address"},
+              "query": {"type": "object", "maxProperties": 8, "additionalProperties": {"type": "string", "maxLength": 512}},
+              "entry": {"$ref": "common.schema.json#/$defs/formId"},
+              "page": {"$ref": "common.schema.json#/$defs/id"},
+              "patient": {"$comment": "Request parameter with the patient. Default: demographic_no.", "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"},
+              "record": {"$comment": "Request parameter with the record. Default: formId.", "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"},
+              "view": {"enum": ["edit", "print", "history"]}
+            }
+          }
+        }
+      }
+    },
+    "parameters": {
+      "$comment": "Launch parameters the form accepts. Anything else in the address is ignored.",
+      "type": "object", "maxProperties": 32,
+      "propertyNames": {"$ref": "common.schema.json#/$defs/id"},
+      "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["type"],
+        "properties": {"type": {"enum": ["text", "integer", "boolean", "date"]},
+                       "maxLength": {"type": "integer", "minimum": 1, "maximum": 4000},
+                       "values": {"type": "array", "maxItems": 256, "items": {"type": "string", "maxLength": 255}}}}
+    },
+    "right": {"$comment": "Security object that opens the form, read to see a record and write to save one, both for the patient. _billing takes the place of _form for a form that belongs to billing. Absent: _form.", "enum": ["_form", "_billing"]},
+    "access": {
+      "$comment": "Extra restrictions on top of the right of the form and of _demographic. A package can only tighten them.",
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "require": {"type": "array", "maxItems": 8, "items": {"type": "object", "additionalProperties": false, "required": ["object"],
+                    "properties": {"object": {"type": "string", "pattern": "^_[A-Za-z0-9_.]{1,60}$"}, "read": {"type": "boolean"}, "write": {"type": "boolean"}}}},
+        "denyWhenExcluded": {"type": "array", "maxItems": 8, "items": {"type": "string", "pattern": "^_[A-Za-z0-9_.]{1,60}$"}},
+        "authorOnly": {"type": "boolean"}
+      }
+    },
+    "capture": {"$comment": "snapshot (default): each visit has its own record. longitudinal: the chart asks before a second record is started.", "enum": ["snapshot", "longitudinal"]},
+    "presentations": {
+      "$comment": "Selects an alternate for records that began elsewhere: the first entry with the origin of the first revision whose condition is true. The primary Questionnaire is used otherwise, and for every new record.",
+      "type": "array", "maxItems": 16,
+      "items": {"type": "object", "additionalProperties": false, "required": ["alternate", "origins"],
+        "properties": {"alternate": {"$ref": "common.schema.json#/$defs/id"},
+                       "origins": {"$comment": "carlos: begun with the engine. oscar19: a verified import from OSCAR 19. unknown: written by the earlier program, without a note of where.",
+                                   "type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["carlos", "oscar19", "unknown"]}},
+                       "when": {"$ref": "common.schema.json#/$defs/expression"}}}
+    },
+    "history": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "sources": {"$comment": "Trusted source keys whose history belongs to this form. A site grants them separately.",
+                    "type": "array", "uniqueItems": true, "maxItems": 16, "items": {"$ref": "common.schema.json#/$defs/id"}},
+        "badge": {"$comment": "Declared operation with fixed input and the output 'linked'. With the input 'linkedOnly' this has to be true, because a list of all ends at its limit. The chart marks the newest record while no row is linked, and says so when it could not find out.",
+                  "type": "object", "additionalProperties": false, "required": ["operation"],
+                  "properties": {"operation": {"$ref": "common.schema.json#/$defs/id"}}}
+      }
+    },
+    "attachable": {"$comment": "Offer the saved record as an attachment, printed with this report. Only one active package of a site can have it, because an attachment holds the number of a record and not its source.", "$ref": "common.schema.json#/$defs/id"}
+  }
+}

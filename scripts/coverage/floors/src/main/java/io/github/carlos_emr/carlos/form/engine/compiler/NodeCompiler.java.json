@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/NodeCompiler.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.2905982905983,
+    "instructions": 93.16843345111896,
+    "branches": 84.11214953271028,
+    "missedLines": [
+      142,
+      194
+    ],
+    "missedBranchLines": [
+      95,
+      97,
+      99,
+      103,
+      112,
+      125,
+      134,
+      140,
+      153,
+      183,
+      185,
+      193,
+      207,
+      208
+    ],
+    "executableLines": 117,
+    "sourceBlob": "d7a32149c7e02da40975004a8f3917d3106bfe34"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/CareTeamOperation.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.12663755458516,
+    "branches": 94.23076923076923,
+    "missedLines": [],
+    "missedBranchLines": [
+      82,
+      88,
+      92
+    ],
+    "executableLines": 47,
+    "sourceBlob": "960b4ea40b6a944dd9d5a8f30e3ce72bf225e4d6"
+  },
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+}

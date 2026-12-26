@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/DraftDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 13.793103448275861,
+    "instructions": 2.2044088176352705,
+    "branches": 0.0,
+    "missedLines": [
+      43,
+      45,
+      46,
+      47,
+      52,
+      57,
+      58,
+      59,
+      60,
+      65,
+      66,
+      67,
+      68,
+      69,
+      70,
+      71,
+      78,
+      79,
+      80,
+      81,
+      87,
+      88,
+      93,
+      94,
+      95
+    ],
+    "missedBranchLines": [
+      46,
+      58,
+      59,
+      66,
+      67,
+      68,
+      81,
+      87,
+      88,
+      94
+    ],
+    "executableLines": 29,
+    "sourceBlob": "e6712c03ede051646f2abb099f720e6394acc642"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

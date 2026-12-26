@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://carlos-emr.github.io/native-forms/spec/v1/common.schema.json",
+  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "title": "Shared definitions of the CARLOS native form specification v1",
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,127}$"},
+    "formId": {"$comment": "Key of a form, an edition or a chart entry. The CARLOS Questionnaire address allows the same names.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"},
+    "linkId": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,190}$"},
+    "column": {"$comment": "Some old tables have columns that begin with digits.", "type": "string", "pattern": "^([A-Za-z_][A-Za-z0-9_]{0,63}|[0-9]{1,8}[A-Za-z_][A-Za-z0-9_]{0,55})$"},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "release": {"type": "string", "pattern": "^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$"},
+    "language": {"type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"},
+    "province": {"type": "string", "pattern": "^[A-Z]{2}$"},
+    "keptGroup": {"$comment": "A package cannot hide a stored value. answers, when the key is missing: a stored value without a visible place is listed with the record, also on paper. details: it is in a second, folded list and not on paper, for a copy of patient, clinic, clinician or technical details that the original never printed and nobody could type.", "enum": ["answers", "details"]},
+    "address": {"$comment": "Path inside CARLOS without the context path.", "type": "string", "pattern": "^/[A-Za-z0-9_./-]{1,250}$", "not": {"pattern": "[.][.]"}},
+    "assetPath": {"type": "string", "pattern": "^assets/[A-Za-z0-9][A-Za-z0-9_.-]*(/[A-Za-z0-9][A-Za-z0-9_.-]*){0,3}$"},
+    "message": {
+      "$comment": "Literal text in the package language, or a key of the package locale files.",
+      "oneOf": [
+        {"type": "string", "maxLength": 4000},
+        {"type": "object", "required": ["text"], "additionalProperties": false,
+         "properties": {"text": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,127}$"},
+                        "with": {"type": "object", "additionalProperties": {"$ref": "#/$defs/expression"}}}},
+        {"type": "object", "required": ["value"], "additionalProperties": false,
+         "properties": {"value": {"$ref": "#/$defs/expression"}}}
+      ]
+    },
+    "words": {
+      "$comment": "A message without values to fill in: literal text in the package language, or a key of the package locale files.",
+      "oneOf": [
+        {"type": "string", "maxLength": 1000},
+        {"type": "object", "required": ["text"], "additionalProperties": false, "properties": {"text": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,127}$"}}}
+      ]
+    },
+    "expression": {
+      "$comment": "A literal or an object with one operator. The compiler checks operator names, argument counts and types.",
+      "oneOf": [
+        {"type": ["string", "number", "boolean", "null"]},
+        {"type": "object", "minProperties": 1, "maxProperties": 3,
+         "propertyNames": {"pattern": "^[a-z][A-Za-z]{0,31}$"}}
+      ]
+    }
+  }
+}
