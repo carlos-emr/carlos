@@ -481,6 +481,21 @@ async function run() {
             mimeType: 'application/pdf',
             buffer: fixture(Buffer.from(data, 'base64').toString('latin1')),
         };
+        // Simulate a host without any of pdf.js's local substitutes for non-embedded Helvetica.
+        await page.evaluate(() => {
+            const NativeFontFace = window.FontFace;
+            window.FontFace = class extends NativeFontFace {
+                constructor(family, source, descriptors) {
+                    const fallback =
+                        typeof source === 'string' && source.includes('/standard_fonts/LiberationSans-Regular.ttf');
+                    super(family, fallback ? source.replace(/local\([^)]+\),\s*/g, '') : source, descriptors);
+                    if (fallback) {
+                        window.helveticaFallback = this;
+                        window.FontFace = NativeFontFace;
+                    }
+                }
+            };
+        });
         await page.setInputFiles('#pdfFile', file);
         await page.waitForFunction(
             () =>
@@ -509,6 +524,26 @@ async function run() {
                 return ctx.getImageData(0, 0, 1, 1).data[0];
             });
         assert.equal(pixel, 255, 'the filled widget appearance must be absent');
+        assert.equal(await page.evaluate(() => window.helveticaFallback?.status), 'loaded');
+        // On page two, "Patient Name" begins at (40, 500) in PDF points, before the line at x=120.
+        const labelWidth = await page.locator('#pdfResults img').nth(1).evaluate(async (img) => {
+            await img.decode();
+            const scale = img.naturalWidth / 800;
+            const ctx = document.createElement('canvas').getContext('2d');
+            ctx.drawImage(img, -40 * scale, -(600 - 500 - 12) * scale);
+            const { data, width } = ctx.getImageData(0, 0, 80 * scale, 14 * scale);
+            let left = width,
+                right = -1;
+            for (let i = 0; i < data.length; i += 4) {
+                if (data[i] >= 128) continue;
+                const x = (i / 4) % width;
+                left = Math.min(left, x);
+                right = Math.max(right, x);
+            }
+            return (right - left + 1) / scale;
+        });
+        // The original label spans 71 points. Allow for rasterization differences across platforms.
+        assert.ok(Math.abs(labelWidth - 71) < 2, 'Helvetica label width in PDF points: ' + labelWidth);
         for (const fields of details) assert.ok(fields.some(([, tag]) => tag === 'patient_name'));
         if (process.env.PDF_SCREENSHOT) await page.screenshot({ path: process.env.PDF_SCREENSHOT });
         await page.click('#pdfApply');
