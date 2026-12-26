@@ -368,6 +368,8 @@
         <action name="admin/ereferral/saveSettings" class="io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettings2Action"/>
         <action name="admin/ereferral/requeueMessage" class="io.github.carlos_emr.carlos.integration.ereferral.web.RequeueEReferralMessage2Action"/>
 
+        <action name="smart/launch" class="io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunch2Action"/>
+
         <!-- SMART-on-FHIR v2.0 client & signing key admin routes (_admin.smart r/w). -->
         <action name="admin/smart/viewClients" class="io.github.carlos_emr.carlos.integration.smart.web.ViewSmartClients2Action">
             <result name="success">/WEB-INF/jsp/integration/smart/adminClients.jsp</result>

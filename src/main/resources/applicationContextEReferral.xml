@@ -176,9 +176,6 @@
         <property name="retryDeliveryHandler" ref="eReferralOutboundRetryDeliveryHandler"/>
         <property name="maintenanceActiveSupplier" ref="eReferralMaintenanceActiveSupplier"/>
         <property name="transactionManager" ref="transactionManager"/>
-        <property name="jtiReplayDao" ref="smartJtiReplayDao"/>
-        <property name="authorizationDao" ref="smartAuthorizationDao"/>
-        <property name="launchContextDao" ref="smartLaunchContextDao"/>
     </bean>
 
     <bean id="eReferralRetryScheduler"

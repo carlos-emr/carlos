@@ -56,7 +56,10 @@ import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4RestEndpointDispatc
 import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4RestService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforcementService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
+import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunch2Action;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartExpiryService;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
 import jakarta.servlet.FilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -418,11 +421,38 @@ class SmartAuthorizationServerUnitTest {
         assertThat(get(filter, "/.well-known/smart-configuration", null).getContentAsString()).contains(TOKEN_URL);
         assertThat(get(filter, "/smart/jwks", null).getContentAsString()).contains("keys", serverKey.getKid());
 
-        var launch = launchService.createEhrLaunch(staff, 1001, null, null, null, "corr-bc");
-        assertThat(launch.fhirBaseUrl()).isEqualTo(BASE_FHIR_URL);
+        var request = new MockHttpServletRequest("POST", "/carlos/smart/launch");
+        request.setSecure(true);
+        staff.setSession(request.getSession());
+        request.getSession().setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
+        var action = new CreateSmartLaunch2Action(securityInfoManager, launchService);
+        action.setDemographicNo(1001);
+        String handle;
+        try {
+            org.apache.struts2.ActionContext.of().bind();
+            org.apache.struts2.ServletActionContext.setRequest(request);
+            var denied = new MockHttpServletResponse();
+            org.apache.struts2.ServletActionContext.setResponse(denied);
+            action.execute();
+            assertThat(denied.getStatus()).isEqualTo(403);
+            assertThat(launchesByHash).isEmpty();
+            request.getSession().setAttribute(
+                    io.github.carlos_emr.carlos.mobile.MobileBrowser.class.getName() + ".verifiedLogin", 42);
+            var response = new MockHttpServletResponse();
+            org.apache.struts2.ServletActionContext.setResponse(response);
+            action.execute();
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+            var launch = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
+            assertThat(launch.size()).isEqualTo(2);
+            assertThat(launch.path("iss").asText()).isEqualTo(BASE_FHIR_URL);
+            handle = launch.path("launch").asText();
+        } finally {
+            org.apache.struts2.ActionContext.clear();
+        }
         String verifier = "FAKE-pkce-verifier-value-with-sufficient-entropy-0123456789";
         var staged = authService.stageAuthorizeRequest(CLIENT_ID, REDIRECT_URI, "code",
-                "launch patient/Patient.rs", "fake-state-123", BASE_FHIR_URL, launch.launchToken(),
+                "launch patient/Patient.rs", "fake-state-123", BASE_FHIR_URL, handle,
                 s256Challenge(verifier), "S256", BASE_FHIR_URL, "corr-bc");
         var consent = authService.decideConsent(staged.handle(), staff, true, "corr-bc");
         var token = authService.exchangeToken(new SmartAuthorizationService.TokenRequest(
@@ -452,6 +482,21 @@ class SmartAuthorizationServerUnitTest {
         var response = new MockHttpServletResponse();
         filter.doFilter(request, response, mock(FilterChain.class));
         return response;
+    }
+
+    @Test
+    void shouldPurgeExpiredSmartRowsIndependentlyOfReferralRetries_andDeferDuringMaintenance() {
+        var maintenance = mock(CdsImportMaintenanceService.class);
+        var expiry = new SmartExpiryService(jtiReplayDao, launchContextDao, authorizationDao, maintenance, fixedClock);
+        when(maintenance.isClinicalAccessBlocked()).thenReturn(true, false);
+        expiry.removeExpired();
+        verify(jtiReplayDao, never()).deleteExpiredBefore(any());
+        verify(launchContextDao, never()).deleteExpiredBefore(any());
+        verify(authorizationDao, never()).deleteExpiredBefore(any());
+        expiry.removeExpired();
+        verify(jtiReplayDao).deleteExpiredBefore(NOW);
+        verify(launchContextDao).deleteExpiredBefore(NOW.minusSeconds(3600));
+        verify(authorizationDao).deleteExpiredBefore(NOW.minusSeconds(7 * 86400L));
     }
 
     @Test

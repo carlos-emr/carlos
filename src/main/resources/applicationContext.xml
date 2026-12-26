@@ -422,6 +422,9 @@
         <task:scheduled-tasks scheduler="mobileMaintenanceScheduler">
             <task:scheduled ref="mobileAdministration" method="maintain" initial-delay="15000" fixed-delay="30000"/>
         </task:scheduled-tasks>
+		<task:scheduled-tasks>
+			<task:scheduled ref="smartExpiryService" method="removeExpired" initial-delay="60000" fixed-delay="3600000"/>
+		</task:scheduled-tasks>
 		<!-- Use the task registrar's private scheduler so a recovery batch cannot delay Oscar jobs. -->
 		<task:scheduled-tasks>
 			<task:scheduled ref="labMeasurementFilingService" method="recoverPendingFilings"

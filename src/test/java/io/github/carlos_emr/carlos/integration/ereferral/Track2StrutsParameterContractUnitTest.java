@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueue2Action;
 import io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrants2Action;
 import io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKey2Action;
+import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunch2Action;
 import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartConfig2Action;
 import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClient2Action;
 import java.lang.reflect.Method;
@@ -59,6 +60,7 @@ class Track2StrutsParameterContractUnitTest {
     private static final List<Class<?>> TRACK2_ACTIONS = List.of(
             SaveEReferralSettings2Action.class,
             RevokeSmartGrants2Action.class,
+            CreateSmartLaunch2Action.class,
             SaveSmartConfig2Action.class,
             SaveSmartClient2Action.class,
             RotateSmartSigningKey2Action.class,

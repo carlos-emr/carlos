@@ -213,4 +213,13 @@
           lazy-init="true">
         <constructor-arg ref="fhirR4RestService"/>
     </bean>
+    <bean id="smartExpiryService"
+          class="io.github.carlos_emr.carlos.integration.smart.service.SmartExpiryService"
+          lazy-init="true">
+        <constructor-arg ref="smartJtiReplayDao"/>
+        <constructor-arg ref="smartLaunchContextDao"/>
+        <constructor-arg ref="smartAuthorizationDao"/>
+        <constructor-arg ref="cdsImportMaintenanceService"/>
+        <constructor-arg ref="smartClock"/>
+    </bean>
 </beans>

@@ -26,15 +26,10 @@ import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLog
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralActorRole;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartJtiReplayDao;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -97,9 +92,6 @@ public class EReferralRetryWorkerService {
     private final Clock clock;
     private final AtomicBoolean lease = new AtomicBoolean(false);
     private TransactionTemplate transactionTemplate;
-    private SmartJtiReplayDao jtiReplayDao;
-    private SmartAuthorizationDao authorizationDao;
-    private SmartLaunchContextDao launchContextDao;
     private BooleanSupplier maintenanceActiveSupplier = () -> false;
     private RetryDeliveryHandler retryDeliveryHandler = entry ->
             new RetryAttemptOutcome(false, 503, "RETRY_HANDLER_UNCONFIGURED");
@@ -131,18 +123,6 @@ public class EReferralRetryWorkerService {
 
     public void setTransactionManager(PlatformTransactionManager transactionManager) {
         this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
-    }
-
-    public void setJtiReplayDao(SmartJtiReplayDao jtiReplayDao) {
-        this.jtiReplayDao = jtiReplayDao;
-    }
-
-    public void setAuthorizationDao(SmartAuthorizationDao authorizationDao) {
-        this.authorizationDao = authorizationDao;
-    }
-
-    public void setLaunchContextDao(SmartLaunchContextDao launchContextDao) {
-        this.launchContextDao = launchContextDao;
     }
 
     /**
@@ -199,7 +179,6 @@ public class EReferralRetryWorkerService {
                     rescheduled++;
                 }
             }
-            cleanupExpiredSmartRows();
             return new RetrySweepSummary(processed, delivered, rescheduled, deadLettered);
         } finally {
             lease.set(false);
@@ -246,31 +225,6 @@ public class EReferralRetryWorkerService {
         }
         messageLogDao.merge(entry);
         return resultCode;
-    }
-
-    private void cleanupExpiredSmartRows() {
-        Instant nowInstant = clock.instant();
-        if (jtiReplayDao != null) {
-            try {
-                inShortTx(() -> jtiReplayDao.deleteExpiredBefore(nowInstant));
-            } catch (RuntimeException ex) {
-                LOG.debug("Expired SMART JTI cleanup deferred ({})", ex.getClass().getSimpleName());
-            }
-        }
-        if (launchContextDao != null) {
-            try {
-                inShortTx(() -> launchContextDao.deleteExpiredBefore(nowInstant.minus(Duration.ofHours(1))));
-            } catch (RuntimeException ex) {
-                LOG.debug("Expired SMART launch cleanup deferred ({})", ex.getClass().getSimpleName());
-            }
-        }
-        if (authorizationDao != null) {
-            try {
-                inShortTx(() -> authorizationDao.deleteExpiredBefore(nowInstant.minus(Duration.ofDays(7))));
-            } catch (RuntimeException ex) {
-                LOG.debug("Expired SMART authorization cleanup deferred ({})", ex.getClass().getSimpleName());
-            }
-        }
     }
 
     private <T> T inShortTx(Supplier<T> work) {
