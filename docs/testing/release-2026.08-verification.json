@@ -5514,6 +5514,10 @@
               "container": ""
             },
             {
+              "name": "shouldKeepThePurgeLock_whenDumpAndAuditOutlastSessionIdleTimeout",
+              "container": ""
+            },
+            {
               "name": "shouldRetainBackedUpRows_whenAuditRecordingFailsBeforeDelete",
               "container": ""
             },
@@ -5924,7 +5928,7 @@
         "DemographicWebUnmergeIntegrationTest": 19,
         "BillingObecAlertDaoMariaDbIntegrationTest": 4,
         "SiteRenameClockMariaDbIntegrationTest": 8,
-        "AuditLogPurgeMariaDbIntegrationTest": 7,
+        "AuditLogPurgeMariaDbIntegrationTest": 8,
         "DemographicUpdateDaoTransactionIntegrationTest": 30,
         "LabMeasurementFilingQueueDaoIntegrationTest": 6,
         "FormBPMHDaoPersistenceIntegrationTest": 2,
