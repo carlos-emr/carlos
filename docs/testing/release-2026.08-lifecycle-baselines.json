@@ -156,16 +156,14 @@
     }
   ],
   "candidateCli": {
-    "mode": "source-built",
-    "tag": "1.5.5",
-    "version": "1.5.5",
-    "name": "carlos-ctl_1.5.5_all.deb",
-    "bytes": 451622,
-    "sha256": "d4c8831662f69a4cd2b008a921e3afd89c359f93e36180dafbcb325cfc80ae7d",
-    "sourceRepository": "https://github.com/carlos-emr/carlos-ctl",
-    "sourceCommit": "33df9914aad9ed783987454cd8776abfda1d7766"
+    "tag": "1.6.0",
+    "version": "1.6.0",
+    "name": "carlos-ctl_1.6.0_all.deb",
+    "bytes": 500326,
+    "sha256": "6c4d43881d22276fafe85dc97fe353ed4566d6ec790a9ebf4d1a958ea89fcfb5",
+    "url": "https://github.com/carlos-emr/carlos-ctl/releases/download/1.6.0/carlos-ctl_1.6.0_all.deb"
   },
   "candidateCliEvidence": {
-    "scope": "Ubuntu 26.04 source build of carlos-ctl 1.5.5 (33df9914aad9ed783987454cd8776abfda1d7766) with format-8 OSCAR 19 native form history import, resume protection and verification. CARLOS verifies these exact bytes when rebuilding the candidate and attaching the published CLI to a release."
+    "scope": "Published and SLSA-attested Ubuntu 26.04 release of carlos-ctl 1.6.0 (5f79a5da9431a71b115a03fd951d7bf6c226de1a) with carlos-ctl forms lifecycle management, format-8 OSCAR 19 native form history import, dry-run Rourke 2009 incompatibility reporting, resume protection and verification. CARLOS verifies these exact bytes and release attestation when attaching the published CLI to a release."
   }
 }

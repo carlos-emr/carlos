@@ -25,7 +25,7 @@ class LifecycleBaselineTest(unittest.TestCase):
 
     def test_candidate_cli_upgrade_keeps_all_published_predecessors_unchanged(self):
         document = self.document()
-        self.assertEqual(candidate_cli(document)['version'], '1.5.5')
+        self.assertEqual(candidate_cli(document)['version'], '1.6.0')
         self.assertEqual([row['cliVersion'] for row in required_baselines(document)], ['1.3.1', '1.3.0', '1.3.5', '1.3.7'])
         predecessor = next(row for row in document['assets'] if row['name'].startswith('carlos-ctl_'))
         self.assertNotEqual(candidate_cli(document)['sha256'], predecessor['sha256'])
@@ -44,6 +44,14 @@ class LifecycleBaselineTest(unittest.TestCase):
 
     def test_unpublished_candidate_needs_its_exact_source_and_actual_package_identity(self):
         document = self.document()
+        pin = dict(line.split('=', 1) for line in (Path(__file__).resolve().parents[2] / 'debian/carlos-ctl.pin').read_text().splitlines()
+                   if line and not line.startswith('#'))
+        published = document['candidateCli']
+        source_row = {name: published[name] for name in ('tag', 'version', 'name', 'bytes', 'sha256')}
+        source_row.update({'mode': 'source-built',
+                           'sourceRepository': 'https://github.com/carlos-emr/carlos-ctl',
+                           'sourceCommit': pin['fallback']})
+        document['candidateCli'] = source_row
         row = candidate_cli(document)
         self.assertEqual(row['mode'], 'source-built')
         self.assertEqual(row['sourceRepository'], 'https://github.com/carlos-emr/carlos-ctl')
@@ -56,13 +64,12 @@ class LifecycleBaselineTest(unittest.TestCase):
 
     def test_published_candidate_remains_bound_to_its_exact_release_url(self):
         document = self.document()
-        source = document['candidateCli']
-        row = {name: source[name] for name in ('tag', 'version', 'name', 'bytes', 'sha256')}
-        row['url'] = 'https://github.com/carlos-emr/carlos-ctl/releases/download/' + row['tag'] + '/' + row['name']
-        document['candidateCli'] = row
-        self.assertEqual(candidate_cli(document), row)
-        row['url'] = 'https://example.invalid/candidate.deb'
-        with self.assertRaises(EvidenceError): candidate_cli(document)
+        row = candidate_cli(document)
+        expected_url = 'https://github.com/carlos-emr/carlos-ctl/releases/download/' + row['tag'] + '/' + row['name']
+        self.assertEqual(row['url'], expected_url)
+        broken = copy.deepcopy(document)
+        broken['candidateCli']['url'] = 'https://example.invalid/candidate.deb'
+        with self.assertRaises(EvidenceError): candidate_cli(broken)
 
     def test_a_second_tag_on_the_same_commit_cannot_replace_historical_qualification(self):
         document = self.document()

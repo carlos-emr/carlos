@@ -134,7 +134,10 @@ Depends:
 # native form histories, including patient links and page answers.
 # 1.5.5 reads the format-8 manifest, protects interrupted native copies
 # and checks the Invoice and BC-AR 2020 destinations on both profiles.
- carlos-ctl (>= 1.5.5),
+# 1.6.0 adds carlos-ctl forms package lifecycle management, reports
+# incompatible BC Rourke 2009 source tables during dry-run assessment,
+# and hardens native-form backup and restore verification.
+ carlos-ctl (>= 1.6.0),
  debconf (>= 0.5) | debconf-2.0,
 # --- eForm renderer (vendored Chromium under /usr/lib/carlos-emr/chromium) ---
 # Chromium's direct DT_NEEDED set, minus what the Essential/base system already

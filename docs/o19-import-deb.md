@@ -11,7 +11,7 @@ Development tooling (manifest generator, rehearsal fixtures):
 
 ## Clinic settings
 
-Use `carlos-ctl` 1.5.5 or later with this package. After copying the OSCAR 19
+Use `carlos-ctl` 1.6.0 or later with this package. After copying the OSCAR 19
 facilities, the importer replaces four installation defaults in
 `SystemPreferences`. Digital signatures, group notes and encounter time are
 each enabled if any enabled facility used that feature. The drug interaction
@@ -141,10 +141,9 @@ the import stops at its checks and copies nothing; keep the source database.
 702 answers of the form were never stored by OSCAR 19 in such a table, without a
 message, and no import can bring them back.
 
-**The dry run does not report this** up to carlos-ctl 1.5.5. Version 1.6.0, which
-is not published yet, names the table in the dry run, and its verdict is then
-`no-go`. With an older version, look at the OSCAR database yourself before you
-plan the change-over:
+**The dry run does not report this** up to carlos-ctl 1.5.5. Version 1.6.0
+names the table in the dry run, and its verdict is then `no-go`. With an older
+version, look at the OSCAR database yourself before you plan the change-over:
 
 ```sql
 SELECT COUNT(*) FROM formRourke2009;
