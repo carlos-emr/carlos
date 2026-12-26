@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/FormPersistence.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 95.49180327868852,
+    "branches": 81.81818181818181,
+    "missedLines": [],
+    "missedBranchLines": [
+      92,
+      102,
+      116,
+      117
+    ],
+    "executableLines": 37,
+    "sourceBlob": "fcb9e5353a2fa234df9caf7bedef2262f51306e3"
+  },
+  "evidenceSha256": "c2729a01d40aac1c556639e7d03e82fdd346fb6e9ad282ea86ea0173d5b3e607"
+}

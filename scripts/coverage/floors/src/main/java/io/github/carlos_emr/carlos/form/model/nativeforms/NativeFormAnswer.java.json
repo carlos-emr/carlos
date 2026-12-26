@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/model/nativeforms/NativeFormAnswer.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 93.33333333333333,
+    "instructions": 94.11764705882354,
+    "branches": 100.0,
+    "missedLines": [
+      76
+    ],
+    "missedBranchLines": [],
+    "executableLines": 15,
+    "sourceBlob": "a105982beb0879c560417d982cbe1fd06b1be7ee"
+  },
+  "evidenceSha256": "c2729a01d40aac1c556639e7d03e82fdd346fb6e9ad282ea86ea0173d5b3e607"
+}

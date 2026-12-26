@@ -3,39 +3,25 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/LiveTable.java",
   "kind": "floor",
   "floor": {
-    "lines": 68.08510638297872,
-    "instructions": 74.75728155339806,
-    "branches": 62.903225806451616,
+    "lines": 89.36170212765957,
+    "instructions": 96.57701711491443,
+    "branches": 85.48387096774194,
     "missedLines": [
-      72,
-      79,
-      89,
-      90,
-      91,
-      92,
-      93,
-      99,
-      104,
-      105,
-      106,
-      111,
-      112,
-      116,
-      150
+      80,
+      124,
+      125,
+      126,
+      151
     ],
     "missedBranchLines": [
-      61,
-      70,
-      89,
-      93,
-      99,
-      106,
-      111,
-      116,
-      133
+      62,
+      71,
+      121,
+      128,
+      129
     ],
     "executableLines": 47,
-    "sourceBlob": "cc9d6837f549c3aa68bee8449947e678266f51b2"
+    "sourceBlob": "fedf7a28205fe56f0ffc8e1e96723625c1852c72"
   },
-  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+  "evidenceSha256": "c2729a01d40aac1c556639e7d03e82fdd346fb6e9ad282ea86ea0173d5b3e607"
 }

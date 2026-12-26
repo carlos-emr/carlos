@@ -3,48 +3,20 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/ReleaseDao.java",
   "kind": "floor",
   "floor": {
-    "lines": 15.384615384615385,
-    "instructions": 5.0,
-    "branches": 0.0,
+    "lines": 94.73684210526316,
+    "instructions": 90.94827586206897,
+    "branches": 60.0,
     "missedLines": [
-      45,
-      46,
-      48,
-      49,
-      52,
-      53,
-      54,
-      59,
-      60,
-      65,
-      66,
-      67,
-      68,
-      69,
-      70,
-      71,
-      72,
-      73,
-      77,
-      81,
-      85,
-      88,
-      89,
-      90,
-      91,
       92,
-      96,
-      97,
-      98,
-      102
+      93
     ],
     "missedBranchLines": [
-      60,
-      68,
-      85
+      63,
+      71,
+      88
     ],
-    "executableLines": 34,
-    "sourceBlob": "5cf89b5fd27de6f8e604737738767e279e0b7559"
+    "executableLines": 38,
+    "sourceBlob": "bf05ff69c2fcaf7772b51a34a890c377d8add5e1"
   },
-  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+  "evidenceSha256": "c2729a01d40aac1c556639e7d03e82fdd346fb6e9ad282ea86ea0173d5b3e607"
 }

@@ -3,32 +3,13 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/BilledServiceLoader.java",
   "kind": "floor",
   "floor": {
-    "lines": 27.77777777777778,
-    "instructions": 24.545454545454547,
-    "branches": 0.0,
-    "missedLines": [
-      64,
-      65,
-      66,
-      67,
-      68,
-      69,
-      70,
-      71,
-      72,
-      76,
-      78,
-      79,
-      80
-    ],
-    "missedBranchLines": [
-      64,
-      69,
-      76,
-      78
-    ],
-    "executableLines": 18,
-    "sourceBlob": "c9aa5e5dd4bea30024741c8fe6b5b37f32bff568"
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 21,
+    "sourceBlob": "5cc934339d4c361f6e1380ed1c906eb3039e804f"
   },
-  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+  "evidenceSha256": "c2729a01d40aac1c556639e7d03e82fdd346fb6e9ad282ea86ea0173d5b3e607"
 }

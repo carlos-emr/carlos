@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/model/nativeforms/NativeFormLedger.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 93.10344827586206,
+    "instructions": 93.54838709677419,
+    "branches": 100.0,
+    "missedLines": [
+      121,
+      133
+    ],
+    "missedBranchLines": [],
+    "executableLines": 29,
+    "sourceBlob": "f6cf2fc738a53d5aa29f702049adee0e358a7947"
+  },
+  "evidenceSha256": "c2729a01d40aac1c556639e7d03e82fdd346fb6e9ad282ea86ea0173d5b3e607"
+}
