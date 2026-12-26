@@ -58,7 +58,7 @@ class JasperReportTemplatesIntegrationTest {
         }
     }
 
-    private static boolean isJasperTemplate(Path path) {
+    static boolean isJasperTemplate(Path path) {
         String name = path.toString();
         if (name.endsWith(".jrxml")) {
             return true;
