@@ -23,6 +23,7 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -82,8 +83,15 @@ public class ImagePDFCreator {
     private static final long MAX_SOURCE_TOTAL_PIXELS = 200_000_000L;
     private static final long MAX_IMAGE_FILE_BYTES = MAX_SOURCE_TOTAL_PIXELS * 3L;
     private static final int MAX_TIFF_FRAMES = 500;
-    private static final byte[] JPEG_2000_FILE = {0, 0, 0, 12, 'j', 'P', ' ', ' ', '\r', '\n', (byte) 0x87, '\n'};
+    private static final byte[] JPEG_2000_FILE = jpeg2000FileSignature();
     private static final byte[] JPEG_2000_CODESTREAM = {(byte) 0xFF, 0x4F, (byte) 0xFF, 0x51};
+
+    @SuppressFBWarnings(
+            value = "HARD_CODE_KEY",
+            justification = "ISO/IEC 15444-1 JPEG 2000 file signature magic bytes, not a cryptographic key")
+    private static byte[] jpeg2000FileSignature() {
+        return new byte[] {0, 0, 0, 12, 'j', 'P', ' ', ' ', '\r', '\n', (byte) 0x87, '\n'};
+    }
 
     private static final float PAGE_MARGIN_PT = 36f;
     private static final float HEADER_RESERVED_HEIGHT_PT = 28f;

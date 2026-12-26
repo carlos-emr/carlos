@@ -112,7 +112,7 @@ public class HrmPayloadDecryptor {
      * @throws HrmDecryptionException if any fail-closed validation or cryptographic step fails
      */
     public byte[] decrypt(byte[] ciphertext, String hexKey, int maxPayloadBytes) throws HrmDecryptionException {
-        return decryptReport(ciphertext, hexKey, maxPayloadBytes).xml();
+        return decrypt(ciphertext, hexKey, maxPayloadBytes, null);
     }
 
     /**
@@ -124,11 +124,19 @@ public class HrmPayloadDecryptor {
      * @return DecryptedReport validated UTF-8 plaintext XML bytes and their former encoding
      * @throws HrmDecryptionException if any fail-closed validation or cryptographic step fails
      */
+    public DecryptedReport decryptReport(byte[] ciphertext, String hexKey, int maxPayloadBytes)
+            throws HrmDecryptionException {
+        String[] convertedFromOut = new String[1];
+        byte[] xml = decrypt(ciphertext, hexKey, maxPayloadBytes, convertedFromOut);
+        return new DecryptedReport(xml, convertedFromOut[0]);
+    }
+
     // ECB_MODE, CIPHER_INTEGRITY: the sender chooses this cipher, and it has no authentication tag that could be checked.
     @SuppressFBWarnings(
             value = {"ECB_MODE", "CIPHER_INTEGRITY"},
             justification = "AES/ECB/PKCS5Padding is mandated exclusively by the external OntarioMD HRM SFTP wire specification for inbound files; internal storage uses EncryptionUtils AES-GCM")
-    public DecryptedReport decryptReport(byte[] ciphertext, String hexKey, int maxPayloadBytes)
+    private byte[] decrypt(
+            byte[] ciphertext, String hexKey, int maxPayloadBytes, String[] convertedFromOut)
             throws HrmDecryptionException {
         int effectiveLimit = maxPayloadBytes > 0 ? maxPayloadBytes : DEFAULT_MAX_PAYLOAD_BYTES;
         if (hexKey == null || hexKey.isBlank()) {
@@ -177,7 +185,10 @@ public class HrmPayloadDecryptor {
                         FailureReason.PAYLOAD_TOO_LARGE,
                         "HRM decrypted payload exceeds maximum permitted size");
             }
-            return report;
+            if (convertedFromOut != null && convertedFromOut.length > 0) {
+                convertedFromOut[0] = report.convertedFrom();
+            }
+            return report.xml();
         } catch (HrmDecryptionException e) {
             throw e;
         } catch (GeneralSecurityException e) {

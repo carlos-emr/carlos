@@ -245,6 +245,10 @@ public class BillingShortcutPg2Service {
      * calendar date, is an error rather than skipped, so no date the clinician chose is quietly
      * left off the bill.
      */
+    // FindSecBugs POTENTIAL_XML_INJECTION: service dates are parsed LocalDate ISO strings, rowsHtml is pre-encoded by calculate(), and totals are BigDecimal values.
+    @SuppressFBWarnings(
+            value = "POTENTIAL_XML_INJECTION",
+            justification = "serviceDate is LocalDate.toString(), rowsHtml is built by calculate() with SafeEncode.forHtml, and totals are BigDecimal amounts")
     private Review review(HttpServletRequest request) {
         Review review = new Review();
         List<String> serviceDates = Arrays.stream(nullToEmpty(request.getParameter("billDate")).split("\\s+"))
@@ -493,8 +497,10 @@ public class BillingShortcutPg2Service {
         return clinicNo != null && !clinicNo.isEmpty() && sliCode.startsWith(clinicNo);
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    // FindSecBugs IMPROPER_UNICODE, POTENTIAL_XML_INJECTION: case-insensitive comparison of an internal billing code; HTML review rows encode all text values with SafeEncode.forHtml and append numeric BigDecimal/int amounts and pre-encoded unpricedRows.
+    @SuppressFBWarnings(
+            value = {"IMPROPER_UNICODE", "POTENTIAL_XML_INJECTION"},
+            justification = "IMPROPER_UNICODE: case-insensitive comparison of a billing service code; POTENTIAL_XML_INJECTION: HTML calculation rows encode all dynamic strings with SafeEncode.forHtml and append numeric BigDecimal/int values and pre-encoded unpricedRows")
     private CalcResult calculate(HttpServletRequest request, String serviceDate) {
         // Prices the bill on one service date: first the typed rows (`serviceDate{i}` with
         // `serviceUnit{i}`), then the codes ticked in page 1's grid (`code_xml_<code>`), each at the
@@ -657,7 +663,8 @@ public class BillingShortcutPg2Service {
                 bdPerc = bdPerc.min(BillingMoney.amount(aMaxFee[idx3]));
                 bdPerc = bdPerc.max(BillingMoney.amount(aMinFee[idx3]));
                 msg.append("<tr bgcolor='ivory'><td align='right' colspan='2'>Adjust to (")
-                        .append(aMinFee[idx3]).append(", ").append(aMaxFee[idx3]).append("): </td>")
+                        .append(SafeEncode.forHtml(aMinFee[idx3])).append(", ")
+                        .append(SafeEncode.forHtml(aMaxFee[idx3])).append("): </td>")
                         .append("<td align='right'>").append(bdPerc).append("</td></tr>");
             }
             bdTotal = bdTotal.add(bdPerc);

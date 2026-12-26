@@ -44,7 +44,10 @@
 
     // A document of its own, outside the page: nothing in it runs, and none of its pictures load.
     function parseOutsidePage(htmlValue) {
-        return $(new DOMParser().parseFromString("<!DOCTYPE html><html><body>" + htmlValue, "text/html").body);
+        var inertDoc = document.implementation.createHTMLDocument("");
+        var container = inertDoc.createElement("div");
+        container.innerHTML = htmlValue; // nosemgrep: javascript.browser.security.insecure-document-method.insecure-document-method -- detached inert document without browsing context; callers sanitize with DOMPurify
+        return $(container);
     }
 
     $.fn.convertImageNodes = function (basePath) {

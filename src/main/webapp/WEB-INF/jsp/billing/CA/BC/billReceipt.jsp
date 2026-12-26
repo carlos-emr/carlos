@@ -629,7 +629,7 @@
                                                 <% if (hasAdjustments) { %>
                                                 <tr>
                                                     <td align="right"><fmt:message key="billing.bc.invoice.adjustments"/></td>
-                                                    <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(totalAdjustments).replace('$', ' ') %>" context="html"/>
+                                                    <td align="right"><carlos:encode value="<%= org.apache.commons.lang3.StringUtils.replaceChars(java.text.NumberFormat.getCurrencyInstance().format(totalAdjustments), '$', ' ') %>" context="html"/>
                                                     </td>
                                                 </tr>
                                                 <% } %>

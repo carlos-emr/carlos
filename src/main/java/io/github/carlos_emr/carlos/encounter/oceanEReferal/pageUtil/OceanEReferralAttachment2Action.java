@@ -38,6 +38,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
@@ -447,6 +448,10 @@ public class OceanEReferralAttachment2Action extends ActionSupport {
     }
 
     /** Turns the whole selection down with a text for the user, which the consultation form shows. */
+    // FindSecBugs XSS_SERVLET: writes a server-side localized resource-bundle message as text/plain with X-Content-Type-Options: nosniff, never HTML or request-controlled input.
+    @SuppressFBWarnings(
+            value = "XSS_SERVLET",
+            justification = "Writes a server-side localized resource-bundle message as text/plain with X-Content-Type-Options: nosniff, never HTML or request-controlled input")
     private static void refuse(HttpServletRequest request, HttpServletResponse response, String messageKey)
             throws IOException {
         response.setStatus(HttpServletResponse.SC_FORBIDDEN);

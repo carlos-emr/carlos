@@ -153,11 +153,14 @@ function sanitizeHtml(html, config) {
  * "template" note: a letter is stored with the relative address of a picture, not with the marker.
  *
  * @param {string} html - Raw HTML of a saved letter, a template or the source view
+ * @param {boolean} [isStoredContent] - True when restoring a saved letter so stored signatures are mapped
  * @returns {string|null} Sanitized HTML string, or null if DOMPurify is unavailable
  */
-function sanitizeLetterHtml(html) {
+function sanitizeLetterHtml(html, isStoredContent) {
 	var safeHtml = sanitizeHtml(html);
-	return safeHtml === null ? null : sanitizeHtml(jQuery().convertImagePaths(safeHtml, cfg_isrc));
+	if (safeHtml === null) { return null; }
+	if (isStoredContent) { safeHtml = mapSavedSignatures(safeHtml); }
+	return sanitizeHtml(jQuery().convertImagePaths(safeHtml, cfg_isrc));
 }
 
 function insertEditControl() {
@@ -352,7 +355,7 @@ function seteditControlContents(editorname, value, isStoredContent, keepPendingS
 	if (!keepPendingSourceView) { pendingMeasureSourceView = null; }
 
 	// null means DOMPurify unavailable → fail closed with textContent.
-	var sanitized = sanitizeLetterHtml(value);
+	var sanitized = sanitizeLetterHtml(value, isStoredContent);
 
 	// Get the editor iframe's document — designMode is set on the iframe, not the top-level document
 	var editorDoc;
@@ -1453,9 +1456,10 @@ function submitFaxButton() {
 	 */
 	function mapSavedSignatures(html) {
 		// The library is not loaded in a form without signatures, and is empty when they are switched off.
-		if (typeof storedSignatureUrl !== 'function') { return html; }
-		// A parsed document outside the page loads no image, so the old address is never requested.
-		var letter = new DOMParser().parseFromString(html, 'text/html');
+		if (typeof storedSignatureUrl !== 'function' || typeof DOMPurify === 'undefined') { return html; }
+		// DOMPurify builds an inert body outside the active document, so old signature URLs are not requested.
+		var letter = DOMPurify.sanitize(html, { RETURN_DOM: true });
+		if (!letter) { return html; }
 		var mapped = false;
 		Array.prototype.forEach.call(letter.querySelectorAll('img[src*="digitalSignatureId="]'), function(image) {
 			var address = storedSignatureUrl(image.getAttribute('src'), true);
@@ -1464,7 +1468,7 @@ function submitFaxButton() {
 				mapped = true;
 			}
 		});
-		return mapped ? letter.head.innerHTML + letter.body.innerHTML : html;
+		return mapped ? letter.innerHTML : html;
 	}
 
 	/**
@@ -1562,7 +1566,6 @@ function submitFaxButton() {
 				contents = contents.replace(/&lt;/g, "<");
 				contents = contents.replace(/&quot;/g, '"');
 				contents = contents.replace(/&amp;/g, "&");
-				contents = mapSavedSignatures(contents);
 				// designMode MUST be enabled BEFORE the contents are written.
 				// seteditControlContents() only writes into the iframe when its document is
 				// already in designMode, and otherwise falls through to a branch that assigns

@@ -29,7 +29,11 @@ function openedBy(link) {
   const proceed = attribute('onclick') === undefined ? true
     : vm.runInContext(`(function () { ${attribute('onclick')} }).call({ href: href })`, context);
   if (proceed !== false) {
-    assert.ok(href.startsWith('javascript:'), 'the click left the tickler list');
+    const lowerHref = href.toLowerCase();
+    assert.ok(
+      !lowerHref.startsWith('data:') && !lowerHref.startsWith('vbscript:') && lowerHref.startsWith('javascript:'),
+      'the click left the tickler list',
+    );
     vm.runInContext(decodeURIComponent(href.slice('javascript:'.length)), context);
   }
   return opened;

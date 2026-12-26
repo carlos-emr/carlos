@@ -31,6 +31,7 @@ import java.util.Objects;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.SxmlMisc;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -147,6 +148,10 @@ public final class ProviderRecordPhoneForm {
     }
 
     /** All existing non-contact properties and the complete readable before-image of each contact. */
+    // FindSecBugs BEAN_PROPERTY_INJECTION: copies fixed JavaBean fields between trusted persisted Provider and ProviderArchive entities, never from HTTP request parameters.
+    @SuppressFBWarnings(
+            value = "BEAN_PROPERTY_INJECTION",
+            justification = "Copies fixed JavaBean fields between trusted persisted Provider and ProviderArchive entities, never from HTTP request parameters")
     private static ProviderArchive snapshot(Provider provider) {
         ProviderArchive row = new ProviderArchive();
         BeanUtils.copyProperties(provider, row);

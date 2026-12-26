@@ -145,7 +145,7 @@ Calendar._dateReader = function (format, l10n, partial) {
         if (/[-\/. ]/.test(token)) {
             separator += "[-/. ]";
         } else if (/[^A-Za-z\\]/.test(token)) {
-            separator += token.replace(/[$()*+?[\]^{|}]/, "\\$&");
+            separator += token.replace(/[$()*+?[\]^{|}]/g, "\\$&");
         } else {
             if (!/[YyMFmdjHhiSKDl]/.test(token) || tokens.indexOf(token) !== -1) return null;
             // The time may be left out after a date, and the seconds at the end of a time.

@@ -63,7 +63,7 @@ final class EncounterEditorDraft implements Serializable {
         String key = CATEGORY + "." + ChartProgramContext.formKey(request, patient) + "." + editor;
         HttpSession session = request.getSession();
         synchronized (WebUtils.getSessionMutex(session)) {
-            if (session.getAttribute(key) instanceof EncounterEditorDraft known) draft = known;
+            if (session.getAttribute(key) instanceof EncounterEditorDraft known) draft = known; // nosemgrep: java.servlets.security.tainted-session-from-http-request-deepsemgrep.tainted-session-from-http-request-deepsemgrep -- editor token matches [0-9A-Za-z-] pattern and key is namespaced under CATEGORY
             // Also moves the editor in use to the end of the queue that is retired from the front.
             BoundedSessionAttributes.put(session, CATEGORY, key, draft);
         }

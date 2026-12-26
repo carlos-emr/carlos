@@ -122,7 +122,7 @@ function draw(fields, saved) {
   return fields.replace(/<input[^>]*>/g, (field) => {
     if (!saved) return field.replace(/oscarDB=(\w+)/, (tag, name) => `${tag} value="${patientData[name]}"`);
     const [, name] = field.match(/ name="([^"]*)"/) || [];
-    return name && name in saved ? field.replace(/ value="[^"]*"/, '').replace('>', ` value="${saved[name]}">`) : field;
+    return name && name in saved ? `${field.replace(/ value="[^"]*"/, '').slice(0, -1)} value="${saved[name]}">` : field;
   });
 }
 

@@ -35,8 +35,14 @@ async function checkCoverValidation(browser, readerLoaded) {
     const handlers = jsp.match(/\$\("#additionalRecipient_fax_btn"\)\.click\([\s\S]*?(?=\n    \}\)\s*<\/script>)/);
     assert.ok(headScript && formTag && handlers);
     // The waiting overlay as the page includes it, without its server parts.
-    const overlay = fs.readFileSync(path.join(web, 'WEB-INF/jsp/includes/spinner.jspf'), 'utf8')
-        .replace(/<%--[\s\S]*?--%>/g, '').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<%=[\s\S]*?%>/g, '');
+    const spinnerJspf = fs.readFileSync(path.join(web, 'WEB-INF/jsp/includes/spinner.jspf'), 'utf8');
+    const styleStart = spinnerJspf.indexOf('<style>');
+    const styleEnd = spinnerJspf.indexOf('</style>', styleStart);
+    const markupStart = spinnerJspf.indexOf('<div id="oscar-spinner-screen"', styleEnd);
+    assert.ok(styleStart >= 0 && styleEnd > styleStart && markupStart > styleEnd,
+        'expected <style> and #oscar-spinner-screen in spinner.jspf');
+    const overlay = (spinnerJspf.slice(styleStart, styleEnd + '</style>'.length)
+        + '\n' + spinnerJspf.slice(markupStart)).replace(/<%=[\s\S]*?%>/g, '');
     const page = await browser.newPage();
     const posts = [];
     await page.route('**/*', async route => {
