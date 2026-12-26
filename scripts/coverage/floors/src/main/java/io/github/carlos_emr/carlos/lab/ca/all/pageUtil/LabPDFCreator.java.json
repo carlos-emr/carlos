@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/LabPDFCreator.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 721,
-    "lines": 85.71428571428571,
-    "instructions": 89.70588235294117,
-    "branches": 77.77777777777777,
-    "sourceBlob": "8a9748f522565be2cd3dffbd0437bd88968dd901"
+    "executableLines": 759,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 89.87341772151899,
+    "sourceBlob": "69c0b407184aac1c88c15cea0b2d7b0431f7263b"
   },
-  "evidenceSha256": "b2a7a65aee780325fa4daf8d1b9ad3507617bc5c89f1b36b79e2130c86f0c0c9"
+  "evidenceSha256": "75d929ae86ea971ff4f50f9271a45a611fcb27e9268e93c1174a6c8e60dfab63"
 }
