@@ -45,9 +45,10 @@ import java.util.Optional;
 
 /**
  * {@code GET dhdr/history}: the DHDR page for one patient (plan sections 5.2 and 11.3). The page
- * opens with the patient's CARLOS identity and the first search's period; its script then posts
- * the search. Enabled but not set up, the page still opens and says what an administrator must
- * finish.
+ * opens with the patient's CARLOS identity and the default search period; the user clicks Search to
+ * post {@code dhdr/search} (the script auto-posts only when resuming a pending search straight
+ * after a ONE ID reconnect). Enabled but not set up, the page still opens and says what an
+ * administrator must finish.
  *
  * <p>Order: {@code _rx} read for the named patient, then the method, then availability (404
  * outside Ontario, while DHDR is disabled, and while its tables cannot be read).</p>

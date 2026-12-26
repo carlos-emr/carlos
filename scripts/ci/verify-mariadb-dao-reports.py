@@ -60,6 +60,10 @@ BOUND_FAMILIES = {
         "io.github.carlos_emr.carlos.utility.SpecialistContactEditPersisterIntegrationTest",
     "RptFormQueryIntegrationTest":
         "io.github.carlos_emr.carlos.report.pageUtil.RptFormQueryIntegrationTest",
+    "ScheduleContextPersisterIntegrationTest":
+        "io.github.carlos_emr.carlos.schedule.workspace.ScheduleContextPersisterIntegrationTest",
+    "ScheduleMovePersisterIntegrationTest":
+        "io.github.carlos_emr.carlos.schedule.workspace.ScheduleMovePersisterIntegrationTest",
 }
 
 CRITICAL = {
@@ -286,6 +290,21 @@ REQUIRED_CASES = {
         "shouldRequireReconciliationForLateWritesBehindAnAlreadyReturnedCursor",
         "shouldRetainTheDaoHardPageLimit_atMaximumNativePageSize",
     },
+    "ScheduleContextPersisterIntegrationTest": {
+        "shouldSaveBothChoices_whenTwoSessionsSaveFirstChoiceAtOnce",
+        "shouldCreateThenUpdate_whenProviderSavesTwice",
+        "shouldReturnStoredCollections_whenReadAfterTransaction",
+        "shouldKeepOtherColumns_whenPreferencePageSavesAtOnce",
+        "shouldReturnCommittedRow_whenAlreadyReadInTransaction",
+    },
+    "ScheduleMovePersisterIntegrationTest": {
+        "shouldAskForOverlap_whenAnotherMoveTakesTheSlotWhileItWaits",
+        "shouldStoreTheMove_whenTheUserConfirmedTheOverlap",
+        "shouldAskForOverlap_whenAnOvernightVisitFromTheDayBeforeReachesTheSlot",
+        "shouldStoreTheMove_whenTheSlotHoldsOnlyACancelledAppointment",
+        "shouldRefuseTheMove_whenTheAppointmentChangedSinceTheCheck",
+        "shouldRefuseTheMove_whenTheTargetProviderIsNotOnFile",
+    },
     "SoapTokenHousekeepingDaoIntegrationTest": {
         *(f"shouldUseEpochExpiryAcrossDatabaseZones_withoutDeletingRecentOrOtherPurposeTokens(String)[{index}]"
           for index in (1, 2, 3)),
@@ -475,6 +494,8 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                           "SiteRenameClockMariaDbIntegrationTest": 8,
                           "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
                           "ScheduleSyncMariaDbIntegrationTest": 9,
+                          "ScheduleContextPersisterIntegrationTest": len(REQUIRED_CASES["ScheduleContextPersisterIntegrationTest"]),
+                          "ScheduleMovePersisterIntegrationTest": len(REQUIRED_CASES["ScheduleMovePersisterIntegrationTest"]),
                           PRESCRIBING_FAMILY: len(REQUIRED_CASES[PRESCRIBING_FAMILY]),
                           "UserPropertyDAOIntegrationTest": len(REQUIRED_CASES["UserPropertyDAOIntegrationTest"]),
                           "CdsImportedDispenseUnitResolverIntegrationTest": 1,

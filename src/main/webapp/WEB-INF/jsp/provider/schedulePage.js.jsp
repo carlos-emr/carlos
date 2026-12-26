@@ -175,6 +175,7 @@ function initializeQSArray() {
     qsParm['month'] = null;
     qsParm['day'] = null;
     qsParm['view'] = null;
+    qsParm['scheduleView'] = null;
     qsParm['curProvider'] = null;
     qsParm['curProviderName'] = null;
     qsParm['displaymode'] = null;
@@ -193,7 +194,7 @@ function getQSValues() {
         if (pos > 0) {
             var key = parms[i].substring(0, pos);
             var val = parms[i].substring(pos + 1);
-            qsParm[key] = decodeURIComponent(val);
+            qsParm[key] = decodeURIComponent(val.replace(/\+/g, ' '));
         }
     }
 }
@@ -282,6 +283,9 @@ function getLocation(id, multiplier) {
         + '&dboperation=' + encodeURIComponent(qsParm['dboperation'] || 'searchappointmentday')
         + '&viewall=' + encodeURIComponent(qsParm['viewall'] || '0');
 
+    if (qsParm['scheduleView'] === 'legacy' && (qsParm['view'] === '1' || qsParm['weekView'] === 'true')) {
+        destination += '&scheduleView=legacy';
+    }
     if (qsParm['curProvider']) {
         destination += '&curProvider=' + encodeURIComponent(qsParm['curProvider']);
     }
@@ -855,8 +859,8 @@ if (parts.length > 1) {
     for (var i = 0; i < pairs.length; i++) {
         if (!pairs[i]) { continue; }
         var kv = pairs[i].split('=');
-        var name = decodeURIComponent(kv[0]);
-        var value = kv.length > 1 ? decodeURIComponent(kv.slice(1).join('=')) : '';
+        var name = decodeURIComponent(kv[0].replace(/\+/g, ' '));
+        var value = kv.length > 1 ? decodeURIComponent(kv.slice(1).join('=').replace(/\+/g, ' ')) : '';
         body.append(name, value);
     }
 }

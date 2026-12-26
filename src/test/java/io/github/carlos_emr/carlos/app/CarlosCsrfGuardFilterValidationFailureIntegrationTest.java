@@ -6,20 +6,26 @@ package io.github.carlos_emr.carlos.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Stream;
 
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.apache.logging.log4j.Level;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
@@ -90,8 +96,15 @@ class CarlosCsrfGuardFilterValidationFailureIntegrationTest {
         }
     }
 
-    @Test
-    void shouldLogFailureAndRenderTheValidatedRead_whenTokenGenerationFails() throws Exception {
+    static Stream<RuntimeException> tokenServiceFailures() {
+        return Stream.of(new IllegalStateException("FAKE token service unavailable"),
+                new IllegalArgumentException("FAKE invalid token configuration"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("tokenServiceFailures")
+    @DisplayName("should reject with 503 and log an error when token generation fails on an active session")
+    void shouldRejectWithServiceUnavailable_whenTokenGenerationFailsOnActiveSession(RuntimeException failure) throws Exception {
         try (CsrfGuardFixture fixture = CsrfGuardFixture.loadShippedConfiguration();
              LogCapture logs = LogCapture.forLogger(CarlosCsrfGuardFilter.class)) {
             MockHttpServletRequest request = scheduleRequest("GET");
@@ -99,24 +112,51 @@ class CarlosCsrfGuardFilterValidationFailureIntegrationTest {
             CsrfGuard guard = spy(fixture.guard());
             var tokens = spy(fixture.guard().getTokenService());
             var sessionKey = fixture.guard().getLogicalSessionExtractor().extract(request).getKey();
-            var failure = new IllegalStateException("FAKE token service failure");
+            var reached = new AtomicBoolean();
             doReturn(tokens).when(guard).getTokenService();
             doThrow(failure).when(tokens).generateTokensIfAbsent(sessionKey, request.getMethod(), request.getRequestURI());
 
             try (MockedStatic<CsrfGuard> configured = mockStatic(CsrfGuard.class)) {
                 configured.when(CsrfGuard::getInstance).thenReturn(guard);
-                new CarlosCsrfGuardFilter().doFilter(request, response,
-                        (req, res) -> res.getWriter().write("FAKE validated read"));
+                new CarlosCsrfGuardFilter().doFilter(request, response, (req, res) -> reached.set(true));
             }
 
             verify(tokens).generateTokensIfAbsent(sessionKey, request.getMethod(), request.getRequestURI());
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-            assertThat(response.getContentAsString()).isEqualTo("FAKE validated read");
+            assertThat(reached).as("downstream chain must not render a tokenless form").isFalse();
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             assertThat(logs.events()).singleElement().satisfies(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.ERROR);
                 assertThat(event.getMessage().getFormattedMessage()).startsWith("Failed to generate CSRF tokens for validated GET request");
                 assertThat(event.getThrown()).isSameAs(failure);
             });
+        }
+    }
+
+    @Test
+    @DisplayName("should preserve an already committed response when token generation fails")
+    void shouldPreserveCommittedResponse_whenTokenGenerationFails() throws Exception {
+        try (CsrfGuardFixture fixture = CsrfGuardFixture.loadShippedConfiguration()) {
+            MockHttpServletRequest request = scheduleRequest("GET");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            response.setStatus(HttpServletResponse.SC_ACCEPTED);
+            response.getWriter().write("FAKE already committed");
+            response.flushBuffer();
+            CsrfGuard guard = spy(fixture.guard());
+            var tokens = spy(fixture.guard().getTokenService());
+            var sessionKey = fixture.guard().getLogicalSessionExtractor().extract(request).getKey();
+            var reached = new AtomicBoolean();
+            doReturn(tokens).when(guard).getTokenService();
+            doThrow(new IllegalStateException("FAKE token service failure"))
+                    .when(tokens).generateTokensIfAbsent(sessionKey, request.getMethod(), request.getRequestURI());
+
+            try (MockedStatic<CsrfGuard> configured = mockStatic(CsrfGuard.class)) {
+                configured.when(CsrfGuard::getInstance).thenReturn(guard);
+                new CarlosCsrfGuardFilter().doFilter(request, response, (req, res) -> reached.set(true));
+            }
+
+            assertThat(reached).isFalse();
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_ACCEPTED);
+            assertThat(response.getContentAsString()).isEqualTo("FAKE already committed");
         }
     }
 
@@ -143,7 +183,8 @@ class CarlosCsrfGuardFilterValidationFailureIntegrationTest {
     }
 
     @Test
-    void shouldContinueTheValidatedRequest_whenGeneratingNewTokensFails() throws Exception {
+    @DisplayName("should reject with 503 when the logical session extractor fails unexpectedly")
+    void shouldRejectWithServiceUnavailable_whenLogicalSessionExtractorFails() throws Exception {
         try (CsrfGuardFixture fixture = CsrfGuardFixture.loadShippedConfiguration()) {
             CsrfGuard guard = spy(fixture.guard());
             doThrow(new IllegalStateException("session store unavailable")).when(guard).getLogicalSessionExtractor();
@@ -158,17 +199,18 @@ class CarlosCsrfGuardFilterValidationFailureIntegrationTest {
                 new CarlosCsrfGuardFilter().doFilter(request, response, (req, res) -> reached.set(true));
 
                 assertThat(validators.constructed()).hasSize(1);
-                assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-                assertThat(reached).isTrue();
+                assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+                assertThat(reached).isFalse();
                 org.mockito.Mockito.verify(guard).getLogicalSessionExtractor();
             }
         }
     }
 
     @Test
-    @DisplayName("should continue a validated request if its session ends during token generation")
-    void shouldContinueValidatedRequest_whenTokenGenerationFails() throws Exception {
+    @DisplayName("should continue a validated request when getSession(false) throws IllegalStateException")
+    void shouldContinueValidatedRequest_whenSessionEndedDuringTokenGeneration() throws Exception {
         try (var _ = CsrfGuardFixture.loadShippedConfiguration();
+             LogCapture logs = LogCapture.forLogger(CarlosCsrfGuardFilter.class);
              MockedConstruction<CsrfValidator> validators = mockConstruction(CsrfValidator.class,
                      (validator, context) -> when(validator.isValid(any(), any())).thenReturn(true))) {
             MockHttpServletRequest request = new MockHttpServletRequest("POST", "/tickler/addTickler") {
@@ -186,6 +228,96 @@ class CarlosCsrfGuardFilterValidationFailureIntegrationTest {
             assertThat(validators.constructed()).hasSize(1);
             assertThat(reached).isTrue();
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+            assertThat(logs.events()).singleElement().satisfies(event ->
+                    assertThat(event.getLevel()).isEqualTo(Level.WARN));
+        }
+    }
+
+    @Test
+    @DisplayName("should continue a validated request when the session is invalidated concurrently and getSession(false) returns null")
+    void shouldContinueValidatedRequest_whenSessionIsInvalidatedConcurrently() throws Exception {
+        try (CsrfGuardFixture fixture = CsrfGuardFixture.loadShippedConfiguration();
+             LogCapture logs = LogCapture.forLogger(CarlosCsrfGuardFilter.class)) {
+            MockHttpServletRequest request = scheduleRequest("GET");
+            HttpSession activeSession = request.getSession(false);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            CsrfGuard guard = spy(fixture.guard());
+            var tokens = spy(fixture.guard().getTokenService());
+            var sessionKey = fixture.guard().getLogicalSessionExtractor().extract(request).getKey();
+            var reached = new AtomicBoolean();
+            doReturn(tokens).when(guard).getTokenService();
+            doAnswer(_ -> {
+                activeSession.invalidate();
+                throw new IllegalStateException("getAttribute: Session already invalidated");
+            }).when(tokens).generateTokensIfAbsent(sessionKey, request.getMethod(), request.getRequestURI());
+
+            try (MockedStatic<CsrfGuard> configured = mockStatic(CsrfGuard.class)) {
+                configured.when(CsrfGuard::getInstance).thenReturn(guard);
+                new CarlosCsrfGuardFilter().doFilter(request, response, (req, res) -> reached.set(true));
+            }
+
+            assertThat(request.getSession(false)).as("container returns null after invalidation").isNull();
+            assertThat(reached).isTrue();
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+            assertThat(logs.events()).singleElement().satisfies(event -> {
+                assertThat(event.getLevel()).isEqualTo(Level.WARN);
+                assertThat(event.getMessage().getFormattedMessage())
+                        .startsWith("Session ended during CSRF token generation for validated GET request");
+            });
+        }
+    }
+
+    @Test
+    @DisplayName("should reject with 503 when a non-IllegalStateException token failure occurs even if the session was invalidated")
+    void shouldRejectWithServiceUnavailable_whenNonIllegalStateFailureOccursAfterSessionInvalidation() throws Exception {
+        try (CsrfGuardFixture fixture = CsrfGuardFixture.loadShippedConfiguration();
+             LogCapture logs = LogCapture.forLogger(CarlosCsrfGuardFilter.class)) {
+            MockHttpServletRequest request = scheduleRequest("GET");
+            HttpSession activeSession = request.getSession(false);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            CsrfGuard guard = spy(fixture.guard());
+            var tokens = spy(fixture.guard().getTokenService());
+            var sessionKey = fixture.guard().getLogicalSessionExtractor().extract(request).getKey();
+            var reached = new AtomicBoolean();
+            doReturn(tokens).when(guard).getTokenService();
+            doAnswer(_ -> {
+                activeSession.invalidate();
+                throw new IllegalArgumentException("FAKE token service fault");
+            }).when(tokens).generateTokensIfAbsent(sessionKey, request.getMethod(), request.getRequestURI());
+
+            try (MockedStatic<CsrfGuard> configured = mockStatic(CsrfGuard.class)) {
+                configured.when(CsrfGuard::getInstance).thenReturn(guard);
+                new CarlosCsrfGuardFilter().doFilter(request, response, (req, res) -> reached.set(true));
+            }
+
+            assertThat(reached).isFalse();
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            assertThat(logs.events()).singleElement().satisfies(event ->
+                    assertThat(event.getLevel()).isEqualTo(Level.ERROR));
+        }
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({"GET, /logoutPage", "POST, /logout"})
+    @DisplayName("should skip token generation for CSRF-exempt logout routes so clinicians can always sign out")
+    void shouldSkipTokenGeneration_forLogoutRoutesWhenTokenServiceUnavailable(String method, String path) throws Exception {
+        try (CsrfGuardFixture fixture = CsrfGuardFixture.loadShippedConfiguration()) {
+            CsrfGuard guard = spy(fixture.guard());
+            doThrow(new IllegalStateException("FAKE session store unavailable")).when(guard).getLogicalSessionExtractor();
+            MockHttpServletRequest request = new MockHttpServletRequest(method, path);
+            request.setServletPath(path);
+            request.getSession();
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            var reached = new AtomicBoolean();
+
+            try (MockedStatic<CsrfGuard> configured = mockStatic(CsrfGuard.class)) {
+                configured.when(CsrfGuard::getInstance).thenReturn(guard);
+                new CarlosCsrfGuardFilter().doFilter(request, response, (req, res) -> reached.set(true));
+            }
+
+            assertThat(reached).as("logout route must proceed even when token generation is unavailable").isTrue();
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+            verify(guard, never()).getLogicalSessionExtractor();
         }
     }
 

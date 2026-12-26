@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.app;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import org.owasp.csrfguard.CsrfGuard;
 import org.owasp.csrfguard.CsrfValidator;
 import org.owasp.csrfguard.http.InterceptRedirectResponse;
@@ -41,6 +42,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * CARLOS CSRF Guard filter for CSRFGuard 4.5.
@@ -76,6 +78,9 @@ public class CarlosCsrfGuardFilter implements Filter {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(CarlosCsrfGuardFilter.class);
 
+    /** Logout routes exempt from CSRF token generation so clinicians on shared workstations can always sign out. */
+    private static final Set<String> LOGOUT_PATHS = Set.of("/logout", "/logoutPage");
+
     @Override
     public void init(FilterConfig filterConfig) throws ServletException {
         // CsrfGuard manages its own configuration lifecycle via CsrfGuard.getInstance()
@@ -86,8 +91,9 @@ public class CarlosCsrfGuardFilter implements Filter {
      *
      * <p>Flow: wraps multipart requests with {@link MultiReadHttpServletRequest} for dual-read
      * support, delegates token validation to {@link CsrfValidator#isValid}, generates tokens
-     * if absent for the current session via {@code TokenService}, then continues the filter
-     * chain on success.</p>
+     * if absent for the current session via {@code TokenService} (failing closed with HTTP 503
+     * on genuine token-generation errors, skipping on concurrent session invalidation and
+     * CSRF-exempt logout routes), then continues the filter chain on success.</p>
      *
      * @param request      the servlet request
      * @param response     the servlet response
@@ -196,17 +202,33 @@ public class CarlosCsrfGuardFilter implements Filter {
                 return;
             }
 
-            // Generate session/page tokens if not yet created for this request
-            try {
-                LogicalSession logicalSession = csrfGuard.getLogicalSessionExtractor().extract(httpRequest);
-                if (logicalSession != null) {
-                    csrfGuard.getTokenService().generateTokensIfAbsent(
-                            logicalSession.getKey(), httpRequest.getMethod(), httpRequest.getRequestURI());
+            // Generate session/page tokens if not yet created for this request.
+            // Logout routes (/logout, /logoutPage) are CSRF-exempt and must stay reachable during a
+            // token-service outage so clinicians on shared workstations can always sign out.
+            if (!isLogoutPath(httpRequest)) {
+                HttpSession sessionBefore = null;
+                try {
+                    sessionBefore = httpRequest.getSession(false);
+                    LogicalSession logicalSession = csrfGuard.getLogicalSessionExtractor().extract(httpRequest);
+                    if (logicalSession != null) {
+                        csrfGuard.getTokenService().generateTokensIfAbsent(
+                                logicalSession.getKey(), httpRequest.getMethod(), httpRequest.getRequestURI());
+                    }
+                } catch (Exception e) {
+                    if (e instanceof IllegalStateException && isSessionInvalidated(httpRequest, sessionBefore)) {
+                        LOGGER.warn("Session ended during CSRF token generation for validated {} request — "
+                                + "skipping token generation",
+                                LogSafe.sanitize(httpRequest.getMethod()), e);
+                    } else {
+                        LOGGER.error("Failed to generate CSRF tokens for validated {} request — "
+                                + "rejecting with 503 so the failure is visible immediately",
+                                LogSafe.sanitize(httpRequest.getMethod()), e);
+                        if (!httpResponse.isCommitted()) {
+                            httpResponse.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+                        }
+                        return;
+                    }
                 }
-            } catch (Exception e) {
-                LOGGER.error("Failed to generate CSRF tokens for validated {} request — "
-                        + "continuing without token generation (next POST from this page WILL fail validation)",
-                        httpRequest.getMethod(), e);
             }
 
             // Validation passed — continue the filter chain
@@ -256,6 +278,18 @@ public class CarlosCsrfGuardFilter implements Filter {
     }
 
     /**
+     * Reports whether the container-resolved request path is one of the CSRF-exempt logout routes
+     * ({@code /logout} or {@code /logoutPage}) that must remain reachable during token-service
+     * failures.
+     *
+     * @param request the current request
+     * @return {@code true} for {@code /logout} or {@code /logoutPage}
+     */
+    private static boolean isLogoutPath(HttpServletRequest request) {
+        return LOGOUT_PATHS.contains(ContainerRequestPath.of(request));
+    }
+
+    /**
      * Reports whether the request belongs to a logged-in session, by the rule {@code LoginFilter}
      * applies: a session whose {@code user} attribute is present and, when text, not blank.
      * Never creates a session.
@@ -270,6 +304,31 @@ public class CarlosCsrfGuardFilter implements Filter {
         }
         Object user = session.getAttribute("user");
         return user instanceof String name ? !name.isBlank() : user != null;
+    }
+
+    /**
+     * Reports whether the request's HTTP session was invalidated concurrently (for example, by a
+     * logout in another tab between CSRF validation and token generation). Per the Jakarta Servlet
+     * specification, accessing metadata on an invalidated {@link HttpSession} throws
+     * {@link IllegalStateException}, whereas {@link HttpServletRequest#getSession(boolean)} with
+     * {@code false} returns {@code null} once Tomcat marks the session invalid. Checking the
+     * {@code sessionBefore} reference captured before token generation handles both behaviors.
+     *
+     * @param request       the current request
+     * @param sessionBefore the session present before token generation, or {@code null} if none was obtained
+     * @return {@code true} if the container reports the session is invalidated
+     */
+    private static boolean isSessionInvalidated(HttpServletRequest request, HttpSession sessionBefore) {
+        try {
+            HttpSession session = sessionBefore != null ? sessionBefore : request.getSession(false);
+            if (session == null) {
+                return false;
+            }
+            session.getCreationTime();
+            return false;
+        } catch (IllegalStateException _) {
+            return true;
+        }
     }
 
     /**
