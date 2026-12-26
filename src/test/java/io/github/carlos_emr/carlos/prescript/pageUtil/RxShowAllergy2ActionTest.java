@@ -217,7 +217,9 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.provider.ValueSource(strings = {"true", "false", "no", "TRUE", "typo"})
     void shouldDisableOnlyOnExplicitTrue_whenReadingAllergySetting(String value) throws Exception {
         warningSetting = value;
-        JsonNode result = check(new Allergy[0], new Allergy[0], List.of(), false, false);
+        Allergy[] match = {allergy("PENICILLINS", "3")};
+        JsonNode result = check(match, match, List.of(), false, false);
+        assertThat(result.path("results")).hasSize("true".equals(value) ? 0 : 1);
         assertThat(result.path("disabled").asBoolean()).isEqualTo("true".equals(value));
         assertThat(result.path("checkComplete").asBoolean()).isEqualTo(!"true".equals(value));
     }

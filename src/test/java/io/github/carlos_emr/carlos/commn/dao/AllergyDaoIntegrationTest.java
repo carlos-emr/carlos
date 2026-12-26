@@ -100,6 +100,20 @@ public class AllergyDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldShowSevereAllergiesFirst_whenRecordsWereMerged() {
+        var archived = createAllergy(DEMO_1, true);
+        var mild = createAllergy(DEMO_1, false);
+        var severe = createAllergy(DEMO_2, false);
+        severe.setSeverityOfReaction("3");
+        MergedClinicHistoryFixture.link(entityManager, DEMO_1, DEMO_2);
+        entityManager.flush();
+        var merged = new AllergyMergedDemographicDaoImpl();
+        merged.entityManager = entityManager;
+        assertThat(merged.findAllergies(DEMO_1)).containsExactly(severe, mild, archived);
+        assertThat(merged.findActiveAllergies(DEMO_1)).containsExactly(severe, mild);
+    }
+
+    @Test
     void mergedAllergyChangesReadEachLinkedPatientsOwnRowsAfterTheCutoff() {
         var first = createAllergy(DEMO_1, false);
         var second = createAllergy(DEMO_2, false);
