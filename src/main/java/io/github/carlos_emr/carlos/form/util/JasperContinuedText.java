@@ -68,7 +68,7 @@ public final class JasperContinuedText {
     private static final float SMALLEST = 6f;
     private static final float LETTER_WIDTH = 612f;
     private static final int MAX_CACHED_MOVED_TEMPLATES_PER_REPORT = 32;
-    private static volatile JasperReport addedText;
+    private static JasperReport addedText;
 
     /**
      * Structural per-report cache of compiled moved-text variants, keyed by compiled {@link JasperReport} object
@@ -250,19 +250,15 @@ public final class JasperContinuedText {
         return report;
     }
 
-    private static JasperReport addedText(JasperReportsContext context) throws JRException {
-        JasperReport compiled = addedText;
-        if (compiled != null) return compiled;
-        synchronized (JasperContinuedText.class) {
-            if (addedText == null) {
-                try (var input = JasperContinuedText.class.getResourceAsStream(ADDED_TEXT)) {
-                    if (input == null) throw new IOException("Missing template");
-                    addedText = compile(context, JRXmlLoader.load(context, input));
-                } catch (IOException e) {
-                    throw new JRException("Could not load the template of the added sheet", e);
-                }
+    private static synchronized JasperReport addedText(JasperReportsContext context) throws JRException {
+        if (addedText == null) {
+            try (var input = JasperContinuedText.class.getResourceAsStream(ADDED_TEXT)) {
+                if (input == null) throw new IOException("Missing template");
+                addedText = compile(context, JRXmlLoader.load(context, input));
+            } catch (IOException e) {
+                throw new JRException("Could not load the template of the added sheet", e);
             }
-            return addedText;
         }
+        return addedText;
     }
 }

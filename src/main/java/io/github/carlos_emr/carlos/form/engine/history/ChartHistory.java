@@ -126,6 +126,11 @@ public class ChartHistory implements FormHistory {
     /** Forms and sources that a request names. */
     private record Selection(Set<String> forms, Set<String> sources) { }
 
+    /** A missing historical release permits legacy fallback. A failed lookup must deny access. */
+    private record ReleasePolicy(boolean available, Optional<HistorySource.Access> access) {
+        private static final ReleasePolicy FAILED = new ReleasePolicy(false, Optional.empty());
+    }
+
     /** One request: every list is read once. */
     private final class Reading {
         private final int demographicNo;
@@ -135,7 +140,7 @@ public class ChartHistory implements FormHistory {
         private final SiteForms site;
         private final Map<String, HistorySource> sources = new LinkedHashMap<>();
         private final Map<String, Handler> handlers = new HashMap<>();
-        private final Map<String, Optional<HistorySource.Access>> releasePolicies = new HashMap<>();
+        private final Map<String, ReleasePolicy> releasePolicies = new HashMap<>();
         private final Map<String, Optional<String>> releaseLabels = new HashMap<>();
         private final Set<List<Object>> unclear = new HashSet<>();
         private final Map<RecordRef, HistoryEntry> found = new LinkedHashMap<>();
@@ -212,8 +217,7 @@ public class ChartHistory implements FormHistory {
             if (only != null) {
                 for (String form : only.forms()) {
                     if (catalog.current(form).isEmpty()) {
-                        Optional<HistorySource.Access> release = releaseAccess(form, null);
-                        if (release != null && release.isPresent() && release.get().right() != null) needed.add(release.get().right());
+                        releaseAccess(form, null).access().map(HistorySource.Access::right).ifPresent(needed::add);
                     }
                 }
             }
@@ -343,8 +347,9 @@ public class ChartHistory implements FormHistory {
             if (record.formKey() == null) {
                 return chartRights.mayRead(source == null ? null : source.access(), Registration.FORM, record.author());
             }
-            Optional<HistorySource.Access> release = releaseAccess(record.formKey(), record.manifest());
-            if (release == null) return false;
+            ReleasePolicy policy = releaseAccess(record.formKey(), record.manifest());
+            if (!policy.available()) return false;
+            Optional<HistorySource.Access> release = policy.access();
             if (release.isEmpty()) {
                 // Historical rows can carry a ledger entry from an earlier CARLOS release without a native_form_release row.
                 // Engine-owned records (source == null) always have a release row and fail closed if it cannot be found.
@@ -355,13 +360,10 @@ public class ChartHistory implements FormHistory {
                     && chartRights.mayRead(release.get(), releaseRight, record.author());
         }
 
-        /** Null indicates the lookup failed and was reported; empty indicates no release row exists. */
-        private Optional<HistorySource.Access> releaseAccess(String formKey, String manifest) {
+        private ReleasePolicy releaseAccess(String formKey, String manifest) {
             String key = formKey + '\0' + Objects.toString(manifest, "");
-            if (releasePolicies.containsKey(key)) return releasePolicies.get(key);
-            Optional<HistorySource.Access> found = attempt("release access", () -> directory.releaseAccess(formKey, manifest), null);
-            releasePolicies.put(key, found);
-            return found;
+            return releasePolicies.computeIfAbsent(key, unused -> attempt("release access",
+                    () -> new ReleasePolicy(true, directory.releaseAccess(formKey, manifest)), ReleasePolicy.FAILED));
         }
 
         /** The site's own name first, because clinicians know it from the menu. */
