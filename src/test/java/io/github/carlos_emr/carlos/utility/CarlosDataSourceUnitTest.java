@@ -1755,6 +1755,148 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldCloseRemainingTrackedConnections_whenOneThrowsRuntimeExceptionDuringCleanup() throws Exception {
+        // 1. Thread-scoped releaseThreadConnections() must close every lease and clear ThreadLocal/sets.
+        Connection failingThreadLease = mock(Connection.class);
+        Connection healthyThreadLease = mock(Connection.class);
+        when(failingThreadLease.isClosed()).thenReturn(false);
+        when(healthyThreadLease.isClosed()).thenReturn(false);
+        doThrow(new IllegalStateException("synthetic runtime close failure")).when(failingThreadLease).close();
+
+        track(failingThreadLease);
+        track(healthyThreadLease);
+
+        CarlosDataSource.releaseThreadConnections();
+
+        verify(failingThreadLease).close();
+        verify(healthyThreadLease).close();
+        assertThat(currentOwner()).isNull();
+        assertThat(trackedThreadConnectionSets()).isEmpty();
+
+        // 2. Shutdown clearTrackingState() must also close every detached lease despite RuntimeException.
+        Connection failingDetached = mock(Connection.class);
+        Connection healthyDetached = mock(Connection.class);
+        when(failingDetached.isClosed()).thenReturn(false);
+        when(healthyDetached.isClosed()).thenReturn(false);
+        doThrow(new IllegalStateException("synthetic shutdown runtime close failure")).when(failingDetached).close();
+
+        Connection trackedFailing = track(failingDetached);
+        Connection trackedHealthy = track(healthyDetached);
+        CarlosDataSource.detachFromRequestCleanup(trackedFailing);
+        CarlosDataSource.detachFromRequestCleanup(trackedHealthy);
+        CarlosDataSource.releaseThreadConnections();
+
+        CarlosDataSource.clearTrackingState();
+
+        verify(failingDetached).close();
+        verify(healthyDetached).close();
+        assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
+    }
+
+    @Test
+    void shouldRetainRetryableLeaseAndRecoveryPin_whenAbortAndEvictionBothFail() throws Exception {
+        var abortFailure = new SQLException("synthetic physical abort failure", "HY000");
+        var evictionFailure = new IllegalStateException("synthetic eviction failure");
+        var allowPhysicalAbort = new AtomicBoolean(false);
+        try (var pool = new CarlosDataSource() {
+            @Override
+            protected CarlosConnectionFactory createConnectionFactory() throws SQLException {
+                var factory = super.createConnectionFactory();
+                return () -> {
+                    var physical = factory.createConnection();
+                    var wrapped = mock(Connection.class, delegatesTo(physical));
+                    doAnswer(call -> {
+                        if (!allowPhysicalAbort.get()) {
+                            throw abortFailure;
+                        }
+                        physical.close();
+                        return null;
+                    }).when(wrapped).abort(any());
+                    return wrapped;
+                };
+            }
+        }) {
+            pool.setUrl("jdbc:h2:mem:abort_retain_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+            pool.setMaxTotal(1);
+            var lease = pool.getConnection();
+
+            Field hikariField = CarlosDataSource.class.getDeclaredField("hikariDataSource");
+            hikariField.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            var ref = (AtomicReference<com.zaxxer.hikari.HikariDataSource>) hikariField.get(pool);
+            var realHikari = ref.get();
+            var failingHikari = spy(realHikari);
+            doThrow(evictionFailure).doCallRealMethod().when(failingHikari).evictConnection(any());
+            ref.set(failingHikari);
+            try {
+                assertThatThrownBy(() -> lease.abort(Runnable::run))
+                        .isSameAs(abortFailure)
+                        .hasSuppressedException(evictionFailure);
+                // Lease must stay retryable and tracked because neither abort nor eviction succeeded.
+                assertThat(lease.isClosed()).isFalse();
+                assertThat(CarlosDataSource.isConnectionTracked(lease)).isTrue();
+                assertThat(failedCloseRecoveryLeases()).contains(lease);
+                assertThat(pool.getNumActive()).isOne();
+
+                allowPhysicalAbort.set(true);
+                lease.abort(Runnable::run);
+                assertThat(lease.isClosed()).isTrue();
+                assertThat(CarlosDataSource.isConnectionTracked(lease)).isFalse();
+                assertThat(failedCloseRecoveryLeases()).doesNotContain(lease);
+                assertThat(pool.getNumActive()).isZero();
+            } finally {
+                ref.set(realHikari);
+                lease.close();
+            }
+        }
+    }
+
+    @Test
+    void shouldRejectNonZeroLoginTimeout_whenConfiguringDataSource() throws Exception {
+        try (var pool = new CarlosDataSource()) {
+            assertThat(pool.getLoginTimeout()).isZero();
+            pool.setLoginTimeout(0);
+            assertThat(pool.getLoginTimeout()).isZero();
+            assertThatThrownBy(() -> pool.setLoginTimeout(5))
+                    .isInstanceOf(java.sql.SQLFeatureNotSupportedException.class);
+            assertThatThrownBy(() -> pool.setLoginTimeout(-1))
+                    .isInstanceOf(java.sql.SQLFeatureNotSupportedException.class);
+            assertThat(pool.getLoginTimeout()).isZero();
+        }
+    }
+
+    @Test
+    void shouldUntrackLease_whenAbortFailsAfterDelegateCloses() throws Exception {
+        Connection delegate = mock(Connection.class);
+        SQLException abortFailure = new SQLException("abort warning after close");
+        doThrow(abortFailure).when(delegate).abort(any());
+        when(delegate.isClosed()).thenReturn(true);
+        Connection tracked = track(delegate);
+
+        assertThatThrownBy(() -> tracked.abort(Runnable::run)).isSameAs(abortFailure);
+        assertThat(tracked.isClosed()).isTrue();
+        assertThat(CarlosDataSource.isConnectionTracked(tracked)).isFalse();
+        assertThat(failedCloseRecoveryLeases()).doesNotContain(tracked);
+    }
+
+    @Test
+    void shouldRefuseHikariUnwrap_whenCdsMetadataGuardIsEnabled() throws Exception {
+        try (var pool = new CarlosDataSource()) {
+            pool.setUrl("jdbc:h2:mem:cds_unwrap_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+            pool.setMaxTotal(1);
+            pool.enableCdsMetadataGuard();
+            try (var lease = pool.getConnection()) {
+                assertThat(lease.isValid(1)).isTrue();
+            }
+            assertThat(pool.isWrapperFor(CarlosDataSource.class)).isTrue();
+            assertThat(pool.unwrap(CarlosDataSource.class)).isSameAs(pool);
+            assertThat(pool.isWrapperFor(com.zaxxer.hikari.HikariDataSource.class)).isFalse();
+            assertThatThrownBy(() -> pool.unwrap(com.zaxxer.hikari.HikariDataSource.class))
+                    .isInstanceOf(SQLException.class);
+        }
+    }
+
     private Connection track(Connection delegate) {
         return CarlosDataSource.trackConnection(delegate);
     }

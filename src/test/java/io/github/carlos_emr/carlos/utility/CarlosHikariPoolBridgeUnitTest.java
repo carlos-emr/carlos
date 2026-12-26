@@ -62,8 +62,8 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
             assertThat(pool.isPoolInitialized()).isFalse();
 
             DataSource delegate = pool.createDataSource();
-            assertThat(pool.isWrapperFor(HikariDataSource.class)).isTrue();
-            assertThat(pool.unwrap(HikariDataSource.class)).isSameAs(delegate);
+            assertThat(pool.isWrapperFor(HikariDataSource.class)).isFalse();
+            assertThatThrownBy(() -> pool.unwrap(HikariDataSource.class)).isInstanceOf(SQLException.class);
             assertThat(delegate).isInstanceOf(HikariDataSource.class);
 
             HikariDataSource hikari = (HikariDataSource) delegate;
@@ -270,6 +270,17 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
             pool.setMaxWaitMillis(4_000L);
             assertThat(hikari.getConnectionTimeout()).isEqualTo(4_000L);
             assertThat(hikari.getValidationTimeout()).isEqualTo(4_000L);
+
+            // Raising connection timeout again restores validation timeout up to the configured target.
+            pool.setMaxWaitMillis(15_000L);
+            assertThat(hikari.getConnectionTimeout()).isEqualTo(15_000L);
+            assertThat(hikari.getValidationTimeout()).isEqualTo(15_000L);
+
+            pool.setValidationQueryTimeout(java.time.Duration.ofSeconds(11));
+            pool.setMaxWaitMillis(4_000L);
+            assertThat(hikari.getValidationTimeout()).isEqualTo(4_000L);
+            pool.setMaxWaitMillis(20_000L);
+            assertThat(hikari.getValidationTimeout()).isEqualTo(11_000L);
         }
     }
 
@@ -516,6 +527,43 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
                 HikariDataSource hikari = (HikariDataSource) pool.createDataSource();
                 assertThat(hikari.getKeepaliveTime()).isEqualTo(keepaliveCases[i][2]);
             }
+        }
+    }
+
+    @Test
+    void shouldKeepLeakDetectionActive_whenThresholdExceedsMaxLifetime() throws Exception {
+        // Startup: leakDetectionThreshold > maxLifetime must clamp to maxLifetime instead of
+        // letting HikariConfig.validateNumerics() silently disable leak detection to 0.
+        try (CarlosDataSource pool = newH2Pool()) {
+            pool.setMaxLifetimeMillis(45_000L);
+            pool.setLeakDetectionThresholdMillis(60_000L);
+
+            HikariDataSource hikari = (HikariDataSource) pool.createDataSource();
+            assertThat(hikari.getMaxLifetime()).isEqualTo(45_000L);
+            assertThat(hikari.getLeakDetectionThreshold()).isEqualTo(45_000L);
+            assertThat(pool.getLeakDetectionThresholdMillis()).isEqualTo(45_000L);
+
+            // Live update above maxLifetime also clamps and reports the effective threshold.
+            pool.setLeakDetectionThresholdMillis(90_000L);
+            assertThat(hikari.getLeakDetectionThreshold()).isEqualTo(45_000L);
+            assertThat(pool.getLeakDetectionThresholdMillis()).isEqualTo(45_000L);
+
+            // Raising maxLifetime allows a larger threshold; lowering maxLifetime clamps again.
+            pool.setMaxLifetimeMillis(120_000L);
+            pool.setLeakDetectionThresholdMillis(90_000L);
+            assertThat(hikari.getLeakDetectionThreshold()).isEqualTo(90_000L);
+            assertThat(pool.getLeakDetectionThresholdMillis()).isEqualTo(90_000L);
+
+            pool.setMaxLifetimeMillis(40_000L);
+            assertThat(hikari.getMaxLifetime()).isEqualTo(40_000L);
+            assertThat(hikari.getLeakDetectionThreshold()).isEqualTo(40_000L);
+            assertThat(pool.getLeakDetectionThresholdMillis()).isEqualTo(40_000L);
+
+            // Disabling maxLifetime (0) lifts the upper bound.
+            pool.setMaxLifetimeMillis(0L);
+            pool.setLeakDetectionThresholdMillis(75_000L);
+            assertThat(hikari.getLeakDetectionThreshold()).isEqualTo(75_000L);
+            assertThat(pool.getLeakDetectionThresholdMillis()).isEqualTo(75_000L);
         }
     }
 
