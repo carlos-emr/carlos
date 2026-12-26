@@ -102,6 +102,11 @@ class DefaultOperationCatalogueTest {
         for (var id : catalogue.ids()) {
             var running = catalogue.find(id).orElseThrow();
             var known = declared.find(id).orElseThrow();
+            assertThat(known.id()).isEqualTo(id);
+            assertThat(known.kind()).isEqualTo(running.kind());
+            assertThat(known.rows()).isEqualTo(running.rows());
+            assertThat(known.numbers()).isEqualTo(running.numbers());
+            assertThat(known.leftBehind(fixture.reading(), Map.of(), null)).isNull();
             assertThat(id).matches("[a-z][A-Za-z]*(\\.[a-zA-Z]+)+@[1-9]");
             assertThat(running.input()).isEqualTo(known.input());
             assertThat(running.output()).isEqualTo(known.output()).isNotEmpty();
@@ -344,9 +349,22 @@ class DefaultOperationCatalogueTest {
     }
 
     @Test
+    void shouldPreferExactNames_thenTheLongestDeclaredPrefix() {
+        var ports = Map.of("reading.*", "any", "reading.bp.*", "pressure", "reading.bp.unit", "unit");
+
+        assertThat(FormOperation.named(ports, "reading.bp.unit")).isEqualTo("unit");
+        assertThat(FormOperation.named(ports, "reading.bp.systolic")).isEqualTo("pressure");
+        assertThat(FormOperation.named(ports, "reading.weight")).isEqualTo("any");
+        assertThat(FormOperation.named(ports, "other.weight")).isNull();
+    }
+
+    @Test
     void shouldTellTypesOfFacts_withoutApplication() {
         var facts = DeclaredOperations.facts();
 
+        assertThat(FactSource.isSetting("site.settingList.languages")).isTrue();
+        assertThat(FactSource.isSetting("user.setting.language")).isTrue();
+        assertThat(FactSource.isSetting("patient.language")).isFalse();
         assertThat(facts.type("patient.birthDate")).isEqualTo(ValueType.DATE);
         assertThat(facts.type("clinic.phones")).isEqualTo(ValueType.TEXTS);
         assertThat(facts.type("site.setting.password")).isNull();
