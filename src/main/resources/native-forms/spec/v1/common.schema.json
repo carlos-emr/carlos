@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://carlos-emr.github.io/native-forms/spec/v1/common.schema.json",
-  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later",
   "title": "Shared definitions of the CARLOS native form specification v1",
   "$defs": {
     "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,127}$"},

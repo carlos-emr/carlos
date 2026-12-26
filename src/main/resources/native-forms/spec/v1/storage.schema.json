@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://carlos-emr.github.io/native-forms/spec/v1/storage.schema.json",
-  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later",
   "title": "Where answers are kept",
   "description": "A new form uses the generic backend and needs nothing else. The mapped backend describes how answers correspond to existing columns of a source that the site has granted. It never names a table.",
   "type": "object",

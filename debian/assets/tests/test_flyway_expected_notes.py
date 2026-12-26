@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
 """FlywayRunner knows every helper procedure that a migration drops before it creates it.
 

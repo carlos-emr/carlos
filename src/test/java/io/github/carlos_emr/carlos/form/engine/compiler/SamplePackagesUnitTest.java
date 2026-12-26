@@ -1,10 +1,10 @@
 /*
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * SPDX-License-Identifier: AGPL-3.0-only
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Affero General Public License as
- * published by the Free Software Foundation, version 3 of the License.
+ * published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -48,8 +48,8 @@ class SamplePackagesUnitTest {
         assertThat(VISIT.id()).isEqualTo("visit-check");
         assertThat(VISIT.release()).isEqualTo("1.0.0");
         assertThat(VISIT.title()).isEqualTo("FAKE visit check");
-        assertThat(VISIT.manifest()).isEqualTo("d8f85cfda7bb80193b6c84442cd1450bbc1f8d40324a60bef1be422d50d03321");
-        assertThat(SHAPES.manifest()).isEqualTo("ca416f2802b7d086bee75950712c83b7a7ba4c7a37ff7e33757d99fe2171ac78");
+        assertThat(VISIT.manifest()).isEqualTo("cb9e703a0e687089ea1c07f7bceabd44932916ac7c3a41f035ef0112707dc225");
+        assertThat(SHAPES.manifest()).isEqualTo("16bff000413fbdf02a79954fedba25b76418a79fe92f0abe1ccc85c04bb49520");
         assertThat(SHAPES.operations()).containsExactlyInAnyOrder("measurement.history@1", "measurement.append@1");
         assertThat(SHAPES.assets()).containsOnlyKeys("assets/grid.png");
         assertThat(VISIT.locales()).containsOnlyKeys("en", "fr");

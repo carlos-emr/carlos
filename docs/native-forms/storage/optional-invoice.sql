@@ -1,5 +1,5 @@
 -- Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
--- SPDX-License-Identifier: AGPL-3.0-only
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- The native personal Invoice is absent from the stock ON and BC schemas.
 -- For a NEW installation of this package only. Do not replace an existing
 -- table. Abort on conflict and review its definition with the site first.

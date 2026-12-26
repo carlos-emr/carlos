@@ -1,5 +1,5 @@
 {
-  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only. Both schema checkers, JsonSchema.java and schema_check.py, report exactly this first error, or none.",
+  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later. Both schema checkers, JsonSchema.java and schema_check.py, report exactly this first error, or none.",
   "cases": [
     {"schema": "manifest", "value": [], "pointer": "", "message": "must be object"},
     {"schema": "locale", "value": {"format": 1, "language": "en", "messages": {"a": "b"}}},

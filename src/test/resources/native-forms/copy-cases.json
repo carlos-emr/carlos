@@ -1,5 +1,5 @@
 {
-  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only. Several copies to one question: the first active one in document order decides, and the question is locked while any is active. The server and the browser are tested with these cases.",
+  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later. Several copies to one question: the first active one in document order decides, and the question is locked while any is active. The server and the browser are tested with these cases.",
   "questions": {"home": "string", "work": "string", "mail": "string", "toHome": "boolean", "toWork": "boolean"},
   "copies": [
     {"from": "home", "to": "mail", "when": {"item": "toHome"}},

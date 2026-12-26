@@ -1,7 +1,7 @@
 -- Database identifiers and column definitions from the OSCAR Galaxy 19-99~5036
 -- and 19-99~5040 patch.sql files. Identical in both. See PROVENANCE.md.
 -- Schema input only. No inserts, storage engine overrides or executable patches.
--- CARLOS extraction and annotations (c) 2026 CARLOS Contributors, AGPL-3.0-only.
+-- CARLOS extraction and annotations (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
 
 CREATE TABLE `formRourke2017` (
     `ID` int(10) NOT NULL AUTO_INCREMENT,

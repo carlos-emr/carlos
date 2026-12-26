@@ -1,5 +1,5 @@
 {
-  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only. Which style of a package the compiler and the browser accept. where: any element, a question (field or mirror), or a rule of the styles list.",
+  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later. Which style of a package the compiler and the browser accept. where: any element, a question (field or mirror), or a rule of the styles list.",
   "cases": [
     {"where": "any", "name": "opacity", "value": "0.5", "accepted": true},
     {"where": "any", "name": "opacity", "value": "1", "accepted": true},

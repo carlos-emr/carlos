@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
 """Run the 1.0.59.100, .101, .102 and .103 upgrade cases on a disposable local MariaDB server."""
 import itertools

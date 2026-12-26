@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://carlos-emr.github.io/native-forms/authoring/v1/form.schema.json",
-  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later",
   "title": "Identity and questions in an authoring directory",
   "description": "Source of the FHIR Questionnaire and the manifest. It is not installed.",
   "type": "object", "additionalProperties": false,

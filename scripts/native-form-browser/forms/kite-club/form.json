@@ -1,5 +1,5 @@
 {
-  "format": 1, "id": "kite-club", "edition": "7", "release": "2.1.0", "title": "FAKE kite club", "language": "en", "region": "CA", "license": "AGPL-3.0-only", "copyright": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "format": 1, "id": "kite-club", "edition": "7", "release": "2.1.0", "title": "FAKE kite club", "language": "en", "region": "CA", "license": "AGPL-3.0-or-later", "copyright": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later",
   "pages": [
     {
       "text": "Flight",

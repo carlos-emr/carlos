@@ -120,10 +120,10 @@
 
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js?v=3" integrity="sha384-vU0vntY7QfcnOlPBu5SXKj/K3ERd1w+gde/tcIlsWRuB1IJmFPKYNXUkgLKaRDrg"></script>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-saved-revision.js?v=2" integrity="sha384-cuOQ5Vy6HpQKMsGVvUfVuZeFZCto7rsLNYngaKZivx7Uiv7i8M7js7nL0+ws5yBe"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-saved-revision.js?v=2" integrity="sha384-BiG9mXJV8jCxMA3fD/Z2G/9fIM1BG+y1+7RmQZbDswA7/fR85W4glZb9vrjSTWH8"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/forms-timed-autosave.js?v=6" integrity="sha384-gbAJsIEKbmQDabhdIUrssEOmQyqlxH8C/SYZji4qK+GeMalH/AjP20Uv/hntv5tG"></script>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-revision-autosave.js?v=7" integrity="sha384-tydtoPBb3T6XO/rtzD+3bTtvARl5MTVu33cAZbbh50mt4UTlevHsSzItmb3VAp0Z"></script>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-choice-history.js?v=3" integrity="sha384-rxxQXgLSLkFuosgP7BYCGucOv1Z2RRlbNAnVZbwaZYeE3yg4+QdnNlakxZTOLFbp"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-revision-autosave.js?v=7" integrity="sha384-Q5nJt22vIuTi8I4cIG8nOQA4BMHUF7Q8BMD9ryzjFwTjfOtJ+1SFIKuaFWn9M0o6"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-choice-history.js?v=3" integrity="sha384-E/1lX2jxVaJ9kPmd6wN+UsKeInj2nNe84eLdbHAqwWLZCcjA5OO/LMaWAwh/DpCf"></script>
     <guides:legacyRourkeAge birthDate="${frmProperties.c_birthDate}" chooseByAge="false"/>
     <link rel="stylesheet" type="text/css" href="rourkeStyle.css">
     <!-- calendar stylesheet -->

@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later -->
 # Checking that a backup kept the patient forms
 
 `StoredForms.java` compares the stored patient forms of a restored database with those of the original. It reads, and never changes anything. It covers all `native_form_*` tables and every table that `native_form_source` or a receipt names, with all rows, also those of earlier programs.

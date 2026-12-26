@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -94,7 +95,7 @@ esac
 
 
 class TestLicencesOfTheSources(unittest.TestCase):
-    """debian/copyright names every file whose own header says AGPL-3.0-only; "Files: *" gives it another licence."""
+    """Check explicit AGPL notices and the effective licence of checksummed form migrations."""
 
     @staticmethod
     def attributions():
@@ -109,7 +110,19 @@ class TestLicencesOfTheSources(unittest.TestCase):
     def test_every_file_with_the_header_is_named(self):
         attributions = list(self.attributions())
         self.assertGreater(len(attributions), 3)
-        header, seen, wrong = re.compile(r"SPDX-License-Identifier: *AGPL-3\.0-only\b"), 0, []
+        # Flyway validates the SQL bytes. Only an exact, explicit REUSE override can
+        # supersede a migration's original version-only notice.
+        metadata = tomllib.loads((ROOT / "database/mysql/REUSE.toml").read_text(encoding="utf-8"))
+        overrides = {}
+        for item in metadata["annotations"]:
+            if item.get("precedence") != "override":
+                continue
+            paths = item["path"]
+            for path in paths if isinstance(paths, list) else [paths]:
+                if path.startswith("migration/") and not any(c in path for c in "*?"):
+                    overrides["database/mysql/" + path] = item["SPDX-License-Identifier"]
+        header = re.compile(r"SPDX-License-Identifier: *(AGPL-3\.0-(?:only|or-later))\b")
+        seen, wrong = 0, []
         for top in ("database", "debian", "docs", "scripts", "src"):
             for directory, folders, names in os.walk(ROOT / top):
                 folders[:] = [name for name in folders if name not in ("node_modules", "__pycache__", "target")]
@@ -117,12 +130,20 @@ class TestLicencesOfTheSources(unittest.TestCase):
                     if path.is_symlink() or not path.is_file():
                         continue
                     with path.open("rb") as content:
-                        if not header.search(content.read(3000).decode("utf-8", "replace")):
-                            continue
-                    seen, name = seen + 1, path.relative_to(ROOT).as_posix()
+                        match = header.search(content.read(3000).decode("utf-8", "replace"))
+                    if not match:
+                        continue
+                    name = path.relative_to(ROOT).as_posix()
+                    if match[1] != "AGPL-3.0-only" and not any(part in name for part in
+                            ("/carlos/form/engine/", "/carlos/form/model/nativeforms/", "/native-form")):
+                        continue
+                    seen += 1
+                    expected = overrides.get(name, match[1])
+                    if expected == "GPL-3.0-or-later":
+                        expected = "GPL-3+"
                     given = [licence for patterns, licence in attributions if patterns.match(name)][-1]
-                    if given != "AGPL-3.0-only":
-                        wrong.append(f"{name}: {given}")
+                    if given != expected:
+                        wrong.append(f"{name}: {given}, expected {expected}")
         self.assertGreater(seen, 500)
         self.assertEqual([], sorted(wrong))
 

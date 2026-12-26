@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://carlos-emr.github.io/native-forms/spec/v1/policy.schema.json",
-  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later",
   "title": "Installed generation and its trust decisions",
   "description": "Written by the installer in the directory of one generation. It decides what is trusted and granted and contains no form behaviour.",
   "type": "object", "additionalProperties": false, "required": ["format", "generation", "packages"],

@@ -27,7 +27,7 @@
   "title": "FAKE visit check",
   "status": "draft",
   "experimental": true,
-  "copyright": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "copyright": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later",
   "item": [
     {
       "linkId": "page-1",

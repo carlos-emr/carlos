@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-only
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- Copyright (c) 2026. CARLOS EMR Project. All Rights Reserved.
 --
 -- Relations of the FAKE sample source "fakeShapes" as an earlier release would have made them. FAKE data only.

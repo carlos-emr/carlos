@@ -14,7 +14,7 @@
   "publisher": "CARLOS Contributors",
   "description": "FHIR R4 profile for a CARLOS native form definition. The versioned canonical in meta.profile identifies this specification. Questionnaire.version identifies the independent release of the clinical form.",
   "purpose": "Allow a compatible renderer to recognize the form definition and its required layout. The CARLOS host also verifies each attachment, binding and action against the installed package. A renderer that cannot honor the required layout must withhold the form from clinical display and data capture.",
-  "copyright": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "copyright": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later",
   "fhirVersion": "4.0.1",
   "kind": "resource",
   "abstract": false,

@@ -31,7 +31,7 @@ Nobody writes the Questionnaire, the attachment or a digest by hand. An author h
 
 ```json
 {"format": 1, "id": "sleep-diary", "edition": "2026", "release": "1.0.0", "title": "FAKE sleep diary",
- "language": "en", "region": "CA", "license": "AGPL-3.0-only", "copyright": "Copyright (c) 2026 FAKE Clinic",
+ "language": "en", "region": "CA", "license": "AGPL-3.0-or-later", "copyright": "Copyright (c) 2026 FAKE Clinic",
  "pages": [{"text": "Last night", "items": [
    {"id": "night", "type": "date", "text": "Night", "required": true},
    {"id": "hours", "type": "decimal", "text": "Hours of sleep"},

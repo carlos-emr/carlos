@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://carlos-emr.github.io/native-forms/spec/v1/inventory.schema.json",
-  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later",
   "title": "Site inventory of historical form sources",
   "description": "Controlled by the site, never part of a form package. It is copied into native_form_source and stays there when a package is removed.",
   "type": "object", "additionalProperties": false, "required": ["format", "sources"],

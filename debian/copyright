@@ -33,24 +33,20 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        database/mysql/migration/common/V1.0.59.111__widen_chart_copies_of_forms.sql
        database/mysql/migration/common/V1.0.59.112__widen_form_texts_to_oscar_19_lengths.sql
        database/mysql/migration/on/V1.0.59.101__preserve_labreq07_order_fields.sql
-       database/mysql/migration/on/V1.0.59.103__preserve_antenatal_2020_history.sql
-       docs/native-forms/bc-wcb.md
        docs/native-forms/fhir/native-questionnaire.json
-       docs/native-forms/review/*
+       docs/native-forms/review/*.sql
        docs/native-forms/storage/contracts.py
        docs/native-forms/storage/mariadb_fixture.py
        docs/native-forms/storage/optional-invoice.sql
        scripts/VerifyNativeFormProfiles.java
        scripts/bc-bill-saved-report.test.js
+       scripts/ci/cds_statement_digests.py
+       scripts/ci/native-form-databases.py
+       scripts/ci/test_native_form_databases.py
        scripts/deployment-xml.test.js
-       scripts/fixtures/nginx-proxy-params-legacy.conf
+       scripts/fixtures/native-form/*
        scripts/form-bc-newborn-labels.test.js
        scripts/form-choice-history.test.js
-       scripts/migration/o19/fixtures/legacy-invoice.sql
-       scripts/migration/o19/fixtures/oscar15-site/README.md
-       scripts/migration/o19/fixtures/oscar15-site/reproduce.py
-       scripts/migration/o19/tests/test_oscar15_site_fixture.py
-       scripts/migration/o19/tests/test_stable_tables.py
        scripts/native-chf-egfr.test.js
        scripts/native-form-age.test.js
        scripts/native-form-browser/*
@@ -71,7 +67,6 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        src/main/java/io/github/carlos_emr/carlos/form/FormStorageUnavailableException.java
        src/main/java/io/github/carlos_emr/carlos/form/LegacyFormColumns.java
        src/main/java/io/github/carlos_emr/carlos/form/LegacyFormRefusal.java
-       src/main/java/io/github/carlos_emr/carlos/form/LegacyLabOrder.java
        src/main/java/io/github/carlos_emr/carlos/form/LegacyPregnancyWeeks.java
        src/main/java/io/github/carlos_emr/carlos/form/LegacyRourkeAge.java
        src/main/java/io/github/carlos_emr/carlos/form/LegacyRourkeRevision.java
@@ -79,8 +74,6 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        src/main/java/io/github/carlos_emr/carlos/form/OriginalFormTable.java
        src/main/java/io/github/carlos_emr/carlos/form/Rourke2009ChoiceHistory.java
        src/main/java/io/github/carlos_emr/carlos/form/RourkeDemographics.java
-       src/main/java/io/github/carlos_emr/carlos/form/RourkeGrowthHistory.java
-       src/main/java/io/github/carlos_emr/carlos/form/RourkeGrowthPages.java
        src/main/java/io/github/carlos_emr/carlos/form/RourkeLegacyDisplay.java
        src/main/java/io/github/carlos_emr/carlos/form/StaleFormRevisionException.java
        src/main/java/io/github/carlos_emr/carlos/form/engine/*
@@ -89,8 +82,8 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        src/main/java/io/github/carlos_emr/carlos/form/util/JasperContinuedText.java
        src/main/java/io/github/carlos_emr/carlos/form/util/JasperTextGuard.java
        src/main/java/io/github/carlos_emr/carlos/util/FormXmlChecksum.java
-       src/main/resources/db/o19/import-rourke-answers.sql
        src/main/resources/native-forms/*
+       src/main/resources/oscar/form/added-text.jrxml
        src/main/webapp/WEB-INF/jsp/form/engine/*
        src/main/webapp/WEB-INF/tags/legacyGrowthGraphs.tag
        src/main/webapp/WEB-INF/tags/legacyRourkeAge.tag
@@ -102,26 +95,20 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/ClaimReportStorageIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/commn/dao/CdsExportDataSummaryReadDaoUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/commn/dao/FormImportChecksUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/commn/dao/FrmLabReqPreSetDaoIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/commn/dao/forms/Rourke2009GraphReadUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposerUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/RourkeExportPageJspIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/encounter/data/EctFormDataHistoryUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/BCAR2020FormSaveMariaDbIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/BcNewbornSignaturesUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionJasperPageSelectionUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionLabCoverageUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionManualSaveUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/FrmConsultantSaveUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/FrmLabReqHistoryIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2009EditorUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2009GraphUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2017EditorUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/FrmRourkeGrowthJourneyUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/FrmRourkePdfDelegationUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/LabRequisitionPagesJspIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/LegacyFormRefusalUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/LegacyLabOrderUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/LegacyPregnancyWeeksUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/LegacyRourkeAgeUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/LegacyRourkeRevisionUnitTest.java
@@ -133,12 +120,10 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        src/test/java/io/github/carlos_emr/carlos/form/OriginalWritersPolicyUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/Rourke2009ChoiceHistoryIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/RourkeDemographicsUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/RourkeGrowthPagesUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/engine/*
        src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/model/Rourke2017ChoicesIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/model/Rourke2017ChoicesUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletLabCoverageUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletNewbornUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/GrowthChartWithheldUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/util/BcarPdfTest.java
@@ -154,6 +139,39 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        src/test/java/io/github/carlos_emr/carlos/integration/olis/dao/OlisPersistenceUnitTest.java
        src/test/resources/native-forms/*
 Copyright: 2026 CARLOS Contributors
+License: AGPL-3.0-or-later
+Comment:
+ The file-level annotations in database/mysql/REUSE.toml record the terms of
+ the native form migrations without changing their Flyway checksums.
+
+Files: database/mysql/migration/on/V1.0.59.103__preserve_antenatal_2020_history.sql
+       scripts/migration/o19/fixtures/galaxy-native-tables.sql
+       scripts/migration/o19/fixtures/legacy-invoice.sql
+       src/main/java/io/github/carlos_emr/carlos/form/LegacyLabOrder.java
+       src/main/java/io/github/carlos_emr/carlos/form/RourkeGrowthHistory.java
+       src/main/java/io/github/carlos_emr/carlos/form/RourkeGrowthPages.java
+       src/test/java/io/github/carlos_emr/carlos/commn/dao/FrmLabReqPreSetDaoIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionJasperPageSelectionUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionLabCoverageUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/FrmLabReqHistoryIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/LabRequisitionPagesJspIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/LegacyLabOrderUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/RourkeGrowthPagesUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletLabCoverageUnitTest.java
+Copyright: 2026 CARLOS Contributors
+License: GPL-3+
+
+Files: src/main/java/io/github/carlos_emr/carlos/prescript/util/ReviewedMedication.java
+Copyright: 2015-2019 The Pharmacists Clinic, Faculty of Pharmaceutical Sciences, University of British Columbia
+License: GPL-3+
+
+Files: scripts/fixtures/nginx-proxy-params-legacy.conf
+       scripts/migration/o19/fixtures/oscar15-site/README.md
+       scripts/migration/o19/fixtures/oscar15-site/reproduce.py
+       scripts/migration/o19/tests/test_oscar15_site_fixture.py
+       scripts/migration/o19/tests/test_stable_tables.py
+       src/main/resources/db/o19/import-rourke-answers.sql
+Copyright: 2026 CARLOS Contributors
 License: AGPL-3.0-only
 
 Files: debian/*
@@ -165,10 +183,6 @@ Comment:
  and their rationale are derived. It is combinable with the GPL-2+ application
  it packages because it is an aggregate, not a derived work: nothing in
  debian/ links against the application.
-
-Files: debian/assets/tests/test_flyway_expected_notes.py
-Copyright: 2026 CARLOS Contributors
-License: AGPL-3.0-only
 
 Files: debian/assets/tomcat/server.xml
        debian/assets/tomcat/context.xml
