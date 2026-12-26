@@ -91,6 +91,7 @@ test('stale discontinuation shows the reload message while keeping the form and 
     const context = {
         ctx: '/carlos', CarlosAjax: {request(url, options) { request = options; }},
         document: {getElementById(id) {
+            if (id === 'disDrugId') return {value: '42'};
             assert.equal(id, 'discontinueChanged', 'The stale refusal must not alter the form or profile');
             return notice;
         }},
@@ -100,6 +101,31 @@ test('stale discontinuation shows the reload message while keeping the form and 
     context.Discontinue2('42', 'allergy', 'Keep my typed comment', 'drug');
     request.onFailure({status: 409, responseJSON: {error: 'STALE_RX_DISCONTINUE'}});
     assert.equal(notice.hidden, false);
+});
+
+test('an earlier discontinuation can update its own row without closing or flagging another dialog', () => {
+    const source = fs.readFileSync(path.join(dir, 'SearchDrug3.jsp'), 'utf8');
+    const code = source.slice(source.indexOf('function Discontinue2('), source.indexOf('//represcribe long term meds'))
+        .replace(/<%[\s\S]*?%>/g, '42');
+    const fields = {
+        disDrugId: {value: '1'}, discontinueUI: {style: {display: ''}}, discontinueChanged: {hidden: true},
+        rxDate_1: {style: {}}, reRx_1: {style: {}}, del_1: {style: {}}, discont_1: {}, prescrip_1: {style: {}},
+    };
+    let request;
+    let refreshes = 0;
+    const context = {
+        ctx: '/carlos', CarlosAjax: {request(url, options) { request = options; }},
+        document: {getElementById: id => fields[id]}, updateCurrentInteractions() {refreshes++;},
+    };
+    vm.runInNewContext(code, context);
+    context.Discontinue2('1', 'allergy', '', 'FAKE medication 1');
+    fields.disDrugId.value = '2';
+    request.onFailure({status: 409, responseJSON: {error: 'STALE_RX_DISCONTINUE'}});
+    assert.equal(fields.discontinueChanged.hidden, true);
+    request.onSuccess({responseText: '{"id":1,"reason":"allergy"}'});
+    assert.equal(fields.discontinueUI.style.display, '');
+    assert.equal(fields.discont_1.textContent, 'allergy');
+    assert.equal(refreshes, 1);
 });
 
 test('a long-term status conflict reloads the chart version and other failures restore the checkbox', () => {

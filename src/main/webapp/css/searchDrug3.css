@@ -435,8 +435,9 @@ div#selectNewPrescriber a#editHCTFromPrescriber {
 #discontinueUI {
 	position: fixed;
 	z-index: 1010;
-	width: min(400px, 100vw - 16px);
-	max-height: calc(100vh - 16px);
+	box-sizing: border-box;
+	width: min(400px, 100% - 16px);
+	max-height: calc(100% - 16px);
 	overflow: auto;
 	padding: 16px;
 	background-color: white;
@@ -451,6 +452,7 @@ div#selectNewPrescriber a#editHCTFromPrescriber {
 }
 
 #discontinueUI select, #discontinueUI textarea {
+	box-sizing: border-box;
 	display: block;
 	width: 100%;
 	margin-bottom: 8px;

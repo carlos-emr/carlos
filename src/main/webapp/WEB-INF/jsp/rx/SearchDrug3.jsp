@@ -2104,6 +2104,8 @@ function renderRxStage() {
             document.getElementById('disReason').focus();
             return;
         }
+        // The same dialog may already be open for another medication when this request returns.
+        const stillSelected = () => document.getElementById('disDrugId').value === String(id);
         var url=ctx + "/rx/deleteRx?parameterValue=Discontinue"  ;
         var demoNo='<%=patient.getDemographicNo()%>';
         var data="drugId="+encodeURIComponent(id)+"&reason="+encodeURIComponent(reason)+"&comment="+encodeURIComponent(comment)+"&demoNo="+demoNo+"&drugSpecial="+encodeURIComponent(drugSpecial)+"&rand="+ Math.floor(Math.random()*10001);
@@ -2111,7 +2113,7 @@ function renderRxStage() {
                   var json = null;
                   try { json = JSON.parse(transport.responseText); } catch(e) { reportRefusedRequest(); return; }
                   if (!json || String(json.id) !== String(id)) { reportRefusedRequest(); return; }
-                  document.getElementById('discontinueUI').style.display="none";
+                  if (stillSelected()) document.getElementById('discontinueUI').style.display="none";
                   document.getElementById('rxDate_'+json.id).style.textDecoration='line-through';
                   document.getElementById('reRx_'+json.id).style.textDecoration='line-through';
                   document.getElementById('del_'+json.id).style.textDecoration='line-through';
@@ -2122,7 +2124,7 @@ function renderRxStage() {
                     }, onFailure: function (transport) {
                         if (transport && transport.status === 409 && transport.responseJSON
                                 && transport.responseJSON.error === 'STALE_RX_DISCONTINUE') {
-                            document.getElementById('discontinueChanged').hidden=false;
+                            if (stillSelected()) document.getElementById('discontinueChanged').hidden=false;
                         } else if (transport && transport.responseJSON
                                 && transport.responseJSON.error === 'INCOMPLETE_RX_DISCONTINUE') {
                             alert(jsMsg.discontinueIncomplete);
