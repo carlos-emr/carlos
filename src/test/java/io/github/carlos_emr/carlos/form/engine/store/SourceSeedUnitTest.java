@@ -36,7 +36,11 @@ class SourceSeedUnitTest {
         while (!Files.isDirectory(root.resolve("database/mysql/migration"))) root = root.getParent();
         String migration = Files.readString(root.resolve("database/mysql/migration/common/V1.0.59.104__native_form_store.sql"));
 
-        assertThat(plain(migration)).contains(plain(SourceInventory.REGISTERED) + " ;");
+        // SourceInventory uses INSERT IGNORE so concurrent runtime reloads tolerate duplicate-key races;
+        // the Flyway migration runs once under exclusive migration locking and stays byte-identical to carlos-ctl's fixture.
+        assertThat(SourceInventory.REGISTERED).startsWith("INSERT IGNORE INTO ");
+        String migrationInsert = SourceInventory.REGISTERED.replaceFirst("^INSERT IGNORE INTO ", "INSERT INTO ");
+        assertThat(plain(migration)).contains(plain(migrationInsert) + " ;");
         assertThat(migration).doesNotContain("SET GLOBAL");
     }
 

@@ -73,6 +73,8 @@ const answer = async (page, name) => {
     const opened = await dialog(page).last().elementHandle();
     await dialog(page).last().getByRole('button', {name, exact: true}).click();
     await opened.waitForElementState('hidden');
+    // Allow the dialog's close Promise continuation (commands queue, isAsking guard, owner.end, synchronous assign) to settle.
+    if (!page.isClosed()) await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 0))).catch(() => {});
 };
 const state = page => page.locator('.nf-state');
 const waitForState = (page, text) => page.waitForFunction(wanted => document.querySelector('.nf-state')?.textContent.includes(wanted), text);
@@ -261,8 +263,10 @@ describe('questions and controls', () => {
         assert.equal(await page.locator('.nf-error').count(), 0);
         await page.getByRole('radio', {name: 'Yes', exact: true}).check();
         await eventually(async () => assert.deepEqual(await values(), ['FAKE typed', '1.5', '99:99']));
-        assert.equal(await field(page, 'startTime').getAttribute('aria-invalid'), 'true', 'it is still no time');
-        assert.equal(await page.locator('.nf-error').count(), 1);
+        await eventually(async () => {
+            assert.equal(await field(page, 'startTime').getAttribute('aria-invalid'), 'true', 'it is still no time');
+            assert.equal(await page.locator('.nf-error').count(), 1);
+        });
         // A tick that is set again by mistake must not bring old answers unnoticed.
         const told = page.locator('[data-notice=returned]');
         assert.match(await told.textContent(), /These earlier answers are shown again.*: .+; .+; .+/);
@@ -1040,7 +1044,8 @@ describe('what a message calls a question and whose words it has', () => {
         await button(page, 'Save').click();
         await problems(page).first().waitFor();
         assert.deepEqual(await sentences(page), ['FAKE So many birds? (row 2)', 'FAKE Guide: say who it was.']);
-        assert.equal(await page.locator('[data-item=birdCount]').last().evaluate(input => document.getElementById(input.getAttribute('aria-describedby')).textContent), 'FAKE So many birds?');
+        await eventually(async () => assert.equal(await page.locator('[data-item=birdCount]').last()
+            .evaluate(input => document.getElementById(input.getAttribute('aria-describedby'))?.textContent), 'FAKE So many birds?'));
         await problems(page).last().getByRole('button').click();
         await eventually(async () => assert.equal(await focused(page), 'guide'));
 
@@ -1880,7 +1885,7 @@ describe('commands of a package', () => {
             await button(page, 'FAKE help').click();
             await dialog(page).getByText(WORDS).waitFor();
             await answer(page, 'Close');
-            assert.equal(await notice(page, WORDS).count(), 0);
+            await eventually(async () => assert.equal(await notice(page, WORDS).count(), 0));
         });
     });
 });
@@ -2435,7 +2440,7 @@ describe('a window for entries', () => {
         for (const body of writes()) assert.deepEqual(body, writes()[0]);
         assert.equal(backend.chart.size, 1);
         assert.equal(await notice(page, 'did not confirm').count(), 0);
-        assert.equal(backend.bodies('nativeInvoke').at(-1).operation, 'entries');
+        await eventually(async () => assert.equal(backend.bodies('nativeInvoke').at(-1).operation, 'entries'));
     });
 
     it('goes on with the steps after it when the entry is confirmed only after the window was closed', async () => {
@@ -3012,12 +3017,13 @@ describe('saving', () => {
             await field(page, 'line1').focus();
             await page.keyboard.press('Enter');
             await asked('9');
+            await saved(page);
             await eventually(async () => assert.equal(await focused(page), 'line1'));
             await page.keyboard.type(' more');
             assert.equal(await field(page, 'line1').inputValue(), 'FAKE more');
             await field(page, 'line2').focus();
             await asked('10');
-            assert.equal(await field(page, 'gust').inputValue(), '10');
+            await eventually(async () => assert.equal(await field(page, 'gust').inputValue(), '10'));
         });
     });
 
