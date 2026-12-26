@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2040d6c2b2697e038de86302c2903dc19fbcd752",
+  "comparisonSha256": "985eb67f62549fee08a8978331c97fb8955f700466f40757d7550f3943b7ff5e",
+  "baselineCommit": "f48e4caed8e8c301f87bcc9d83cda4ce46a3fea4",
+  "baselineSourceTree": "2040d6c2b2697e038de86302c2903dc19fbcd752",
+  "baselineReportSha256": "2b6aaab22ac5908a605dd02099f861a60f6be83f719a27c5f1bc86cb8f43d5c4",
+  "baselineLane": "JDK 25 focused JDBC, H2 JPA and MariaDB connector and report suites",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java": {
+      "executableLines": 683,
+      "lines": 90.04392386530014,
+      "instructions": 89.88884904983865,
+      "branches": 85.48387096774194,
+      "sourceBlob": "7d36e259e5ede6ddcccc0d9ffa5c81257af1bd30"
+    }
+  }
+}
