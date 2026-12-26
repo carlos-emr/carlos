@@ -57,7 +57,6 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
         basePackageClasses =
                 io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfRenderService
                         .class)
-@org.springframework.context.annotation.EnableAspectJAutoProxy(proxyTargetClass = true)
 @Import({
     CdsExportAuditPersister.class,
     io.github.carlos_emr.carlos.commn.dao.OscarLogDaoImpl.class,

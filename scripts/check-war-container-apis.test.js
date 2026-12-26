@@ -220,3 +220,11 @@ test('the shared rules mirror Tomcat 11\'s class-loader filter and keep JSTL wit
     'META-INF/services/jakarta.websocket.server.ServerEndpointConfig$Configurator']);
   assert.ok(rules.requiredClasses.includes('jakarta/servlet/jsp/jstl/core/Config.class'));
 });
+
+test('rejects repackaged AspectJ classes including multi-release entries', () => withTempDir(directory => {
+  const war = build({ path: path.join(directory, 'carlos.war'),
+    jars: { ...JSTL, 'other.jar': ['META-INF/versions/17/org/aspectj/lang/Signature.class'] } });
+  const result = check(war);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /other.jar.*org\.aspectj/);
+}));

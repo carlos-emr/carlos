@@ -82,7 +82,6 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 @Configuration(proxyBeanMethods = false)
 @Profile("cds-import-cli")
 @EnableTransactionManagement(proxyTargetClass=true)
-@org.springframework.context.annotation.EnableAspectJAutoProxy(proxyTargetClass=true)
 // The browser submission service is web-only: it accepts a staged browser upload and writes the
 // submission's chart audit row (client address) through the application's OscarLogDao. The CLI
 // never accepts browser uploads, so its one-shot context leaves it out instead of loading that DAO.

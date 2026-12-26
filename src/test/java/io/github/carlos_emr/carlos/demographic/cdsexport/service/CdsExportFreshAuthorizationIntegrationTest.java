@@ -42,7 +42,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.EnableAspectJAutoProxy;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.jpa.EntityManagerHolder;
 import org.springframework.orm.jpa.JpaTransactionManager;
@@ -61,7 +60,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class CdsExportFreshAuthorizationIntegrationTest {
     @Configuration
     @EnableTransactionManagement(proxyTargetClass = true)
-    @EnableAspectJAutoProxy(proxyTargetClass = true)
     static class Config {}
 
     @Test
