@@ -10,6 +10,7 @@ import java.util.List;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -116,6 +117,59 @@ class AuditLogPurgeServiceUnitTest {
         String options = AuditLogPurgeService.clientOptions(live, actual, true);
         assertThat(options).contains("host=\"active.invalid\"", "port=\"4407\"", "password=\"FAKE-secret\"", "ssl=\"0\"")
                 .doesNotContain("original.invalid");
+    }
+
+    @Test
+    void shouldFailBeforeDeletion_whenThePurgeHeartbeatLosesItsSession() throws Exception {
+        Connection connection = mock(Connection.class);
+        var ping = new CountDownLatch(1);
+        when(connection.isValid(2)).thenAnswer(call -> {
+            ping.countDown();
+            return false;
+        });
+        assertThatThrownBy(() -> {
+            try (var heartbeat = new AuditLogPurgeService.PurgeHeartbeat(connection)) {
+                assertThat(ping.await(5, TimeUnit.SECONDS)).isTrue();
+            }
+        }).isInstanceOf(SQLException.class).hasMessageContaining("heartbeat failed")
+                .hasCauseInstanceOf(SQLException.class);
+        verify(connection).isValid(2);
+    }
+
+    @Test
+    void shouldReportInterruption_whenPurgeHeartbeatStopsUnexpectedly() throws Exception {
+        Connection connection = mock(Connection.class);
+        var ping = new CountDownLatch(1);
+        when(connection.isValid(2)).thenAnswer(call -> {
+            Thread.currentThread().interrupt();
+            ping.countDown();
+            return true;
+        });
+        assertThatThrownBy(() -> {
+            try (var heartbeat = new AuditLogPurgeService.PurgeHeartbeat(connection)) {
+                assertThat(ping.await(5, TimeUnit.SECONDS)).isTrue();
+            }
+        }).isInstanceOf(SQLException.class).hasCauseInstanceOf(InterruptedException.class);
+    }
+
+    @Test
+    void shouldPreserveTheOriginalFailure_whenThePurgeHeartbeatAlsoFails() throws Exception {
+        Connection connection = mock(Connection.class);
+        var ping = new CountDownLatch(1);
+        var lost = new SQLException("session lost");
+        when(connection.isValid(2)).thenAnswer(call -> {
+            ping.countDown();
+            throw lost;
+        });
+        var primary = new IOException("dump failed");
+        assertThatThrownBy(() -> {
+            try (var heartbeat = new AuditLogPurgeService.PurgeHeartbeat(connection)) {
+                assertThat(ping.await(5, TimeUnit.SECONDS)).isTrue();
+                throw primary;
+            }
+        }).isSameAs(primary);
+        assertThat(primary.getSuppressed()).singleElement().satisfies(failure ->
+                assertThat(failure).hasCause(lost));
     }
 
     @Test

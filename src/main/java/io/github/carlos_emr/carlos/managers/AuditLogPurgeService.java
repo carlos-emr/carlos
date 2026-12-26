@@ -33,6 +33,9 @@ import java.util.List;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
@@ -146,12 +149,15 @@ public class AuditLogPurgeService {
                 HostAddress address = nativeConnection.getClient().getHostAddress();
                 SslMode tlsMode = address.sslMode == null ? live.sslMode() : address.sslMode;
                 boolean requireTls = tlsMode != SslMode.DISABLE && tlsMode != SslMode.ALLOW;
-                Path version = privateFile(job, "client-version.txt");
-                Path errors = privateFile(job, "client-errors.txt");
-                run(List.of(executable, "--no-defaults", "--version"), version, errors);
-                if (Files.size(version) > 65536) throw new IOException("Dump client identification was oversized");
-                boolean mariaClient = Files.readString(version).contains("MariaDB");
-                Files.writeString(options, clientOptions(live, address, mariaClient));
+                boolean mariaClient;
+                try (var heartbeat = new PurgeHeartbeat(connection)) {
+                    Path version = privateFile(job, "client-version.txt");
+                    Path errors = privateFile(job, "client-errors.txt");
+                    run(List.of(executable, "--no-defaults", "--version"), version, errors);
+                    if (Files.size(version) > 65536) throw new IOException("Dump client identification was oversized");
+                    mariaClient = Files.readString(version).contains("MariaDB");
+                    Files.writeString(options, clientOptions(live, address, mariaClient));
+                }
                 // Lock selected rows without a supremum/gap lock that would
                 // block the synchronous audit record's separate connection.
                 connection.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
@@ -164,42 +170,48 @@ public class AuditLogPurgeService {
                 while (true) {
                     List<Long> ids = select(connection, cutoff, highWater);
                     if (ids.isEmpty()) {
-                        if (!audited) recordAudit.run();
+                        if (!audited) {
+                            try (var heartbeat = new PurgeHeartbeat(connection)) {
+                                recordAudit.run();
+                            }
+                        }
                         connection.rollback();
                         break;
                     }
-                    String label = String.format(java.util.Locale.ROOT, "%06d", ++cohort);
-                    Path partial = privateFile(job, label + ".sql.partial");
-                    Path stderr = privateFile(job, label + ".stderr");
-                    List<String> command = new ArrayList<>(List.of(executable, "--defaults-file=" + options,
-                            "--single-transaction", "--skip-lock-tables", "--no-create-info", "--skip-triggers",
-                            "--skip-extended-insert", "--complete-insert", "--quote-names", "--hex-blob"));
-                    if (!mariaClient) command.add("--no-login-paths");
-                    command.add("--where=" + dumpPredicate(ids, witness, owner)
-                            + (requireTls ? " AND EXISTS (SELECT 1 FROM information_schema.SESSION_STATUS "
-                            + "WHERE VARIABLE_NAME='Ssl_cipher' AND VARIABLE_VALUE<>'')" : ""));
-                    command.add("--");
-                    command.add(catalog);
-                    command.add("log");
-                    run(command, partial, stderr);
-                    verifyDump(partial, ids, columns);
-                    forceFile(partial);
-                    Path sql = job.resolve(label + ".sql");
-                    Files.move(partial, sql, StandardCopyOption.ATOMIC_MOVE);
-                    Path manifest = privateFile(job, label + ".manifest");
-                    String digest;
-                    try (var input = Files.newInputStream(sql)) {
-                        MessageDigest sha = MessageDigest.getInstance("SHA-256");
-                        byte[] buffer = new byte[8192];
-                        for (int read; (read = input.read(buffer)) != -1;) sha.update(buffer, 0, read);
-                        digest = HexFormat.of().formatHex(sha.digest());
-                    }
-                    Files.writeString(manifest, "sha256=" + digest + "\nthrough=" + date + "\nids=" + ids + "\n");
-                    forceFile(manifest);
-                    forceDirectory(job);
-                    if (!audited) {
-                        recordAudit.run();
-                        audited = true;
+                    try (var heartbeat = new PurgeHeartbeat(connection)) {
+                        String label = String.format(java.util.Locale.ROOT, "%06d", ++cohort);
+                        Path partial = privateFile(job, label + ".sql.partial");
+                        Path stderr = privateFile(job, label + ".stderr");
+                        List<String> command = new ArrayList<>(List.of(executable, "--defaults-file=" + options,
+                                "--single-transaction", "--skip-lock-tables", "--no-create-info", "--skip-triggers",
+                                "--skip-extended-insert", "--complete-insert", "--quote-names", "--hex-blob"));
+                        if (!mariaClient) command.add("--no-login-paths");
+                        command.add("--where=" + dumpPredicate(ids, witness, owner)
+                                + (requireTls ? " AND EXISTS (SELECT 1 FROM information_schema.SESSION_STATUS "
+                                + "WHERE VARIABLE_NAME='Ssl_cipher' AND VARIABLE_VALUE<>'')" : ""));
+                        command.add("--");
+                        command.add(catalog);
+                        command.add("log");
+                        run(command, partial, stderr);
+                        verifyDump(partial, ids, columns);
+                        forceFile(partial);
+                        Path sql = job.resolve(label + ".sql");
+                        Files.move(partial, sql, StandardCopyOption.ATOMIC_MOVE);
+                        Path manifest = privateFile(job, label + ".manifest");
+                        String digest;
+                        try (var input = Files.newInputStream(sql)) {
+                            MessageDigest sha = MessageDigest.getInstance("SHA-256");
+                            byte[] buffer = new byte[8192];
+                            for (int read; (read = input.read(buffer)) != -1;) sha.update(buffer, 0, read);
+                            digest = HexFormat.of().formatHex(sha.digest());
+                        }
+                        Files.writeString(manifest, "sha256=" + digest + "\nthrough=" + date + "\nids=" + ids + "\n");
+                        forceFile(manifest);
+                        forceDirectory(job);
+                        if (!audited) {
+                            recordAudit.run();
+                            audited = true;
+                        }
                     }
                     int deleted = delete(connection, ids, cutoff);
                     if (deleted != ids.size()) throw new IOException("Audit cohort changed before deletion; the cohort was rolled back");
@@ -495,6 +507,41 @@ public class AuditLogPurgeService {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IOException("Audit dump was interrupted; the cohort was retained", interrupted);
+        }
+    }
+
+    /**
+     * Keep MariaDB's session locks while the owner does non-JDBC work. Hikari only
+     * pings idle pool entries. Join even during interruption so no ping can race
+     * the next statement, rollback or return of this connection to the pool.
+     */
+    static final class PurgeHeartbeat implements AutoCloseable {
+        private final CountDownLatch stop = new CountDownLatch(1);
+        private final CompletableFuture<Void> worker;
+
+        PurgeHeartbeat(Connection connection) {
+            worker = CompletableFuture.runAsync(() -> {
+                try {
+                    // MariaDB permits a session wait_timeout as short as one second.
+                    while (!stop.await(500, TimeUnit.MILLISECONDS)) {
+                        if (!connection.isValid(2)) throw new SQLException("Audit purge connection lost");
+                    }
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new CompletionException(interrupted);
+                } catch (SQLException failure) {
+                    throw new CompletionException(failure);
+                }
+            }, Thread::startVirtualThread);
+        }
+
+        @Override public void close() throws SQLException {
+            stop.countDown();
+            try {
+                worker.join();
+            } catch (CompletionException failure) {
+                throw new SQLException("Audit purge session heartbeat failed", failure.getCause());
+            }
         }
     }
 

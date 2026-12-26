@@ -200,7 +200,16 @@ REQUIRED_CASES = {
         "shouldWriteNothing_whenTheProviderDoesNotExist",
         "shouldReadTheLatestCommittedOverride_afterEachReplacement",
     },
-    "AuditLogPurgeMariaDbIntegrationTest": {'shouldUseLiveCredentials_whenApplicationUserHasQuotedPassword', 'shouldRestoreEveryDeletedValue_whenPurgingThroughTheLastInstantOfTheDay', 'shouldRetainRowsAndReleaseLocks_whenDumpFailsTimesOutOrOmitsRows', 'shouldSerializePurgesAndPreserveLateHistoricalRows_whenAnotherWriterRuns', 'shouldRetainBackedUpRows_whenAuditRecordingFailsBeforeDelete', 'shouldRetainCompletedBackupsAndReportFailure_whenALaterCohortFails', 'shouldRecordPurgeAuditWithoutBlocking_whenAllExistingRowsAreEligible'},
+    "AuditLogPurgeMariaDbIntegrationTest": {
+        "shouldUseLiveCredentials_whenApplicationUserHasQuotedPassword",
+        "shouldRestoreEveryDeletedValue_whenPurgingThroughTheLastInstantOfTheDay",
+        "shouldRetainRowsAndReleaseLocks_whenDumpFailsTimesOutOrOmitsRows",
+        "shouldKeepThePurgeLock_whenDumpAndAuditOutlastSessionIdleTimeout",
+        "shouldSerializePurgesAndPreserveLateHistoricalRows_whenAnotherWriterRuns",
+        "shouldRetainBackedUpRows_whenAuditRecordingFailsBeforeDelete",
+        "shouldRetainCompletedBackupsAndReportFailure_whenALaterCohortFails",
+        "shouldRecordPurgeAuditWithoutBlocking_whenAllExistingRowsAreEligible",
+    },
     "EncounterFormDaoGroupedHistoryIntegrationTest": {
         "shouldGroupPhysicalHistory_onTheNativeTable",
         "shouldRejectUnregisteredTableBeforeHistorySql_whenIdentifierIsOtherwiseValid",
@@ -471,7 +480,8 @@ REQUIRED_CASES = {
 # unordered page in secondary-index order, so its paging cases must execute on the physical server.
 # CaseManagementIssueDAO adds one duplicate-link case on the legacy Flyway schema only.
 REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
-                         "AppointmentFieldAuditTransactionIntegrationTest": 3, "AuditLogPurgeMariaDbIntegrationTest": 7,
+                         "AppointmentFieldAuditTransactionIntegrationTest": 3,
+                         "AuditLogPurgeMariaDbIntegrationTest": len(REQUIRED_CASES["AuditLogPurgeMariaDbIntegrationTest"]),
                           "BilledProviderReportDaoIntegrationTest": 2,
                           "OscarAppointmentDaoStatusFilterIntegrationTest": 9,
                           "ReportConnectionLeaseIntegrationTest": len(REQUIRED_CASES["ReportConnectionLeaseIntegrationTest"]),
