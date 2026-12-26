@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c6326bffd4fac843ff6a03d38e907c72b2fd629d",
+  "comparisonSha256": "791f6463f0095bc02d6ac55bd4a2029c15368f1763677abdcf1371d91fbf7319",
+  "baselineCommit": "e776b86fc234a54547863a6c8e7193df7432daa7",
+  "baselineSourceTree": "c6326bffd4fac843ff6a03d38e907c72b2fd629d",
+  "baselineReportSha256": "a678439aec9f5091d2bcc793f8a7d432d57e8580ac594cad12f52a5758eb21d8",
+  "baselineLane": "JDK 25, JaCoCo 0.8.16, focused LabPDFCreator*Test,LabPdfUnicodeIntegrationTest,PdfWriterFactoryUnitTest,ExcellerisOntarioUploadUnitTest (66 passed, no failures, errors or skips)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/LabPDFCreator.java": {
+      "executableLines": 722,
+      "lines": 73.9612188365651,
+      "instructions": 70.31963470319634,
+      "branches": 69.74789915966386,
+      "sourceBlob": "1f588876c974f4d7e22d72d7926dafcbcca28c17"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/ExcellerisOntarioHandler.java": {
+      "executableLines": 405,
+      "lines": 55.80246913580247,
+      "instructions": 62.39356669820246,
+      "branches": 49.21465968586387,
+      "sourceBlob": "16733bf99f2154bfd1fa6ffa1c8285c16bafe042"
+    }
+  }
+}
