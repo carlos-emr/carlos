@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/assembler/DhdrIdentityComparisons.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 43,
+    "executableLines": 62,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 94.29,
-    "sourceBlob": "c934a5a0d442f2eb4644dfa72f5d3f8fde888da7"
+    "branches": 96.93877551020408,
+    "sourceBlob": "d81c94b2d5dd2f752f5af3fe1ce9be9cabec6349"
   },
-  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

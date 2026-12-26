@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/DemographicWs.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 77,
+    "executableLines": 41,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "2570177c09e0eb9158e95973e632d18362e2e0f2"
+    "sourceBlob": "96ade7cee008c4c3a12cc0f9ffe335a6d5e0baee"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

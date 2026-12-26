@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingViewBean.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 265,
-    "lines": 35.85,
-    "instructions": 35.75,
-    "branches": 37.5,
-    "sourceBlob": "d8a0707249c7b2956c3505b085e8b723703f4fda"
+    "executableLines": 1,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "d5c2a409d666bbeca0706375842adaec60a5fc54"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

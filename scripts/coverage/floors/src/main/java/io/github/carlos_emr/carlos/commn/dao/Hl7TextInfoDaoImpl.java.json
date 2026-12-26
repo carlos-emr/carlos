@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 253,
-    "lines": 64.43,
-    "instructions": 67.05,
-    "branches": 70.11,
-    "sourceBlob": "a46e866886e77616676b15758c467c522423d845"
+    "executableLines": 171,
+    "lines": 89.47368421052632,
+    "instructions": 89.05704307334109,
+    "branches": 85.0,
+    "sourceBlob": "d7546d04fba42680dd7863c30e4a16414a944cbd"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

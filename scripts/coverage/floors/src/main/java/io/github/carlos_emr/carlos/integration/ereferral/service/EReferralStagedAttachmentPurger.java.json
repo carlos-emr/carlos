@@ -1,13 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/service/EReferralStagedAttachmentPurger.java",
-  "kind": "floor",
-  "floor": {
-    "executableLines": 45,
-    "lines": 75.56,
-    "instructions": 74.74,
-    "branches": 47.73,
-    "sourceBlob": "43841800915470018f7847fbedd223740323d45f"
-  },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/service/EReferralStagedAttachmentPurger.java"
 }

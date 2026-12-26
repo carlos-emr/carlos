@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/fhir/FhirR4ServiceRequestComposer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 125,
+    "lines": 87.2,
+    "instructions": 79.16167664670658,
+    "branches": 75.86206896551724,
+    "sourceBlob": "25f0aa77f11772c8735b4ba48decb17fa43af308"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

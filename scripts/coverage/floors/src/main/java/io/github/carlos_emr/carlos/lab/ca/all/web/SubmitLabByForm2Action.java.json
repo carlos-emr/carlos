@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/web/SubmitLabByForm2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 162,
-    "lines": 92.15686274509804,
-    "instructions": 94.20289855072464,
-    "branches": 75.0,
-    "sourceBlob": "0a488da5e5f8456d131defe9acb1b6adb45761c2"
+    "executableLines": 55,
+    "lines": 92.72727272727273,
+    "instructions": 94.52054794520548,
+    "branches": 77.27272727272727,
+    "sourceBlob": "aad9a174d5aa780f55fc9b089bef97bf8cdfca5d"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

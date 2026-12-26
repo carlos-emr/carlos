@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/ingest/HrmDigestCalculator.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 20,
-    "lines": 75.0,
-    "instructions": 77.65,
+    "executableLines": 33,
+    "lines": 84.84848484848484,
+    "instructions": 86.80555555555556,
     "branches": 50.0,
-    "sourceBlob": "7ac85a2da9665d3a7151728adf112dfb21c329fb"
+    "sourceBlob": "b01c00416ad30a8f32c7279129ce197cc68cb06f"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

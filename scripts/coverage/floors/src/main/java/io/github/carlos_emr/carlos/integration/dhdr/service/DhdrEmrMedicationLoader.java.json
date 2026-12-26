@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/service/DhdrEmrMedicationLoader.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 84,
-    "lines": 94.05,
-    "instructions": 91.21,
-    "branches": 76.56,
-    "sourceBlob": "715e97fe7ae22a0076b58892df6d39f6d3b7a1c9"
+    "executableLines": 89,
+    "lines": 95.50561797752809,
+    "instructions": 94.78458049886622,
+    "branches": 84.28571428571429,
+    "sourceBlob": "3e82aedda5e62a6635228cf2afbe3e105dcd0f55"
   },
-  "evidenceSha256": "2f89726dc6215053c387da5fe8ac50b8f60e90befe0cf0742519f91d6e14044a"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

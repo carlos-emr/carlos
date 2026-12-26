@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/service/DhdrHistoryPdfComposer.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 207,
-    "lines": 96.14,
+    "executableLines": 261,
+    "lines": 96.55172413793103,
     "instructions": 96.89,
     "branches": 89.29,
-    "sourceBlob": "1d7ac956f15e93ac11840a20d53851af9a3659a1"
+    "sourceBlob": "87c7dc0cf2cb23abf669c98f2bd053e3614df90e"
   },
-  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

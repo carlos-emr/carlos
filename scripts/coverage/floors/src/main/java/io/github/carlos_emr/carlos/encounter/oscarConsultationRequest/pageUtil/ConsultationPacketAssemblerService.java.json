@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPacketAssemblerService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 290,
-    "lines": 21.48,
-    "instructions": 21.45,
-    "branches": 26.58,
-    "sourceBlob": "864be814ce87d3f513461928ac322a7daa130a23"
+    "executableLines": 294,
+    "lines": 58.50340136054422,
+    "instructions": 56.88960515713134,
+    "branches": 51.13636363636363,
+    "sourceBlob": "25c2fef0a3daaae431cc1c7f1c1cf5b56345defb"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

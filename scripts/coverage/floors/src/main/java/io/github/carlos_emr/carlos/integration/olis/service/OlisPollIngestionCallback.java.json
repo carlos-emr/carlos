@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/service/OlisPollIngestionCallback.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 2,
+    "executableLines": 8,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "1215596c87c6180a91bfb1cd52afe885eeda2fda"
+    "sourceBlob": "2c7b8784cd6149b875d23dc152b525c8c0239fbd"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

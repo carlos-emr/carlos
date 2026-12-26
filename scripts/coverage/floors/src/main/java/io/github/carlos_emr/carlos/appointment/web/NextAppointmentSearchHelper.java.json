@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/appointment/web/NextAppointmentSearchHelper.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 129,
-    "lines": 79.07,
-    "instructions": 78.39,
-    "branches": 54.55,
-    "sourceBlob": "453199f6225707c4e9825df3e379863b68c3001a"
+    "executableLines": 19,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 88.23529411764706,
+    "sourceBlob": "136d2b2190e295e792d938f84e1bb5a355a340e7"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

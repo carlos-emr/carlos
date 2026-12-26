@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/dao/HrmPollItemDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 23,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "5c6a0ab2b3d633249f6253537446237a61e51b4e"
+    "executableLines": 63,
+    "lines": 92.06349206349206,
+    "instructions": 92.65306122448979,
+    "branches": 66.66666666666667,
+    "sourceBlob": "6c582931581504c3e1ddec5c0faca1feb902a391"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

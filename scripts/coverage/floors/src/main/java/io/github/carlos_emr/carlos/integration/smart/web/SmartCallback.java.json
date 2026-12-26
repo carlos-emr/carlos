@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/SmartCallback.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 92.85714285714286,
+    "instructions": 85.22727272727273,
+    "branches": 66.66666666666667,
+    "sourceBlob": "3de9ea028a494aedb1015c99f057c2828f6775e9"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

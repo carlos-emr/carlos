@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/email/helpers/EmailTransportConfiguration.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 20,
+    "executableLines": 5,
     "lines": 100.0,
-    "instructions": 97.89,
-    "branches": 76.92,
-    "sourceBlob": "e73f2ae9141f7ea60ac2805f64f9d0ec6b1102b6"
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "c52ac20b253d534e025c624e5448584766282e6f"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

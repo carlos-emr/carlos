@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/service/HrmSftpPollingOrchestrator.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 318,
-    "lines": 78.93,
-    "instructions": 75.26,
-    "branches": 44.96,
-    "sourceBlob": "9367d104bafe228ee80507ffbe86148520c8ccb3"
+    "executableLines": 495,
+    "lines": 94.74747474747475,
+    "instructions": 94.04606692742286,
+    "branches": 80.43478260869566,
+    "sourceBlob": "4d3c15c3793c95f641c6d1d91a63cf13f1daa92a"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

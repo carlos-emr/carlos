@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/model/Wcb.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 164,
+    "executableLines": 1,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "34ce3cf1884750be94e0daec41181d132aa3d57d"
+    "sourceBlob": "dcef0ac3e3ec8e31a61963e039bbac1b289e894a"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

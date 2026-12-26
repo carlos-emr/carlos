@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/ViewOlisSettings2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 37,
-    "lines": 83.78,
-    "instructions": 85.16,
-    "branches": 40.0,
-    "sourceBlob": "8cc656010aabab9057c5f05c40f56f7bd31cb252"
+    "executableLines": 58,
+    "lines": 89.65517241379311,
+    "instructions": 95.01312335958005,
+    "branches": 79.16666666666667,
+    "sourceBlob": "3296ef820aaa15107e743e38e7744d17e0b2d931"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

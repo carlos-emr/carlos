@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/login/LoginCheckLogin.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 236,
+    "executableLines": 186,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "714b924f8ee9be8a0fa271a600ec34a1a7fc0528"
+    "sourceBlob": "f45dabd6eeddce900bd4ce08a3813168853334d5"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/BcPrivateBillingStatementRepository.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 81,
-    "lines": 2.5,
-    "instructions": 2.47,
-    "branches": 0.0,
-    "sourceBlob": "523e5b0bbf1e6ad6485378d777a8c2c9e4d01480"
+    "executableLines": 85,
+    "lines": 81.17647058823529,
+    "instructions": 85.56701030927834,
+    "branches": 62.06896551724138,
+    "sourceBlob": "e379379ab64de156841e7c650f244d7f59f63cda"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

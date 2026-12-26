@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 3117,
-    "lines": 78.95,
-    "instructions": 80.52,
-    "branches": 68.62,
-    "sourceBlob": "15de35f53767320ab200d5a37d7ec0c94e0b007c"
+    "executableLines": 896,
+    "lines": 93.30357142857143,
+    "instructions": 93.83517196625567,
+    "branches": 83.77253814147018,
+    "sourceBlob": "4eec458e0f10ac74c7063b084808b7e38be803af"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "f570ae82ed5d6c11a7dd7019d82ee16964839d26681c06903af4718015029757"
 }

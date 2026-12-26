@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/ReferenceRange.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 22,
+    "lines": 95.45454545454545,
+    "instructions": 96.7479674796748,
+    "branches": 90.9090909090909,
+    "sourceBlob": "819878c5480386a81a3c35dfe33864a0798e5e34"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

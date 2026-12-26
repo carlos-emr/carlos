@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/GenerateEnvelopes2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 114,
-    "lines": 97.37,
-    "instructions": 95.89,
-    "branches": 89.13,
-    "sourceBlob": "db2d41efc74ca2d2281b4d5b33c363871ae4f4b5"
+    "executableLines": 1,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "0f06cefb055acf4f7d1c227a960a19c4bb0e7be8"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

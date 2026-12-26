@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPayments2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 497,
+    "executableLines": 97,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "7f5114de456023a02babbb90a96589727cdfaa36"
+    "sourceBlob": "179d3f63ce0ee0d45989d24c180c6b530355ff1c"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

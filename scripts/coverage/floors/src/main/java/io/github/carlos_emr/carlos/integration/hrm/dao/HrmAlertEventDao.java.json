@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/dao/HrmAlertEventDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 24,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "c614e9e6d097084839e419c4170e427ebc02d4b0"
+    "executableLines": 47,
+    "lines": 80.85106382978724,
+    "instructions": 82.1256038647343,
+    "branches": 54.54545454545455,
+    "sourceBlob": "57ad813c610f450be40b6fe1e2f47eb54923f873"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

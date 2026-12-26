@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/SendEReferralMessage2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 107,
-    "lines": 82.24,
-    "instructions": 85.84,
-    "branches": 50.0,
-    "sourceBlob": "84d976f8c47309500c8bbbb46dd13162452acd95"
+    "executableLines": 110,
+    "lines": 88.18181818181819,
+    "instructions": 90.70796460176992,
+    "branches": 66.66666666666667,
+    "sourceBlob": "0acd5c806ea1b96a7224bc957fec6724d1cf5ba7"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

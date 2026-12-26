@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/util/AlertTimer.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 29,
-    "lines": 6.9,
-    "instructions": 4.85,
-    "branches": 0.0,
-    "sourceBlob": "6db596094962b47e74b405e6ea95aec31abd846f"
+    "executableLines": 7,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "f4e128395c89d4581606fbb88429a5b83e0c682e"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

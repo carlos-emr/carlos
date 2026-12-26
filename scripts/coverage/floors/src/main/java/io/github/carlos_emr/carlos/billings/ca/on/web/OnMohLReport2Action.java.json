@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/OnMohLReport2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 41,
-    "lines": 90.24,
-    "instructions": 90.67,
-    "branches": 86.36,
-    "sourceBlob": "fc4543727c5bfc421fb568ef5691d41ed0ce2fc2"
+    "executableLines": 46,
+    "lines": 91.30434782608695,
+    "instructions": 92.090395480226,
+    "branches": 86.36363636363636,
+    "sourceBlob": "f883bbceb9a59c49175048127cae5b99f3671b98"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

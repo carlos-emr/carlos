@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/dao/SmartAuthorizationDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 80,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "a5338abea2e3a7d2493f6cbd25cfcf1070fac1c2"
+    "executableLines": 88,
+    "lines": 67.04545454545455,
+    "instructions": 68.90459363957598,
+    "branches": 50.0,
+    "sourceBlob": "472275197b5e52b93b3f29a6eddeeaea309c273a"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/mds/data/MDSResultsData.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 395,
-    "lines": 69.11,
-    "instructions": 73.38,
-    "branches": 65.04,
-    "sourceBlob": "79ac4de19bb772cc5fb47d742cc1dd1ae93a07dd"
+    "executableLines": 72,
+    "lines": 83.33333333333333,
+    "instructions": 87.53623188405797,
+    "branches": 71.1864406779661,
+    "sourceBlob": "7ac57ca65e867194a202148bc7dda3b55afe834e"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

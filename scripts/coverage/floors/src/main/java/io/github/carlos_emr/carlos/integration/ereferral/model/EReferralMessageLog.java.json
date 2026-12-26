@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/model/EReferralMessageLog.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 47,
-    "lines": 89.36,
-    "instructions": 87.9,
+    "executableLines": 68,
+    "lines": 97.05882352941177,
+    "instructions": 94.38775510204081,
     "branches": 100.0,
-    "sourceBlob": "4deea1adfd311cb99003695412c92beeed517a0a"
+    "sourceBlob": "3c190c229f464f1f85b4d8932463970e5a3a8d2b"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

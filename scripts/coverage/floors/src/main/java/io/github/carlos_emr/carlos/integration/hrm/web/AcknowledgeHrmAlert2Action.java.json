@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/AcknowledgeHrmAlert2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 29,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "d3b9cb13ccf33cc982365b5dec1d06e68d553e4a"
+    "executableLines": 31,
+    "lines": 64.51612903225806,
+    "instructions": 71.17117117117117,
+    "branches": 62.5,
+    "sourceBlob": "ee12c71a6ae84e58ca1d4168eeffefb6a5ac8164"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

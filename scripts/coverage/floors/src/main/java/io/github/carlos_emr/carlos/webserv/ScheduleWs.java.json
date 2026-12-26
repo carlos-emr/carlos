@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/ScheduleWs.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 119,
+    "executableLines": 91,
     "lines": 100.0,
     "instructions": 99.15966386554622,
     "branches": 87.5,
-    "sourceBlob": "8135dc8c212f580f6c400b7d4a71c5abb1eb44fd"
+    "sourceBlob": "4d339370051ff9db587ac84102b4cd73224e5ffa"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

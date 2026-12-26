@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/SpokenLangProperties.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 36,
-    "lines": 83.33,
-    "instructions": 85.6,
-    "branches": 78.57,
-    "sourceBlob": "774b2237e27219a795ca066863da8b458e7e8dd7"
+    "executableLines": 2,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "a9dc22230ff567b4fa49f6a7ebfcc437a56a96b4"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

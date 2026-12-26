@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/email/core/EmailAttachmentStaging.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 53,
+    "executableLines": 10,
     "lines": 96.23,
     "instructions": 97.18,
     "branches": 92.31,
-    "sourceBlob": "8d14a4afb7e058fa662254f7bbb364b07a24201c"
+    "sourceBlob": "3b0aa632156577052895886129d44861981354cd"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

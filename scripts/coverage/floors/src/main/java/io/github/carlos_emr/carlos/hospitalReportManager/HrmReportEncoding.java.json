@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmReportEncoding.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 49,
+    "lines": 95.91836734693878,
+    "instructions": 98.08612440191388,
+    "branches": 94.44444444444444,
+    "sourceBlob": "a28379060241c86e4de2e9eb9f902dcdf993bf80"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

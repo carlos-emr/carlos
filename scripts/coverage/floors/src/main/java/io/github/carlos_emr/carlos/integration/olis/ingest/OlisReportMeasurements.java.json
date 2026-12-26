@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/ingest/OlisReportMeasurements.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 112,
+    "lines": 93.75,
+    "instructions": 90.26798307475318,
+    "branches": 70.0,
+    "sourceBlob": "9a8ad38d9ea1c88a6ea0532bf8fe3c85b4d19b4f"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/AttachmentSelectionAccess.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 47,
+    "executableLines": 11,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "cf25312f5a91478d8011db7496d15f66026397d0"
+    "sourceBlob": "dfecb3573329e51dcb5122a4e61b5d610b52ae28"
   },
-  "evidenceSha256": "12cfd05d5cd61fdef764a65b9e7531abc6d787abdb5943d05275884f3119b010"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

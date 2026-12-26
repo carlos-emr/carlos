@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/DefaultGenericHandler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 297,
-    "lines": 61.62,
-    "instructions": 68.51,
-    "branches": 68.46,
-    "sourceBlob": "66e9a93784e62fc0b9447937a643b6bed1b27f51"
+    "executableLines": 72,
+    "lines": 94.44444444444444,
+    "instructions": 96.66666666666667,
+    "branches": 96.66666666666667,
+    "sourceBlob": "c3f63a3a1a4968d68ac63617e714fb2fd8c02d4b"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }
