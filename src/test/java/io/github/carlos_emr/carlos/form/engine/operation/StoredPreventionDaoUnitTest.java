@@ -78,7 +78,7 @@ class StoredPreventionDaoUnitTest {
                     val VARCHAR(255)
                 )""");
         jpa = FormJpa.h2(source);
-        dao = new StoredPreventionDao(new ChartQueries(jpa.em), Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+        dao = new StoredPreventionDao(OperationFixture.queries(jpa.em), Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
     }
 
     private void insert(int id, int patient, String deleted) {

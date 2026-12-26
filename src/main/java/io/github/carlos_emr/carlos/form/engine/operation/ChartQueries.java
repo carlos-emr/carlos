@@ -33,12 +33,6 @@ class ChartQueries {
     @PersistenceContext
     EntityManager em;
 
-    ChartQueries() { }
-
-    ChartQueries(EntityManager em) {
-        this.em = em;
-    }
-
     /** Hibernate maps an empty fixed CHAR(1) to a space. Keep empty, null and untrimmed VARCHAR values distinct. */
     static String text(Tuple row, String field) {
         Object value = row.get(field);

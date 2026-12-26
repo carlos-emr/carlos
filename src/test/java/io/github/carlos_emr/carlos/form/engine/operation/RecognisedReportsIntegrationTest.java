@@ -125,7 +125,7 @@ class RecognisedReportsIntegrationTest extends CarlosTestBase {
 
     private OperationResult read(boolean isList) throws Exception {
         entities.clear();
-        var laboratory = new ReportedLabResults(new ChartQueries(entities));
+        var laboratory = new ReportedLabResults(OperationFixture.queries(entities));
         var manager = new MeasurementManagerImpl();
         ReflectionTestUtils.setField(manager, "securityInfoManager", fixture.security);
         ReflectionTestUtils.setField(manager, "measurementDao", measurements);

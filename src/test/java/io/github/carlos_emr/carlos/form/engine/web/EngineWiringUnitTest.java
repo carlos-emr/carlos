@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import io.github.carlos_emr.carlos.form.engine.FormJpa;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
@@ -40,16 +41,18 @@ import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.type.filter.AssignableTypeFilter;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 /**
  * The engine as the application starts it: every component is found by the scan of {@code spring_managers.xml}, and Struts
- * builds the actions by constructor. Only what lies outside the engine is mocked, so a missing or ambiguous part of the
- * engine fails here and not at the start of the server.
+ * builds the actions by constructor. A real Hibernate factory supplies the persistence contexts. Other external
+ * services are mocked, so a missing or ambiguous part of the engine fails here before server startup.
  */
 @Tag("unit")
 class EngineWiringUnitTest {
     private static final String ENGINE = "io.github.carlos_emr.carlos.form.engine";
 
+    private final FormJpa jpa = FormJpa.h2(new DriverManagerDataSource("jdbc:h2:mem:engineWiring", "sa", ""));
     private final Map<Class<?>, Object> outside = new java.util.HashMap<>();
     private final AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(new DefaultListableBeanFactory() {
         @Override
@@ -67,11 +70,17 @@ class EngineWiringUnitTest {
 
     @AfterEach
     void close() {
-        context.close();
+        try {
+            context.close();
+        } finally {
+            jpa.close();
+        }
     }
 
     @Test
     void shouldStart_withEveryPartOfTheEngine() throws Exception {
+        context.getBeanFactory().registerSingleton("entityManagerFactory", jpa.transactions.getEntityManagerFactory());
+        context.getBeanFactory().registerSingleton("transactionManager", jpa.transactions);
         context.scan(ENGINE);
         context.refresh();
 

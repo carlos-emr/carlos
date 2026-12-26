@@ -97,9 +97,9 @@ class ChartReadingsIntegrationTest {
             var rules = new MeasurementRules(types, chart.connect(new ValidationsDaoImpl()), () -> { });
             var patients = mock(DemographicDao.class);
             when(patients.getDemographicById(OperationFixture.PATIENT)).thenReturn(born(LocalDate.of(2025, 6, 1)));
-            append = new MeasurementAppendOperation(fixture.security, manager, readings, types, rules, new ChartDetailLoader(new ChartQueries(chart.entities)), patients);
-            history = new MeasurementHistoryOperation(fixture.security, manager, details, new ReportedLabResults(new ChartQueries(chart.entities)));
-            latest = new MeasurementLatestOperation(fixture.security, manager, details, new ReportedLabResults(new ChartQueries(chart.entities)));
+            append = new MeasurementAppendOperation(fixture.security, manager, readings, types, rules, new ChartDetailLoader(OperationFixture.queries(chart.entities)), patients);
+            history = new MeasurementHistoryOperation(fixture.security, manager, details, new ReportedLabResults(OperationFixture.queries(chart.entities)));
+            latest = new MeasurementLatestOperation(fixture.security, manager, details, new ReportedLabResults(OperationFixture.queries(chart.entities)));
         }
 
         OperationResult save(LocalDate day) throws Exception {

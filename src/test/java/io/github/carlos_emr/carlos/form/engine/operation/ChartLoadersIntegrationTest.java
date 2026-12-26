@@ -93,7 +93,7 @@ class ChartLoadersIntegrationTest {
         source = new SingleConnectionDataSource(connection, true);
         sql = new JdbcTemplate(source);
         jpa = new FormJpa(source, PartialDate.class, MeasurementsDeleted.class, DrugReason.class);
-        queries = new ChartQueries(jpa.em);
+        queries = OperationFixture.queries(jpa.em);
         details = new ChartDetailLoader(queries);
     }
 

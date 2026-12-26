@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.MessageComposer;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Map;
@@ -58,6 +59,12 @@ final class OperationFixture {
         when(security.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
         when(security.hasPrivilege(any(), anyString(), anyString(), anyString())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
+    }
+
+    static ChartQueries queries(EntityManager em) {
+        var queries = new ChartQueries();
+        queries.em = em;
+        return queries;
     }
 
     void deny(String object, String right) {

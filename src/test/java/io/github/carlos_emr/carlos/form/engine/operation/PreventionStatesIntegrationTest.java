@@ -59,12 +59,12 @@ class PreventionStatesIntegrationTest {
     }
 
     private PreventionListOperation list(MappedChart chart) {
-        return new PreventionListOperation(fixture.security, new StoredPreventionDao(new ChartQueries(chart.entities)), catalogue, mock(ProviderDao.class),
-                new ChartDetailLoader(new ChartQueries(chart.entities)));
+        return new PreventionListOperation(fixture.security, new StoredPreventionDao(OperationFixture.queries(chart.entities)), catalogue, mock(ProviderDao.class),
+                new ChartDetailLoader(OperationFixture.queries(chart.entities)));
     }
 
     private PreventionRetireOperation retire(MappedChart chart) {
-        return new PreventionRetireOperation(fixture.security, new StoredPreventionDao(new ChartQueries(chart.entities)), catalogue, mock(WorkFlowDao.class),
+        return new PreventionRetireOperation(fixture.security, new StoredPreventionDao(OperationFixture.queries(chart.entities)), catalogue, mock(WorkFlowDao.class),
                 mock(io.github.carlos_emr.carlos.provider.model.PreventionManager.class));
     }
 
