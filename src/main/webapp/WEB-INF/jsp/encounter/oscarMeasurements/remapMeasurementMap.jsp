@@ -1,5 +1,6 @@
 <%--
 
+    SPDX-License-Identifier: GPL-3.0-or-later
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
@@ -58,7 +59,7 @@
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/global.js" integrity="sha384-xSu44FQMVjJz7TS0OYJXl0iRoDwEe2UoGbWeUZ46CQCBUvhT2aEKZwqznJGe3l0H"></script>
+    <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/global.js" integrity="sha384-fN13EUrYXZkbgbPSDU5hWZG8zBI2EHSoHj5OJGWyMTO+MqbTug8sZw1T1UfHsWAq"></script>
     <title>Measurement Mapping Configuration</title>
 
     <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/measurementMapPopup.js" integrity="sha384-l+9vAF+/9ZyvraebrCzNEZXL15pU6HG8i7C6l/kEaTRQoQGmzPxkat9WMmMAzAJl"></script>

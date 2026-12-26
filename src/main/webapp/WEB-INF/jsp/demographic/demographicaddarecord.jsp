@@ -1,4 +1,5 @@
 <%--
+    SPDX-License-Identifier: GPL-3.0-or-later
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
@@ -49,7 +50,7 @@
 <head>
         <%@ include file="record-policy.jspf" %>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-xSu44FQMVjJz7TS0OYJXl0iRoDwEe2UoGbWeUZ46CQCBUvhT2aEKZwqznJGe3l0H"></script>
+    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-fN13EUrYXZkbgbPSDU5hWZG8zBI2EHSoHj5OJGWyMTO+MqbTug8sZw1T1UfHsWAq"></script>
     <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
     <script src="${pageContext.request.contextPath}/js/demographic/registration-result.js" integrity="sha384-d5Bc/Xakdh2YiSwq2reuzyx5mMRvlCTa8a5RkvtoRRKCJvG69bNslu5sX18f30P8"></script>
     <script defer src="${pageContext.request.contextPath}/js/demographic/record-actions.js" integrity="sha384-Mr2o2Hdke8nRzZ7jbXmOhCly/9mDUuhu3W/dJVb3s8kwEkkkA7z9UXLxks1AM5b1"></script>

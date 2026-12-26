@@ -1,5 +1,6 @@
 <%--
 
+    SPDX-License-Identifier: GPL-3.0-or-later
     Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
@@ -81,7 +82,7 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="admin.echartDisplaySettings.title"/></title>
         <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-xSu44FQMVjJz7TS0OYJXl0iRoDwEe2UoGbWeUZ46CQCBUvhT2aEKZwqznJGe3l0H"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-fN13EUrYXZkbgbPSDU5hWZG8zBI2EHSoHj5OJGWyMTO+MqbTug8sZw1T1UfHsWAq"></script>
         <script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
         <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js" integrity="sha384-T5B0FD+lgL6+EuQ53jQNKDxaEkTNdUT4GVDPHadijt/iOoeK5SOn5MLVS/kQ/UtJ"></script>
         <script type="text/javascript" src="<%=request.getContextPath() %>/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" integrity="sha384-S6UozSaJNgQ3D6xkw7/BaHA8K8HtFnBVZZTHl7/szX4B0hR+NL+oxT2aUWIHRvWY"></script>

@@ -1,3 +1,8 @@
+<!--
+  SPDX-FileCopyrightText: 2026 CARLOS Contributors
+  SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
 # CARLOS EMR - Project Notice
 
 ## Project Identity
@@ -84,8 +89,8 @@ CARLOS logo and shares its licence.
 The numbered, Empty Room and Confirmed
 appointment icons and their [generator](scripts/generate-appointment-icons.js)
 are AGPL-3.0-or-later, copyright 2026 CARLOS Contributors. The original
-McMaster appointment icons and their signed and verified variants are
-recorded under GPL-2.0-or-later.
+McMaster appointment icons, their signed and verified variants and the
+inherited OSCAR interface images are recorded under GPL-3.0-or-later.
 
 The [interface image generator](scripts/generate-interface-icons.js) and its
 44 images are copyright 2026 CARLOS Contributors and licensed under
@@ -101,9 +106,12 @@ A file that is not listed keeps its original terms.
 
 ## Documentation
 
-Pages, screenshots and result tables added to `docs/` since February 2026 are
-under [CC BY 4.0](LICENSES/CC-BY-4.0.txt), copyright CARLOS Contributors.
-[`docs/REUSE.toml`](docs/REUSE.toml) lists them. The clean-room evidence in
+Unless a page or its annotation specifies another licence, pages, screenshots
+and result tables added to `docs/` since February 2026 are under
+[CC BY 4.0](LICENSES/CC-BY-4.0.txt), copyright CARLOS Contributors.
+[`docs/REUSE.toml`](docs/REUSE.toml) lists them. The [DOM serialization
+guide](docs/dom-serialization.md) carries the same AGPL-3.0-or-later licence
+as the serializer. The clean-room evidence in
 `docs/security/cleanroom/` is under AGPL-3.0-or-later instead, recorded in the
 same file. This replaces the GPL-2.0-or-later statement in that folder's
 `oneid-6440/README.md`, which cannot be edited because the clean-room check
