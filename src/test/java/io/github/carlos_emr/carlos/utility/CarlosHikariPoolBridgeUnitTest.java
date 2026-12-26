@@ -587,6 +587,28 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldAvoidSocketWork_whenTheDeadlineExpiresWaitingForAnAgedEntry() throws Exception {
+        var source = mock(HikariDataSource.class);
+        var physical = mock(Connection.class);
+        var policy = new CarlosHikariPoolBridge.ReturnPolicy();
+        var guarded = policy.guard(physical);
+        when(source.getConnection()).thenAnswer(call -> {
+            guarded.setNetworkTimeout(Runnable::run, 5_000);
+            try {
+                assertThat(guarded.isValid(5)).isFalse();
+            } finally {
+                guarded.setNetworkTimeout(Runnable::run, 30_000);
+            }
+            throw new java.sql.SQLTransientConnectionException("pool wait exhausted");
+        });
+        try (var pool = new CarlosDataSource()) {
+            assertThatThrownBy(() -> policy.borrowWarm(pool, source, 500, System.nanoTime() - 1L))
+                    .isInstanceOf(java.sql.SQLTransientConnectionException.class);
+            org.mockito.Mockito.verifyNoInteractions(physical);
+        }
+    }
+
+    @Test
     void shouldReturnLateWarmHandoff_whenHikariSkipsValidation() throws Exception {
         var source = mock(HikariDataSource.class);
         var candidate = mock(Connection.class);

@@ -42,9 +42,11 @@ final class CarlosConnectionCheckout {
         var result = new CompletableFuture<Connection>();
         Thread worker = Thread.startVirtualThread(() -> {
             try {
-                Connection candidate = acquire(owner, deadline, validate, validationSeconds);
+                Connection candidate = acquire(owner, deadline, validate, validationSeconds, ordinaryBorrow);
                 if (!result.complete(candidate)) {
-                    owner.returnOrEvict(candidate);
+                    // Cancellation may interrupt this worker even after complete() loses
+                    // the race. Keep interrupt-sensitive driver cleanup off that worker.
+                    Thread.startVirtualThread(() -> owner.returnOrEvict(candidate));
                 }
             } catch (Throwable failure) {
                 result.completeExceptionally(failure);
@@ -70,11 +72,7 @@ final class CarlosConnectionCheckout {
                 Thread.currentThread().interrupt();
                 throw new SQLException("Interrupted during JDBC checkout", SQL_STATE_CONNECTION_FAILURE, timeout);
             }
-            // Preserve the transient connection failure reported to ordinary pool waiters.
-            if (ordinaryBorrow) {
-                throw new SQLTransientConnectionException(DEADLINE_EXCEEDED, SQL_STATE_CONNECTION_FAILURE, timeout);
-            }
-            throw new SQLTimeoutException(DEADLINE_EXCEEDED, SQL_STATE_CONNECTION_FAILURE, timeout);
+            throw expired(ordinaryBorrow, timeout);
         } catch (ExecutionException failure) {
             throw unwrapExecutionFailure(failure.getCause(), "JDBC checkout failed");
         }
@@ -89,8 +87,11 @@ final class CarlosConnectionCheckout {
         };
     }
 
-    private static SQLTimeoutException expired() {
-        return new SQLTimeoutException(DEADLINE_EXCEEDED, SQL_STATE_CONNECTION_FAILURE);
+    private static SQLException expired(boolean ordinaryBorrow, Exception cause) {
+        // The timeout contract must not depend on which side notices expiry first.
+        return ordinaryBorrow
+                ? new SQLTransientConnectionException(DEADLINE_EXCEEDED, SQL_STATE_CONNECTION_FAILURE, cause)
+                : new SQLTimeoutException(DEADLINE_EXCEEDED, SQL_STATE_CONNECTION_FAILURE, cause);
     }
 
     private DataSource pool(CarlosDataSource owner, long deadline) throws SQLException {
@@ -100,7 +101,7 @@ final class CarlosConnectionCheckout {
         // can leave on timeout even if that driver never responds to interruption.
         try {
             if (!startup.tryAcquire(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)) {
-                throw expired();
+                throw expired(false, null);
             }
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
@@ -113,13 +114,13 @@ final class CarlosConnectionCheckout {
         }
     }
 
-    private Connection acquire(CarlosDataSource owner, long deadline, boolean validate, int validationSeconds)
-            throws SQLException {
+    private Connection acquire(CarlosDataSource owner, long deadline, boolean validate, int validationSeconds,
+                               boolean ordinaryBorrow) throws SQLException {
         DataSource source = pool(owner, deadline);
         // A driver may ignore interruption during startup. Do not take a slot for
         // a caller that has already left, even when the pool eventually opens.
         if (System.nanoTime() - deadline >= 0L || Thread.currentThread().isInterrupted()) {
-            throw expired();
+            throw expired(ordinaryBorrow, null);
         }
         if (!validate) {
             return source.getConnection();
@@ -148,6 +149,6 @@ final class CarlosConnectionCheckout {
                 break;
             }
         }
-        throw failure != null ? failure : expired();
+        throw failure != null ? failure : expired(false, null);
     }
 }

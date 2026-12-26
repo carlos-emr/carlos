@@ -244,6 +244,13 @@ public final class CarlosHikariPoolBridge {
         }
 
         private record NetworkTimeout(Executor executor, int milliseconds) {
+            void applyForValidation(Connection physical, long remainingNanos) throws SQLException {
+                // Hikari's cached validation timeout may predate a live wait reduction.
+                // Preserve JDBC's zero setting and round a sub-millisecond budget up to one.
+                long budget = Math.max(1L, TimeUnit.NANOSECONDS.toMillis(remainingNanos));
+                physical.setNetworkTimeout(executor, (int) Math.min(milliseconds, budget));
+            }
+
             void apply(Connection physical) throws SQLException {
                 physical.setNetworkTimeout(executor, milliseconds);
             }
@@ -283,9 +290,13 @@ public final class CarlosHikariPoolBridge {
             boolean validate(Connection physical, int timeout) throws SQLException {
                 NetworkTimeout setup = validationTimeout;
                 valid = false;
+                // Hikari must discard an unvalidated entry. Returning it as healthy
+                // would allow the next borrower to skip validation.
+                if (System.nanoTime() - deadline >= 0L) return false;
                 valid = withinDeadline(physical, this, () -> {
-                    if (setup != null) setup.apply(physical);
-                    long remaining = Math.max(1L, deadline - System.nanoTime());
+                    if (setup != null) setup.applyForValidation(physical, deadline - System.nanoTime());
+                    long remaining = deadline - System.nanoTime();
+                    if (remaining <= 0L) return false;
                     int seconds = (int) Math.min(Math.max(1, timeout),
                             Math.ceilDiv(remaining, TimeUnit.SECONDS.toNanos(1)));
                     return physical.isValid(seconds);
@@ -309,21 +320,18 @@ public final class CarlosHikariPoolBridge {
 
             private void finishAsync(CarlosDataSource owner, Connection proxy) {
                 validation.whenCompleteAsync((valid, failure) -> {
-                    if (failure == null && Boolean.TRUE.equals(valid) && !owner.isClosed()) {
-                        if (restore != null) {
-                            try {
-                                restore.apply(physical);
-                            } catch (SQLException | RuntimeException restoreFailure) {
-                                CarlosDataSource.logger.warn(
-                                        "Failed to restore JDBC network timeout after late validation ({})",
-                                        restoreFailure.getClass().getSimpleName());
-                                owner.evictOrClose(proxy, null);
-                                return;
-                            }
-                        }
+                    boolean handedOff = false;
+                    try {
+                        if (failure != null || !Boolean.TRUE.equals(valid) || owner.isClosed()) return;
+                        if (restore != null) restore.apply(physical);
                         owner.returnOrEvict(proxy);
-                    } else {
-                        owner.evictOrClose(proxy, null);
+                        handedOff = true;
+                    } catch (SQLException | RuntimeException cleanupFailure) {
+                        CarlosDataSource.logger.warn(
+                                "Failed to return JDBC connection after late validation ({})",
+                                cleanupFailure.getClass().getSimpleName());
+                    } finally {
+                        if (!handedOff) owner.evictOrClose(proxy, null);
                     }
                 }, Thread::startVirtualThread);
             }

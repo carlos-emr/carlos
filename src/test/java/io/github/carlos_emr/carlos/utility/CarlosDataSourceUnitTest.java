@@ -1485,6 +1485,88 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldPreserveUnexpectedWorkerFailure_whenAsyncCheckoutFailsBeforeDeadline() throws Exception {
+        var source = mock(DataSource.class);
+        var failure = new java.io.IOException("unexpected worker failure");
+        when(source.getConnection()).thenAnswer(call -> { throw failure; });
+        try (var pool = new CarlosDataSource() {
+            @Override protected DataSource createDataSource() { return source; }
+        }) {
+            assertThatThrownBy(pool::getConnection).isInstanceOf(SQLException.class)
+                    .hasMessage("JDBC checkout failed").hasCause(failure);
+            assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
+        }
+    }
+
+    @Test
+    void shouldStopRetrying_whenDriverInterruptsTheValidationWorker() throws Exception {
+        var source = mock(DataSource.class);
+        var candidate = mock(Connection.class);
+        var failure = new SQLException("validation interrupted");
+        when(source.getConnection()).thenReturn(candidate);
+        when(candidate.isValid(anyInt())).thenAnswer(call -> {
+            Thread.currentThread().interrupt();
+            throw failure;
+        });
+        try (var pool = new CarlosDataSource() {
+            @Override protected DataSource createDataSource() { return source; }
+        }) {
+            pool.setTestOnBorrow(true);
+            assertThatThrownBy(pool::getConnection).isSameAs(failure);
+            verify(source).getConnection();
+            verify(candidate).close();
+            assertThat(Thread.currentThread().isInterrupted()).isFalse();
+        }
+    }
+
+    @Test
+    void shouldCleanUpWithoutAnInterrupt_whenAnAsyncBorrowReturnsAfterCancellation() throws Exception {
+        var source = mock(DataSource.class);
+        var late = mock(Connection.class);
+        var interruptedDuringClose = new CompletableFuture<Boolean>();
+        doAnswer(call -> {
+            interruptedDuringClose.complete(Thread.currentThread().isInterrupted());
+            return null;
+        }).when(late).close();
+        when(source.getConnection()).thenAnswer(call -> {
+            try {
+                new CountDownLatch(1).await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException cancelled) {
+                Thread.currentThread().interrupt();
+            }
+            return late;
+        });
+        try (var pool = new CarlosDataSource() {
+            @Override protected DataSource createDataSource() { return source; }
+        }) {
+            pool.setMaxWaitMillis(500);
+            assertThatThrownBy(pool::getConnection).isInstanceOf(SQLTimeoutException.class);
+            assertThat(interruptedDuringClose.get(3, TimeUnit.SECONDS)).isFalse();
+            verify(late).close();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPreserveTheWaiterException_whenWorkerStopsBeforeAcquisition(boolean validate) throws Exception {
+        var source = mock(DataSource.class);
+        var caller = Thread.currentThread();
+        try (var pool = new CarlosDataSource() {
+            @Override public boolean isPoolInitialized() { return true; }
+            @Override protected DataSource createDataSource() {
+                if (Thread.currentThread() != caller) Thread.currentThread().interrupt();
+                return source;
+            }
+        }) {
+            pool.setTestOnBorrow(validate);
+            assertThatThrownBy(pool::getConnection)
+                    .isInstanceOf(validate ? SQLTimeoutException.class : SQLTransientConnectionException.class)
+                    .hasMessage("JDBC checkout deadline exceeded");
+            verify(source, never()).getConnection();
+        }
+    }
+
+    @Test
     void shouldReturnConnectionOffCallerThread_whenCompletionWinsRaceWithExpiredWait() throws Exception {
         var returnedBy = new CompletableFuture<Thread>();
         Connection candidate = mock(Connection.class);
@@ -1591,14 +1673,19 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
         var blocked = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var changes = new AtomicInteger();
+        var validationMs = new AtomicInteger();
         try (var pool = singleSlotPool(driver); var callers = Executors.newSingleThreadExecutor()) {
             pool.setMinIdle(1);
             long original;
             try (var first = pool.getConnection()) {
                 original = sessionId(first);
             }
+            var initialDriver = driver.get();
+            org.mockito.Mockito.clearInvocations(initialDriver);
             doAnswer(call -> {
-                if (changes.incrementAndGet() == stalledCall) {
+                int change = changes.incrementAndGet();
+                if (change == 1) validationMs.set(call.getArgument(1));
+                if (change == stalledCall) {
                     blocked.countDown();
                     while (release.getCount() != 0) {
                         try {
@@ -1616,6 +1703,7 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
             var waiting = callers.submit(() -> pool.getConnection());
             try {
                 assertThat(blocked.await(3, TimeUnit.SECONDS)).isTrue();
+                assertThat(validationMs.get()).isBetween(1, 400);
                 assertThatThrownBy(() -> waiting.get(2, TimeUnit.SECONDS))
                         .hasCauseInstanceOf(SQLTransientConnectionException.class);
                 assertThat(pool.getNumActive()).isOne();
@@ -1625,8 +1713,15 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
             }
             pool.setMaxWaitMillis(3_000);
             try (var next = pool.getConnection()) {
-                assertThat(sessionId(next)).isEqualTo(original);
-                assertThat(changes.get()).isEqualTo(2);
+                if (stalledCall == 1) {
+                    // Setup consumed the entire budget. The unvalidated socket must be discarded.
+                    verify(initialDriver, never()).isValid(anyInt());
+                    assertThat(driver.get()).isNotSameAs(initialDriver);
+                    assertThat(next.isValid(1)).isTrue();
+                } else {
+                    assertThat(sessionId(next)).isEqualTo(original);
+                    assertThat(changes.get()).isEqualTo(2);
+                }
             }
         }
     }
@@ -1782,8 +1877,10 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    void shouldDeferNetworkTimeoutRestoreAndEvictUnhealthyOrClosedLateValidation_whenWarmValidationTimesOut()
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldDeferNetworkTimeoutRestoreAndEvictUnhealthyOrClosedLateValidation_whenWarmValidationTimesOut(
+            boolean restoreError)
             throws Exception {
         var armed = new AtomicBoolean();
         var lateValidResult = new AtomicBoolean(true);
@@ -1808,6 +1905,7 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
                         }
                         int ms = call.getArgument(1);
                         if (ms == 30_000 && failNetworkRestore.compareAndSet(true, false)) {
+                            if (restoreError) throw new AssertionError("driver error during timeout restore");
                             throw new SQLException("socket closed during timeout restore", "08006");
                         }
                         lastNetworkTimeout.set(ms);
