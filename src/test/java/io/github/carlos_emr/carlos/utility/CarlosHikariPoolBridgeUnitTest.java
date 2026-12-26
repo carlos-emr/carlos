@@ -108,11 +108,32 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
                 assertThat(lease.getMetaData().getConnection()).isSameAs(lease);
                 assertThat(rows.getStatement()).isSameAs(statement);
                 assertThat(statement.getConnection()).isSameAs(lease);
+                assertThat(statement.isWrapperFor(Statement.class)).isTrue();
+                assertThat(statement.unwrap(Statement.class)).isSameAs(statement);
+                assertThat(rows.isWrapperFor(ResultSet.class)).isTrue();
+                assertThat(rows.unwrap(ResultSet.class)).isSameAs(rows);
+                assertThat(rows.isClosed()).isFalse();
                 pool.invalidateConnection(lease);
                 assertThat(rows.isClosed()).isTrue();
                 assertThat(statement.isClosed()).isTrue();
                 assertThatThrownBy(rows::next).isInstanceOf(SQLException.class);
             }
+        }
+    }
+
+    @Test
+    void shouldPreserveDriverCursorSemantics_whenReadingDatabaseMetadata() throws Exception {
+        try (var pool = newH2Pool(); var lease = pool.getConnection();
+                var tables = lease.getMetaData().getTables(null, null, "%", null)) {
+            // H2 creates its metadata cursor without a statement.
+            assertThat(tables.getStatement()).isNull();
+            assertThat(tables.isWrapperFor(Connection.class)).isFalse();
+            assertThatThrownBy(() -> tables.unwrap(Connection.class)).isInstanceOf(SQLException.class);
+            assertThat(tables.next()).isTrue();
+            assertThat(tables.getString("TABLE_NAME")).isNotBlank();
+            tables.close();
+            assertThat(tables.isClosed()).isTrue();
+            assertThat(lease.isValid(1)).isTrue();
         }
     }
 
