@@ -83,12 +83,16 @@ public final class Rourke2009ChoiceHistory {
         return Set.copyOf(result);
     }
 
+    /** Only the fixed relation's physical metadata and the read operation determine the SQL. */
+    private static String visitSql(EntityManager em, List<LegacyFormColumns.Column> columns, boolean latest) {
+        // The projection aliases the text representation as ID. Order by the physical number so 10 follows 9.
+        String condition = latest ? " ORDER BY v.ID DESC LIMIT 1 FOR UPDATE" : " AND v.ID = ?";
+        return "SELECT " + LegacyFormColumns.projection(em, columns) + " FROM formRourke2009 v WHERE v.demographic_no = ?" + condition;
+    }
+
     /** Nullable TINYINT fields and site-added flags cannot be hydrated as primitive entity properties. */
     private static Map<String, String> visit(EntityManager em, List<LegacyFormColumns.Column> columns, int patient, int id, boolean latest) {
-        // The projection aliases the text representation as ID. Order by the physical number so 10 follows 9.
-        var query = em.createNativeQuery("SELECT " + LegacyFormColumns.projection(em, columns)
-                + " FROM formRourke2009 v WHERE v.demographic_no = ?"
-                + (latest ? " ORDER BY v.ID DESC LIMIT 1 FOR UPDATE" : " AND v.ID = ?"), Tuple.class).setParameter(1, patient);
+        var query = em.createNativeQuery(visitSql(em, columns, latest), Tuple.class).setParameter(1, patient);
         if (!latest) query.setParameter(2, id);
         return values(columns, (Tuple) query.getSingleResultOrNull());
     }
@@ -122,6 +126,18 @@ public final class Rourke2009ChoiceHistory {
         return properties;
     }
 
+    /** Keep the binding order with its placeholders. Posted fields cannot add a column or set the generated ID. */
+    private record VisitInsert(String statement, List<LegacyFormColumns.Column> inputs) {
+        static VisitInsert prepare(EntityManager em, List<LegacyFormColumns.Column> columns, boolean returning) {
+            var inputs = columns.stream().filter(column -> !column.name().equalsIgnoreCase("ID")).toList();
+            var fields = String.join(",", inputs.stream().map(LegacyFormColumns.Column::quoted).toList());
+            var bindings = String.join(",", Collections.nCopies(inputs.size(), "?"));
+            String prefix = LegacyFormColumns.isH2(em) ? "" : "SET STATEMENT sql_mode='STRICT_ALL_TABLES,ALLOW_INVALID_DATES' FOR ";
+            String result = returning ? " RETURNING " + LegacyFormColumns.projection(em, columns) : "";
+            return new VisitInsert(prefix + "INSERT INTO formRourke2009 (" + fields + ") VALUES (" + bindings + ")" + result, inputs);
+        }
+    }
+
     /** Append on the locked chart. The SQL identifiers come exclusively from the fixed table's physical schema. */
     public static int append(EntityManager em, Properties posted) throws SQLException {
         var columns = LegacyFormColumns.read(em, TABLE);
@@ -129,17 +145,11 @@ public final class Rourke2009ChoiceHistory {
         SpringUtils.getBean(OriginalFormTable.class).requireWritable(TABLE);
         int patient = identifier(posted.getProperty("demographic_no"));
         NativeFormArchive archive = NativeFormArchive.enabled() ? reserve(em, patient) : null;
-        var inputs = columns.stream().filter(column -> !column.name().equalsIgnoreCase("ID")).toList();
-        var fields = String.join(",", inputs.stream().map(LegacyFormColumns.Column::quoted).toList());
-        var bindings = String.join(",", Collections.nCopies(inputs.size(), "?"));
-        boolean h2 = LegacyFormColumns.isH2(em);
-        String prefix = h2 ? "" : "SET STATEMENT sql_mode='STRICT_ALL_TABLES,ALLOW_INVALID_DATES' FOR ";
-        String statement = prefix + "INSERT INTO formRourke2009 (" + fields + ") VALUES (" + bindings + ")";
-        boolean durable = archive != null && !canRollBackInsert(em, h2);
-        var insert = durable ? em.createNativeQuery(statement + " RETURNING " + LegacyFormColumns.projection(em, columns), Tuple.class)
-                : em.createNativeQuery(statement);
-        for (int i = 0; i < inputs.size(); i++) {
-            var column = inputs.get(i);
+        boolean durable = archive != null && !canRollBackInsert(em);
+        var plan = VisitInsert.prepare(em, columns, durable);
+        var insert = durable ? em.createNativeQuery(plan.statement(), Tuple.class) : em.createNativeQuery(plan.statement());
+        for (int i = 0; i < plan.inputs().size(); i++) {
+            var column = plan.inputs().get(i);
             Object value = retained.containsKey(column.name()) ? retained.get(column.name()) : input(column, posted, archive);
             insert.setParameter(i + 1, value);
         }
@@ -187,8 +197,8 @@ public final class Rourke2009ChoiceHistory {
 
     // The reservation query pins the table definition. Reject triggers that could change the edit
     // time after an irreversible insert. Transactional tables can still roll the entire visit back.
-    private static boolean canRollBackInsert(EntityManager em, boolean h2) {
-        if (h2) return true;
+    private static boolean canRollBackInsert(EntityManager em) {
+        if (LegacyFormColumns.isH2(em)) return true;
         var engines = em.createNativeQuery("""
                 SELECT t.ENGINE FROM information_schema.TABLES t
                  WHERE t.TABLE_SCHEMA = DATABASE() AND t.TABLE_NAME = ? AND t.TABLE_TYPE = 'BASE TABLE'
