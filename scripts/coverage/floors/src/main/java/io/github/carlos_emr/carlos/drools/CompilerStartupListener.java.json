@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/drools/CompilerStartupListener.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 80,
+    "lines": 90.0,
+    "instructions": 91.12903225806451,
+    "branches": 78.94736842105263,
+    "sourceBlob": "c2261107fe20252a905e0607190299b547b30c0b"
+  },
+  "evidenceSha256": "dd68574e2edacec3cc741c8b389e774bb22310a14a38a8436e1cbd0bc55415a1"
+}

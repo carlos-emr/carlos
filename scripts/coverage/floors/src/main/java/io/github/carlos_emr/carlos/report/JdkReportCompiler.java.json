@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/JdkReportCompiler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 72,
+    "lines": 90.27777777777777,
+    "instructions": 80.04640371229698,
+    "branches": 56.81818181818182,
+    "sourceBlob": "b13281d318a253f5358291cee0bd4f26dabb9c05"
+  },
+  "evidenceSha256": "dd68574e2edacec3cc741c8b389e774bb22310a14a38a8436e1cbd0bc55415a1"
+}
