@@ -60,7 +60,7 @@ class StagedSigCalculatorNoticeUnitTest {
     @CsvSource(delimiter = '|', value = {
             "Take 1 tablet BID x 7 days | 14 | ''",
             "Take 1 tablet BID          | 30 | Default quantity: no length of treatment.",
-            "''                         | '' | ''",
+            "''                         | 30 | ''",
             "Use as discussed           | '' | Quantity not calculated: no clear dose.",
             "Take 1 tablet for 7 days   | '' | Quantity not calculated: no clear frequency.",
             "Take 1 tablet BID x 7 days. Do not take more than 1 tablet per day. | '' | Quantity not calculated: doses exceed the written maximum."})
@@ -78,6 +78,13 @@ class StagedSigCalculatorNoticeUnitTest {
 
         read("");
 
+        assertThat(card.getDispenseQuantityText()).isEmpty();
+        assertThat(notice()).isEmpty();
+
+        // Deleting non-blank directions that had fallen back to the default also leaves quantity blank.
+        read(NO_LENGTH);
+        assertThat(card.getDispenseQuantityText()).isEqualTo("30");
+        read("");
         assertThat(card.getDispenseQuantityText()).isEmpty();
         assertThat(notice()).isEmpty();
     }

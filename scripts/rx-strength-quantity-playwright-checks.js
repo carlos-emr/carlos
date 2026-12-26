@@ -115,7 +115,7 @@ async function workflow(s) {
   await s.step('a calendar date supplies no course length when the dispense quantity is blank', async () => {
     const quantity = rx.locator(`#quantity_${key}`);
     const cleared = await typeQuantity(rx, key, '');
-    h.assert(cleared.calQuantity === '0', `The cleared dispense count was ${cleared.calQuantity}`);
+    h.assert(cleared.calQuantity === '', `The cleared dispense count was ${cleared.calQuantity}`);
     const parsed = await enterInstructions(rx, key, datedDirections);
     h.assert(sameDose(parsed.takeMin, 1) && sameDose(parsed.takeMax, 1) && parsed.frequency === 'OD'
       && parsed.duration === '0' && parsed.durationUnit === 'D' && parsed.calQuantity === '0',

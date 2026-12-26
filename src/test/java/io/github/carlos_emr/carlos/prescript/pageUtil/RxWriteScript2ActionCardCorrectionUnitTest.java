@@ -4522,6 +4522,72 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
                 .doesNotContain("INVALID_RX_DOSE_RANGE");
     }
 
+    @Test
+    void shouldKeepDefaultQuantityAndPriceAcrossInitialStageMount_whenNewCardHasBlankDirections() throws Exception {
+        card.setDrugForm("TABLET");
+        card.setSpecial("");
+        card.suggestDefaultQuantity("30");
+
+        var initialParse = calculate("parseInstructions", "instruction", "");
+        assertThat(initialParse.path("calQuantity").asText()).isEqualTo("30");
+        assertThat(initialParse.path("clearCalculatedQuantity").asBoolean()).isFalse();
+        assertThat(initialParse.path("priceQuantity").asText()).isEqualTo("30");
+        assertThat(initialParse.path("quantityNotice").asText()).isEmpty();
+        assertThat(card.getDispenseQuantityText()).isEqualTo("30");
+        assertThat(card.getStagedSig().quantityOrigin())
+                .isEqualTo(io.github.carlos_emr.carlos.prescript.data.StagedSig.QuantityOrigin.DEFAULT);
+
+        var initialQty = calculate("updateQty", "quantity", "30");
+        assertThat(initialQty.path("calQuantity").asText()).isEqualTo("30");
+        assertThat(initialQty.path("priceQuantity").asText()).isEqualTo("30");
+        assertThat(card.getStagedSig().quantityOrigin())
+                .isEqualTo(io.github.carlos_emr.carlos.prescript.data.StagedSig.QuantityOrigin.DEFAULT);
+
+        var uncountable = calculate("parseInstructions", "instruction", "Use as discussed");
+        assertThat(uncountable.path("calQuantity").asText()).isEmpty();
+        assertThat(uncountable.path("clearCalculatedQuantity").asBoolean()).isTrue();
+        assertThat(card.getDispenseQuantityText()).isEmpty();
+    }
+
+    @Test
+    void shouldRenderLocalizedHtmlAlert_whenLegacyUpdateAndPrintHitsReversedDoseRangeOnAnotherCard() throws Exception {
+        var other = new RxPrescriptionData.Prescription(0, "999998", DEMOGRAPHIC_NO);
+        other.setRandomId(2);
+        other.setBrandName("OTHER DRUG");
+        other.setSpecial("OTHER DRUG\nTake 1-2 tabs BID x 7 days\nQty:14 Repeats:0");
+        other.setQuantity("14");
+        other.setRepeat(0);
+        other.setTakeMin(2f);
+        other.setTakeMax(1f);
+        bean.getStashList().add(other);
+
+        request.setMethod("POST");
+        request.addPreferredLocale(java.util.Locale.FRENCH);
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision_1", card.getDraftRevision());
+        request.setParameter("draftRevision_2", other.getDraftRevision());
+        request.setParameter("calculationAck_1", "0");
+        request.setParameter("calculationAck_2", "0");
+        action = spy(action);
+        action.setAction("updateAndPrint");
+        action.setGCN_SEQNO("123");
+        action.setBrandName("SYNTHETIC DRUG");
+        action.setRxDate("2026-11-01");
+        action.setWrittenDate("2026-11-01");
+        action.setQuantity("14");
+        action.setRepeat(0);
+        action.setSpecial("SYNTHETIC DRUG\nTake 1 tab BID x 7 days\nQty:14 Repeats:0");
+
+        assertThat(action.execute()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentType()).isEqualTo("text/html;charset=UTF-8");
+        assertThat(response.getContentAsString())
+                .contains("<p role=\"alert\">")
+                .contains("La dose maximale doit \u00eatre sup\u00e9rieure ou \u00e9gale \u00e0 la dose minimale.")
+                .doesNotContain("INVALID_RX_DOSE_RANGE");
+        verify(action, never()).persistStash(any(), any());
+    }
+
     /** Exercises Spring synchronization/rollback callbacks without database writes in the unit fixture. */
     private static class NoDatabaseTransactions extends org.springframework.transaction.support.AbstractPlatformTransactionManager {
         @Override protected Object doGetTransaction() { return new Object(); }

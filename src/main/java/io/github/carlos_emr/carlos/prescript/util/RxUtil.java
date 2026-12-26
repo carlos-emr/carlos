@@ -1243,7 +1243,7 @@ public class RxUtil {
      */
     private static String catalogRouteHint(RxPrescriptionData.Prescription rx) {
         String atc = StringUtils.trimToEmpty(rx.getAtcCode());
-        String organ = RxPrescriptionData.extractOrganCatalogRoute(rx.getCatalogRoute());
+        String organ = StagedSig.extractOrganCatalogRoute(rx.getCatalogRoute());
         if (atc.isEmpty()) {
             return organ;
         }

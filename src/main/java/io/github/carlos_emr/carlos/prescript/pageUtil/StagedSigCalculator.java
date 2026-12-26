@@ -415,6 +415,13 @@ public final class StagedSigCalculator {
         if (!calculated.isQuantitySuggested() && !matchingRenewal) {
             return;
         }
+        if (before.getStagedSig().quantityOrigin() == StagedSig.QuantityOrigin.DEFAULT
+                && StringUtils.isBlank(before.getSpecial())
+                && StringUtils.isBlank(calculated.getSpecial())) {
+            // Initial mount of a newly staged card parses empty directions before the clinician types
+            // anything; keep the prescriber's default quantity until directions are entered or deleted.
+            return;
+        }
         if (calculated.getNoQuantityReason() == NoQuantityReason.NO_LENGTH && calculated.getDefaultQuantity() != null) {
             RxUtil.applyDefaultQuantity(calculated, calculated.getDefaultQuantity());
         } else {

@@ -460,7 +460,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             } catch (PrescriptionDispensingFooter.ConflictingInstructionsException conflict) {
                 return reportDispensingConflict(conflict);
             } catch (Drug.InvalidDoseRangeException invalid) {
-                return reportInvalidDoseRange();
+                return reportInvalidDoseRange("updateAndPrint".equals(getAction()));
             }
             rx.clearStaleFeedbackForStructuredUpdate();
             rx.markStructuredDirectionsEdited();
@@ -2522,14 +2522,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                 reportDispensingConflict(conflict);
                 return false;
             } catch (Drug.InvalidDoseRangeException invalid) {
-                if (htmlResponse) {
-                    var messages = java.util.ResourceBundle.getBundle("oscarResources",
-                            io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request));
-                    reportLegacyHtmlError(HttpServletResponse.SC_BAD_REQUEST,
-                            messages.getString("SearchDrug.js.doseRangeInvalid"));
-                } else {
-                    reportInvalidDoseRange();
-                }
+                reportInvalidDoseRange(htmlResponse);
                 return false;
             }
             if (card.isUnchangedIssuedRenewal()) continue;
@@ -2713,6 +2706,16 @@ public final class RxWriteScript2Action extends ActionSupport {
         response.setContentType("application/json");
         response.getWriter().write("{\"error\":\"INVALID_RX_DOSE_RANGE\"}");
         return NONE;
+    }
+
+    private String reportInvalidDoseRange(boolean htmlResponse) throws IOException {
+        if (htmlResponse) {
+            var messages = java.util.ResourceBundle.getBundle("oscarResources",
+                    io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request));
+            return reportLegacyHtmlError(HttpServletResponse.SC_BAD_REQUEST,
+                    messages.getString("SearchDrug.js.doseRangeInvalid"));
+        }
+        return reportInvalidDoseRange();
     }
 
     /** As {@link #reportInvalidDose()}, for an inline repeats value that is not a whole number. */

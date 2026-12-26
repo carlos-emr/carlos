@@ -657,6 +657,65 @@ public record StagedSig(
         return new Builder(this);
     }
 
+    /**
+     * Extracts canonical ophthalmic/otic catalog organ tokens ({@code "ophthalmic"}, {@code "otic"}, or
+     * {@code "ophthalmic otic"}) from DrugRef or persisted route text using word boundaries so unrelated words
+     * ending in {@code -otic} (such as {@code antibiotic} or {@code narcotic}) do not match.
+     *
+     * @param route String catalog or persisted route text, possibly {@code null}
+     * @return String canonical organ route tokens, or empty string when neither token appears as a whole word
+     * @since 2026-12-26
+     */
+    public static String extractOrganCatalogRoute(String route) {
+        if (route == null || route.isBlank()) {
+            return "";
+        }
+        boolean ophthalmic = containsAsciiWord(route, "ophthalmic")
+                || containsAsciiWord(route, "ophth")
+                || containsAsciiWord(route, "eye")
+                || containsAsciiWord(route, "eyes");
+        boolean otic = containsAsciiWord(route, "otic")
+                || containsAsciiWord(route, "ear")
+                || containsAsciiWord(route, "ears");
+        if (ophthalmic && otic) {
+            return "ophthalmic otic";
+        }
+        if (ophthalmic) {
+            return "ophthalmic";
+        }
+        return otic ? "otic" : "";
+    }
+
+    private static boolean containsAsciiWord(String text, String lowercaseTarget) {
+        int len = text.length();
+        int targetLen = lowercaseTarget.length();
+        int i = 0;
+        while (i < len) {
+            while (i < len && !Character.isLetterOrDigit(text.charAt(i))) {
+                i++;
+            }
+            int start = i;
+            while (i < len && Character.isLetterOrDigit(text.charAt(i))) {
+                i++;
+            }
+            if (i - start == targetLen && matchesAsciiWord(text, start, lowercaseTarget)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean matchesAsciiWord(String text, int start, String lowercaseTarget) {
+        for (int i = 0; i < lowercaseTarget.length(); i++) {
+            char c = text.charAt(start + i);
+            char lower = (c >= 'A' && c <= 'Z') ? (char) (c + ('a' - 'A')) : c;
+            if (lower != lowercaseTarget.charAt(i)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static final class Builder {
         private QuantityOrigin quantityOrigin;
         private String defaultQuantity;

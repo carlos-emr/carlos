@@ -793,53 +793,7 @@ public class RxPrescriptionData {
      * @since 2026-12-25
      */
     public static String extractOrganCatalogRoute(String route) {
-        if (route == null || route.isBlank()) {
-            return "";
-        }
-        boolean ophthalmic = containsAsciiWord(route, "ophthalmic")
-                || containsAsciiWord(route, "ophth")
-                || containsAsciiWord(route, "eye")
-                || containsAsciiWord(route, "eyes");
-        boolean otic = containsAsciiWord(route, "otic")
-                || containsAsciiWord(route, "ear")
-                || containsAsciiWord(route, "ears");
-        if (ophthalmic && otic) {
-            return "ophthalmic otic";
-        }
-        if (ophthalmic) {
-            return "ophthalmic";
-        }
-        return otic ? "otic" : "";
-    }
-
-    private static boolean containsAsciiWord(String text, String lowercaseTarget) {
-        int len = text.length();
-        int targetLen = lowercaseTarget.length();
-        int i = 0;
-        while (i < len) {
-            while (i < len && !Character.isLetterOrDigit(text.charAt(i))) {
-                i++;
-            }
-            int start = i;
-            while (i < len && Character.isLetterOrDigit(text.charAt(i))) {
-                i++;
-            }
-            if (i - start == targetLen && matchesAsciiWord(text, start, lowercaseTarget)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean matchesAsciiWord(String text, int start, String lowercaseTarget) {
-        for (int i = 0; i < lowercaseTarget.length(); i++) {
-            char c = text.charAt(start + i);
-            char lower = (c >= 'A' && c <= 'Z') ? (char) (c + ('a' - 'A')) : c;
-            if (lower != lowercaseTarget.charAt(i)) {
-                return false;
-            }
-        }
-        return true;
+        return StagedSig.extractOrganCatalogRoute(route);
     }
 
     // erased an orfin }
@@ -1333,7 +1287,7 @@ public class RxPrescriptionData {
          * @param catalogRoute String DrugRef or persisted catalog route text, possibly {@code null}
          */
         public void recordCatalogRouteIfOrgan(String catalogRoute) {
-            String organ = extractOrganCatalogRoute(catalogRoute);
+            String organ = StagedSig.extractOrganCatalogRoute(catalogRoute);
             if (!organ.isEmpty()) {
                 stagedSig = stagedSig.withCatalogRoute(organ);
             }
@@ -1348,8 +1302,8 @@ public class RxPrescriptionData {
          * @param persistedDrugForm String persisted drugForm column, possibly {@code null}
          */
         public void recordCatalogRouteFromPersisted(String persistedRoute, String persistedDrugForm) {
-            String fromRoute = extractOrganCatalogRoute(persistedRoute);
-            String fromForm = extractOrganCatalogRoute(persistedDrugForm);
+            String fromRoute = StagedSig.extractOrganCatalogRoute(persistedRoute);
+            String fromForm = StagedSig.extractOrganCatalogRoute(persistedDrugForm);
             if (fromRoute.isEmpty()) {
                 if (!fromForm.isEmpty()) {
                     stagedSig = stagedSig.withCatalogRoute(fromForm);
@@ -1360,7 +1314,7 @@ public class RxPrescriptionData {
                 stagedSig = stagedSig.withCatalogRoute(fromRoute);
                 return;
             }
-            stagedSig = stagedSig.withCatalogRoute(extractOrganCatalogRoute(fromRoute + " " + fromForm));
+            stagedSig = stagedSig.withCatalogRoute(StagedSig.extractOrganCatalogRoute(fromRoute + " " + fromForm));
         }
 
         /**

@@ -378,4 +378,41 @@ class StagedSigUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getDurationUnit()).isEqualTo("W");
         assertThat(rx.isDurationEstimatedFromQuantity()).isFalse();
     }
+
+    @Test
+    void shouldExtractOrganCatalogRouteWithoutInvokingStaticRxPrescriptionData_whenRxPrescriptionDataIsStaticallyMocked() {
+        assertThat(StagedSig.extractOrganCatalogRoute(null)).isEmpty();
+        assertThat(StagedSig.extractOrganCatalogRoute("   ")).isEmpty();
+        assertThat(StagedSig.extractOrganCatalogRoute("OPHTHALMIC")).isEqualTo("ophthalmic");
+        assertThat(StagedSig.extractOrganCatalogRoute("Ophth. Drops")).isEqualTo("ophthalmic");
+        assertThat(StagedSig.extractOrganCatalogRoute("RIGHT EYE")).isEqualTo("ophthalmic");
+        assertThat(StagedSig.extractOrganCatalogRoute("BOTH EYES")).isEqualTo("ophthalmic");
+        assertThat(StagedSig.extractOrganCatalogRoute("OTIC")).isEqualTo("otic");
+        assertThat(StagedSig.extractOrganCatalogRoute("EAR")).isEqualTo("otic");
+        assertThat(StagedSig.extractOrganCatalogRoute("EARS")).isEqualTo("otic");
+        assertThat(StagedSig.extractOrganCatalogRoute("OPHTHALMIC/OTIC")).isEqualTo("ophthalmic otic");
+        assertThat(StagedSig.extractOrganCatalogRoute("ANTIBIOTIC NARCOTIC CLEAR YEAR NEAR")).isEmpty();
+        assertThat(StagedSig.extractOrganCatalogRoute("oral...")).isEmpty();
+        assertThat(StagedSig.extractOrganCatalogRoute("1ye e1r")).isEmpty();
+
+        Drug persisted = new Drug();
+        persisted.setId(42);
+        persisted.setProviderNo("999998");
+        persisted.setBrandName("TIMOLOL 0.5%");
+        persisted.setRoute("OPHTHALMIC");
+        persisted.setDrugForm("OTIC SOLUTION");
+        persisted.setSpecial("Instill 1 drop OD daily");
+        var evidence = mock(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver.class);
+        org.mockito.Mockito.when(evidence.state(persisted)).thenReturn(
+                io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver.State.CONFIRMED);
+
+        try (var rxDataStatic = org.mockito.Mockito.mockStatic(RxPrescriptionData.class)) {
+            Prescription converted = new RxPrescriptionData().toPrescription(persisted, 1001, evidence);
+            assertThat(converted.getCatalogRoute()).isEqualTo("ophthalmic otic");
+            converted.recordCatalogRouteIfOrgan("RIGHT EYE");
+            assertThat(converted.getCatalogRoute()).isEqualTo("ophthalmic");
+            assertThat(io.github.carlos_emr.carlos.prescript.util.RxUtil.readStoredDirections(converted)).isNotNull();
+            rxDataStatic.verifyNoInteractions();
+        }
+    }
 }

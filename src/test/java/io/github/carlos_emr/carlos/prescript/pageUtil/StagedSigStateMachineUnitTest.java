@@ -1377,4 +1377,35 @@ class StagedSigStateMachineUnitTest {
         assertThat(spacedConc.available()).isTrue();
         assertThat(spacedConc.quantityUnit()).isEmpty();
     }
+
+    @Test
+    void shouldPreserveDefaultQuantityOnInitialBlankMount_andClearWhenNonBlankDirectionsAreDeleted() {
+        // Initial card mount parses empty directions before the clinician types anything: keep default 30.
+        Prescription newCard = newTabletCard("EZETIMIBE 10MG TABLET", "10 mg", "30");
+        editDirections(newCard, "");
+        assertThat(newCard.getDispenseQuantityText()).isEqualTo("30");
+        assertThat(newCard.getStagedSig().quantityOrigin()).isEqualTo(QuantityOrigin.DEFAULT);
+        assertThat(StagedSigNoticeFormatter.notice(newCard, request)).isEmpty();
+
+        // Following initial updateQty("30") keeps QuantityOrigin.DEFAULT so later edits still recalculate.
+        editQuantity(newCard, "30");
+        assertThat(newCard.getDispenseQuantityText()).isEqualTo("30");
+        assertThat(newCard.getStagedSig().quantityOrigin()).isEqualTo(QuantityOrigin.DEFAULT);
+
+        // Once directions are entered and then deleted back to blank, clear the default quantity.
+        editDirections(newCard, "Take 1 tablet daily");
+        assertThat(newCard.getDispenseQuantityText()).isEqualTo("30");
+        assertThat(newCard.getStagedSig().quantityOrigin()).isEqualTo(QuantityOrigin.DEFAULT);
+        editDirections(newCard, "");
+        assertThat(newCard.getDispenseQuantityText()).isEmpty();
+        assertThat(newCard.getStagedSig().quantityOrigin()).isEqualTo(QuantityOrigin.CLEARED);
+        assertThat(StagedSigNoticeFormatter.notice(newCard, request)).isEmpty();
+
+        // Entering uncountable directions on a fresh default card still clears the default quantity.
+        Prescription uncountable = newTabletCard("EZETIMIBE 10MG TABLET", "10 mg", "30");
+        editDirections(uncountable, "");
+        editDirections(uncountable, "Use as discussed");
+        assertThat(uncountable.getDispenseQuantityText()).isEmpty();
+        assertThat(uncountable.getStagedSig().quantityOrigin()).isEqualTo(QuantityOrigin.CLEARED);
+    }
 }
