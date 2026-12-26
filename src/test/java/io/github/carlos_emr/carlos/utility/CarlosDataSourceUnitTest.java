@@ -31,10 +31,12 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
+import java.sql.SQLTransientConnectionException;
 import java.sql.Statement;
 import java.time.Duration;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -1455,7 +1457,60 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReturnLateHealthyConnectionToPool_whenValidatedCheckoutTimesOut() throws Exception {
+    void shouldHonorShorterLiveDeadline_whenWarmPoolIsExhausted() throws Exception {
+        try (var callers = Executors.newSingleThreadExecutor(); var pool = new CarlosDataSource()) {
+            pool.setUrl("jdbc:h2:mem:live_wait_" + UUID.randomUUID());
+            pool.setMaxTotal(1);
+            pool.setMaxWaitMillis(10_000L);
+            try (var held = pool.getConnection()) {
+                // Hikari refreshes its cached timeout after 100 ms at startup, then every 30 s.
+                Thread.sleep(Duration.ofMillis(250));
+                pool.setMaxWaitMillis(300L);
+                assertThat(pool.getMaxWaitDuration()).isEqualTo(Duration.ofMillis(300));
+                var waiting = callers.submit(() -> {
+                    try (var unexpected = pool.getConnection()) {
+                        return unexpected.getAutoCommit();
+                    }
+                });
+                assertThatThrownBy(() -> waiting.get(3, TimeUnit.SECONDS))
+                        .hasCauseInstanceOf(SQLTransientConnectionException.class);
+                assertThat(held.isValid(1)).isTrue();
+                assertThat(pool.getNumActive()).isOne();
+                assertThat(CarlosDataSource.trackedConnectionCount()).isOne();
+            }
+            try (var next = pool.getConnection()) {
+                assertThat(next.isValid(1)).isTrue();
+            }
+        }
+    }
+
+    @Test
+    void shouldReturnConnectionOffCallerThread_whenCompletionWinsRaceWithExpiredWait() throws Exception {
+        var returnedBy = new CompletableFuture<Thread>();
+        Connection candidate = mock(Connection.class);
+        doAnswer(call -> {
+            returnedBy.complete(Thread.currentThread());
+            return null;
+        }).when(candidate).close();
+        try (var pool = new CarlosDataSource()) {
+            long deadline = System.nanoTime();
+            var result = new CompletableFuture<Connection>();
+            Thread worker = Thread.startVirtualThread(() -> result.complete(candidate));
+            worker.join();
+
+            // A completed future returns immediately even if get() is given a negative timeout.
+            assertThatThrownBy(() -> CarlosConnectionCheckout.await(pool, result, worker, deadline, true))
+                    .isInstanceOf(SQLTransientConnectionException.class)
+                    .hasCauseInstanceOf(TimeoutException.class);
+            assertThat(returnedBy.get(3, TimeUnit.SECONDS)).isNotSameAs(Thread.currentThread());
+            verify(candidate).close();
+            assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldReturnLateHealthyConnectionToPool_whenWarmValidationTimesOut(boolean extraValidation) throws Exception {
         var armed = new AtomicBoolean();
         var validating = new CountDownLatch(1);
         var release = new CountDownLatch(1);
@@ -1487,8 +1542,9 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
             pool.setUrl("jdbc:h2:mem:late_return_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
             pool.setMaxTotal(1);
             pool.setMinIdle(1);
-            pool.setMaxWaitMillis(300L);
-            pool.setTestOnBorrow(true);
+            pool.setMaxWaitMillis(500L);
+            pool.setTestOnBorrow(extraValidation);
+            pool.createDataSource();
 
             long original;
             try (var first = pool.getConnection()) {
@@ -1496,13 +1552,21 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
             }
             assertThat(pool.getNumIdle()).isOne();
 
+            // Age past Hikari's 500 ms bypass window to exercise its own JDBC ping
+            // when the additional CARLOS validation is disabled.
+            if (!extraValidation) Thread.sleep(Duration.ofMillis(650));
             armed.set(true);
-            try {
-                assertThatThrownBy(pool::getConnection)
-                        .isInstanceOf(SQLTimeoutException.class);
-                assertThat(validating.await(3, TimeUnit.SECONDS)).isTrue();
-            } finally {
-                release.countDown();
+            try (var callers = Executors.newSingleThreadExecutor()) {
+                var waiting = callers.submit(() -> pool.getConnection());
+                try {
+                    assertThat(validating.await(3, TimeUnit.SECONDS)).isTrue();
+                    assertThatThrownBy(() -> waiting.get(3, TimeUnit.SECONDS))
+                            .hasCauseInstanceOf(extraValidation ? SQLTimeoutException.class
+                                    : SQLTransientConnectionException.class);
+                    assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
+                } finally {
+                    release.countDown();
+                }
             }
 
             long waitUntil = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
@@ -1987,6 +2051,31 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
             assertThat(pool.isWrapperFor(com.zaxxer.hikari.HikariDataSource.class)).isFalse();
             assertThatThrownBy(() -> pool.unwrap(com.zaxxer.hikari.HikariDataSource.class))
                     .isInstanceOf(SQLException.class);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRetryAbortWithoutReset_whenBothAbortsFailAfterShutdown(boolean sameFailure) throws Exception {
+        var driver = new AtomicReference<Connection>();
+        try (var pool = singleSlotPool(driver)) {
+            pool.enableCdsMetadataGuard();
+            var lease = pool.getConnection();
+            pool.close();
+            org.mockito.Mockito.clearInvocations(driver.get());
+            var abort = new SQLException("abort failed", "HY000");
+            var fallback = sameFailure ? abort : new SQLException("fallback failed", "HY000");
+            doThrow(abort, fallback).doNothing().when(driver.get()).abort(any());
+
+            assertThatThrownBy(() -> lease.abort(Runnable::run)).isSameAs(abort);
+            if (sameFailure) assertThat(abort.getSuppressed()).isEmpty();
+            else assertThat(abort.getSuppressed()).containsExactly(fallback);
+            assertThat(failedCloseRecoveryLeases()).contains(lease);
+            lease.close();
+            verify(driver.get(), times(3)).abort(any());
+            verify(driver.get(), never()).clearWarnings();
+            assertThat(lease.isClosed()).isTrue();
+            assertThat(failedCloseRecoveryLeases()).doesNotContain(lease);
         }
     }
 

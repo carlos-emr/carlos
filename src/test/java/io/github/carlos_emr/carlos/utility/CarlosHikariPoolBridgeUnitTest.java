@@ -253,6 +253,17 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRejectCheckoutBeforeStartingPoolWork_whenAlreadyClosed() throws Exception {
+        var pool = org.mockito.Mockito.spy(new CarlosDataSource());
+        pool.close();
+        assertThatThrownBy(pool::getConnection).isInstanceOf(SQLException.class)
+                .hasMessage("Data source is closed");
+        assertThatThrownBy(pool::acquireOrdinaryAdmissionLease).isInstanceOf(SQLException.class)
+                .hasMessage("Data source closed");
+        verify(pool, org.mockito.Mockito.never()).createDataSource();
+    }
+
+    @Test
     void shouldPropagateValidationTimeout_toHikariConfigAndLiveMxBean() throws Exception {
         try (CarlosDataSource pool = newH2Pool()) {
             pool.setMaxWaitMillis(15_000L);
@@ -326,13 +337,19 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldClosePhysicalConnection_whenInitSqlFails() throws Exception {
+        assertInitFailure(new SQLException("synthetic init SQL failure"), new SQLException("synthetic close failure"));
+        assertInitFailure(new AssertionError("synthetic init error"), null);
+        assertInitFailure(new AssertionError("synthetic init error"), new IllegalStateException("close failed"));
+        var same = new IllegalStateException("same driver failure");
+        assertInitFailure(same, same);
+    }
+
+    private static void assertInitFailure(Throwable initFailure, Throwable closeFailure) throws Exception {
         Connection physical = mock(Connection.class);
         Statement initStmt = mock(Statement.class);
-        SQLException initFailure = new SQLException("synthetic init SQL failure");
-        SQLException closeFailure = new SQLException("synthetic close failure");
         when(physical.createStatement()).thenReturn(initStmt);
         when(initStmt.execute("SET @carlos_bad = 1")).thenThrow(initFailure);
-        doThrow(closeFailure).when(physical).close();
+        if (closeFailure != null) doThrow(closeFailure).when(physical).close();
 
         try (CarlosDataSource pool = new CarlosDataSource() {
             @Override
@@ -344,10 +361,12 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
             pool.setMaxTotal(1);
             pool.setMaxWaitMillis(1_000L);
 
-            assertThatThrownBy(pool::createDataSource)
-                    .isSameAs(initFailure);
+            var thrown = assertThatThrownBy(pool::createDataSource);
+            if (initFailure instanceof SQLException) thrown.isSameAs(initFailure);
+            else thrown.rootCause().isSameAs(initFailure);
             verify(physical).close();
-            assertThat(initFailure.getSuppressed()).containsExactly(closeFailure);
+            if (closeFailure == null || closeFailure == initFailure) assertThat(initFailure.getSuppressed()).isEmpty();
+            else assertThat(initFailure.getSuppressed()).containsExactly(closeFailure);
         }
     }
 

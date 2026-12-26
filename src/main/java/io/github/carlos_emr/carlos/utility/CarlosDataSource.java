@@ -863,6 +863,9 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
     @Override
     public Connection getConnection() throws SQLException {
+        if (closed) {
+            throw new SQLException(CLOSED_DATA_SOURCE_ERROR);
+        }
         Connection pooled = checkout.borrow(this, maxWaitMillis, testOnBorrow, validationSeconds);
         boolean handedOff = false;
         try {
@@ -1405,7 +1408,10 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                     pooledConnection.abort(Runnable::run);
                     return true;
                 } catch (SQLException | RuntimeException abortFailure) {
-                    failure.addSuppressed(abortFailure);
+                    discardOnly = true;
+                    if (failure != abortFailure) {
+                        failure.addSuppressed(abortFailure);
+                    }
                 }
             }
             return false;

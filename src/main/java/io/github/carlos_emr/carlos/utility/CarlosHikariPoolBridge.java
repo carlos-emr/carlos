@@ -500,11 +500,13 @@ public final class CarlosHikariPoolBridge {
                     for (String sql : initSqls) {
                         statement.execute(sql); // nosemgrep: hibernate-sqli -- static operator/CLI connectionInitSqls configured at pool creation
                     }
-                } catch (SQLException | RuntimeException failure) {
+                } catch (SQLException | RuntimeException | Error failure) {
                     try {
                         connection.close();
-                    } catch (SQLException closeFailure) {
-                        failure.addSuppressed(closeFailure);
+                    } catch (SQLException | RuntimeException closeFailure) {
+                        if (failure != closeFailure) {
+                            failure.addSuppressed(closeFailure);
+                        }
                     }
                     throw failure;
                 }

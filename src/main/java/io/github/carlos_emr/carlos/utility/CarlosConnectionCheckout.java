@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.utility;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
+import java.sql.SQLTransientConnectionException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Semaphore;
@@ -16,21 +17,20 @@ import javax.sql.DataSource;
 
 /**
  * One deadline for pool startup, acquisition and any extra validation retries.
- * Only the caller registers a lease. The worker discards a late connection
+ * Only the caller registers a lease. The worker returns a late connection
  * when the caller has timed out or been interrupted.
  */
 final class CarlosConnectionCheckout {
     private static final String SQL_STATE_CONNECTION_FAILURE = "08006";
+    private static final String DEADLINE_EXCEEDED = "JDBC checkout deadline exceeded";
 
     private final Semaphore startup = new Semaphore(1);
 
     Connection borrow(CarlosDataSource owner, long maxWaitMillis, boolean validate, int validationSeconds)
             throws SQLException {
-        // Hikari bounds ordinary pool waits. Only startup and additional checkout
-        // validation can spend time outside that wait, so keep warm borrows direct.
-        if (!validate && owner.isPoolInitialized()) {
-            return owner.createDataSource().getConnection();
-        }
+        // Hikari caches its wait until the next housekeeping pass and its own
+        // validation can outlast that wait. Bound even a warm borrow at the caller.
+        boolean ordinaryBorrow = !validate && owner.isPoolInitialized();
         long budget = CarlosHikariPoolBridge.normalizeConnectionTimeout(maxWaitMillis);
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(budget);
         var result = new CompletableFuture<Connection>();
@@ -44,18 +44,31 @@ final class CarlosConnectionCheckout {
                 result.completeExceptionally(failure);
             }
         });
+        return await(owner, result, worker, deadline, ordinaryBorrow);
+    }
+
+    static Connection await(CarlosDataSource owner, CompletableFuture<Connection> result, Thread worker,
+                            long deadline, boolean ordinaryBorrow) throws SQLException {
         try {
-            return result.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+            Connection candidate = result.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+            // Completion can win the race with a timed wait after the deadline.
+            if (System.nanoTime() - deadline >= 0L) throw new TimeoutException();
+            return candidate;
         } catch (InterruptedException | TimeoutException timeout) {
             if (!result.cancel(false)) {
-                result.thenAccept(owner::returnOrEvict);
+                // A completed future would otherwise run driver cleanup on the waiting caller.
+                result.thenAcceptAsync(owner::returnOrEvict, Thread::startVirtualThread);
             }
             worker.interrupt();
             if (timeout instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
                 throw new SQLException("Interrupted during JDBC checkout", SQL_STATE_CONNECTION_FAILURE, timeout);
             }
-            throw new SQLTimeoutException("JDBC checkout deadline exceeded", SQL_STATE_CONNECTION_FAILURE, timeout);
+            // Preserve the transient connection failure reported to ordinary pool waiters.
+            if (ordinaryBorrow) {
+                throw new SQLTransientConnectionException(DEADLINE_EXCEEDED, SQL_STATE_CONNECTION_FAILURE, timeout);
+            }
+            throw new SQLTimeoutException(DEADLINE_EXCEEDED, SQL_STATE_CONNECTION_FAILURE, timeout);
         } catch (ExecutionException failure) {
             throw switch (failure.getCause()) {
                 case SQLException sql -> sql;
@@ -67,7 +80,7 @@ final class CarlosConnectionCheckout {
     }
 
     private static SQLTimeoutException expired() {
-        return new SQLTimeoutException("JDBC checkout deadline exceeded", SQL_STATE_CONNECTION_FAILURE);
+        return new SQLTimeoutException(DEADLINE_EXCEEDED, SQL_STATE_CONNECTION_FAILURE);
     }
 
     private DataSource pool(CarlosDataSource owner, long deadline) throws SQLException {
