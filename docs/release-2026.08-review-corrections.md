@@ -96,8 +96,8 @@ Steps for the upgrade are in the
 - Moving through an empty Status Number field no longer changes the First Nation answer. (P2-468)
 - The REST answer about a patient lists doctors, nurses and midwives each in their own list. (P2-539)
 - When two people save the same record at the same moment on MariaDB before 11.6.2, for example 11.4, the later save no
-  longer puts back values the other one has just changed. This could happen to a patient, an appointment, a tickler, a
-  consultation, a fax or a login record. (P2-557)
+  longer puts back values the other one has just changed. This was shown for a
+  patient's health number; appointments, faxes, documents and login records were read in the same way. (P2-557)
 
 ## Prescriptions, allergies and preventions
 

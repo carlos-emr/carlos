@@ -6,6 +6,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
@@ -17,10 +18,16 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Duration;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -32,6 +39,9 @@ class EmailLogDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private EmailLogDao emailLogDao;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
@@ -80,6 +90,42 @@ class EmailLogDaoIntegrationTest extends CarlosTestBase {
 
         assertThat(emailLogDao.findFresh(log.getId()).getStatus()).isEqualTo(EmailLog.EmailStatus.RESOLVED);
         assertThat(emailLogDao.findFresh(-1)).isNull();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("should return the stored email while another user's save holds the patient's row")
+    void shouldReturnStoredEmail_whileThePatientRowIsLocked() throws Exception {
+        var newTransaction = new TransactionTemplate(transactionManager);
+        newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        var patient = new Demographic();
+        patient.setFirstName("FAKE");
+        patient.setLastName("FAKE-Locked");
+        patient.setSex("F");
+        patient.setYearOfBirth("1980");
+        patient.setMonthOfBirth("01");
+        patient.setDateOfBirth("01");
+        EmailLog log = new EmailLog();
+        log.setDemographic(patient);
+        log.setStatus(EmailLog.EmailStatus.RESOLVED);
+        newTransaction.executeWithoutResult(status -> {
+            entityManager.persist(patient);
+            entityManager.persist(log);
+        });
+        try (var reader = Executors.newSingleThreadExecutor()) {
+            newTransaction.executeWithoutResult(status -> {
+                entityManager.createQuery("UPDATE Demographic d SET d.lastName = 'FAKE-Saving' WHERE d.demographicNo = :id")
+                        .setParameter("id", patient.getDemographicNo()).executeUpdate();
+                assertThat(reader.submit(() -> emailLogDao.findFresh(log.getId())))
+                        .succeedsWithin(Duration.ofSeconds(30))
+                        .extracting(EmailLog::getStatus).isEqualTo(EmailLog.EmailStatus.RESOLVED);
+            });
+        } finally {
+            newTransaction.executeWithoutResult(status -> {
+                entityManager.remove(entityManager.find(EmailLog.class, log.getId()));
+                entityManager.remove(entityManager.find(Demographic.class, patient.getDemographicNo()));
+            });
+        }
     }
 
     @Test

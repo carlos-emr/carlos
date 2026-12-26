@@ -244,8 +244,9 @@ public class EmailLogDaoImpl extends AbstractDaoImpl<EmailLog> implements EmailL
             return null;
         }
         EmailLog log = logs.get(0);
-        // The row lock keeps a concurrent delete from racing the refresh, which also bypasses L1 state.
-        entityManager.refresh(log, LockModeType.PESSIMISTIC_READ);
+        // The query above holds the row lock, so no delete can race the refresh, which also bypasses L1 state. The
+        // refresh asks for no lock: it joins the patient, whose row another user's save may hold.
+        entityManager.refresh(log);
         return log;
     }
 }
