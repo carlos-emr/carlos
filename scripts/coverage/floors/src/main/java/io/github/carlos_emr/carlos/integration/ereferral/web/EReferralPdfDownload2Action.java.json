@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/EReferralPdfDownload2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 122,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "96f35b9019ae9857a4f63276b7f55c72d2acf2ce"
+    "executableLines": 125,
+    "lines": 14.4,
+    "instructions": 11.174242424242424,
+    "branches": 5.434782608695652,
+    "sourceBlob": "6476409b069f579d072b5998532ec686367e52ff"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "de20f75083622171d9fa29be89c4ee52bdc57b1cfbd7e37d1a5cd7c0724edc52"
 }

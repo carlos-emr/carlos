@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/model/SmartLaunchContext.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 44,
-    "lines": 90.91,
-    "instructions": 85.98,
+    "executableLines": 47,
+    "lines": 91.48936170212765,
+    "instructions": 86.84210526315789,
     "branches": 100.0,
-    "sourceBlob": "666f3f502117f39739c7750cf086f9e861e83c93"
+    "sourceBlob": "5aaf1094fea21707fd978e725eeb53fd1a27a0e7"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "de20f75083622171d9fa29be89c4ee52bdc57b1cfbd7e37d1a5cd7c0724edc52"
 }

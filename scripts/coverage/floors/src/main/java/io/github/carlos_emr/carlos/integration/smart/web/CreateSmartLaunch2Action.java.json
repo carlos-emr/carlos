@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/CreateSmartLaunch2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 33,
+    "executableLines": 41,
     "lines": 87.87878787878788,
     "instructions": 90.15151515151516,
-    "branches": 62.5,
-    "sourceBlob": "ee926637bc0df1862d64c28655018fbf7e714cbf"
+    "branches": 70.0,
+    "sourceBlob": "0a400d48eccaf62c74f9501bc8de25fd4deba38a"
   },
-  "evidenceSha256": "368dddae9c61e721b81910544f508cdeeaf72b9ba18aa1b480c132aae40f6a29"
+  "evidenceSha256": "de20f75083622171d9fa29be89c4ee52bdc57b1cfbd7e37d1a5cd7c0724edc52"
 }

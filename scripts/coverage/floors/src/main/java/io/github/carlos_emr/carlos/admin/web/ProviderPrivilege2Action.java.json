@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderPrivilege2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 124,
+    "executableLines": 140,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "0d8cd87ec641f492675de7d6a890e2519085eee2"
+    "sourceBlob": "1af480b057cccd76c6e60057a3fcd536026a2831"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "de20f75083622171d9fa29be89c4ee52bdc57b1cfbd7e37d1a5cd7c0724edc52"
 }

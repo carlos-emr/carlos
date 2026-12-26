@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/ViewSmartClients2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 24,
-    "lines": 66.66666666666667,
-    "instructions": 75.0,
+    "executableLines": 25,
+    "lines": 68.0,
+    "instructions": 76.76767676767676,
     "branches": 50.0,
-    "sourceBlob": "6820b818df046d0167885fb69bc0c8978a874e3b"
+    "sourceBlob": "7b0af69a15e4936682e2bb8ac5c9ec3d46b4ffb0"
   },
-  "evidenceSha256": "e21562df4eea6b659d037cecfb181e228a8b4ac499cfc7eebf641445b381c5bd"
+  "evidenceSha256": "de20f75083622171d9fa29be89c4ee52bdc57b1cfbd7e37d1a5cd7c0724edc52"
 }

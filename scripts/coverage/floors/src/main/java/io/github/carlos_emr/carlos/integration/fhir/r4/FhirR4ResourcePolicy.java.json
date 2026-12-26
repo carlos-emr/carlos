@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/fhir/r4/FhirR4ResourcePolicy.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 10,
+    "executableLines": 19,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 80.0,
-    "sourceBlob": "cdb8b6de2638144d09eb17f1895d637efaf96eeb"
+    "sourceBlob": "61a8f08e42010c0c36f9451d3a7d42f6f984927a"
   },
-  "evidenceSha256": "e21562df4eea6b659d037cecfb181e228a8b4ac499cfc7eebf641445b381c5bd"
+  "evidenceSha256": "de20f75083622171d9fa29be89c4ee52bdc57b1cfbd7e37d1a5cd7c0724edc52"
 }
