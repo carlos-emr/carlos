@@ -663,7 +663,7 @@
                                                 for (Allergy allergy : patient.getAllergies(LoggedInInfo.getLoggedInInfoFromSession(request))) {
                                                     if (!allergy.getArchived()) {
                                                         if (allergy.getTypeCode() > 0) hasDrugAllergy = true;
-                                                        if (allergy.getDescription().equals("No Known Drug Allergies"))
+                                                        if ("No Known Drug Allergies".equals(allergy.getDescription()))
                                                             iNKDA = allergy.getId();
                                                     }
 
@@ -732,7 +732,7 @@
 
                                                 <td><%=allergy.getTypeCode() == 0 && allergy.isNonDrug() == null ? "<i>&lt;Not Set&gt;</i>" : ""%><%=allergy.getTypeCode() == 0 && allergy.isNonDrug() != null && allergy.isNonDrug() ? "*" : "" %>
                                                 </td>
-                                                <td bgcolor="<%=sevColour%>"><carlos:encode value='<%= allergy.getSeverityOfReactionDesc() %>' context="html"/>
+                                                <td bgcolor="<%=sevColour%>"<% if (intArchived == 0 && intSOR == 3) { %> style="color:white;font-weight:bold"<% } %>><carlos:encode value='<%= allergy.getSeverityOfReactionDesc() %>' context="html"/>
                                                 </td>
                                                 <td><carlos:encode value='<%= allergy.getOnSetOfReactionDesc() %>' context="html"/>
                                                 </td>

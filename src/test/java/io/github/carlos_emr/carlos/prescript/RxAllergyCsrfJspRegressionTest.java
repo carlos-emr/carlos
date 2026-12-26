@@ -147,8 +147,8 @@ class RxAllergyCsrfJspRegressionTest {
                 .satisfies(region -> assertThat(region.attr("role")).isEqualTo("alert"));
         String formHtml = form.outerHtml();
         assertThat(formHtml.indexOf("allergySaveStatus"))
-                .as("the save status must sit above the Add Allergy button it reports on")
-                .isLessThan(formHtml.indexOf("value=\"Add Allergy\""));
+                .as("the save status must sit above the submit button for both new and edited allergies")
+                .isLessThan(formHtml.indexOf("type=\"submit\""));
     }
 
     @Test

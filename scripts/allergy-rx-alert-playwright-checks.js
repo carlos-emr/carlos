@@ -485,6 +485,8 @@ legacyHarness.runLegacyCheck('allergy-rx-alert', async () => {
     await alertTable.waitFor({ state: 'visible', timeout: 20000 });
     await alertTable.getByText(freeTextReaction, {exact:false}).waitFor({state:'visible'});
     const alertText = (await alertTable.innerText()).trim();
+    const displayed = (expectUnchecked ? payload.unchecked : payload.results).find(item => item.reaction === freeTextReaction);
+    assert(alertText.includes('Severity: ' + displayed.severity), 'The card must name the recorded allergy severity');
     if (expectUnchecked) assert(alertText.includes('Not checked:'), 'unresolved allergy is not visibly distinguished from a confirmed match');
     assert(
       /allergy/i.test(alertText) && alertText.toUpperCase().includes(customAllergen.toUpperCase()),
