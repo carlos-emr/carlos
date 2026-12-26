@@ -340,7 +340,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldOmitStoppedAndReplacedDosesFromCurrentMedicationTextImmediately() {
+    void shouldOmitStoppedAndReplacedDosesImmediately_fromCurrentMedicationText() {
         Drug stopped = drug(1, "Synthetic stopped");
         stopped.setArchived(true);
         stopped.setArchivedReason(Drug.NO_LONGER_NECESSARY);
@@ -359,13 +359,17 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         RxInformation consultation = new RxInformation();
         assertThat(consultation.getCurrentMedication("1001")).isEqualTo("Synthetic changed  2 tabs once daily\n");
 
+        var manager = new io.github.carlos_emr.carlos.managers.RxManagerImpl();
+        assertThat(manager.getCurrentSingleLineMedications(null, 1001))
+                .containsExactly("Synthetic changed  2 tabs once daily");
         renewal.setArchived(true);
         renewal.setArchivedReason(Drug.DELETED);
         assertThat(consultation.getCurrentMedication("1001")).isEmpty();
+        assertThat(manager.getCurrentSingleLineMedications(null, 1001)).isEmpty();
     }
 
     @Test
-    void shouldKeepConcurrentRegimensAndActiveCoursesInCurrentMedicationText() {
+    void shouldKeepConcurrentRegimensAndActiveCourses_inCurrentMedicationText() {
         Drug lastDay = drug(1, "Synthetic concurrent");
         lastDay.setEndDate(daysFromToday(0));
         Drug longTerm = drug(2, "Synthetic concurrent");

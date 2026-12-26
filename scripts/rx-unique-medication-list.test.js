@@ -104,12 +104,16 @@ function session(medications, { profile = lines => lines, flowsheet = lines => l
     context: {
       newPage: async () => ({
         goto: async () => {},
-        locator: () => ({
-          first() { return this; },
-          waitFor: async () => {},
-          allTextContents: async () => profile(lines),
-          evaluateAll: async () => flowsheet(lines),
-        }),
+        locator(selector) {
+          if (selector === '#drugProfile[aria-busy="false"]') return { waitFor: async () => {} };
+          if (selector === '#drugProfile [id^="prescrip_"]') return { allTextContents: async () => profile(lines) };
+          assert.equal(selector, '#rxFullListing li[title]');
+          return {
+            first() { return this; },
+            waitFor: async () => {},
+            evaluateAll: async () => flowsheet(lines),
+          };
+        },
         close: async () => {},
       }),
       request: { get: async () => ({

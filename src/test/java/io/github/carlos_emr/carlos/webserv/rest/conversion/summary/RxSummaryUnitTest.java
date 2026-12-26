@@ -78,6 +78,24 @@ class RxSummaryUnitTest {
         verify(projection).requireSupported(11,Set.of("MedicationsAndTreatments"));
     }
 
+    @Test void shouldKeepUndatedNativeDrugs_andExcludeExpiredOrHiddenOnes() {
+        var manager = mock(PrescriptionManager.class);
+        var user = new LoggedInInfo();
+        var active = new Drug();
+        active.setId(7);
+        active.setSpecial("Synthetic undated");
+        active.setRxDate(Date.valueOf("2024-01-01"));
+        active.setEndDate(null);
+        var expired = new Drug();
+        expired.setEndDate(Date.valueOf("2024-01-01"));
+        var hidden = new Drug();
+        hidden.setEndDate(null);
+        hidden.setHideFromDrugProfile(true);
+        when(manager.getUniqueDrugsByPatient(user, 11)).thenReturn(List.of(active, expired, hidden));
+        var summary = new RxSummary(manager, mock(CdsLegacyProjectionService.class));
+        assertThat(summary.getSummary(user, 11, "meds").getSummaryItem()).hasSize(1);
+    }
+
     @Test void shouldWireTheRequiredCapabilityGuard_inTheActualSpringSummaryBean() {
         try(var context=new AnnotationConfigApplicationContext()) {
             context.registerBean(PrescriptionManager.class,() -> mock(PrescriptionManager.class));
