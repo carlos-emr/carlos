@@ -125,9 +125,68 @@
             <%--<script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/prototype.js"></script>--%>
             <%--<script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>--%>
         <title><fmt:message key="RxPreview.title"/></title>
+        <fmt:message key="dms.incomingDocs.page" var="pageLabel"/>
+        <fmt:message key="dms.incomingDocs.of" var="ofLabel"/>
         <style media="print">
             .noprint {
                 display: none;
+            }
+
+            @page {
+                @bottom-center {
+                    content: "${carlos:forCssString(pageLabel)} " counter(page) " ${carlos:forCssString(ofLabel)} " counter(pages);
+                    font: 9pt Arial, sans-serif;
+                }
+            }
+
+            #additNotes:empty {
+                display: none;
+            }
+
+            /* Chromium repeats a table header or footer only when it fits within a quarter
+               of the printable height. On smaller sheets place clinic and patient side by side. */
+            @media (max-height: 230mm) {
+                #pwTable {
+                    width: 100%;
+                    min-width: 300px;
+                    height: auto;
+                    table-layout: fixed;
+                }
+                #pwTable thead tr {
+                    display: table-cell;
+                    vertical-align: top;
+                    width: 50%;
+                    border-bottom: 2px solid;
+                }
+                #pwTable thead th {
+                    display: block;
+                    width: auto;
+                    height: auto;
+                    border: none;
+                    padding: 3px;
+                }
+                #pwTable thead tr:first-child th:first-child {
+                    float: left;
+                }
+                #halfLetterPrint img {
+                    width: 32px;
+                }
+                #pwTable thead span {
+                    display: block;
+                    float: none !important;
+                }
+                #pwTable tfoot td {
+                    height: auto;
+                    padding: 1px 3px;
+                }
+                #pwTable tfoot td:has(#signature) {
+                    font-size: 0;
+                }
+                #signature {
+                    width: min(100%, 180px) !important;
+                    height: auto !important;
+                    aspect-ratio: 5 / 1;
+                }
             }
         </style>
         <style media="all">
