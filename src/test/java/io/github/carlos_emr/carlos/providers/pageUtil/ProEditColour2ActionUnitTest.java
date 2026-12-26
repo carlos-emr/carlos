@@ -48,6 +48,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
@@ -76,10 +77,15 @@ class ProEditColour2ActionUnitTest {
     }
 
     private static Run run(String method, String value, boolean asParameter) throws Exception {
-        return run(method, value, asParameter, true);
+        return run(method, value, asParameter, true, true);
     }
 
     private static Run run(String method, String value, boolean asParameter, boolean loggedIn) throws Exception {
+        return run(method, value, asParameter, loggedIn, true);
+    }
+
+    private static Run run(String method, String value, boolean asParameter, boolean loggedIn,
+                           boolean hasPrefWrite) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod(method);
         if (asParameter && value != null) {
@@ -109,7 +115,7 @@ class ProEditColour2ActionUnitTest {
             when(user.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(loggedIn ? user : null);
             when(security.hasPrivilege(any(LoggedInInfo.class), eq("_pref"), eq("w"), nullable(String.class)))
-                    .thenReturn(true);
+                    .thenReturn(hasPrefWrite);
 
             ProEditColour2Action action = new ProEditColour2Action();
             action.setColour(value);
@@ -168,6 +174,16 @@ class ProEditColour2ActionUnitTest {
 
         assertThat(run.result()).isEqualTo("eject");
         verifyNoInteractions(run.properties(), run.security());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "POST"})
+    @DisplayName("should reject GET and POST with SecurityException when _pref write privilege is missing")
+    void shouldRejectWithSecurityException_whenPrefWritePrivilegeMissing(String method) {
+        boolean isPost = "POST".equals(method);
+        assertThatThrownBy(() -> run(method, isPost ? "#FF0000" : null, isPost, true, false))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("_pref");
     }
 
     @ParameterizedTest

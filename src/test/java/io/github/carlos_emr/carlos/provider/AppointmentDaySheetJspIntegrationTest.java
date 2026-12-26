@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.schedule.service.ScheduleViewAuditService;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleResourceResolver;
 import io.github.carlos_emr.carlos.sec.LoginFilter;
 import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
@@ -119,6 +120,7 @@ class AppointmentDaySheetJspIntegrationTest {
         ProviderDao providers = mock(ProviderDao.class);
         when(providers.getProvider(VIEWER)).thenReturn(viewer);
         when(providers.getActiveProviders()).thenReturn(List.of(viewer));
+        when(providers.getProviders(any(String[].class))).thenReturn(List.of(viewer));
 
         ProviderPreference preference = new ProviderPreference();
         preference.setProviderNo(VIEWER);
@@ -161,6 +163,10 @@ class AppointmentDaySheetJspIntegrationTest {
             return PATIENTS.get(patient).getBirthDay() == null ? "" : "[Flu=FAKE flu vaccine due]";
         });
 
+        SiteDao sites = mock(SiteDao.class);
+        MyGroupDao groups = mock(MyGroupDao.class);
+        MyGroupAccessRestrictionDao restrictions = mock(MyGroupAccessRestrictionDao.class);
+
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
                 .isolateClass(ProviderPreferencesUIBean.class)
@@ -170,15 +176,17 @@ class AppointmentDaySheetJspIntegrationTest {
                 .bean(ProviderPreferenceDao.class, preferences)
                 .bean(EFormDao.class, mock(EFormDao.class))
                 .bean(EncounterFormDao.class, mock(EncounterFormDao.class))
-                .bean(MyGroupAccessRestrictionDao.class, mock(MyGroupAccessRestrictionDao.class))
-                .bean(MyGroupDao.class, mock(MyGroupDao.class))
+                .bean(MyGroupAccessRestrictionDao.class, restrictions)
+                .bean(MyGroupDao.class, groups)
                 .bean(OscarAppointmentDao.class, appointments)
                 .bean(AppointmentStatusDao.class, statuses)
                 .bean(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class))
                 .bean(ProviderSiteDao.class, mock(ProviderSiteDao.class))
                 .bean(ScheduleDateDao.class, mock(ScheduleDateDao.class))
                 .bean(ScheduleTemplateCodeDao.class, mock(ScheduleTemplateCodeDao.class))
-                .bean(SiteDao.class, mock(SiteDao.class))
+                .bean(SiteDao.class, sites)
+                .bean(ScheduleResourceResolver.class,
+                        new ScheduleResourceResolver(security, sites, groups, restrictions, providers))
                 .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
                 .bean(AppManager.class, mock(AppManager.class))
                 .bean(ClinicMessageManager.class, mock(ClinicMessageManager.class))
