@@ -132,11 +132,15 @@ class WebServiceLoggingAdviceUnitTest {
             assertThat(result).isSameAs(expected);
             verify(invocation).proceed();
 
-            assertThat(capture.messages()).contains("REST WS access: PharmacyService.getPharmacies");
-
-            // No INFO-level diagnostic logging, and no leak of parameter/argument values.
             assertThat(capture.events())
-                    .noneMatch(event -> event.getLevel() == Level.INFO);
+                    .anySatisfy(event -> {
+                        assertThat(event.getLevel()).isEqualTo(Level.DEBUG);
+                        assertThat(event.getMessage().getFormattedMessage())
+                                .isEqualTo("REST WS access: PharmacyService.getPharmacies");
+                    })
+                    .allSatisfy(event -> assertThat(event.getLevel()).isEqualTo(Level.DEBUG));
+
+            // No leak of parameter/argument values or legacy verbose phrasing.
             assertThat(capture.messages())
                     .noneMatch(message -> message.contains("12345SECRET"))
                     .noneMatch(message -> message.contains("Logging access for"));
@@ -181,10 +185,16 @@ class WebServiceLoggingAdviceUnitTest {
             logAction.verify(() -> LogAction.addLogSynchronousInNewTransaction(captor.capture()));
             assertThat(captor.getValue().getAction()).isEqualTo("REST WS: FAILURE: PharmacyService.getPharmacies");
 
-            // Failure detail is logged at DEBUG, never INFO, and carries no argument values.
-            List<String> messages = capture.messages();
-            assertThat(capture.events()).noneMatch(event -> event.getLevel() == Level.INFO);
-            assertThat(messages).noneMatch(message -> message.contains("12345SECRET"));
+            // Failure detail is logged at DEBUG only and carries no argument values.
+            assertThat(capture.events())
+                    .anySatisfy(event -> {
+                        assertThat(event.getLevel()).isEqualTo(Level.DEBUG);
+                        assertThat(event.getMessage().getFormattedMessage()).isEqualTo("WS Failure");
+                        assertThat(event.getThrown()).isSameAs(boom);
+                    })
+                    .allSatisfy(event -> assertThat(event.getLevel()).isEqualTo(Level.DEBUG));
+            assertThat(capture.messages())
+                    .noneMatch(message -> message.contains("12345SECRET"));
         }
     }
 
@@ -288,7 +298,8 @@ class WebServiceLoggingAdviceUnitTest {
     @Test
     void shouldKeepNotApplicable_whenSessionHasNoPrincipal() throws Throwable {
         HttpServletRequest request = mock(HttpServletRequest.class);
-        when(request.getSession(false)).thenReturn(mock(HttpSession.class));
+        HttpSession session = mock(HttpSession.class);
+        when(request.getSession(false)).thenReturn(session);
 
         assertThat(auditRecordForSuccessfulCall(request).getProviderNo()).isEqualTo("N/A");
     }

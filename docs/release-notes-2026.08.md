@@ -21,10 +21,14 @@ one row of a custom prevention selection, so check compatibility before rollback
 ## Changes to know before upgrading or rolling back
 
 - **Spring configuration.** CARLOS has removed AspectJ. REST auditing and CDS
-  authorization now use Spring advisors. A second auto-proxy creator in the
-  same context stops startup because it can duplicate audit rows or move
-  authorization checks inside a transaction. Remove any extra proxy creator
-  from site-specific Spring configuration before upgrading.
+  authorization now use Spring advisors with Spring's infrastructure-only
+  auto-proxy creator. A second auto-proxy creator in the same context stops
+  startup because it can duplicate audit rows or move authorization checks
+  inside a transaction. Before upgrading, remove any extra proxy creator from
+  site-specific Spring configuration, convert any site-specific `@Aspect`
+  beans to Spring `Advisor` beans, and mark any custom auto-proxied `Advisor`
+  bean definitions with `BeanDefinition.ROLE_INFRASTRUCTURE` (ordinary
+  `Advisor` beans are no longer auto-proxied).
 - **PIN sign-in and rollback.** The first time a provider signs in where their
   PIN is required, CARLOS stores the PIN again as a BCrypt hash, and every PIN
   set or changed from now on is stored the same way. Earlier versions cannot read these hashes. After

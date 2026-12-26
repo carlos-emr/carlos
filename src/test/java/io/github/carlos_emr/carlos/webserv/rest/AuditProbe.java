@@ -30,6 +30,8 @@ public class AuditProbe {
         }
     }
 
+    // Inspected reflectively by ServiceBoundaryAdvisorUnitTest to verify non-public exclusion.
+    @SuppressWarnings("java:S1144")
     private String hidden() {
         return "hidden";
     }
