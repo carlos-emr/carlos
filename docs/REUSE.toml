@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 CARLOS Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 version = 1
 
 # Documentation written since February 2026: pages, screenshots and result tables.
@@ -85,7 +87,6 @@ path = [
   "report-query-boundaries.md",
   "response-filter-lifecycle.md",
   "rest-*.md",
-  "REUSE.toml",
   "rich-text-letter-eform.md",
   "rourke2020-pdf-fonts.md",
   "rx-*.md",
@@ -186,6 +187,12 @@ precedence = "override"
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
+# The generated Node inventory records case names and source locations from the AGPL tests.
+[[annotations]]
+path = "testing/release-2026.08-node-cases.json"
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
 # Review and release records in JSON, which cannot hold a comment.
 [[annotations]]
 path = [
@@ -200,7 +207,6 @@ path = [
   "testing/release-2026.08-main-release-api-extended-findings.json",
   "testing/release-2026.08-main-release-api-findings.json",
   "testing/release-2026.08-main-release-browser-findings.json",
-  "testing/release-2026.08-node-cases.json",
   "testing/release-2026.08-verification.json",
 ]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
