@@ -52,8 +52,9 @@ public class NativeFormDraft2Action extends FormRouteAction {
             default -> throw new RequestRefused("The field action is not valid.");
         };
         requireSame(forms, call, token);
-        forms.draft(call.user(), call.session(), token, patch);
+        boolean hasDraft = forms.draft(call.user(), call.session(), token, patch);
         ObjectNode reply = JsonNodeFactory.instance.objectNode();
+        reply.put("hasDraft", hasDraft);
         reply.put("saved", patch == null || patch.isEmpty() ? null : LocalDateTime.now(ZoneId.systemDefault()).truncatedTo(ChronoUnit.SECONDS).toString());
         JsonReply.send(response, reply);
     }

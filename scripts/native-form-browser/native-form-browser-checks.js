@@ -4714,13 +4714,26 @@ describe('drafts and timed saves', () => {
 
         it('distinguishes automatic cleanup from explicitly discarding a partially restored draft', async () => {
             const draft = {saved: '2026-06-14T08:00:00', page: 'walk', isOlder: true, notice: 'FAKE rows left out', set: {guide: 'FAKE old'}, rows: {}};
-            const page = await inTime(1, {draft});
+            const page = await inTime(60, {draft});
+            const form = [...backend.forms.values()].at(-1);
+            form.excludedRows = true;
+            await page.evaluate(() => { window.close = () => { document.body.dataset.closed = 'yes'; }; });
             await button(page, 'Use them').click();
-            await eventually(() => assert.equal(backend.bodies('nativeDraft')[0]?.automatic, true), 5000);
-            assert.deepEqual(kept(), [['discard', {}]]);
-            const other = await inTime(60, {draft});
-            await button(other, 'Discard them').click();
-            await eventually(() => assert.equal(kept().length, 2));
+            await page.getByText('Your unsaved answers are in the form again.', {exact: false}).waitFor();
+            const reply = page.waitForResponse(response => response.url().includes('/nativeDraft'));
+            await page.evaluate(() => {
+                Object.defineProperty(document, 'visibilityState', {value: 'hidden', configurable: true});
+                document.dispatchEvent(new Event('visibilitychange'));
+            });
+            assert.equal((await (await reply).json()).hasDraft, true);
+            assert.equal(backend.bodies('nativeDraft')[0].automatic, true);
+            assert.equal(form.drafts.size, 1);
+            await fill(page, {guide: 'FAKE later'});
+            await button(page, 'Exit').click();
+            await answer(page, 'Leave without saving');
+            await page.waitForSelector('body[data-closed]');
+            await eventually(() => assert.equal(form.drafts.size, 0));
+            assert.deepEqual(kept(), [['discard', {}], ['discard', {}]]);
             assert.equal(backend.bodies('nativeDraft')[1].automatic, undefined);
         });
 

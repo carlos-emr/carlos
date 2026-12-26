@@ -175,8 +175,8 @@ public class FormLifecycleService implements FormLifecycle {
     }
 
     @Override
-    public void draft(LoggedInInfo user, HttpSession session, String token, AnswerPatch patch) throws FormRefusal {
-        readable(user, () -> editors.alone(session, user, token, editor -> {
+    public boolean draft(LoggedInInfo user, HttpSession session, String token, AnswerPatch patch) throws FormRefusal {
+        return readable(user, () -> editors.alone(session, user, token, editor -> {
             Opening opening = editor.opening();
             records.requireAccess(user, opening.demographicNo(), opening.plan().right(), "w");
             if (editor.superseded()) throw new FormRefusal(Code.STALE, messages.engine(opening.language(), "refusal.stale"));
@@ -184,7 +184,7 @@ public class FormLifecycleService implements FormLifecycle {
             requireOwnTransaction();
             var own = drafts.keep(user, editor, patch);
             editors.update(session, token, now -> now.withDrafts(own));
-            return null;
+            return !own.isEmpty();
         }));
     }
 

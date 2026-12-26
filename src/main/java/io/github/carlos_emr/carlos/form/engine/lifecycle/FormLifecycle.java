@@ -39,8 +39,11 @@ public interface FormLifecycle {
 
     SaveOutcome save(LoggedInInfo user, HttpSession session, SaveRequest request) throws FormRefusal;
 
-    /** Keeps the private draft of an editor, or discards it when the patch is null. */
-    void draft(LoggedInInfo user, HttpSession session, String token, AnswerPatch patch) throws FormRefusal;
+    /**
+     * A null patch discards the entire draft. An empty patch removes only the editable answers.
+     * @return whether the editor still owns any draft after this request
+     */
+    boolean draft(LoggedInInfo user, HttpSession session, String token, AnswerPatch patch) throws FormRefusal;
 
     /**
      * Tells whether the page of an editor is still open. When too many forms are open, those that were left make room first,

@@ -92,12 +92,7 @@ public class DraftService {
             return List.of();
         }
         KeptDraft before = opening.drafts().stream().filter(own -> Objects.equals(own.base(), base)).findFirst().orElse(null);
-        // A clean editor says nothing about answers that could not be restored. Keep earlier partial drafts
-        // and, on the same base, replace just the editable part using preserveExcluded below.
-        if (patch.isEmpty() && (before == null || !before.isPartly())) {
-            for (KeptDraft own : opening.drafts()) if (!own.isPartly()) discard(drafts, editor, own);
-            return opening.drafts().stream().filter(KeptDraft::isPartly).toList();
-        }
+        if (patch.isEmpty()) return clearEditable(editor, base);
         if ("off".equals(plan.behaviour().lifecycle().autosave())) throw new FormRefusal(Code.INVALID, messages.engine(opening.language(), "refusal.invalid"));
         records.requireUsable(plan, user, opening.language());
         // A late draft must not come back after its answers were saved.
@@ -113,11 +108,8 @@ public class DraftService {
         AnswerPatch storedPatch = patch;
         boolean stillPartly = false;
         if (before != null && before.isPartly()) {
-            Draft existing = drafts.find(editor.securityNo(), opening.demographicNo(), plan.id()).stream()
-                    .filter(candidate -> Objects.equals(candidate.base(), base) && candidate.kept().equals(before.kept()))
-                    .findFirst()
-                    .orElseThrow(() -> new FormRefusal(Code.CONFLICT, messages.engine(opening.language(), "refusal.otherDraft")));
-            storedPatch = preserveExcluded(plan, existing.patch(), patch);
+            Draft existing = existingDraft(editor, before);
+            storedPatch = preserveExcluded(plan, existing.patch(), patch, true);
             stillPartly = !storedPatch.equals(usable(plan, storedPatch, true));
             if (stillPartly) {
                 fingerprint = existing.fingerprint();
@@ -126,7 +118,7 @@ public class DraftService {
         }
         var draft = new Draft(base, fingerprint, manifest, opening.day(), now, storedPatch);
         if (!drafts.keep(editor.securityNo(), editor.providerNo(), opening.demographicNo(), plan.id(), draft, before == null ? null : before.kept())) {
-            throw new FormRefusal(Code.CONFLICT, messages.engine(opening.language(), "refusal.otherDraft"));
+            throw otherDraft(opening);
         }
         var own = new ArrayList<KeptDraft>();
         for (KeptDraft other : opening.drafts()) {
@@ -139,9 +131,49 @@ public class DraftService {
         return own;
     }
 
+    /** Clear only what could be restored, even for a draft of an earlier revision whose rows could not be copied. */
+    private List<KeptDraft> clearEditable(Editor editor, RecordRef base) throws FormRefusal {
+        Opening opening = editor.opening();
+        var remaining = new ArrayList<KeptDraft>();
+        for (KeptDraft own : opening.drafts()) {
+            if (!own.isPartly()) {
+                discard(drafts, editor, own);
+                continue;
+            }
+            Draft existing = existingDraft(editor, own);
+            AnswerPatch excluded = preserveExcluded(opening.plan(), existing.patch(), AnswerPatch.NONE, Objects.equals(own.base(), base));
+            if (excluded.equals(existing.patch())) {
+                remaining.add(own);
+                continue;
+            }
+            if (excluded.isEmpty()) {
+                discard(drafts, editor, own);
+                continue;
+            }
+            LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
+            var updated = new Draft(own.base(), existing.fingerprint(), existing.manifest(), existing.openingDay(), now, excluded);
+            if (!drafts.keep(editor.securityNo(), editor.providerNo(), opening.demographicNo(), opening.plan().id(), updated, own.kept())) {
+                throw otherDraft(opening);
+            }
+            remaining.add(new KeptDraft(own.base(), now, true));
+        }
+        return remaining;
+    }
+
+    private Draft existingDraft(Editor editor, KeptDraft own) throws FormRefusal {
+        Opening opening = editor.opening();
+        return drafts.find(editor.securityNo(), opening.demographicNo(), opening.plan().id()).stream()
+                .filter(candidate -> Objects.equals(candidate.base(), own.base()) && candidate.kept().equals(own.kept()))
+                .findFirst().orElseThrow(() -> otherDraft(opening));
+    }
+
+    private FormRefusal otherDraft(Opening opening) {
+        return new FormRefusal(Code.CONFLICT, messages.engine(opening.language(), "refusal.otherDraft"));
+    }
+
     /** Keeps excluded values and rows of an existing partial draft alongside new edits until replaced or saved/discarded. */
-    private static AnswerPatch preserveExcluded(FormPlan plan, AnswerPatch existing, AnswerPatch current) {
-        AnswerPatch usableBefore = usable(plan, existing, true);
+    private static AnswerPatch preserveExcluded(FormPlan plan, AnswerPatch existing, AnswerPatch current, boolean sameBase) {
+        AnswerPatch usableBefore = usable(plan, existing, sameBase);
         var values = new LinkedHashMap<String, Answer>();
         existing.values().forEach((item, answer) -> {
             if (!usableBefore.values().containsKey(item)) values.put(item, answer);

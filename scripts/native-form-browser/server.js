@@ -215,12 +215,19 @@ class Backend {
             // A draft is not checked, but it may only name what the form has.
             door.answers(form, body);
         }
+        // Simulate a partial draft. Its excluded rows live only on the server, outside the offered patch.
+        if (body.automatic && isEmpty && form.excludedRows && form.window.drafts.has(form.window.base)) {
+            const partial = form.window.drafts.get(form.window.base);
+            partial.set = {};
+            partial.rows = {};
+            return [200, {saved: null, hasDraft: true}];
+        }
         // DraftService: a new draft takes the place of the others of its window.
         this.discard(form);
         const {window} = form;
         window.drafts = new Map(isEmpty ? [] : [[window.base, {saved: '2026-06-15T10:20:30', page: body.page, isOlder: false, notice: null, set: body.set, rows: body.rows}]]);
         for (const [base, draft] of window.drafts) form.drafts.set(base, draft);
-        return [200, {saved: isEmpty ? null : '2026-06-15T10:20:30'}];
+        return [200, {saved: isEmpty ? null : '2026-06-15T10:20:30', hasDraft: window.drafts.size > 0}];
     }
 
     invoke(form, body) {

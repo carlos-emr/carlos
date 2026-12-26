@@ -71,6 +71,8 @@ export class Session {
     #isUndecided = false;
     /** CARLOS may hold a draft that this window has kept, or that the clinician took over in it. */
     #hasDraft = false;
+    /** Automatic cleanup left excluded answers on the server. Only an explicit discard should remove them. */
+    #hasExcluded = false;
     /** What the page said after the last save. */
     #savedWords = '';
     /** The clinician has left without saving, but the browser did not close the window. */
@@ -565,6 +567,7 @@ export class Session {
         const wasNew = this.record.isNew;
         this.token = reply.token;
         // One that the clinician has not decided about is not of this window yet.
+        this.#hasExcluded = false;
         this.#hasDraft = reply.hasDraft === true && !this.#isUndecided;
         if (wasNew) this.#isFirst = true;
         this.#tellSaved(reply, attempt.body.timed);
@@ -782,7 +785,8 @@ export class Session {
     #leave() {
         if (this.#unread.size) return this.#hold();
         // What was given up, or taken back after it was kept, would be offered as unsaved work at the next opening.
-        if (this.#hasDraft && (this.#isDiscarded || !this.model.isDirty)) void this.#keep('discard', true, !this.#isDiscarded);
+        if (this.#isDiscarded && (this.#hasDraft || this.#hasExcluded)) void this.#keep('discard', true);
+        else if (this.#hasDraft && !this.model.isDirty) void this.#keep('discard', true, true);
         this.#isLeaving = true;
         window.close();
         setTimeout(() => {
@@ -1055,13 +1059,14 @@ export class Session {
     async #dropDraftNow(isLast) {
         if (!this.#hasDraft || !this.token || this.#isSending || this.#isStopped || this.#isDiscarded) return;
         const {token} = this;
-        const {state} = await this.#keep('discard', isLast, true);
+        const {state, data} = await this.#keep('discard', isLast, true);
         if (token !== this.token || this.#isStopped || this.#isDiscarded) return;
         if (state !== 'ok') this.#kept = null;
         if (state === 'signedOut') return this.#tellEnded();
         // The next time tries it again.
         if (state !== 'ok') return;
         this.#hasDraft = false;
+        this.#hasExcluded = data?.hasDraft === true;
         this.#kept = null;
         // The words of the save that left this draft stay.
         if (!this.#isSending && !this.model.isDirty && this.view.state.textContent !== this.#savedWords) this.view.setState('');
