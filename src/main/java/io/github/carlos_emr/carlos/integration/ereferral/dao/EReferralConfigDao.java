@@ -43,11 +43,23 @@ public class EReferralConfigDao extends AbstractDaoImpl<EReferralConfig> {
         return Optional.ofNullable(entityManager.find(EReferralConfig.class, EReferralConfig.SINGLETON_ID));
     }
 
+    /**
+     * Acquires a pessimistic write lock in the caller's active transaction.
+     * The lock is held until commit or rollback.
+     *
+     * @return the locked configuration, or empty if the singleton has not been created
+     */
     public Optional<EReferralConfig> findSingletonForUpdate() {
         return Optional.ofNullable(entityManager.find(
                 EReferralConfig.class, EReferralConfig.SINGLETON_ID, LockModeType.PESSIMISTIC_WRITE));
     }
 
+    /**
+     * Persists or merges the configuration and flushes it within the caller's transaction.
+     *
+     * @param config configuration whose ID is overwritten with the singleton ID
+     * @return the managed instance, which may differ from the argument after a merge
+     */
     public EReferralConfig saveOrUpdate(EReferralConfig config) {
         config.setId(EReferralConfig.SINGLETON_ID);
         EReferralConfig existing = entityManager.find(EReferralConfig.class, EReferralConfig.SINGLETON_ID);

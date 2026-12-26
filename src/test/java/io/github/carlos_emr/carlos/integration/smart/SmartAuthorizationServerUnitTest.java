@@ -462,7 +462,15 @@ class SmartAuthorizationServerUnitTest {
         String bearer = (String) token.get("access_token");
         var patient = get(filter, "/Patient/1001", bearer);
         assertThat(patient.getStatus()).isEqualTo(200);
-        assertThat(patient.getContentAsString()).contains("ca-bc-patient-hcn", "FAKE-Patient");
+        String root = "https://fhir.infoway-inforoute.ca/NamingSystem/ca-";
+        String bcSystem = root + "bc-patient-healthcare-id";
+        assertThat(patient.getContentAsString()).contains(bcSystem, "FAKE-Patient");
+        var match = get(filter, "/Patient", bearer, bcSystem + "|9991112222");
+        assertThat(match.getStatus()).isEqualTo(200);
+        assertThat(match.getContentAsString()).contains("FAKE-Patient");
+        var mismatch = get(filter, "/Patient", bearer, root + "on-patient-hcn|9991112222");
+        assertThat(mismatch.getStatus()).isEqualTo(200);
+        assertThat(mismatch.getContentAsString()).doesNotContain("FAKE-Patient");
         assertThat(get(filter, "/Patient/1002", bearer).getStatus()).isEqualTo(403);
         assertThat(get(filter, "/Task/123", bearer).getStatus()).isEqualTo(404);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(false);
@@ -472,7 +480,15 @@ class SmartAuthorizationServerUnitTest {
 
     private static MockHttpServletResponse get(FhirSmartProtocolFilter filter, String path, String bearer)
             throws Exception {
+        return get(filter, path, bearer, null);
+    }
+
+    private static MockHttpServletResponse get(
+            FhirSmartProtocolFilter filter, String path, String bearer, String identifier) throws Exception {
         var request = new MockHttpServletRequest("GET", "/carlos/fhir/r4" + path);
+        if (identifier != null) {
+            request.addParameter("identifier", identifier);
+        }
         request.setSecure(true);
         request.setContextPath("/carlos");
         request.setServletPath("/fhir/r4" + path);
@@ -501,9 +517,11 @@ class SmartAuthorizationServerUnitTest {
 
     @Test
     void shouldResolveCanadianIssuers_withoutDefaultingUnknownCardsToOntario() {
-        for (String code : List.of("ab", "bc", "mb", "nb", "nl", "ns", "nt", "nu", "on", "pe", "qc", "sk", "yt")) {
+        assertThat(CanadianIdentifierSystems.forHealthCardType("ON"))
+                .contains("https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-patient-hcn");
+        for (String code : List.of("ab", "bc", "mb", "nb", "nl", "ns", "nt", "nu", "pe", "qc", "sk", "yt")) {
             assertThat(CanadianIdentifierSystems.forHealthCardType(code))
-                    .contains("https://fhir.infoway-inforoute.ca/NamingSystem/ca-" + code + "-patient-hcn");
+                    .contains("https://fhir.infoway-inforoute.ca/NamingSystem/ca-" + code + "-patient-healthcare-id");
         }
         assertThat(CanadianIdentifierSystems.forHealthCardType(null)).isEmpty();
         assertThat(CanadianIdentifierSystems.forHealthCardType("XX")).isEmpty();

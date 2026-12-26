@@ -38,7 +38,12 @@ public final class CanadianIdentifierSystems {
 
     public static Optional<String> forHealthCardType(String type) {
         String province = type == null ? "" : type.trim().toLowerCase(Locale.ROOT);
-        return JURISDICTIONS.contains(province) ? Optional.of(ROOT + province + "-patient-hcn") : Optional.empty();
+        if (!JURISDICTIONS.contains(province)) {
+            return Optional.empty();
+        }
+        // https://bcgov.github.io/MOH-HCIM-FHIR/release-branch/identifiers.html
+        String suffix = "on".equals(province) ? "-patient-hcn" : "-patient-healthcare-id";
+        return Optional.of(ROOT + province + suffix);
     }
 
     public static Optional<String> forPractitionerType(String type, boolean ontario) {
