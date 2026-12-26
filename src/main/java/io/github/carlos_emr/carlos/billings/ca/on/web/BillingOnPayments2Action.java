@@ -570,7 +570,7 @@ public class BillingOnPayments2Action extends ActionSupport {
      * starts and what was saved.
      */
     private String recordPayment(FormSubmissionGuard.Claim claim, Date paymentdate, int itemSize, int billNo) {
-        String curProviderNo = (String) request.getSession().getAttribute("user");
+        String curProviderNo = (String) request.getSession().getAttribute("user"); // NOSONAR javabugs:S2259 - getSession() never returns null
         String paymentTypeId = request.getParameter("paymentType");
         int paymentTypeIdInt;
         if (paymentTypeId == null || paymentTypeId.isEmpty()) {

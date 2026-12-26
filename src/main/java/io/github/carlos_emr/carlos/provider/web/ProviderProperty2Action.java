@@ -2516,7 +2516,7 @@ public class ProviderProperty2Action extends ActionSupport {
     }
 
     public String viewAppointmentCardPrefs() {
-        String provider = (String) request.getSession().getAttribute("user");
+        String provider = (String) request.getSession().getAttribute("user"); // NOSONAR javabugs:S2259 - getSession() never returns null
 
         // The page displays the effective values. An unchanged legacy fallback stays in its original row.
         UserProperty name = shownCardValue(provider, AppointmentCardContact.Field.NAME);

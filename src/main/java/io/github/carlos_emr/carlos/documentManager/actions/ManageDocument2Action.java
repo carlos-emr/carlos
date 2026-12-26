@@ -825,9 +825,9 @@ public class ManageDocument2Action extends ActionSupport {
         cmn.setObservation_date(now);
         cmn.setDemographic_no(demog);
         HttpSession se = request.getSession();
-        String user_no = (String) se.getAttribute("user");
+        String user_no = (String) se.getAttribute("user"); // NOSONAR javabugs:S2259 - getSession() never returns null
         String prog_no = new EctProgram(se).getProgram(user_no);
-        WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(se.getServletContext());
+        WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(se.getServletContext()); // NOSONAR javabugs:S2259 - getSession() never returns null
         CaseManagementManager cmm = (CaseManagementManager) ctx.getBean(CaseManagementManager.class);
         cmn.setProviderNo("-1"); // set the providers no to be -1 so the editor appear as 'System'.
         Provider provider = EDocUtil.getProvider(user_no);

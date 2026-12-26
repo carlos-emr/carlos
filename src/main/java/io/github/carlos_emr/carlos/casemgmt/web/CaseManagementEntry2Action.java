@@ -3050,7 +3050,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
     private void releaseNoteLock(String providerNo, Integer demographicNo, Long noteId) {
         logger.debug("REMOVING LOCK FOR PROVIDER " + providerNo + " DEMO " + demographicNo + " NOTE ID " + noteId);
-        String sessionId = request.getSession().getId();
+        String sessionId = request.getSession().getId(); // NOSONAR javabugs:S2259 - getSession() never returns null
         casemgmtNoteLockDao.removeForSession(providerNo, demographicNo, noteId, sessionId); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- deletes only the current HTTP session's own lock row
     }
 

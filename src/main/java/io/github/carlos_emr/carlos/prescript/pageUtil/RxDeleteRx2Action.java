@@ -463,7 +463,7 @@ public final class RxDeleteRx2Action extends ActionSupport {
         //get parameter values
         Date now = EDocUtil.getDmsDateTimeAsDate();
         String demoNo = String.valueOf(sessionDemographicNo);
-        String user = request.getSession().getAttribute("user").toString();
+        String user = request.getSession().getAttribute("user").toString(); // NOSONAR javabugs:S2259 - getSession() never returns null
         String strNote = java.util.Objects.toString(drug.getSpecial(), "") + "\nDiscontinued reason: " + request.getParameter("reason") + "\nDiscontinued comment: " + request.getParameter("comment");
         HttpSession se = request.getSession();
         String prog_no = new EctProgram(se).getProgram(user);

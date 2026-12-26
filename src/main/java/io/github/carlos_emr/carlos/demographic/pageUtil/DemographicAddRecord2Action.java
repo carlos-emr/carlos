@@ -183,7 +183,7 @@ public class DemographicAddRecord2Action extends ActionSupport {
      * form register the patient a second time.
      */
     private String addRecord(LoggedInInfo loggedInInfo, FormSubmissionGuard.Claim claim) throws IOException {
-        String curUser_no = (String) request.getSession().getAttribute("user");
+        String curUser_no = (String) request.getSession().getAttribute("user"); // NOSONAR javabugs:S2259 - getSession() never returns null
         String proNo = curUser_no;
 
         // A chosen waiting list must still be offered to this provider now, before any write.
@@ -192,8 +192,8 @@ public class DemographicAddRecord2Action extends ActionSupport {
         int waitingListId = 0;
         if (waitingListChosen) {
             waitingListId = DemographicUpdate2Action.parseListId(submittedListId);
-            ProviderPreference providerPreference = (ProviderPreference) request.getSession()
-                    .getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
+            ProviderPreference providerPreference = (ProviderPreference) request.getSession() // NOSONAR javabugs:S2259 - getSession() never returns null
+                    .getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE); // NOSONAR javabugs:S2259 - getSession() never returns null
             if (!SpringUtils.getBean(WaitingListAvailabilityService.class)
                     .isSelectable(providerPreference, waitingListId)) {
                 logger.warn("DemographicAddRecord2Action: refused a waiting list that is not currently selectable");

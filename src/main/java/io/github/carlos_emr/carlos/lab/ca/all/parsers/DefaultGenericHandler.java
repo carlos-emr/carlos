@@ -229,7 +229,7 @@ public class DefaultGenericHandler implements MessageHandler {
         Matcher withTime = BIRTH_DATE_TS.matcher(sent);
         String date = withTime.matches() ? withTime.group(1) : sent;
         String born = safeFormatDateTime(date);
-        boolean dayExists = date.startsWith(born.replace("-", ""));
+        boolean dayExists = date.startsWith(born.replace("-", "")); // NOSONAR javabugs:S2259 - group 1 of BIRTH_DATE_TS is mandatory whenever matches() succeeds
         return born.isEmpty() || !dayExists ? sent : born;
     }
 

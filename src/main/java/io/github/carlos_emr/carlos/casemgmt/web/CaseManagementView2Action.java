@@ -227,7 +227,8 @@ public class CaseManagementView2Action extends ActionSupport {
         // prevent a null pointer error: the legacy navigation.jsp lists the form registry from this
         // attribute. It holds no patient data. (The patient's message list is no longer kept in the
         // session: navigation.jsp loads it for the patient its own request names, issue #4673.)
-        request.getSession().setAttribute("casemgmt_newFormBeans", new ArrayList<Object>()); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
+        // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
+        request.getSession().setAttribute("casemgmt_newFormBeans", new ArrayList<Object>()); // NOSONAR javabugs:S2259 - getSession() never returns null
 
         String method = request.getParameter("method") != null ? request.getParameter("method") : (String) request.getAttribute("method");
 
