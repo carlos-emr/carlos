@@ -447,7 +447,7 @@
                                 <button type="button" id="halfLetterPrint" title="Print in a half letter size paper"
                                         style="border:0;background:transparent;padding:0;cursor:pointer"
                                         onclick="<%= SafeEncode.forHtmlAttribute("parent.printHalfLetter('" + ("true".equalsIgnoreCase(rePrint) ? "rePrint" : "print") + "', this.form.dataset.scriptId)") %>">
-                                    <img src="${pageContext.request.contextPath}/carlosrx/img/rx.gif" alt="Print prescription on half-letter paper"/>
+                                    <img src="${pageContext.request.contextPath}/images/rx.gif" alt="Print prescription on half-letter paper"/>
                                 </button>
                                 <%
                                     String clinicTitle = clinicDisplayName + "<br>";
