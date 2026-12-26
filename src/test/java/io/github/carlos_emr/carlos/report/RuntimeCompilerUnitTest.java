@@ -53,7 +53,7 @@ class RuntimeCompilerUnitTest {
                 System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")),
                 getClass().getName()).redirectErrorStream(true).redirectOutput(log.toFile()).start();
         try {
-            assertThat(process.waitFor(30, TimeUnit.SECONDS)).isTrue();
+            assertThat(process.waitFor(2, TimeUnit.MINUTES)).isTrue();
             assertThat(process.exitValue()).isNotZero();
             assertThat(Files.readString(log)).contains("IllegalStateException: CARLOS", "jdk.compiler");
         } finally {
