@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.StringJoiner;
 import java.util.stream.Collectors;
 
 /**
@@ -64,6 +65,9 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
 
     private static final String IMPORTED_NUMBER = "import_archived_";
 
+    /** Projection and matching values built together from the live relation. */
+    record Selection(List<Column> columns, String statement, List<Object> values) { }
+
     /** Rows of one relation that belong to one owner and patient. {@code owner} is the identifier for the record itself. */
     record Scope(LiveTable table, Column owner, Column patient, Map<Column, String> match) {
         String where() {
@@ -83,6 +87,32 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
             if (patient != null) values.add(demographicNo);
             values.addAll(matched());
             return values;
+        }
+
+        Selection recordColumns(List<Column> columns, int ownerId, int demographicNo, List<Column> order, boolean lock) {
+            String sort = order.isEmpty() ? "" : " ORDER BY " + String.join(",", order.stream().map(Column::quoted).toList());
+            return new Selection(columns, projection(columns, false) + where() + sort + (lock ? " FOR UPDATE" : ""), values(ownerId, demographicNo));
+        }
+
+        Selection patientColumns(List<Column> columns, int demographicNo) {
+            var parameters = new ArrayList<Object>(List.of(demographicNo));
+            parameters.addAll(matched());
+            return new Selection(columns, projection(columns, false) + where(patient), parameters);
+        }
+
+        /** XML copies use the database's original string conversion, including for binary and date columns. */
+        Selection archive(int ownerId, int demographicNo) {
+            var columns = List.copyOf(table.columns().values());
+            return new Selection(columns, projection(columns, true) + where(), values(ownerId, demographicNo));
+        }
+
+        private String projection(List<Column> columns, boolean archive) {
+            var fields = new StringJoiner(",");
+            for (int i = 0; i < columns.size(); i++) {
+                Column column = columns.get(i);
+                fields.add((archive ? column.quoted() : column.text()) + " AS col" + i);
+            }
+            return "SELECT " + fields + " FROM " + table.quoted();
         }
 
         /** Values for the fixed columns in every condition. */

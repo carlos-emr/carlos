@@ -568,12 +568,11 @@ class MappedRowPersister {
 
         private Document document() {
             var scope = layout.record();
-            var columns = scope.table().columns().values();
-            var rows = persistence.textRows(columns.stream().map(Column::quoted).toList(),
-                    scope.table().quoted() + scope.where(), scope.values(id, patient));
+            var selection = scope.archive(id, patient);
+            var rows = persistence.textRows(selection);
             if (rows.size() != 1) throw altered("archive row");
             var values = new LinkedHashMap<String, String>();
-            for (Column column : columns) values.put(column.name(), rows.getFirst().get(values.size(), String.class));
+            for (Column column : selection.columns()) values.put(column.name(), rows.getFirst().get(values.size(), String.class));
             try {
                 return JDBCUtil.formDocument(values);
             } catch (ParserConfigurationException unavailable) {

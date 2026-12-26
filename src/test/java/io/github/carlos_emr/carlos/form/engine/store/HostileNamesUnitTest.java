@@ -60,6 +60,14 @@ class HostileNamesUnitTest {
     @TempDir
     private Path directory;
 
+    @Test
+    void shouldRetainOnlyKnownParsingModesAndKeepPlaceholders() {
+        String statement = "UPDATE formFakeShapes SET remark = ? WHERE ID = ?";
+        String mode = "ANSI_QUOTES,NO_ZERO_DATE,IGNORE_SPACE,ANSI_QUOTES,NO_BACKSLASH_ESCAPES,UNKNOWN";
+        assertThat(FormPersistence.strictMutation(statement, mode)).isEqualTo(
+                "SET STATEMENT sql_mode='STRICT_ALL_TABLES,ALLOW_INVALID_DATES,NO_BACKSLASH_ESCAPES,ANSI_QUOTES,IGNORE_SPACE' FOR " + statement);
+    }
+
     // ---- the schema
 
     /** One place for each {@code column} of the schema. {@code H} is the hostile name. */

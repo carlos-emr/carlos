@@ -95,13 +95,12 @@ class MappedRowLoader {
     }
 
     private List<Map<String, String>> select(Scope scope, int owner, int demographicNo, List<Column> order, boolean lock) {
-        return select(scope.table(), List.copyOf(scope.table().columns().values()),
-                scope.where() + (order.isEmpty() ? "" : " ORDER BY " + String.join(",", order.stream().map(Column::quoted).toList())) + (lock ? " FOR UPDATE" : ""),
-                scope.values(owner, demographicNo));
+        return select(scope.recordColumns(List.copyOf(scope.table().columns().values()), owner, demographicNo, order, lock));
     }
 
-    private List<Map<String, String>> select(LiveTable table, List<Column> columns, String condition, List<Object> values) {
-        return persistence.textRows(columns.stream().map(Column::text).toList(), table.quoted() + condition, values).stream().map(result -> {
+    private List<Map<String, String>> select(MappedLayout.Selection selection) {
+        var columns = selection.columns();
+        return persistence.textRows(selection).stream().map(result -> {
             Map<String, String> row = new LinkedHashMap<>();
             for (int i = 0; i < columns.size(); i++) row.put(columns.get(i).name(), columns.get(i).exact(result.get(i, String.class)));
             return row;
@@ -117,11 +116,10 @@ class MappedRowLoader {
         var names = new LinkedHashSet<>(Arrays.asList(scope.owner().name(), heading.author(), heading.created(), heading.edited()));
         answers.values().forEach(answer -> names.add(answer.column().name()));
         names.remove(null);
-        var values = new ArrayList<Object>(List.of(demographicNo));
-        values.addAll(scope.matched());
+        var columns = names.stream().map(scope.table().columns()::get).filter(Objects::nonNull).toList();
         var chain = ledger.chain(scope.table().name(), demographicNo);
         var found = new HashMap<RecordRef, Excerpt>();
-        for (var row : select(scope.table(), names.stream().map(scope.table().columns()::get).filter(Objects::nonNull).toList(), scope.where(scope.patient()), values)) {
+        for (var row : select(scope.patientColumns(columns, demographicNo))) {
             int id = Integer.parseInt(row.get(scope.owner().name()));
             var ref = new RecordRef(layout.source().key(), id);
             if (!wanted.contains(ref)) continue;

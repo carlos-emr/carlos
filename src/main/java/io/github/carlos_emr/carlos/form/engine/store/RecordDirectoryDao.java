@@ -313,8 +313,7 @@ class RecordDirectoryDao implements RecordDirectory {
             var scope = listable(source).scope();
             var columns = new ArrayList<Column>();
             for (String name : names) columns.add(named(scope.table(), name));
-            return persistence.read(() -> persistence.textRows(columns.stream().map(Column::text).toList(), scope.table().quoted() + scope.where(),
-                    scope.values(id, demographicNo)).stream().map(row -> {
+            return persistence.read(() -> persistence.textRows(scope.recordColumns(columns, id, demographicNo, List.of(), false)).stream().map(row -> {
                         var values = new LinkedHashMap<String, String>();
                         for (int i = 0; i < names.size(); i++) {
                             String value = columns.get(i).exact(row.get(i, String.class));

@@ -24,9 +24,7 @@ import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.PersistenceException;
 import jakarta.persistence.Query;
 import jakarta.persistence.Tuple;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.StringJoiner;
 import java.util.function.Supplier;
 import org.hibernate.exception.SQLGrammarException;
@@ -38,7 +36,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /** The caller's persistence context. Only dynamic relations and MariaDB-specific operations need native SQL. */
 @Component
 class FormPersistence {
-    private static final Set<String> KEPT_MODES = Set.of("NO_BACKSLASH_ESCAPES", "ANSI_QUOTES", "PIPES_AS_CONCAT", "IGNORE_SPACE");
+    private static final List<String> KEPT_MODES = List.of("NO_BACKSLASH_ESCAPES", "ANSI_QUOTES", "PIPES_AS_CONCAT", "IGNORE_SPACE");
 
     @PersistenceContext
     EntityManager em;
@@ -73,28 +71,32 @@ class FormPersistence {
 
     /** Explicit string scalars keep CHAR(1) empty strings distinct from nulls, including in XML copies. */
     @SuppressWarnings("unchecked")
-    List<Tuple> textRows(List<String> expressions, String from, List<?> values) {
-        var fields = new StringJoiner(",");
-        for (int i = 0; i < expressions.size(); i++) fields.add(expressions.get(i) + " AS col" + i);
-        var query = em.createNativeQuery("SELECT " + fields + " FROM " + from, Tuple.class);
+    List<Tuple> textRows(MappedLayout.Selection selection) {
+        var query = em.createNativeQuery(selection.statement(), Tuple.class);
         var nativeQuery = query.unwrap(NativeQuery.class);
-        for (int i = 0; i < expressions.size(); i++) nativeQuery.addScalar("col" + i, String.class);
-        return bind(query, values).getResultList();
+        for (int i = 0; i < selection.columns().size(); i++) nativeQuery.addScalar("col" + i, String.class);
+        return bind(query, selection.values()).getResultList();
     }
 
     String sessionMode() {
         return (String) em.createNativeQuery("SELECT @@SESSION.sql_mode").getSingleResult();
     }
 
-    /** Strict for this statement alone. Even an impossible date in an old record must survive a copy. */
-    private String exact() {
-        var modes = new LinkedHashSet<>(List.of("STRICT_ALL_TABLES", "ALLOW_INVALID_DATES"));
-        for (String mode : sessionMode().split(",")) if (KEPT_MODES.contains(mode)) modes.add(mode);
-        return "SET STATEMENT sql_mode='" + String.join(",", modes) + "' FOR ";
+    /**
+     * Strict for this statement alone. Even an impossible date in an old record must survive a copy.
+     * MariaDB resolves SET STATEMENT at prepare time, before it can bind a mode parameter. Only
+     * constant mode names are emitted, preserving the session's parsing rules. All data stays bound.
+     */
+    static String strictMutation(String statement, String sessionMode) {
+        var enabled = List.of(sessionMode.split(","));
+        var modes = new StringJoiner(",", "SET STATEMENT sql_mode='", "' FOR ");
+        modes.add("STRICT_ALL_TABLES").add("ALLOW_INVALID_DATES");
+        for (String mode : KEPT_MODES) if (enabled.contains(mode)) modes.add(mode);
+        return modes + statement;
     }
 
     int update(String statement, List<?> values) {
-        return nativeQuery(exact() + statement, values).executeUpdate();
+        return nativeQuery(strictMutation(statement, sessionMode()), values).executeUpdate();
     }
 
     /** The id is read on the same transaction-bound connection. Child rows need no generated key. */
