@@ -268,10 +268,11 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
         assertThat(json.path("unchecked")).hasSize(1);
     }
 
-    @Test
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
     @DisplayName("should identify a complete negative check when every allergy was compared")
-    void shouldIdentifyCompleteNegativeCheck_whenNoAllergiesMatch() throws Exception {
-        JsonNode json = check(new Allergy[]{allergy("unrelated", "1")}, new Allergy[0], List.of(), false, false);
+    void shouldIdentifyCompleteNegativeCheck_whenNoAllergiesMatch(boolean highestOnly) throws Exception {
+        JsonNode json = check(new Allergy[]{allergy("unrelated", "1")}, new Allergy[0], List.of(), highestOnly, false);
         assertThat(json.path("checkComplete").asBoolean()).isTrue();
         assertThat(json.path("results")).isEmpty();
         assertThat(json.path("unchecked")).isEmpty();

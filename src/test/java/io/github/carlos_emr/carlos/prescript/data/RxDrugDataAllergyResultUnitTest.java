@@ -33,6 +33,7 @@ class RxDrugDataAllergyResultUnitTest {
         try (MockedConstruction<RxDrugRef> ignored = response(List.of(Map.of("warnings", List.of("0"), "missing", List.of("1"))))) {
             assertThat(new RxDrugData().getAllergyWarnings("J01FA09", new Allergy[]{first, second}, missing)).containsExactly(first);
             assertThat(missing).containsExactly(second);
+            assertThat(new RxDrugData().getAllergyWarnings("J01FA09", new Allergy[]{first, second})).containsExactly(first);
         }
     }
 
