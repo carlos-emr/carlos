@@ -272,7 +272,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
             qrCodeMock.when(() -> PrescriptionQrCodeUIBean.isPrescriptionQrCodeEnabledForProvider("999998"))
-                    .thenReturn(qr != null);
+                    .thenReturn(true);
             qrCodeMock.when(() -> PrescriptionQrCodeUIBean.getPrescriptionHl7QrCodeImage(anyInt()))
                     .thenReturn(qr);
             FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
@@ -322,7 +322,8 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
                     assertThat(text).contains("2026-05-12");
                 }
                 for (int page = 1; page <= pdf.getNumberOfPages(); page++) {
-                    assertSignatureClear(pdf, page, pad ? 8 : 4, printQr && page == pdf.getNumberOfPages());
+                    assertThat(assertSignatureClear(pdf, page, pad ? 8 : 4))
+                            .hasSize(printQr && page == pdf.getNumberOfPages() ? 1 : 0);
                 }
             }
         }
@@ -349,8 +350,72 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"PageSize.A6", "PageSize.HALFLETTER", "PageSize.LETTER"})
+    void shouldPrintDecodableQrChunksInOrderAcrossPages(String paper) throws Exception {
+        stubStoredSignature();
+        String payload = "MSH|Synthetic prescription|\r" + "RXE|Synthetic medication|\r".repeat(100);
+        byte[] qr = QrCodeUtils.toMultipleQrCodePngs(payload, ErrorCorrectionLevel.M,
+                QrCodeUtils.QrCodesOrientation.VERTICAL, null, 600, 2);
+        MockHttpServletRequest request = createPreviewRequest();
+        request.setParameter("rxPageSize", paper);
+        var response = new MockHttpServletResponse();
+        serviceWithQrCode(request, response, qr, ignored -> { });
+
+        try (var pdf = Loader.loadPDF(response.getContentAsByteArray())) {
+            assertThat(pdf.getNumberOfPages()).isGreaterThan(1);
+            var renderer = new org.apache.pdfbox.rendering.PDFRenderer(pdf);
+            var restored = new StringBuilder();
+            for (int page = 1; page <= pdf.getNumberOfPages(); page++) {
+                var codes = assertSignatureClear(pdf, page, 4);
+                if (codes.isEmpty()) continue;
+                // Decode the painted page at printer resolution, not the original embedded PNG.
+                BufferedImage sheet = renderer.renderImageWithDPI(page - 1, 288);
+                for (Rectangle2D code : codes) {
+                    assertThat(code.getWidth()).isGreaterThanOrEqualTo(110);
+                    int size = (int) Math.round(code.getWidth() * 4);
+                    int[] pixels = sheet.getRGB((int) Math.round(code.getX() * 4),
+                            (int) Math.round(code.getY() * 4), size, size, null, 0, size);
+                    var source = new com.google.zxing.RGBLuminanceSource(size, size, pixels);
+                    var bitmap = new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(source));
+                    restored.append(new com.google.zxing.qrcode.QRCodeReader().decode(bitmap).getText());
+                }
+            }
+            assertThat(restored.toString()).isEqualTo(payload);
+        }
+    }
+
+    @Test
+    void shouldCenterConfiguredDisclaimer() throws Exception {
+        stubStoredSignature();
+        MockHttpServletRequest request = createPreviewRequest();
+        request.setParameter("rxPageSize", "PageSize.LETTER");
+        var response = new MockHttpServletResponse();
+        String previous = CarlosProperties.getInstance().getProperty("DEFAULT_FAX_COVERPAGE_COMMENT");
+        try {
+            CarlosProperties.getInstance().setProperty("DEFAULT_FAX_COVERPAGE_COMMENT", "Confidential");
+            serviceWithQrCode(request, response, null, ignored -> { });
+        } finally {
+            restoreProperty("DEFAULT_FAX_COVERPAGE_COMMENT", previous);
+        }
+        try (var pdf = Loader.loadPDF(response.getContentAsByteArray())) {
+            var centers = new ArrayList<Float>();
+            new PDFTextStripper() {
+                @Override
+                protected void writeString(String text, List<TextPosition> glyphs) {
+                    if (text.equals("Confidential")) {
+                        TextPosition last = glyphs.getLast();
+                        centers.add((glyphs.getFirst().getX() + last.getX() + last.getWidth()) / 2);
+                    }
+                }
+            }.getText(pdf);
+            assertThat(centers).singleElement().satisfies(center ->
+                    assertThat(center).isCloseTo(pdf.getPage(0).getMediaBox().getWidth() / 2, org.assertj.core.data.Offset.offset(1f)));
+        }
+    }
+
     /** Inspect painted image bounds as well as glyphs. Covered text still extracts correctly. */
-    private static void assertSignatureClear(PDDocument pdf, int page, int signaturePixels, boolean hasQr) throws IOException {
+    private static List<Rectangle2D> assertSignatureClear(PDDocument pdf, int page, int signaturePixels) throws IOException {
         List<Rectangle2D> text = new ArrayList<>();
         List<Rectangle2D> signatures = new ArrayList<>();
         List<Rectangle2D> codes = new ArrayList<>();
@@ -379,7 +444,8 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         Rectangle2D signature = signatures.getFirst();
         assertThat(signature.getMaxY()).isLessThan(pdf.getPage(page - 1).getMediaBox().getHeight());
         assertThat(text).isNotEmpty().noneMatch(signature::intersects);
-        assertThat(codes).hasSize(hasQr ? 1 : 0).allMatch(code -> code.getMaxY() < signature.getMinY());
+        assertThat(codes).allMatch(code -> code.getMaxY() < signature.getMinY());
+        return codes;
     }
 
     /** The print path's refusal of a prescription it may not render: a 404 with nothing rendered. */

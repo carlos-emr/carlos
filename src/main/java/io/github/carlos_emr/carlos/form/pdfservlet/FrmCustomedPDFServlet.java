@@ -45,6 +45,8 @@ import java.time.Instant;
 import java.util.*;
 import java.util.List;
 
+import javax.imageio.ImageIO;
+
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
@@ -959,6 +961,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             if (!text.isBlank()) {
                 PdfPCell cell = new PdfPCell(PdfFonts.phrase(text, new Font(bf, 9)));
                 cell.setBorder(Rectangle.NO_BORDER);
+                cell.setHorizontalAlignment(Element.ALIGN_CENTER);
                 cell.setLeading(10f, 0);
                 cell.setPaddingTop(4f);
                 disclaimer.addCell(cell);
@@ -1888,15 +1891,33 @@ public class FrmCustomedPDFServlet extends HttpServlet {
 
     private static void renderQrCode(Document document, HttpServletRequest req, LoggedInInfo loggedInInfo)
             throws DocumentException, IOException {
-        if (PrescriptionQrCodeUIBean.isPrescriptionQrCodeEnabledForProvider(loggedInInfo.getLoggedInProviderNo())) {
-            int scriptId = Integer.parseInt(req.getParameter(PARAM_SCRIPT_ID));
-            byte[] qrCodeImage = PrescriptionQrCodeUIBean.getPrescriptionHl7QrCodeImage(scriptId);
-            if (qrCodeImage != null) {
-                Image qrCode = Image.getInstance(qrCodeImage);
-                // Even on a fresh page OpenPDF adds half a line of leading above the image.
-                float width = Math.min(qrCode.getWidth(), document.right() - document.left());
-                qrCode.scaleToFit(width, document.top() - document.bottom() - 8f);
-                document.add(qrCode);
+        if (!PrescriptionQrCodeUIBean.isPrescriptionQrCodeEnabledForProvider(loggedInInfo.getLoggedInProviderNo())) {
+            return;
+        }
+        int scriptId = Integer.parseInt(req.getParameter(PARAM_SCRIPT_ID));
+        byte[] qrCodeImage = PrescriptionQrCodeUIBean.getPrescriptionHl7QrCodeImage(scriptId);
+        if (qrCodeImage == null) {
+            return;
+        }
+
+        // QrCodeUtils stacks opaque squares with transparent gaps. Add each square to
+        // the document separately so page breaks never shrink or split a whole stack.
+        var strip = ImageIO.read(new ByteArrayInputStream(qrCodeImage));
+        int top = 0;
+        while (top < strip.getHeight()) {
+            int bottom = top;
+            while (bottom < strip.getHeight() && (strip.getRGB(0, bottom) >>> 24) != 0) {
+                bottom++;
+            }
+            int size = bottom - top;
+            Image qrCode = Image.getInstance(strip.getSubimage(0, top, size, size), null);
+            // Even on a fresh page OpenPDF adds half a line of leading above the image.
+            qrCode.scaleToFit(Math.min(size, document.right() - document.left()),
+                    document.top() - document.bottom() - 8f);
+            document.add(qrCode);
+            top = bottom;
+            while (top < strip.getHeight() && (strip.getRGB(0, top) >>> 24) == 0) {
+                top++;
             }
         }
     }
