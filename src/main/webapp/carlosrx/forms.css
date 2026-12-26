@@ -1,4 +1,7 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+/*
+ * Copyright (c) 2026 CARLOS Contributors.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
 html, body, td, th, input, textarea, select, button { font: 13px/1.4 Arial, Helvetica, sans-serif; color: #161616; }
 body { margin: 0; }
 a { color: #004ab8; }

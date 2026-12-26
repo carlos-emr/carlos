@@ -1,4 +1,7 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+/*
+ * Copyright (c) 2026 CARLOS Contributors.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
 * { box-sizing: border-box; }
 body { margin: 0; color: #181818; background: white; font: 13px/1.4 Arial, Helvetica, sans-serif; }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; background: #a7440e; color: white; padding: 7px 12px; }

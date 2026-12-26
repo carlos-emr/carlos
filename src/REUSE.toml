@@ -654,6 +654,25 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
+# The prescription entry points retain their existing GPL notices. Record the
+# release's GPL 3+ choice without changing the source hashes used for coverage.
+[[annotations]]
+path = [
+  "main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java",
+  "main/java/io/github/carlos_emr/carlos/chartspace/ViewChartSpaceAction.java",
+  "main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayAllergy2Action.java",
+  "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteGroups2Action.java",
+  "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacy2Action.java",
+  "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxShowAllergy2Action.java",
+  "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java",
+  "main/java/io/github/carlos_emr/carlos/sec/UnauthenticatedRejectionResolver.java",
+  "main/java/io/github/carlos_emr/carlos/webserv/rest/RecordUxService.java",
+  "main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/AllergiesSummary.java",
+  "main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummary.java",
+]
+precedence = "aggregate"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
 # Created by a Magenta Health contributor in 2025 alongside the 11 sibling OAuth classes labeled in
 # commit 696b86bf4, with 2026 CARLOS ONE ID session-guard additions. Recorded here without editing
 # the file because docs/security/cleanroom/oneid-6440/seals/slice-e-subject.sha256 and

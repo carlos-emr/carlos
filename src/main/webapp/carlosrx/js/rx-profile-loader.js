@@ -1,4 +1,7 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/*
+ * Copyright (c) 2026 CARLOS Contributors.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 /* global CarlosAjax */
 var RxProfileLoader = (function () {
     'use strict';

@@ -1,7 +1,7 @@
 /**
- * Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later.
+ * Copyright (c) 2026 CARLOS Contributors.
  * Modifications by CARLOS Contributors, 2026.
- *
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * CARLOS EMR - Encounter Page JavaScript
  *
  * Consolidates inline scripts from the legacy Index2.jsp encounter page.

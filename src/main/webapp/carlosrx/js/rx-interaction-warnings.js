@@ -1,4 +1,7 @@
-/* Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-3.0-or-later. */
+/*
+ * Copyright (c) 2026 CARLOS Contributors.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 /*
  * Drug-drug interaction markers on the Rx page's staged prescription cards (issue #4506).
  *
