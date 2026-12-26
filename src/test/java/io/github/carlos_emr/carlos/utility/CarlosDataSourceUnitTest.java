@@ -105,7 +105,7 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
         Method add = owner.getClass().getDeclaredMethod("add", Connection.class);
         add.setAccessible(true);
         add.invoke(owner, connection);
-        trackedThreadConnectionSets().add(owner);
+        assertThat(trackedThreadConnectionSets()).contains(owner);
 
         CarlosDataSource.clearTrackingState();
 
@@ -181,6 +181,12 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
             connection.close();
 
             assertThat(ownedConnections(ownerConnections.get())).isEmpty();
+            assertThat(trackedThreadConnectionSets()).doesNotContain(ownerConnections.get());
+            // The same worker may borrow again without a request boundary in between.
+            var later = owner.submit(() -> track(mock(Connection.class))).get(5, TimeUnit.SECONDS);
+            assertThat(trackedThreadConnectionSets()).containsExactly(ownerConnections.get());
+            later.close();
+            assertThat(trackedThreadConnectionSets()).isEmpty();
             assertThat(CarlosDataSource.isConnectionTracked(connection)).isFalse();
             verify(delegate).close();
         }
@@ -218,6 +224,7 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
             CarlosDataSource.detachFromRequestCleanup(transferred);
 
             assertThat(ownedConnections(owner)).isEmpty();
+            assertThat(trackedThreadConnectionSets()).doesNotContain(owner);
             assertThat(ownedConnections(currentOwner())).containsExactly(unrelated);
             assertThat(CarlosDataSource.isConnectionTracked(transferred)).isTrue();
             ownerThread.submit(CarlosDataSource::releaseThreadConnections).get(5, TimeUnit.SECONDS);
@@ -639,6 +646,36 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
             assertThat(discarded.await(3, TimeUnit.SECONDS)).isTrue();
             verify(late).close();
             assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
+        }
+    }
+
+    @Test
+    void shouldReleaseRejectedCheckoutAndKeepValidationFailure_whenEvictionThrows() throws Exception {
+        var driver = new AtomicReference<Connection>();
+        try (var pool = singleSlotPool(driver); var observer = DriverManager.getConnection(pool.getUrl())) {
+            var hikari = (com.zaxxer.hikari.HikariDataSource) pool.createDataSource();
+            var candidate = hikari.getConnection();
+            long original = sessionId(candidate);
+            var validation = new SQLException("validation failed");
+            var eviction = new IllegalStateException("eviction failed");
+            var abort = new SQLException("abort failed", "HY000");
+            doThrow(abort).when(driver.get()).abort(any());
+            var failingHikari = spy(hikari);
+            doThrow(eviction).doCallRealMethod().when(failingHikari).evictConnection(any());
+            var ref = hikariReference(pool);
+            ref.set(failingHikari);
+            try {
+                pool.evictOrClose(candidate, validation);
+            } finally {
+                ref.set(hikari);
+            }
+
+            assertThat(validation.getSuppressed()).containsExactly(eviction, abort);
+            assertThat(pool.getNumActive()).isZero();
+            try (var next = pool.getConnection()) {
+                assertThat(sessionId(next)).isNotEqualTo(original);
+                assertThat(observer.isValid(1)).isTrue();
+            }
         }
     }
 
@@ -1205,10 +1242,7 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
             pool.setMaxTotal(1);
             var lease = pool.getConnection();
 
-            Field hikariField = CarlosDataSource.class.getDeclaredField("hikariDataSource");
-            hikariField.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            var ref = (AtomicReference<com.zaxxer.hikari.HikariDataSource>) hikariField.get(pool);
+            var ref = hikariReference(pool);
             var realHikari = ref.get();
             var failingHikari = spy(realHikari);
             doThrow(new IllegalStateException("synthetic eviction failure")).doCallRealMethod()
@@ -1289,10 +1323,7 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
             }
             assertThat(pool.getValidationQueryTimeoutDuration()).isEqualTo(Duration.ofSeconds(5));
 
-            Field hikariField = CarlosDataSource.class.getDeclaredField("hikariDataSource");
-            hikariField.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            var ref = (AtomicReference<com.zaxxer.hikari.HikariDataSource>) hikariField.get(pool);
+            var ref = hikariReference(pool);
             var realHikari = ref.get();
             var failingHikari = spy(realHikari);
             var failingMxBean = mock(com.zaxxer.hikari.HikariConfigMXBean.class);
@@ -1755,6 +1786,22 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldCloseTrackedLeaseWithoutProbingDriverStatus_whenCleaningUp(boolean detached) throws Exception {
+        Connection connection = mock(Connection.class);
+        when(connection.isClosed()).thenThrow(new SQLException("driver status unavailable"));
+        Connection lease = track(connection);
+        if (detached) {
+            CarlosDataSource.detachFromRequestCleanup(lease);
+            CarlosDataSource.clearTrackingState();
+        } else {
+            CarlosDataSource.releaseThreadConnections();
+        }
+        verify(connection).close();
+        assertThat(CarlosDataSource.isConnectionTracked(lease)).isFalse();
+    }
+
     @Test
     void shouldCloseRemainingTrackedConnections_whenOneThrowsRuntimeExceptionDuringCleanup() throws Exception {
         // 1. Thread-scoped releaseThreadConnections() must close every lease and clear ThreadLocal/sets.
@@ -1794,6 +1841,55 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
         assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
     }
 
+    @SuppressWarnings("unchecked")
+    private static AtomicReference<com.zaxxer.hikari.HikariDataSource> hikariReference(CarlosDataSource pool)
+            throws ReflectiveOperationException {
+        Field field = CarlosDataSource.class.getDeclaredField("hikariDataSource");
+        field.setAccessible(true);
+        return (AtomicReference<com.zaxxer.hikari.HikariDataSource>) field.get(pool);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldDiscardInsteadOfRecyclingOnCleanup_whenInvalidationOrAbortFails(boolean abort) throws Exception {
+        var driver = new AtomicReference<Connection>();
+        try (var pool = singleSlotPool(driver); var observer = DriverManager.getConnection(pool.getUrl())) {
+            var lease = pool.getConnection();
+            long original = sessionId(lease);
+            startTransaction(lease);
+            var ref = hikariReference(pool);
+            var realHikari = ref.get();
+            var failingHikari = spy(realHikari);
+            var evictionFailure = new IllegalStateException("eviction failed");
+            doThrow(evictionFailure).when(failingHikari).evictConnection(any());
+            ref.set(failingHikari);
+            try {
+                if (abort) {
+                    var abortFailure = new SQLException("abort failed", "HY000");
+                    doThrow(abortFailure).when(driver.get()).abort(any());
+                    assertThatThrownBy(() -> lease.abort(Runnable::run)).isSameAs(abortFailure)
+                            .hasSuppressedException(evictionFailure);
+                } else {
+                    assertThatThrownBy(() -> pool.invalidateConnection(lease)).isSameAs(evictionFailure);
+                }
+                assertThatThrownBy(lease::close).isSameAs(evictionFailure);
+                assertThat(pool.getNumActive()).isOne();
+                assertThat(CarlosDataSource.isConnectionTracked(lease)).isTrue();
+            } finally {
+                ref.set(realHikari);
+            }
+            CarlosDataSource.releaseThreadConnections();
+            assertThat(lease.isClosed()).isTrue();
+            assertThat(failedCloseRecoveryLeases()).isEmpty();
+            assertThat(pool.getNumActive()).isZero();
+            try (var next = pool.getConnection()) {
+                assertThat(sessionId(next)).isNotEqualTo(original);
+                assertNoRows(next);
+                assertNoRows(observer);
+            }
+        }
+    }
+
     @Test
     void shouldRetainRetryableLeaseAndRecoveryPin_whenAbortAndEvictionBothFail() throws Exception {
         var abortFailure = new SQLException("synthetic physical abort failure", "HY000");
@@ -1821,10 +1917,7 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
             pool.setMaxTotal(1);
             var lease = pool.getConnection();
 
-            Field hikariField = CarlosDataSource.class.getDeclaredField("hikariDataSource");
-            hikariField.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            var ref = (AtomicReference<com.zaxxer.hikari.HikariDataSource>) hikariField.get(pool);
+            var ref = hikariReference(pool);
             var realHikari = ref.get();
             var failingHikari = spy(realHikari);
             doThrow(evictionFailure).doCallRealMethod().when(failingHikari).evictConnection(any());

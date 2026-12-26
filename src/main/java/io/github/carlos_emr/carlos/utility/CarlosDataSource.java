@@ -67,6 +67,7 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -688,8 +689,9 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     private static final Set<Connection> failedCloseRecoveryLeases =
             Collections.newSetFromMap(new IdentityHashMap<Connection, Boolean>());
     private static final ThreadLocal<OwnerState> connections = new ThreadLocal<>();
-    private static final Set<OwnerState> trackedThreadConnectionSets = Collections.synchronizedSet(
-            Collections.newSetFromMap(new IdentityHashMap<OwnerState, Boolean>()));
+    // Only owners with outstanding leases need shutdown cleanup. Workers can exit
+    // after try-with-resources without ever passing through the request filter.
+    private static final Set<OwnerState> trackedThreadConnectionSets = ConcurrentHashMap.newKeySet();
 
     /** Owns one thread's tracking collection without exposing its synchronization monitor. */
     private static final class OwnerState {
@@ -698,6 +700,9 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
         private int add(Connection connection) {
             synchronized (monitor) {
+                if (ownedConnections.isEmpty()) {
+                    trackedThreadConnectionSets.add(this);
+                }
                 ownedConnections.add(connection);
                 return ownedConnections.size();
             }
@@ -705,7 +710,9 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
         private void remove(Connection connection) {
             synchronized (monitor) {
-                ownedConnections.remove(connection);
+                if (ownedConnections.remove(connection) && ownedConnections.isEmpty()) {
+                    trackedThreadConnectionSets.remove(this);
+                }
             }
         }
 
@@ -713,6 +720,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             synchronized (monitor) {
                 Set<Connection> snapshot = new HashSet<>(ownedConnections);
                 ownedConnections.clear();
+                trackedThreadConnectionSets.remove(this);
                 return snapshot;
             }
         }
@@ -759,7 +767,6 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         if (threadConnections == null) {
             threadConnections = new OwnerState();
             connections.set(threadConnections);
-            trackedThreadConnectionSets.add(threadConnections);
         }
 
         TrackingJdbcConnection tracked = new TrackingJdbcConnection(c, ownerPool, threadConnections);
@@ -798,11 +805,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         OwnerState threadConnections = connections.get();
         try {
             if (threadConnections != null) {
-                try {
-                    closeTrackedConnections(threadConnections, "Error closing jdbc connection.");
-                } finally {
-                    trackedThreadConnectionSets.remove(threadConnections);
-                }
+                closeTrackedConnections(threadConnections, "Error closing jdbc connection.");
             }
         } finally {
             connections.remove();
@@ -810,14 +813,15 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     }
 
     private static void closeTrackedConnections(OwnerState threadConnections, String errorMessage) {
-        Set<Connection> connectionsToClose = threadConnections.drain();
-        // Closing a connection may acquire driver locks or remove it from its owner set.
-        // Never hold the owner's private monitor while calling the driver.
-        for (Connection c : connectionsToClose) {
+        // Drain before calling the driver. A close may itself remove the lease from its owner.
+        closeConnections(threadConnections.drain(), errorMessage);
+    }
+
+    private static void closeConnections(Iterable<Connection> leases, String errorMessage) {
+        for (Connection c : leases) {
+            // JDBC close is idempotent. An isClosed() probe can fail and prevent cleanup.
             try {
-                if (!c.isClosed()) {
-                    c.close();
-                }
+                c.close();
             } catch (SQLException | RuntimeException e) {
                 logger.error(errorMessage, e);
             }
@@ -830,16 +834,8 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
      */
     static void clearTrackingState() {
         releaseThreadConnections();
-        OwnerState[] trackedThreadSets;
-        synchronized (trackedThreadConnectionSets) {
-            trackedThreadSets = trackedThreadConnectionSets.toArray(new OwnerState[0]);
-        }
-        for (OwnerState threadConnections : trackedThreadSets) {
-            try {
-                closeTrackedConnections(threadConnections, "Error closing tracked thread jdbc connection during shutdown.");
-            } finally {
-                trackedThreadConnectionSets.remove(threadConnections);
-            }
+        for (OwnerState owner : trackedThreadConnectionSets.toArray(OwnerState[]::new)) {
+            closeTrackedConnections(owner, "Error closing tracked thread jdbc connection during shutdown.");
         }
 
         Connection[] trackedConnections;
@@ -848,15 +844,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             acquisitionTraces.clear();
             failedCloseRecoveryLeases.clear();
         }
-        for (Connection c : trackedConnections) {
-            try {
-                if (!c.isClosed()) {
-                    c.close();
-                }
-            } catch (SQLException | RuntimeException e) {
-                logger.error("Error closing tracked jdbc connection during shutdown.", e);
-            }
-        }
+        closeConnections(Arrays.asList(trackedConnections), "Error closing tracked jdbc connection during shutdown.");
     }
 
     public static void logDebugMapToError() {
@@ -889,17 +877,41 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     }
 
     void evictOrClose(Connection candidate, SQLException primaryFailure) {
-        if (CarlosHikariPoolBridge.tryEvict(hikariDataSource.get(), candidate)) {
-            return;
+        HikariDataSource pool = hikariDataSource.get();
+        try {
+            if (CarlosHikariPoolBridge.tryEvict(pool, candidate)) {
+                return;
+            }
+        } catch (RuntimeException evictionFailure) {
+            // No borrower owns this checkout. Abort the rejected session and
+            // retry removing its slot without returning it to a live pool.
+            recordCleanupFailure(primaryFailure, evictionFailure);
+            try {
+                candidate.abort(Runnable::run);
+            } catch (SQLException | RuntimeException abortFailure) {
+                recordCleanupFailure(primaryFailure, abortFailure);
+            }
+            try {
+                if (CarlosHikariPoolBridge.tryEvict(pool, candidate)) {
+                    return;
+                }
+            } catch (RuntimeException retryFailure) {
+                recordCleanupFailure(primaryFailure, retryFailure);
+                return;
+            }
         }
         try {
-            candidate.close();
+            returnPolicy.close(candidate);
         } catch (SQLException | RuntimeException closeFailure) {
-            if (primaryFailure != null) {
-                primaryFailure.addSuppressed(closeFailure);
-            } else {
-                logger.warn("Failed to close unhanded JDBC connection ({})", closeFailure.getClass().getSimpleName());
-            }
+            recordCleanupFailure(primaryFailure, closeFailure);
+        }
+    }
+
+    private static void recordCleanupFailure(SQLException primary, Exception failure) {
+        if (primary == null) {
+            logger.warn("Failed to discard unhanded JDBC connection ({})", failure.getClass().getSimpleName());
+        } else if (primary != failure) {
+            primary.addSuppressed(failure);
         }
     }
 
@@ -1048,6 +1060,9 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         // and cannot evict a connection while Hikari is returning it to the pool.
         private final Object closeLock = new Object();
         private final AtomicBoolean claimed = new AtomicBoolean();
+        // Access only while holding the claim. A failed discard can leave advisory
+        // locks on the session, so even request cleanup must retry eviction.
+        private boolean discardOnly;
         private volatile Connection delegate;
         private final Connection pooledConnection;
         private final CarlosDataSource ownerPool;
@@ -1305,11 +1320,16 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             if (!claimed.compareAndSet(false, true)) {
                 throw new IllegalStateException("Lease is already closed");
             }
+            evictClaimed();
+        }
+
+        private void evictClaimed() {
             try {
                 CarlosHikariPoolBridge.evict(ownerPool.hikariDataSource.get(), pooledConnection);
             } catch (RuntimeException failure) {
                 // Preserve the caller's ability to abort when invalidation failed.
-                claimed.set(false);
+                discardOnly = true;
+                releaseForRecovery();
                 throw failure;
             }
             untrackAfterClose();
@@ -1319,6 +1339,10 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         public void close() throws SQLException {
             synchronized (closeLock) {
                 if (!claimed.compareAndSet(false, true)) {
+                    return;
+                }
+                if (discardOnly) {
+                    evictClaimed();
                     return;
                 }
                 Connection target = delegate;
@@ -1332,8 +1356,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                     if (isDelegateClosedAfterFailure(target, failure) || discardAfterFailure(failure)) {
                         untrackAfterClose();
                     } else {
-                        claimed.set(false);
-                        pinForCloseRecovery();
+                        releaseForRecovery();
                     }
                     throw failure;
                 }
@@ -1353,7 +1376,10 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                     return true;
                 }
             } catch (RuntimeException evictionFailure) {
-                failure.addSuppressed(evictionFailure);
+                discardOnly = true;
+                if (failure != evictionFailure) {
+                    failure.addSuppressed(evictionFailure);
+                }
                 return false;
             }
             if ((pool == null || pool.isClosed())
@@ -1377,7 +1403,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             }
         }
 
-        private void pinForCloseRecovery() {
+        private void releaseForRecovery() {
             if (isPoolWrapper(this)) {
                 synchronized (DIAGNOSTICS_LOCK) {
                     if (acquisitionTraces.containsKey(this)) {
@@ -1385,6 +1411,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                     }
                 }
             }
+            claimed.set(false);
         }
 
         private void untrackAfterClose() {
@@ -1672,8 +1699,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                 if (isDelegateClosedAfterFailure(target, failure) || discardAfterFailure(failure)) {
                     untrackAfterClose();
                 } else {
-                    claimed.set(false);
-                    pinForCloseRecovery();
+                    releaseForRecovery();
                 }
                 throw failure;
             }

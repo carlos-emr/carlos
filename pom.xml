@@ -2625,9 +2625,10 @@
                                     <excludes>
                                         <exclude>commons-dbcp:*</exclude>
                                         <exclude>org.apache.commons:commons-dbcp2</exclude>
+                                        <exclude>org.apache.commons:commons-pool2</exclude>
                                     </excludes>
                                     <searchTransitive>true</searchTransitive>
-                                    <message>CARLOS uses HikariCP via CarlosDataSource and no longer ships Apache Commons DBCP (#7520).</message>
+                                    <message>CARLOS uses HikariCP via CarlosDataSource and no longer ships Apache Commons DBCP or Pool2 (#7520).</message>
                                 </bannedDependencies>
                             </rules>
                         </configuration>

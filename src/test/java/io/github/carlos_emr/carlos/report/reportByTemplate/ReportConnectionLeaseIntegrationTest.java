@@ -105,7 +105,6 @@ class ReportConnectionLeaseIntegrationTest {
         values.put("db_password", direct.getPassword());
         // Three leases reproduce the near-capacity condition without opening a clinic-size pool.
         values.put("db_max_active", "3");
-        values.put("db_min_idle", "0");
         values.put("db_max_wait", "2000");
         var sources = new MutablePropertySources();
         sources.addFirst(new MapPropertySource("owned-test", values));
@@ -331,13 +330,31 @@ class ReportConnectionLeaseIntegrationTest {
     @Test
     void shouldHonorConfiguredLeakDetection_andCheckoutValidation() throws Exception {
         try (var pool = pool(Map.of())) {
+            assertEquals(0, pool.getMinIdle());
+            assertEquals(540_000L, pool.getMaxLifetimeMillis());
+            assertEquals(120_000L, pool.getKeepaliveTimeMillis());
             assertEquals(60_000L, pool.getLeakDetectionThresholdMillis());
             assertFalse(pool.isCaptureAcquisitionTraces());
             assertFalse(pool.isTestOnBorrow());
         }
-        try (var optedIn = pool(Map.of("db_test_on_borrow", "true", "db_leak_detection_threshold_ms", "15000"))) {
+        // Old site overrides must neither constrain the idle floor nor execute a validation query.
+        try (var optedIn = pool(Map.of(
+                "db_max_idle", "0",
+                "db_validationQuery", "SELECT * FROM retired_validation_table",
+                "db_min_idle", "1",
+                "db_max_lifetime_ms", "180000",
+                "db_keepalive_time_ms", "60000",
+                "db_leak_detection_threshold_ms", "15000",
+                "db_capture_acquisition_traces", "true",
+                "db_test_on_borrow", "true"));
+                var loan = optedIn.getConnection()) {
+            assertEquals(1, optedIn.getMinIdle());
+            assertEquals(180_000L, optedIn.getMaxLifetimeMillis());
+            assertEquals(60_000L, optedIn.getKeepaliveTimeMillis());
             assertEquals(15_000L, optedIn.getLeakDetectionThresholdMillis());
+            assertTrue(optedIn.isCaptureAcquisitionTraces());
             assertTrue(optedIn.isTestOnBorrow());
+            executeLeaseProbe(loan);
         }
     }
 }
