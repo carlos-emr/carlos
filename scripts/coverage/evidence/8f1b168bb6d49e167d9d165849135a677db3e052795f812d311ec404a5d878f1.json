@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e8587d3ce023de445d49c85eb1d7e499b8dc2098",
+  "comparisonSha256": "ec2f6ba1c713b58431572ee489be786df24a66546514b725b2a7e98c214005e2",
+  "baselineCommit": "49a80bf29aa45534498487716e3b61be79e2a79e",
+  "baselineSourceTree": "e8587d3ce023de445d49c85eb1d7e499b8dc2098",
+  "baselineReportSha256": "f849448f3bd75ffe2c25e0e2798386cee24b29eaf82ce90d85ba58a3a69cabd9",
+  "baselineLane": "Focused local JaCoCo run at 49a80bf29 (JDK 25, H2): 42 test suites, 1599 cases, 0 failures, 0 skips across the 9 Java sources annotated for SonarCloud S2259.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingShortcutPg2Service.java": {
+      "executableLines": 496,
+      "lines": 90.7258064516129,
+      "instructions": 89.05080740448996,
+      "branches": 76.22377622377623,
+      "sourceBlob": "e6acf8633b515b8ccaac2a9cfcba5632b0fbe438"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPayments2Action.java": {
+      "executableLines": 497,
+      "lines": 71.83098591549296,
+      "instructions": 74.26078526417838,
+      "branches": 67.67676767676768,
+      "sourceBlob": "ea5558f1390e54c6952e0b8f17848a6f362ba3e6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java": {
+      "executableLines": 3259,
+      "lines": 51.48818656029457,
+      "instructions": 51.92970822281167,
+      "branches": 45.13727315030247,
+      "sourceBlob": "9acb0bbec9d7bb8359e908938a2e315f0734f92d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java": {
+      "executableLines": 1114,
+      "lines": 69.47935368043088,
+      "instructions": 68.5631067961165,
+      "branches": 54.3343653250774,
+      "sourceBlob": "15a48171b81fb90ef79d6c69d6bba33f176e9431"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2Action.java": {
+      "executableLines": 275,
+      "lines": 92.72727272727273,
+      "instructions": 93.89553178099433,
+      "branches": 82.17821782178218,
+      "sourceBlob": "6adc6c8ca7a7b4397f95430e38cd78c89b6943d4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/ManageDocument2Action.java": {
+      "executableLines": 1273,
+      "lines": 79.02592301649646,
+      "instructions": 81.13707939665174,
+      "branches": 66.44204851752022,
+      "sourceBlob": "0f1aa07eb3142f8cfa8c45f797c9748092f99130"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/DefaultGenericHandler.java": {
+      "executableLines": 348,
+      "lines": 51.4367816091954,
+      "instructions": 57.349081364829395,
+      "branches": 57.83132530120482,
+      "sourceBlob": "93da856ef0fc95d1f83fbfd0dab9c2081875d355"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxDeleteRx2Action.java": {
+      "executableLines": 193,
+      "lines": 97.40932642487047,
+      "instructions": 98.41463414634147,
+      "branches": 94.9367088607595,
+      "sourceBlob": "48a7a0f5502e13132d7bee620592eec2d1a4ccbd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderProperty2Action.java": {
+      "executableLines": 1870,
+      "lines": 87.75401069518716,
+      "instructions": 87.1520078837152,
+      "branches": 60.37735849056604,
+      "sourceBlob": "29e40f61c2c175b5830117f6ebe339feb7ac276d"
+    }
+  }
+}
