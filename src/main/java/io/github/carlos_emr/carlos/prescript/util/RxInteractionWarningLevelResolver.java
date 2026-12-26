@@ -89,6 +89,14 @@ public class RxInteractionWarningLevelResolver {
      * @return one of {@link #NOT_SPECIFIED}, {@link #LOW}, {@link #MEDIUM}, {@link #HIGH}, {@link #NONE}
      */
     public int resolve(LoggedInInfo loggedInInfo, int demographicNo) {
+        return resolveWithSource(loggedInInfo, demographicNo).level();
+    }
+
+    /** The effective level and the setting that selected it, read together for the Rx page. */
+    public record Setting(int level, String source) {
+    }
+
+    public Setting resolveWithSource(LoggedInInfo loggedInInfo, int demographicNo) {
         int level = NOT_SPECIFIED;
         SystemPreferencesDao prefs = this.systemPreferencesDao;
         if (prefs == null) {
@@ -109,16 +117,15 @@ public class RxInteractionWarningLevelResolver {
 
         UserProperty providerSetting = userPropertyDao.getProp(loggedInInfo.getLoggedInProviderNo(), PROPERTY_NAME);
         int providerLevel = parse(providerSetting == null ? null : providerSetting.getValue());
-        if (providerLevel > NOT_SPECIFIED) {
-            level = providerLevel;
-        }
-
         DemographicExt patientSetting = demographicExtDao.getLatestDemographicExt(demographicNo, PROPERTY_NAME);
         int patientLevel = parse(patientSetting == null ? null : patientSetting.getValue());
         if (patientLevel > NOT_SPECIFIED) {
-            level = patientLevel;
+            return new Setting(patientLevel, "patient");
         }
-        return level;
+        if (providerLevel > NOT_SPECIFIED) {
+            return new Setting(providerLevel, "prescriber");
+        }
+        return new Setting(level, "clinic");
     }
 
     /**
