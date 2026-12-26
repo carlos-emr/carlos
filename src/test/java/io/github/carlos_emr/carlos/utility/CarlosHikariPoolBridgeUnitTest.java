@@ -382,17 +382,25 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
              java.sql.CallableStatement callable = lease.prepareCall("SELECT 1")) {
             java.sql.DatabaseMetaData metaData = lease.getMetaData();
             try (ResultSet rows = prepared.executeQuery();
+                 ResultSet callableRows = callable.executeQuery();
                  ResultSet metaRows = metaData.getTables(null, null, "%", null)) {
                 assertThat(java.lang.reflect.Proxy.isProxyClass(stmt.getClass())).isFalse();
                 assertThat(java.lang.reflect.Proxy.isProxyClass(prepared.getClass())).isFalse();
                 assertThat(java.lang.reflect.Proxy.isProxyClass(callable.getClass())).isFalse();
                 assertThat(java.lang.reflect.Proxy.isProxyClass(metaData.getClass())).isFalse();
                 assertThat(java.lang.reflect.Proxy.isProxyClass(rows.getClass())).isFalse();
+                assertThat(callableRows.getStatement()).isSameAs(callable);
 
                 assertThat(stmt.getConnection()).isSameAs(lease);
                 assertThat(prepared.getConnection()).isSameAs(lease);
                 assertThat(callable.getConnection()).isSameAs(lease);
                 assertThat(metaData.getConnection()).isSameAs(lease);
+                assertThat(metaData.isWrapperFor(java.sql.DatabaseMetaData.class)).isTrue();
+                assertThat(metaData.unwrap(java.sql.DatabaseMetaData.class)).isSameAs(metaData);
+                assertThat(metaData.isWrapperFor(String.class)).isFalse();
+                assertThat(rows.isWrapperFor(ResultSet.class)).isTrue();
+                assertThat(rows.unwrap(ResultSet.class)).isSameAs(rows);
+                assertThat(rows.isWrapperFor(String.class)).isFalse();
                 assertThat(stmt.toString()).isNotBlank();
                 assertThat(prepared.toString()).isNotBlank();
                 assertThat(callable.toString()).isNotBlank();
@@ -400,6 +408,11 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
                 assertThat(rows.toString()).isNotBlank();
                 int major = metaData.getDriverMajorVersion();
                 int minor = metaData.getDriverMinorVersion();
+
+                var policy = new CarlosHikariPoolBridge.ReturnPolicy();
+                Connection guardedClose = policy.guardClose(lease);
+                assertThat(java.lang.reflect.Proxy.isProxyClass(guardedClose.getClass())).isFalse();
+                assertThat(guardedClose.toString()).isEqualTo(lease.toString());
 
                 pool.invalidateConnection(lease);
 
@@ -425,6 +438,12 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
                         .isInstanceOfSatisfying(SQLException.class,
                                 ex -> assertThat(ex.getSQLState()).isEqualTo("08003"));
                 assertThatThrownBy(metaData::getURL)
+                        .isInstanceOfSatisfying(SQLException.class,
+                                ex -> assertThat(ex.getSQLState()).isEqualTo("08003"));
+                assertThatThrownBy(() -> metaData.unwrap(String.class))
+                        .isInstanceOfSatisfying(SQLException.class,
+                                ex -> assertThat(ex.getSQLState()).isEqualTo("08003"));
+                assertThatThrownBy(() -> metaData.isWrapperFor(String.class))
                         .isInstanceOfSatisfying(SQLException.class,
                                 ex -> assertThat(ex.getSQLState()).isEqualTo("08003"));
             }
@@ -466,6 +485,36 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
             assertThat(hikari.getMaxLifetime()).isEqualTo(30_000L);
             if (hikari.getIdleTimeout() > 0L) {
                 assertThat(hikari.getIdleTimeout()).isLessThan(30_000L);
+            }
+            pool.setMaxLifetimeMillis(540_000L);
+            assertThat(hikari.getMaxLifetime()).isEqualTo(540_000L);
+            pool.setMaxLifetimeMillis(0L);
+            assertThat(pool.getMaxLifetimeMillis()).isZero();
+            assertThat(hikari.getMaxLifetime()).isZero();
+        }
+
+        // Cover keepalive halving/disabling and all JDBC transaction isolation mappings.
+        try (CarlosDataSource pool = newH2Pool()) {
+            pool.setDefaultTransactionIsolation(Connection.TRANSACTION_NONE);
+            assertThatThrownBy(pool::createDataSource).isInstanceOf(SQLException.class);
+        }
+        int[] isolations = {
+                Connection.TRANSACTION_READ_UNCOMMITTED,
+                Connection.TRANSACTION_REPEATABLE_READ,
+                Connection.TRANSACTION_SERIALIZABLE
+        };
+        long[][] keepaliveCases = {
+                {0L, 0L, 0L},
+                {80_000L, 80_000L, 40_000L},
+                {40_000L, 40_000L, 0L}
+        };
+        for (int i = 0; i < isolations.length; i++) {
+            try (CarlosDataSource pool = newH2Pool()) {
+                pool.setMaxLifetimeMillis(keepaliveCases[i][0]);
+                pool.setKeepaliveTimeMillis(keepaliveCases[i][1]);
+                pool.setDefaultTransactionIsolation(isolations[i]);
+                HikariDataSource hikari = (HikariDataSource) pool.createDataSource();
+                assertThat(hikari.getKeepaliveTime()).isEqualTo(keepaliveCases[i][2]);
             }
         }
     }

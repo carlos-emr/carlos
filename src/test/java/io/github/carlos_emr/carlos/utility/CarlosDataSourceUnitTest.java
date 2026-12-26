@@ -1627,6 +1627,134 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
         return pool;
     }
 
+    @Test
+    void shouldRecoverFromFailedInitAndHandleCheckoutErrors_whenDriverOrValidationFails() throws Exception {
+        // 1. Factory failure during snapshotPoolInit resets initializing so retry succeeds,
+        // and unchecked factory errors propagate through CarlosConnectionCheckout.
+        var attempts = new AtomicInteger();
+        try (var pool = new CarlosDataSource() {
+            @Override
+            protected CarlosConnectionFactory createConnectionFactory() throws SQLException {
+                int call = attempts.incrementAndGet();
+                if (call == 1) {
+                    throw new IllegalStateException("transient factory misconfiguration");
+                }
+                return super.createConnectionFactory();
+            }
+        }) {
+            pool.setUrl("jdbc:h2:mem:init_retry_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+            pool.setMaxTotal(2);
+            assertThatThrownBy(pool::getConnection)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("transient factory misconfiguration");
+            try (var lease = pool.getConnection()) {
+                assertThat(lease.isValid(1)).isTrue();
+            }
+        }
+
+        // 2. Concurrent createDataSource waiter hits plan.existing(), and an interrupted
+        // checkout waiter during stalled startup fails cleanly with SQLState 08006.
+        var opening = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try (var pool = new CarlosDataSource() {
+            @Override
+            protected CarlosConnectionFactory createConnectionFactory() throws SQLException {
+                var factory = super.createConnectionFactory();
+                return () -> {
+                    opening.countDown();
+                    while (release.getCount() != 0) {
+                        try {
+                            if (!release.await(10, TimeUnit.SECONDS)) throw new SQLException("Stalled");
+                        } catch (InterruptedException ignored) {
+                            // Keep first physical open stalled until released.
+                        }
+                    }
+                    return factory.createConnection();
+                };
+            }
+        }; var executor = Executors.newFixedThreadPool(3)) {
+            pool.setUrl("jdbc:h2:mem:concurrent_init_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+            pool.setMaxTotal(2);
+            pool.setMaxWaitMillis(5_000L);
+
+            var first = executor.submit((java.util.concurrent.Callable<Connection>) () -> pool.getConnection());
+            assertThat(opening.await(3, TimeUnit.SECONDS)).isTrue();
+            var secondWaiter = executor.submit((java.util.concurrent.Callable<DataSource>) pool::createDataSource);
+            var checkoutStarted = new CountDownLatch(1);
+            var checkoutThread = new AtomicReference<Thread>();
+            var checkoutError = new AtomicReference<Throwable>();
+            var checkoutDone = new CountDownLatch(1);
+            var third = executor.submit(() -> {
+                checkoutThread.set(Thread.currentThread());
+                checkoutStarted.countDown();
+                try {
+                    pool.getConnection();
+                } catch (Throwable failure) {
+                    checkoutError.set(failure);
+                } finally {
+                    checkoutDone.countDown();
+                }
+            });
+            try {
+                assertThat(checkoutStarted.await(3, TimeUnit.SECONDS)).isTrue();
+                // Let waiters enter poolInitLock and startup.tryAcquire, then interrupt the third borrower.
+                java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(150));
+                checkoutThread.get().interrupt();
+                assertThat(checkoutDone.await(3, TimeUnit.SECONDS)).isTrue();
+                assertThat(checkoutError.get())
+                        .isInstanceOfSatisfying(SQLException.class,
+                                sql -> assertThat(sql.getSQLState()).isEqualTo("08006"));
+                third.get(3, TimeUnit.SECONDS);
+            } finally {
+                release.countDown();
+            }
+
+            try (var firstLease = first.get(5, TimeUnit.SECONDS)) {
+                assertThat(firstLease.isValid(1)).isTrue();
+            }
+            var ds2 = secondWaiter.get(5, TimeUnit.SECONDS);
+            assertThat(ds2).isNotNull();
+        }
+
+        // 3. Checkout validation catching RuntimeException evicts and retries, returnOrEvict
+        // falls back when late close throws, and retired delegate handles JDBC calls safely.
+        var failValidationOnce = new AtomicBoolean(false);
+        try (var pool = new CarlosDataSource() {
+            @Override
+            protected CarlosConnectionFactory createConnectionFactory() throws SQLException {
+                var factory = super.createConnectionFactory();
+                return () -> {
+                    var physical = factory.createConnection();
+                    var wrapped = mock(Connection.class, delegatesTo(physical));
+                    doAnswer(call -> {
+                        if (failValidationOnce.compareAndSet(true, false)) {
+                            throw new IllegalStateException("validation runtime failure");
+                        }
+                        return physical.isValid(call.getArgument(0));
+                    }).when(wrapped).isValid(anyInt());
+                    return wrapped;
+                };
+            }
+        }) {
+            pool.setUrl("jdbc:h2:mem:val_runtime_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+            pool.setMaxTotal(2);
+            pool.setTestOnBorrow(true);
+            pool.createDataSource();
+            failValidationOnce.set(true);
+            Connection lease = pool.getConnection();
+            assertThat(lease.isValid(1)).isTrue();
+            lease.close();
+            assertThat(lease.isValid(1)).isFalse();
+            assertThatThrownBy(() -> lease.setClientInfo(new java.util.Properties()))
+                    .isInstanceOf(java.sql.SQLClientInfoException.class);
+
+            var badLate = mock(Connection.class);
+            doThrow(new SQLException("late close failed")).when(badLate).close();
+            pool.returnOrEvict(badLate);
+            verify(badLate, org.mockito.Mockito.atLeast(2)).close();
+        }
+    }
+
     private Connection track(Connection delegate) {
         return CarlosDataSource.trackConnection(delegate);
     }
