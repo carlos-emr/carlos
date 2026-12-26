@@ -96,23 +96,6 @@ public class UtilXML {
         return ret.toString();
     }
 
-    public static String toXML(Document xmlDoc, String dtdname) {
-        StringWriter ret = new StringWriter();
-        DOMSource src = new DOMSource(xmlDoc);
-        StreamResult rslt = new StreamResult(ret);
-        try {
-            Transformer trans = XmlUtils.createSecureTransformerFactory().newTransformer();
-            trans.setOutputProperty(javax.xml.transform.OutputKeys.INDENT, "yes");
-            trans.setOutputProperty(javax.xml.transform.OutputKeys.DOCTYPE_SYSTEM, dtdname);
-            //trans.setOutputProperty("{http://xml.apache.org/xslt}baseIndent-amount", "1");
-            trans.transform(src, rslt);
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
-        }
-
-        return ret.toString();
-    }
-
     public static String toXML(Node xmlDoc) {
         StringWriter ret = new StringWriter();
         DOMSource src = new DOMSource(xmlDoc);
