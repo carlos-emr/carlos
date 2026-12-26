@@ -1,5 +1,9 @@
 # CARLOS EMR - Project Notice
 
+<!-- The following identifiers cover this document only. -->
+<!-- SPDX-FileCopyrightText: 2026 CARLOS Contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
 ## Project Identity
 
 CARLOS (Clinical Assisting Recording Ledger Open Source) is an independent
