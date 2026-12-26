@@ -39,6 +39,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -367,6 +368,12 @@ public class OscarLogDaoIntegrationTest extends CarlosTestBase {
     @DisplayName("findForReport")
     class FindForReport {
 
+        /**
+         * A time of its own. The report reads the rows of every provider in its window, and other test
+         * classes of the same JVM commit audit rows at the present time.
+         */
+        private final Date now = Date.from(Instant.parse("2001-02-03T17:00:00Z"));
+
         @ParameterizedTest
         @CsvSource({
                 "2004-02-29 00:00:00, 2004-03-01 00:00:00, unrestricted",
@@ -410,7 +417,6 @@ public class OscarLogDaoIntegrationTest extends CarlosTestBase {
         @DisplayName("should include rows without a content type when every content type is asked for")
         void shouldReturnRowsWithoutContent_whenAllContentTypesAreRequested(String content, String scope)
                 throws Exception {
-            Date now = new Date();
             OscarLog typed = createOscarLog(null, "edge", "update", "admin", "1", now);
             OscarLog untyped = createOscarLog(null, "edge", "olis.config.save", null, null,
                     new Date(now.getTime() - 1_000));
@@ -430,7 +436,6 @@ public class OscarLogDaoIntegrationTest extends CarlosTestBase {
         @Tag("query")
         @DisplayName("should leave out rows without a content type when one content type is asked for")
         void shouldLeaveOutRowsWithoutContent_whenOneContentTypeIsRequested() throws Exception {
-            Date now = new Date();
             OscarLog login = createOscarLog(null, "edge", "log in", "login", null, now);
             createOscarLog(null, "edge", "olis.config.save", null, null, now);
 
@@ -443,7 +448,6 @@ public class OscarLogDaoIntegrationTest extends CarlosTestBase {
         @Tag("query")
         @DisplayName("should return matching logs when filtered by site providers")
         void shouldReturnMatchingLogs_whenFilteredBySiteProviders() throws Exception {
-            Date now = new Date();
 
             OscarLog newestMatch = createOscarLog(101, "prov1", "read", "admin", "1", new Date(now.getTime() + 1_000));
             OscarLog olderMatch = createOscarLog(102, "prov2", "read", "admin", "2", new Date(now.getTime() - 1_000));
@@ -465,7 +469,6 @@ public class OscarLogDaoIntegrationTest extends CarlosTestBase {
         @Tag("query")
         @DisplayName("should return provider logs when specific provider is requested")
         void shouldReturnProviderLogs_whenSpecificProviderIsRequested() throws Exception {
-            Date now = new Date();
 
             createOscarLog(201, "prov1", "read", "admin", "1", now);
             OscarLog matchingLog = createOscarLog(202, "prov2", "read", "login", "2", now);
@@ -486,7 +489,6 @@ public class OscarLogDaoIntegrationTest extends CarlosTestBase {
         @Tag("query")
         @DisplayName("should treat plain content values as exact-match like patterns")
         void shouldTreatPlainContentValues_asExactMatchLikePatterns() throws Exception {
-            Date now = new Date();
 
             OscarLog exactMatch = createOscarLog(301, "prov1", "read", "admin", "1", now);
             createOscarLog(302, "prov1", "read", "admin-extra", "2", now);
