@@ -1,5 +1,11 @@
 version = 1
 
+# Inherited from OSCAR's Maven migration (69c9d5578d6).
+[[annotations]]
+path = "main/resources/spring_jpa.xml"
+SPDX-FileCopyrightText = "OSCAR, OpenO EMR and CARLOS contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
 # Images made for CARLOS in 2026, which cannot carry a notice of their own.
 # Oscar.ico and oscar_logo_small.png keep their old names but hold the CARLOS logo.
 # This file stays outside src/main/webapp, which is served and packaged as it is.

@@ -59,6 +59,11 @@ Files inherited from OSCAR or OpenO and code contributed under the GPL keep
 their original copyright notices under GPL-3.0-or-later. Three Schedule Workspace
 files carry both licences. Their headers identify the parts from the older day sheet.
 
+CARLOS's JDBC connection factories, checkout logic, HikariCP bridge and generated
+JDBC forwarding classes are under AGPL-3.0-or-later. `CarlosDataSource` continues
+the work of St. Michael's Hospital in `OscarTrackingBasicDataSource` and retains
+the hospital's copyright notice and GPL-3.0-or-later licence.
+
 ## Database Files
 
 Most files under `database/mysql/` carry no notice of their own. Flyway
