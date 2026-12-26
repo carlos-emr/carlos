@@ -131,6 +131,12 @@ CREATE TABLE IF NOT EXISTS `fhir_smart_signing_key` (
     KEY `idx_fhir_smart_signing_active` (`active`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- The replay cache is written by the server during client authentication.
+-- Upgrade the existing Ontario cache as well as the fresh common table.
+ALTER TABLE `fhir_smart_jti_replay`
+    ADD COLUMN IF NOT EXISTS `lastUpdateUser` VARCHAR(100) NOT NULL DEFAULT 'SYSTEM',
+    ADD COLUMN IF NOT EXISTS `lastUpdateDate` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
 CREATE TABLE IF NOT EXISTS `fhir_smart_config` (
     `id` INT NOT NULL,
     `smart_enabled` TINYINT(1) NOT NULL DEFAULT 0,
@@ -139,8 +145,8 @@ CREATE TABLE IF NOT EXISTS `fhir_smart_config` (
     `refresh_token_ttl_seconds` INT NOT NULL DEFAULT 28800,
     `allow_standalone_launch` TINYINT(1) NOT NULL DEFAULT 0,
     `allow_backend_services` TINYINT(1) NOT NULL DEFAULT 0,
-    `lastUpdateUser` VARCHAR(16) DEFAULT NULL,
-    `lastUpdateDate` DATETIME(3) NOT NULL,
+    `lastUpdateUser` VARCHAR(100) NOT NULL,
+    `lastUpdateDate` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -155,6 +161,8 @@ CREATE TABLE IF NOT EXISTS `fhir_smart_audit_log` (
     `outcome` VARCHAR(32) NOT NULL,
     `correlation_id` VARCHAR(64) NOT NULL,
     `error_category` VARCHAR(64) DEFAULT NULL,
+    `lastUpdateUser` VARCHAR(100) NOT NULL,
+    `lastUpdateDate` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     KEY `idx_fhir_smart_audit_created` (`created_at`),
     KEY `idx_fhir_smart_audit_demo` (`demographic_no`, `created_at`),
@@ -170,7 +178,7 @@ SET @smart_backfill = IF(
         (id, smart_enabled, fhir_base_url, access_token_ttl_seconds,
          refresh_token_ttl_seconds, lastUpdateUser, lastUpdateDate)
      SELECT id, enabled AND smart_enabled, fhir_base_url, access_token_ttl_seconds,
-            refresh_token_ttl_seconds, lastUpdateUser, lastUpdateDate
+            refresh_token_ttl_seconds, COALESCE(lastUpdateUser, ''SYSTEM''), lastUpdateDate
      FROM ereferral_config WHERE id = 1
        AND NOT EXISTS (SELECT 1 FROM fhir_smart_config WHERE id = 1)',
     'DO 0');
@@ -178,8 +186,8 @@ PREPARE smart_backfill FROM @smart_backfill;
 EXECUTE smart_backfill;
 DEALLOCATE PREPARE smart_backfill;
 
-INSERT INTO fhir_smart_config (id, lastUpdateDate)
-SELECT 1, UTC_TIMESTAMP(3)
+INSERT INTO fhir_smart_config (id, lastUpdateUser, lastUpdateDate)
+SELECT 1, 'SYSTEM', CURRENT_TIMESTAMP
 WHERE NOT EXISTS (SELECT 1 FROM fhir_smart_config WHERE id = 1);
 
 INSERT INTO secObjectName (objectName, description, orgapplicable)

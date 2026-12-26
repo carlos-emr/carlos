@@ -59,7 +59,7 @@ public class SmartPlatformConfig extends AbstractModel<Integer> implements Seria
     @Column(name = "refresh_token_ttl_seconds", nullable = false)
     private int refreshTokenTtlSeconds = 28800;
 
-    @Column(name = "lastUpdateUser", length = 16)
+    @Column(name = "lastUpdateUser", length = 100, nullable = false)
     private String lastUpdateUser;
 
     @Column(name = "lastUpdateDate", nullable = false)

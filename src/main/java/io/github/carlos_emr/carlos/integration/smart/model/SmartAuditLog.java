@@ -74,6 +74,17 @@ public class SmartAuditLog extends AbstractModel<Long> implements Serializable {
     @Column(name = "error_category", length = 64)
     private String errorCategory;
 
+    @Column(name = "lastUpdateUser", length = 100, nullable = false)
+    private String lastUpdateUser;
+
+    public String getLastUpdateUser() {
+        return lastUpdateUser;
+    }
+
+    public void setLastUpdateUser(String lastUpdateUser) {
+        this.lastUpdateUser = lastUpdateUser;
+    }
+
     @Override
     public Long getId() {
         return id;

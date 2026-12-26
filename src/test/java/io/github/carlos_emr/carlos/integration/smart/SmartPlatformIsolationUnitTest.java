@@ -111,6 +111,7 @@ class SmartPlatformIsolationUnitTest {
         assertThat(row.getClass().getAnnotation(Table.class).name()).isEqualTo("fhir_smart_audit_log");
         assertThat(row.getOperation()).isEqualTo("SMART_LAUNCH_CREATE");
         assertThat(row.getCreatedAt()).isEqualTo(now);
+        assertThat(row.getLastUpdateUser()).isEqualTo("999998");
         assertThat(row.toString()).doesNotContain("12345", "999998", "FAKE-client");
     }
 

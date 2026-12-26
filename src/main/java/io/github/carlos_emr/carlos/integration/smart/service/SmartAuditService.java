@@ -87,6 +87,7 @@ public class SmartAuditService {
         SmartAuditLog row = new SmartAuditLog();
         row.setCreatedAt(clock.instant());
         row.setProviderNo(truncate(providerNo, 16));
+        row.setLastUpdateUser(providerNo == null || providerNo.isBlank() ? "SYSTEM" : row.getProviderNo());
         row.setDemographicNo(demographicNo);
         row.setOperation(normalizeToken(operation, "UNKNOWN_OP", 64));
         row.setActorRole(actorRole == null ? null : normalizeToken(actorRole, "UNKNOWN", 32));
