@@ -2,12 +2,12 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 
-// Run with node scripts/rx-print-pagination.js, Playwright Chromium and Poppler's pdftotext.
+// Run with node scripts/rx-print-pagination-playwright-checks.js, Playwright Chromium and Poppler's pdftotext.
 // Exercise the browser's print engine directly, without a running clinic, a print job or a fax.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { launchBrowser } = require('./lib/playwright-harness');
+const { launchBrowser, runCheck } = require('./lib/playwright-harness');
 const { pdfPageTexts, requirePoppler } = require('./lib/export-content-helpers');
 
 const web = path.resolve(__dirname, '../src/main/webapp');
@@ -21,43 +21,67 @@ const logo = fs.readFileSync(path.join(web, 'rx/img/rx.gif')).toString('base64')
 const signature = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="60">' +
   '<text x="15" y="40" fill="#184478" style="font:italic 30px serif">Sample Signature</text></svg>').toString('base64');
 
+// A square of the same size as the QR image, with a text marker to detect missing or repeated copies.
+const qr = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+  '<rect width="200" height="200" fill="none" stroke="black"/><text x="8" y="100">QR placeholder</text></svg>').toString('base64');
+
 // Mirror the visible clinic, patient and signature cells of the preview frame with synthetic values.
-function preview(count, reprint) {
-  const rows = Array.from({ length: count }, (_, i) => drugRow.replace('<%=fullOutLine%>',
-    `Test medication ${i + 1} 10 mg<br>Take 1 tab PO daily x 30 days with food and a full glass of water, ` +
-    'do not stop without calling the clinic<br>Qty:30 Repeats:3')).join('');
+function preview(count, reprint, extras = false) {
+  const rows = Array.from({ length: count }, (_, i) => drugRow
+    .replace(/<% if \(lastDrug[\s\S]*?<% } %>/, extras && i === count - 1
+      ? `<img alt="qr_code" width="200" height="200" src="data:image/svg+xml;base64,${qr}">` : '')
+    .replace('<%=fullOutLine%>',
+      `Test medication ${i + 1} 10 mg<br>Take 1 tab PO daily x 30 days with food and a full glass of water, ` +
+      'do not stop without calling the clinic<br>Qty:30 Repeats:3'));
   return `<!DOCTYPE html><html><head>${styles}</head><body topmargin="0" leftmargin="0"><form id="preview2Form"><table><tr><td>
     ${table}
-    <thead><tr><th valign=top width="100px"><button id="halfLetterPrint" style="border:0;background:transparent;padding:0">
+    <thead><tr><th colspan="2"><span style="float:right">June 30, 2026</span>Alex Test<br>Sample Clinic</th></tr></thead>
+    <tbody class="rxDetails"><tr><th valign=top width="100px"><button id="halfLetterPrint" style="border:0;background:transparent;padding:0">
       <img src="data:image/gif;base64,${logo}"></button></th>
-      <th valign=top height="100px" id="clinicAddress"><b>Dr Sample</b><br>Sample Clinic<br>4 Example Street<br>
+      <th valign=top height="100px" id="clinicAddress"><b>Dr Sample</b><br><span class="noprint">Sample Clinic<br></span>
+        ${extras ? 'Family Health Centre<br>Suite 221, South Building<br>Second floor<br>' : ''}4 Example Street<br>
         Toronto ON M1A 1A1<br>College ID: 12345<br>Tel: 416-555-0100<br>Fax: 416-555-0200<br></th></tr>
-      <tr><th colspan=2 valign=top height="75px"><span style="float:left">Alex Test<br>DOB: 1980-01-01<br>
-        1 Example Street<br>Toronto ON M2B 2B2<br>416-555-0300<br><b>HIN: 1234567890</b><br></span>
-        <span style="float:right">June 30, 2026</span></th></tr></thead>
+      <tr><th colspan=2 valign=top height="75px"><span style="float:left"><span class="noprint">Alex Test<br></span>DOB: 1980-01-01<br>
+        1 Example Street<br>Toronto ON M2B 2B2<br>416-555-0300<br>
+        ${extras ? 'Band: 321456<br>' : ''}<b>HIN: 1234567890</b><br></span>
+        <span class="noprint" style="float:right">June 30, 2026</span></th></tr></tbody>
     <tfoot><tr valign=bottom><td height=25px width=25%>Signature:</td><td height=25px width=75% style="border-bottom:2px solid">
       <img id="signature" style="width:300px;height:60px" src="data:image/svg+xml;base64,${signature}">&nbsp;</td></tr>
       <tr valign=bottom><td height=25px></td><td height=25px>&nbsp; Dr Sample<br>&nbsp;College ID: 12345</td></tr>
       ${reprint ? `<tr valign=bottom><td height=55px colspan="2"><span style="float:right;font-size:10px">Reprint by Test User<br>
         Originally Printed: May 01, 2026<br>Times printed: 2</span></td></tr>` : ''}
-    </tfoot><tbody>${rows}<tr valign="bottom"><td colspan="2" id="additNotes"></td></tr></tbody>
+    </tfoot><tbody>${rows.slice(0, -1).join('')}</tbody>
+    <tbody class="rxExtras">${rows.at(-1)}<tr valign="bottom"><td colspan="2" id="additNotes"></td></tr>
+    ${extras ? `<tr><td colspan="2">Clinic footer</td></tr>
+      <tr><td colspan="2">Promotional text</td></tr>` : ''}</tbody>
     </table></td><td style="vertical-align:top;padding:5px"><div id="pharmInfo"></div></td></tr></table></form></body></html>`;
 }
 
 const papers = { Letter: ['8.5in', '11in'], HalfLetter: ['5.5in', '8.5in'], A5: ['148mm', '210mm'], A6: ['105mm', '148mm'] };
 const margin = { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' };
 
-async function run() {
+async function run({ throwIfCancelled }) {
   requirePoppler('pdftotext');
-  const browser = await launchBrowser({ chromePath: process.env.CHROME_PATH });
+  const browser = await launchBrowser({ chromePath: process.env.CHROME_PATH || process.env.CHROMIUM_PATH });
   try {
     const page = await browser.newPage();
     for (const [paper, [width, height]] of Object.entries(papers)) {
-      for (const count of [1, 5, 10]) {
+      const cases = [[1, false, margin], [5, false, margin], [10, false, margin], [1, true, margin], [10, true, margin]];
+      if (paper === 'A6') {
+        cases.push([10, true, { ...margin, left: '16mm', right: '16mm' }], [10, true, {}]);
+      }
+      for (const [count, extras, margins] of cases) {
         for (const reprint of [false, true]) {
-          const label = `${paper}, ${count} medication(s), ${reprint ? 'reprint' : 'first print'}`;
-          await page.setContent(preview(count, reprint));
-          const pages = pdfPageTexts(await page.pdf({ width, height, margin }));
+          throwIfCancelled();
+          const label = `${paper} (${margins.left || 0} margin, extras=${extras}), ${count} medication(s), ${reprint ? 'reprint' : 'first print'}`;
+          await page.setContent(preview(count, reprint, extras));
+          const pages = pdfPageTexts(await page.pdf({ width, height, margin: margins }));
+          if (extras) {
+            const all = pages.join(' ');
+            for (const detail of ['Family Health Centre', 'Band: 321456', 'Clinic footer', 'QR placeholder', 'Promotional text']) {
+              assert.equal(all.split(detail).length - 1, 1, `${label}, missing or repeated ${detail}`);
+            }
+          }
           if (count === 1) assert.equal(pages.length, 1, label);
           if (count === 10) assert.ok(pages.length > 1, label);
           const drugs = [];
@@ -78,4 +102,4 @@ async function run() {
   }
 }
 
-run().catch(error => { console.error(error); process.exitCode = 1; });
+runCheck({ name: 'rx-print-pagination', run });

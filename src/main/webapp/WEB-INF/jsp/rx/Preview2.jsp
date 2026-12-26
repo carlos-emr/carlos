@@ -133,6 +133,7 @@
             }
 
             @page {
+                margin-bottom: 10mm;
                 @bottom-center {
                     content: "${carlos:forCssString(pageLabel)} " counter(page) " ${carlos:forCssString(ofLabel)} " counter(pages);
                     font: 9pt Arial, sans-serif;
@@ -143,37 +144,51 @@
                 display: none;
             }
 
-            /* Chromium repeats a table header or footer only when it fits within a quarter
-               of the printable height. On smaller sheets place clinic and patient side by side. */
+            /* Chromium only repeats table groups below a quarter of the printable height.
+               Contact details and optional clinic material stay in the body, outside those groups. */
+            #pwTable thead th {
+                padding: 3px;
+            }
+            #pwTable .rxExtras,
+            #pwTable .rxDetails {
+                break-inside: avoid;
+            }
+            #pwTable .rxExtras img {
+                max-width: 100%;
+                height: auto;
+            }
             @media (max-height: 230mm) {
                 #pwTable {
                     width: 100%;
-                    min-width: 300px;
+                    overflow-wrap: anywhere;
                     height: auto;
                     table-layout: fixed;
                 }
-                #pwTable thead tr {
+                #pwTable .rxDetails tr {
                     display: table-cell;
                     vertical-align: top;
                     width: 50%;
                     border-bottom: 2px solid;
                 }
-                #pwTable thead th {
+                #pwTable .rxDetails th {
                     display: block;
                     width: auto;
                     height: auto;
                     border: none;
                     padding: 3px;
                 }
-                #pwTable thead tr:first-child th:first-child {
+                #pwTable .rxDetails tr:first-child th:first-child {
                     float: left;
                 }
                 #halfLetterPrint img {
                     width: 32px;
                 }
-                #pwTable thead span {
+                #pwTable .rxDetails span:not(.noprint) {
                     display: block;
                     float: none !important;
+                }
+                #pwTable .rxExtras td {
+                    padding: 2px;
                 }
                 #pwTable tfoot td {
                     height: auto;
@@ -189,7 +204,18 @@
                 }
             }
         </style>
+        <style media="screen">
+            #pwTable thead {
+                display: none;
+            }
+        </style>
         <style media="all">
+            #pwTable .rxExtras img[alt="qr_code"] {
+                float: right;
+                margin-left: 4px;
+                width: min(42%, 170px);
+            }
+
             html {
                 overscroll-behavior: none;
             }
@@ -389,6 +415,7 @@
         }
 
         String patientDOBStr = RxUtil.DateToString(patient.getDOB(), "MMM d, yyyy");
+        String clinicDisplayName = provider.getClinicName().replaceAll("\\(\\d{6}\\)", "");
         boolean showPatientDOB = false;
 
 //check if user prefer to show dob in print
@@ -407,6 +434,17 @@
                 <td>
                     <table id="pwTable" width="400px" height="500px" cellspacing=0 cellpadding=10 border=2 rules="none">
                         <thead>
+                            <tr>
+                                <th colspan="2">
+                                    <span style="float:right"><%= RxUtil.DateToString(rxDate, "MMMM d, yyyy", request.getLocale()) %></span>
+                                    <carlos:encode value='<%= patient.getFirstName() %>' context="html"/> <carlos:encode value='<%= patient.getSurname() %>' context="html"/>
+                                    <c:if test="${empty infirmaryView_programAddress}">
+                                        <br><carlos:encode value='<%= clinicDisplayName %>' context="html"/>
+                                    </c:if>
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody class="rxDetails">
                         <tr>
                             <th valign=top width="100px">
                                 <button type="button" id="halfLetterPrint" title="Print in a half letter size paper"
@@ -415,7 +453,7 @@
                                     <img src="rx/img/rx.gif" alt="Print prescription on half-letter paper"/>
                                 </button>
                                 <%
-                                    String clinicTitle = provider.getClinicName().replaceAll("\\(\\d{6}\\)", "") + "<br>";
+                                    String clinicTitle = clinicDisplayName + "<br>";
                                     clinicTitle += provider.getClinicAddress() + "<br>";
                                     clinicTitle += provider.getClinicCity() + "   " + provider.getClinicPostal();
 
@@ -423,7 +461,7 @@
                                         SimpleDateFormat formatter = new SimpleDateFormat("yyyy/MM/dd");
                                         String patientDOB = patient.getDOB() == null ? "" : formatter.format(patient.getDOB());
 
-                                        String docInfo = doctorName + "\n" + provider.getClinicName().replaceAll("\\(\\d{6}\\)", "")
+                                        String docInfo = doctorName + "\n" + clinicDisplayName
                                                 + "<fmt:message key='RxPreview.PractNo'/>" + pracNo
                                                 + "\n" + provider.getClinicAddress() + "\n"
                                                 + provider.getClinicCity() + "   "
@@ -532,7 +570,7 @@
                                 </b><br>
                                 <c:choose>
                                     <c:when test="${empty infirmaryView_programAddress}">
-                                        <%= provider.getClinicName().replaceAll("\\(\\d{6}\\)", "") %><br>
+                                        <span class="noprint"><carlos:encode value='<%= clinicDisplayName %>' context="html"/><br></span>
                                         <%= provider.getClinicAddress() %><br>
                                         <%= provider.getClinicCity() %>&nbsp;&nbsp;<%=provider.getClinicProvince()%>&nbsp;&nbsp;
                                         <%= provider.getClinicPostal() %>
@@ -599,7 +637,7 @@
                         <tr>
                             <th colspan=2 valign=top height="75px">
 								<span style="float: left">
-									<carlos:encode value='<%= patient.getFirstName() %>' context="html"/> <carlos:encode value='<%= patient.getSurname() %>' context="html"/> <%if (showPatientDOB) {%><br>DOB:<carlos:encode value='<%= patientDOBStr %>' context="html"/> <%}%><br>
+									<span class="noprint"><carlos:encode value='<%= patient.getFirstName() %>' context="html"/> <carlos:encode value='<%= patient.getSurname() %>' context="html"/><br></span><%if (showPatientDOB) {%>DOB:<carlos:encode value='<%= patientDOBStr %>' context="html"/><br><%}%>
 										<carlos:encode value='<%= patientAddress %>' context="html"/><br>
 										<carlos:encode value='<%= patientCityPostal %>' context="html"/><br>
 										<carlos:encode value='<%= patientPhone %>' context="html"/><br>
@@ -616,17 +654,13 @@
 											<% } %>
 										</b><br>
 								</span>
-                                <span style="float:right">
+                                <span class="noprint" style="float:right">
 									<%= RxUtil.DateToString(rxDate, "MMMM d, yyyy", request.getLocale()) %>
 								</span>
                             </th>
                         </tr>
-                        </thead>
+                        </tbody>
                         <tfoot>
-                        <% if (io.github.carlos_emr.CarlosProperties.getInstance().getProperty("RX_FOOTER") != null) {
-                            out.write(io.github.carlos_emr.CarlosProperties.getInstance().getProperty("RX_FOOTER"));
-                        } %>
-
                         <tr valign=bottom>
                             <td height=25px width=25%><fmt:message key="RxPreview.msgSignature"/>:</td>
                             <td height=25px width=75% style="border-bottom: 2px solid;">
@@ -705,22 +739,6 @@
                             }
                         %>
 
-                        <% if (PrescriptionQrCodeUIBean.isPrescriptionQrCodeEnabledForProvider(providerNo)) { %>
-                        <tr>
-                            <td colspan="2">
-                                <img src="<%=request.getContextPath()%>/contentRenderingServlet/prescription_qr_code_<%=rx.getScript_no()%>.png?source=prescriptionQrCode&prescriptionId=<%=rx.getScript_no()%>"
-                                     alt="qr_code"/>
-                            </td>
-                        </tr>
-                        <% } %>
-
-                        <% if (io.github.carlos_emr.CarlosProperties.getInstance().getProperty("FORMS_PROMOTEXT") != null && io.github.carlos_emr.CarlosProperties.getInstance().getProperty("FORMS_PROMOTEXT").length() > 0) { %>
-                        <tr valign=bottom align="center">
-                            <td height=25px colspan="2" style="font-size: 9px"></br>
-                                <%= io.github.carlos_emr.CarlosProperties.getInstance().getProperty("FORMS_PROMOTEXT") %>
-                            </td>
-                        </tr>
-                        <% } %>
                         </tfoot>
                         <tbody>
                         <%
@@ -729,6 +747,7 @@
 
                             for (i = 0; i < bean.getStashSize(); i++) {
                                 rx = bean.getStashItem(i);
+                                boolean lastDrug = i == bean.getStashSize() - 1;
                                 // The outline is the stored drug name and instructions, kept raw; it is encoded here,
                                 // once, line by line (#3952).
                                 String rawOutLine = rx.getFullOutLine();
@@ -739,8 +758,20 @@
                                     fullOutLine = "<span style=\"color:red;font-size:16;font-weight:bold\">An error occurred, please write a new prescription.</span><br />" + fullOutLine;
                                 }
                         %>
+                        <%-- Keep the final medication with notes, QR and configured footer when they fit. --%>
+                        <% if (lastDrug) { %>
+                        </tbody>
+                        <tbody class="rxExtras">
+                        <% } %>
                         <tr style="page-break-inside: avoid;">
-                            <td colspan=2 style><%=fullOutLine%>
+                            <td colspan="2">
+                                <% if (lastDrug && PrescriptionQrCodeUIBean.isPrescriptionQrCodeEnabledForProvider(providerNo)) {
+                                    String scriptId = SafeEncode.forUriComponent(bean.getStashItem(0).getScript_no());
+                                %>
+                                <img src="<%=request.getContextPath()%>/contentRenderingServlet/prescription_qr_code_<%=scriptId%>.png?source=prescriptionQrCode&amp;prescriptionId=<%=scriptId%>"
+                                     alt="qr_code"/>
+                                <% } %>
+                                <%=fullOutLine%>
                             </td>
                         </tr>
 
@@ -768,6 +799,17 @@
                         <input type="hidden" name="rx_no_newlines"
                                value="<carlos:encode value='<%= strRxNoNewLines.toString() %>' context="htmlAttribute"/>"/>
                         <input type="hidden" name="additNotes" value=""/>
+                        <% if (io.github.carlos_emr.CarlosProperties.getInstance().getProperty("RX_FOOTER") != null) {
+                            out.write(io.github.carlos_emr.CarlosProperties.getInstance().getProperty("RX_FOOTER"));
+                        } %>
+
+                        <% if (io.github.carlos_emr.CarlosProperties.getInstance().getProperty("FORMS_PROMOTEXT") != null && io.github.carlos_emr.CarlosProperties.getInstance().getProperty("FORMS_PROMOTEXT").length() > 0) { %>
+                        <tr valign=bottom align="center">
+                            <td colspan="2" style="font-size: 9px">
+                                <%= io.github.carlos_emr.CarlosProperties.getInstance().getProperty("FORMS_PROMOTEXT") %>
+                            </td>
+                        </tr>
+                        <% } %>
                         </tbody>
                     </table>
                 </td>
