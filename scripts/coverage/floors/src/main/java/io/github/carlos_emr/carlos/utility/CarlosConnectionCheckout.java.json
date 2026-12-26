@@ -4,10 +4,10 @@
   "kind": "floor",
   "floor": {
     "executableLines": 72,
-    "lines": 97.22222222222223,
-    "instructions": 97.89156626506023,
-    "branches": 89.58333333333333,
-    "sourceBlob": "ebd07eece934aaf8246c93dda2facb40a1f2a868"
+    "lines": 100.0,
+    "instructions": 99.12790697674419,
+    "branches": 95.83333333333333,
+    "sourceBlob": "b950019a54b86b8989e2c6db0019ac137cb345a7"
   },
-  "evidenceSha256": "cd9e15ca605f03c6e8d6c0dec05e87c77bd1d51d796ed7155963c97faf43937b"
+  "evidenceSha256": "909d2af97b302fd740204e1ce46f0100364416067318eea62c5c9393bac80f13"
 }
