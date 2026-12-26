@@ -10,6 +10,7 @@ import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.OscarAuditLogger;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.io.IOException;
@@ -51,7 +52,7 @@ import static org.mockito.Mockito.mockStatic;
 @Tag("integration")
 @Tag("lab")
 @Tag("upload")
-@Isolated("MessageUploader caches Spring beans in static fields; DOCUMENT_DIR is process-global")
+@Isolated("MessageUploader and OscarAuditLogger cache Spring beans in static fields; DOCUMENT_DIR is process-global")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 abstract class LabUploadPageTestBase extends CarlosTestBase {
     @TempDir Path uploads;
@@ -70,13 +71,15 @@ abstract class LabUploadPageTestBase extends CarlosTestBase {
         // Provider routing takes a MySQL-only advisory-lock row that the H2 schema does not create.
         tx.executeWithoutResult(status -> em.createNativeQuery(
                 "CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)").executeUpdate());
-        // A unit test may have initialized this legacy class first with mocked Spring beans.
-        for (Field field : MessageUploader.class.getDeclaredFields()) {
-            if (Modifier.isStatic(field.getModifiers()) && !Modifier.isFinal(field.getModifiers())
-                    && (field.getName().endsWith("Dao") || field.getName().endsWith("Manager"))) {
-                field.setAccessible(true);
-                originalBeans.put(field, field.get(null));
-                field.set(null, applicationContext.getBean(field.getType()));
+        // A unit test may have initialized these legacy classes first with mocked Spring beans.
+        for (Class<?> legacy : List.of(MessageUploader.class, OscarAuditLogger.class)) {
+            for (Field field : legacy.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) && !Modifier.isFinal(field.getModifiers())
+                        && (field.getName().endsWith("Dao") || field.getName().endsWith("Manager"))) {
+                    field.setAccessible(true);
+                    originalBeans.put(field, field.get(null));
+                    field.set(null, applicationContext.getBean(field.getType()));
+                }
             }
         }
         originalDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");

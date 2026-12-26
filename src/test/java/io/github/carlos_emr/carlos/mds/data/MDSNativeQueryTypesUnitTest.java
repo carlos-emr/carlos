@@ -143,7 +143,7 @@ class MDSNativeQueryTypesUnitTest extends CarlosUnitTestBase {
     void shouldListTheReportAsUnavailable_whenItsRowCannotBeRead() {
         Timestamp received = Timestamp.valueOf(RECEIVED);
         when(dao.findMdsResultResultDataByDemoId("42")).thenReturn(Arrays.asList(
-                patientRow(105, "9-105-X", received, "R"), patientRow(102, "9-102-1", received, "R")));
+                patientRow(105, "-", received, "R"), patientRow(102, "9-102-1", received, "R")));
 
         var results = new MDSResultsData().populateMDSResultsData2("", "42", "", "", "", "U", null);
 

@@ -46,7 +46,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
-import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
+import org.springframework.aop.framework.ProxyFactory;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -164,9 +164,9 @@ class ConsultationWebServiceEndpointTest extends CarlosRestTestBase {
                 org.mockito.Mockito.mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class),
                 org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao.class)));
         // Behind the access audit, as the application context publishes it.
-        AspectJProxyFactory published = new AspectJProxyFactory(service);
+        ProxyFactory published = new ProxyFactory(service);
         published.setProxyTargetClass(true);
-        published.addAspect(new WebServiceLoggingAdvice());
+        published.addAdvisor(new WebServiceLoggingAdvice());
         return published.getProxy();
     }
 

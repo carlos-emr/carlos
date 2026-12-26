@@ -342,7 +342,8 @@ class SmartJwksCacheServiceUnitTest {
             }
             assertThatThrownBy(() -> factory.createSocket("other.example.test", port))
                     .isInstanceOf(IOException.class);
-            assertThatThrownBy(() -> factory.createSocket(InetAddress.getByName("127.0.0.2"), port))
+            InetAddress otherAddress = InetAddress.getByName("127.0.0.2");
+            assertThatThrownBy(() -> factory.createSocket(otherAddress, port))
                     .isInstanceOf(IOException.class);
 
             HttpsURLConnection connection = SmartJwksCacheService.openPinnedConnection(
