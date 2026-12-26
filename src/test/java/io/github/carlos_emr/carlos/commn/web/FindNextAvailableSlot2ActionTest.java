@@ -40,12 +40,14 @@ import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.lang.reflect.Field;
 import java.time.LocalDate;
-import java.time.LocalTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TimeZone;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -57,12 +59,11 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import static org.assertj.core.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /** Exercises the real shared schedule search through the quick-search JSON action. */
-@Isolated // The shared helper caches DAO references and the ordinal is a global property.
+@Isolated // The shared helper caches DAO references; the ordinal and the time zone are global.
 @DisplayName("FindNextAvailableSlot2Action shared schedule search")
 @Tag("integration")
 @Tag("appointment")
@@ -73,6 +74,7 @@ class FindNextAvailableSlot2ActionTest extends CarlosWebTestBase {
     private final ScheduleTemplateCodeDao codes = mock(ScheduleTemplateCodeDao.class);
     private final OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
     private final Map<Field, Object> originalDaos = new HashMap<>();
+    private final TimeZone originalZone = TimeZone.getDefault();
     private FindNextAvailableSlot2Action action;
     private LocalDate scheduledDay;
     private ScheduleDate schedule;
@@ -82,6 +84,8 @@ class FindNextAvailableSlot2ActionTest extends CarlosWebTestBase {
 
     @BeforeEach
     void setUpSearch() throws Exception {
+        // The search offers what is left of today, so it is always between noon and one here, whenever this runs.
+        TimeZone.setDefault(TimeZone.getTimeZone(ZoneOffset.ofHours(12 - OffsetDateTime.now(ZoneOffset.UTC).getHour())));
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_appointment"), eq("r"), isNull())).thenReturn(true);
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
         setSessionAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", mockLoggedInInfo);
@@ -120,6 +124,7 @@ class FindNextAvailableSlot2ActionTest extends CarlosWebTestBase {
 
     @AfterEach
     void restoreSharedState() throws Exception {
+        TimeZone.setDefault(originalZone);
         for (var entry : originalDaos.entrySet()) entry.getKey().set(null, entry.getValue());
         if (previousOrdinal == null) CarlosProperties.getInstance().remove("TARGET_SLOT_ORDINAL");
         else CarlosProperties.getInstance().setProperty("TARGET_SLOT_ORDINAL", previousOrdinal);
@@ -227,7 +232,6 @@ class FindNextAvailableSlot2ActionTest extends CarlosWebTestBase {
         scheduledDay = LocalDate.now().plusDays(daysAhead);
         template.setTimecode("A".repeat(96)); // the whole day, so that some of today is always left
         code.setConfirm(rule);
-        assumeTrue(daysAhead > 0 || LocalTime.now().isBefore(LocalTime.of(22, 45)), "too late to book today");
 
         assertThat(search()).containsEntry("found", offered);
     }
