@@ -9,14 +9,21 @@ import com.zaxxer.hikari.HikariConfigMXBean;
 import com.zaxxer.hikari.HikariDataSource;
 import com.zaxxer.hikari.HikariPoolMXBean;
 import com.zaxxer.hikari.SQLExceptionOverride;
+import com.zaxxer.hikari.pool.HikariPool;
 import com.zaxxer.hikari.pool.ProxyConnection;
 import java.io.PrintWriter;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
+import java.sql.SQLTransientConnectionException;
 import java.sql.Statement;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
@@ -75,10 +82,40 @@ public final class CarlosHikariPoolBridge {
      */
     static final class ReturnPolicy implements SQLExceptionOverride {
         private final ScopedValue<Boolean> returning = ScopedValue.newInstance();
+        private final ScopedValue<WarmCheckout> warmCheckout = ScopedValue.newInstance();
 
         @java.lang.Override
         public Override adjudicate(SQLException failure) {
             return returning.isBound() ? Override.MUST_EVICT : Override.CONTINUE_EVICT;
+        }
+
+        /**
+         * Borrows from a warm HikariCP pool directly on the caller thread with the live wait
+         * budget. Only aged idle connections that trigger Hikari's {@code isValid()} check enter
+         * a deadline-bounded worker, keeping the hot borrow path off virtual threads and intact
+         * on {@code ConcurrentBag}'s per-thread cache.
+         */
+        Connection borrowWarm(
+                CarlosDataSource owner, HikariDataSource pool, long timeoutMs, long deadline)
+                throws SQLException {
+            WarmCheckout checkout = new WarmCheckout(deadline);
+            Connection connection = ScopedValue.where(warmCheckout, checkout)
+                    .call(() -> CarlosHikariPoolBridge.getConnection(pool, timeoutMs));
+            PendingValidation pending = checkout.pending;
+            if (pending != null) {
+                pending.finishAsync(owner, connection);
+                if (pending.cause instanceof InterruptedException) {
+                    throw new SQLException(
+                            "Interrupted during JDBC checkout",
+                            CarlosConnectionCheckout.SQL_STATE_CONNECTION_FAILURE,
+                            pending.cause);
+                }
+                throw new SQLTransientConnectionException(
+                        CarlosConnectionCheckout.DEADLINE_EXCEEDED,
+                        CarlosConnectionCheckout.SQL_STATE_CONNECTION_FAILURE,
+                        pending.cause);
+            }
+            return connection;
         }
 
         void close(Connection connection) throws SQLException {
@@ -117,6 +154,26 @@ public final class CarlosHikariPoolBridge {
                 }
 
                 @java.lang.Override
+                public boolean isValid(int timeout) throws SQLException {
+                    if (!warmCheckout.isBound()) {
+                        return super.isValid(timeout);
+                    }
+                    return validateWithinDeadline(physical, timeout, warmCheckout.get());
+                }
+
+                @java.lang.Override
+                public void setNetworkTimeout(Executor executor, int milliseconds) throws SQLException {
+                    if (warmCheckout.isBound()) {
+                        PendingValidation pending = warmCheckout.get().pending;
+                        if (pending != null) {
+                            pending.deferNetworkTimeout(executor, milliseconds);
+                            return;
+                        }
+                    }
+                    super.setNetworkTimeout(executor, milliseconds);
+                }
+
+                @java.lang.Override
                 public String toString() {
                     return physical.toString();
                 }
@@ -145,6 +202,99 @@ public final class CarlosHikariPoolBridge {
                     return pooled.toString();
                 }
             };
+        }
+
+        private static boolean validateWithinDeadline(
+                Connection physical, int timeout, WarmCheckout checkout) throws SQLException {
+            long remaining = checkout.deadline - System.nanoTime();
+            int boundedSeconds = Math.min(Math.max(1, timeout),
+                    (int) Math.min(Integer.MAX_VALUE,
+                            Math.ceilDiv(Math.max(1L, remaining), TimeUnit.SECONDS.toNanos(1))));
+            var result = new CompletableFuture<Boolean>();
+            Thread worker = Thread.startVirtualThread(() -> {
+                try {
+                    result.complete(physical.isValid(boundedSeconds));
+                } catch (Throwable failure) {
+                    result.completeExceptionally(failure);
+                }
+            });
+            try {
+                boolean valid = result.get(remaining, TimeUnit.NANOSECONDS);
+                // Completion can win the race with a timed wait after the deadline.
+                if (System.nanoTime() - checkout.deadline >= 0L) {
+                    throw new TimeoutException();
+                }
+                return valid;
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                worker.interrupt();
+                checkout.pending = new PendingValidation(physical, result, interrupted);
+                // Let Hikari finish checkout without closing or racing with the in-flight
+                // isValid() call; borrowWarm immediately hands the proxy off asynchronously.
+                return true;
+            } catch (TimeoutException timeoutExceeded) {
+                worker.interrupt();
+                checkout.pending = new PendingValidation(physical, result, timeoutExceeded);
+                return true;
+            } catch (ExecutionException failure) {
+                throw CarlosConnectionCheckout.unwrapExecutionFailure(
+                        failure.getCause(), "JDBC validation failed");
+            }
+        }
+
+        private static final class WarmCheckout {
+            private final long deadline;
+            private PendingValidation pending;
+
+            private WarmCheckout(long deadline) {
+                this.deadline = deadline;
+            }
+        }
+
+        private static final class PendingValidation {
+            private final Connection physical;
+            private final CompletableFuture<Boolean> validation;
+            private final Exception cause;
+            private Executor deferredNetworkTimeoutExecutor;
+            private int deferredNetworkTimeoutMs;
+            private boolean hasDeferredNetworkTimeout;
+
+            private PendingValidation(
+                    Connection physical, CompletableFuture<Boolean> validation, Exception cause) {
+                this.physical = physical;
+                this.validation = validation;
+                this.cause = cause;
+            }
+
+            private void deferNetworkTimeout(Executor executor, int milliseconds) {
+                this.deferredNetworkTimeoutExecutor = executor;
+                this.deferredNetworkTimeoutMs = milliseconds;
+                this.hasDeferredNetworkTimeout = true;
+            }
+
+            private void finishAsync(CarlosDataSource owner, Connection proxy) {
+                Executor netExecutor = deferredNetworkTimeoutExecutor;
+                int netTimeoutMs = deferredNetworkTimeoutMs;
+                boolean restoreNetTimeout = hasDeferredNetworkTimeout;
+                validation.whenCompleteAsync((valid, failure) -> {
+                    if (failure == null && Boolean.TRUE.equals(valid) && !owner.isClosed()) {
+                        if (restoreNetTimeout) {
+                            try {
+                                physical.setNetworkTimeout(netExecutor, netTimeoutMs);
+                            } catch (SQLException | RuntimeException restoreFailure) {
+                                CarlosDataSource.logger.warn(
+                                        "Failed to restore JDBC network timeout after late validation ({})",
+                                        restoreFailure.getClass().getSimpleName());
+                                owner.evictOrClose(proxy, null);
+                                return;
+                            }
+                        }
+                        owner.returnOrEvict(proxy);
+                    } else {
+                        owner.evictOrClose(proxy, null);
+                    }
+                }, Thread::startVirtualThread);
+            }
         }
 
         private static final class ResetFailure extends SQLException {
@@ -244,13 +394,30 @@ public final class CarlosHikariPoolBridge {
 
         try {
             return new HikariDataSource(config);
-        } catch (com.zaxxer.hikari.pool.HikariPool.PoolInitializationException initFailure) {
+        } catch (HikariPool.PoolInitializationException initFailure) {
             Throwable cause = initFailure.getCause();
             if (cause instanceof SQLException sqlException) {
                 throw sqlException;
             }
             throw new SQLException("Failed to initialize HikariCP pool", initFailure);
         }
+    }
+
+    /**
+     * Borrows a connection from an active HikariCP pool using the supplied wait timeout
+     * immediately, rather than waiting up to 30 seconds for HikariCP's housekeeper to
+     * propagate live {@code connectionTimeout} updates.
+     *
+     * @param pool HikariCP data source
+     * @param timeoutMs checkout wait budget in milliseconds
+     * @return pooled JDBC connection
+     * @throws SQLException if checkout times out, is interrupted, or the pool is closed
+     */
+    static Connection getConnection(HikariDataSource pool, long timeoutMs) throws SQLException {
+        if (!pool.isClosed() && pool.getHikariPoolMXBean() instanceof HikariPool hikariPool) {
+            return hikariPool.getConnection(timeoutMs);
+        }
+        return pool.getConnection();
     }
 
     /**

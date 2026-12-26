@@ -1584,6 +1584,342 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldBorrowWarmConnectionOnCallerThreadAndValidateAgedConnection_whenPoolIsInitialized() throws Exception {
+        var borrowThread = new AtomicReference<Thread>();
+        var failValidationOnce = new AtomicBoolean();
+        var validationCalls = new AtomicInteger();
+        try (var pool = new CarlosDataSource() {
+            @Override
+            protected DataSource createDataSource() throws SQLException {
+                borrowThread.set(Thread.currentThread());
+                return super.createDataSource();
+            }
+
+            @Override
+            protected CarlosConnectionFactory createConnectionFactory() throws SQLException {
+                var factory = super.createConnectionFactory();
+                return () -> {
+                    var physical = factory.createConnection();
+                    var wrapped = mock(Connection.class, delegatesTo(physical));
+                    doAnswer(call -> {
+                        validationCalls.incrementAndGet();
+                        if (failValidationOnce.compareAndSet(true, false)) {
+                            throw new SQLException("stale socket", "08006");
+                        }
+                        return physical.isValid(call.getArgument(0));
+                    }).when(wrapped).isValid(anyInt());
+                    return wrapped;
+                };
+            }
+        }) {
+            pool.setUrl("jdbc:h2:mem:warm_caller_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+            pool.setMaxTotal(1);
+            pool.setMinIdle(1);
+            pool.setMaxWaitMillis(3_000L);
+            pool.createDataSource();
+            validationCalls.set(0);
+
+            long original;
+            try (var first = pool.getConnection()) {
+                assertThat(borrowThread.get()).isSameAs(Thread.currentThread());
+                assertThat(borrowThread.get().isVirtual()).isFalse();
+                original = sessionId(first);
+            }
+            assertThat(validationCalls.get()).isZero();
+
+            // Age past Hikari's 500 ms bypass window: fast valid ping keeps the session on caller thread.
+            Thread.sleep(Duration.ofMillis(650));
+            try (var aged = pool.getConnection()) {
+                assertThat(borrowThread.get()).isSameAs(Thread.currentThread());
+                assertThat(sessionId(aged)).isEqualTo(original);
+            }
+            assertThat(validationCalls.get()).isEqualTo(1);
+
+            // Age again and fail isValid before deadline: Hikari discards the dead session and opens a fresh one.
+            Thread.sleep(Duration.ofMillis(650));
+            failValidationOnce.set(true);
+            try (var replaced = pool.getConnection()) {
+                assertThat(borrowThread.get()).isSameAs(Thread.currentThread());
+                assertThat(sessionId(replaced)).isNotEqualTo(original);
+            }
+        }
+    }
+
+    @Test
+    void shouldInterruptWarmValidationAndReturnLateHealthyConnection_whenCallerIsInterrupted() throws Exception {
+        var armed = new AtomicBoolean();
+        var validating = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try (var pool = new CarlosDataSource() {
+            @Override
+            protected CarlosConnectionFactory createConnectionFactory() throws SQLException {
+                var factory = super.createConnectionFactory();
+                return () -> {
+                    var physical = factory.createConnection();
+                    var wrapped = mock(Connection.class, delegatesTo(physical));
+                    when(wrapped.getNetworkTimeout())
+                            .thenThrow(new java.sql.SQLFeatureNotSupportedException("network timeout unsupported"));
+                    doAnswer(call -> {
+                        if (armed.compareAndSet(true, false)) {
+                            validating.countDown();
+                            while (release.getCount() != 0) {
+                                try {
+                                    if (!release.await(10, TimeUnit.SECONDS)) return false;
+                                } catch (InterruptedException ignored) {
+                                    // Keep waiting until the test releases late validation success.
+                                }
+                            }
+                            return physical.isValid(5);
+                        }
+                        return physical.isValid(call.getArgument(0));
+                    }).when(wrapped).isValid(anyInt());
+                    return wrapped;
+                };
+            }
+        }; var callers = Executors.newSingleThreadExecutor()) {
+            pool.setUrl("jdbc:h2:mem:warm_interrupt_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+            pool.setMaxTotal(1);
+            pool.setMinIdle(1);
+            pool.setMaxWaitMillis(5_000L);
+            pool.createDataSource();
+
+            long original;
+            try (var first = pool.getConnection()) {
+                original = sessionId(first);
+            }
+
+            Thread.sleep(Duration.ofMillis(650));
+            armed.set(true);
+            var borrowerThread = new AtomicReference<Thread>();
+            var interruptFlagPreserved = new AtomicBoolean();
+            var failure = new AtomicReference<Throwable>();
+            var done = new CountDownLatch(1);
+            var task = callers.submit(() -> {
+                borrowerThread.set(Thread.currentThread());
+                try {
+                    pool.getConnection();
+                } catch (Throwable thrown) {
+                    failure.set(thrown);
+                    interruptFlagPreserved.set(Thread.currentThread().isInterrupted());
+                } finally {
+                    Thread.interrupted();
+                    done.countDown();
+                }
+            });
+            try {
+                assertThat(validating.await(3, TimeUnit.SECONDS)).isTrue();
+                borrowerThread.get().interrupt();
+                assertThat(done.await(3, TimeUnit.SECONDS)).isTrue();
+                task.get(3, TimeUnit.SECONDS);
+                assertThat(failure.get())
+                        .isInstanceOfSatisfying(SQLException.class, sql -> {
+                            assertThat(sql.getSQLState()).isEqualTo("08006");
+                            assertThat(sql.getCause()).isInstanceOf(InterruptedException.class);
+                        });
+                assertThat(interruptFlagPreserved.get()).isTrue();
+                assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
+            } finally {
+                release.countDown();
+            }
+
+            long waitUntil = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while ((pool.getNumActive() != 0 || pool.getNumIdle() != 1) && System.nanoTime() < waitUntil) {
+                java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+            }
+            assertThat(pool.getNumActive()).isZero();
+            assertThat(pool.getNumIdle()).isOne();
+            try (var next = pool.getConnection()) {
+                assertThat(sessionId(next)).isEqualTo(original);
+            }
+        }
+    }
+
+    @Test
+    void shouldDeferNetworkTimeoutRestoreAndEvictUnhealthyOrClosedLateValidation_whenWarmValidationTimesOut()
+            throws Exception {
+        var armed = new AtomicBoolean();
+        var lateValidResult = new AtomicBoolean(true);
+        var throwOnLateValidation = new AtomicBoolean();
+        var failNetworkRestore = new AtomicBoolean();
+        var inValidation = new AtomicBoolean();
+        var concurrentNetworkTimeoutSet = new AtomicBoolean();
+        var lastNetworkTimeout = new AtomicInteger(30_000);
+        var validating = new AtomicReference<CountDownLatch>();
+        var release = new AtomicReference<CountDownLatch>();
+        try (var pool = new CarlosDataSource() {
+            @Override
+            protected CarlosConnectionFactory createConnectionFactory() throws SQLException {
+                var factory = super.createConnectionFactory();
+                return () -> {
+                    var physical = factory.createConnection();
+                    var wrapped = mock(Connection.class, delegatesTo(physical));
+                    when(wrapped.getNetworkTimeout()).thenAnswer(call -> lastNetworkTimeout.get());
+                    doAnswer(call -> {
+                        if (inValidation.get()) {
+                            concurrentNetworkTimeoutSet.set(true);
+                        }
+                        int ms = call.getArgument(1);
+                        if (ms == 30_000 && failNetworkRestore.compareAndSet(true, false)) {
+                            throw new SQLException("socket closed during timeout restore", "08006");
+                        }
+                        lastNetworkTimeout.set(ms);
+                        return null;
+                    }).when(wrapped).setNetworkTimeout(any(), anyInt());
+                    doAnswer(call -> {
+                        if (armed.compareAndSet(true, false)) {
+                            inValidation.set(true);
+                            try {
+                                validating.get().countDown();
+                                CountDownLatch gate = release.get();
+                                while (gate.getCount() != 0) {
+                                    try {
+                                        if (!gate.await(10, TimeUnit.SECONDS)) return false;
+                                    } catch (InterruptedException ignored) {
+                                        // Hold until test releases late completion.
+                                    }
+                                }
+                                if (throwOnLateValidation.compareAndSet(true, false)) {
+                                    throw new SQLException("late validation failure", "08006");
+                                }
+                                return lateValidResult.get() && physical.isValid(5);
+                            } finally {
+                                inValidation.set(false);
+                            }
+                        }
+                        return physical.isValid(call.getArgument(0));
+                    }).when(wrapped).isValid(anyInt());
+                    return wrapped;
+                };
+            }
+        }; var callers = Executors.newSingleThreadExecutor()) {
+            pool.setUrl("jdbc:h2:mem:warm_net_timeout_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+            pool.setMaxTotal(1);
+            pool.setMinIdle(1);
+            pool.setMaxWaitMillis(400L);
+            pool.createDataSource();
+
+            long original;
+            try (var first = pool.getConnection()) {
+                original = sessionId(first);
+            }
+
+            // 1. Deferred setNetworkTimeout restore succeeds after late healthy validation without concurrent access.
+            Thread.sleep(Duration.ofMillis(600));
+            validating.set(new CountDownLatch(1));
+            release.set(new CountDownLatch(1));
+            lateValidResult.set(true);
+            armed.set(true);
+            var call1 = callers.submit(() -> pool.getConnection());
+            try {
+                assertThat(validating.get().await(3, TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(() -> call1.get(3, TimeUnit.SECONDS))
+                        .hasCauseInstanceOf(SQLTransientConnectionException.class);
+                assertThat(concurrentNetworkTimeoutSet.get()).isFalse();
+            } finally {
+                release.get().countDown();
+            }
+            long waitUntil = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while ((pool.getNumActive() != 0 || pool.getNumIdle() != 1) && System.nanoTime() < waitUntil) {
+                java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+            }
+            assertThat(concurrentNetworkTimeoutSet.get()).isFalse();
+            assertThat(lastNetworkTimeout.get()).isEqualTo(30_000);
+            try (var reused = pool.getConnection()) {
+                assertThat(sessionId(reused)).isEqualTo(original);
+            }
+
+            // 2. If deferred setNetworkTimeout restore throws, the session is evicted instead of returned.
+            Thread.sleep(Duration.ofMillis(600));
+            validating.set(new CountDownLatch(1));
+            release.set(new CountDownLatch(1));
+            lateValidResult.set(true);
+            failNetworkRestore.set(true);
+            armed.set(true);
+            var call2 = callers.submit(() -> pool.getConnection());
+            try {
+                assertThat(validating.get().await(3, TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(() -> call2.get(3, TimeUnit.SECONDS))
+                        .hasCauseInstanceOf(SQLTransientConnectionException.class);
+            } finally {
+                release.get().countDown();
+            }
+            waitUntil = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (pool.getNumActive() != 0 && System.nanoTime() < waitUntil) {
+                java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+            }
+            long secondSession;
+            try (var replaced = pool.getConnection()) {
+                secondSession = sessionId(replaced);
+                assertThat(secondSession).isNotEqualTo(original);
+            }
+
+            // 3. Late unhealthy validation (returns false) evicts the dead session.
+            Thread.sleep(Duration.ofMillis(600));
+            validating.set(new CountDownLatch(1));
+            release.set(new CountDownLatch(1));
+            lateValidResult.set(false);
+            armed.set(true);
+            var call3 = callers.submit(() -> pool.getConnection());
+            try {
+                assertThat(validating.get().await(3, TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(() -> call3.get(3, TimeUnit.SECONDS))
+                        .hasCauseInstanceOf(SQLTransientConnectionException.class);
+            } finally {
+                release.get().countDown();
+            }
+            waitUntil = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (pool.getNumActive() != 0 && System.nanoTime() < waitUntil) {
+                java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+            }
+            long thirdSession;
+            try (var replacedAgain = pool.getConnection()) {
+                thirdSession = sessionId(replacedAgain);
+                assertThat(thirdSession).isNotEqualTo(secondSession);
+            }
+
+            // 4. Late validation throwing SQLException evicts the broken session.
+            Thread.sleep(Duration.ofMillis(600));
+            validating.set(new CountDownLatch(1));
+            release.set(new CountDownLatch(1));
+            throwOnLateValidation.set(true);
+            armed.set(true);
+            var call4 = callers.submit(() -> pool.getConnection());
+            try {
+                assertThat(validating.get().await(3, TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(() -> call4.get(3, TimeUnit.SECONDS))
+                        .hasCauseInstanceOf(SQLTransientConnectionException.class);
+            } finally {
+                release.get().countDown();
+            }
+            waitUntil = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (pool.getNumActive() != 0 && System.nanoTime() < waitUntil) {
+                java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+            }
+            try (var replacedAfterThrow = pool.getConnection()) {
+                assertThat(sessionId(replacedAfterThrow)).isNotEqualTo(thirdSession);
+            }
+
+            // 5. Closing the pool before late validation finishes discards the connection cleanly.
+            Thread.sleep(Duration.ofMillis(600));
+            validating.set(new CountDownLatch(1));
+            release.set(new CountDownLatch(1));
+            lateValidResult.set(true);
+            armed.set(true);
+            var call5 = callers.submit(() -> pool.getConnection());
+            try {
+                assertThat(validating.get().await(3, TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(() -> call5.get(3, TimeUnit.SECONDS))
+                        .hasCauseInstanceOf(SQLTransientConnectionException.class);
+                pool.close();
+            } finally {
+                release.get().countDown();
+            }
+            assertThat(pool.isClosed()).isTrue();
+            assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
+        }
+    }
+
+    @Test
     void shouldAllowRetryableSqlModeTimeoutDuringCdsClose_withoutEvictingSession() throws Exception {
         var restoreAttempts = new AtomicInteger();
         try (var pool = cdsMetadataH2Pool(() -> {

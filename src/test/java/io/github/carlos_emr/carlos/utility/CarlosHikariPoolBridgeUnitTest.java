@@ -586,6 +586,78 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldFallbackGracefully_whenWarmPoolIsClosedOrOverridden() throws Exception {
+        // 1. Closed HikariDataSource falls back to HikariDataSource.getConnection() and reports closed.
+        try (CarlosDataSource pool = newH2Pool()) {
+            HikariDataSource hikari = (HikariDataSource) pool.createDataSource();
+            hikari.close();
+            assertThatThrownBy(() -> CarlosHikariPoolBridge.getConnection(hikari, 500L))
+                    .isInstanceOf(SQLException.class);
+        }
+
+        // 2. Open HikariDataSource whose pool MXBean is absent falls back to pool.getConnection().
+        HikariDataSource stubHikari = mock(HikariDataSource.class);
+        Connection stubConn = mock(Connection.class);
+        when(stubHikari.isClosed()).thenReturn(false);
+        when(stubHikari.getHikariPoolMXBean()).thenReturn(null);
+        when(stubHikari.getConnection()).thenReturn(stubConn);
+        assertThat(CarlosHikariPoolBridge.getConnection(stubHikari, 500L)).isSameAs(stubConn);
+
+        // 3. Initialized CarlosDataSource subclass returning a non-Hikari DataSource or a HikariDataSource
+        // without CARLOS's ReturnPolicy falls back cleanly to async checkout.
+        Connection nonHikariConn = mock(Connection.class);
+        DataSource nonHikariSource = mock(DataSource.class);
+        when(nonHikariSource.getConnection()).thenReturn(nonHikariConn);
+        var overrideSource = new java.util.concurrent.atomic.AtomicReference<DataSource>();
+        try (CarlosDataSource pool = new CarlosDataSource() {
+            @Override
+            protected DataSource createDataSource() throws SQLException {
+                DataSource custom = overrideSource.get();
+                return custom != null ? custom : super.createDataSource();
+            }
+        }) {
+            pool.setDriverClassName("org.h2.Driver");
+            pool.setUrl("jdbc:h2:mem:fallback_override_" + UUID.randomUUID().toString().replace("-", "") + ";DB_CLOSE_DELAY=-1");
+            pool.setUsername("sa");
+            pool.setPassword("");
+            pool.createDataSource();
+
+            overrideSource.set(nonHikariSource);
+            try (Connection leased = pool.getConnection()) {
+                assertThat(leased.isClosed()).isFalse();
+            }
+            verify(nonHikariConn).close();
+
+            overrideSource.set(stubHikari);
+            try (Connection leased = pool.getConnection()) {
+                assertThat(leased.isClosed()).isFalse();
+            }
+            verify(stubConn).close();
+        }
+
+        // 4. Aged validation completing after an already-expired deadline still rejects the borrow
+        // and returns the healthy connection asynchronously.
+        try (CarlosDataSource pool = newH2Pool()) {
+            pool.setMaxTotal(1);
+            pool.setMinIdle(1);
+            HikariDataSource hikari = (HikariDataSource) pool.createDataSource();
+            var policy = (CarlosHikariPoolBridge.ReturnPolicy) hikari.getExceptionOverride();
+            try (Connection first = pool.getConnection()) {
+                assertThat(first.isValid(1)).isTrue();
+            }
+            Thread.sleep(java.time.Duration.ofMillis(600));
+            assertThatThrownBy(() -> policy.borrowWarm(pool, hikari, 500L, System.nanoTime() - 1L))
+                    .isInstanceOf(java.sql.SQLTransientConnectionException.class);
+            long waitUntil = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while ((pool.getNumActive() != 0 || pool.getNumIdle() != 1) && System.nanoTime() < waitUntil) {
+                java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+            }
+            assertThat(pool.getNumActive()).isZero();
+            assertThat(pool.getNumIdle()).isOne();
+        }
+    }
+
     private static CarlosDataSource newH2Pool() {
         CarlosDataSource pool = new CarlosDataSource();
         pool.setDriverClassName("org.h2.Driver");

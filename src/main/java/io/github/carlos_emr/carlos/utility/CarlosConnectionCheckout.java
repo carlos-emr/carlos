@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
+import com.zaxxer.hikari.HikariDataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
@@ -17,22 +18,27 @@ import javax.sql.DataSource;
 
 /**
  * One deadline for pool startup, acquisition and any extra validation retries.
- * Only the caller registers a lease. The worker returns a late connection
- * when the caller has timed out or been interrupted.
+ * Warm non-validated borrows stay on the caller thread with Hikari's live wait
+ * budget, bounding only aged-idle validation off-thread so the pool's thread-local
+ * bag cache stays intact. Only the caller registers a lease; late connections are
+ * returned or evicted off the caller thread after timeout or interruption.
  */
 final class CarlosConnectionCheckout {
-    private static final String SQL_STATE_CONNECTION_FAILURE = "08006";
-    private static final String DEADLINE_EXCEEDED = "JDBC checkout deadline exceeded";
+    static final String SQL_STATE_CONNECTION_FAILURE = "08006";
+    static final String DEADLINE_EXCEEDED = "JDBC checkout deadline exceeded";
 
     private final Semaphore startup = new Semaphore(1);
 
     Connection borrow(CarlosDataSource owner, long maxWaitMillis, boolean validate, int validationSeconds)
             throws SQLException {
-        // Hikari caches its wait until the next housekeeping pass and its own
-        // validation can outlast that wait. Bound even a warm borrow at the caller.
         boolean ordinaryBorrow = !validate && owner.isPoolInitialized();
         long budget = CarlosHikariPoolBridge.normalizeConnectionTimeout(maxWaitMillis);
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(budget);
+        if (ordinaryBorrow
+                && owner.createDataSource() instanceof HikariDataSource hikari
+                && hikari.getExceptionOverride() instanceof CarlosHikariPoolBridge.ReturnPolicy policy) {
+            return policy.borrowWarm(owner, hikari, budget, deadline);
+        }
         var result = new CompletableFuture<Connection>();
         Thread worker = Thread.startVirtualThread(() -> {
             try {
@@ -70,13 +76,17 @@ final class CarlosConnectionCheckout {
             }
             throw new SQLTimeoutException(DEADLINE_EXCEEDED, SQL_STATE_CONNECTION_FAILURE, timeout);
         } catch (ExecutionException failure) {
-            throw switch (failure.getCause()) {
-                case SQLException sql -> sql;
-                case RuntimeException runtime -> throw runtime;
-                case Error error -> throw error;
-                default -> new SQLException("JDBC checkout failed", failure.getCause());
-            };
+            throw unwrapExecutionFailure(failure.getCause(), "JDBC checkout failed");
         }
+    }
+
+    static SQLException unwrapExecutionFailure(Throwable cause, String message) {
+        return switch (cause) {
+            case SQLException sql -> sql;
+            case RuntimeException runtime -> throw runtime;
+            case Error error -> throw error;
+            default -> new SQLException(message, cause);
+        };
     }
 
     private static SQLTimeoutException expired() {
