@@ -128,13 +128,17 @@ bytes of all 14 response bodies matched across deployments. Each WSDL also
 matched the published XML after parsing and canonicalization with whitespace
 trimmed.
 
-The focused Ubuntu run selected 104 classes covering XML, SOAP, WSDL, XSLT,
+The initial Ubuntu run selected 104 classes covering XML, SOAP, WSDL, XSLT,
 JAXB, Jasper, FHIR and SVG. Surefire reported 2,595 tests, one failure (the
-same chunked SOAP status assertion) and six skips. The skipped MariaDB tests
-passed when run with their own server and generated schema. An earlier full
-Maven run stopped on two PDF tests because the builder lacked HarfBuzz. After
-installing the font dependencies both classes passed all 18 tests. The full
-run did not resume.
+chunked SOAP status assertion) and six skips. After the transport fix, the
+same selection on the build host reported 2,597 tests, zero failures, zero
+errors and six skips. The six skipped MariaDB methods expanded to eight
+cases with the time-zone parameters. All eight and the 37 SOAP guard and
+inbound tests passed on Ubuntu 26.04 with a dedicated MariaDB instance.
+
+An earlier full Maven run stopped on two PDF tests because the builder lacked
+HarfBuzz. After installing the font dependencies both classes passed all 18
+tests. The full run did not resume.
 
 Playwright 1.61.1 with packaged Chromium 161.0.8214.0 exercised the HTTPS
 deployment. With the measurement dictionaries initialized and the CDS schema
@@ -142,11 +146,13 @@ present, application health, REST XML, report templates, fixed Jasper reports,
 the antenatal review planner and CDS patient export passed the same run.
 The planner saved and reopened the checked fields. The exported patient XML
 validated against the CDS schema. The cleanup audit reported no residue.
-Messenger inbox actions passed on the original deployment and on the first
-replacement run. The next two replacement runs reported a blank page after
-mark-unread and unarchive respectively. A diagnostic rerun that waited for
-main-frame navigation before checking the page passed all 11 assertions.
-The shipped browser check is unchanged.
+
+The original Messenger inbox check intermittently reported blank pages after
+mark-unread and unarchive. Its load-state wait could finish on the previous
+document. The updated check uses `clickAndAwaitReload` to start watching for
+main-frame navigation before each of the six clicks that load a new page.
+Three consecutive Chromium runs against the installed replacement package
+passed all 11 checks each. Each cleanup audit found no residue.
 
 Still open are valid deployed calls to the other 12 services, the complete
 WS-Security failure matrix, and the fault delivered to a client when SAAJ
