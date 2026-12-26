@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/AllergiesSummary.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 16,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "b0fd3ec87f20124495df6fd85183f2b3c032e697"
+    "executableLines": 17,
+    "lines": 88.23529411764706,
+    "instructions": 90.36144578313252,
+    "branches": 62.5,
+    "sourceBlob": "b6253d5e25e8a8d43289552ed0c7066b7c4e7f65"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "be4356b69d8c063b8cae26b2c2969021b910a90218896799e7a92130902ca8e5"
 }

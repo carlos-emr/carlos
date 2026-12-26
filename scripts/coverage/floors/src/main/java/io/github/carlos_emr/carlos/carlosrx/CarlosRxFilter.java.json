@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/carlosrx/CarlosRxFilter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 19,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 93.75,
+    "sourceBlob": "2ea096bc97c4826d11dd2cde92a20845829b9306"
+  },
+  "evidenceSha256": "be4356b69d8c063b8cae26b2c2969021b910a90218896799e7a92130902ca8e5"
+}
