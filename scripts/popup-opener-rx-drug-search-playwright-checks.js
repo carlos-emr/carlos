@@ -39,6 +39,8 @@ async function workflow(s) {
     // The autocomplete would also open on typing; the Search button is the full-search popup.
     await rx.keyboard.press('Escape');
     chooser = await s.popup(rx, rx.locator('#searchDrugsButtonSet input[name="search"]'), 'rx-drug-chooser');
+    h.assert(new URL(chooser.url()).searchParams.get('demographicNo') === patient,
+      'The search popup lost the prescribing patient');
     await chooser.locator('a[onclick^="setDrugRx2("]').filter({ hasText: DRUG_NAME }).first()
       .waitFor({ state: 'visible', timeout: 60000 });
   });

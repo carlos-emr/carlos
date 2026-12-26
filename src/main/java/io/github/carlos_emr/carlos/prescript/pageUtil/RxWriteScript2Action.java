@@ -155,6 +155,12 @@ public final class RxWriteScript2Action extends ActionSupport {
     }
 
 
+    /** Only these two current operations also post an action selector. */
+    private static boolean isCardAction(String method, String selector) {
+        return ("updateDrug".equals(method) && ("parseInstructions".equals(selector) || "updateQty".equals(selector)))
+                || ("updateReRxDrug".equals(method) && RE_RX_ACTIONS.contains(selector));
+    }
+
     /**
      * Dispatches to the Rx write operation named by the {@code parameterValue} request parameter.
      *
@@ -167,6 +173,14 @@ public final class RxWriteScript2Action extends ActionSupport {
      */
     public String execute() throws IOException, ServletException, Exception {
         String method = request.getParameter("parameterValue");
+        // A stale full-page form cannot submit the other open cards' fields. Reject it before
+        // dispatch, even if the request also names a valid operation on the current page.
+        String[] selectors = request.getParameterValues("action");
+        if (selectors != null && (selectors.length != 1 || !isCardAction(method, selectors[0]))) {
+            checkPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), PRIVILEGE_WRITE);
+            if (refuseUnlessPost()) return NONE;
+            return reportLegacyRecovery("SearchDrug.js.saveRefused");
+        }
 
         String dispatchResult = switch (method != null ? method : "") {
             case "updateReRxDrug" -> updateReRxDrug();
@@ -200,12 +214,6 @@ public final class RxWriteScript2Action extends ActionSupport {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         checkPrivilege(loggedInInfo, PRIVILEGE_WRITE);
-
-        // A stale full-page form cannot submit the other open cards' fields. Refuse it before
-        // touching the draft. The prescribing page uses the parameterValue operations above.
-        if (request.getParameter("action") != null) {
-            return reportLegacyRecovery("SearchDrug.js.saveRefused");
-        }
 
         // update* rewrites the staged item and updateAndPrint saves the script, so, like every other
         // Rx write, it is POST-only: CSRFGuard does not check GET, so a cross-origin GET could

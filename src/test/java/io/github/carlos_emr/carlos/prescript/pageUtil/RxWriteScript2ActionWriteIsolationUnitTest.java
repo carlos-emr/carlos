@@ -577,6 +577,60 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
         return card;
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"updateProperty", "updateDrug", "updateReRxDrug"})
+    void shouldRejectRetiredEditorBeforeDispatch_whenAnOperationIsAlsoNamed(String operation) throws Exception {
+        var card = draft(1, "First medication");
+        bean.clearStash();
+        bean.getStashList().add(card);
+        request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+        request.setParameter("action", "updateAndPrint");
+        request.setParameter("parameterValue", operation);
+        request.setParameter("elementId", "method_1");
+        request.setParameter("propertyValue", "Changed");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        request.setParameter("calculationAck", "0");
+
+        assertThat(action.execute()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getContentAsString()).contains("NOT saved");
+        assertThat(card.getMethod()).isNotEqualTo("Changed");
+        verifyNoInteractions(mockRxManager, mockSignatureStampService);
+    }
+
+    @Test
+    void shouldRejectMixedCardAndRetiredEditorSelectors() throws Exception {
+        request.setParameter("parameterValue", "updateDrug");
+        request.setParameter("action", "updateQty", "updateAndPrint");
+        assertThat(action.execute()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getContentAsString()).contains("NOT saved");
+        verifyNoInteractions(stagedCard, mockRxManager, mockSignatureStampService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "HEAD"})
+    void shouldRejectRetiredEditorBeforeRecovery_whenMethodIsNotPost(String method) throws Exception {
+        request.setMethod(method);
+        request.setParameter("action", "update");
+        assertThat(action.execute()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(405);
+        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        verifyNoInteractions(stagedCard, mockRxManager, mockSignatureStampService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"updateQty", "parseInstructions"})
+    void shouldStillDispatchCurrentCardCalculations(String operation) throws Exception {
+        request.setParameter("parameterValue", "updateDrug");
+        request.setParameter("action", operation);
+        action = spy(action);
+        doReturn(null).when(action).updateDrug();
+
+        assertThat(action.execute()).isNull();
+        verify(action).updateDrug();
+    }
+
     @ParameterizedTest(name = "action={0}")
     @ValueSource(strings = {"update", "updateAddAnother", "updateAndPrint"})
     @DisplayName("should not rewrite the staged item when an update names no patient")

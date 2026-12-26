@@ -60,18 +60,24 @@ class RxPatientLinkJspRegressionUnitTest {
 
     @Test
     void shouldKeepSearchOnThePrescribingPage_afterFollowingGenericOrClassLinks() throws IOException {
+        assertThat(read("rx/SearchDrug3.jsp")).contains("/rx/searchDrug?rx2=true&demographicNo=<%=demoNo%>&searchString=");
         String chooser = read("rx/ChooseDrug.jsp");
         assertThat(chooser.lines().filter(line -> line.contains("/rx/searchDrug?")).toList())
                 .hasSize(3).allSatisfy(link -> assertThat(link).contains("demographicNo=", "rx2=${rxPopup}"));
         assertThat(chooser).contains("name=\"rx2\" value=\"true\"", "window.opener.setSearchedDrug(");
+    }
 
+    @Test
+    void shouldRouteEveryFormerEditorResult_toThePrescribingPage() throws IOException {
         String mappings = Files.readString(JSP_ROOT.resolve("../classes/struts-prescription.xml"));
         assertThat(mappings).doesNotContain("/rx/WriteScript.jsp");
         for (String route : new String[]{"chooseDrug", "WriteScript", "writeScript", "stash", "useFavorite",
                 "addFavoriteWriteScript", "rePrescribe"}) {
             int start = mappings.indexOf("<action name=\"rx/" + route + "\"");
+            assertThat(start).as(route).isNotNegative();
+            String result = route.equalsIgnoreCase("writeScript") ? "refresh" : "success";
             assertThat(mappings.substring(start, mappings.indexOf("</action>", start))).as(route)
-                    .contains("/WEB-INF/jsp/rx/SearchDrug3.jsp");
+                    .contains("<result name=\"" + result + "\">/WEB-INF/jsp/rx/SearchDrug3.jsp</result>");
         }
     }
 
