@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import java.math.BigInteger;
 import java.security.SecureRandom;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -61,6 +62,14 @@ public class EFormReportToolDaoImpl extends AbstractDaoImpl<EFormReportTool> imp
     /** Field names were stored cut at this length when older report tables were made. */
     private static final int OLDER_COLUMN_NAME_LENGTH = 30;
     private static final String SHARED_COLUMN_SEPARATOR = "; ";
+    /** The seven metadata columns every dynamic report table always creates and populates directly. */
+    private static final Set<String> FIXED_METADATA_COLUMNS = fixedMetadataColumns();
+
+    private static Set<String> fixedMetadataColumns() {
+        Set<String> columns = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        columns.addAll(List.of("id", "fdid", "demographicNo", "dateFormCreated", "providerNo", "eft_latest", "dateCreated"));
+        return Collections.unmodifiableSet(columns);
+    }
 
     public EFormReportToolDaoImpl() {
         super(EFormReportTool.class);
@@ -82,14 +91,22 @@ public class EFormReportToolDaoImpl extends AbstractDaoImpl<EFormReportTool> imp
     /**
      * Puts each answer into the column of its field: the whole field name, or in an older table the short
      * one. Fields whose names were cut to the same column share it, so it then holds all their answers;
-     * keeping only one would show the answer of one field as that of the other.
+     * keeping only one would show the answer of one field as that of the other. Fixed metadata columns
+     * and fields absent from the report table are skipped so they never collide with metadata or fail INSERT.
      */
     private static Map<String, String> answersByColumn(Set<String> tableColumns, List<EFormValue> values) {
+        Set<String> availableColumns = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        if (tableColumns != null) {
+            availableColumns.addAll(tableColumns);
+        }
         Map<String, String> answers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for (EFormValue value : values) {
             String column = columnName(value.getVarName(), COLUMN_NAME_MAX_LENGTH);
-            if (!tableColumns.contains(column)) {
+            if (!availableColumns.contains(column)) {
                 column = columnName(value.getVarName(), OLDER_COLUMN_NAME_LENGTH);
+            }
+            if (FIXED_METADATA_COLUMNS.contains(column) || !availableColumns.contains(column)) {
+                continue;
             }
             String shared = answers.get(column);
             String answer = value.getVarValue();
@@ -157,8 +174,9 @@ public class EFormReportToolDaoImpl extends AbstractDaoImpl<EFormReportTool> imp
     }
 
     public void addNew(EFormReportTool eformReportTool, EForm eform, List<String> fields, String providerNo) {
-        // The database compares column names without regard to case.
+        // The database compares column names without regard to case, and the seven metadata columns already exist.
         Set<String> named = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        named.addAll(FIXED_METADATA_COLUMNS);
         List<String> columns = fields.stream().map(field -> columnName(field, COLUMN_NAME_MAX_LENGTH))
                 .filter(named::add).toList();
         //generate the create table statement

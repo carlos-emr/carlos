@@ -1541,4 +1541,16 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         verify(extensions, never()).saveEntity(any(DemographicExt.class));
         verify(preventions, never()).removePrevention(anyString());
     }
+
+    @Test
+    void shouldTrimHinBeforeDuplicateCheck_whenHinIsPaddedToMoreThanFiveChars() throws Exception {
+        databaseAfterAnotherSave();
+        request.setParameter("hin", "  12345  ");
+
+        String result = new DemographicUpdate2Action().execute();
+
+        assertThat(result).isNull();
+        verify(demographics, never()).searchByHealthCard(anyString());
+        verify(demographics).save(any(Demographic.class));
+    }
 }

@@ -546,6 +546,16 @@ class EFormSubmittedValueSaveUnitTest extends CarlosUnitTestBase {
         assertThat(saved.getElementById("text").hasAttr("checked")).isFalse();
     }
 
+    @Test
+    @DisplayName("should leave a lone checkbox unticked when no value was submitted even if choice state reports 1")
+    void shouldLeaveCheckboxUnticked_whenSubmittedValuesAreEmpty() throws Exception {
+        EForm form = formOf("", "<input id=\"solo\" type=\"checkbox\" name=\"solo\" value=\"yes\">");
+
+        form.setValues(list(), list(), Map.of(), shown("{\"solo\":\"1\"}"));
+
+        assertThat(tickedIds(form)).isEmpty();
+    }
+
     /** What the page reports, as it posts it. */
     private static EFormChoiceState shown(String boxes, String... emptyLists) throws Exception {
         String json = "{\"boxes\":" + boxes + ",\"emptyLists\":["

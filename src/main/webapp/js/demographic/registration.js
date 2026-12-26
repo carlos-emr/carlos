@@ -298,7 +298,7 @@ function checkDateYMD(yy, mm, dd, fieldName) {
     if (yy.length == 0 && mm.length == 0 && dd.length == 0) {
         typeInOK = true;
     } else if (checkTypeNum(yy) && checkTypeNum(mm) && checkTypeNum(dd)) {
-        if (checkDateYear(yy) && checkDateMonth(mm) && checkDateDate(dd)) {
+        if (checkDateYear(yy) && checkDateMonth(mm) && checkDateDate(dd) && isValidDate(dd, mm, yy)) {
             typeInOK = true;
         }
     }

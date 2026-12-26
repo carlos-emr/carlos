@@ -218,7 +218,8 @@ class BillingHistoryDAOUnitTest extends CarlosUnitTestBase {
 
     /** The packaged server cuts text that is too long for its column without an error, and the balance is then wrong. */
     @ParameterizedTest
-    @CsvSource({"-1234.56, -1234.56", "-99999.99, -99999.99", "99999.99, 99999.99", "-0.01, -0.01"})
+    @CsvSource({"-1234.56, -1234.56", "-99999.99, -99999.99", "99999.99, 99999.99", "-0.01, -0.01",
+            "1.0E7, 10000000.0", "-0.0, 0.0"})
     void shouldArchiveAnAmountTheColumnHolds_forEveryClaimAmount(double amount, String stored) throws Exception {
         when(mockBillingmasterDao.findCurrentBillState("41"))
                 .thenReturn(new BillingmasterDAO.BillStateRow("999998", "Pri", "P", "27.90", "0"));
@@ -232,7 +233,8 @@ class BillingHistoryDAOUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(doubles = {-1234567.25, 12345678.25, -1.23456789E8})
+    @ValueSource(doubles = {-1234567.25, 12345678.25, -1.23456789E8, -1.0E7, 1.0E8,
+            Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY})
     void shouldRefuseAnAmount_thatTheColumnWouldCut(double amount) {
         when(mockBillingmasterDao.findCurrentBillState("41"))
                 .thenReturn(new BillingmasterDAO.BillStateRow("999998", "Pri", "P", "27.90", "0"));
@@ -242,6 +244,12 @@ class BillingHistoryDAOUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(IllegalArgumentException.class);
 
         verify(mockBillingHistoryDao, never()).persist(any());
+    }
+
+    @Test
+    void shouldRefuseSubCentScientificNotation_inAmountReceivedTextDirectly() {
+        assertThatThrownBy(() -> BillingHistoryDAO.amountReceivedText(1.0E-10))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     /** The width of {@code billing_history.amount_received} that the BC migrations end in. */

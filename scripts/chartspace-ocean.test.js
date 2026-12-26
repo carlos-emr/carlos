@@ -307,15 +307,36 @@ test('Refer queues the chosen attachments first and opens Ocean once they are qu
   assert.deepEqual(page.alerts, []);
 });
 
-test('Refer opens Ocean when nothing is attached, even if CARLOS cannot be asked what waits', async () => {
-  for (const answer of [{ ok: true, status: 200, redirected: false }, { ok: false, status: 500 }]) {
+test('Refer opens Ocean when nothing is attached only if the waiting-batch check succeeds', async () => {
+  const okPage = consultationPage([]);
+  okPage.answer = { ok: true, status: 200, redirected: false };
+  okPage.refer.click();
+  await okPage.settle();
+  assert.equal(okPage.opened, 1);
+  assert.deepEqual(okPage.requests.map((request) => [request.body.documents, request.body.waitingBatches]), [['|', 'ask']]);
+  assert.deepEqual(okPage.alerts, []);
+
+  // A failed waiting-batch check must NOT open Ocean even with no attachments, or stale queued attachments could leak.
+  const failedPage = consultationPage([]);
+  failedPage.answer = { ok: false, status: 500, redirected: false };
+  failedPage.refer.click();
+  await failedPage.settle();
+  assert.equal(failedPage.opened, 0);
+  assert.deepEqual(failedPage.requests.map((request) => [request.body.documents, request.body.waitingBatches]), [['|', 'ask']]);
+  assert.deepEqual(failedPage.alerts, ['FAKE attachments failed']);
+});
+
+test('Refer does not open Ocean when clearing waiting attachments fails on an empty referral', async () => {
+  for (const removeReply of [{ ok: false, status: 500, redirected: false }, { ok: false, status: 409, redirected: false }]) {
     const page = consultationPage([]);
-    page.answer = answer;
+    page.answer = { ok: false, status: 409, redirected: false };
+    page.confirmed = true;
+    page.afterQuestion = removeReply;
     page.refer.click();
     await page.settle();
-    assert.equal(page.opened, 1);
-    assert.deepEqual(page.requests.map((request) => [request.body.documents, request.body.waitingBatches]), [['|', 'ask']]);
-    assert.deepEqual(page.alerts, []);
+    assert.equal(page.opened, 0);
+    assert.deepEqual(page.requests.map((request) => request.body.waitingBatches), ['ask', 'remove']);
+    assert.deepEqual(page.alerts, ['FAKE attachments failed']);
   }
 });
 

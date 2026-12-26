@@ -253,6 +253,20 @@ for (const edition of ['2017', '2020']) {
     assert.deepEqual(page.printed.map(print => print.formId), ['10']);
   });
 
+  test(`Rourke ${edition}: Print re-saves edits typed while Print's own save request is in flight`, () => {
+    const page = rourkePage(edition, { formId: '8' });
+    page.type('p2_pConcern2m', 'FAKE before print');
+    page.pressPrint();
+    assert.equal(page.requests.length, 1);
+    page.type('p2_pConcern2m', 'FAKE edited while saving');
+    page.requests[0].answer(9);
+    assert.deepEqual(page.printed, [], 'record 9 does not hold edits typed while Print was saving');
+    assert.equal(page.requests.length, 2);
+    assert.equal(page.requests[1].sent.get('p2_pConcern2m'), 'FAKE edited while saving');
+    page.requests[1].answer(10);
+    assert.deepEqual(page.printed.map(print => print.formId), ['10']);
+  });
+
   test(`Rourke ${edition}: Print of an unchanged record prints it without storing another version`, () => {
     const page = rourkePage(edition, { formId: '8' });
     page.fields['CSRF-TOKEN'].value = 'FAKE-2';

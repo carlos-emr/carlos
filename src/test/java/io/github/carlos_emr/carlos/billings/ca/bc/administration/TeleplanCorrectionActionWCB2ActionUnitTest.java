@@ -814,7 +814,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         patient.setLastName(fits ? "Fixture" : "B".repeat(19));
         patient.setCity(fits ? "Victoria" : null);
         patient.setAddress(fits ? "1 FAKE Way" : "C".repeat(26));
-        patient.setPostal(fits ? "V0V0V0" : "V0V 0V0");
+        patient.setPostal(fits ? "V0V 0V0" : "V0V 0V0X");
         when(mockDemographicManager.getDemographic(mockLoggedInInfo, "42")).thenReturn(patient);
         var claim = new Wcb();
         lockedClaim.setBillingCode("19950");
@@ -1002,6 +1002,48 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(header.getStatus()).isEqualTo("W");
         verify(mockBillingDao, never()).merge(any(Billing.class));
         verify(transactions).commit(transaction);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"abc", "NaN", "Infinity", "-Infinity", "1.0E8"})
+    @DisplayName("should return 400 when adjustment amount is invalid, non-finite, or too wide")
+    void shouldReturnBadRequest_whenAdjustmentAmountIsInvalid(String badAmount) throws Exception {
+        var action = postedSave("Submit");
+        action.setAdjAmount(badAmount);
+        action.setAdjType("1");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(transactions, never()).getTransaction(any());
+    }
+
+    @Test
+    @DisplayName("should return 400 when duration is not a valid integer")
+    void shouldReturnBadRequest_whenDurationIsNotAnInteger() throws Exception {
+        var action = postedSave("Submit");
+        action.setW_rphysician("Y");
+        action.setW_duration("not-a-number");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(transactions, never()).getTransaction(any());
+    }
+
+    @Test
+    @DisplayName("should clear duration when regular physician is not Y")
+    void shouldClearDuration_whenRegularPhysicianIsNotYes() throws Exception {
+        Wcb form = new Wcb();
+        form.setDuration(5);
+        when(mockWcbDao.find(43)).thenReturn(form);
+
+        var action = postedSave("Submit");
+        action.setW_rphysician("N");
+        action.setW_duration("9");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(form.getDuration()).isZero();
+        assertThat(org.springframework.test.util.ReflectionTestUtils.getField(form, "duration")).isNull();
+        verify(mockWcbDao).merge(form);
     }
 
 }

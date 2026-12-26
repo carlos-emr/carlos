@@ -2709,7 +2709,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             return null;
         }
-        CasemgmtNoteLock selectedLock = ownedNoteLock(demo, selectedId);
+        CasemgmtNoteLock selectedLock = editingNoteLock(demo, selectedId, false);
         if (selectedLock == null) return null;
         CaseManagementNote source = newNote ? null : caseManagementMgr.getNote(noteId);
         if (!newNote && (source == null || !demo.equals(source.getDemographic_no()))) {
@@ -2860,7 +2860,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     private static void replaceCachedNoteLockIfCurrent(HttpSession session, String key, CasemgmtNoteLock stale,
                                                        CasemgmtNoteLock row) {
         synchronized (org.springframework.web.util.WebUtils.getSessionMutex(session)) {
-            if (session.getAttribute(key) == stale) {
+            if (session.getAttribute(key) == stale) { // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- server-owned cache key checked against exact captured lock object
                 session.setAttribute(key, row); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- the database row of the lock this session holds, under its authenticated patient cache key
             }
         }
@@ -2870,7 +2870,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     private static void removeCachedNoteLockIfCurrent(HttpSession session, String key, CasemgmtNoteLock expected) {
         if (expected == null) return;
         synchronized (org.springframework.web.util.WebUtils.getSessionMutex(session)) {
-            if (session.getAttribute(key) == expected) {
+            if (session.getAttribute(key) == expected) { // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- server-owned cache key checked against exact captured lock object
                 session.removeAttribute(key); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- only the exact previously authorized cache object
             }
         }
@@ -3050,7 +3050,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
     private void releaseNoteLock(String providerNo, Integer demographicNo, Long noteId) {
         logger.debug("REMOVING LOCK FOR PROVIDER " + providerNo + " DEMO " + demographicNo + " NOTE ID " + noteId);
-        casemgmtNoteLockDao.removeForSession(providerNo, demographicNo, noteId, request.getSession().getId());
+        String sessionId = request.getSession().getId();
+        casemgmtNoteLockDao.removeForSession(providerNo, demographicNo, noteId, sessionId); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- deletes only the current HTTP session's own lock row
     }
 
     /**
@@ -3079,7 +3080,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             int released = casemgmtNoteLockDao.removeForSession(providerNo, selectedPatient,
                     selectedNote, session.getId());
             if (released > 0) {
-                refreshAfterRelease(session, demoNo, selectedPatient, selectedNote, providerNo);
+                refreshAfterRelease(session, selectedPatient, selectedNote, providerNo);
             }
         } catch (NumberFormatException invalid) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -3099,12 +3100,12 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     private static final com.google.common.util.concurrent.Striped<java.util.concurrent.locks.Lock>
             RELEASE_REFRESH = com.google.common.util.concurrent.Striped.lock(256);
 
-    private void refreshAfterRelease(HttpSession session, String demo, int patient, long note, String provider) {
-        String cacheKey = "casemgmtNoteLock" + demo;
+    private void refreshAfterRelease(HttpSession session, int patient, long note, String provider) {
+        String cacheKey = "casemgmtNoteLock" + patient;
         var refresh = RELEASE_REFRESH.get(session.getId() + ":" + patient);
         refresh.lock();
         try {
-            CasemgmtNoteLock cached = (CasemgmtNoteLock) session.getAttribute(cacheKey);
+            CasemgmtNoteLock cached = (CasemgmtNoteLock) session.getAttribute(cacheKey); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- own-session patient lock cache keyed by parsed integer demographic number
             if (cached == null || !Objects.equals(cached.getDemographicNo(), patient)
                     || !Objects.equals(cached.getNoteId(), note)
                     || !Objects.equals(cached.getProviderNo(), provider)
@@ -3777,8 +3778,10 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return ISSUE_LIST_AJAX_RESULT;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    // FindSecBugs IMPROPER_UNICODE & BEAN_PROPERTY_INJECTION: case-insensitive comparison of an internal/domain value; BeanUtils.copyProperties copies server-owned CaseManagementEntryFormBean session state to a same-type staging copy. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(
+            value = {"IMPROPER_UNICODE", "BEAN_PROPERTY_INJECTION"},
+            justification = "IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value; BEAN_PROPERTY_INJECTION: Copies server-owned CaseManagementEntryFormBean session state to a same-type staging copy")
     public String issueDelete() throws Exception {
         if (!requireIssueWriteAccess()) return NONE;
         // Validate the submitted editor before staging either an issue-only deletion

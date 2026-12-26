@@ -448,11 +448,16 @@ public class EmailManager {
         Date creationDate = new Date();
 
         // Program 0 is where a clinic without programs files its notes. Nobody is a member of it, and
-        // the lookup refuses it, so such a note gets the doctor role like any other without a member.
+        // the lookup refuses it, so such a note gets the doctor role (or "0" if renamed) like any other without a member.
         ProgramProvider programProvider = NumberUtils.toLong(programId) > 0
                 ? programManager.getProgramProvider(providerNo, programId) : null;
-        SecRole doctorRole = caseManagementManager.getSecRoleByRoleName("doctor");
-        String role = programProvider != null ? String.valueOf(programProvider.getRoleId()) : String.valueOf(doctorRole.getId());
+        String role;
+        if (programProvider != null && programProvider.getRoleId() != null) {
+            role = String.valueOf(programProvider.getRoleId());
+        } else {
+            SecRole doctorRole = caseManagementManager.getSecRoleByRoleName("doctor");
+            role = doctorRole != null && doctorRole.getId() != null ? String.valueOf(doctorRole.getId()) : "0";
+        }
 
         CaseManagementNote caseManagementNote = new CaseManagementNote();
         caseManagementNote.setUpdate_date(creationDate);

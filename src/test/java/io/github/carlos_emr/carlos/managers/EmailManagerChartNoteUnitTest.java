@@ -207,4 +207,16 @@ class EmailManagerChartNoteUnitTest extends CarlosUnitTestBase {
         assertThat(log.isChartNoteMissing()).isFalse();
         verify(caseManagementManager, never()).saveNoteSimpleReturnID(any());
     }
+
+    @Test
+    @DisplayName("should fall back to role zero when programs are off and the doctor role was renamed")
+    void shouldFallBackToRoleZero_whenDoctorRoleIsRenamed() {
+        when(caseManagementManager.getSecRoleByRoleName("doctor")).thenReturn(null);
+
+        EmailLog log = send();
+
+        assertThat(log.getStatus()).isEqualTo(EmailLog.EmailStatus.SUCCESS);
+        assertThat(log.isChartNoteMissing()).isFalse();
+        assertThat(savedNote().getReporter_caisi_role()).isEqualTo("0");
+    }
 }

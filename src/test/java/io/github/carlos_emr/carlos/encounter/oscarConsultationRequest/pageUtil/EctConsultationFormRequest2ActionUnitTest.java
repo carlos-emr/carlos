@@ -1859,7 +1859,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(QueueDocumentLinkDao.class, mock(QueueDocumentLinkDao.class));
         registerMock(AttachmentOwnershipService.class, new AttachmentOwnershipService(ctlDocumentDao,
                 patientLabRoutingDao, eFormDataDao, mock(HRMDocumentToDemographicDao.class), consultationRequestDao));
-        when(ctlDocumentDao.findDocumentNosForDemographic(eq(1), anyCollection())).thenReturn(List.of(10));
+        when(ctlDocumentDao.findDocumentNosForDemographic(eq(1), anyCollection())).thenReturn(List.of(10, 12));
         when(eFormDataDao.findFdidsForDemographic(eq(1), anyCollection())).thenReturn(List.of(7));
         when(patientLabRoutingDao.findLabNosForDemographic(eq(1), eq(PatientLabRoutingDao.HL7), anyCollection()))
                 .thenReturn(List.of(30));
@@ -1867,6 +1867,10 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         EDoc ownDoc = mock(EDoc.class);
         when(ownDoc.getDocId()).thenReturn("10");
         when(ownDoc.getDescription()).thenReturn("Own referral letter");
+        when(ownDoc.isPrintable()).thenReturn(true);
+        EDoc ownNonPrintableDoc = mock(EDoc.class);
+        when(ownNonPrintableDoc.getDocId()).thenReturn("12");
+        when(ownNonPrintableDoc.isPrintable()).thenReturn(false);
         EDoc foreignDoc = mock(EDoc.class);
         when(foreignDoc.getDocId()).thenReturn("11");
         when(foreignDoc.getDescription()).thenReturn("Foreign discharge summary");
@@ -1897,7 +1901,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
                      (labData, context) -> when(labData.populateLabResultsData(any(), eq("1"), eq("9"), anyBoolean()))
                              .thenReturn(new ArrayList<>(List.of(ownLab, foreignLab, collidingCmlLab))))) {
             eDocUtilMock.when(() -> EDocUtil.listDocs(any(), eq("1"), eq("9"), anyBoolean()))
-                    .thenReturn(new ArrayList<>(List.of(ownDoc, foreignDoc)));
+                    .thenReturn(new ArrayList<>(List.of(ownDoc, ownNonPrintableDoc, foreignDoc)));
 
             List<String> names = EctConsultationFormRequest2Action.faxCoverAttachments(loggedInInfo, "9", "1", Locale.ENGLISH, consultationManager).documents();
 

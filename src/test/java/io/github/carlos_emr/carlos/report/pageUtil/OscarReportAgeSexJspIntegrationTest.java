@@ -114,7 +114,9 @@ class OscarReportAgeSexJspIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"en, 'May 2020', '', YYYY-MM-DD", "en, '', 31/12/2024, YYYY-MM-DD", "es, 'May 2020', '', AAAA-MM-DD",
+    @CsvSource({"en, 'May 2020', '', YYYY-MM-DD", "en, '', 31/12/2024, YYYY-MM-DD",
+            "en, 2026-02-31, '', YYYY-MM-DD", "en, '', 2026-02-29, YYYY-MM-DD",
+            "es, 'May 2020', '', AAAA-MM-DD",
             "fr, 'May 2020', '', AAAA-MM-JJ", "pl, 'May 2020', '', RRRR-MM-DD", "pt-BR, 'May 2020', '', AAAA-MM-DD"})
     @DisplayName("asks for a readable date instead of counting without the limit")
     void shouldAskForAReadableDate_whenADateCannotBeRead(String language, String begin, String end, String format) throws Exception {

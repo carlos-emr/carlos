@@ -58,7 +58,7 @@
 <%@page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.ReportAgeSexDao" %>
 
-<%@page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
+<%@page import="java.time.LocalDate, java.time.format.DateTimeFormatter, java.time.format.DateTimeParseException, java.time.format.ResolverStyle" %>
 <%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%
     String user_no = (String) session.getAttribute("user");
@@ -95,8 +95,24 @@
     String xml_vdate = request.getParameter("xml_vdate") == null ? "" : request.getParameter("xml_vdate");
     String xml_appointment_date = request.getParameter("xml_appointment_date") == null ? "" : request.getParameter("xml_appointment_date");
     // null means no limit: a patient without a Date Joined is in no range, so none is made up.
-    java.util.Date joinedFrom = ConversionUtils.fromDateString(xml_vdate);
-    java.util.Date joinedTo = ConversionUtils.fromDateString(xml_appointment_date);
+    DateTimeFormatter strictReportDate = DateTimeFormatter.ofPattern("uuuu-MM-dd", Locale.ROOT)
+            .withResolverStyle(ResolverStyle.STRICT);
+    java.util.Date joinedFrom = null;
+    if (!xml_vdate.isBlank()) {
+        try {
+            joinedFrom = new java.util.Date(java.sql.Date.valueOf(LocalDate.parse(xml_vdate.trim(), strictReportDate)).getTime());
+        } catch (DateTimeParseException ignored) {
+            // Leave null so unreadableDate flags the invalid input below.
+        }
+    }
+    java.util.Date joinedTo = null;
+    if (!xml_appointment_date.isBlank()) {
+        try {
+            joinedTo = new java.util.Date(java.sql.Date.valueOf(LocalDate.parse(xml_appointment_date.trim(), strictReportDate)).getTime());
+        } catch (DateTimeParseException ignored) {
+            // Leave null so unreadableDate flags the invalid input below.
+        }
+    }
     boolean unreadableDate = joinedFrom == null && !xml_vdate.isBlank() || joinedTo == null && !xml_appointment_date.isBlank();
 
 %>

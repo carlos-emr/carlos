@@ -191,7 +191,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
             }
 
             // This is to ensure that the dates and user entry id are not being updated on EVERY post.
-            if (optOut != consent.isOptout() || consent.getId() == null) {
+            if (optOut != consent.isOptout() || explicit != consent.isExplicit() || consent.getId() == null) {
                 currentDate = new Date(System.currentTimeMillis());
                 consent.setOptout(optOut);
                 // A new decision replaces the way the old one was given.

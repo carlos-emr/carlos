@@ -58,7 +58,8 @@ async function openPage(t, answer) {
     script.src = '/js/manageFaxes.js';
     script.dataset.contextPath = '';
     for (const text of ['resendPrompt', 'resendFailed', 'completeConfirm', 'resentStatusLabel', 'resolvedStatusLabel',
-      'searchFailed', 'resendUnconfirmed', 'completeUnconfirmed']) script.dataset[text] = text;
+      'searchFailed', 'resendUnconfirmed', 'completeUnconfirmed', 'cancelConfirm', 'cancelFailed', 'errorLabel',
+      'cancelledStatusLabel']) script.dataset[text] = text;
     script.onload = () => $(resolve);
     document.head.append(script);
   }));
@@ -116,6 +117,11 @@ const row = `<table id="content"><tbody><tr><td id="status0">ERROR</td><td>
     <button class="btn btn-link" type="button" data-fax-action="view">view</button>
     <button class="btn btn-link" id="resend_7003" type="button" data-fax-action="resend" data-destination="555-555-0123">resend</button>
     <button class="btn btn-link" id="complete_7003" type="button" data-fax-action="complete">resolve</button>
+  </div></td></tr></tbody></table>`;
+const cancelRow = `<table id="content"><tbody><tr><td id="status0">SENT</td><td>
+  <div data-job-id="7003" data-status="status0">
+    <button class="btn btn-link" type="button" data-fax-action="view">view</button>
+    <button class="btn btn-link" id="cancel_7003" type="button" data-fax-action="cancel">cancel</button>
   </div></td></tr></tbody></table>`;
 const failures = [['refuses the request', { status: 403, body: 'Forbidden' }], ['breaks down', { status: 500, body: '' }],
   ['cannot be reached', 'unreachable']];
@@ -186,4 +192,29 @@ test('an accepted resend and an accepted resolve change the row and load nothing
     assert.equal(faxes.requests.length, 2);
     assert.equal(faxes.dialogs.length, 1);
   }
+});
+
+test('a refused cancel displays the server message and falls back when none is returned', async t => {
+  for (const [reply, expectedAlert] of [
+    [{ json: { success: false, message: 'FAKE remote provider refused cancel' } }, 'FAKE remote provider refused cancel'],
+    [{ json: { success: false } }, 'cancelFailed'],
+  ]) {
+    const faxes = await openPage(t, form => form.method === 'CancelFax' ? reply : { contentType: 'text/html', body: cancelRow });
+    await faxes.search();
+    await faxes.page.locator('#cancel_7003').click();
+    await faxes.page.waitForFunction(() => $.active === 0);
+    assert.deepEqual(faxes.dialogs, ['cancelConfirm', expectedAlert]);
+    assert.deepEqual(faxes.requests.map(form => form.method), ['fetchFaxStatus', 'CancelFax']);
+    assert.equal(await faxes.page.locator('#cancel_7003').innerText(), 'errorLabel');
+  }
+});
+
+test('a cancel AJAX error reports unconfirmed and reloads the fax list', async t => {
+  const faxes = await openPage(t, form => form.method === 'CancelFax'
+    ? { status: 500, body: '' } : { contentType: 'text/html', body: cancelRow });
+  await faxes.search();
+  await faxes.page.locator('#cancel_7003').click();
+  await faxes.page.waitForFunction(() => $.active === 0);
+  assert.deepEqual(faxes.dialogs, ['cancelConfirm', 'cancelFailed']);
+  assert.deepEqual(faxes.requests.map(form => form.method), ['fetchFaxStatus', 'CancelFax', 'fetchFaxStatus']);
 });

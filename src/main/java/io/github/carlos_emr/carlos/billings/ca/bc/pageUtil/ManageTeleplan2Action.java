@@ -146,6 +146,10 @@ public class ManageTeleplan2Action extends ActionSupport {
             + "stored here was not changed. Teleplan may still have changed it: if the next connection is refused, "
             + "set the password here to the new one.";
 
+    /** Shown when Teleplan refused a password change without giving a reason. */
+    static final String PASSWORD_CHANGE_REFUSED =
+            "Teleplan refused the password change and gave no reason. The password was not changed.";
+
     /**
      * Shown when Get Sequence # got no reply with a result. The sequence stored here is kept: Teleplan named no
      * number to store.
@@ -588,14 +592,14 @@ public class ManageTeleplan2Action extends ActionSupport {
         }
 
         TeleplanBatchSendService sender = SpringUtils.getBean(TeleplanBatchSendService.class);
-        AtomicBoolean loginFailed = new AtomicBoolean(false);
+        AtomicReference<Exception> loginFailure = new AtomicReference<>();
         AtomicBoolean uploadStarted = new AtomicBoolean(false);
         // This Send's upload number, once its records are committed: a failure after that settles this upload only.
         AtomicReference<Long> recordedAttempt = new AtomicReference<>();
         TeleplanBatchSendService.SendResult sent;
         try {
             sent = sender.sendOnce(batchId, parseAttempt(request.getParameter("reconciledAttempt")),
-                    loginAndUpload(f, loginFailed, uploadStarted), recordedAttempt::set);
+                    loginAndUpload(f, loginFailure, uploadStarted), recordedAttempt::set);
         } catch (TeleplanBatchSendService.BatchBusyException _) {
             // Another Send holds the batch or another batch naming its claim file (a double click, another window):
             // nothing went to Teleplan, and the other Send's page says what happened to the file.
@@ -622,7 +626,7 @@ public class ManageTeleplan2Action extends ActionSupport {
             log.debug("sendFile End {}", LogSafe.sanitizeObject(sent.outcome()));
         }
 
-        return sendOutcomePage(loggedInInfo, sent, loginFailed.get());
+        return sendOutcomePage(loggedInInfo, sent, loginFailure.get());
     }
 
     /**
@@ -645,9 +649,9 @@ public class ManageTeleplan2Action extends ActionSupport {
      * The upload {@link TeleplanBatchSendService#sendOnce} runs under the batch's lock: it logs in to Teleplan there,
      * so a second Send waiting on the login while this one uploaded could not, once this upload's outcome turned out
      * unknown, take the lock and upload the claims again. A failed login sends no claims, so it is reported as
-     * nothing sent ({@code loginFailed}); {@code uploadStarted} is set just before the claim file goes out.
+     * nothing sent ({@code loginFailure}); {@code uploadStarted} is set just before the claim file goes out.
      */
-    private TeleplanBatchSendService.BatchUpload loginAndUpload(File claimFile, AtomicBoolean loginFailed,
+    private TeleplanBatchSendService.BatchUpload loginAndUpload(File claimFile, AtomicReference<Exception> loginFailure,
             AtomicBoolean uploadStarted) {
         return () -> {
             TeleplanAPI teleplan;
@@ -657,7 +661,7 @@ public class ManageTeleplan2Action extends ActionSupport {
                 teleplan = new TeleplanService().getTeleplanAPIForSend(userpass[0], userpass[1]);
             } catch (Exception e) {
                 // The login sends no claims, so nothing of the batch reached Teleplan.
-                loginFailed.set(true);
+                loginFailure.set(e);
                 throw new TeleplanNotSentException(e);
             }
             uploadStarted.set(true);
@@ -668,7 +672,7 @@ public class ManageTeleplan2Action extends ActionSupport {
 
     /** The submission page for a finished Send, with the message its outcome calls for. */
     private String sendOutcomePage(LoggedInInfo loggedInInfo, TeleplanBatchSendService.SendResult sent,
-            boolean loginFailed) {
+            Exception loginFailure) {
         switch (sent.outcome()) {
             case SENT:
                 return sendFinished(loggedInInfo, null);
@@ -685,7 +689,12 @@ public class ManageTeleplan2Action extends ActionSupport {
                 }
                 return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendRefused");
             case NOT_SENT:
-                return sendFinished(loggedInInfo, loginFailed
+                if (loginFailure instanceof TeleplanLogOnException logOn && logOn.isRefusal()) {
+                    request.setAttribute(ERROR_MESSAGE, logOnFailure(logOn));
+                    GenerateTeleplanFile2Action.publishPageScopes(request, securityInfoManager, loggedInInfo);
+                    return "submission";
+                }
+                return sendFinished(loggedInInfo, loginFailure != null
                         ? "billing.bc.manageTeleplan.sendLoginFailed"
                         : "billing.bc.manageTeleplan.sendNotDelivered");
             case EARLIER_SEND_UNCONFIRMED:
@@ -810,15 +819,23 @@ public class ManageTeleplan2Action extends ActionSupport {
 
 
         TeleplanAPI tAPI = new TeleplanAPI();
+        TeleplanResponse loginResponse;
         try {
             //THIS IS DIFFERENT BECAUSE THE NORMAL TELEPLAN SERVICE WILL THROW AN EXCEPTION BECAUSE IT CHECKS FOR RESULT OF SUCCESS.
             //IF PASSWORD HAS EXPIRED THE RESULTS is EXPIRED.PASSWORD
-            TeleplanResponse tr = tAPI.login(userpass[0], userpass[1]);
-
-
+            loginResponse = tAPI.login(userpass[0], userpass[1]);
         } catch (Exception e) {
             log.debug("Failed to connect to Teleplan API in changePass: {}", LogSafe.exceptionTrace(e));
             request.setAttribute(ERROR_MESSAGE, "Failed to connect to Teleplan. Please try again or contact support.");
+            return SUCCESS;
+        }
+        if (loginResponse == null) {
+            request.setAttribute(ERROR_MESSAGE, NO_TELEPLAN_ANSWER);
+            return SUCCESS;
+        }
+        if (!loginResponse.isSuccess() && !"EXPIRED.PASSWORD".equals(loginResponse.getResult())) {
+            request.setAttribute(ERROR_MESSAGE,
+                    teleplanReason(loginResponse.getMsgs(), "billing.bc.manageTeleplan.logOnRefused"));
             return SUCCESS;
         }
 
@@ -829,7 +846,9 @@ public class ManageTeleplan2Action extends ActionSupport {
         }
         log.debug("change password {}", LogSafe.sanitize(tr.getResult()));
         if (!tr.isSuccess()) {
-            request.setAttribute(ERROR_MESSAGE, tr.getMsgs());
+            String message = tr.getMsgs();
+            request.setAttribute(ERROR_MESSAGE,
+                    message == null || message.isBlank() ? PASSWORD_CHANGE_REFUSED : message.trim());
         } else {
             dao.saveUpdatePasssword(newpass);
             request.setAttribute(RESULT_MESSAGE,
@@ -850,16 +869,8 @@ public class ManageTeleplan2Action extends ActionSupport {
 
         Date billingDate = new Date();
 
-        TeleplanUserPassDAO dao = new TeleplanUserPassDAO();
-        String[] userpass = dao.getUsernamePassword();
-        TeleplanService tService = new TeleplanService();
-
-        TeleplanAPI tAPI = null;
-        try {
-            tAPI = tService.getTeleplanAPI(userpass[0], userpass[1]);
-        } catch (Exception e) {
-            log.debug("Failed to connect to Teleplan API in checkElig: {}", LogSafe.exceptionTrace(e));
-            request.setAttribute(ERROR_MESSAGE, "Failed to connect to Teleplan. Please try again or contact support.");
+        TeleplanAPI tAPI = logOn(new TeleplanService());
+        if (tAPI == null) {
             return "checkElig";
         }
 

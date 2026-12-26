@@ -231,6 +231,48 @@ class EFormReportToolDaoImplTest {
         verify(mockEntityManager, org.mockito.Mockito.never()).createNativeQuery(anyString());
     }
 
+    @Test
+    void shouldExcludeFixedMetadataColumns_whenCreatingReportTable() {
+        EFormReportTool reportTool = new EFormReportTool();
+        reportTool.setName("report_meta");
+        Query query = mock(Query.class);
+        when(mockEntityManager.createNativeQuery(anyString())).thenReturn(query);
+
+        dao.addNew(reportTool, new EForm(), List.of(
+                "id", "FDID", "demographicNo", "dateFormCreated", "providerNo", "eft_latest", "DateCreated", "custom_answer"), "101");
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(mockEntityManager).createNativeQuery(sql.capture());
+        assertThat(sql.getValue()).endsWith("dateCreated timestamp NOT NULL ,`custom_answer` text)");
+    }
+
+    @Test
+    void shouldSkipMetadataAndUnknownColumns_whenPopulatingReportTableItem() {
+        Query query = mock(Query.class);
+        when(mockEntityManager.createNativeQuery(anyString())).thenReturn(query);
+        EFormReportTool report = new EFormReportTool();
+        report.setName("safe");
+        report.setTableName("ERT_safe12345670");
+
+        dao.populateReportTableItem(
+                report,
+                Set.of("id", "fdid", "demographicNo", "dateFormCreated", "providerNo", "eft_latest", "dateCreated", "known_field"),
+                List.of(
+                        buildValue("ID", "999"),
+                        buildValue("providerNo", "spoof"),
+                        buildValue("unknown_field", "dropped"),
+                        buildValue("known_field", "kept")),
+                7, 21, new Date(0L), "101");
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(mockEntityManager).createNativeQuery(sql.capture());
+        assertThat(sql.getValue())
+                .contains("dateCreated, `known_field`)")
+                .doesNotContain("`ID`", "`providerNo`", "`unknown_field`")
+                .endsWith("now(), ?5)");
+        verify(query).setParameter(5, "kept");
+    }
+
     private static EFormValue buildValue(String varName, String varValue) {
         EFormValue value = new EFormValue();
         value.setVarName(varName);

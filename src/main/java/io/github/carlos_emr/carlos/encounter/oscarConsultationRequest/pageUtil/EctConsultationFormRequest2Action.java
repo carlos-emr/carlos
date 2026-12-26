@@ -1125,8 +1125,10 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         AttachmentOwnershipService ownership = SpringUtils.getBean(AttachmentOwnershipService.class);
         Integer ownerDemographicNo = Integer.valueOf(demographicNo);
         List<String> documents = new ArrayList<>();
-        List<EDoc> attachedDocumentList = ownership.retainOwned(DocumentType.DOC, ownerDemographicNo,
+        List<EDoc> ownedDocumentList = ownership.retainOwned(DocumentType.DOC, ownerDemographicNo,
                 EDocUtil.listDocs(loggedInInfo, demographicNo, requestId, EDocUtil.ATTACHED), EDoc::getDocId);
+        List<EDoc> attachedDocumentList = ownedDocumentList == null ? null
+                : ownedDocumentList.stream().filter(EDoc::isPrintable).toList();
         CommonLabResultData commonLabResultData = new CommonLabResultData();
         List<LabResultData> listedLabs = commonLabResultData.populateLabResultsData(
                 loggedInInfo, demographicNo, requestId, CommonLabResultData.ATTACHED);

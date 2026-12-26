@@ -176,6 +176,21 @@ class ScheduleEditTemplateJspIntegrationTest {
                 .containsExactly(name + " |FAKE </option><b>\"rest\" &lt;");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"Save", "Delete"})
+    @DisplayName("a Public Save or Delete without a name parameter renders cleanly without throwing NPE")
+    void shouldRenderWithoutError_whenPublicSaveOrDeleteOmitsNameParameter(String operation) throws Exception {
+        store(PUBLIC, "P:FAKE Existing");
+
+        server.request(PAGE)
+                .parameter("providerid", PUBLIC)
+                .parameter("providername", "Public")
+                .parameter("dboperation", operation)
+                .post().render(_ -> { }).assertOk();
+
+        assertThat(names()).containsExactly("P:FAKE Existing");
+    }
+
     private static Document post(String owner, String name, String operation, String summary) throws Exception {
         JspRenderServer.Request request = server.request(PAGE).parameter("providerid", owner)
                 .parameter("providername", "FAKE owner").parameter("name", name).parameter("summary", summary)

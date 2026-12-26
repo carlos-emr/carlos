@@ -213,4 +213,24 @@ class BillingmasterDaoSargableDateUnitTest {
         assertThat(blankSql).isEmpty();
         assertThat(blankParams).isEmpty();
     }
+
+    @Test
+    void shouldTrimStoredDateBeforeCutDayCheck_andNormalizeHyphenAndDotSeparators() {
+        assertThat(BcBillingDates.storedOrNull(" 2026/1/1 ")).isNull();
+        assertThat(BcBillingDates.storedOrNull(" 2026-1-2")).isNull();
+        assertThat(BcBillingDates.storedOrNull(" 2026.1.3")).isNull();
+        assertThat(BcBillingDates.storedOrNull(" 2026/1/5 ")).isEqualTo("20260105");
+
+        assertThat(BcBillingDates.reportDay("2026-01-", "2026-01-15")).isEqualTo("20260115");
+        assertThat(BcBillingDates.reportDay("2026.01.", "2026-01-15")).isEqualTo("20260115");
+        assertThat(BcBillingDates.reportDay(" 2026-1-1 ", "2026-01-15")).isEqualTo("20260115");
+        assertThat(BcBillingDates.reportDay("   ", "2026-01-15")).isEqualTo("   ");
+
+        String sql = BcBillingDates.serviceDateCondition(
+                "bm.service_date", "b.billing_date", "2026-01-01", "2026-01-31", true, value -> "?");
+        assertThat(sql)
+                .contains("trim(bm.service_date) <> ''")
+                .contains("replace(replace(replace(trim(bm.service_date), '-', '/'), '.', '/'), '/0', '/')")
+                .contains("replace(replace(replace(b.billing_date, '-', '/'), '.', '/'), '/0', '/')");
+    }
 }

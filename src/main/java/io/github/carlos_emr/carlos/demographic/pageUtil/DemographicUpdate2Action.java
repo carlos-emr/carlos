@@ -26,7 +26,6 @@ import io.github.carlos_emr.carlos.phone.PhoneFormErrors;
 import io.github.carlos_emr.carlos.phone.PhoneFormResult;
 import io.github.carlos_emr.carlos.phone.PhoneFormValidator;
 import io.github.carlos_emr.carlos.phone.PhoneRoute;
-import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.SxmlMisc;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
@@ -69,12 +68,17 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.IOException;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -132,6 +136,9 @@ public class DemographicUpdate2Action extends ActionSupport {
 
     /** The form's date of request for the waiting list. */
     private static final String WAITING_LIST_DATE = "waiting_list_referral_date";
+
+    private static final DateTimeFormatter STRICT_THREE_BOX_DATE =
+            DateTimeFormatter.ofPattern("uuuu-M-d", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
 
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
@@ -244,9 +251,11 @@ public class DemographicUpdate2Action extends ActionSupport {
             return ERROR;
         }
 
-        applyForm(demographic, proNo);
+        List<String> dateValidationErrors = new ArrayList<>();
+        applyForm(demographic, proNo, dateValidationErrors);
 
         List<String> fieldLengthValidationErrors = new ArrayList<>(demographic.validateFieldLengths());
+        fieldLengthValidationErrors.addAll(dateValidationErrors);
         // The custom fields (alert, nurse, resident, midwife) and the waiting-list note are written
         // after the patient row, so they are checked here too, before anything is saved (#5869).
         fieldLengthValidationErrors.addAll(postedCust(demographicNo, null).validateFieldLengths());
@@ -306,8 +315,8 @@ public class DemographicUpdate2Action extends ActionSupport {
             hinDupCheckException = true;
         }
 
-        if (request.getParameter("hin") != null && request.getParameter("hin").length() > 5 && !hinDupCheckException) {
-            String paramNameHin = request.getParameter("hin").trim();
+        String paramNameHin = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("hin"));
+        if (paramNameHin != null && paramNameHin.length() > 5 && !hinDupCheckException) {
             // The whole number is compared, as registration does. A holder without a version code counts
             // like any other: some cards have none. Only BC version 66 marks a number that a newborn shares.
             for (Demographic hinDemo : demographicDao.searchByHealthCard(paramNameHin)) {
@@ -502,7 +511,7 @@ public class DemographicUpdate2Action extends ActionSupport {
      * Whether {@code patient} was merged into another chart. It keeps the health number, which the
      * remaining chart usually holds too, so it does not count as another holder.
      */
-    private static boolean isMergedAway(Demographic patient) {
+    static boolean isMergedAway(Demographic patient) {
         return "MERGED".equals(patient.getPatientStatus())
                 || !patient.getDemographicNo().equals(
                         SpringUtils.getBean(DemographicMergeResolver.class).findHead(patient.getDemographicNo()));
@@ -524,6 +533,10 @@ public class DemographicUpdate2Action extends ActionSupport {
      * whatever the locked row holds.
      */
     private void applyForm(Demographic demographic, String proNo) {
+        applyForm(demographic, proNo, null);
+    }
+
+    private void applyForm(Demographic demographic, String proNo, List<String> dateErrors) {
         applyControl("last_name", value -> demographic.setLastName(org.apache.commons.lang3.StringUtils.trimToEmpty(value)));
         applyControl("first_name", value -> demographic.setFirstName(org.apache.commons.lang3.StringUtils.trimToEmpty(value)));
         applyControl("middleNames", value -> demographic.setMiddleNames(normalizeOptionalMiddleNames(value)));
@@ -582,81 +595,109 @@ public class DemographicUpdate2Action extends ActionSupport {
         demographic.setGender(request.getParameter("gender"));
         demographic.setPronoun(request.getParameter("pronouns"));
 
-        String yearTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("date_joined_year"));
-        String monthTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("date_joined_month"));
-        String dayTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("date_joined_date"));
-        if (yearTmp != null && monthTmp != null && dayTmp != null) {
-            demographic.setDateJoined(MyDateFormat.getSysDate(yearTmp + '-' + monthTmp + '-' + dayTmp));
-        } else {
-            demographic.setDateJoined(null);
-        }
+        demographic.setDateJoined(parseStrictThreeBoxDate(
+                request.getParameter("date_joined_year"),
+                request.getParameter("date_joined_month"),
+                request.getParameter("date_joined_date"),
+                "Date Joined", dateErrors));
 
-        yearTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("end_date_year"));
-        monthTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("end_date_month"));
-        dayTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("end_date_date"));
-        if (yearTmp != null && monthTmp != null && dayTmp != null) {
-            demographic.setEndDate(MyDateFormat.getSysDate(yearTmp + '-' + monthTmp + '-' + dayTmp));
-        } else {
-            demographic.setEndDate(null);
-        }
+        demographic.setEndDate(parseStrictThreeBoxDate(
+                request.getParameter("end_date_year"),
+                request.getParameter("end_date_month"),
+                request.getParameter("end_date_date"),
+                "End Date", dateErrors));
 
         // Each part of these two dates can be locked on its own; a date with a locked part is kept whole.
         if (!isLeftOutOfForm("eff_date_year") && !isLeftOutOfForm("eff_date_month")
                 && !isLeftOutOfForm("eff_date_date")) {
-            yearTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("eff_date_year"));
-            monthTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("eff_date_month"));
-            dayTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("eff_date_date"));
-            if (yearTmp != null && monthTmp != null && dayTmp != null) {
-                demographic.setEffDate(MyDateFormat.getSysDate(yearTmp + '-' + monthTmp + '-' + dayTmp));
-            } else {
-                demographic.setEffDate(null);
-            }
+            demographic.setEffDate(parseStrictThreeBoxDate(
+                    request.getParameter("eff_date_year"),
+                    request.getParameter("eff_date_month"),
+                    request.getParameter("eff_date_date"),
+                    "Effective Date", dateErrors));
         }
 
         if (!isLeftOutOfForm("hc_renew_date_year") && !isLeftOutOfForm("hc_renew_date_month")
                 && !isLeftOutOfForm("hc_renew_date_date")) {
-            yearTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("hc_renew_date_year"));
-            monthTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("hc_renew_date_month"));
-            dayTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("hc_renew_date_date"));
-            if (yearTmp != null && monthTmp != null && dayTmp != null) {
-                demographic.setHcRenewDate(MyDateFormat.getSysDate(yearTmp + '-' + monthTmp + '-' + dayTmp));
-            } else {
-                demographic.setHcRenewDate(null);
-            }
+            demographic.setHcRenewDate(parseStrictThreeBoxDate(
+                    request.getParameter("hc_renew_date_year"),
+                    request.getParameter("hc_renew_date_month"),
+                    request.getParameter("hc_renew_date_date"),
+                    "HC Renew Date", dateErrors));
         }
 
         if (!isLeftOutOfForm("roster_date_year") && !isLeftOutOfForm("roster_date_month")
                 && !isLeftOutOfForm("roster_date_day")) {
-            yearTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("roster_date_year"));
-            monthTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("roster_date_month"));
-            dayTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("roster_date_day"));
-            if (yearTmp != null && monthTmp != null && dayTmp != null) {
-                demographic.setRosterDate(MyDateFormat.getSysDate(yearTmp + '-' + monthTmp + '-' + dayTmp));
-            } else {
-                demographic.setRosterDate(null);
-            }
+            demographic.setRosterDate(parseStrictThreeBoxDate(
+                    request.getParameter("roster_date_year"),
+                    request.getParameter("roster_date_month"),
+                    request.getParameter("roster_date_day"),
+                    "Roster Date", dateErrors));
         }
 
         if (!isLeftOutOfForm("roster_termination_date_year") && !isLeftOutOfForm("roster_termination_date_month")
                 && !isLeftOutOfForm("roster_termination_date_day")) {
-            yearTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("roster_termination_date_year"));
-            monthTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("roster_termination_date_month"));
-            dayTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("roster_termination_date_day"));
-            if (yearTmp != null && monthTmp != null && dayTmp != null) {
-                demographic.setRosterTerminationDate(MyDateFormat.getSysDate(yearTmp + '-' + monthTmp + '-' + dayTmp));
-            } else {
-                demographic.setRosterTerminationDate(null);
-            }
+            demographic.setRosterTerminationDate(parseStrictThreeBoxDate(
+                    request.getParameter("roster_termination_date_year"),
+                    request.getParameter("roster_termination_date_month"),
+                    request.getParameter("roster_termination_date_day"),
+                    "Roster Termination Date", dateErrors));
         }
 
-        yearTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("patientstatus_date_year"));
-        monthTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("patientstatus_date_month"));
-        dayTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("patientstatus_date_day"));
-        if (yearTmp != null && monthTmp != null && dayTmp != null) {
-            demographic.setPatientStatusDate(MyDateFormat.getSysDate(yearTmp + '-' + monthTmp + '-' + dayTmp));
-        } else {
-            demographic.setPatientStatusDate(null);
+        demographic.setPatientStatusDate(parseStrictThreeBoxDate(
+                request.getParameter("patientstatus_date_year"),
+                request.getParameter("patientstatus_date_month"),
+                request.getParameter("patientstatus_date_day"),
+                "Patient Status Date", dateErrors));
+    }
+
+    /**
+     * Parses a three-box demographic calendar date strictly so impossible dates such as 2026-02-31
+     * are refused instead of rolling forward. Returns {@code null} without error when any box is blank.
+     */
+    static Date parseStrictThreeBoxDate(String year, String month, String day,
+                                        String fieldLabel, List<String> dateErrors) {
+        String yearTmp = org.apache.commons.lang3.StringUtils.trimToNull(year);
+        String monthTmp = org.apache.commons.lang3.StringUtils.trimToNull(month);
+        String dayTmp = org.apache.commons.lang3.StringUtils.trimToNull(day);
+        if (yearTmp == null || monthTmp == null || dayTmp == null) {
+            return null;
         }
+        if (!isAsciiDigits(yearTmp, 4, 4) || !isAsciiDigits(monthTmp, 1, 2) || !isAsciiDigits(dayTmp, 1, 2)) {
+            if (dateErrors != null) {
+                dateErrors.add(fieldLabel + " is not a valid calendar date.");
+            }
+            return null;
+        }
+        try {
+            LocalDate parsed = LocalDate.parse(yearTmp + '-' + monthTmp + '-' + dayTmp, STRICT_THREE_BOX_DATE);
+            if (parsed.getYear() <= 0) {
+                if (dateErrors != null) {
+                    dateErrors.add(fieldLabel + " is not a valid calendar date.");
+                }
+                return null;
+            }
+            return new Date(java.sql.Date.valueOf(parsed).getTime());
+        } catch (DateTimeParseException _) {
+            if (dateErrors != null) {
+                dateErrors.add(fieldLabel + " is not a valid calendar date.");
+            }
+            return null;
+        }
+    }
+
+    private static boolean isAsciiDigits(String value, int minLength, int maxLength) {
+        int len = value.length();
+        if (len < minLength || len > maxLength) {
+            return false;
+        }
+        for (int i = 0; i < len; i++) {
+            char c = value.charAt(i);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

@@ -62,7 +62,11 @@ public final class BcBillingDates {
      * @return the yyyyMMdd date, or null when it is not certain which day was typed
      */
     public static String storedOrNull(String stored) {
-        return stored == null || CUT_DAY.matcher(stored).matches() ? null : typedOrNull(stored);
+        if (stored == null) {
+            return null;
+        }
+        String trimmed = stored.trim();
+        return CUT_DAY.matcher(trimmed).matches() ? null : typedOrNull(trimmed);
     }
 
     /**
@@ -79,7 +83,7 @@ public final class BcBillingDates {
         }
         String text = stored.trim();
         if (invoiceDate != null
-                && invoiceDate.replace('-', '/').replace("/0", "/").startsWith(text.replace("/0", "/"))) {
+                && normalizeDatePrefix(invoiceDate).startsWith(normalizeDatePrefix(text))) {
             return invoiceDate.replace("-", "");
         }
         String day = typedOrNull(text);
@@ -88,6 +92,10 @@ public final class BcBillingDates {
             day = typedOrNull((text.compareTo("70") < 0 ? "20" : "19") + text);
         }
         return day == null ? stored : day;
+    }
+
+    private static String normalizeDatePrefix(String value) {
+        return value.replace('-', '/').replace('.', '/').replace("/0", "/");
     }
 
     /**
@@ -159,8 +167,10 @@ public final class BcBillingDates {
 
     /** The date of the invoice where the stored text is its beginning, with or without zeros. The text otherwise. */
     private static String wholeDate(String column, String invoiceDate) {
-        return "case when replace(replace(" + invoiceDate + ", '-', '/'), '/0', '/') like concat(replace("
-                + column + ", '/0', '/'), '%') then replace(" + invoiceDate + ", '-', '') else " + column + " end";
+        String normalizedInvoice = "replace(replace(replace(" + invoiceDate + ", '-', '/'), '.', '/'), '/0', '/')";
+        String normalizedColumn = "replace(replace(replace(trim(" + column + "), '-', '/'), '.', '/'), '/0', '/')";
+        return "case when trim(" + column + ") <> '' and " + normalizedInvoice + " like concat("
+                + normalizedColumn + ", '%') then replace(" + invoiceDate + ", '-', '') else " + column + " end";
     }
 
     private static String textRange(String column, String from, String before, UnaryOperator<String> bind) {

@@ -146,7 +146,7 @@
         <%@ include file="record-calendar-language.jspf" %>
 
         <!-- calendar setup helper function -->
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js" integrity="sha384-1ObtjUSnD0nJSuDtx1YOdu37sSG7ACvb1guxoDrQOQenJPd01c0SH45fisZKFD8y"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js" integrity="sha384-iPPKB+RExwftCKuWCyQVOjkgznFALS1CQOG3OVA5oPk+wbNf4N6GaZEr+Hc5+lf4"></script>
 
         <script type="text/javascript" src="<%=request.getContextPath() %>/js/check_hin.js" integrity="sha384-0N9DTIPAkj7bgCQjBtZYS342t++3Ek6Q+oqFwy4ltxTphto/Zn0BvpyCMVb7RIcT"></script>
 
@@ -155,7 +155,7 @@
 
         <script src="${pageContext.request.contextPath}/js/demographic/province-lists.js" integrity="sha384-PQodwyYMsk8Ck7O3mVqz++v9qmyuyyHg813enNnP3Wu7jg5udCzhV5Wl1fT0rUwO"
                 data-context-path="${pageContext.request.contextPath}"></script>
-        <script src="${pageContext.request.contextPath}/js/demographic/registration.js" integrity="sha384-xkVTDTBKCmKD7231vvJS2YByK5m+yS/8nSjhHL/W2YKMB0kjIEcDXHqiOojA8tve"
+        <script src="${pageContext.request.contextPath}/js/demographic/registration.js" integrity="sha384-OxzPwFLyDOyirl9KTX1BF5G29mWJk/Epcz3VM/sj+ZVvQfrdmwm9rjDnp2gH878I"
                 data-validate-postal="${recordScripts.validatePostal}"
                 data-iso-enabled="${recordScripts.isoEnabled}"
                 data-msg-enrolled-to-required="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.add.msgEnrolledToRequired")) %>"

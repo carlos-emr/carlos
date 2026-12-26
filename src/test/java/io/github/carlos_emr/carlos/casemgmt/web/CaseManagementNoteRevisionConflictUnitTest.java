@@ -1654,4 +1654,27 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(form.getCaseNote().getNote()).isEqualTo("Unsaved draft");
         assertThat(form.getCaseNote().getObservation_date()).isNotNull();
     }
+
+    @Test
+    void shouldAcquirePendingLock_whenAjaxSaveRunsOnPlainLinkEditor() throws Exception {
+        form.setLockPending(true);
+        request.getSession().removeAttribute("casemgmtNoteLock101");
+        when(manager.getMostRecentNote(note.getUuid())).thenReturn(note);
+        doAnswer(call -> {
+            CasemgmtNoteLock created = call.getArgument(0);
+            created.setId(22L);
+            when(locks.find(22L)).thenReturn(created);
+            return null;
+        }).when(locks).persist(any(CasemgmtNoteLock.class));
+        when(manager.saveCompactNoteRevision(any(), any(), anyList(), eq("7"))).thenAnswer(call -> {
+            CaseManagementNote saved = ((CaseManagementNote) call.getArgument(1)).copyForRevision();
+            saved.setId(600L);
+            return new CaseManagementManager.CompactSaveResult(saved, List.of());
+        });
+
+        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        assertThat(form.isLockPending()).isFalse();
+        assertThat(form.getCaseNote().getId()).isEqualTo(600L);
+        verify(locks).persist(any(CasemgmtNoteLock.class));
+    }
 }

@@ -138,7 +138,7 @@
 
         <!-- the following script defines the Calendar.setup helper function, which makes
        adding a calendar a matter of 1 or 2 lines of code. -->
-        <script type="text/javascript" src="<%=request.getContextPath()%>/share/calendar/calendar-setup.js" integrity="sha384-1ObtjUSnD0nJSuDtx1YOdu37sSG7ACvb1guxoDrQOQenJPd01c0SH45fisZKFD8y"></script>
+        <script type="text/javascript" src="<%=request.getContextPath()%>/share/calendar/calendar-setup.js" integrity="sha384-iPPKB+RExwftCKuWCyQVOjkgznFALS1CQOG3OVA5oPk+wbNf4N6GaZEr+Hc5+lf4"></script>
 
         <script type="text/javascript" src="<%=request.getContextPath()%>/library/jquery/jquery-ui-1.14.2.min.js" integrity="sha384-tBcEcHGtNy7/Mx08+YxuvQ6v6s0N2jgehtFiT+bLtGwTj/txXtB/L5GqXfggm5sS"></script>
         <script defer src="${carlos:forHtmlAttribute(ctx)}/demographic/eligibilityDialog.js" integrity="sha384-E+O92F53hvPwKLhCrOvOw+iKRaS5mVwdUAuW6nox6Im+t/VdjIZtw2jekFTGiOOs"></script>
@@ -161,7 +161,7 @@
         <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/menutility.js" integrity="sha384-jZ4kOU0+Bw6RLGU0DJQ9HpoI3t8ZzXpfPQVJ6zMMTA9J6hiY43V8zwrS41xC1QVi"
                 type="text/javascript"></script>
 
-        <script src="${pageContext.request.contextPath}/js/demographic/record-navigation.js" integrity="sha384-hwtbc3fFNJmRxGgs45KnMz1Slwv2za2DIB3b2Bm8nolWatDePDjke6NO+yBb997c"
+        <script src="${pageContext.request.contextPath}/js/demographic/record-navigation.js" integrity="sha384-qsyhycat2VcWJluVxPgR0Ks++i/UDcZEaiY5H16/1U/gw4mUuKNDw2bfqWaYc73s"
                 data-validate-postal="${recordScripts.validatePostal}"
                 data-msg-invalid-postal-code="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.add.msgInvalidPostalCode")) %>"
                 data-open-encounter-in-tab="${recordScripts.openEncounterInTab}"

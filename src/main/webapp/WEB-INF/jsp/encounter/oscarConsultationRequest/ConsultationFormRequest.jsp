@@ -345,9 +345,11 @@
             pageContext.setAttribute("attachedForms", attachedForms);
             pageContext.setAttribute("attachedEForms", attachedEForms);
             pageContext.setAttribute("attachedHRMDocuments", attachedHRMDocuments);
+            List<EDoc> printableDocuments = attachedDocuments == null ? java.util.List.of()
+                    : attachedDocuments.stream().filter(EDoc::isPrintable).toList();
             request.setAttribute(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationAttachmentsNotIncluded.REQUEST_ATTRIBUTE,
                 io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationAttachmentsNotIncluded.describe(
-                    editSnapshot.stored(), attachedDocuments, attachedEForms, attachedForms, attachedHRMDocuments,
+                    editSnapshot.stored(), printableDocuments, attachedEForms, attachedForms, attachedHRMDocuments,
                     io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request)));
 
         }
@@ -3228,7 +3230,7 @@ if (userAgent != null) {
                                                             <c:set var="appointmentInstructionListed" value="${ true }"/>
                                                         </c:if>
                                                         <c:if test="${ appointmentInstruction.active or EctConsultationFormRequest2Form.appointmentInstructions eq appointmentInstruction.value }">
-                                                            <option value="${ appointmentInstruction.value }" ${ EctConsultationFormRequest2Form.appointmentInstructions eq appointmentInstruction.value ? 'selected' : '' }>
+                                                            <option value="${carlos:forHtmlAttribute(appointmentInstruction.value)}" ${ EctConsultationFormRequest2Form.appointmentInstructions eq appointmentInstruction.value ? 'selected' : '' }>
                                                                 ${carlos:forHtml(appointmentInstruction.label)}
                                                             </option>
                                                         </c:if>

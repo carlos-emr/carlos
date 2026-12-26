@@ -235,7 +235,7 @@ public class WCBTeleplanSubmission {
                         + Misc.forwardZero(Misc.cleanNumber(wcb.getW_phone()), 7)
                         + noteField(wcb.getW_address(), 25)
                         + noteField(wcb.getW_city(), 20)
-                        + Misc.backwardSpace(wcb.getW_postal(), 6)
+                        + Misc.backwardSpace(wcb.getW_postal() == null ? "" : wcb.getW_postal().replaceAll("\\s+", ""), 6)
                         + Misc.forwardZero(Misc.cleanNumber(wcb.getW_emparea()), 3)
                         + Misc.forwardZero(Misc.cleanNumber(wcb.getW_empphone()), 7)
                         + noteField(wcb.getW_empname(), 25)

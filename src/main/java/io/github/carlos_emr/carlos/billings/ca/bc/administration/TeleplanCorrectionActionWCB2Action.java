@@ -175,6 +175,32 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
                 return NONE;
             }
         }
+        Integer parsedDuration = null;
+        String rawDuration = answer(getW_duration());
+        if (rawDuration != null) {
+            try {
+                parsedDuration = Integer.valueOf(rawDuration.strip());
+            } catch (NumberFormatException _) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Check the WorkSafeBC duration value.");
+                return NONE;
+            }
+        }
+        Double signedAdjustment = null;
+        String rawAdjAmount = getAdjAmount();
+        if (rawAdjAmount != null && !rawAdjAmount.isBlank()) {
+            try {
+                double dblAdj = Math.abs(Double.parseDouble(rawAdjAmount.strip()));
+                // if 1 this adjustment is a debit
+                if ("1".equals(getAdjType())) {
+                    dblAdj = -dblAdj;
+                }
+                BillingHistoryDAO.amountReceivedText(dblAdj);
+                signedAdjustment = dblAdj;
+            } catch (IllegalArgumentException _) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Check the WorkSafeBC adjustment amount.");
+                return NONE;
+            }
+        }
         // Older clients can omit a field. A posted blank must not clear a claim's fee.
         String fee = postedFee("w_feeitem", getW_feeitem());
         String extra = postedFee("w_extrafeeitem", getW_extrafeeitem());
@@ -183,10 +209,13 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
             return NONE;
         }
 
+        final Integer validatedDuration = parsedDuration;
+        final Double validatedAdjustment = signedAdjustment;
         try {
             // The claim, invoice, history and form must all commit before a successful redirect.
             new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
-                    .executeWithoutResult(transaction -> saveCorrection(serviceDate, icd9, fee, extra));
+                    .executeWithoutResult(transaction ->
+                            saveCorrection(serviceDate, icd9, fee, extra, validatedAdjustment, validatedDuration));
         } catch (FormChanged ex) {
             response.sendError(HttpServletResponse.SC_CONFLICT,
                     "Check the WorkSafeBC form and reopen the claim for the fee item you want to correct.");
@@ -210,7 +239,8 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return code.isEmpty() && request.getParameter(field) == null ? null : code;
     }
 
-    private void saveCorrection(LocalDate serviceDate, String icd9, String fee, String extra) {
+    private void saveCorrection(LocalDate serviceDate, String icd9, String fee, String extra,
+                                Double validatedAdjustment, Integer validatedDuration) {
         // The generic status writer commits independently. Change the managed claim under
         // the same row lock used by remittances, so a failed form save rolls it back too.
         BillingmasterDAO masters = SpringUtils.getBean(BillingmasterDAO.class);
@@ -246,14 +276,9 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
             statusChanged = true;
         }
         BillingHistoryDAO dao = new BillingHistoryDAO();
-        //If the adjustment amount field isn't empty, create an archive of the adjustment
-        if (this.getAdjAmount() != null && !"".equals(this.getAdjAmount())) {
-            double dblAdj = Math.abs(Double.valueOf(this.getAdjAmount()).doubleValue());
-            //if 1 this adjustment is a debit
-            if ("1".equals(this.getAdjType())) {
-                dblAdj = dblAdj * -1.0;
-            }
-            dao.createBillingHistoryArchive(this.getId(), dblAdj, MSPReconcile.PAYTYPE_IA);
+        // If the adjustment amount field isn't empty, create an archive of the adjustment
+        if (validatedAdjustment != null) {
+            dao.createBillingHistoryArchive(this.getId(), validatedAdjustment.doubleValue(), MSPReconcile.PAYTYPE_IA);
             boolean[] settled = {false};
             new MSPReconcile().settleIfBalanced(getId(), nextStatus -> {
                 claim.setBillingstatus(nextStatus);
@@ -318,7 +343,8 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         w.setDob(ConversionUtils.fromDateString(d.getYearOfBirth() + "-" + d.getMonthOfBirth() + "-" + d.getDateOfBirth()));
         w.setAddress(chartValueForForm(d.getAddress(), w.getAddress(), 25));
         w.setCity(chartValueForForm(d.getCity(), w.getCity(), 20));
-        w.setPostal(chartValueForForm(d.getPostal(), w.getPostal(), 6));
+        String chartPostal = d.getPostal() == null ? null : d.getPostal().replaceAll("\\s+", "");
+        w.setPostal(chartValueForForm(chartPostal, w.getPostal(), 6));
         var phone = WcbContactPhone.read(d.getPhone2());
         w.setArea(phone.area());
         w.setPhone(phone.number());
@@ -330,8 +356,7 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         w.setOpAddress(this.getW_opaddress());
         w.setOpCity(this.getW_opcity());
         w.setrPhysician(answer(this.getW_rphysician()));
-        String duration = answer(this.getW_duration());
-        w.setDuration(duration == null ? null : Integer.valueOf(duration));
+        w.setDuration("Y".equals(this.getW_rphysician()) ? validatedDuration : null);
         w.setProblem(this.getW_problem());
         if (serviceDate != null) w.setServiceDate(java.sql.Date.valueOf(serviceDate));
         w.setDiagnosis(this.getW_diagnosis());

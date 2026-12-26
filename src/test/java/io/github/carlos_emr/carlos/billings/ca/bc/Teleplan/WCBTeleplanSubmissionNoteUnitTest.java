@@ -141,4 +141,11 @@ class WCBTeleplanSubmissionNoteUnitTest {
 
         assertThat(field(submission.Line2("1", claim, form), 14, 1)).isEqualTo(sent);
     }
+
+    @Test
+    void shouldStripWhitespaceFromPostalCode_whenBuildingLine2() {
+        form.setW_postal(" V0V 0V0 ");
+
+        assertThat(field(submission.Line2("1", claim, form), 237, 6)).isEqualTo("V0V0V0");
+    }
 }

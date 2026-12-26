@@ -111,6 +111,7 @@ function saveChecks(controls) {
   };
   vm.runInNewContext(part('record-navigation.js', 'function checkRosterStatus()', 'function checkSex()')
     + part('record-navigation.js', 'function checkTypeInEdit()', 'function rs(')
+    + part('record-validation.js', 'function isValidDate(', 'function checkHin()')
     + part('record-validation.js', 'function rosterStatusChangedNotBlank()', 'function checkONReferralNo()'), context);
   return { valid: context.checkTypeInEdit(), alerts };
 }
@@ -125,4 +126,21 @@ test('a roster section on the page is still checked', () => {
   const roster = { initial_rosterstatus: '', roster_status: '', roster_date_year: '2026', roster_date_month: '',
     roster_date_day: '' };
   assert.deepEqual(saveChecks(roster), { valid: false, alerts: ['roster date'] });
+});
+test('edit save checks reject impossible dates for date_joined, end_date, eff_date, and hc_renew_date', () => {
+  for (const [prefix, label] of [
+    ['date_joined', 'Date Joined'],
+    ['end_date', 'End Date'],
+    ['eff_date', 'EFF Date'],
+    ['hc_renew_date', 'HC Renew Date'],
+  ]) {
+    assert.deepEqual(
+      saveChecks({ [`${prefix}_year`]: '2026', [`${prefix}_month`]: '02', [`${prefix}_date`]: '31' }),
+      { valid: false, alerts: [`You must type in the right '${label}'.`] },
+    );
+    assert.deepEqual(
+      saveChecks({ [`${prefix}_year`]: '2024', [`${prefix}_month`]: '02', [`${prefix}_date`]: '29' }),
+      { valid: true, alerts: [] },
+    );
+  }
 });

@@ -158,7 +158,9 @@
       if (!root.confirm(root.document.getElementById('ocean').getAttribute('data-attachments-waiting'))) {
         return false;
       }
-      await sendAttachments(attach, undefined, 'remove');
+      if (!await sendAttachments(attach, undefined, 'remove')) {
+        throw new Error('Could not clear waiting Ocean attachments');
+      }
     }
     mayRemoveWaiting = hasAttachments;
     return true;
@@ -181,13 +183,7 @@
     }
     const referLink = event.currentTarget;
     queueingAttachments = true;
-    queueAttachments().catch(function (error) {
-      // Nothing is lost when this referral has no attachments.
-      if (attachmentInputs().length > 0) {
-        throw error;
-      }
-      return true;
-    }).then(function (mayOpen) {
+    queueAttachments().then(function (mayOpen) {
       if (mayOpen) {
         attachmentsQueued = true;
         referLink.click();

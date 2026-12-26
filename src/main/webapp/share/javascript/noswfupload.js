@@ -250,6 +250,7 @@
                                  }
                              },
                              uploaded = false,
+                             settled = false,
                              i = 0;
                          i < length;
                          i++
@@ -257,7 +258,13 @@
                         upload.addEventListener(
                             split[i].substring(2),
                             (function (event) {
+                                var terminal = event === "onerror" || event === "onabort";
                                 return function (rpe) {
+                                    if (terminal) {
+                                        if (settled)
+                                            return;
+                                        settled = true;
+                                    }
                                     if (isFunction(handler[event]))
                                         handler[event](rpe, xhr);
                                 };
@@ -267,6 +274,9 @@
                     upload.addEventListener(
                         "load",
                         function (rpe) {
+                            if (settled)
+                                return;
+                            settled = true;
                             uploaded = true;
                             if (handler.onreadystatechange === false) {
                                 if (isFunction(handler.onload))
@@ -287,15 +297,17 @@
                                         // the server. Nothing was stored, so it must not fall
                                         // through to onload: doing so reported an upload that
                                         // never happened as "Upload complete".
-                                        if ((xhr.status === 0 || xhr.status >= 400) && isFunction(handler.onerror)) {
-                                            var errortext = xhr.getResponseHeader('oscar_error');
-                                            // Older/other error paths (a WAF 403, a container 413,
-                                            // a proxy 502) carry no oscar_error header, so fall
-                                            // back to something that still names the failure.
-                                            handler.onerror(errortext
-                                                || (xhr.status === 0
-                                                    ? 'Upload failed (the connection was interrupted)'
-                                                    : 'Upload failed (' + xhr.status + ')'));
+                                        if (xhr.status === 0 || xhr.status >= 400) {
+                                            if (isFunction(handler.onerror)) {
+                                                var errortext = xhr.getResponseHeader('oscar_error');
+                                                // Older/other error paths (a WAF 403, a container 413,
+                                                // a proxy 502) carry no oscar_error header, so fall
+                                                // back to something that still names the failure.
+                                                handler.onerror(errortext
+                                                    || (xhr.status === 0
+                                                        ? 'Upload failed (the connection was interrupted)'
+                                                        : 'Upload failed (' + xhr.status + ')'));
+                                            }
                                         } else if (isFunction(handler.onload))
                                             handler.onload(rpe, xhr);
                                     } else
@@ -311,7 +323,7 @@
                         xhr.addEventListener(
                             "load",
                             function () {
-                                if (!uploaded)
+                                if (!uploaded && !settled)
                                     upload.dispatchEvent(new ProgressEvent("load"));
                             },
                             false

@@ -29,6 +29,7 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -133,9 +134,23 @@ public class BillingHistoryDAO {
         dao.persist(b);
     }
 
-    /** The packaged server cuts text that is too long for its column without an error, and the balance is then wrong. */
-    private static String amountReceivedText(double amount) {
-        String text = String.valueOf(amount);
+    /**
+     * Formats a payment or adjustment amount for {@code billing_history.amount_received} without scientific notation.
+     * The packaged server cuts text that is too long for its column without an error, and the balance is then wrong.
+     *
+     * @param amount double the payment or adjustment amount
+     * @return String plain decimal representation fitting {@code billing_history.amount_received}
+     * @throws IllegalArgumentException if {@code amount} is non-finite or its decimal text exceeds column width
+     */
+    public static String amountReceivedText(double amount) {
+        if (!Double.isFinite(amount)) {
+            throw new IllegalArgumentException("Invalid BC billing adjustment");
+        }
+        BigDecimal normalized = BigDecimal.valueOf(amount == 0.0 ? 0.0 : amount);
+        if (normalized.scale() < 1) {
+            normalized = normalized.setScale(1);
+        }
+        String text = normalized.toPlainString();
         if (text.length() > AMOUNT_RECEIVED_WIDTH) {
             throw new IllegalArgumentException("Invalid BC billing adjustment");
         }

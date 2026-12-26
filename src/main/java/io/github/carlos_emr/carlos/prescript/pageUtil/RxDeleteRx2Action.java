@@ -480,7 +480,9 @@ public final class RxDeleteRx2Action extends ActionSupport {
 
         SecRoleDao secRoleDao = (SecRoleDao) SpringUtils.getBean(SecRoleDao.class);
         SecRole doctorRole = secRoleDao.findByName("doctor");
-        cmn.setReporter_caisi_role(doctorRole.getId().toString());
+        // A clinic can rename or remove the role. The note is still filed, without a role.
+        cmn.setReporter_caisi_role(
+                doctorRole == null || doctorRole.getId() == null ? "0" : doctorRole.getId().toString());
 
         cmn.setReporter_program_team("0");
         cmn.setLocked(false);

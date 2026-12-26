@@ -238,6 +238,10 @@ class EFormBrowserPdfServiceUnitTest {
                 .contains("signatureBroken")
                 .contains("#signatureDisplay img")
                 .contains("naturalWidth === 0")
+                .contains("image.complete && image.naturalWidth > 0")
+                .contains("box.right > 0 && box.bottom > 0")
+                .contains("isClippedHidden")
+                .contains("svg image[href*=\"digitalSignatureId=\"]")
                 .contains("#carlos-signature-unrendered");
         // Ordering is load-bearing: the element must be MEASURED (getBoundingClientRect / substantive)
         // BEFORE it is hidden — the baseline print stylesheet display:none-s .carlos-render-nonpage, so

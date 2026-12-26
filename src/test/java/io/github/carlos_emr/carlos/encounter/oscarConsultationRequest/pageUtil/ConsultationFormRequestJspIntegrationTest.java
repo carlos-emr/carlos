@@ -463,6 +463,18 @@ class ConsultationFormRequestJspIntegrationTest {
     }
 
     @Test
+    void shouldHtmlAttributeEncodeAppointmentInstructionValue_whenLookupValueContainsQuotes() throws Exception {
+        setting("CONSULTATION_APPOINTMENT_INSTRUCTIONS_LOOKUP", "true");
+        String quotedValue = "FAKE \"quoted\" <tag>";
+        instructions(instruction(quotedValue, "FAKE Quoted instruction", true));
+
+        Document doc = page();
+        assertThat(doc.select("#appointmentInstructions option").eachAttr("value"))
+                .containsExactly("", quotedValue);
+        assertThat(doc.select("#appointmentInstructions tag")).isEmpty();
+    }
+
+    @Test
     void shouldKeepTheStoredLetterhead_whenItsProviderIsNoLongerActive() throws Exception {
         savedRequestOnLetterhead("900009");
 

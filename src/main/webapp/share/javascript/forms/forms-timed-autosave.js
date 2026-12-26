@@ -298,7 +298,7 @@ class FormsTimedAutosave {
         this.afterRequest = (stored) => {
             if (!stored) {
                 onFailure();
-            } else if (mayMissEdits) {
+            } else if (mayMissEdits || this.hasUnsavedEntries()) {
                 this.saveThen(onStored, onFailure);
             } else {
                 onStored();

@@ -75,7 +75,7 @@ final class EFormCheckboxGroup {
     }
 
     private Set<Element> tickedBoxes() {
-        if (state != null && state.indexOf(TICKED) < 0) return Set.of();
+        if (submitted.isEmpty() || (state != null && state.indexOf(TICKED) < 0)) return Set.of();
         Set<Element> reported = reportedBoxes();
         if (!reported.isEmpty() && reported.stream().map(EForm::checkableValue).allMatch(submitted::contains)) {
             return reported;

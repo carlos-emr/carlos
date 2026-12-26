@@ -175,55 +175,201 @@ final class EFormPdfSignatureSplicer {
      * @return the place and size of a call with {@code eform: true} or without options, as CSS; else
      *         {@code null}, also when a value is computed by the page and cannot be read here
      */
+    private record ParsedBlock(SignatureGeometry geometry, boolean explicitEform) {
+    }
+
     static SignatureGeometry extractSignatureGeometry(String html) {
         if (html == null || html.isEmpty()) {
             return null;
         }
         boolean calledWithoutOptions = false;
-        int searchFrom = 0;
-        while (searchFrom < html.length()) {
-            int marker = html.indexOf("signatureControl", searchFrom);
-            if (marker < 0) {
-                break;
+        boolean rejectedExplicitEform = false;
+        boolean inScript = false;
+        int i = 0;
+        int len = html.length();
+        while (i < len) {
+            if (!inScript) {
+                if (html.startsWith("<!--", i)) {
+                    int close = html.indexOf("-->", i + 4);
+                    i = close < 0 ? len : close + 3;
+                    continue;
+                }
+                if (startsWithTagIgnoreCase(html, i, "<script")) {
+                    int tagEnd = findHtmlTagEnd(html, i + 7);
+                    if (tagEnd < 0) {
+                        break;
+                    }
+                    inScript = !(tagEnd > i && html.charAt(tagEnd - 1) == '/');
+                    i = tagEnd + 1;
+                    continue;
+                }
+                if (html.startsWith("/*", i)) {
+                    int close = html.indexOf("*/", i + 2);
+                    i = close < 0 ? len : close + 2;
+                    continue;
+                }
+                if (html.startsWith("//", i)
+                        && (i == 0 || Character.isWhitespace(html.charAt(i - 1)) || html.charAt(i - 1) == ';')) {
+                    int nl = html.indexOf('\n', i + 2);
+                    i = nl < 0 ? len : nl + 1;
+                    continue;
+                }
+            } else {
+                if (startsWithTagIgnoreCase(html, i, "</script")) {
+                    int tagEnd = html.indexOf('>', i + 8);
+                    inScript = false;
+                    i = tagEnd < 0 ? len : tagEnd + 1;
+                    continue;
+                }
+                char c = html.charAt(i);
+                if (c == '\'' || c == '"' || c == '`') {
+                    i = skipJsString(html, i, c);
+                    continue;
+                }
+                if (html.startsWith("//", i) || html.startsWith("<!--", i)) {
+                    i = skipJsLineComment(html, i + (c == '/' ? 2 : 4));
+                    continue;
+                }
+                if (html.startsWith("/*", i)) {
+                    i = skipJsBlockComment(html, i + 2);
+                    continue;
+                }
             }
-            int cursor = marker + "signatureControl".length();
-            searchFrom = cursor;
 
-            cursor = skipWhitespace(html, cursor);
-            if (cursor >= html.length() || html.charAt(cursor) != '.') {
+            if (html.startsWith("signatureControl", i)
+                    && (i == 0 || !isIdentifierChar(html.charAt(i - 1)))) {
+                int cursor = i + "signatureControl".length();
+                if (cursor < len && isIdentifierChar(html.charAt(cursor))) {
+                    i = cursor;
+                    continue;
+                }
+                i = cursor;
+
+                cursor = skipWhitespace(html, cursor);
+                if (cursor >= len || html.charAt(cursor) != '.') {
+                    continue;
+                }
+                cursor = skipWhitespace(html, cursor + 1);
+                if (!html.startsWith("initialize", cursor)) {
+                    continue;
+                }
+                int afterInit = cursor + "initialize".length();
+                if (afterInit < len && isIdentifierChar(html.charAt(afterInit))) {
+                    continue;
+                }
+                cursor = skipWhitespace(html, afterInit);
+                if (cursor >= len || html.charAt(cursor) != '(') {
+                    continue;
+                }
+                cursor = skipWhitespace(html, cursor + 1);
+                if (cursor < len && html.charAt(cursor) == ')') {
+                    calledWithoutOptions = true;
+                    i = cursor + 1;
+                    continue;
+                }
+                if (cursor >= len || html.charAt(cursor) != '{') {
+                    continue;
+                }
+                int blockEnd = findMatchingBraceBounded(html, cursor, MAX_INIT_BLOCK_SCAN);
+                if (blockEnd < 0) {
+                    continue;
+                }
+                ParsedBlock parsed = parseGeometryBlock(html.substring(cursor + 1, blockEnd));
+                if (parsed.geometry() != null) {
+                    return parsed.geometry();
+                }
+                if (parsed.explicitEform()) {
+                    rejectedExplicitEform = true;
+                }
+                i = blockEnd + 1;
                 continue;
             }
-            cursor = skipWhitespace(html, cursor + 1);
-            if (!html.startsWith("initialize", cursor)) {
-                continue;
-            }
-            cursor = skipWhitespace(html, cursor + "initialize".length());
-            if (cursor >= html.length() || html.charAt(cursor) != '(') {
-                continue;
-            }
-            cursor = skipWhitespace(html, cursor + 1);
-            if (cursor < html.length() && html.charAt(cursor) == ')') {
-                calledWithoutOptions = true;
-                continue;
-            }
-            if (cursor >= html.length() || html.charAt(cursor) != '{') {
-                continue;
-            }
-            int blockEnd = findMatchingBraceBounded(html, cursor, MAX_INIT_BLOCK_SCAN);
-            if (blockEnd < 0) {
-                continue;
-            }
-            SignatureGeometry candidate = parseGeometryBlock(html.substring(cursor + 1, blockEnd));
-            if (candidate != null) {
-                return candidate;
-            }
-            searchFrom = blockEnd + 1;
+            i++;
         }
-        return calledWithoutOptions ? new SignatureGeometry("", "") : null;
+        return calledWithoutOptions && !rejectedExplicitEform ? new SignatureGeometry("", "") : null;
     }
 
-    private static SignatureGeometry parseGeometryBlock(String body) {
+    private static boolean startsWithTagIgnoreCase(String html, int index, String prefix) {
+        int end = index + prefix.length();
+        if (end > html.length() || !html.regionMatches(true, index, prefix, 0, prefix.length())) {
+            return false;
+        }
+        if (end == html.length()) {
+            return true;
+        }
+        char next = html.charAt(end);
+        return Character.isWhitespace(next) || next == '>' || next == '/';
+    }
+
+    private static int findHtmlTagEnd(String html, int start) {
+        char quote = 0;
+        for (int i = start; i < html.length(); i++) {
+            char c = html.charAt(i);
+            if (quote != 0) {
+                if (c == quote) {
+                    quote = 0;
+                }
+            } else if (c == '\'' || c == '"') {
+                quote = c;
+            } else if (c == '>') {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static int skipJsString(String html, int start, char quote) {
+        int i = start + 1;
+        int len = html.length();
+        while (i < len) {
+            if (startsWithTagIgnoreCase(html, i, "</script")) {
+                return i;
+            }
+            char c = html.charAt(i);
+            if (c == '\\') {
+                i += 2;
+                continue;
+            }
+            if (c == quote) {
+                return i + 1;
+            }
+            if (quote != '`' && (c == '\n' || c == '\r')) {
+                return i + 1;
+            }
+            i++;
+        }
+        return len;
+    }
+
+    private static int skipJsLineComment(String html, int start) {
+        int len = html.length();
+        for (int i = start; i < len; i++) {
+            if (startsWithTagIgnoreCase(html, i, "</script")) {
+                return i;
+            }
+            if (html.charAt(i) == '\n') {
+                return i + 1;
+            }
+        }
+        return len;
+    }
+
+    private static int skipJsBlockComment(String html, int start) {
+        int len = html.length();
+        for (int i = start; i < len; i++) {
+            if (startsWithTagIgnoreCase(html, i, "</script")) {
+                return i;
+            }
+            if (html.charAt(i) == '*' && i + 1 < len && html.charAt(i + 1) == '/') {
+                return i + 2;
+            }
+        }
+        return len;
+    }
+
+    private static ParsedBlock parseGeometryBlock(String body) {
         Boolean eformFlag = null;
+        boolean unparseable = false;
         // A later value of the same name wins, as in the page's own object.
         Map<String, String> offsets = new TreeMap<>();
         Map<String, String> sizes = new TreeMap<>(Comparator.reverseOrder());
@@ -257,7 +403,8 @@ final class EFormPdfSignatureSplicer {
             if (first == '\'' || first == '"') {
                 int close = findClosingQuote(body, i, first);
                 if (close < 0) {
-                    return null;
+                    unparseable = true;
+                    break;
                 }
                 key = body.substring(i + 1, close);
                 i = close + 1;
@@ -272,7 +419,7 @@ final class EFormPdfSignatureSplicer {
                 // A computed name, another object's values or a place given by a variable: the page knows
                 // them, this does not. Any other option says nothing about the place.
                 if (key.isEmpty() || PLACE_OPTIONS.contains(key)) {
-                    return null;
+                    unparseable = true;
                 }
                 i = advanceToNextCommaOrEnd(body, i);
                 continue;
@@ -297,19 +444,22 @@ final class EFormPdfSignatureSplicer {
                 }
                 case "left", "right", "top", "bottom" -> {
                     if (!isReadable(rawValue)) {
-                        return null;
+                        unparseable = true;
+                    } else {
+                        String offset = offset(unquoted);
+                        if (offset == null && BROWSER_OFFSET.matcher(unquoted).matches()) {
+                            unparseable = true;
+                        } else {
+                            offsets.put(key, offset);
+                        }
                     }
-                    String offset = offset(unquoted);
-                    if (offset == null && BROWSER_OFFSET.matcher(unquoted).matches()) {
-                        return null;
-                    }
-                    offsets.put(key, offset);
                 }
                 case "width", "height" -> {
                     if (!isReadable(rawValue)) {
-                        return null;
+                        unparseable = true;
+                    } else {
+                        sizes.put(key, size(unquoted));
                     }
-                    sizes.put(key, size(unquoted));
                 }
                 default -> {
                     // Ignore unrelated signatureControl options such as target/callback.
@@ -318,11 +468,15 @@ final class EFormPdfSignatureSplicer {
         }
 
         if (!Boolean.TRUE.equals(eformFlag)) {
-            return null;
+            return new ParsedBlock(null, false);
+        }
+        if (unparseable) {
+            return new ParsedBlock(null, true);
         }
         String position = declarations(offsets);
-        return new SignatureGeometry(
-                position.isEmpty() ? "" : "position:absolute;" + position, declarations(sizes));
+        return new ParsedBlock(
+                new SignatureGeometry(position.isEmpty() ? "" : "position:absolute;" + position, declarations(sizes)),
+                true);
     }
 
     /** Whether a value is written out: text in quotes without escapes, a number, or nothing. */

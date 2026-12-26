@@ -347,6 +347,35 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldIgnoreCommentedSignatureInitializeCalls_andNotFallBackAfterRejectedExplicitEformBlock() {
+        String commentedOnly = "<html><body><div id=\"signatureDisplay\"></div>"
+                + "<!-- <script>signatureControl.initialize({eform: true, left: 10, top: 10});</script> -->"
+                + "<script>// signatureControl.initialize();\n"
+                + "/* signatureControl.initialize({eform: true, left: 20}); */</script></body></html>";
+        Document commentedPage = Jsoup.parse(
+                EFormPdfSignatureSplicer.spliceSignatures(commentedOnly, List.of(storedSignature()), "/carlos"));
+        assertThat(commentedPage.selectFirst("#carlos-signature-unrendered")).isNotNull();
+        assertThat(commentedPage.select("img")).isEmpty();
+
+        String commentedBeforeReal = "<html><body><div id=\"signatureDisplay\"></div>"
+                + "<script>/* signatureControl.initialize({eform: true, left: 99}); */\n"
+                + "// signatureControl.initialize({eform: true, left: 88});\n"
+                + "signatureControl.initialize({eform: true, left: 25, top: 35});</script></body></html>";
+        Element area = Jsoup.parse(
+                EFormPdfSignatureSplicer.spliceSignatures(commentedBeforeReal, List.of(storedSignature()), "/carlos"))
+                .selectFirst("#signatureDisplay");
+        assertThat(declarations(area.attr("style"))).isEqualTo(Map.of("position", "absolute", "left", "25px", "top", "35px"));
+
+        String rejectedExplicitWithEmptyFallback = "<html><body><div id=\"signatureDisplay\"></div>"
+                + "<script>signatureControl.initialize();"
+                + "signatureControl.initialize({left: dynamicOffset, eform: true});</script></body></html>";
+        Document rejectedPage = Jsoup.parse(
+                EFormPdfSignatureSplicer.spliceSignatures(rejectedExplicitWithEmptyFallback, List.of(storedSignature()), "/carlos"));
+        assertThat(rejectedPage.selectFirst("#carlos-signature-unrendered")).isNotNull();
+        assertThat(rejectedPage.select("img")).isEmpty();
+    }
+
+    @Test
     void shouldKeepOwnPlaceOfTheSignatureArea_whenOptionsGiveNone() {
         String html = "<html><body><div class=\"sig\" id=\"signatureDisplay\" style=\"position:absolute; top:12px; left:7px\"></div>"
                 + "<script>signatureControl.initialize({eform: true, left: 30});</script></body></html>";

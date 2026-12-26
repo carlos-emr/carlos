@@ -175,6 +175,49 @@ function checkTypeInEdit() {
     }
     if (!checkRosterStatus()) return false;
     if (!checkPatientStatus()) return false;
+    if (!checkEditCalendarDates()) return false;
+    return true;
+}
+
+function checkEditCalendarDates() {
+    var form = document.updatedelete;
+    var fields = [
+        ['date_joined', 'Date Joined'],
+        ['end_date', 'End Date'],
+        ['eff_date', 'EFF Date'],
+        ['hc_renew_date', 'HC Renew Date'],
+    ];
+    for (var i = 0; i < fields.length; i++) {
+        var prefix = fields[i][0];
+        var label = fields[i][1];
+        var yEl = form[prefix + '_year'];
+        var mEl = form[prefix + '_month'];
+        var dEl = form[prefix + '_date'];
+        if (!yEl || !mEl || !dEl || yEl.disabled || mEl.disabled || dEl.disabled) {
+            continue;
+        }
+        var yy = yEl.value.trim();
+        var mm = mEl.value.trim();
+        var dd = dEl.value.trim();
+        if (yy === '' && mm === '' && dd === '') {
+            continue;
+        }
+        if (
+            !/^\d{4}$/.test(yy) ||
+            !/^\d{1,2}$/.test(mm) ||
+            !/^\d{1,2}$/.test(dd) ||
+            Number(yy) <= 0 ||
+            !isValidDate(Number(dd), Number(mm), Number(yy))
+        ) {
+            var msg = "You must type in the right '" + label + "'.";
+            if (typeof showAlert === 'function') {
+                showAlert(msg);
+            } else {
+                alert(msg);
+            }
+            return false;
+        }
+    }
     return true;
 }
 

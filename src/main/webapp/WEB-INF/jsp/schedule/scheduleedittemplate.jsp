@@ -71,28 +71,30 @@
     if (request.getParameter("dboperation") != null && (request.getParameter("dboperation").equals(opSave) || request.getParameter("dboperation").equals(opDelete))) {
         boolean isSave = request.getParameter("dboperation").equals(opSave);
         String typedName = request.getParameter("name");
-        // A public template is stored under "P:" and its name. The key of the table does not tell capitals from
-        // small letters, and its name column holds 20 characters: a longer name would lose its end there.
-        String storedName = !isPublic ? typedName
-                : "P:" + (typedName.regionMatches(true, 0, "P:", 0, 2) ? typedName.substring(2) : typedName);
-        isNameRefused = isSave && isPublic && storedName.length() > 20;
+        if (typedName != null) {
+            // A public template is stored under "P:" and its name. The key of the table does not tell capitals from
+            // small letters, and its name column holds 20 characters: a longer name would lose its end there.
+            String storedName = !isPublic ? typedName
+                    : "P:" + (typedName.regionMatches(true, 0, "P:", 0, 2) ? typedName.substring(2) : typedName);
+            isNameRefused = isSave && isPublic && storedName.length() > 20;
 
-        if (!isNameRefused) {
-            // A public template from elsewhere may be stored without "P:". It goes by the name it has.
-            boolean isRemoved = scheduleTemplateDao.remove(new ScheduleTemplatePrimaryKey(request.getParameter("providerid"), typedName));
-            if (!storedName.equals(typedName) && (isSave || !isRemoved)) {
-                scheduleTemplateDao.remove(new ScheduleTemplatePrimaryKey(request.getParameter("providerid"), storedName));
+            if (!isNameRefused) {
+                // A public template from elsewhere may be stored without "P:". It goes by the name it has.
+                boolean isRemoved = scheduleTemplateDao.remove(new ScheduleTemplatePrimaryKey(request.getParameter("providerid"), typedName));
+                if (!storedName.equals(typedName) && (isSave || !isRemoved)) {
+                    scheduleTemplateDao.remove(new ScheduleTemplatePrimaryKey(request.getParameter("providerid"), storedName));
+                }
             }
-        }
 
-        if (isSave && !isNameRefused) {
-            ScheduleTemplate scheduleTemplate = new ScheduleTemplate();
-            scheduleTemplate.setId(new ScheduleTemplatePrimaryKey());
-            scheduleTemplate.getId().setName(storedName);
-            scheduleTemplate.getId().setProviderNo(request.getParameter("providerid"));
-            scheduleTemplate.setSummary(request.getParameter("summary"));
-            scheduleTemplate.setTimecode(SxmlMisc.createDataString(request, "timecode", "_", 300));
-            scheduleTemplateDao.persist(scheduleTemplate);
+            if (isSave && !isNameRefused) {
+                ScheduleTemplate scheduleTemplate = new ScheduleTemplate();
+                scheduleTemplate.setId(new ScheduleTemplatePrimaryKey());
+                scheduleTemplate.getId().setName(storedName);
+                scheduleTemplate.getId().setProviderNo(request.getParameter("providerid"));
+                scheduleTemplate.setSummary(request.getParameter("summary"));
+                scheduleTemplate.setTimecode(SxmlMisc.createDataString(request, "timecode", "_", 300));
+                scheduleTemplateDao.persist(scheduleTemplate);
+            }
         }
     }
 

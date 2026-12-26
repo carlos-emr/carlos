@@ -195,3 +195,80 @@ test('sends a file to Unassigned when the provider is changed back to None', () 
   await send('FAKE-none.pdf');
   assert.deepEqual(uploader.sent.map(({ providers }) => providers), ['0', '101', '0']);
 }));
+
+test('noswfupload.sendFile settles each XHR at most once when upload error and xhr load race', async () => {
+  const vm = require('node:vm');
+  const script = fs.readFileSync(path.join(WEBAPP, 'share/javascript/noswfupload.js'), 'utf8');
+  const instances = [];
+  class FakeEventTarget {
+    constructor() { this.listeners = {}; }
+    addEventListener(name, fn) { (this.listeners[name] ||= []).push(fn); }
+    dispatchEvent(event) { for (const fn of this.listeners[event.type] || []) fn(event); }
+  }
+  class FakeXHR extends FakeEventTarget {
+    constructor() {
+      super();
+      this.upload = new FakeEventTarget();
+      this.readyState = 4;
+      this.status = 413;
+      instances.push(this);
+    }
+    open() {}
+    setRequestHeader() {}
+    getResponseHeader() { return null; }
+    send() {}
+  }
+  const sandbox = {
+    XMLHttpRequest: FakeXHR,
+    FormData: class FakeFormData { append() {} },
+    ProgressEvent: class ProgressEvent { constructor(type) { this.type = type; } },
+    setTimeout, clearTimeout, setInterval, clearInterval,
+    document: {}, window: {},
+  };
+  sandbox.window = sandbox;
+  vm.runInNewContext(script, sandbox);
+
+  // Case 1: xhr load fires first (413 early response), then upload error fires before the 15ms poll settles.
+  const calls1 = [];
+  sandbox.noswfupload.sendFile({
+    url: '/upload', file: { fileSize: 10 },
+    onload: () => calls1.push('load'),
+    onerror: (msg) => calls1.push(`error:${msg}`),
+    onabort: () => calls1.push('abort'),
+  }, -1);
+  const xhr1 = instances.at(-1);
+  xhr1.dispatchEvent({ type: 'load' });
+  xhr1.upload.dispatchEvent({ type: 'error' });
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.deepEqual(calls1, ['error:Upload failed (413)']);
+
+  // Case 2: upload error fires first, then xhr load fires afterwards — must not settle twice.
+  const calls2 = [];
+  sandbox.noswfupload.sendFile({
+    url: '/upload', file: { fileSize: 10 },
+    onload: () => calls2.push('load'),
+    onerror: () => calls2.push('error'),
+    onabort: () => calls2.push('abort'),
+  }, -1);
+  const xhr2 = instances.at(-1);
+  xhr2.status = 200;
+  xhr2.upload.dispatchEvent({ type: 'error' });
+  xhr2.dispatchEvent({ type: 'load' });
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.deepEqual(calls2, ['error']);
+
+  // Case 3: upload abort fires first, then xhr load fires — must not invoke onload.
+  const calls3 = [];
+  sandbox.noswfupload.sendFile({
+    url: '/upload', file: { fileSize: 10 },
+    onload: () => calls3.push('load'),
+    onerror: () => calls3.push('error'),
+    onabort: () => calls3.push('abort'),
+  }, -1);
+  const xhr3 = instances.at(-1);
+  xhr3.status = 200;
+  xhr3.upload.dispatchEvent({ type: 'abort' });
+  xhr3.dispatchEvent({ type: 'load' });
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.deepEqual(calls3, ['abort']);
+});
