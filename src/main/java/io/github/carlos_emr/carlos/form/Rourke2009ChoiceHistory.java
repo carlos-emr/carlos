@@ -85,9 +85,10 @@ public final class Rourke2009ChoiceHistory {
 
     /** Nullable TINYINT fields and site-added flags cannot be hydrated as primitive entity properties. */
     private static Map<String, String> visit(EntityManager em, List<LegacyFormColumns.Column> columns, int patient, int id, boolean latest) {
+        // The projection aliases the text representation as ID. Order by the physical number so 10 follows 9.
         var query = em.createNativeQuery("SELECT " + LegacyFormColumns.projection(em, columns)
-                + " FROM formRourke2009 WHERE demographic_no = ?"
-                + (latest ? " ORDER BY ID DESC LIMIT 1 FOR UPDATE" : " AND ID = ?"), Tuple.class).setParameter(1, patient);
+                + " FROM formRourke2009 v WHERE v.demographic_no = ?"
+                + (latest ? " ORDER BY v.ID DESC LIMIT 1 FOR UPDATE" : " AND v.ID = ?"), Tuple.class).setParameter(1, patient);
         if (!latest) query.setParameter(2, id);
         return values(columns, (Tuple) query.getSingleResultOrNull());
     }
@@ -134,7 +135,7 @@ public final class Rourke2009ChoiceHistory {
         boolean h2 = LegacyFormColumns.isH2(em);
         String prefix = h2 ? "" : "SET STATEMENT sql_mode='STRICT_ALL_TABLES,ALLOW_INVALID_DATES' FOR ";
         String statement = prefix + "INSERT INTO formRourke2009 (" + fields + ") VALUES (" + bindings + ")";
-        boolean durable = !h2 && archive != null && requiresReturning(em);
+        boolean durable = archive != null && !canRollBackInsert(em, h2);
         var insert = durable ? em.createNativeQuery(statement + " RETURNING " + LegacyFormColumns.projection(em, columns), Tuple.class)
                 : em.createNativeQuery(statement);
         for (int i = 0; i < inputs.size(); i++) {
@@ -186,7 +187,8 @@ public final class Rourke2009ChoiceHistory {
 
     // The reservation query pins the table definition. Reject triggers that could change the edit
     // time after an irreversible insert. Transactional tables can still roll the entire visit back.
-    private static boolean requiresReturning(EntityManager em) {
+    private static boolean canRollBackInsert(EntityManager em, boolean h2) {
+        if (h2) return true;
         var engines = em.createNativeQuery("""
                 SELECT t.ENGINE FROM information_schema.TABLES t
                  WHERE t.TABLE_SCHEMA = DATABASE() AND t.TABLE_NAME = ? AND t.TABLE_TYPE = 'BASE TABLE'
@@ -196,7 +198,7 @@ public final class Rourke2009ChoiceHistory {
                            AND g.EVENT_MANIPULATION = 'INSERT'))
                 """).setParameter(1, TABLE).getResultList();
         if (engines.size() != 1) throw new FormStorageUnavailableException();
-        return !"InnoDB".equals(engines.getFirst());
+        return "InnoDB".equals(engines.getFirst());
     }
 
     private static Object input(LegacyFormColumns.Column column, Properties posted, NativeFormArchive archive) {

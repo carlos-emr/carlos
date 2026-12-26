@@ -222,6 +222,28 @@ class Rourke2009ChoiceHistoryIntegrationTest {
     }
 
     @Test
+    void shouldRejectThePreviousVisitAndAllowTheLatestAcrossAnIdDigitBoundary() throws SQLException {
+        jdbc.execute("ALTER TABLE formRourke2009 ALTER COLUMN ID RESTART WITH 100");
+        var form = new FrmRourke2009Record();
+        var post = submitted();
+        assertThat(form.saveFormRecord(post)).isEqualTo(100);
+        assertThatThrownBy(() -> form.saveFormRecord(post)).isInstanceOf(StaleFormRevisionException.class);
+        assertThat(jdbc.queryForObject(COUNT, Integer.class)).isEqualTo(4);
+        post.setProperty(ID, "100");
+        post.setProperty(FORM_ID, "100");
+        assertThat(form.saveFormRecord(post)).isEqualTo(101);
+    }
+
+    @Test
+    void shouldAcceptAnAlreadyRecordedNotDiscussedAnswerFromAnOlderWindow() throws SQLException {
+        jdbc.update("UPDATE formRourke2009 SET p1_formulaFeeding1wNotDiscussed = 1 WHERE ID = 42");
+        var post = submitted();
+        post.remove(VERSION);
+        post.setProperty(HINT, CHECKED);
+        assertAppend(post, 1, 0, 1);
+    }
+
+    @Test
     void shouldKeepRawCodesAndUnrenderedFields_whenOnlyNotesChange() throws SQLException {
         // Given an appointment number unrelated to the revision and a blank group displayed as a hint
         var post = submitted();
@@ -561,17 +583,20 @@ class Rourke2009ChoiceHistoryIntegrationTest {
     public static class ChangeEditTime implements org.h2.api.Trigger {
         @Override
         public void fire(Connection connection, Object[] before, Object[] after) {
-            after[after.length - 1] = Timestamp.valueOf("2001-02-03 04:05:06");
+            after[after.length - 1] = "missing".equals(after[2]) ? null : Timestamp.valueOf("2001-02-03 04:05:06");
         }
     }
 
-    @Test
-    void shouldRollBackATransactionalVisitIfTheReservedArchiveTimeChanges(@TempDir Path archive) {
+    @ParameterizedTest
+    @ValueSource(strings = {"missing", "changed"})
+    void shouldRollBackATransactionalVisitIfTheReservedArchiveTimeChanges(String condition, @TempDir Path archive) {
         jdbc.execute("ALTER TABLE formRourke2009 ADD formEdited TIMESTAMP");
         jdbc.execute("CREATE TRIGGER changedTime BEFORE INSERT ON formRourke2009 FOR EACH ROW CALL '" + ChangeEditTime.class.getName() + "'");
         when(CarlosProperties.getInstance().getProperty("save_as_xml", "false")).thenReturn("true");
         when(CarlosProperties.getInstance().getProperty("form_record_path", "/root")).thenReturn(archive.toString());
-        assertThatThrownBy(() -> new FrmRourke2009Record().saveFormRecord(submitted()))
+        var post = submitted();
+        post.setProperty("c_birthRemarks", condition);
+        assertThatThrownBy(() -> new FrmRourke2009Record().saveFormRecord(post))
                 .isInstanceOf(FormStorageUnavailableException.class);
         assertThat(jdbc.queryForObject(COUNT, Integer.class)).isEqualTo(3);
         assertThat(archive).isEmptyDirectory();
