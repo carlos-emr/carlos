@@ -20,6 +20,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import java.util.zip.Deflater;
@@ -40,8 +41,8 @@ import net.sf.jasperreports.engine.type.WhenResourceMissingTypeEnum;
  * @since 2026-12-26
  */
 public final class CompilerStartupListener implements ServletContextListener {
-    private Path archive;
-    private URLClassLoader loader;
+    private final AtomicReference<Path> archive = new AtomicReference<>();
+    private final AtomicReference<URLClassLoader> loader = new AtomicReference<>();
 
     /**
      * Verifies {@code jdk.compiler}, an unpacked {@code WEB-INF/classes} directory, and a writable
@@ -69,11 +70,14 @@ public final class CompilerStartupListener implements ServletContextListener {
             }
             Path workDir = work.toPath();
             sweepStaleArchives(workDir, context);
-            archive = Files.createTempFile(workDir, "carlos-rules-", ".jar");
-            writeClasses(Path.of(classes), archive);
+            Path createdArchive = Files.createTempFile(workDir, "carlos-rules-", ".jar");
+            archive.set(createdArchive);
+            writeClasses(Path.of(classes), createdArchive);
             // Parent first: a rule must accept the very same fact class the application uses.
-            loader = new URLClassLoader(new URL[]{archive.toUri().toURL()}, context.getClassLoader());
-            DroolsHelper.setBuildLoader(loader);
+            URLClassLoader createdLoader = new URLClassLoader(
+                    new URL[]{createdArchive.toUri().toURL()}, context.getClassLoader());
+            loader.set(createdLoader);
+            DroolsHelper.setBuildLoader(createdLoader);
             verifyCompilers();
         } catch (Exception | LinkageError failure) {
             contextDestroyed(event);
@@ -172,8 +176,7 @@ public final class CompilerStartupListener implements ServletContextListener {
      */
     @Override
     public void contextDestroyed(ServletContextEvent event) {
-        URLClassLoader activeLoader = loader;
-        loader = null;
+        URLClassLoader activeLoader = loader.getAndSet(null);
         if (activeLoader != null) {
             DroolsHelper.setBuildLoader(null);
             try {
@@ -182,8 +185,7 @@ public final class CompilerStartupListener implements ServletContextListener {
                 event.getServletContext().log("Failed to close the CARLOS rule compiler class loader", e);
             }
         }
-        Path activeArchive = archive;
-        archive = null;
+        Path activeArchive = archive.getAndSet(null);
         if (activeArchive != null) {
             try {
                 Files.deleteIfExists(activeArchive);

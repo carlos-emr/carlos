@@ -66,6 +66,8 @@ class RuntimeCompilerUnitTest {
     @Test
     void shouldInitializeAndCleanUp_withValidWebAppContext(@TempDir Path work) throws Exception {
         Path stale = Files.writeString(work.resolve("carlos-rules-stale.jar"), "old");
+        Path outsideTarget = Files.writeString(work.resolve("keep.txt"), "keep");
+        Path symlink = Files.createSymbolicLink(work.resolve("carlos-rules-link.jar"), outsideTarget);
         var context = new MockServletContext() {
             @Override
             public String getRealPath(String path) {
@@ -78,15 +80,17 @@ class RuntimeCompilerUnitTest {
         listener.contextInitialized(event);
         try {
             assertThat(stale).doesNotExist();
+            assertThat(Files.isSymbolicLink(symlink)).isTrue();
+            assertThat(outsideTarget).exists();
             try (var active = Files.newDirectoryStream(work, "carlos-rules-*.jar")) {
-                assertThat(active).hasSize(1);
+                assertThat(active).hasSize(2);
             }
         } finally {
             listener.contextDestroyed(event);
             listener.contextDestroyed(event);
         }
         try (var remaining = Files.newDirectoryStream(work, "carlos-rules-*.jar")) {
-            assertThat(remaining).isEmpty();
+            assertThat(remaining).containsExactly(symlink);
         }
     }
 

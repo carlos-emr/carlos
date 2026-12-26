@@ -184,7 +184,7 @@ public final class JdkReportCompiler extends JRAbstractJavaCompiler {
                                                    FileObject sibling) {
             var buffer = new ByteArrayOutputStream();
             buffers.put(name, buffer);
-            return new SimpleJavaFileObject(URI.create("mem:///" + name + kind.extension), kind) {
+            return new SimpleJavaFileObject(URI.create("mem:///" + name.replace('.', '/') + kind.extension), kind) {
                 @Override
                 public OutputStream openOutputStream() {
                     return buffer;
