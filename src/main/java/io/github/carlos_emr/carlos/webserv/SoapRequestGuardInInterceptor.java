@@ -85,6 +85,8 @@ public final class SoapRequestGuardInInterceptor extends AbstractPhaseIntercepto
     /** The one type CXF's {@code AttachmentInInterceptor} hands to its MIME deserializer. */
     private static final String CXF_ATTACHMENT_TYPE = "multipart/related";
 
+    private static final String STREAM_LIMIT_FAULT = SoapRequestGuardInInterceptor.class.getName() + ".streamLimitFault";
+
     /** Maximum inbound SOAP request body size (64 MiB), matching bus.io.CachedOutputStream.MaxSize. */
     public static final long MAX_INBOUND_BODY_BYTES = 64L * 1024L * 1024L;
 
@@ -140,8 +142,7 @@ public final class SoapRequestGuardInInterceptor extends AbstractPhaseIntercepto
 
         long declaredLength = resolveDeclaredContentLength(message, request);
         if (declaredLength > maxInboundBodyBytes) {
-            throw earlyClientFault(message, HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE,
-                    "SOAP request body exceeds maximum permitted size");
+            throw bodyTooLargeFault(message);
         }
 
         InputStream input = message.getContent(InputStream.class);
@@ -151,14 +152,17 @@ public final class SoapRequestGuardInInterceptor extends AbstractPhaseIntercepto
     }
 
     /**
-     * Promptly releases and closes any cached attachment spill streams attached to a faulted
-     * message so temporary files and file descriptors are released immediately rather than waiting
-     * for the delayed cleaner.
+     * Preserves the streamed body limit rejection and promptly releases cached attachment streams.
      *
      * @param message Message the faulted CXF message
      */
     @Override
     public void handleFault(Message message) {
+        // CXF's WireTapIn wraps a fault raised during a read in a generic server fault.
+        // Restore only this guard's rejection before CXF selects the SOAP code and HTTP status.
+        if (message != null && message.remove(STREAM_LIMIT_FAULT) instanceof Fault fault) {
+            message.setContent(Exception.class, fault);
+        }
         closeLoadedAttachmentCaches(message);
     }
 
@@ -383,13 +387,14 @@ public final class SoapRequestGuardInInterceptor extends AbstractPhaseIntercepto
         return (Map<String, List<String>>) message.get(Message.PROTOCOL_HEADERS);
     }
 
-    private static Fault earlyClientFault(Message message, int statusCode, String text) {
-        prepareEarlyRejection(message);
-        return clientFault(statusCode, text);
+    private static Fault bodyTooLargeFault(Message message) {
+        return earlyClientFault(message, HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE,
+                "SOAP request body exceeds maximum permitted size");
     }
 
-    private static Fault clientFault(int statusCode, String message) {
-        Fault fault = new Fault(new IllegalArgumentException(message), Fault.FAULT_CODE_CLIENT);
+    private static Fault earlyClientFault(Message message, int statusCode, String text) {
+        prepareEarlyRejection(message);
+        Fault fault = new Fault(new IllegalArgumentException(text), Fault.FAULT_CODE_CLIENT);
         fault.setStatusCode(statusCode);
         return fault;
     }
@@ -478,9 +483,9 @@ public final class SoapRequestGuardInInterceptor extends AbstractPhaseIntercepto
         }
 
         private Fault tooLargeFault() {
-            prepareEarlyRejection(message);
-            return clientFault(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE,
-                    "SOAP request body exceeds maximum permitted size");
+            Fault fault = bodyTooLargeFault(message);
+            message.put(STREAM_LIMIT_FAULT, fault);
+            return fault;
         }
     }
 }

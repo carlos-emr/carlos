@@ -94,6 +94,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("SOAP inbound transport, WSS4J restriction, and MCEDT client preservation")
 class SoapInboundHardeningIntegrationTest {
 
+    private static final int SMALL_LIMIT_BYTES = 256;
     private static Path baseDir;
     private static Tomcat tomcat;
     private static int port;
@@ -154,7 +155,7 @@ class SoapInboundHardeningIntegrationTest {
                 smallFactory.setBus(serverBus);
                 smallFactory.setAddress("/SmallPingService");
                 smallFactory.setServiceBean(new PingService());
-                smallFactory.setInInterceptors(List.of(new SoapRequestGuardInInterceptor(256L)));
+                smallFactory.setInInterceptors(List.of(new SoapRequestGuardInInterceptor(SMALL_LIMIT_BYTES)));
                 smallLimitServer = smallFactory.create();
             }
         };
@@ -239,6 +240,19 @@ class SoapInboundHardeningIntegrationTest {
     }
 
     @Test
+    @DisplayName("should accept a chunked SOAP request exactly at the byte limit")
+    void shouldAcceptChunkedSoap_atByteLimit() throws Exception {
+        int payloadBytes = SMALL_LIMIT_BYTES - soapEnvelope("").getBytes(StandardCharsets.UTF_8).length;
+        String payload = "X".repeat(payloadBytes);
+        byte[] body = soapEnvelope(payload).getBytes(StandardCharsets.UTF_8);
+
+        HttpResponse<String> response = postTo("/carlos/ws/SmallPingService", "text/xml; charset=UTF-8", null, body, true);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).contains("pong:" + payload);
+    }
+
+    @Test
     @DisplayName("should reject oversized fixed-length SOAP POST with HTTP 413 over live HTTP")
     void shouldRejectOversizedFixedLengthSoap_withHttp413OverHttp() throws Exception {
         byte[] oversized = soapEnvelope("X".repeat(600)).getBytes(StandardCharsets.UTF_8);
@@ -246,6 +260,7 @@ class SoapInboundHardeningIntegrationTest {
         HttpResponse<String> response = postTo("/carlos/ws/SmallPingService", "text/xml; charset=UTF-8", null, oversized, false);
 
         assertThat(response.statusCode()).isEqualTo(413);
+        assertThat(response.headers().firstValue("Connection")).contains("close");
     }
 
     @Test
@@ -256,6 +271,7 @@ class SoapInboundHardeningIntegrationTest {
         HttpResponse<String> response = postTo("/carlos/ws/SmallPingService", "text/xml; charset=UTF-8", null, oversized, true);
 
         assertThat(response.statusCode()).isEqualTo(413);
+        assertThat(response.headers().firstValue("Connection")).contains("close");
     }
 
     @Test

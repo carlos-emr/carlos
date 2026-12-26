@@ -228,8 +228,29 @@ class SoapRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
         Fault fault = catchThrowableOfType(bounded::readAllBytes, Fault.class);
         assertThat(fault).isNotNull();
         assertThat(fault.getStatusCode()).isEqualTo(413);
+        assertThat(fault.getFaultCode()).isEqualTo(Fault.FAULT_CODE_CLIENT);
         assertThat(message.getContent(DelegatingInputStream.class)).isNull();
         assertThat(response.getHeader("Connection")).isEqualTo("close");
+
+        // CXF's WireTapIn wraps faults thrown while reading the stream.
+        message.setContent(Exception.class, new Fault(fault));
+        interceptor.handleFault(message);
+        assertThat(message.getContent(Exception.class)).isSameAs(fault);
+    }
+
+    @Test
+    @DisplayName("should leave other wrapped faults unchanged when the stream stays within the limit")
+    void shouldPreserveUnrelatedFault_whenStreamIsAtLimit() throws IOException {
+        SoapRequestGuardInInterceptor interceptor = new SoapRequestGuardInInterceptor(64);
+        Message message = inboundMessage("text/xml", null, new ByteArrayInputStream(new byte[64]), null);
+        interceptor.handleMessage(message);
+        assertThat(message.getContent(InputStream.class).readAllBytes()).hasSize(64);
+        Fault wrapped = new Fault(new Fault(new IllegalArgumentException("unrelated")));
+        message.setContent(Exception.class, wrapped);
+
+        interceptor.handleFault(message);
+
+        assertThat(message.getContent(Exception.class)).isSameAs(wrapped);
     }
 
     @Test

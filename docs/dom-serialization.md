@@ -74,12 +74,18 @@ then without Saxon and the two resolver jars.
 
 ### CARLOS test coverage on both class paths
 
-The baseline ran 604 targeted tests and the replacement ran 609. Both had
-one failure and no errors or skips. In both runs
+The initial baseline ran 604 targeted tests and the replacement ran 609.
+Both had one failure and no errors or skips. In both runs
 `SoapInboundHardeningIntegrationTest.shouldRejectOversizedChunkedSoap_withHttp413OverHttp`
-received HTTP 500 instead of 413. The same result occurred when repeating that
-class alone with the original dependencies. This migration leaves the transport
-status mapping and test expectation unchanged.
+received HTTP 500 instead of 413. The same result occurred with the original
+dependencies when running that class alone.
+
+CXF's `WireTapIn` wrapped the stream guard's client fault in a server fault.
+The follow-up fix restores the guard's original fault when CXF unwinds the
+interceptor chain. Embedded Tomcat returned HTTP 413, a SOAP client fault and
+`Connection: close` for both fixed-length and chunked oversized requests.
+A chunked request at the exact limit succeeded. All 146 tests in the focused
+SOAP, WSDL and XML run passed.
 
 Maven recompiled the changed files for the replacement. The Surefire class paths
 for `XmlSerializationUnitTest` differ by exactly the three removed jars.
