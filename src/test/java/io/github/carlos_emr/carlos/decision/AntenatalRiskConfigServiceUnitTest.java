@@ -70,7 +70,7 @@ class AntenatalRiskConfigServiceUnitTest {
     Path temporaryDirectory;
 
     @Test
-    void shouldPreserveIndentedRiskFileBytes() throws Exception {
+    void shouldPreserveIndentedRiskFileBytes_whenSavingValidXml() throws Exception {
         Path target = temporaryDirectory.resolve(AntenatalRiskConfigService.FILE_NAME);
         new AntenatalRiskConfigService(target).save(VALID_XML.replace("<section>", "<section><!--history-->"));
         assertThat(Files.readAllBytes(target)).isEqualTo("""

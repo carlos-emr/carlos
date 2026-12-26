@@ -26,7 +26,7 @@ class TransformerProviderUnitTest {
     private static final Pattern SOURCE = Pattern.compile(".*\\.(java|jsp|jspx|jspf|tag|tagx)");
 
     @Test
-    void shouldHaveNoCompetingProvidersEvenInTestScope() throws IOException {
+    void shouldHaveNoCompetingProviders_inTestScope() throws IOException {
         ClassLoader loader = getClass().getClassLoader();
         assertThat(Collections.list(loader.getResources("META-INF/services/javax.xml.transform.TransformerFactory")))
                 .isEmpty();
@@ -36,7 +36,7 @@ class TransformerProviderUnitTest {
     }
 
     @Test
-    void shouldNeverDiscoverTransformersInApplicationSources() throws IOException {
+    void shouldAvoidTransformerDiscovery_inApplicationSources() throws IOException {
         List<Path> violations = new ArrayList<>();
         try (var paths = Files.walk(Path.of("src/main"))) {
             for (Path file : paths.filter(Files::isRegularFile)

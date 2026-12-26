@@ -4,13 +4,17 @@
  */
 package io.github.carlos_emr.carlos.utility.xml;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 
 import javax.xml.transform.TransformerException;
@@ -26,6 +30,8 @@ import org.w3c.dom.Node;
  *
  * <p>Produce the entire value before handing it to a caller. In particular, encoding a
  * malformed UTF-16 string must fail before any bytes reach a form archive.
+ *
+ * @since 2026-12-26
  */
 public final class DomXml {
     private static final String DECLARATION = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
@@ -33,7 +39,19 @@ public final class DomXml {
     private DomXml() {
     }
 
-    /** Serialize to the character representation used in form fields and database columns. */
+    /**
+     * Serializes a DOM {@code Document} or {@code Element} to the UTF-16 character
+     * representation used in form fields and database columns.
+     *
+     * <p>Refuses {@code null}, non-document/element sources, HTML root elements, DTDs,
+     * entity references, unprefixed namespaced attributes, incomplete surrogates, and
+     * out-of-range surrogate combinations.
+     *
+     * @param source Node the XML {@code Document} or {@code Element} to serialize
+     * @param indent boolean {@code true} to apply three-space indentation and attribute wrapping
+     * @return String complete serialized XML starting with the UTF-8 XML declaration
+     * @throws TransformerException if the node type or content is outside the supported contract
+     */
     public static String serialize(Node source, boolean indent) throws TransformerException {
         if (source == null || (source.getNodeType() != Node.DOCUMENT_NODE && !(source instanceof Element))) {
             throw new TransformerException("Expected an XML document or element");
@@ -41,7 +59,16 @@ public final class DomXml {
         return new Serializer().serialize(source, indent);
     }
 
-    /** Serialize for a UTF-8 file or wire message, rejecting unencodable characters. */
+    /**
+     * Serializes a DOM {@code Document} or {@code Element} to UTF-8 bytes for files and
+     * wire messages, rejecting any unpaired surrogate or unencodable UTF-16 sequence before
+     * returning.
+     *
+     * @param source Node the XML {@code Document} or {@code Element} to serialize
+     * @param indent boolean {@code true} to apply three-space indentation and attribute wrapping
+     * @return byte[] complete UTF-8 encoded XML document
+     * @throws TransformerException if the source is unsupported or contains unencodable UTF-16
+     */
     public static byte[] utf8(Node source, boolean indent) throws TransformerException {
         String xml = serialize(source, indent);
         try {
@@ -78,7 +105,7 @@ public final class DomXml {
         private void element(Element element, Map<String, String> parent, boolean indent, int depth)
                 throws TransformerException {
             String name = element.getNodeName();
-            if (depth == 0 && name.equalsIgnoreCase("html")) {
+            if (depth == 0 && isHtmlRootName(name)) {
                 throw new TransformerException("HTML output is not supported");
             }
             boolean pretty = indent && !"preserve".equals(element.getAttribute("xml:space"));
@@ -95,7 +122,7 @@ public final class DomXml {
             for (int i = 0; i < nodes.getLength(); i++) {
                 Node attr = nodes.item(i);
                 if (!isDeclaration(attr.getNodeName())) {
-                    attributes.put(attr.getNodeName(), attr.getNodeValue());
+                    attributes.put(attr.getNodeName(), Objects.toString(attr.getNodeValue(), ""));
                 }
             }
             out.append('<').append(name);
@@ -142,7 +169,7 @@ public final class DomXml {
             boolean mixed = false;
             int whitespace = out.length();
             for (Node node = parent.getFirstChild(); node != null; node = node.getNextSibling()) {
-                String value = node.getNodeValue();
+                String value = Objects.toString(node.getNodeValue(), "");
                 switch (node.getNodeType()) {
                     case Node.TEXT_NODE, Node.CDATA_SECTION_NODE -> {
                         if (indent && isWhitespace(value)) {
@@ -232,14 +259,21 @@ public final class DomXml {
                             }
                             char next = value.charAt(i);
                             // A legacy attribute combines the next unit even for a malformed pair.
-                            // Text retains the original units until UTF-8 encoding.
+                            // Compact text keeps an unpaired high surrogate without bypassing escaping for next.
                             if (indent && !Character.isLowSurrogate(next)) {
                                 throw new TransformerException("Unmatched surrogate in indented text");
                             }
                             if (attribute) {
-                                out.appendCodePoint(Character.toCodePoint(c, next));
-                            } else {
+                                int codePoint = Character.toCodePoint(c, next);
+                                if (!Character.isValidCodePoint(codePoint)) {
+                                    throw new TransformerException("Invalid surrogate pair in XML attribute");
+                                }
+                                out.appendCodePoint(codePoint);
+                            } else if (Character.isLowSurrogate(next)) {
                                 out.append(c).append(next);
+                            } else {
+                                out.append(c);
+                                i--;
                             }
                         } else {
                             out.append(c);
@@ -250,13 +284,19 @@ public final class DomXml {
         }
     }
 
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive match of the fixed ASCII XML root name "html"; not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive match of the fixed ASCII XML root name \"html\"; not a security or authorization decision")
+    private static boolean isHtmlRootName(String name) {
+        return name.equalsIgnoreCase("html");
+    }
+
     private static boolean isDeclaration(String name) {
         return name.equals("xmlns") || name.startsWith("xmlns:");
     }
 
     /** Element sources include the in-scope declarations of their ancestors. */
-    private static Map<String, String> inheritedNamespaces(Node source) {
-        ArrayDeque<Element> ancestors = new ArrayDeque<>();
+    private static Map<String, String> inheritedNamespaces(Node source) throws TransformerException {
+        Deque<Element> ancestors = new ArrayDeque<>();
         for (Node node = source.getParentNode(); node instanceof Element parent; node = parent.getParentNode()) {
             ancestors.push(parent);
         }
@@ -267,7 +307,8 @@ public final class DomXml {
         return bindings;
     }
 
-    private static Map<String, String> namespaces(Element element, Map<String, String> parent) {
+    private static Map<String, String> namespaces(Element element, Map<String, String> parent)
+            throws TransformerException {
         Map<String, String> bindings = new TreeMap<>(parent);
         String uri = element.getNamespaceURI();
         if (uri != null) {
@@ -281,11 +322,14 @@ public final class DomXml {
             String name = attr.getNodeName();
             if (isDeclaration(name)) {
                 String prefix = name.equals("xmlns") ? "" : name.substring(6);
-                if (!attr.getNodeValue().isEmpty() || parent.containsKey(prefix)) {
-                    bind(bindings, prefix, attr.getNodeValue());
+                String attrValue = Objects.toString(attr.getNodeValue(), "");
+                if (!attrValue.isEmpty() || parent.containsKey(prefix)) {
+                    bind(bindings, prefix, attrValue);
                 }
             } else if (attr.getPrefix() != null) {
                 bind(bindings, attr.getPrefix(), attr.getNamespaceURI());
+            } else if (attr.getNamespaceURI() != null) {
+                throw new TransformerException("Namespaced attribute requires a prefix");
             }
         }
         return bindings;

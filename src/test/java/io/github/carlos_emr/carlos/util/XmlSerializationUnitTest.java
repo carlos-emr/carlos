@@ -24,7 +24,7 @@ class XmlSerializationUnitTest {
     private static final String ATTRIBUTE = "&#34;&amp;&lt;&gt;'&#xD;&#xA;&#x9;é😀";
 
     @Test
-    void shouldPreserveBothLabUploadResponses() {
+    void shouldPreserveLabUploadResponses_forBothJurisdictions() {
         // ON writes outcome alone. ALL appends audit to the same document.
         for (String outcome : new String[]{"uploaded", "accessDenied", "", VALUE, "a\0b\013c\fd"}) {
             Document doc = UtilXML.newDocument();
@@ -43,7 +43,7 @@ class XmlSerializationUnitTest {
     }
 
     @Test
-    void shouldPreserveImmunizationScheduleAndEmbeddedElement() {
+    void shouldPreserveImmunizationSchedule_withEmbeddedElement() {
         Document doc = UtilXML.newDocument();
         Element row = UtilXML.addNode(doc, "row", "prefix");
         Element comments = UtilXML.addNode(row, "comments", VALUE);
@@ -56,7 +56,7 @@ class XmlSerializationUnitTest {
     }
 
     @Test
-    void shouldPreserveAddressBookAttachmentAndQuery() {
+    void shouldPreserveMessengerXml_forAddressBookAttachmentAndQuery() {
         Document doc = UtilXML.newDocument();
         Element book = doc.createElement("addressBook");
         Element address = MsgCommxml.addNode(MsgCommxml.addNode(book, "group"), "address");
@@ -76,7 +76,7 @@ class XmlSerializationUnitTest {
     }
 
     @Test
-    void shouldPreserveOlisNamespacesAndUtf8Payload() {
+    void shouldPreserveOlisNamespaces_forUtf8Payload() {
         Document doc = UtilXML.newDocument();
         Element envelope = doc.createElementNS("urn:soap", "s:Envelope");
         doc.appendChild(envelope);
@@ -89,10 +89,15 @@ class XmlSerializationUnitTest {
     }
 
     @Test
-    void shouldPreserveLoneSurrogatesInWriterTextAndLegacyAttributeConversion() {
+    void shouldPreserveLoneSurrogates_whenSerializingWriterTextAndAttributes() {
         Document doc = UtilXML.newDocument();
         Element root = UtilXML.addNode(doc, "r", "a\ud800b");
         root.setAttribute("v", "a\ud800b");
         assertThat(UtilXML.toXML(doc)).isEqualTo(XML + "<r v=\"a\u2462\">a\ud800b</r>");
+
+        Document invalidAttr = UtilXML.newDocument();
+        Element bad = UtilXML.addNode(invalidAttr, "r");
+        bad.setAttribute("v", "\udbff\uffff");
+        assertThat(UtilXML.toXML(invalidAttr)).isEmpty();
     }
 }

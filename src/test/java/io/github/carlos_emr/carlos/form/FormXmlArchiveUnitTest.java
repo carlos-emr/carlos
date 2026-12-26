@@ -74,7 +74,7 @@ class FormXmlArchiveUnitTest {
     }
 
     @Test
-    void shouldWriteCompleteArchiveIncludingLegacyControlReferences() throws Exception {
+    void shouldWriteCompleteArchive_withLegacyControlReferences() throws Exception {
         Document doc = XmlUtils.createSecureDocumentBuilderFactory().newDocumentBuilder().newDocument();
         Element column = doc.createElement("Column");
         doc.appendChild(column);
@@ -104,7 +104,7 @@ class FormXmlArchiveUnitTest {
     }
 
     @Test
-    void shouldDeleteArchiveOnUnpairedSurrogate() throws Exception {
+    void shouldDeleteArchive_onUnpairedOrInvalidSurrogate() throws Exception {
         for (String value : List.of("a\ud800b", "a\udc00b")) {
             Document doc = document(22);
             doc.getDocumentElement().setTextContent(value);
@@ -112,6 +112,11 @@ class FormXmlArchiveUnitTest {
             assertThatThrownBy(() -> JDBCUtil.saveAsXML(doc, file.toString())).isInstanceOf(TransformerException.class);
             assertThat(file).doesNotExist();
         }
+        Document invalidAttr = document(22);
+        invalidAttr.getDocumentElement().setAttribute("bad", "\udbff\uffff");
+        Path file = Files.createFile(archive.resolve("form-attr.xml"));
+        assertThatThrownBy(() -> JDBCUtil.saveAsXML(invalidAttr, file.toString())).isInstanceOf(TransformerException.class);
+        assertThat(file).doesNotExist();
     }
 
     @Test

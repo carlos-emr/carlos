@@ -62,7 +62,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class XmlUtilsUnitTest {
 
     @Test
-    void shouldUseTheJdkTransformerWithExternalAccessDisabled() {
+    void shouldUseTheJdkTransformer_withExternalAccessDisabled() {
         TransformerFactory factory = XmlUtils.createSecureTransformerFactory();
         assertThat(factory.getClass()).isEqualTo(TransformerFactory.newDefaultInstance().getClass());
         assertThat(factory.getAttribute(XMLConstants.ACCESS_EXTERNAL_DTD)).isEqualTo("");

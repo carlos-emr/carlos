@@ -109,10 +109,27 @@ def check_compiler(origin, entries, findings, filename=None):
             break
 
 
+def check_xml_providers(origin, entries, findings):
+    """Refuse bundled Saxon, XML Resolver, or competing JAXP transformer registrations anywhere in the WAR."""
+    has_saxon = False
+    has_xmlresolver = False
+    for entry in entries:
+        name = VERSIONED.sub("", entry)
+        if name.startswith("net/sf/saxon/"):
+            has_saxon = True
+        if name.startswith("org/xmlresolver/"):
+            has_xmlresolver = True
+        if name == "META-INF/services/javax.xml.transform.TransformerFactory":
+            findings.append(f"{origin}: {name} overrides the JDK transformer")
+    if has_saxon:
+        findings.append(f"{origin}: bundles net/sf/saxon/")
+    if has_xmlresolver:
+        findings.append(f"{origin}: bundles org/xmlresolver/")
+
+
 def inspect_entries(origin, entries, rules, findings, found_required):
     """Record container classes and competing service files among one archive's entries."""
     packages = set()
-    has_saxon = False
     has_aspectj = False
     for entry in entries:
         package = container_package(entry, rules)
@@ -121,16 +138,10 @@ def inspect_entries(origin, entries, rules, findings, found_required):
         if entry in rules["containerServices"]:
             findings.append(f"{origin}: {entry} installs a competing container implementation")
         name = VERSIONED.sub("", entry)
-        if name.startswith("net/sf/saxon/"):
-            has_saxon = True
-        if name == "META-INF/services/javax.xml.transform.TransformerFactory":
-            findings.append(f"{origin}: {name} overrides the JDK transformer")
         if name.startswith("org/aspectj/") and name.endswith(".class"):
             has_aspectj = True
         if name in rules["requiredClasses"]:
             found_required.add(name)
-    if has_saxon:
-        findings.append(f"{origin}: bundles net/sf/saxon/")
     if has_aspectj:
         findings.append(f"{origin}: bundles prohibited org.aspectj classes (#7435)")
     for package in sorted(packages):
@@ -163,11 +174,13 @@ def check_war_file(path, rules):
         classes = [name[len(CLASSES):] for name in names if name.startswith(CLASSES) and not name.endswith("/")]
         inspect_entries(f"{path}!{CLASSES}", classes, rules, findings, found_required)
         check_compiler(f"{path}!{CLASSES}", classes, findings)
+        check_xml_providers(f"{path}!{CLASSES}", classes, findings)
         for name in names:
             if not name.lower().endswith(".jar"):
                 continue
             entries = jar_entries(name, read_member(war, path, name))
             check_compiler(f"{path}!{name}", entries, findings, filename=name)
+            check_xml_providers(f"{path}!{name}", entries, findings)
             if name.startswith(LIB) and name.endswith(".jar") and "/" not in name[len(LIB):]:
                 jars += 1
                 inspect_entries(f"{path}!{name}", entries, rules, findings, found_required)
@@ -186,6 +199,7 @@ def check_exploded(path, rules):
             classes.append(os.path.relpath(os.path.join(root, file), classes_dir).replace(os.sep, "/"))
     inspect_entries(os.path.join(path, CLASSES), classes, rules, findings, found_required)
     check_compiler(os.path.join(path, CLASSES), classes, findings)
+    check_xml_providers(os.path.join(path, CLASSES), classes, findings)
     for root, _dirs, files in os.walk(path):
         for name in sorted(files):
             if not name.lower().endswith(".jar"):
@@ -197,6 +211,7 @@ def check_exploded(path, rules):
             except OSError as exc:
                 raise UnusableInput(f"cannot read {jar}: {exc}") from exc
             check_compiler(jar, entries, findings, filename=name)
+            check_xml_providers(jar, entries, findings)
             if root == lib_dir and name.endswith(".jar"):
                 jars += 1
                 inspect_entries(jar, entries, rules, findings, found_required)

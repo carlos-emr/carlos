@@ -11,6 +11,7 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Path;
 import java.util.Random;
+import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.transform.OutputKeys;
@@ -24,7 +25,12 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.xml.sax.InputSource;
 
-/** Standalone release check for #7429. The old provider is never on the application class path. */
+/**
+ * Standalone differential release check for #7429 comparing {@link DomXml} against Saxon-HE 11.6
+ * loaded in an isolated class loader so the old provider is never on the application class path.
+ *
+ * @since 2026-12-26
+ */
 public class CompareDomXml {
     private static final String[] VALUES = {
         "", " ", "\n  ", "\t", "a", "A&B<>'\"", "é😀", "\r\n\t", "\0", "\u007f\u008a\u009f\u2028",
@@ -42,20 +48,44 @@ public class CompareDomXml {
         "<r>  <c><!--c--><n/>text<p/></c>\n</r>",
         "<r xmlns='a' xmlns:q='q'><c xmlns='b'><n xmlns:q='p' q:x='3'/></c></r>"
     };
-    private final DocumentBuilder aware = DocumentBuilderFactory.newDefaultNSInstance().newDocumentBuilder();
-    private final DocumentBuilder plain = DocumentBuilderFactory.newDefaultInstance().newDocumentBuilder();
+    private final DocumentBuilder aware = secureBuilder(true);
+    private final DocumentBuilder plain = secureBuilder(false);
     private final TransformerFactory oracle;
     private int checked;
     private int differences;
 
+    private static DocumentBuilder secureBuilder(boolean namespaceAware) throws Exception {
+        DocumentBuilderFactory factory = namespaceAware
+                ? DocumentBuilderFactory.newDefaultNSInstance()
+                : DocumentBuilderFactory.newDefaultInstance();
+        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        return factory.newDocumentBuilder();
+    }
+
     private CompareDomXml(ClassLoader loader) throws Exception {
         oracle = TransformerFactory.newInstance("net.sf.saxon.TransformerFactoryImpl", loader);
+        oracle.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        oracle.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        oracle.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
         if (!"11.6".equals(loader.loadClass("net.sf.saxon.Version").getMethod("getProductVersion").invoke(null))) {
             throw new IllegalArgumentException("Expected the 11.6 oracle");
         }
     }
 
+    /**
+     * Runs the differential comparison corpus against Saxon-HE 11.6 jars in the supplied local
+     * Maven repository.
+     *
+     * @param args String[] {@code args[0]} local Maven repository path; optional {@code args[1]}
+     *             document count per seed (default 10,000)
+     * @throws Exception if the oracle jars cannot be loaded or an unexpected error occurs
+     * @throws AssertionError if any serialized output differs from Saxon-HE 11.6
+     */
     public static void main(String[] args) throws Exception {
+        if (args.length < 1 || args[0].isBlank()) {
+            throw new IllegalArgumentException("Usage: CompareDomXml <m2-repository-path> [documents-per-seed]");
+        }
         Path repo = Path.of(args[0]);
         URL[] jars = {
             repo.resolve("net/sf/saxon/Saxon-HE/11.6/Saxon-HE-11.6.jar").toUri().toURL(),
@@ -76,7 +106,7 @@ public class CompareDomXml {
 
     private void run(long seed, int count) throws Exception {
         Random random = new Random(seed);
-        String[] malformed = {"a\ud800b", "a\udc00b", "\ud800", "\udc00", "a\ud800", "\ud800\ud800"};
+        String[] malformed = {"a\ud800b", "a\udc00b", "\ud800", "\udc00", "a\ud800", "\ud800\ud800", "\udbff\uffff"};
         for (int i = 0; i < count; i++) {
             boolean parsed = i % 3 == 0;
             DocumentBuilder builder = random.nextBoolean() ? aware : plain;
@@ -151,7 +181,8 @@ public class CompareDomXml {
         try {
             transformer.transform(new DOMSource(node), bytes ? new StreamResult(stream) : new StreamResult(writer));
             expected = bytes ? stream.toByteArray() : writer.toString();
-        } catch (TransformerException | IndexOutOfBoundsException | IllegalStateException refused) {
+        } catch (TransformerException | IndexOutOfBoundsException | IllegalStateException
+                | IllegalArgumentException refused) {
             expected = null;
         }
         Object actual;

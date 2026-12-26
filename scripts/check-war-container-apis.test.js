@@ -93,15 +93,22 @@ test('a WAR that ships JSTL and only application classes passes', () => withTemp
   assert.match(result.stdout, /^PASS .*carlos\.war: 5 jars, no container-supplied API bundled, JSTL present$/m);
 }));
 
-test('Saxon and other JAXP transformer providers are refused even inside unrelated jars', () => withTempDir(directory => {
+test('Saxon, XML Resolver and JAXP transformer providers are refused anywhere in the WAR', () => withTempDir(directory => {
   for (const exploded of [false, true]) {
     const artifact = build({ path: path.join(directory, exploded ? 'webapp' : 'carlos.war'), exploded,
       jars: { ...JSTL, 'bundle.jar': ['META-INF/versions/21/net/sf/saxon/Version.class'],
-        'other.jar': ['META-INF/services/javax.xml.transform.TransformerFactory'] } });
+        'resolver.jar': ['org/xmlresolver/Resolver.class'],
+        'other.jar': ['META-INF/services/javax.xml.transform.TransformerFactory'] },
+      outside: { 'tools.jar': ['net/sf/saxon/Version.class', 'org/xmlresolver/Catalog.class',
+        'META-INF/services/javax.xml.transform.TransformerFactory'] } });
     const result = check(artifact);
     assert.equal(result.status, 1);
     assert.match(result.stderr, /bundle\.jar: bundles net\/sf\/saxon\//);
+    assert.match(result.stderr, /resolver\.jar: bundles org\/xmlresolver\//);
     assert.match(result.stderr, /other\.jar: .*TransformerFactory overrides the JDK transformer/);
+    assert.match(result.stderr, /tools\.jar: bundles net\/sf\/saxon\//);
+    assert.match(result.stderr, /tools\.jar: bundles org\/xmlresolver\//);
+    assert.match(result.stderr, /tools\.jar: .*TransformerFactory overrides the JDK transformer/);
   }
 }));
 

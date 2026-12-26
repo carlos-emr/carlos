@@ -26,7 +26,7 @@ class DomXmlUnitTest {
     }
 
     @Test
-    void shouldIncludeInheritedNamespacesOnElementSources() throws Exception {
+    void shouldIncludeInheritedNamespaces_whenSourceIsElement() throws Exception {
         String xml = "<r xmlns='a' xmlns:z='z' xmlns:b='b'><z:p b:x='1'><n/></z:p></r>";
         var aware = parse(xml, true).getDocumentElement().getFirstChild();
         var plain = parse(xml, false).getDocumentElement().getFirstChild();
@@ -37,7 +37,7 @@ class DomXmlUnitTest {
     }
 
     @Test
-    void shouldIndentAroundMixedContentAndPreserveSpace() throws Exception {
+    void shouldIndentAroundMixedContent_whenSpacePreserveIsSet() throws Exception {
         var doc = parse("<!--a--><?input data?><r><!--first--><e>left<b/>right</e>"
                 + "<p xml:space='preserve'>  <a/> <b/>  </p><!--last--></r><?end?>", true);
         assertThat(DomXml.serialize(doc, true)).isEqualTo("""
@@ -54,7 +54,7 @@ class DomXmlUnitTest {
     }
 
     @Test
-    void shouldWrapLongAttributesAtTheLegacyWidth() throws Exception {
+    void shouldWrapLongAttributes_atLegacyWidth() throws Exception {
         for (int length : new int[]{61, 62}) {
             String value = "x".repeat(length);
             var doc = parse("<r><risk b='2' a='" + value + "'/></r>", false);
@@ -65,14 +65,57 @@ class DomXmlUnitTest {
     }
 
     @Test
-    void shouldRefuseUnsupportedSourcesAndIncompleteSurrogates() throws Exception {
+    void shouldRefuseSerialization_whenSourceOrSurrogateIsUnsupported() throws Exception {
         var doc = parse("<r><a/>before</r>", false);
         assertThatThrownBy(() -> DomXml.serialize(doc.createDocumentFragment(), false))
                 .isInstanceOf(TransformerException.class);
         assertThatThrownBy(() -> DomXml.serialize(parse("<html/>", true), false))
                 .isInstanceOf(TransformerException.class);
+        assertThatThrownBy(() -> DomXml.serialize(parse("<HTML/>", true), false))
+                .isInstanceOf(TransformerException.class);
         doc.getDocumentElement().appendChild(doc.createTextNode("after\ud800"));
         assertThatThrownBy(() -> DomXml.serialize(doc, false)).isInstanceOf(TransformerException.class);
         assertThatThrownBy(() -> DomXml.utf8(doc, false)).isInstanceOf(TransformerException.class);
+    }
+
+    @Test
+    void shouldRefuseInvalidAttributeSurrogatePair_withTransformerException() throws Exception {
+        var doc = parse("<r/>", false);
+        doc.getDocumentElement().setAttribute("v", "\udbff\uffff");
+        assertThatThrownBy(() -> DomXml.serialize(doc, false))
+                .isInstanceOf(TransformerException.class);
+        assertThatThrownBy(() -> DomXml.utf8(doc, false))
+                .isInstanceOf(TransformerException.class);
+    }
+
+    @Test
+    void shouldEscapeMarkupFollowingUnpairedHighSurrogate_inCompactText() throws Exception {
+        var doc = parse("<r/>", false);
+        doc.getDocumentElement().setTextContent("\ud800<tag>&");
+        assertThat(DomXml.serialize(doc, false))
+                .isEqualTo(XML + "<r>\ud800&lt;tag&gt;&amp;</r>");
+        assertThatThrownBy(() -> DomXml.serialize(doc, true))
+                .isInstanceOf(TransformerException.class);
+        assertThatThrownBy(() -> DomXml.utf8(doc, false))
+                .isInstanceOf(TransformerException.class);
+    }
+
+    @Test
+    void shouldRefuseUnprefixedNamespacedAttribute_withTransformerException() throws Exception {
+        var doc = parse("<r xmlns='urn:root'/>", true);
+        doc.getDocumentElement().setAttributeNS("urn:attr", "a", "1");
+        assertThatThrownBy(() -> DomXml.serialize(doc, false))
+                .isInstanceOf(TransformerException.class);
+    }
+
+    @Test
+    void shouldSerializeNullNodeValues_withoutThrowingNullPointerException() throws Exception {
+        var doc = parse("<r/>", false);
+        var root = doc.getDocumentElement();
+        root.appendChild(doc.createTextNode(null));
+        root.appendChild(doc.createComment(null));
+        root.appendChild(doc.createProcessingInstruction("pi", null));
+        assertThat(DomXml.serialize(doc, false))
+                .isEqualTo(XML + "<r><!----><?pi?></r>");
     }
 }

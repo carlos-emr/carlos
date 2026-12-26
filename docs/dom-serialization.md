@@ -17,10 +17,10 @@ The format covers XML documents and element subtrees. It preserves inherited
 namespace declarations, attribute order, empty text nodes, comments and processing
 instructions. CDATA writes as escaped text. Antenatal saves use three spaces per
 level, align wrapped attributes, and respect mixed content and `xml:space`.
-The serializer refuses DTDs, entity references, other node types outside this
-contract and HTML roots. CARLOS uses secure parsers that reject DTDs, and none of
-the callers requests HTML output. The unused two-argument `UtilXML.toXML` overload
-that emitted a system doctype was removed.
+The serializer refuses DTDs, entity references, unprefixed namespaced attributes,
+other node types outside this contract and HTML roots. CARLOS uses secure parsers
+that reject DTDs, and none of the callers requests HTML output. The unused
+two-argument `UtilXML.toXML` overload that emitted a system doctype was removed.
 
 ## Legacy input
 
@@ -34,10 +34,12 @@ boundary, including how to handle existing database values.
 - A NUL is absent from output. It also toggles literal output for the remainder
   of that text node or attribute until another NUL. That can leave even markup
   characters unescaped. Do not treat this format as a sanitizer.
-- A lone low surrogate can survive in a Java string. A high surrogate followed
-  by an ordinary character is retained in compact text but combined in an
-  attribute. An incomplete high surrogate at the end fails. Encoding to UTF-8
-  refuses any unpaired surrogate left in the result.
+- A lone low surrogate can survive in a Java string. In compact text an unpaired
+  high surrogate is retained without bypassing XML escaping for the following
+  character; in an attribute it combines when the resulting code point is valid
+  and fails with `TransformerException` otherwise. An incomplete high surrogate
+  at the end fails. Encoding to UTF-8 refuses any unpaired surrogate left in the
+  result.
 
 ## Reproducing the comparison
 
@@ -73,7 +75,7 @@ then without Saxon and the two resolver jars.
 | Path | Result and disposition |
 | --- | --- |
 | HAPI DSTU3 Patient with accented, escaped and supplementary characters | XML round trip byte-identical. |
-| SAAJ message read | Same decoded body. Direct `SOAPMessage.writeTo` changed namespace order, quote escaping and supplementary-character references. CARLOS does not call that method to serialize its XML. Keep the JDK provider in SAAJ. |
+| SAAJ message read | Same decoded body. Direct `SOAPMessage.writeTo` changed namespace order, quote escaping and supplementary-character references. CARLOS does not persist or transmit output from `SOAPMessage.writeTo` (`CxfOlisSoapClient` only passes the serialized inbound response bytes straight into `OlisSoapEnvelopeCodec.parseSoap11Response`). Keep the JDK provider in SAAJ. |
 | SAAJ input with a processing instruction | Both reject it. The JDK path raises `SOAPExceptionImpl` where the previous path raised `IllegalStateException`. Retain rejection. Check the externally visible fault separately when exercising the deployed endpoints. |
 | WSS4J `XMLUtils.prettyDocumentToString` | Formatting, references and CDATA differ. No direct call in CARLOS or reference outside the defining class in the resolved WSS4J, CXF and xmlsec jars. Do not use this method for wire output. |
 
