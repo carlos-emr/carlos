@@ -3,12 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/AnswerValues.java",
   "kind": "floor",
   "floor": {
-    "lines": 92.3913043478261,
-    "instructions": 86.88352570828961,
-    "branches": 87.76595744680851,
+    "lines": 93.47826086956522,
+    "instructions": 88.35257082896118,
+    "branches": 88.82978723404256,
     "missedLines": [
       68,
-      135,
       209,
       210,
       211,
@@ -26,7 +25,6 @@
       107,
       108,
       119,
-      133,
       134,
       135,
       136,
@@ -37,7 +35,7 @@
       219
     ],
     "executableLines": 92,
-    "sourceBlob": "b8c4a5e70e4a2a166eec8ca97eed0b0ac8f03869"
+    "sourceBlob": "8f4be80a6527c1b2f5de28ba6aac03a3f64df76f"
   },
-  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
 }

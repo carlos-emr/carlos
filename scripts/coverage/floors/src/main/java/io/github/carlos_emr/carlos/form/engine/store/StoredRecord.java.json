@@ -3,20 +3,16 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/StoredRecord.java",
   "kind": "floor",
   "floor": {
-    "lines": 86.95652173913044,
-    "instructions": 90.09433962264151,
-    "branches": 25.0,
+    "lines": 91.30434782608695,
+    "instructions": 95.75471698113208,
+    "branches": 100.0,
     "missedLines": [
-      97,
       114,
       120
     ],
-    "missedBranchLines": [
-      82,
-      97
-    ],
+    "missedBranchLines": [],
     "executableLines": 23,
-    "sourceBlob": "1f56cfc86f7e1f34b623d1e0d0cafe228d5689f8"
+    "sourceBlob": "f4dacb5f7cee92cc2d14e6cec06260e90acf0d1c"
   },
-  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
 }

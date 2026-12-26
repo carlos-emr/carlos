@@ -3,15 +3,13 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/ChartQueries.java",
   "kind": "floor",
   "floor": {
-    "lines": 90.0,
-    "instructions": 93.33333333333333,
+    "lines": 100.0,
+    "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      36
-    ],
+    "missedLines": [],
     "missedBranchLines": [],
-    "executableLines": 10,
-    "sourceBlob": "928752b0f89ca682444d287667576444eae7ce98"
+    "executableLines": 7,
+    "sourceBlob": "e3f9a3a44ff5019798733544fe217399c3d49d22"
   },
-  "evidenceSha256": "c2729a01d40aac1c556639e7d03e82fdd346fb6e9ad282ea86ea0173d5b3e607"
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
 }
