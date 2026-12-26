@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6ec7da9609a6e25cf45f01305fe9bb43833af7d4",
+  "comparisonSha256": "61563778efc448ed91c16f3a9b0cea82e097a99b6904cb6fc53e1ee743fa327d",
+  "baselineCommit": "a5ed8d56f296a56e5d7803f5ff6b222f6da265ce",
+  "baselineSourceTree": "6ec7da9609a6e25cf45f01305fe9bb43833af7d4",
+  "baselineReportSha256": "70616ab32e3178212b8073f73fe6a9a5e76d7d0899266b2a4888669fd33c6be6",
+  "baselineLane": "JDK 25 focused H2 JDBC, HikariCP, report abort and CDS admission unit tests (297 passed, zero skipped), JaCoCo 0.8.16",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosConnectionCheckout.java": {
+      "executableLines": 72,
+      "lines": 97.22222222222223,
+      "instructions": 97.89156626506023,
+      "branches": 89.58333333333333,
+      "sourceBlob": "ebd07eece934aaf8246c93dda2facb40a1f2a868"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosHikariPoolBridge.java": {
+      "executableLines": 273,
+      "lines": 95.97069597069597,
+      "instructions": 94.83082706766918,
+      "branches": 88.97058823529412,
+      "sourceBlob": "8c98344b905e792b0bb42fcd3418e740d9102fca"
+    }
+  }
+}
