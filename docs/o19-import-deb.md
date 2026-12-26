@@ -11,7 +11,7 @@ Development tooling (manifest generator, rehearsal fixtures):
 
 ## Clinic settings
 
-Use `carlos-ctl` 1.6.0 or later with this package. After copying the OSCAR 19
+Use `carlos-ctl` 1.6.1 or later with this package. After copying the OSCAR 19
 facilities, the importer replaces four installation defaults in
 `SystemPreferences`. Digital signatures, group notes and encounter time are
 each enabled if any enabled facility used that feature. The drug interaction

@@ -74,15 +74,15 @@ jobs:
                   changed += 1
           print(f'Ubuntu archive source files redirected to official HTTPS archive: {changed}')
           PYAPT
-      - name: Install Poppler and fonts for PDF text and report regressions
+      - name: Install Poppler, fonts and Python imaging packages for PDF and report regressions
         run: |
-          if [ "$(dpkg-query -W -f='${Status}\n' poppler-utils fonts-dejavu-core fonts-liberation 2>/dev/null | grep -cx 'install ok installed' || true)" -ne 3 ]; then
-            # Poppler and fonts come from Ubuntu. Other preinstalled runner feeds may be unavailable.
+          if [ "$(dpkg-query -W -f='${Status}\n' poppler-utils fonts-dejavu-core fonts-liberation python3-pil python3-defusedxml 2>/dev/null | grep -cx 'install ok installed' || true)" -ne 5 ]; then
+            # Poppler, fonts and Python imaging come from Ubuntu. Other preinstalled runner feeds may be unavailable.
             ubuntu_sources=/etc/apt/sources.list.d/ubuntu.sources
             if [ ! -s "$ubuntu_sources" ]; then ubuntu_sources=/etc/apt/sources.list; fi
             apt_sources=(-o "Dir::Etc::sourcelist=$ubuntu_sources" -o Dir::Etc::sourceparts=-)
             sudo apt-get "${apt_sources[@]}" update
-            sudo apt-get "${apt_sources[@]}" install -y --no-install-recommends poppler-utils fonts-dejavu-core fonts-liberation
+            sudo apt-get "${apt_sources[@]}" install -y --no-install-recommends poppler-utils fonts-dejavu-core fonts-liberation python3-pil python3-defusedxml
           fi
       - name: Run all script regressions
         run: node scripts/run-node-release-tests.js --output target/node-ci-results.json
@@ -110,13 +110,9 @@ jobs:
         run: python3 -m unittest discover -s scripts/coverage -p 'test_*.py'
       - name: Test the native form package and report tools
         run: |
-          python3 -m venv "$RUNNER_TEMP/native-form-report-venv"
-          "$RUNNER_TEMP/native-form-report-venv/bin/python" -m pip install \
-            --disable-pip-version-check --require-hashes --only-binary=:all: \
-            -r scripts/native-forms/report-tools/requirements.txt
-          "$RUNNER_TEMP/native-form-report-venv/bin/python" scripts/ci/run-python-release-tests.py \
+          /usr/bin/python3 scripts/ci/run-python-release-tests.py \
             --start scripts/native-forms --output "$RUNNER_TEMP/native-forms-pack-tests.json"
-          "$RUNNER_TEMP/native-form-report-venv/bin/python" scripts/ci/run-python-release-tests.py \
+          /usr/bin/python3 scripts/ci/run-python-release-tests.py \
             --start scripts/native-forms/report-tools --output "$RUNNER_TEMP/native-forms-report-tools-tests.json"
       - name: Validate all configured Struts action classes
         run: bash scripts/validate_struts_actions.sh

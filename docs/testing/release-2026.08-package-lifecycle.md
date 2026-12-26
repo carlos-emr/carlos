@@ -9,11 +9,11 @@ creates clinical canaries through the UI, reopens them afterward, cleans its own
 graph, and independently compares all cells in eleven clinical tables and the
 document store. The beta5, beta6, beta8 and beta10 cells start on CLI versions
 1.3.0, 1.3.1, 1.3.5 and 1.3.7 respectively. Each checks that APT refuses the original CLI
-under the candidate's 1.6.0 minimum and resolves the reviewed 1.6.0 package
+under the candidate's 1.6.1 minimum and resolves the reviewed 1.6.1 package
 in a simulated transaction. The installed package state is compared before and after both simulations.
 
-The candidate pin names the published and SLSA-attested `carlos-ctl` 1.6.0 release
-asset (`5f79a5da9431a71b115a03fd951d7bf6c226de1a`). Release packaging downloads and
+The candidate pin names the published and SLSA-attested `carlos-ctl` 1.6.1 release
+asset (`7a7c2e0d25d361c1a9bc2c32b17d6dde20fd7c66`). Release packaging downloads and
 verifies the attested Debian asset against `candidateCli` before attaching it to a
 release. A local source build alone cannot satisfy the release attachment gate.
 
@@ -70,7 +70,7 @@ every entry, rather than trusting the package version or health endpoint.
     "target": {
       "emr": {"path": "/absolute/candidate-emr.deb", "sha256": "<sha256>"},
       "drugref": {"path": "/absolute/candidate-drugref.deb", "sha256": "<sha256>"},
-      "ctl": {"path": "/absolute/carlos-ctl_1.6.0_all.deb", "sha256": "<sha256>"},
+      "ctl": {"path": "/absolute/carlos-ctl_1.6.1_all.deb", "sha256": "<sha256>"},
       "libmodsecurity3t64": {"path": "/absolute/backport-library.deb", "sha256": "<sha256>"},
       "libmodsecurity-dev": {"path": "/absolute/backport-headers.deb", "sha256": "<sha256>"}
     },

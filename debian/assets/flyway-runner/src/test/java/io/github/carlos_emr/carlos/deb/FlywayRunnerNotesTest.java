@@ -34,7 +34,7 @@ public final class FlywayRunnerNotesTest {
     private static final String ANTENATAL_PROCEDURE = "DB: PROCEDURE carlos.carlos_check_antenatal_89 does not exist "
             + "(SQL State:  - Error Code: 1305)";
     private static final List<String> NATIVE_FORM_PROCEDURES = List.of(
-            "carlos_check_native_form_store", "carlos_seed_native_form_source", "carlos_index_form_patients", "carlos_widen_form_numbers");
+            "carlos_check_native_form_store", "carlos_seed_native_form_source", "carlos_index_form_patients");
 
     public static void main(String[] args) {
         RecordingLog sink = new RecordingLog();
@@ -65,7 +65,7 @@ public final class FlywayRunnerNotesTest {
         require(sink.events.isEmpty(), "expected existing-object notes must not look like warnings");
         require(summary(notes).equals("schema setup: 1 index(es) and 1 column(s) were already present; "
                 + "kept their existing definitions." + System.lineSeparator()
-                + "schema setup: 22 temporary procedure(s) were already absent before creation."
+                + "schema setup: 21 temporary procedure(s) were already absent before creation."
                 + System.lineSeparator()), "summary must explain the no-ops");
 
         // Only the exact message/state/code combination is an expected note.

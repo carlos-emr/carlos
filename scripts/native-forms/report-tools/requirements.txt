@@ -1,9 +1,0 @@
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only
-# Python dependencies of scripts/native-forms/report-tools and pixel-check
-# tests, hash-pinned so CI installs are reproducible and tamper-evident
-# (pip install --require-hashes --only-binary=:all:).
-defusedxml==0.7.1 \
-    --hash=sha256:a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61
-pillow==13.0.0 \
-    --hash=sha256:42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca \
-    --hash=sha256:8bf295fe459343bc6093c8e5e0df60bfa189e0fcb775a22e2c2488fdeccc6c0d

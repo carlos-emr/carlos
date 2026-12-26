@@ -269,7 +269,7 @@ BEGIN
         SET skipped = 0;
         BEGIN
             DECLARE CONTINUE HANDLER FOR 1684 SET skipped = 1;
-            INSERT INTO native_form_source (source_key, label, form_names, origin, relations, access_policy, counts, listed,
+            INSERT IGNORE INTO native_form_source (source_key, label, form_names, origin, relations, access_policy, counts, listed,
                                             write_mode, lastUpdateUser)
             SELECT found.relation, found.label, found.form_names, 'carlos',
                    JSON_COMPACT(JSON_MERGE_PATCH('{}', JSON_OBJECT('record', JSON_OBJECT('table', found.relation,

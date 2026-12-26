@@ -876,7 +876,7 @@ test('a measurement changed during a confirmed manual save stays editable on the
 test('both legacy editors load the pinned revision component after the shared timer and before use', () => {
   const assets = [
     ['form/form-completion.js', '?v=3'],
-    ['share/javascript/forms/form-saved-revision.js', '?v=1'],
+    ['share/javascript/forms/form-saved-revision.js', '?v=2'],
     ['share/javascript/forms/forms-timed-autosave.js', '?v=6'],
     ['share/javascript/forms/form-revision-autosave.js', '?v=6'],
     ['share/javascript/forms/form-choice-history.js', '?v=3'],

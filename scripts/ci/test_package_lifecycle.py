@@ -511,7 +511,7 @@ class PackageLifecycleTest(unittest.TestCase):
         for role in ('clean', *BASELINE_TAGS, 'o19-resume'):
             cell = {'role': role, 'profile': 'ON', 'source': source, 'warSha256': 'c' * 64,
                 'failureType': None, 'assertions': dict.fromkeys(CELL_ASSERTIONS, True),
-                'dependencyContract': {'floor': '1.6.0', 'installedCli': '1.6.0', 'olderCliRefused': True,
+                'dependencyContract': {'floor': '1.6.1', 'installedCli': '1.6.1', 'olderCliRefused': True,
                     'compatibleCliResolved': True, 'statePreserved': True},
                 'initialDeployment': {'scope': 'installed-package-application', 'packageSha256': 'd' * 64,
                     'contentSha256': 'e' * 64},
@@ -585,12 +585,12 @@ class PackageLifecycleTest(unittest.TestCase):
                 require_candidate_packages(version, 'installed')
             query.return_value = rows.replace('half-configured', 'installed')
             require_candidate_packages(version, 'installed')
-            for previous in ('1.3.7', '1.5.2', '1.5.3', '1.5.4', '1.5.5'):
+            for previous in ('1.3.7', '1.5.2', '1.5.3', '1.5.4', '1.5.5', '1.6.0'):
                 query.return_value = rows.replace('half-configured', 'installed').replace(cli_version, previous)
                 with self.subTest(previous=previous), self.assertRaises(EvidenceError):
                     require_candidate_packages(version, 'installed')
-            query.return_value = rows.replace('half-configured', 'installed').replace(cli_version, '1.6.1')
-            with patch('o19_package_lifecycle.candidate_cli', return_value={'version': '1.6.1'}):
+            query.return_value = rows.replace('half-configured', 'installed').replace(cli_version, '1.6.2')
+            with patch('o19_package_lifecycle.candidate_cli', return_value={'version': '1.6.2'}):
                 require_candidate_packages(version, 'installed')
 
     def test_fixture_resume_acknowledges_only_the_reviewed_vendor_columns_and_missing_scan(self):
@@ -656,8 +656,9 @@ class PackageLifecycleTest(unittest.TestCase):
         dependency = f'carlos-ctl (>= {CANDIDATE_CLI_FLOOR})'
         self.assertIn('\n ' + dependency + ',\n', (gate.ROOT / 'debian/control').read_text())
         packages = {name: {'path': '/' + name + '.deb'} for name in ('emr', 'ctl', 'drugref')}
-        for role, version, below_floor in [('clean', '1.6.0', False), ('beta10', '1.3.7', True),
-                                          ('previous', '1.3.5', True), ('upgrade', '1.5.5', True),
+        for role, version, below_floor in [('clean', '1.6.1', False), ('beta10', '1.3.7', True),
+                                          ('previous', '1.3.5', True), ('upgrade', '1.6.0', True),
+                                          ('upgrade', '1.5.5', True),
                                           ('upgrade', '1.5.4', True),
                                           ('upgrade', '1.5.3', True),
                                           ('upgrade', '1.5.2', True),
@@ -745,7 +746,7 @@ document={'schemaVersion':1,'source':source,'profile':'ON','warSha256':gate.dige
 for role in ['clean', *BASELINE_TAGS, 'o19-resume']:
  cell={'role':role,'profile':'ON','source':source,'warSha256':gate.digest(artifact),'failureType':None,
   'assertions':dict.fromkeys(CELL_ASSERTIONS,True),
-  'dependencyContract':{'floor':'1.6.0','installedCli':'1.6.0','olderCliRefused':True,'compatibleCliResolved':True,'statePreserved':True},
+  'dependencyContract':{'floor':'1.6.1','installedCli':'1.6.1','olderCliRefused':True,'compatibleCliResolved':True,'statePreserved':True},
   'initialDeployment':{'scope':'installed-package-application','packageSha256':'d'*64,'contentSha256':'e'*64},
   'candidateDeployment':{'scope':'installed-package-application','warSha256':gate.digest(artifact),'contentSha256':'f'*64}}
  if role!='clean':

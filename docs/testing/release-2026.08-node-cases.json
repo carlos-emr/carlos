@@ -333,7 +333,7 @@
     "scripts/form-rourke2020-growth.test.js": "c8e9f2b5a256ac6dfc199922e9310bac48993dc29aaf2bb00838a7539919c9c1",
     "scripts/form-rourke2020-observation.test.js": "c1c417971f2f033c075e0ce74e69f63f5ef0462188ee88883875eba0e1148690",
     "scripts/form-shown-ticks.test.js": "3cc2b774fc6e8e857028453b2629707d47535a7a32e0d9ec90c3b2c75b2a97df",
-    "scripts/forms-timed-autosave.test.js": "93d04e01310cafc63abca1e4f4de0a1e0310b6fc63e80d098509eb901a2b14e9",
+    "scripts/forms-timed-autosave.test.js": "d060d2865f8ebf13af3d31718475d1f76ca2fffe479792ce1e55980c4b58d6f9",
     "scripts/framingham-ukpds-calculator.test.js": "b085ef261089f8e9653dd5a5e9eb40e6bb6027c39dd978c056c1782be2fedfc1",
     "scripts/gap-clinical-print.test.js": "726ce44a7cfac5120be39f3640eaf107dd953583b95a2690ed1fd63b0c2a8da0",
     "scripts/gap-records-usage-report.test.js": "2e0c31583f3d41a524bddcbf66ca9ae04aba48ff787ef09808270c992f4fe280",

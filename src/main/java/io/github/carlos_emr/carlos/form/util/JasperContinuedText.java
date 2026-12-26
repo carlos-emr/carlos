@@ -67,14 +67,17 @@ public final class JasperContinuedText {
     /** Smallest size that a text shrinks to, in points on letter paper. A field that is written smaller on the form keeps its size. */
     private static final float SMALLEST = 6f;
     private static final float LETTER_WIDTH = 612f;
-    private static final int MAX_CACHED_MOVED_TEMPLATES = 64;
+    private static final int MAX_CACHED_MOVED_TEMPLATES_PER_REPORT = 32;
     private static volatile JasperReport addedText;
 
-    /** Structural cache key containing template identity and sorted moved-field UUIDs only (never clinical text). */
-    private record MovedTemplateKey(UUID reportUuid, String reportName, int pageWidth, int pageHeight, List<UUID> movedUuids) { }
-
-    private static final Cache<MovedTemplateKey, JasperReport> MOVED_TEMPLATES = Caffeine.newBuilder()
-            .maximumSize(MAX_CACHED_MOVED_TEMPLATES)
+    /**
+     * Structural per-report cache of compiled moved-text variants, keyed by compiled {@link JasperReport} object
+     * identity ({@code weakKeys()}) and sorted moved-field UUIDs only (never clinical text). Multi-page legacy JRXML
+     * packs such as Rourke 2017/2020 share identical report UUIDs, names, and field UUIDs across pages, so caching
+     * must be scoped to the specific compiled {@link JasperReport} instance.
+     */
+    private static final Cache<JasperReport, Cache<List<UUID>, JasperReport>> MOVED_TEMPLATES = Caffeine.newBuilder()
+            .weakKeys()
             .build();
 
     private final JasperReportsContext context;
@@ -125,8 +128,9 @@ public final class JasperContinuedText {
     }
 
     private JasperReport compiledMovedReport(JasperReport report, Template template, List<UUID> ordered) throws JRException {
-        var key = new MovedTemplateKey(report.getUUID(), report.getName(), report.getPageWidth(), report.getPageHeight(), ordered);
-        JasperReport cached = MOVED_TEMPLATES.getIfPresent(key);
+        Cache<List<UUID>, JasperReport> variants = MOVED_TEMPLATES.get(report,
+                ignored -> Caffeine.newBuilder().maximumSize(MAX_CACHED_MOVED_TEMPLATES_PER_REPORT).build());
+        JasperReport cached = variants.getIfPresent(ordered);
         if (cached != null) return cached;
         JasperDesign design;
         try (var input = template.open()) {
@@ -153,7 +157,7 @@ public final class JasperContinuedText {
             }
         });
         JasperReport compiled = compile(context, design);
-        MOVED_TEMPLATES.put(key, compiled);
+        variants.put(ordered, compiled);
         return compiled;
     }
 
