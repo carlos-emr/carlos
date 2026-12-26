@@ -123,6 +123,16 @@ path = ["debian/chromium.pin", "debian/fetch-chromium.sh"]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
+# The Maven build file dates to OSCAR (c2e5a4dc75d). Its <licenses> element
+# describes the project as a whole and is maintained separately.
+[[annotations]]
+path = "pom.xml"
+SPDX-FileCopyrightText = [
+  "OSCAR, OpenO EMR and OpenOSP contributors",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
 # Magenta Health (and pre-fork Jan 2026 and earlier) JSON configs, sealed lockfiles, and
 # write-protected .github files. Recorded here so JSON stays valid, clean-room seals on
 # dependencies-lock.json and package.json stay intact, and .github/ stays untouched.
