@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const {render} = require('../src/main/webapp/share/javascript/allergy-alerts');
 function fixture() {
   function element() {
-    return {style: {}, childNodes: [], set textContent(value) {this.text = value; this.childNodes = [];},
+    return {style: {}, dataset: {}, childNodes: [], set textContent(value) {this.text = value; this.childNodes = [];},
       get textContent() {return this.text || '';}, appendChild(child) {this.childNodes.push(child);}};
   }
   const cell = element(); const table = element();
@@ -27,6 +27,14 @@ for (const result of [null, {}, {results:[]}, {results:[null],unchecked:[],check
     assert.equal(f.table.style.display, 'block');
   });
 }
+test('reports pending, review, off and checked on the allergy table', () => {
+  const f = fixture();
+  for (const [result, status] of [[{pending:true}, 'pending'], [null, 'review'],
+    [{disabled:true}, 'off'], [{results:[], unchecked:[], checkComplete:true}, 'checked']]) {
+    render(f.document, 7, result);
+    assert.equal(f.table.dataset.checkStatus, status);
+  }
+});
 test('clears a prior warning only after a complete negative result', () => {
   const f=fixture(); render(f.document, 7, null);
   render(f.document, 7, {results:[],unchecked:[],checkComplete:true});

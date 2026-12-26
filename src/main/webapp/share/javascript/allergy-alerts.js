@@ -33,6 +33,8 @@
                 line('Allergy check incomplete. Review the patient’s allergies before prescribing.', '#856404');
             }
         }
+        table.dataset.checkStatus = result && result.pending ? 'pending'
+            : result && result.disabled ? 'off' : cell.childNodes.length ? 'review' : 'checked';
         table.style.display = cell.childNodes.length ? 'block' : 'none';
     }
     var api = {render: render};
