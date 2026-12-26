@@ -76,7 +76,7 @@ public class SmartExpiryService implements ServletContextAware {
     private final Clock clock;
     private SmartSigningKeyDao signingKeyDao;
     private PlatformTransactionManager transactionManager;
-    private volatile ServletContext servletContext;
+    private ServletContext servletContext;
 
     /**
      * Constructs the SMART expiry service with core DAOs and maintenance guard.
@@ -169,7 +169,6 @@ public class SmartExpiryService implements ServletContextAware {
         }
         TransactionTemplate template = new TransactionTemplate(transactionManager);
         template.setTimeout(BATCH_TX_TIMEOUT_SECONDS);
-        Integer result = template.execute(status -> work.getAsInt());
-        return result != null ? result : 0;
+        return template.execute(status -> work.getAsInt());
     }
 }

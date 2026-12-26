@@ -1435,7 +1435,9 @@ class SmartSecurityAuditRemediationUnitTest {
         // L-4: discovery omits write scopes when writeScopesEnabled=false and includes them when true.
         List<String> nonOnScopes = (List<String>) SmartDiscoveryDocumentBuilder
                 .buildSmartConfiguration(BASE_FHIR_URL, false).get("scopes_supported");
-        assertThat(nonOnScopes).doesNotContain("user/*.cruds", "user/*.write");
+        assertThat(nonOnScopes)
+                .contains("user/*.rs", "user/*.read")
+                .doesNotContain("user/*.cruds", "user/*.write");
         List<String> onScopes = (List<String>) SmartDiscoveryDocumentBuilder
                 .buildSmartConfiguration(BASE_FHIR_URL, true).get("scopes_supported");
         assertThat(onScopes).contains("user/*.cruds", "user/*.write");
