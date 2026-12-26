@@ -90,6 +90,7 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
             Set.of("mobile_client", "mobile_device", "mobile_authorization", "mobile_proof", "mobile_revocation");
     private static final Set<String> SMART_AUTH =
             Set.of(
+                    "fhir_smart_config", "fhir_smart_audit_log",
                     "fhir_smart_client",
                     "fhir_smart_launch_context",
                     "fhir_smart_authorization",

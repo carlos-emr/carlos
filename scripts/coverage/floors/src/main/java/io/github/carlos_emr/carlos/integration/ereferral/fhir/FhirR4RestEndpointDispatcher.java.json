@@ -1,13 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/fhir/FhirR4RestEndpointDispatcher.java",
-  "kind": "floor",
-  "floor": {
-    "executableLines": 52,
-    "lines": 86.54,
-    "instructions": 80.89,
-    "branches": 46.43,
-    "sourceBlob": "eb875ead7a757decc8c1468be48d7b94c3b4ef82"
-  },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/fhir/FhirR4RestEndpointDispatcher.java"
 }

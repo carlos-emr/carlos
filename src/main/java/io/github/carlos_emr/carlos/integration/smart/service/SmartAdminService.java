@@ -25,8 +25,9 @@ package io.github.carlos_emr.carlos.integration.smart.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.JWKSet;
-import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartKeyEnvelopeService;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartSecretHasher;
@@ -56,7 +57,7 @@ public class SmartAdminService {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    private final SmartFeatureAvailability availability;
+    private final SmartPlatformConfigDao configDao;
     private final SmartClientDao clientDao;
     private final SmartSigningKeyDao signingKeyDao;
     private final SmartKeyEnvelopeService envelopeService;
@@ -66,7 +67,7 @@ public class SmartAdminService {
     private final Clock clock;
 
     public SmartAdminService(
-            SmartFeatureAvailability availability,
+            SmartPlatformConfigDao configDao,
             SmartClientDao clientDao,
             SmartSigningKeyDao signingKeyDao,
             SmartKeyEnvelopeService envelopeService,
@@ -74,7 +75,7 @@ public class SmartAdminService {
             SecurityInfoManager securityInfoManager,
             SmartAuditService auditService,
             Clock clock) {
-        this.availability = Objects.requireNonNull(availability, "availability");
+        this.configDao = Objects.requireNonNull(configDao, "configDao");
         this.clientDao = Objects.requireNonNull(clientDao, "clientDao");
         this.signingKeyDao = Objects.requireNonNull(signingKeyDao, "signingKeyDao");
         this.envelopeService = Objects.requireNonNull(envelopeService, "envelopeService");
@@ -82,6 +83,41 @@ public class SmartAdminService {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.auditService = auditService;
         this.clock = clock != null ? clock : Clock.systemUTC();
+    }
+
+    /** Reads platform settings for the SMART administration page. */
+    @Transactional(readOnly = true)
+    public SmartPlatformConfig platformConfig(LoggedInInfo admin) {
+        requireAdmin(admin, "r");
+        return configDao.findSingleton().orElseThrow();
+    }
+
+    /** Changes the SMART issuer and switch independently of provincial integrations. */
+    @Transactional
+    public void savePlatformConfig(LoggedInInfo admin, boolean enabled, String fhirBaseUrl) {
+        requireAdmin(admin, "w");
+        String base = trimToNull(fhirBaseUrl);
+        if (base != null) {
+            var uri = originValidator.validateHttpsUri(base, "FHIR base URL");
+            if (base.length() > 512 || uri.getRawQuery() != null || !uri.getRawPath().matches(".*/fhir/r4/?")) {
+                throw new SmartProtocolException(400, "invalid_request", "Invalid FHIR R4 base URL");
+            }
+            if (base.endsWith("/")) {
+                base = base.substring(0, base.length() - 1);
+            }
+        } else if (enabled) {
+            throw new SmartProtocolException(400, "invalid_request", "FHIR base URL required");
+        }
+        SmartPlatformConfig config = configDao.findSingletonForUpdate().orElseThrow();
+        String actor = admin.getLoggedInProviderNo();
+        config.setSmartEnabled(enabled);
+        config.setFhirBaseUrl(base);
+        config.setLastUpdateUser(actor);
+        config.setLastUpdateDate(clock.instant());
+        if (auditService != null) {
+            auditService.record(actor, null, enabled ? "SMART_PLATFORM_ENABLED" : "SMART_PLATFORM_DISABLED",
+                    "ADMIN", null, "SUCCESS", null, null);
+        }
     }
 
     /**
@@ -221,16 +257,10 @@ public class SmartAdminService {
      */
     @Transactional(readOnly = true)
     public Map<String, Object> exportPublicJwks() {
-        if (!availability.isOntarioBillingRegion()) {
-            return Map.of("keys", List.of());
-        }
         return envelopeService.exportPublicJwks(signingKeyDao.findActiveKeys());
     }
 
     private void requireAdmin(LoggedInInfo admin, String privilege) {
-        if (!availability.isOntarioBillingRegion()) {
-            throw new SmartProtocolException(404, "not_found", "SMART administration unavailable outside Ontario");
-        }
         if (admin == null || !securityInfoManager.hasPrivilege(admin, SmartPrivileges.SMART_ADMIN, privilege, null)) {
             throw new SmartProtocolException(403, "access_denied", "Missing _admin.smart privilege");
         }

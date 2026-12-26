@@ -79,6 +79,10 @@ class ApplicationContextEReferralWiringUnitTest {
 
         Map<String, Class<?>> beanTypes = indexAllSpringBeans(db);
         Document doc = db.parse(EREFERRAL_CONTEXT.toFile());
+        Document smart = db.parse(RESOURCES_DIR.resolve("applicationContextSmart.xml").toFile());
+        for (Element bean : directChildren(smart.getDocumentElement(), "bean")) {
+            doc.getDocumentElement().appendChild(doc.importNode(bean, true));
+        }
         NodeList beanNodes = doc.getDocumentElement().getChildNodes();
 
         Map<String, Element> localBeans = new HashMap<>();
@@ -91,7 +95,7 @@ class ApplicationContextEReferralWiringUnitTest {
             checkedBeans++;
             String beanId = el.getAttribute("id");
             String className = el.getAttribute("class");
-            assertThat(beanId).as("Every <bean> in applicationContextEReferral.xml must have an id").isNotBlank();
+            assertThat(beanId).as("Every SMART or eReferral <bean> must have an id").isNotBlank();
             assertThat(className).as("Bean %s must specify a class", beanId).isNotBlank();
             localBeans.put(beanId, el);
 

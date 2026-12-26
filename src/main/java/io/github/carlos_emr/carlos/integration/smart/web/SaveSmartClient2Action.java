@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.integration.smart.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -50,7 +49,6 @@ public class SaveSmartClient2Action extends ActionSupport {
     private static final long serialVersionUID = 1L;
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient SmartFeatureAvailability availability;
     private final transient SmartAdminService adminService;
 
     private String clientId;
@@ -64,10 +62,8 @@ public class SaveSmartClient2Action extends ActionSupport {
 
     public SaveSmartClient2Action(
             SecurityInfoManager securityInfoManager,
-            SmartFeatureAvailability availability,
             SmartAdminService adminService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
-        this.availability = Objects.requireNonNull(availability, "availability");
         this.adminService = Objects.requireNonNull(adminService, "adminService");
     }
 
@@ -123,10 +119,6 @@ public class SaveSmartClient2Action extends ActionSupport {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-        if (!availability.isOntarioBillingRegion()) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
 

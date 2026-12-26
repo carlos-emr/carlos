@@ -65,6 +65,11 @@ public class FhirProcessMessageDispatcher implements FhirR4EndpointDispatcher {
     }
 
     @Override
+    public boolean ontarioOnly() {
+        return true;
+    }
+
+    @Override
     public boolean handles(String subPath, String method) {
         return PROCESS_MESSAGE_SUBPATH.equals(subPath) && "POST".equals(method);
     }

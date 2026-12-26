@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/fhir/r4/FhirR4RestService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 543,
+    "lines": 53.03867403314917,
+    "instructions": 50.52241321199865,
+    "branches": 31.690140845070424,
+    "sourceBlob": "eeb206252ad9a5ff47c9d607164713043f494583"
+  },
+  "evidenceSha256": "e21562df4eea6b659d037cecfb181e228a8b4ac499cfc7eebf641445b381c5bd"
+}

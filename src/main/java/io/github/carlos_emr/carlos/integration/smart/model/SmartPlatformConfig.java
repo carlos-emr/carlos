@@ -31,13 +31,12 @@ import java.io.Serializable;
 import java.time.Instant;
 
 /**
- * Singleton Ontario SMART-on-FHIR, Contextual Launch, and eReferral-eConsult platform
- * configuration ({@code ereferral_config}).
+ * Province-independent SMART-on-FHIR configuration.
  *
  * @since 2026-12-21
  */
 @Entity
-@Table(name = "ereferral_config")
+@Table(name = "fhir_smart_config")
 public class SmartPlatformConfig extends AbstractModel<Integer> implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -48,41 +47,11 @@ public class SmartPlatformConfig extends AbstractModel<Integer> implements Seria
     @Column(name = "id", nullable = false)
     private Integer id = SINGLETON_ID;
 
-    @Column(name = "enabled", nullable = false)
-    private boolean enabled;
-
     @Column(name = "smart_enabled", nullable = false)
     private boolean smartEnabled;
 
-    @Column(name = "direct_messaging_enabled", nullable = false)
-    private boolean directMessagingEnabled;
-
-    @Column(name = "contextual_launch_enabled", nullable = false)
-    private boolean contextualLaunchEnabled;
-
-    @Column(name = "cwm_analytics_enabled", nullable = false)
-    private boolean cwmAnalyticsEnabled;
-
     @Column(name = "fhir_base_url", length = 512)
     private String fhirBaseUrl;
-
-    @Column(name = "pccg_endpoint_url", length = 512)
-    private String pccgEndpointUrl;
-
-    @Column(name = "otnhub_launch_url", length = 512)
-    private String otnhubLaunchUrl;
-
-    @Column(name = "allowed_partner_origins", columnDefinition = "TEXT")
-    private String allowedPartnerOrigins;
-
-    @Column(name = "connect_timeout_seconds", nullable = false)
-    private int connectTimeoutSeconds = 10;
-
-    @Column(name = "read_timeout_seconds", nullable = false)
-    private int readTimeoutSeconds = 30;
-
-    @Column(name = "max_retry_attempts", nullable = false)
-    private int maxRetryAttempts = 5;
 
     @Column(name = "access_token_ttl_seconds", nullable = false)
     private int accessTokenTtlSeconds = 900;
@@ -90,7 +59,7 @@ public class SmartPlatformConfig extends AbstractModel<Integer> implements Seria
     @Column(name = "refresh_token_ttl_seconds", nullable = false)
     private int refreshTokenTtlSeconds = 28800;
 
-    @Column(name = "lastUpdateUser", length = 16)
+    @Column(name = "lastUpdateUser", length = 100, nullable = false)
     private String lastUpdateUser;
 
     @Column(name = "lastUpdateDate", nullable = false)
@@ -105,14 +74,6 @@ public class SmartPlatformConfig extends AbstractModel<Integer> implements Seria
         this.id = id;
     }
 
-    public boolean isEnabled() {
-        return enabled;
-    }
-
-    public void setEnabled(boolean enabled) {
-        this.enabled = enabled;
-    }
-
     public boolean isSmartEnabled() {
         return smartEnabled;
     }
@@ -121,84 +82,12 @@ public class SmartPlatformConfig extends AbstractModel<Integer> implements Seria
         this.smartEnabled = smartEnabled;
     }
 
-    public boolean isDirectMessagingEnabled() {
-        return directMessagingEnabled;
-    }
-
-    public void setDirectMessagingEnabled(boolean directMessagingEnabled) {
-        this.directMessagingEnabled = directMessagingEnabled;
-    }
-
-    public boolean isContextualLaunchEnabled() {
-        return contextualLaunchEnabled;
-    }
-
-    public void setContextualLaunchEnabled(boolean contextualLaunchEnabled) {
-        this.contextualLaunchEnabled = contextualLaunchEnabled;
-    }
-
-    public boolean isCwmAnalyticsEnabled() {
-        return cwmAnalyticsEnabled;
-    }
-
-    public void setCwmAnalyticsEnabled(boolean cwmAnalyticsEnabled) {
-        this.cwmAnalyticsEnabled = cwmAnalyticsEnabled;
-    }
-
     public String getFhirBaseUrl() {
         return fhirBaseUrl;
     }
 
     public void setFhirBaseUrl(String fhirBaseUrl) {
         this.fhirBaseUrl = fhirBaseUrl;
-    }
-
-    public String getPccgEndpointUrl() {
-        return pccgEndpointUrl;
-    }
-
-    public void setPccgEndpointUrl(String pccgEndpointUrl) {
-        this.pccgEndpointUrl = pccgEndpointUrl;
-    }
-
-    public String getOtnhubLaunchUrl() {
-        return otnhubLaunchUrl;
-    }
-
-    public void setOtnhubLaunchUrl(String otnhubLaunchUrl) {
-        this.otnhubLaunchUrl = otnhubLaunchUrl;
-    }
-
-    public String getAllowedPartnerOrigins() {
-        return allowedPartnerOrigins;
-    }
-
-    public void setAllowedPartnerOrigins(String allowedPartnerOrigins) {
-        this.allowedPartnerOrigins = allowedPartnerOrigins;
-    }
-
-    public int getConnectTimeoutSeconds() {
-        return connectTimeoutSeconds;
-    }
-
-    public void setConnectTimeoutSeconds(int connectTimeoutSeconds) {
-        this.connectTimeoutSeconds = connectTimeoutSeconds;
-    }
-
-    public int getReadTimeoutSeconds() {
-        return readTimeoutSeconds;
-    }
-
-    public void setReadTimeoutSeconds(int readTimeoutSeconds) {
-        this.readTimeoutSeconds = readTimeoutSeconds;
-    }
-
-    public int getMaxRetryAttempts() {
-        return maxRetryAttempts;
-    }
-
-    public void setMaxRetryAttempts(int maxRetryAttempts) {
-        this.maxRetryAttempts = maxRetryAttempts;
     }
 
     public int getAccessTokenTtlSeconds() {
@@ -235,9 +124,6 @@ public class SmartPlatformConfig extends AbstractModel<Integer> implements Seria
 
     @Override
     public String toString() {
-        return "SmartPlatformConfig[id=" + id + ", enabled=" + enabled
-                + ", smartEnabled=" + smartEnabled
-                + ", directMessagingEnabled=" + directMessagingEnabled
-                + ", contextualLaunchEnabled=" + contextualLaunchEnabled + "]";
+        return "SmartPlatformConfig[id=" + id + ", smartEnabled=" + smartEnabled + "]";
     }
 }

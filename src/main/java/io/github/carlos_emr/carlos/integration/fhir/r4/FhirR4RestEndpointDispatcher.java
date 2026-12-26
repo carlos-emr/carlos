@@ -20,10 +20,11 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.integration.ereferral.fhir;
+package io.github.carlos_emr.carlos.integration.fhir.r4;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder;
+import ca.uhn.fhir.context.FhirContext;
+import io.github.carlos_emr.carlos.integration.fhir.utils.FhirJsonCompatibility;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirR4EndpointDispatcher;
@@ -70,7 +71,7 @@ public class FhirR4RestEndpointDispatcher implements FhirR4EndpointDispatcher {
         }
         String trimmed = subPath.substring(1);
         String[] parts = trimmed.split("/", -1);
-        if (parts.length == 0 || !FhirR4RestService.SUPPORTED_TYPES.contains(parts[0])) {
+        if (parts.length == 0 || !restService.supports(parts[0])) {
             return false;
         }
         if ("GET".equals(method)) {
@@ -112,7 +113,7 @@ public class FhirR4RestEndpointDispatcher implements FhirR4EndpointDispatcher {
             throw new SmartProtocolException(405, "invalid_request", "Unsupported FHIR REST interaction");
         }
 
-        byte[] bytes = EReferralMessageBundleBuilder.encode(payload).getBytes(StandardCharsets.UTF_8);
+        byte[] bytes = FhirJsonCompatibility.encode(FhirContext.forR4Cached(), payload).getBytes(StandardCharsets.UTF_8);
         response.setStatus(HttpServletResponse.SC_OK);
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("Referrer-Policy", "no-referrer");

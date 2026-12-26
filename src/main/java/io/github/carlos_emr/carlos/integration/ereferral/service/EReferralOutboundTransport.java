@@ -32,10 +32,10 @@ import io.github.carlos_emr.carlos.integration.oneid.gateway.OneAccessGatewayRes
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartKeyEnvelopeService;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartCredentialVaultDao;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartCredentialVaultEntry;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCredentialVaultDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCredentialVaultEntry;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.utility.ValidatedHttpEndpoint;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.ByteArrayOutputStream;
@@ -128,8 +128,8 @@ public class EReferralOutboundTransport {
     }
 
     private final SmartFeatureAvailability availability;
-    private final SmartPlatformConfigDao configDao;
-    private final SmartCredentialVaultDao credentialVaultDao;
+    private final EReferralConfigDao configDao;
+    private final EReferralCredentialVaultDao credentialVaultDao;
     private final SmartKeyEnvelopeService keyEnvelopeService;
     private final EReferralMessageLogDao messageLogDao;
     private final OneAccessGatewayClient oneAccessGatewayClient;
@@ -139,8 +139,8 @@ public class EReferralOutboundTransport {
 
     public EReferralOutboundTransport(
             SmartFeatureAvailability availability,
-            SmartPlatformConfigDao configDao,
-            SmartCredentialVaultDao credentialVaultDao,
+            EReferralConfigDao configDao,
+            EReferralCredentialVaultDao credentialVaultDao,
             SmartKeyEnvelopeService keyEnvelopeService,
             EReferralMessageLogDao messageLogDao,
             OneAccessGatewayClient oneAccessGatewayClient,
@@ -185,11 +185,11 @@ public class EReferralOutboundTransport {
         if (!availability.isOntarioBillingRegion()) {
             return new DeliveryResult(false, 503, extractHeaderId(messageBundle), corr, null, "NON_ONTARIO_REGION", false);
         }
-        Optional<SmartPlatformConfig> configOpt = inShortTx(configDao::findSingleton);
+        Optional<EReferralConfig> configOpt = inShortTx(configDao::findSingleton);
         if (configOpt.isEmpty() || !configOpt.get().isEnabled() || !configOpt.get().isDirectMessagingEnabled()) {
             return new DeliveryResult(false, 503, extractHeaderId(messageBundle), corr, null, "DIRECT_MESSAGING_DISABLED", false);
         }
-        SmartPlatformConfig config = configOpt.get();
+        EReferralConfig config = configOpt.get();
         if (oneAccessGatewayClient == null || httpRequest == null) {
             return inShortTx(() -> recordOutcome(extractHeaderId(messageBundle), eventCode, serviceRequestRef, corr,
                     503, null, "GATEWAY_UNAVAILABLE", config, actorUser));
@@ -238,11 +238,11 @@ public class EReferralOutboundTransport {
         if (!availability.isOntarioBillingRegion()) {
             return new DeliveryResult(false, 503, headerId, corr, null, "NON_ONTARIO_REGION", false);
         }
-        Optional<SmartPlatformConfig> configOpt = inShortTx(configDao::findSingleton);
+        Optional<EReferralConfig> configOpt = inShortTx(configDao::findSingleton);
         if (configOpt.isEmpty() || !configOpt.get().isEnabled() || !configOpt.get().isDirectMessagingEnabled()) {
             return new DeliveryResult(false, 503, headerId, corr, null, "DIRECT_MESSAGING_DISABLED", false);
         }
-        SmartPlatformConfig config = configOpt.get();
+        EReferralConfig config = configOpt.get();
         DeliveryResult wireOutcome = executeDirectPartnerWire(
                 targetEndpointUrl, credentialKey, messageBundle, headerId, corr, config);
         return inShortTx(() -> recordOutcome(headerId, eventCode, serviceRequestRef, corr,
@@ -270,7 +270,7 @@ public class EReferralOutboundTransport {
         if (!availability.isOntarioBillingRegion()) {
             return new DeliveryResult(false, 503, headerId, corr, null, "NON_ONTARIO_REGION", false);
         }
-        Optional<SmartPlatformConfig> configOpt = inShortTx(configDao::findSingleton);
+        Optional<EReferralConfig> configOpt = inShortTx(configDao::findSingleton);
         if (configOpt.isEmpty() || !configOpt.get().isEnabled() || !configOpt.get().isDirectMessagingEnabled()) {
             return new DeliveryResult(false, 503, headerId, corr, null, "DIRECT_MESSAGING_DISABLED", false);
         }
@@ -284,7 +284,7 @@ public class EReferralOutboundTransport {
             Bundle messageBundle,
             String headerId,
             String corr,
-            SmartPlatformConfig config) {
+            EReferralConfig config) {
         ValidatedHttpEndpoint validated;
         try {
             validated = ValidatedHttpEndpoint.resolve(targetEndpointUrl, ALLOWLIST_PROPERTY);
@@ -330,7 +330,7 @@ public class EReferralOutboundTransport {
             int httpStatus,
             String responseBody,
             String errorCategory,
-            SmartPlatformConfig config,
+            EReferralConfig config,
             String actorUser) {
         LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
         boolean delivered = errorCategory == null && httpStatus >= 200 && httpStatus < 300;
@@ -393,8 +393,8 @@ public class EReferralOutboundTransport {
                 || credentialVaultDao == null || keyEnvelopeService == null) {
             return null;
         }
-        Optional<SmartCredentialVaultEntry> entryOpt = credentialVaultDao.findByCredentialKey(credentialKey)
-                .filter(SmartCredentialVaultEntry::isActive);
+        Optional<EReferralCredentialVaultEntry> entryOpt = credentialVaultDao.findByCredentialKey(credentialKey)
+                .filter(EReferralCredentialVaultEntry::isActive);
         if (entryOpt.isEmpty() || entryOpt.get().getEncryptedValue() == null) {
             return null;
         }

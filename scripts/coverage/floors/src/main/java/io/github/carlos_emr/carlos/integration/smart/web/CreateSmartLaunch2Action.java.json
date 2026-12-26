@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/CreateSmartLaunch2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 33,
+    "lines": 87.87878787878788,
+    "instructions": 90.15151515151516,
+    "branches": 62.5,
+    "sourceBlob": "a6cc4d8c79678979fec37a58e84ec481877cc598"
+  },
+  "evidenceSha256": "e21562df4eea6b659d037cecfb181e228a8b4ac499cfc7eebf641445b381c5bd"
+}

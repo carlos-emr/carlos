@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/fhir/FhirR4RestResourceMapper.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 206,
+    "executableLines": 109,
     "lines": 64.08,
     "instructions": 63.54,
     "branches": 35.14,
-    "sourceBlob": "c1d1f63250f07c5e23b708e4fb31b3566e6219c9"
+    "sourceBlob": "bfadb718499f98787d5a7c12102d6412b4942781"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "e21562df4eea6b659d037cecfb181e228a8b4ac499cfc7eebf641445b381c5bd"
 }

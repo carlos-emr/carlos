@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.smart.protocol;
 
 import ca.uhn.fhir.context.FhirContext;
 import io.github.carlos_emr.carlos.integration.fhir.utils.FhirJsonCompatibility;
+import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4ResourcePolicy;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -107,9 +108,12 @@ public final class SmartDiscoveryDocumentBuilder {
      * Builds and encodes the FHIR R4 {@code CapabilityStatement} served at {@code GET /fhir/r4/metadata}.
      *
      * @param fhirBaseUrl String canonical {@code <baseUrl>/fhir/r4} URL
+     * @param referrals whether Ontario referral resources are enabled
+     * @param messaging whether the direct messaging operation is enabled
      * @return String FHIR R4 JSON representation
      */
-    public static String buildCapabilityStatementJson(String fhirBaseUrl) {
+    public static String buildCapabilityStatementJson(
+            String fhirBaseUrl, boolean referrals, boolean messaging) {
         String base = normalizeBase(fhirBaseUrl);
         CapabilityStatement cs = new CapabilityStatement();
         cs.setId("carlos-smart-r4-metadata");
@@ -123,7 +127,7 @@ public final class SmartDiscoveryDocumentBuilder {
 
         CapabilityStatement.CapabilityStatementImplementationComponent impl =
                 new CapabilityStatement.CapabilityStatementImplementationComponent();
-        impl.setDescription("CARLOS EMR SMART-on-FHIR v2.0 / Ontario eReferral-eConsult FHIR R4 Server");
+        impl.setDescription("CARLOS EMR SMART-on-FHIR v2.0 FHIR R4 Server");
         impl.setUrl(base);
         cs.setImplementation(impl);
 
@@ -146,23 +150,15 @@ public final class SmartDiscoveryDocumentBuilder {
         security.addExtension(oauthUris);
         rest.setSecurity(security);
 
-        addResourceCapability(rest, "Patient");
-        addResourceCapability(rest, "Practitioner");
-        addResourceCapability(rest, "PractitionerRole");
-        addResourceCapability(rest, "ServiceRequest");
-        addResourceCapability(rest, "Task");
-        addResourceCapability(rest, "Communication");
-        addResourceCapability(rest, "DocumentReference");
-        addResourceCapability(rest, "Questionnaire");
-        addResourceCapability(rest, "QuestionnaireResponse");
-        addResourceCapability(rest, "Appointment");
-        addResourceCapability(rest, "HealthcareService");
-        addResourceCapability(rest, "Organization");
-        addResourceCapability(rest, "Location");
-
-        rest.addOperation()
-                .setName("process-message")
-                .setDefinition("http://hl7.org/fhir/OperationDefinition/MessageHeader-process-message");
+        FhirR4ResourcePolicy.COMMON.stream().sorted().forEach(type -> addResourceCapability(rest, type));
+        if (referrals) {
+            FhirR4ResourcePolicy.REFERRAL.stream().sorted().forEach(type -> addResourceCapability(rest, type));
+            if (messaging) {
+                rest.addOperation()
+                        .setName("process-message")
+                        .setDefinition("http://hl7.org/fhir/OperationDefinition/MessageHeader-process-message");
+            }
+        }
 
         cs.addRest(rest);
         return FhirJsonCompatibility.encode(R4_CONTEXT, cs);

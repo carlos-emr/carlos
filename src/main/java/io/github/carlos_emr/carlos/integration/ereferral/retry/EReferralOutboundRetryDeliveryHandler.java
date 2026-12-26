@@ -31,8 +31,8 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunic
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -58,7 +58,7 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
     private static final String DEFAULT_PARTNER_CREDENTIAL_KEY = "ereferral.partner.bearer";
 
     private final EReferralOutboundTransport outboundTransport;
-    private final SmartPlatformConfigDao configDao;
+    private final EReferralConfigDao configDao;
     private final EReferralRequestDao requestDao;
     private final EReferralCommunicationDao communicationDao;
 
@@ -66,13 +66,13 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
      * Constructs the outbound retry delivery handler.
      *
      * @param outboundTransport EReferralOutboundTransport HTTPS/PCCG outbound transport
-     * @param configDao         SmartPlatformConfigDao platform configuration DAO
+     * @param configDao         EReferralConfigDao platform configuration DAO
      * @param requestDao        EReferralRequestDao eReferral request DAO
      * @param communicationDao  EReferralCommunicationDao communication DAO
      */
     public EReferralOutboundRetryDeliveryHandler(
             EReferralOutboundTransport outboundTransport,
-            SmartPlatformConfigDao configDao,
+            EReferralConfigDao configDao,
             EReferralRequestDao requestDao,
             EReferralCommunicationDao communicationDao) {
         this.outboundTransport = Objects.requireNonNull(outboundTransport, "outboundTransport");
@@ -86,11 +86,11 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
         if (entry == null || entry.getServiceRequestRef() == null || entry.getServiceRequestRef().isBlank()) {
             return new EReferralRetryWorkerService.RetryAttemptOutcome(false, 400, "INVALID_MESSAGE_LOG");
         }
-        Optional<SmartPlatformConfig> configOpt = configDao.findSingleton();
+        Optional<EReferralConfig> configOpt = configDao.findSingleton();
         if (configOpt.isEmpty() || !configOpt.get().isEnabled() || !configOpt.get().isDirectMessagingEnabled()) {
             return new EReferralRetryWorkerService.RetryAttemptOutcome(false, 503, "DIRECT_MESSAGING_DISABLED");
         }
-        SmartPlatformConfig config = configOpt.get();
+        EReferralConfig config = configOpt.get();
         String targetUrl = resolveDirectPartnerEndpoint(config);
         if (targetUrl == null) {
             return new EReferralRetryWorkerService.RetryAttemptOutcome(false, 503, "PARTNER_ENDPOINT_UNCONFIGURED");
@@ -210,7 +210,7 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
         return null;
     }
 
-    private static String resolveDirectPartnerEndpoint(SmartPlatformConfig config) {
+    private static String resolveDirectPartnerEndpoint(EReferralConfig config) {
         // Only route server-to-server PHI + partner bearer credentials to an explicitly configured
         // HTTPS messaging endpoint; never fall back to browser launch allowed_partner_origins.
         String pccg = config.getPccgEndpointUrl();

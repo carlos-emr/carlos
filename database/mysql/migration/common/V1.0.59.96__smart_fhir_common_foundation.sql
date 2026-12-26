@@ -1,0 +1,201 @@
+-- Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+--
+-- This software is published under the GNU Affero General Public License.
+-- This program is free software; you can redistribute it and/or
+-- modify it under the terms of the GNU Affero General Public License
+-- as published by the Free Software Foundation; version 3
+-- of the License, or (at your option) any later version.
+--
+-- This program is distributed in the hope that it will be useful,
+-- but WITHOUT ANY WARRANTY; without even the implied warranty of
+-- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+-- GNU Affero General Public License for more details.
+--
+-- You should have received a copy of the GNU Affero General Public License
+-- along with this program; if not, see <https://www.gnu.org/licenses/>.
+--
+-- SPDX-License-Identifier: AGPL-3.0-or-later
+--
+-- CARLOS EMR Project
+-- https://github.com/carlos-emr/carlos
+--
+-- Common SMART platform. Preserve Ontario registrations, keys and outstanding grants.
+-- The definitions include the two indexes added in ON V1.0.59.91.
+
+CREATE TABLE IF NOT EXISTS `fhir_smart_client` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT,
+    `client_id` VARCHAR(128) NOT NULL,
+    `display_name` VARCHAR(128) NOT NULL,
+    `auth_method` VARCHAR(32) NOT NULL DEFAULT 'private_key_jwt',
+    `client_secret_hash` VARCHAR(255) DEFAULT NULL,
+    `jwks_uri` VARCHAR(512) DEFAULT NULL,
+    `jwks_json` MEDIUMTEXT DEFAULT NULL,
+    `redirect_uris_json` TEXT NOT NULL,
+    `allowed_scopes` VARCHAR(1024) NOT NULL,
+    `enabled` TINYINT(1) NOT NULL DEFAULT 1,
+    `created_at` DATETIME(3) NOT NULL,
+    `lastUpdateUser` VARCHAR(16) DEFAULT NULL,
+    `lastUpdateDate` DATETIME(3) NOT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_fhir_smart_client_id` (`client_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS `fhir_smart_launch_context` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT,
+    `launch_token_hash` CHAR(64) NOT NULL,
+    `provider_no` VARCHAR(16) NOT NULL,
+    `security_no` INT NOT NULL,
+    `demographic_no` INT NOT NULL,
+    `encounter_id` VARCHAR(64) DEFAULT NULL,
+    `service_request_id` VARCHAR(128) DEFAULT NULL,
+    `oneid_browser_grant_id` BIGINT DEFAULT NULL,
+    `auth_method` VARCHAR(32) NOT NULL,
+    `expires_at` DATETIME(3) NOT NULL,
+    `consumed_at` DATETIME(3) DEFAULT NULL,
+    `created_at` DATETIME(3) NOT NULL,
+    `lastUpdateUser` VARCHAR(16) DEFAULT NULL,
+    `lastUpdateDate` DATETIME(3) NOT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_fhir_smart_launch_hash` (`launch_token_hash`),
+    KEY `idx_fhir_smart_launch_expires` (`expires_at`),
+    KEY `idx_fhir_smart_launch_provider` (`provider_no`),
+    KEY `idx_fhir_smart_launch_security` (`security_no`),
+    KEY `idx_fhir_smart_launch_oneid` (`oneid_browser_grant_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS `fhir_smart_authorization` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT,
+    `grant_id` VARCHAR(64) NOT NULL,
+    `client_id` VARCHAR(128) NOT NULL,
+    `provider_no` VARCHAR(16) NOT NULL,
+    `security_no` INT NOT NULL,
+    `demographic_no` INT NOT NULL,
+    `encounter_id` VARCHAR(64) DEFAULT NULL,
+    `service_request_id` VARCHAR(128) DEFAULT NULL,
+    `oneid_browser_grant_id` BIGINT DEFAULT NULL,
+    `auth_method` VARCHAR(32) NOT NULL,
+    `redirect_uri` VARCHAR(512) NOT NULL,
+    `granted_scopes` VARCHAR(1024) NOT NULL,
+    `code_hash` CHAR(64) DEFAULT NULL,
+    `code_challenge` VARCHAR(128) NOT NULL,
+    `code_expires_at` DATETIME(3) DEFAULT NULL,
+    `code_consumed_at` DATETIME(3) DEFAULT NULL,
+    `access_token_hash` CHAR(64) DEFAULT NULL,
+    `access_expires_at` DATETIME(3) DEFAULT NULL,
+    `refresh_token_hash` CHAR(64) DEFAULT NULL,
+    `refresh_family_id` VARCHAR(64) DEFAULT NULL,
+    `refresh_consumed_at` DATETIME(3) DEFAULT NULL,
+    `status` VARCHAR(32) NOT NULL,
+    `expires_at` DATETIME(3) NOT NULL,
+    `revoked_at` DATETIME(3) DEFAULT NULL,
+    `revocation_reason` VARCHAR(64) DEFAULT NULL,
+    `created_at` DATETIME(3) NOT NULL,
+    `lastUpdateUser` VARCHAR(16) DEFAULT NULL,
+    `lastUpdateDate` DATETIME(3) NOT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_fhir_smart_auth_grant` (`grant_id`),
+    UNIQUE KEY `uq_fhir_smart_auth_code` (`code_hash`),
+    UNIQUE KEY `uq_fhir_smart_auth_access` (`access_token_hash`),
+    UNIQUE KEY `uq_fhir_smart_auth_refresh` (`refresh_token_hash`),
+    KEY `idx_fhir_smart_auth_expires` (`expires_at`),
+    KEY `idx_fhir_smart_auth_security` (`security_no`, `status`),
+    KEY `idx_fhir_smart_auth_provider` (`provider_no`, `status`),
+    KEY `idx_fhir_smart_auth_oneid` (`oneid_browser_grant_id`, `status`),
+    KEY `idx_fhir_smart_auth_family` (`refresh_family_id`, `status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS `fhir_smart_jti_replay` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT,
+    `client_id` VARCHAR(128) NOT NULL,
+    `jti_hash` CHAR(64) NOT NULL,
+    `expires_at` DATETIME(3) NOT NULL,
+    `created_at` DATETIME(3) NOT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_fhir_smart_jti_client_hash` (`client_id`, `jti_hash`),
+    KEY `idx_fhir_smart_jti_expires` (`expires_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS `fhir_smart_signing_key` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT,
+    `kid` VARCHAR(64) NOT NULL,
+    `algorithm` VARCHAR(16) NOT NULL DEFAULT 'ES384',
+    `public_jwk_json` TEXT NOT NULL,
+    `encrypted_private_jwk` TEXT NOT NULL,
+    `active` TINYINT(1) NOT NULL DEFAULT 1,
+    `created_at` DATETIME(3) NOT NULL,
+    `retired_at` DATETIME(3) DEFAULT NULL,
+    `lastUpdateUser` VARCHAR(16) DEFAULT NULL,
+    `lastUpdateDate` DATETIME(3) NOT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_fhir_smart_signing_kid` (`kid`),
+    KEY `idx_fhir_smart_signing_active` (`active`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- The replay cache is written by the server during client authentication.
+-- Upgrade the existing Ontario cache as well as the fresh common table.
+ALTER TABLE `fhir_smart_jti_replay`
+    ADD COLUMN IF NOT EXISTS `lastUpdateUser` VARCHAR(100) NOT NULL DEFAULT 'SYSTEM',
+    ADD COLUMN IF NOT EXISTS `lastUpdateDate` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
+CREATE TABLE IF NOT EXISTS `fhir_smart_config` (
+    `id` INT NOT NULL,
+    `smart_enabled` TINYINT(1) NOT NULL DEFAULT 0,
+    `fhir_base_url` VARCHAR(512) DEFAULT NULL,
+    `access_token_ttl_seconds` INT NOT NULL DEFAULT 900,
+    `refresh_token_ttl_seconds` INT NOT NULL DEFAULT 28800,
+    `allow_standalone_launch` TINYINT(1) NOT NULL DEFAULT 0,
+    `allow_backend_services` TINYINT(1) NOT NULL DEFAULT 0,
+    `lastUpdateUser` VARCHAR(100) NOT NULL,
+    `lastUpdateDate` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS `fhir_smart_audit_log` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT,
+    `created_at` DATETIME(3) NOT NULL,
+    `provider_no` VARCHAR(16) DEFAULT NULL,
+    `demographic_no` INT DEFAULT NULL,
+    `operation` VARCHAR(64) NOT NULL,
+    `actor_role` VARCHAR(32) DEFAULT NULL,
+    `client_id` VARCHAR(128) DEFAULT NULL,
+    `outcome` VARCHAR(32) NOT NULL,
+    `correlation_id` VARCHAR(64) NOT NULL,
+    `error_category` VARCHAR(64) DEFAULT NULL,
+    `lastUpdateUser` VARCHAR(100) NOT NULL,
+    `lastUpdateDate` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_fhir_smart_audit_created` (`created_at`),
+    KEY `idx_fhir_smart_audit_demo` (`demographic_no`, `created_at`),
+    KEY `idx_fhir_smart_audit_corr` (`correlation_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Backfill only the effective Ontario switch. A previously disabled platform must
+-- never become reachable on upgrade. Avoid resolving Ontario tables elsewhere.
+SET @smart_backfill = IF(
+    EXISTS (SELECT 1 FROM information_schema.tables
+            WHERE table_schema = DATABASE() AND table_name = 'ereferral_config'),
+    'INSERT INTO fhir_smart_config
+        (id, smart_enabled, fhir_base_url, access_token_ttl_seconds,
+         refresh_token_ttl_seconds, lastUpdateUser, lastUpdateDate)
+     SELECT id, enabled AND smart_enabled, fhir_base_url, access_token_ttl_seconds,
+            refresh_token_ttl_seconds, COALESCE(lastUpdateUser, ''SYSTEM''), lastUpdateDate
+     FROM ereferral_config WHERE id = 1
+       AND NOT EXISTS (SELECT 1 FROM fhir_smart_config WHERE id = 1)',
+    'DO 0');
+PREPARE smart_backfill FROM @smart_backfill;
+EXECUTE smart_backfill;
+DEALLOCATE PREPARE smart_backfill;
+
+INSERT INTO fhir_smart_config (id, lastUpdateUser, lastUpdateDate)
+SELECT 1, 'SYSTEM', CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM fhir_smart_config WHERE id = 1);
+
+INSERT INTO secObjectName (objectName, description, orgapplicable)
+SELECT '_admin.smart', 'SMART-on-FHIR v2.0 client and signing key administration', '0'
+WHERE NOT EXISTS (SELECT 1 FROM secObjectName WHERE objectName = '_admin.smart');
+
+INSERT INTO secObjPrivilege (roleUserGroup, objectName, privilege, priority, provider_no)
+SELECT 'admin', '_admin.smart', 'x', 0, '999998'
+WHERE NOT EXISTS (
+    SELECT 1 FROM secObjPrivilege WHERE roleUserGroup = 'admin' AND objectName = '_admin.smart'
+);

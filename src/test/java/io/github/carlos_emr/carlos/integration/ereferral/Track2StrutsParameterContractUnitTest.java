@@ -37,6 +37,8 @@ import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueue2Action;
 import io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrants2Action;
 import io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKey2Action;
+import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunch2Action;
+import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartConfig2Action;
 import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClient2Action;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -48,7 +50,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Verifies Struts 7 {@link StrutsParameter} opt-in annotations on every request-bound setter
- * across all 14 Track 2 SMART-on-FHIR, Contextual Launch, and Ontario eReferral/eConsult actions.
+ * across all Track 2 SMART-on-FHIR, Contextual Launch, and Ontario eReferral/eConsult actions.
  *
  * @since 2026-12-21
  */
@@ -58,6 +60,8 @@ class Track2StrutsParameterContractUnitTest {
     private static final List<Class<?>> TRACK2_ACTIONS = List.of(
             SaveEReferralSettings2Action.class,
             RevokeSmartGrants2Action.class,
+            CreateSmartLaunch2Action.class,
+            SaveSmartConfig2Action.class,
             SaveSmartClient2Action.class,
             RotateSmartSigningKey2Action.class,
             ViewEReferralWorkqueue2Action.class,
@@ -81,7 +85,7 @@ class Track2StrutsParameterContractUnitTest {
             Long.class);
 
     @Test
-    void shouldAnnotateEveryRequestParameterSetterWithStrutsParameter_acrossAll14Track2Actions() {
+    void shouldAnnotateEveryRequestParameterSetterWithStrutsParameter_acrossAllTrack2Actions() {
         int annotatedSetters = 0;
         for (Class<?> actionClass : TRACK2_ACTIONS) {
             int actionAnnotatedCount = 0;

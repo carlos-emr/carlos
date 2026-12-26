@@ -42,7 +42,27 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService;
+import io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher;
+import io.github.carlos_emr.carlos.integration.fhir.r4.CanadianIdentifierSystems;
+import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4ResourcePolicy;
+import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4RestEndpointDispatcher;
+import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4RestService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforcementService;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
+import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunch2Action;
+import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartExpiryService;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
+import jakarta.servlet.FilterChain;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
@@ -97,7 +117,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Unit tests for Track 2 Batch 11a SMART-on-FHIR v2.0 Authorization Server protocol, cryptography,
- * scope enforcement, replay safety, Direct ONE ID live verification, zero-SQL outside Ontario,
+ * scope enforcement, replay safety, Direct ONE ID live verification, common platform gating,
  * and V1.0.59.90 strict-mode schema invariants. Uses synthetic FAKE-* data exclusively.
  *
  * @since 2026-12-21
@@ -112,7 +132,6 @@ class SmartAuthorizationServerUnitTest {
     private static final String CLIENT_ID = "FAKE-smart-client-01";
     private static final Instant NOW = Instant.parse("2026-12-21T12:00:00Z");
 
-    private SmartFeatureAvailability ontarioAvailability;
     private SmartPlatformConfigDao configDao;
     private SmartClientDao clientDao;
     private SmartLaunchContextDao launchContextDao;
@@ -137,7 +156,6 @@ class SmartAuthorizationServerUnitTest {
     @BeforeEach
     void setUp() throws Exception {
         fixedClock = Clock.fixed(NOW, ZoneOffset.UTC);
-        ontarioAvailability = new SmartFeatureAvailability(() -> "ON");
         configDao = mock(SmartPlatformConfigDao.class);
         clientDao = mock(SmartClientDao.class);
         launchContextDao = mock(SmartLaunchContextDao.class);
@@ -157,7 +175,6 @@ class SmartAuthorizationServerUnitTest {
 
         SmartPlatformConfig cfg = new SmartPlatformConfig();
         cfg.setId(1);
-        cfg.setEnabled(true);
         cfg.setSmartEnabled(true);
         cfg.setFhirBaseUrl(BASE_FHIR_URL);
         cfg.setAccessTokenTtlSeconds(900);
@@ -285,11 +302,11 @@ class SmartAuthorizationServerUnitTest {
         SmartJwtAssertionVerifier jwtVerifier = new SmartJwtAssertionVerifier(jtiReplayDao, fixedClock);
         SmartIdTokenIssuer idTokenIssuer = new SmartIdTokenIssuer(signingKeyDao, envelopeService);
         authService = new SmartAuthorizationService(
-                ontarioAvailability, configDao, clientDao, launchContextDao, authorizationDao,
+                configDao, clientDao, launchContextDao, authorizationDao,
                 jwtVerifier, idTokenIssuer, directOneIdVerifier, new SmartOriginValidator(),
                 securityInfoManager, null, fixedClock);
         launchService = new SmartEhrLaunchService(
-                ontarioAvailability, launchContextDao, securityInfoManager, null, fixedClock);
+                configDao, launchContextDao, securityInfoManager, null, fixedClock);
     }
 
     @Test
@@ -309,7 +326,7 @@ class SmartAuthorizationServerUnitTest {
                 .contains("launch-ehr", "permission-v2", "permission-v1", "sso-openid-connect", "authorize-post")
                 .doesNotContain("launch-standalone");
 
-        String capJson = SmartDiscoveryDocumentBuilder.buildCapabilityStatementJson(BASE_FHIR_URL);
+        String capJson = SmartDiscoveryDocumentBuilder.buildCapabilityStatementJson(BASE_FHIR_URL, false, false);
         var capTree = new com.fasterxml.jackson.databind.ObjectMapper().readTree(capJson);
         assertThat(capTree.path("resourceType").asText()).isEqualTo("CapabilityStatement");
         assertThat(capTree.path("fhirVersion").asText()).isEqualTo("4.0.1");
@@ -361,6 +378,156 @@ class SmartAuthorizationServerUnitTest {
             assertThatThrownBy(() -> validator.validateHttpsUri(bad, "redirect_uri"))
                     .isInstanceOf(SmartProtocolException.class);
         }
+    }
+
+    @Test
+    void shouldLaunchAndReadPatientInBc_withoutOntarioQueries() throws Exception {
+        var region = new SmartFeatureAvailability(() -> "BC");
+        var referralConfig = mock(EReferralConfigDao.class);
+        var referrals = mock(EReferralRequestDao.class);
+        var messaging = mock(EReferralDirectMessagingService.class);
+        var oneId = mock(OneIdGrantEnforcementService.class);
+        assertThat(new SmartDirectOneIdVerifier(region, oneId).verify(77L).valid()).isFalse();
+        var policy = new FhirR4ResourcePolicy(region, referralConfig);
+        var patients = mock(DemographicDao.class);
+        var demo = new Demographic();
+        demo.setDemographicNo(1001);
+        demo.setHcType("BC");
+        demo.setHin("9991112222");
+        demo.setLastName("FAKE-Patient");
+        when(patients.getDemographicById(1001)).thenReturn(demo);
+        var rest = new FhirR4RestService(policy, patients, null, null, referrals, null, null,
+                securityInfoManager, null);
+        var admin = new SmartAdminService(configDao, clientDao, signingKeyDao, envelopeService,
+                new SmartOriginValidator(), securityInfoManager, null, fixedClock);
+        var filter = new FhirSmartProtocolFilter(authService, admin, List.of(
+                new FhirR4RestEndpointDispatcher(rest), new FhirProcessMessageDispatcher(messaging)), policy, fixedClock);
+        filter.setMaintenanceFilter(mock(CdsImportMaintenanceFilter.class));
+
+        var staff = fakeClinician(42, "999998");
+        var config = configDao.findSingleton().orElseThrow();
+        config.setSmartEnabled(false);
+        assertThat(get(filter, "/metadata", null).getStatus()).isEqualTo(404);
+        when(configDao.findSingletonForUpdate()).thenReturn(Optional.of(config));
+        assertThatThrownBy(() -> admin.savePlatformConfig(staff, true, BASE_FHIR_URL))
+                .isInstanceOf(SmartProtocolException.class);
+        when(securityInfoManager.hasPrivilege(staff, SmartPrivileges.SMART_ADMIN, "w", null)).thenReturn(true);
+        assertThatThrownBy(() -> admin.savePlatformConfig(staff, true, BASE_FHIR_URL + "?q=x"))
+                .isInstanceOf(SmartProtocolException.class);
+        assertThat(config.isSmartEnabled()).isFalse();
+        admin.savePlatformConfig(staff, true, BASE_FHIR_URL + "/");
+        assertThat(get(filter, "/metadata", null).getContentAsString())
+                .contains("Patient", "Practitioner").doesNotContain("ServiceRequest", "process-message", "Ontario");
+        assertThat(get(filter, "/.well-known/smart-configuration", null).getContentAsString()).contains(TOKEN_URL);
+        assertThat(get(filter, "/smart/jwks", null).getContentAsString()).contains("keys", serverKey.getKid());
+
+        var request = new MockHttpServletRequest("POST", "/carlos/smart/launch");
+        request.setSecure(true);
+        staff.setSession(request.getSession());
+        request.getSession().setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
+        var action = new CreateSmartLaunch2Action(securityInfoManager, launchService);
+        action.setDemographicNo(1001);
+        String handle;
+        try {
+            org.apache.struts2.ActionContext.of().bind();
+            org.apache.struts2.ServletActionContext.setRequest(request);
+            var denied = new MockHttpServletResponse();
+            org.apache.struts2.ServletActionContext.setResponse(denied);
+            action.execute();
+            assertThat(denied.getStatus()).isEqualTo(403);
+            assertThat(launchesByHash).isEmpty();
+            request.getSession().setAttribute(
+                    io.github.carlos_emr.carlos.mobile.MobileBrowser.class.getName() + ".verifiedLogin", 42);
+            var response = new MockHttpServletResponse();
+            org.apache.struts2.ServletActionContext.setResponse(response);
+            action.execute();
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+            var launch = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
+            assertThat(launch.size()).isEqualTo(2);
+            assertThat(launch.path("iss").asText()).isEqualTo(BASE_FHIR_URL);
+            handle = launch.path("launch").asText();
+        } finally {
+            org.apache.struts2.ActionContext.clear();
+        }
+        String verifier = "FAKE-pkce-verifier-value-with-sufficient-entropy-0123456789";
+        var staged = authService.stageAuthorizeRequest(CLIENT_ID, REDIRECT_URI, "code",
+                "launch patient/Patient.rs", "fake-state-123", BASE_FHIR_URL, handle,
+                s256Challenge(verifier), "S256", BASE_FHIR_URL, "corr-bc");
+        var consent = authService.decideConsent(staged.handle(), staff, true, "corr-bc");
+        var token = authService.exchangeToken(new SmartAuthorizationService.TokenRequest(
+                "authorization_code", consent.authorizationCode(), REDIRECT_URI, verifier, null,
+                CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER,
+                signClientAssertion("fake-bc-jti"), null, BASE_FHIR_URL), "corr-bc");
+        String bearer = (String) token.get("access_token");
+        var patient = get(filter, "/Patient/1001", bearer);
+        assertThat(patient.getStatus()).isEqualTo(200);
+        String root = "https://fhir.infoway-inforoute.ca/NamingSystem/ca-";
+        String bcSystem = root + "bc-patient-healthcare-id";
+        assertThat(patient.getContentAsString()).contains(bcSystem, "FAKE-Patient");
+        var match = get(filter, "/Patient", bearer, bcSystem + "|9991112222");
+        assertThat(match.getStatus()).isEqualTo(200);
+        assertThat(match.getContentAsString()).contains("FAKE-Patient");
+        var mismatch = get(filter, "/Patient", bearer, root + "on-patient-hcn|9991112222");
+        assertThat(mismatch.getStatus()).isEqualTo(200);
+        assertThat(mismatch.getContentAsString()).doesNotContain("FAKE-Patient");
+        assertThat(get(filter, "/Patient/1002", bearer).getStatus()).isEqualTo(403);
+        assertThat(get(filter, "/Task/123", bearer).getStatus()).isEqualTo(404);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(false);
+        assertThat(get(filter, "/Patient/1001", bearer).getStatus()).isEqualTo(403);
+        org.mockito.Mockito.verifyNoInteractions(referralConfig, referrals, messaging, oneId);
+    }
+
+    private static MockHttpServletResponse get(FhirSmartProtocolFilter filter, String path, String bearer)
+            throws Exception {
+        return get(filter, path, bearer, null);
+    }
+
+    private static MockHttpServletResponse get(
+            FhirSmartProtocolFilter filter, String path, String bearer, String identifier) throws Exception {
+        var request = new MockHttpServletRequest("GET", "/carlos/fhir/r4" + path);
+        if (identifier != null) {
+            request.addParameter("identifier", identifier);
+        }
+        request.setSecure(true);
+        request.setContextPath("/carlos");
+        request.setServletPath("/fhir/r4" + path);
+        if (bearer != null) {
+            request.addHeader("Authorization", "Bearer " + bearer);
+        }
+        var response = new MockHttpServletResponse();
+        filter.doFilter(request, response, mock(FilterChain.class));
+        return response;
+    }
+
+    @Test
+    void shouldPurgeExpiredSmartRowsIndependentlyOfReferralRetries_andDeferDuringMaintenance() {
+        var maintenance = mock(CdsImportMaintenanceService.class);
+        var expiry = new SmartExpiryService(jtiReplayDao, launchContextDao, authorizationDao, maintenance, fixedClock);
+        when(maintenance.isClinicalAccessBlocked()).thenReturn(true, false);
+        expiry.removeExpired();
+        verify(jtiReplayDao, never()).deleteExpiredBefore(any());
+        verify(launchContextDao, never()).deleteExpiredBefore(any());
+        verify(authorizationDao, never()).deleteExpiredBefore(any());
+        expiry.removeExpired();
+        verify(jtiReplayDao).deleteExpiredBefore(NOW);
+        verify(launchContextDao).deleteExpiredBefore(NOW.minusSeconds(3600));
+        verify(authorizationDao).deleteExpiredBefore(NOW.minusSeconds(7 * 86400L));
+    }
+
+    @Test
+    void shouldResolveCanadianIssuers_withoutDefaultingUnknownCardsToOntario() {
+        assertThat(CanadianIdentifierSystems.forHealthCardType("ON"))
+                .contains("https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-patient-hcn");
+        for (String code : List.of("ab", "bc", "mb", "nb", "nl", "ns", "nt", "nu", "pe", "qc", "sk", "yt")) {
+            assertThat(CanadianIdentifierSystems.forHealthCardType(code))
+                    .contains("https://fhir.infoway-inforoute.ca/NamingSystem/ca-" + code + "-patient-healthcare-id");
+        }
+        assertThat(CanadianIdentifierSystems.forHealthCardType(null)).isEmpty();
+        assertThat(CanadianIdentifierSystems.forHealthCardType("XX")).isEmpty();
+        assertThat(CanadianIdentifierSystems.forPractitionerType(" MD ", false)).isEmpty();
+        assertThat(CanadianIdentifierSystems.forPractitionerType("CPSBC", false))
+                .contains("https://fhir.infoway-inforoute.ca/NamingSystem/ca-bc-license-physician");
     }
 
     @Test
@@ -514,16 +681,11 @@ class SmartAuthorizationServerUnitTest {
     }
 
     @Test
-    void shouldExecuteZeroSqlOutsideOntario_andKeepSecObjectDescriptionsWithin60Chars() throws Exception {
-        SmartFeatureAvailability bcAvailability = new SmartFeatureAvailability(() -> "BC");
-        SmartPlatformConfigDao bcConfigDao = mock(SmartPlatformConfigDao.class);
-        SmartAuthorizationService bcService = new SmartAuthorizationService(
-                bcAvailability, bcConfigDao, clientDao, launchContextDao, authorizationDao,
-                new SmartJwtAssertionVerifier(jtiReplayDao, fixedClock),
-                new SmartIdTokenIssuer(signingKeyDao, envelopeService),
-                directOneIdVerifier, new SmartOriginValidator(), securityInfoManager, null, fixedClock);
-        assertThat(bcService.loadEnabledSmartConfig()).isEmpty();
-        verify(bcConfigDao, never()).findSingleton();
+    void shouldRequireEnabledSmartConfig_andKeepSecObjectDescriptionsWithin60Chars() throws Exception {
+        when(configDao.findSingleton()).thenReturn(Optional.of(new SmartPlatformConfig()));
+        assertThat(authService.loadEnabledSmartConfig()).isEmpty();
+        when(configDao.findSingleton()).thenReturn(Optional.empty());
+        assertThat(authService.loadEnabledSmartConfig()).isEmpty();
 
         String sql = Files.readString(Path.of(
                 "database/mysql/migration/on/V1.0.59.90__smart_ereferral_econsult_foundation.sql"),
@@ -574,7 +736,7 @@ class SmartAuthorizationServerUnitTest {
                         authorizationDao, jtiReplayDao));
         SmartJwtAssertionVerifier jwtVerifier = new SmartJwtAssertionVerifier(replaySvc, fixedClock);
         SmartAuthorizationService svc = new SmartAuthorizationService(
-                ontarioAvailability, configDao, clientDao, launchContextDao, authorizationDao,
+                configDao, clientDao, launchContextDao, authorizationDao,
                 replaySvc, jwtVerifier, new SmartIdTokenIssuer(signingKeyDao, envelopeService),
                 directOneIdVerifier, new SmartOriginValidator(), securityInfoManager, null, fixedClock);
 

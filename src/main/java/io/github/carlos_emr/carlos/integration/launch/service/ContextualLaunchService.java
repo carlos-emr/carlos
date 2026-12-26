@@ -50,8 +50,8 @@ import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailabi
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartSecretHasher;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchService;
@@ -141,7 +141,7 @@ public class ContextualLaunchService {
     private static final Duration CMS_REQUEST_BUDGET = Duration.ofSeconds(15);
 
     private final SmartFeatureAvailability availability;
-    private final SmartPlatformConfigDao configDao;
+    private final EReferralConfigDao configDao;
     private final OneIdGrantEnforcementService oneIdGrantEnforcementService;
     private final OneIdLaunchContextResolver oneIdLaunchContextResolver;
     private final OneIdBrowserGrantDao oneIdBrowserGrantDao;
@@ -161,7 +161,7 @@ public class ContextualLaunchService {
      */
     public ContextualLaunchService(
             SmartFeatureAvailability availability,
-            SmartPlatformConfigDao configDao,
+            EReferralConfigDao configDao,
             OneIdGrantEnforcementService oneIdGrantEnforcementService,
             OneIdLaunchContextResolver oneIdLaunchContextResolver,
             ContextManagementService contextManagementService,
@@ -198,7 +198,7 @@ public class ContextualLaunchService {
      */
     public ContextualLaunchService(
             SmartFeatureAvailability availability,
-            SmartPlatformConfigDao configDao,
+            EReferralConfigDao configDao,
             OneIdGrantEnforcementService oneIdGrantEnforcementService,
             OneIdLaunchContextResolver oneIdLaunchContextResolver,
             OneIdBrowserGrantDao oneIdBrowserGrantDao,
@@ -248,11 +248,11 @@ public class ContextualLaunchService {
         if (!availability.isOntarioBillingRegion()) {
             return ContextualLaunchResult.disabled("NON_ONTARIO_REGION");
         }
-        Optional<SmartPlatformConfig> configOpt = configDao.findSingleton();
+        Optional<EReferralConfig> configOpt = configDao.findSingleton();
         if (configOpt.isEmpty() || !configOpt.get().isEnabled() || !configOpt.get().isContextualLaunchEnabled()) {
             return ContextualLaunchResult.disabled("CONTEXTUAL_LAUNCH_DISABLED");
         }
-        SmartPlatformConfig config = configOpt.get();
+        EReferralConfig config = configOpt.get();
 
         if (loggedInInfo == null || loggedInInfo.getLoggedInSecurity() == null
                 || loggedInInfo.getLoggedInProviderNo() == null) {
@@ -346,7 +346,7 @@ public class ContextualLaunchService {
                 grantResolution.grantId(),
                 launchRequest.correlationId());
 
-        String fhirIssuer = resolveFhirIssuer(config, httpRequest);
+        String fhirIssuer = resolveFhirIssuer(issuedLaunch.fhirBaseUrl(), httpRequest);
         String launchUrl = buildLaunchUrl(
                 validatedTarget.toString(),
                 fhirIssuer,
@@ -455,12 +455,7 @@ public class ContextualLaunchService {
         if (type == null || type.isBlank()) {
             return Optional.empty();
         }
-        return switch (type.trim().toUpperCase(Locale.ROOT)) {
-            case "CPSO", "MD", "PHYSICIAN" -> Optional.of(CPSO_SYSTEM);
-            case "CNO", "RN", "NP", "RPN" -> Optional.of(CNO_SYSTEM);
-            case "MINC" -> Optional.of(MINC_SYSTEM);
-            default -> Optional.empty();
-        };
+        return io.github.carlos_emr.carlos.integration.fhir.r4.CanadianIdentifierSystems.forPractitionerType(type, true);
     }
 
     /**
@@ -542,7 +537,7 @@ public class ContextualLaunchService {
         return hubTopic;
     }
 
-    private String resolveRawTargetUrl(SmartPlatformConfig config, ContextualLaunchRequest req) {
+    private String resolveRawTargetUrl(EReferralConfig config, ContextualLaunchRequest req) {
         if (req.targetUrlOverride() != null && !req.targetUrlOverride().isBlank()) {
             return req.targetUrlOverride().trim();
         }
@@ -597,9 +592,9 @@ public class ContextualLaunchService {
         return sb.toString();
     }
 
-    private static String resolveFhirIssuer(SmartPlatformConfig config, HttpServletRequest request) {
-        if (config.getFhirBaseUrl() != null && !config.getFhirBaseUrl().isBlank()) {
-            String trimmed = config.getFhirBaseUrl().trim();
+    private static String resolveFhirIssuer(String fhirBaseUrl, HttpServletRequest request) {
+        if (fhirBaseUrl != null && !fhirBaseUrl.isBlank()) {
+            String trimmed = fhirBaseUrl.trim();
             return trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
         }
         if (request == null) {

@@ -61,6 +61,18 @@
     </table>
 
     <c:if test="${canWriteSmart}">
+        <form method="post" action="<c:url value='/admin/smart/saveConfig'/>" class="card card-body mb-4">
+            <div class="form-check mb-2">
+                <input class="form-check-input" type="checkbox" id="smartEnabled" name="smartEnabled" value="true"
+                       <c:if test="${smartConfig.smartEnabled}">checked</c:if>>
+                <label class="form-check-label" for="smartEnabled"><fmt:message key="ereferral.admin.flag.smartEnabled"/></label>
+            </div>
+            <label for="fhirBaseUrl" class="form-label"><fmt:message key="ereferral.admin.label.fhirBaseUrl"/></label>
+            <input type="url" class="form-control mb-3" id="fhirBaseUrl" name="fhirBaseUrl" maxlength="512"
+                   placeholder="https://emr.example.ca/carlos/fhir/r4" value="${carlos:forHtmlAttribute(smartConfig.fhirBaseUrl)}">
+            <button type="submit" class="btn btn-primary"><fmt:message key="global.btnSave"/></button>
+        </form>
+
         <form method="post" action="<c:url value='/admin/smart/saveClient'/>" class="card card-body mb-4">
             <h2 class="h5"><fmt:message key="smart.admin.register.title"/></h2>
             <div class="mb-2">

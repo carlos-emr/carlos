@@ -30,8 +30,8 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageL
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -68,7 +68,7 @@ public class ConvertEConsultToReferral2Action extends ActionSupport {
     private final transient EReferralRequestDao requestDao;
     private final transient SmartAuditService auditService;
     private final transient Clock clock;
-    private transient SmartPlatformConfigDao configDao;
+    private transient EReferralConfigDao configDao;
     private transient EReferralMessageLogDao messageLogDao;
 
     private String serviceRequestId;
@@ -84,11 +84,11 @@ public class ConvertEConsultToReferral2Action extends ActionSupport {
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
         this.auditService = auditService;
         this.clock = clock != null ? clock : Clock.systemUTC();
-        this.configDao = resolveOptionalBean(SmartPlatformConfigDao.class);
+        this.configDao = resolveOptionalBean(EReferralConfigDao.class);
         this.messageLogDao = resolveOptionalBean(EReferralMessageLogDao.class);
     }
 
-    public void setConfigDao(SmartPlatformConfigDao configDao) {
+    public void setConfigDao(EReferralConfigDao configDao) {
         this.configDao = configDao;
     }
 
@@ -162,7 +162,7 @@ public class ConvertEConsultToReferral2Action extends ActionSupport {
         if (configDao == null || messageLogDao == null) {
             return;
         }
-        Optional<SmartPlatformConfig> configOpt = configDao.findSingleton();
+        Optional<EReferralConfig> configOpt = configDao.findSingleton();
         if (configOpt.isEmpty() || !isDirectPartnerConfigured(configOpt.get())) {
             return;
         }
@@ -182,7 +182,7 @@ public class ConvertEConsultToReferral2Action extends ActionSupport {
         messageLogDao.persist(staged);
     }
 
-    private static boolean isDirectPartnerConfigured(SmartPlatformConfig config) {
+    private static boolean isDirectPartnerConfigured(EReferralConfig config) {
         return config.isEnabled()
                 && config.isDirectMessagingEnabled()
                 && config.getPccgEndpointUrl() != null

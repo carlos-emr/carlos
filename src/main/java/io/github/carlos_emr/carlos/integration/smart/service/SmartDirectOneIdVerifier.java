@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.smart.service;
 
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforcementService;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import java.time.Instant;
 
 /**
@@ -51,14 +52,17 @@ public class SmartDirectOneIdVerifier {
         }
     }
 
+    private final SmartFeatureAvailability availability;
     private final OneIdGrantEnforcementService enforcementService;
 
     /**
      * Constructs the verifier backed by {@link OneIdGrantEnforcementService}.
      *
+     * @param availability regional guard for ONE ID
      * @param enforcementService OneIdGrantEnforcementService optional enforcement bean (fails closed if null)
      */
-    public SmartDirectOneIdVerifier(OneIdGrantEnforcementService enforcementService) {
+    public SmartDirectOneIdVerifier(SmartFeatureAvailability availability, OneIdGrantEnforcementService enforcementService) {
+        this.availability = availability;
         this.enforcementService = enforcementService;
     }
 
@@ -69,7 +73,7 @@ public class SmartDirectOneIdVerifier {
      * @return VerificationResult live verdict and upper-bound lifetime cap
      */
     public VerificationResult verify(Long oneIdBrowserGrantId) {
-        if (oneIdBrowserGrantId == null || enforcementService == null) {
+        if (!availability.isOntarioBillingRegion() || oneIdBrowserGrantId == null || enforcementService == null) {
             return VerificationResult.denied("ONEID_ENFORCEMENT_UNAVAILABLE");
         }
         OneIdGrantEnforcementService.DirectGrantCheckResult check =

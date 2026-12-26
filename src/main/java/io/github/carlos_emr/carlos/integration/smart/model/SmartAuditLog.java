@@ -33,12 +33,12 @@ import java.io.Serializable;
 import java.time.Instant;
 
 /**
- * PHIPA structured non-PHI clinical access and SMART audit row ({@code ereferral_audit_log}).
+ * PHIPA structured non-PHI clinical access and SMART audit row ({@code fhir_smart_audit_log}).
  *
  * @since 2026-12-21
  */
 @Entity
-@Table(name = "ereferral_audit_log")
+@Table(name = "fhir_smart_audit_log")
 public class SmartAuditLog extends AbstractModel<Long> implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -73,6 +73,17 @@ public class SmartAuditLog extends AbstractModel<Long> implements Serializable {
 
     @Column(name = "error_category", length = 64)
     private String errorCategory;
+
+    @Column(name = "lastUpdateUser", length = 100, nullable = false)
+    private String lastUpdateUser;
+
+    public String getLastUpdateUser() {
+        return lastUpdateUser;
+    }
+
+    public void setLastUpdateUser(String lastUpdateUser) {
+        this.lastUpdateUser = lastUpdateUser;
+    }
 
     @Override
     public Long getId() {

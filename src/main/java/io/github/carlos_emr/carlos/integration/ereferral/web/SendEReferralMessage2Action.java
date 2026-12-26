@@ -33,8 +33,8 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageL
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
@@ -69,7 +69,7 @@ public class SendEReferralMessage2Action extends ActionSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
-    private final transient SmartPlatformConfigDao configDao;
+    private final transient EReferralConfigDao configDao;
     private final transient EReferralRequestDao requestDao;
     private final transient EReferralCommunicationDao communicationDao;
     private final transient EReferralMessageLogDao messageLogDao;
@@ -82,7 +82,7 @@ public class SendEReferralMessage2Action extends ActionSupport {
     public SendEReferralMessage2Action(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
-            SmartPlatformConfigDao configDao,
+            EReferralConfigDao configDao,
             EReferralRequestDao requestDao,
             EReferralCommunicationDao communicationDao,
             EReferralMessageLogDao messageLogDao,
@@ -189,7 +189,7 @@ public class SendEReferralMessage2Action extends ActionSupport {
         comm.setLastUpdateDate(now);
         communicationDao.persist(comm);
 
-        Optional<SmartPlatformConfig> configOpt = configDao.findSingleton();
+        Optional<EReferralConfig> configOpt = configDao.findSingleton();
         if (configOpt.isPresent() && isOutboundDeliveryConfigured(configOpt.get())) {
             EReferralEventCode eventCode = isRmsTarget
                     ? EReferralEventCode.SEND_COMMUNICATION_FROM_PROVIDER
@@ -212,7 +212,7 @@ public class SendEReferralMessage2Action extends ActionSupport {
         return Boolean.TRUE;
     }
 
-    private static boolean isOutboundDeliveryConfigured(SmartPlatformConfig config) {
+    private static boolean isOutboundDeliveryConfigured(EReferralConfig config) {
         return config.isEnabled()
                 && config.isDirectMessagingEnabled()
                 && config.getPccgEndpointUrl() != null

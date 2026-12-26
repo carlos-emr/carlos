@@ -33,10 +33,10 @@ import java.util.Objects;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Lazy, Ontario-guarded revocation collaborator wired into all seven CARLOS account and Ontario
+ * Lazy revocation collaborator wired into all seven CARLOS account and Ontario
  * ONE ID revocation lifecycles.
  *
- * <p>Guarantees zero SQL outside Ontario ({@code billregion != ON}). Whenever a CARLOS login,
+ * <p>Whenever a CARLOS login,
  * provider, ONE ID browser grant, account link, profile configuration, mode switch, UAO authority,
  * or deny-latch reconciliation invalidates credentials, every matching SMART launch context,
  * authorization code, access token, and refresh token family is revoked atomically.</p>
@@ -78,7 +78,7 @@ public class SmartGrantRevocationCollaborator {
      */
     @Transactional
     public int revokeBySecurityNo(Integer securityNo, String reason) {
-        if (!availability.isOntarioBillingRegion() || securityNo == null) {
+        if (securityNo == null) {
             return 0;
         }
         Instant now = clock.instant();
@@ -95,7 +95,7 @@ public class SmartGrantRevocationCollaborator {
      */
     @Transactional
     public int revokeByProviderNo(String providerNo, String reason) {
-        if (!availability.isOntarioBillingRegion() || providerNo == null || providerNo.isBlank()) {
+        if (providerNo == null || providerNo.isBlank()) {
             return 0;
         }
         Instant now = clock.instant();
@@ -113,7 +113,7 @@ public class SmartGrantRevocationCollaborator {
      */
     @Transactional
     public int revokeByOneIdBrowserGrantId(Long oneIdBrowserGrantId, String reason) {
-        if (!availability.isOntarioBillingRegion() || oneIdBrowserGrantId == null) {
+        if (oneIdBrowserGrantId == null) {
             return 0;
         }
         Instant now = clock.instant();
@@ -130,9 +130,6 @@ public class SmartGrantRevocationCollaborator {
      */
     @Transactional
     public int revokeAllOneIdBacked(String reason) {
-        if (!availability.isOntarioBillingRegion()) {
-            return 0;
-        }
         Instant now = clock.instant();
         launchContextDao.invalidateAllOneIdBacked(now);
         return authorizationDao.revokeAllOneIdBacked(safeReason(reason), now);

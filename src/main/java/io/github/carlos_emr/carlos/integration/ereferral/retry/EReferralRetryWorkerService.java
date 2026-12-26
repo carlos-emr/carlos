@@ -26,15 +26,10 @@ import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLog
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralActorRole;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartJtiReplayDao;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -64,7 +59,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       any database transaction.</li>
  *   <li><strong>Bounded exponential backoff:</strong> {@code 60s * 2^(attempt-1)}, promoting to
  *       {@code dead_lettered = true} upon non-retryable 4xx or exceeding {@code max_retry_attempts}
- *       (default 5) and emitting a strictly non-PHI admin alert in {@code ereferral_audit_log}.</li>
+ *       (default 5) and emitting a strictly non-PHI admin alert in {@code fhir_smart_audit_log}.</li>
  * </ul>
  *
  * @since 2026-12-21
@@ -91,22 +86,19 @@ public class EReferralRetryWorkerService {
     }
 
     private final SmartFeatureAvailability availability;
-    private final SmartPlatformConfigDao configDao;
+    private final EReferralConfigDao configDao;
     private final EReferralMessageLogDao messageLogDao;
     private final SmartAuditService auditService;
     private final Clock clock;
     private final AtomicBoolean lease = new AtomicBoolean(false);
     private TransactionTemplate transactionTemplate;
-    private SmartJtiReplayDao jtiReplayDao;
-    private SmartAuthorizationDao authorizationDao;
-    private SmartLaunchContextDao launchContextDao;
     private BooleanSupplier maintenanceActiveSupplier = () -> false;
     private RetryDeliveryHandler retryDeliveryHandler = entry ->
             new RetryAttemptOutcome(false, 503, "RETRY_HANDLER_UNCONFIGURED");
 
     public EReferralRetryWorkerService(
             SmartFeatureAvailability availability,
-            SmartPlatformConfigDao configDao,
+            EReferralConfigDao configDao,
             EReferralMessageLogDao messageLogDao,
             SmartAuditService auditService,
             Clock clock) {
@@ -133,18 +125,6 @@ public class EReferralRetryWorkerService {
         this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
     }
 
-    public void setJtiReplayDao(SmartJtiReplayDao jtiReplayDao) {
-        this.jtiReplayDao = jtiReplayDao;
-    }
-
-    public void setAuthorizationDao(SmartAuthorizationDao authorizationDao) {
-        this.authorizationDao = authorizationDao;
-    }
-
-    public void setLaunchContextDao(SmartLaunchContextDao launchContextDao) {
-        this.launchContextDao = launchContextDao;
-    }
-
     /**
      * Sweeps due {@code RETRY_PENDING} outbound messages with bounded exponential backoff.
      * Deliberately NOT {@code @Transactional}: each row claim and outcome update runs in its own
@@ -159,7 +139,7 @@ public class EReferralRetryWorkerService {
             return new RetrySweepSummary(0, 0, 0, 0);
         }
         try {
-            Optional<SmartPlatformConfig> configOpt = inShortTx(configDao::findSingleton);
+            Optional<EReferralConfig> configOpt = inShortTx(configDao::findSingleton);
             if (configOpt.isEmpty() || !configOpt.get().isEnabled() || !configOpt.get().isDirectMessagingEnabled()) {
                 return new RetrySweepSummary(0, 0, 0, 0);
             }
@@ -199,7 +179,6 @@ public class EReferralRetryWorkerService {
                     rescheduled++;
                 }
             }
-            cleanupExpiredSmartRows();
             return new RetrySweepSummary(processed, delivered, rescheduled, deadLettered);
         } finally {
             lease.set(false);
@@ -246,31 +225,6 @@ public class EReferralRetryWorkerService {
         }
         messageLogDao.merge(entry);
         return resultCode;
-    }
-
-    private void cleanupExpiredSmartRows() {
-        Instant nowInstant = clock.instant();
-        if (jtiReplayDao != null) {
-            try {
-                inShortTx(() -> jtiReplayDao.deleteExpiredBefore(nowInstant));
-            } catch (RuntimeException ex) {
-                LOG.debug("Expired SMART JTI cleanup deferred ({})", ex.getClass().getSimpleName());
-            }
-        }
-        if (launchContextDao != null) {
-            try {
-                inShortTx(() -> launchContextDao.deleteExpiredBefore(nowInstant.minus(Duration.ofHours(1))));
-            } catch (RuntimeException ex) {
-                LOG.debug("Expired SMART launch cleanup deferred ({})", ex.getClass().getSimpleName());
-            }
-        }
-        if (authorizationDao != null) {
-            try {
-                inShortTx(() -> authorizationDao.deleteExpiredBefore(nowInstant.minus(Duration.ofDays(7))));
-            } catch (RuntimeException ex) {
-                LOG.debug("Expired SMART authorization cleanup deferred ({})", ex.getClass().getSimpleName());
-            }
-        }
     }
 
     private <T> T inShortTx(Supplier<T> work) {
