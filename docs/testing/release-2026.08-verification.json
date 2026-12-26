@@ -2134,7 +2134,7 @@
           "check": "java-cds-native",
           "cases": [
             {
-              "name": "shouldRetainOrdinaryAdmission_whenThePoolReclaimsTheJdbcIdleCopyTransaction",
+              "name": "shouldRetainOrdinaryAdmission_whenPoolPressureDuringFileCopyLeavesTransactionIdle",
               "container": ""
             },
             {

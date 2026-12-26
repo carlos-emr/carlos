@@ -344,7 +344,12 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
         route = checks['java-all']['routedSkips'][MODULE.BOUND_FAMILIES[family]]
         self.assertEqual(route['check'], 'java-native-generated')
         self.assertEqual(route['cases'], [{'name': case, 'container': ''}])
-        self.assertIn(case, MODULE.REQUIRED_CASES[family])
+        self.assertEqual(MODULE.REQUIRED_CASES[family], {
+            case,
+            'shouldRetainActiveReportConnection_untilItsQueryDeadline',
+            'shouldRetainTheOwnersTransaction_whenThePoolIsExhausted',
+            'shouldHonorConfiguredLeakDetection_andCheckoutValidation',
+        })
         self.assertEqual(MODULE.REQUIRED['generated'][family], checks[route['check']]['requiredFamilies'][family])
 
     def test_appointment_status_filter_is_routed_to_the_required_physical_case(self):

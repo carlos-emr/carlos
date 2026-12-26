@@ -45,11 +45,6 @@
 		<!-- Rely on HikariCP native keepalive and aliveBypassWindow validation by default;
 		     sites may opt into unconditional per-checkout JDBC4 validation via db_test_on_borrow=true. -->
 		<property name="testOnBorrow" value="${db_test_on_borrow:false}" />
-		<property name="removeAbandonedOnBorrow" value="${db_remove_abandoned}" />
-		<property name="removeAbandonedOnMaintenance" value="${db_remove_abandoned}" />
-		<property name="removeAbandonedTimeout" value="${db_remove_abandoned_timeout}" />
-		<property name="logAbandoned" value="${db_log_abandoned}" />
-
 	</bean>
 
 	<!-- Flyway schema-version boot gate. Default mode is 'off' (no-op): schema stays managed

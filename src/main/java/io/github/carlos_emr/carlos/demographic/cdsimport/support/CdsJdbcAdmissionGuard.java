@@ -153,6 +153,7 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
     private final CdsJdbcAdmissionState state;
     private final BooleanSupplier importUnit;
     private Connection proxy;
+    private Connection lease;
     private boolean gateHeld;
     private boolean readLeaseOnly;
     private boolean implicit;
@@ -179,6 +180,15 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
         return CdsBinaryReads.prepare(connection, sql);
     }
 
+    /** Keep driver back-references and failed session cleanup on the owning pool lease. */
+    public static Connection wrapPooled(Connection raw, CdsJdbcAdmissionState state, Connection lease) {
+        return wrap(raw, state, CdsImportUnitContext::isActiveForMaintenance, lease);
+    }
+
+    private Connection owner() {
+        return lease == null ? proxy : lease;
+    }
+
     public static Connection wrap(Connection raw, CdsJdbcAdmissionState state) {
         return wrap(raw, state, CdsImportUnitContext::isActiveForMaintenance);
     }
@@ -193,7 +203,13 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
      */
     public static Connection wrap(
             Connection raw, CdsJdbcAdmissionState state, BooleanSupplier importUnit) {
+        return wrap(raw, state, importUnit, null);
+    }
+
+    private static Connection wrap(
+            Connection raw, CdsJdbcAdmissionState state, BooleanSupplier importUnit, Connection lease) {
         CdsJdbcAdmissionGuard guard = new CdsJdbcAdmissionGuard(raw, state, importUnit);
+        guard.lease = lease;
         guard.proxy =
                 (Connection)
                         Proxy.newProxyInstance(
@@ -317,7 +333,7 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
             try {
                 if (name.equals("close")) {
                     if (implicit || originalSqlMode != null) raw.rollback();
-                    restoreImportSession(false); // Before DBCP can return this physical connection.
+                    restoreImportSession(false); // Before the pool can return this physical connection.
                 }
                 Object result = call(raw, method, args);
                 if (fullBoundary)
@@ -375,7 +391,7 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                     new Class<?>[] {DatabaseMetaData.class},
                     (ignored, operation, values) ->
                             operation.getName().equals("getConnection")
-                                    ? proxy
+                                    ? owner()
                                     : operation.getName().equals("unwrap")
                                             ? guardedUnwrap(ignored, metadata, (Class<?>) values[0])
                                             : operation.getName().equals("isWrapperFor")
@@ -403,7 +419,7 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                         new Class<?>[] {type},
                         (ignored, operation, values) -> {
                             String name = operation.getName();
-                            if (name.equals("getConnection")) return proxy;
+                            if (name.equals("getConnection")) return owner();
                             if (name.equals("unwrap")) {
                                 Class<?> requested = (Class<?>) values[0];
                                 return state == null && !requested.isInstance(wrapper[0])
@@ -731,7 +747,7 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
         } catch (SQLException failure) {
             // A connection with uncertain session state must never be reused by an ordinary writer.
             try {
-                raw.abort(Runnable::run);
+                (lease == null ? raw : lease).abort(Runnable::run);
             } catch (Throwable cleanup) {
                 failure.addSuppressed(cleanup);
             }
@@ -762,7 +778,8 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                     failure.addSuppressed(cleanup);
                 }
                 try {
-                    raw.close();
+                    if (lease == null) raw.close();
+                    else lease.abort(Runnable::run);
                 } catch (SQLException cleanup) {
                     failure.addSuppressed(cleanup);
                 }

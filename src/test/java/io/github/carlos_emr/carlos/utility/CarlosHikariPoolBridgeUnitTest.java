@@ -11,11 +11,15 @@ import java.sql.Connection;
 import java.sql.Driver;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.SQLTimeoutException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
@@ -95,9 +99,8 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepJdbcBackReferencesOnTheTrackedLease_whenReclamationIsEnabled() throws Exception {
+    void shouldKeepJdbcBackReferencesOnTheTrackedLease_whenUsingPooledConnections() throws Exception {
         try (var pool = newH2Pool()) {
-            pool.setRemoveAbandonedOnBorrow(true);
             try (var lease = pool.getConnection();
                     var statement = lease.prepareStatement("SELECT 1");
                     var rows = statement.executeQuery()) {
@@ -110,6 +113,64 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
                 assertThat(statement.isClosed()).isTrue();
                 assertThatThrownBy(rows::next).isInstanceOf(SQLException.class);
             }
+        }
+    }
+
+    @Test
+    void shouldBoundTheEntireValidatedCheckout_whenTheReplacementDriverIgnoresInterruption() throws Exception {
+        DataSource source = mock(DataSource.class);
+        Connection stale = mock(Connection.class);
+        Connection late = mock(Connection.class);
+        var validating = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var discarded = new CountDownLatch(1);
+        when(source.getConnection()).thenReturn(stale, late);
+        when(late.isValid(org.mockito.ArgumentMatchers.anyInt())).thenAnswer(invocation -> {
+            validating.countDown();
+            // Simulate a driver that can finish validation after the caller times out.
+            while (release.getCount() != 0) {
+                try {
+                    if (!release.await(10, TimeUnit.SECONDS)) throw new AssertionError("Driver never released");
+                } catch (InterruptedException ignored) {
+                    // No interrupt support in this synthetic driver.
+                }
+            }
+            return true;
+        });
+        org.mockito.Mockito.doAnswer(call -> {
+            discarded.countDown();
+            return null;
+        }).when(late).close();
+        try (var pool = new CarlosDataSource() {
+            @Override protected DataSource createDataSource() { return source; }
+        }; var callers = Executors.newSingleThreadExecutor()) {
+            pool.setTestOnBorrow(true);
+            pool.setMaxWaitMillis(500);
+            var checkout = callers.submit(() -> pool.getConnection());
+            try {
+                assertThat(validating.await(3, TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(() -> checkout.get(3, TimeUnit.SECONDS))
+                        .hasCauseInstanceOf(SQLTimeoutException.class);
+                verify(stale).close();
+            } finally {
+                release.countDown();
+            }
+            assertThat(discarded.await(3, TimeUnit.SECONDS)).isTrue();
+            assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
+        }
+    }
+
+    @Test
+    void shouldRejectForeignHikariProxies_whenTheSourceCannotProveOwnership() throws Exception {
+        try (var first = newH2Pool(); var second = newH2Pool()) {
+            var foreign = (HikariDataSource) first.createDataSource();
+            var owner = (HikariDataSource) second.createDataSource();
+            try (var raw = owner.getConnection()) {
+                assertThat(CarlosDataSource.tryEvictFromPool(foreign, raw)).isFalse();
+                assertThat(raw.isValid(1)).isTrue();
+                assertThat(second.getNumActive()).isOne();
+            }
+            assertThat(second.getNumActive()).isZero();
         }
     }
 
@@ -263,8 +324,9 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
                     .isInstanceOf(IllegalStateException.class);
 
             try (Connection raw = hikari.getConnection()) {
-                assertThat(CarlosDataSource.tryEvictFromPool(hikari, raw)).isTrue();
-                assertThat(pool.getNumActive()).isZero();
+                assertThat(CarlosDataSource.tryEvictFromPool(hikari, raw)).isFalse();
+                assertThat(raw.isValid(1)).isTrue();
+                assertThat(pool.getNumActive()).isOne();
             }
 
             pool.close();

@@ -1,43 +1,36 @@
 # Report connection lease lifetime — release/2026.08
 
-Fixes #6088. The shipped datasource enabled abandoned-connection removal after
-15 seconds, while Report by Template allows 30 seconds by default and up to
-300 seconds. A borrow near pool capacity can therefore abort a legitimate
-executing report before its own deadline.
+A long-running query or a pause between SQL calls does not give another
+borrower permission to take a connection. HikariCP leaves it with the owner.
+A waiting borrower can time out after `db_max_wait` milliseconds. Report by
+Template keeps its own deadline (30 seconds by default, up to 300 seconds).
+A leak warning after `db_leak_detection_threshold_ms` milliseconds does not
+cancel a query or return a connection.
 
-The default is now 360 seconds: the maximum supported report query deadline plus
-one minute for cancellation and cleanup. Reclamation on borrow and maintenance,
-and abandoned-lease logging, remain enabled. Explicit site overrides still win.
-Choose an override above the longest legitimate query or transaction lifetime.
-Earlier Debian packages copied the 15-second default to
-`/etc/carlos-emr/carlos.properties`. Configure reads the installed defaults,
-the managed file and any service-user home override using Java Properties and
-Spring resolution. On upgrade it removes a single literal 15-second override
-from the managed file once, after verifying that this restores the packaged
-360-second default and preserves every other property. It warns if a custom
-override still resolves to 15 or the setting cannot be checked.
-This trades slower recovery of genuinely leaked leases for allowing bounded
-legitimate work to finish. It does not extend the report query deadline.
-Historical O19 defaults and migration fixtures remain historical records.
+The pool ignores `db_remove_abandoned`, `db_remove_abandoned_timeout` and
+`db_log_abandoned`. Debian upgrades preserve existing site settings, including
+15-second and 360-second overrides. See the [release notes](../release-notes-2026.08.md#jdbc-and-packaged-installation)
+for migration guidance.
 
-## Executed regression
+## Regression coverage
 
-The test loads the actual production carlos.properties and datasource bean in
-spring_jpa.xml beside the compiled OscarTrackingBasicDataSource class, bypassing
-similarly named test resources. It instantiates that actual datasource, changing
-only the disposable database credentials and reducing the pool to three leases.
-It observes the running query in the database, then borrows a third connection
-at 16 seconds while a 20-second query and a second lease are active.
+`ReportConnectionLeaseIntegrationTest` loads the production datasource bean
+and pool defaults. It puts a three-connection pool under pressure 16 seconds
+after observing a 25-second query. All three connections must remain active
+and the report must finish within its own deadline. A second case holds an
+uncommitted transaction in a one-connection pool. After another borrower times
+out, the original owner must still be able to commit on the same session.
+The suite also checks that request cleanup respects a cursor transferred to
+asynchronous cleanup, and that invalidated connections leave the pool.
 
-On release defaults, MariaDB aborts the executing query with a
-SQLNonTransientConnectionException (socket error); the active lease is reclaimed
-before its 30-second deadline. With the change, it completes. The same three
-cases run against H2 and MariaDB 11.8.8 with 32 KiB InnoDB pages on Java 25.
-The other controls retain actual reclamation with an explicit one-second
-idle timeout and preserve a 17-second override plus all leak-detection flags.
-H2's JDBC abort is a no-op, so the test checks the public active-lease count on
-both databases and additionally verifies the physical retired handle on MariaDB.
-Each run owns and drops its schema; each physical server is retired afterward.
+## Historical DBCP measurements for #6088
+
+The earlier DBCP pool reclaimed a running report under pressure after 15
+seconds. The following Java 25 component runs used a 20-second query, a
+second active connection and a third checkout at 16 seconds. The original
+configuration failed on H2 and MariaDB 11.8.8. The earlier fix raised the
+timeout to 360 seconds. These hashes cover only those DBCP runs. Use the
+current CI results for HikariCP qualification.
 
 | Evidence | Cases | Failures | Errors/skips | JUnit SHA-256 |
 | --- | ---: | ---: | --- | --- |
@@ -45,20 +38,3 @@ Each run owns and drops its schema; each physical server is retired afterward.
 | report-connection-lease-valid-before-mariadb | 3 | 1 | 0/0 | `38694a435eb88ef54f1a7f8039197bdffd8f29c31e08e0807dfff5fae8555ad5` |
 | report-connection-lease-final-h2 | 3 | 0 | 0/0 | `611ef028502e7ebbc00c8f34bddb8cf5acae7262cd8f94c21dba53a993c2b658` |
 | report-connection-lease-final-mariadb | 3 | 0 | 0/0 | `3b4335a0705676840383ed081113fc20a1ee46daa82043e4ef89313740374da2` |
-
-The original before/after tests were reformatted and tagged mariadb-native;
-the H2 and MariaDB retakes above both passed before the upgrade-check revision.
-The physical MariaDB CI job explicitly selects this suite and its evidence
-verifier requires all three passing case identities. The default Maven test
-selection also discovers it. The verifier's existing regression suite is run
-unchanged; its first sparse-checkout attempt lacked an unrelated MSP test source,
-so its raw failure is retained. The complete-source retake passes all 26 cases.
-
-The legacy JDBC CI job also exercises all three cases with a packaged
-`jdbc:mysql://` URL. The Ubuntu package smoke jobs run the shipped configure
-check as the service user against the installed WAR and both stock and
-site-specific properties.
-
-These hashes cover the earlier selected-source component regressions. Qualification of the next
-combined installed Ubuntu 26.04 DEBs, including this changed default resource,
-is pending; prior installed builds do not qualify this revision.

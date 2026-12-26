@@ -241,7 +241,7 @@ public class CdsImportMaintenanceService {
         }
     }
 
-    /** The dedicated connection is never returned to a pool or reclaimed by abandoned-pool cleanup. */
+    /** Maintenance owns this dedicated connection until it explicitly releases it. */
     public final class Owner implements AutoCloseable {
         private final Connection connection;
         private final CdsJdbcAdmissionState state;

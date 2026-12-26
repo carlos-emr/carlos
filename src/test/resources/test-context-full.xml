@@ -54,7 +54,7 @@
         Database Configuration:
         - Uses H2 with MODE=MySQL for MySQL compatibility
         - DATABASE_TO_LOWER=TRUE to handle case-insensitive table/column names
-        - Connection pooling via Apache DBCP
+        - Connection pooling via HikariCP
 
         Entity Management:
         - Uses JPA annotations for entity mappings
@@ -89,9 +89,6 @@
                 <prop key="db_password"></prop>
                 <prop key="db_max_active">10</prop>
                 <prop key="db_max_wait">10000</prop>
-                <prop key="db_remove_abandoned">false</prop>
-                <prop key="db_remove_abandoned_timeout">300</prop>
-                <prop key="db_log_abandoned">false</prop>
                 <prop key="hibernate.dialect">org.hibernate.dialect.H2Dialect</prop>
                 <prop key="hibernate.show_sql">false</prop>
                 <prop key="hibernate.generate_statistics">false</prop>

@@ -125,8 +125,8 @@ REQUIRED_CASES = {
     "ReportConnectionLeaseIntegrationTest": {
         "shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection",
         "shouldRetainActiveReportConnection_untilItsQueryDeadline",
-        "shouldRetireIdleAbandonedLeases_withExplicitShortTimeoutOverride",
-        "shouldHonorConfiguredTimeout_withoutDisablingLeakDetection",
+        "shouldRetainTheOwnersTransaction_whenThePoolIsExhausted",
+        "shouldHonorConfiguredLeakDetection_andCheckoutValidation",
     },
     "BillingOnOutputFilenamesIntegrationTest": {
         "shouldReserveEveryHistoricalName_acrossBothGeneratorsAndImportEvidence",

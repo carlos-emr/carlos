@@ -64,8 +64,8 @@ public final class CdsProcessPersistence {
                 "SET SESSION sql_mode=IF(FIND_IN_SET('STRICT_ALL_TABLES',@@SESSION.sql_mode)>0,"
                         + "@@SESSION.sql_mode,CONCAT_WS(',',NULLIF(@@SESSION.sql_mode,''),'STRICT_ALL_TABLES'))");
         source.setConnectionInitSqls(initialization);
-        // CLI has one foreground worker and a bounded progress reader, never the
-        // web server's full pool or abandoned-transaction recovery heuristics.
+        // The CLI pool is sized for one foreground worker and a bounded
+        // progress reader, independent of the web pool.
         source.setMaxTotal(4);
         source.setMinIdle(0);
         source.setMaxWait(Duration.ofSeconds(30));

@@ -53,7 +53,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
-import java.time.Duration;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -299,7 +298,7 @@ class CdsHrmRepairAdmissionMariaDbIntegrationTest {
     }
 
     @Test
-    void shouldRetainOrdinaryAdmission_whenThePoolReclaimsTheJdbcIdleCopyTransaction()
+    void shouldRetainOrdinaryAdmission_whenPoolPressureDuringFileCopyLeavesTransactionIdle()
             throws Exception {
         CountDownLatch copying = new CountDownLatch(1);
         AtomicLong pooledId = new AtomicLong();
@@ -323,15 +322,12 @@ class CdsHrmRepairAdmissionMariaDbIntegrationTest {
                         });
         var fixing = workers.submit(helper::fixIt);
         assertThat(copying.await(5, TimeUnit.SECONDS)).isTrue();
-        assertThat(ordinary.getRemoveAbandonedOnBorrow()).isTrue();
-        // Only the file operation is paused. After the idle timeout the second
-        // pressure borrow reclaims the inactive transaction, leaving the independent guard intact.
-        Thread.sleep(2200);
+        // The copy transaction still owns its session while only filesystem work is in progress.
         try (Connection firstPressure = ordinary.getConnection();
                 Connection secondPressure = ordinary.getConnection()) {
             assertThat(firstPressure.isClosed()).isFalse();
             assertThat(secondPressure.isClosed()).isFalse();
-            assertThat(ordinary.getNumActive()).isEqualTo(2);
+            assertThat(ordinary.getNumActive()).isEqualTo(3);
             try (Connection raw = ordinary.openUnpooledCdsMaintenanceConnection();
                     var query =
                             raw.prepareStatement(
@@ -339,7 +335,7 @@ class CdsHrmRepairAdmissionMariaDbIntegrationTest {
                 query.setLong(1, pooledId.get());
                 try (var rows = query.executeQuery()) {
                     rows.next();
-                    assertThat(rows.getLong(1)).isZero();
+                    assertThat(rows.getLong(1)).isOne();
                 }
             }
             var entering = workers.submit(this::acquire);
@@ -581,9 +577,6 @@ class CdsHrmRepairAdmissionMariaDbIntegrationTest {
         source.setUsername(jdbc.getProperty("jdbcUser"));
         source.setPassword(jdbc.getProperty("jdbcPassword"));
         source.setMaxTotal(4);
-        source.setRemoveAbandonedOnBorrow(true);
-        source.setRemoveAbandonedTimeout(Duration.ofSeconds(1));
-        source.setLogAbandoned(false);
         return source;
     }
 }

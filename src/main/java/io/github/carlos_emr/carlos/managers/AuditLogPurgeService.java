@@ -148,7 +148,7 @@ public class AuditLogPurgeService {
                 boolean requireTls = tlsMode != SslMode.DISABLE && tlsMode != SslMode.ALLOW;
                 Path version = privateFile(job, "client-version.txt");
                 Path errors = privateFile(job, "client-errors.txt");
-                run(List.of(executable, "--no-defaults", "--version"), version, errors, connection);
+                run(List.of(executable, "--no-defaults", "--version"), version, errors);
                 if (Files.size(version) > 65536) throw new IOException("Dump client identification was oversized");
                 boolean mariaClient = Files.readString(version).contains("MariaDB");
                 Files.writeString(options, clientOptions(live, address, mariaClient));
@@ -181,7 +181,7 @@ public class AuditLogPurgeService {
                     command.add("--");
                     command.add(catalog);
                     command.add("log");
-                    run(command, partial, stderr, connection);
+                    run(command, partial, stderr);
                     verifyDump(partial, ids, columns);
                     forceFile(partial);
                     Path sql = job.resolve(label + ".sql");
@@ -481,23 +481,15 @@ public class AuditLogPurgeService {
 
     // FindSecBugs COMMAND_INJECTION: direct argv, no shell; validated administrator executable, fixed options and internal numeric/UUID predicates.
     @SuppressFBWarnings(value = "COMMAND_INJECTION", justification = "Direct argv without a shell; validated administrator executable, fixed options, and internal JDBC longs/UUID predicates")
-    private void run(List<String> command, Path stdout, Path stderr, Connection connection) throws IOException, SQLException {
+    private void run(List<String> command, Path stdout, Path stderr) throws IOException {
         ProcessBuilder builder = new ProcessBuilder(command).redirectOutput(stdout.toFile()).redirectError(stderr.toFile()); // nosemgrep: java.lang.security.audit.command-injection-process-builder.command-injection-process-builder -- argv list only, no shell; executable resolves from administrator configuration, options are fixed, and predicates contain JDBC longs plus an internal UUID
         builder.environment().remove("MYSQL_PWD");
         builder.environment().remove("MYSQL_HOME");
         builder.environment().put("LC_ALL", "C");
         Process process = builder.start();
-        long deadline = System.nanoTime() + commandTimeout.toNanos();
-        long heartbeat = System.nanoTime();
         try (DumpProcess cleanup = new DumpProcess(process)) {
-            while (!process.waitFor(1, TimeUnit.SECONDS)) {
-                if (System.nanoTime() >= deadline) throw new IOException("Audit dump timed out; the cohort was retained");
-                if (System.nanoTime() - heartbeat >= Duration.ofSeconds(5).toNanos()) {
-                    // Keep an executing purge lease from being reclaimed as an
-                    // abandoned idle connection while the external reader runs.
-                    scalar(connection, "SELECT 1");
-                    heartbeat = System.nanoTime();
-                }
+            if (!process.waitFor(commandTimeout)) {
+                throw new IOException("Audit dump timed out; the cohort was retained");
             }
             if (process.exitValue() != 0) throw new IOException("Audit dump exited unsuccessfully; the cohort was retained");
         } catch (InterruptedException interrupted) {

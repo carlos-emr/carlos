@@ -8,6 +8,7 @@ import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariConfigMXBean;
 import com.zaxxer.hikari.HikariDataSource;
 import com.zaxxer.hikari.HikariPoolMXBean;
+import com.zaxxer.hikari.SQLExceptionOverride;
 import com.zaxxer.hikari.pool.ProxyConnection;
 import java.io.PrintWriter;
 import java.sql.Connection;
@@ -68,6 +69,27 @@ public final class CarlosHikariPoolBridge {
     private CarlosHikariPoolBridge() {}
 
     /**
+     * Hikari normally recycles the proxy in a finally block even when rollback or
+     * session reset fails with a non-fatal SQL state. Decide before that happens.
+     * Only the returning thread and its own pool see this override.
+     */
+    static final class ReturnPolicy implements SQLExceptionOverride {
+        private final ScopedValue<Boolean> returning = ScopedValue.newInstance();
+
+        @java.lang.Override
+        public Override adjudicate(SQLException failure) {
+            return returning.isBound() ? Override.MUST_EVICT : Override.CONTINUE_EVICT;
+        }
+
+        void close(Connection connection) throws SQLException {
+            ScopedValue.where(returning, true).call(() -> {
+                connection.close();
+                return null;
+            });
+        }
+    }
+
+    /**
      * Pool tuning parameters translated from {@link CarlosDataSource}
      * properties into a {@link HikariConfig}.
      *
@@ -104,10 +126,11 @@ public final class CarlosHikariPoolBridge {
      *
      * @param connectionFactory physical JDBC connection factory (already normalized/bounded)
      * @param settings pool tuning settings
+     * @param returnPolicy the owning datasource’s session reset policy
      * @return configured HikariCP data source
      * @throws SQLException if initial connection verification fails
      */
-    public static HikariDataSource createPool(CarlosConnectionFactory connectionFactory, PoolSettings settings)
+    static HikariDataSource createPool(CarlosConnectionFactory connectionFactory, PoolSettings settings, ReturnPolicy returnPolicy)
             throws SQLException {
         Objects.requireNonNull(connectionFactory, "connectionFactory must not be null");
         Objects.requireNonNull(settings, "settings must not be null");
@@ -149,6 +172,7 @@ public final class CarlosHikariPoolBridge {
         // wiring still opens zero connections at Spring context startup.
         config.setInitializationFailTimeout(1L);
         config.setRegisterMbeans(false);
+        config.setExceptionOverride(returnPolicy);
 
         try {
             return new HikariDataSource(config);
@@ -169,7 +193,7 @@ public final class CarlosHikariPoolBridge {
      * @param pooledConnection candidate pooled connection
      * @throws IllegalStateException if the pool is closed/uninitialized or the connection is not a Hikari proxy
      */
-    public static void validateEvictable(HikariDataSource pool, Connection pooledConnection) {
+    static void validateEvictable(HikariDataSource pool, Connection pooledConnection) {
         if (pool == null || pool.isClosed()) {
             throw new IllegalStateException("Connection pool is not open");
         }
@@ -179,27 +203,19 @@ public final class CarlosHikariPoolBridge {
     }
 
     /**
-     * Validates ownership and evicts a pooled connection from HikariCP.
+     * Evicts a proxy after the caller has checked lease ownership.
      *
      * @param pool HikariCP data source
      * @param pooledConnection pooled connection handle to evict
      * @throws IllegalStateException if the pool is not open or the handle is not a Hikari proxy
      */
-    public static void evict(HikariDataSource pool, Connection pooledConnection) {
+    static void evict(HikariDataSource pool, Connection pooledConnection) {
         validateEvictable(pool, pooledConnection);
         pool.evictConnection(pooledConnection);
     }
 
-    /**
-     * Evicts a connection from a raw {@link HikariDataSource} only if it is an open pool and a
-     * HikariCP proxy connection; returns {@code false} instead of silently succeeding on wrapped
-     * or foreign connections so callers can fall back to {@link Connection#abort(java.util.concurrent.Executor)}.
-     *
-     * @param pool HikariCP data source
-     * @param connection connection to evict
-     * @return {@code true} if HikariCP eviction was invoked on a valid proxy, {@code false} otherwise
-     */
-    public static boolean tryEvict(HikariDataSource pool, Connection connection) {
+    /** Only for a proxy borrowed directly from the supplied pool. */
+    static boolean tryEvict(HikariDataSource pool, Connection connection) {
         if (pool == null || pool.isClosed() || !(connection instanceof ProxyConnection)) {
             return false;
         }

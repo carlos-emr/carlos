@@ -23,8 +23,8 @@ owner's lifetime. Ordinary guarded SQL takes a shared lock on `clinical-maintena
 transaction; autocommit clinical statements receive a bounded statement transaction. Autocommit
 query admission ends when its result closes/exhausts. Entering maintenance takes the exclusive
 row lock and therefore waits for admitted JDBC, Hibernate and background transactions to commit
-or roll back. New ordinary clinical work refuses once the advisory owner is entering. Neither
-pool abandoned-connection reclamation nor a heartbeat controls ownership.
+or roll back. New ordinary clinical work refuses once the advisory owner is entering.
+The database advisory lock on the dedicated physical session controls ownership.
 
 Both the maintenance and coordinator physical sessions set and verify a `wait_timeout` of the
 import's stall window (`cds.import.maxDurationMillis`) plus the bounded network-unwind interval. A
@@ -42,7 +42,7 @@ Connector/J parameter encoder must actually be UTF-8; changing only server varia
 prove this. Alternate drivers require an explicit verified adapter before activation. It adds `STRICT_ALL_TABLES` for that unit, including when
 legacy configuration uses an empty `sql_mode` and `jdbcCompliantTruncation=false`. The captured
 mode survives removal of the thread marker until actual commit/rollback, then restores before
-the connection can return to DBCP. A restoration failure aborts the physical connection; an error
+the connection can return to HikariCP. A restoration failure aborts the physical connection. An error
 after commit can require acknowledgement reconciliation. Ordinary legacy transactions retain
 their session settings. This checks the actual session, rather than assuming character-count
 validation or a JDBC truncation option prevents database loss.

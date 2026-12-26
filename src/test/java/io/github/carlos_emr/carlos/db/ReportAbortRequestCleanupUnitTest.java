@@ -32,7 +32,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-/** Actual request cleanup and DBCP leases, with a controlled driver's delayed abort. @since 2026-11-16 */
+/** Actual request cleanup and pooled leases, with a controlled driver's delayed abort. @since 2026-11-16 */
 @Tag("unit")
 @Isolated
 class ReportAbortRequestCleanupUnitTest extends CarlosUnitTestBase {

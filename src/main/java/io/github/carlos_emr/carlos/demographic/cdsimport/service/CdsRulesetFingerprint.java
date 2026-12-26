@@ -208,8 +208,7 @@ public record CdsRulesetFingerprint(String sha256) {
         "utility/CarlosConnectionFactory",
         "utility/CarlosDriverConnectionFactory",
         "utility/CarlosHikariPoolBridge",
-        "utility/CarlosLeaseActivity",
-        "utility/CarlosTrackedJdbc"
+        "utility/ForwardingResultSet"
     };
 
     private record Cached(
