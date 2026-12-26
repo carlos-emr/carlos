@@ -296,6 +296,7 @@
                                                                 if (title == null) {
                                                                     title = "";
                                                                 }
+                                                                pageContext.setAttribute("unlistedTitle", DemographicEditHelper.unlistedTitle(title));
                                                             %>
                                                             <select name="title" <%=getDisabled("title")%>>
                                                                 <option value="" <%=title.equals("") ? "selected" : ""%> >
@@ -354,7 +355,7 @@
                                                                     <fmt:message key="demographic.demographiceditdemographic.msgHon"/></option>
                                                                 <option value="LT" <%=title.equalsIgnoreCase("LT") ? "selected" : ""%> >
                                                                     <fmt:message key="demographic.demographiceditdemographic.msgLt"/></option>
-
+                                                                <c:if test="${not empty unlistedTitle}"><option value="${carlos:forHtmlAttribute(unlistedTitle)}" selected>${carlos:forHtml(unlistedTitle)}</option></c:if>
                                                             </select>
                                                         </td>
                                                     </tr>
@@ -379,14 +380,19 @@
                                                         </td>
                                                         <td align="left">
                                                             <%
-                                                                String lang = io.github.carlos_emr.carlos.util.StringUtils.noNull(demographic.getOfficialLanguage()); %>
+                                                                String lang = io.github.carlos_emr.carlos.util.StringUtils.noNull(demographic.getOfficialLanguage());
+                                                                pageContext.setAttribute("officialLanguage", lang);
+                                                                pageContext.setAttribute("unlistedOfficialLanguage",
+                                                                        DemographicEditHelper.unlistedValue(lang, List.of("English", "French", "Other"))); %>
                                                             <select name="official_lang" <%=getDisabled("official_lang")%>>
+                                                                <option value="" ${empty officialLanguage ? 'selected' : ''}><fmt:message key="demographic.demographiceditdemographic.msgNotSet"/></option>
                                                                 <option value="English" <%=lang.equals("English") ? "selected" : ""%> >
                                                                     <fmt:message key="demographic.demographiceditdemographic.msgEnglish"/></option>
                                                                 <option value="French" <%=lang.equals("French") ? "selected" : ""%> >
                                                                     <fmt:message key="demographic.demographiceditdemographic.msgFrench"/></option>
                                                                 <option value="Other" <%=lang.equals("Other") ? "selected" : ""%> >
                                                                     <fmt:message key="demographic.demographiceditdemographic.optOther"/></option>
+                                                                <c:if test="${not empty unlistedOfficialLanguage}"><option value="${carlos:forHtmlAttribute(unlistedOfficialLanguage)}" selected>${carlos:forHtml(unlistedOfficialLanguage)}</option></c:if>
                                                             </select>
                                                         </td>
                                                         <td align="right">
@@ -396,8 +402,14 @@
                                                             <select name="spoken_lang"
                                                                     style="width: 200px;" <%=getDisabled("spoken_lang")%>>
                                                                 <%-- Keep indentation outside the loop so the correction form fits the error response. --%>
-                                                                <% pageContext.setAttribute("spokenLanguages", Util.spokenLangProperties.getLangSorted()); %>
-                                                                <c:forEach items="${spokenLanguages}" var="language"><option value="${carlos:forHtmlAttribute(language)}" ${language eq requestScope.demographic.spokenLanguage ? 'selected' : ''}>${carlos:forHtml(language)}</option></c:forEach>
+                                                                <%
+                                                                    pageContext.setAttribute("spokenLanguages", Util.spokenLangProperties.getLangSorted());
+                                                                    String spokenLanguage = Util.spokenLangProperties.correctSpelling(demographic.getSpokenLanguage());
+                                                                    pageContext.setAttribute("spokenLanguage", spokenLanguage);
+                                                                    pageContext.setAttribute("unlistedSpokenLanguage",
+                                                                            DemographicEditHelper.unlistedValue(spokenLanguage, Util.spokenLangProperties.getLangSorted())); %>
+                                                                <c:forEach items="${spokenLanguages}" var="language"><option value="${carlos:forHtmlAttribute(language)}" ${language eq spokenLanguage ? 'selected' : ''}>${carlos:forHtml(language)}</option></c:forEach>
+                                                                <c:if test="${not empty unlistedSpokenLanguage}"><option value="${carlos:forHtmlAttribute(unlistedSpokenLanguage)}" selected>${carlos:forHtml(unlistedSpokenLanguage)}</option></c:if>
                                                             </select>
                                                         </td>
 
@@ -1027,6 +1039,8 @@
                                                                 if (newsletter == null || newsletter.equals("")) {
                                                                     newsletter = "Unknown";
                                                                 }
+                                                                pageContext.setAttribute("unlistedNewsletter", DemographicEditHelper.unlistedValue(newsletter,
+                                                                        List.of("Unknown", "No", "Paper", "Electronic")));
                                                             %> <select name="newsletter" <%=getDisabled("newsletter")%>>
                                                             <option value="Unknown" <%if (newsletter.equals("Unknown")) {%>
                                                                     selected <%}%>><fmt:message key="demographic.demographicaddrecordhtm.formNewsLetter.optUnknown"/></option>
@@ -1038,6 +1052,7 @@
                                                             <option value="Electronic"
                                                                     <%if (newsletter.equals("Electronic")) {%>
                                                                     selected <%}%>><fmt:message key="demographic.demographicaddrecordhtm.formNewsLetter.optElectronic"/></option>
+                                                            <c:if test="${not empty unlistedNewsletter}"><option value="${carlos:forHtmlAttribute(unlistedNewsletter)}" selected>${carlos:forHtml(unlistedNewsletter)}</option></c:if>
                                                         </select></td>
 
                                                         <oscar:oscarPropertiesCheck value="true" defaultVal="false"
@@ -1194,11 +1209,14 @@
                                                         <td align="left">
 
                                                             <%
-                                                                String hctype = demographic.getHcType() == null ? "" : demographic.getHcType(); %>
+                                                                String hctype = demographic.getHcType() == null ? "" : demographic.getHcType();
+                                                                pageContext.setAttribute("unlistedHealthCardType",
+                                                                        DemographicEditHelper.unlistedValue(hctype, DemographicEditHelper.healthCardTypes(pNames))); %>
                                                             <select name="hc_type"
                                                                     style="width: 200px" <%=getDisabled("hc_type")%>>
-                                                                <option value="OT"
-                                                                        <%=(hctype.equals("OT") || hctype.equals("") || hctype.length() > 2) ? " selected" : ""%>>
+                                                                <%-- "Other" here would bill the patient's next Ontario claim to another province. --%>
+                                                                <option value="" ${empty requestScope.demographic.hcType ? 'selected' : ''}><fmt:message key="demographic.demographiceditdemographic.msgNotSet"/></option>
+                                                                <option value="OT" <%=hctype.equals("OT") ? " selected" : ""%>>
                                                                     <fmt:message key="demographic.demographiceditdemographic.optOther"/></option>
                                                                 <% if (pNames.isDefined()) {
                                                                     for (ListIterator li = pNames.listIterator(); li.hasNext(); ) {
@@ -1419,6 +1437,7 @@
                                                                     US-WY-Wyoming
                                                                 </option>
                                                                 <% } %>
+                                                                <c:if test="${not empty unlistedHealthCardType}"><option value="${carlos:forHtmlAttribute(unlistedHealthCardType)}" selected>${carlos:forHtml(unlistedHealthCardType)}</option></c:if>
                                                             </select>
                                                         </td>
 
@@ -1464,6 +1483,7 @@
                                                             <option value="-1"><fmt:message key="demographic.demographiceditdemographic.msgNotSet"/></option>
                                                             <%-- Keep indentation outside the loop so the correction form fits the error response. --%>
                                                             <c:forEach items="${requestScope.countryList}" var="origin"><option value="${carlos:forHtmlAttribute(origin.countryId)}" ${origin.countryId eq requestScope.selectedCountry.countryId ? 'selected' : ''}>${carlos:forHtml(origin.countryName)}</option></c:forEach>
+                                                                <c:if test="${empty requestScope.selectedCountry and not empty requestScope.demographic.countryOfOrigin and requestScope.demographic.countryOfOrigin ne '-1'}"><option value="${carlos:forHtmlAttribute(requestScope.demographic.countryOfOrigin)}" selected>${carlos:forHtml(requestScope.demographic.countryOfOrigin)}</option></c:if>
                                                         </select></td>
                                                         <td><!-- padding --></td>
                                                         <td><!-- padding --></td>

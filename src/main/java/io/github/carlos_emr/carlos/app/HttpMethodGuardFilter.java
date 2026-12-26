@@ -151,7 +151,8 @@ public class HttpMethodGuardFilter implements Filter {
             "billinginvoiceprint",
             "billinginvoicelistprint",
             "billinginvoice",
-            // OntarioMD HRM v4.3 POST-only admin mutators whose names do not start with a generic verb prefix.
+            // OntarioMD HRM v4.3 POST-only mutators whose names do not start with a generic verb prefix.
+            "fetchreports",
             "triggerhrmpoll",
             "acknowledgehrmalert"
     );
@@ -201,7 +202,6 @@ public class HttpMethodGuardFilter implements Filter {
      * bare GET (opening the page, filtering a list) still passes.</p>
      */
     public static final Map<String, Set<String>> MUTATION_INTENT_PARAMS_BY_ROUTE = Map.ofEntries(
-            Map.entry("/admin/AuditLogPurge", Set.of("dateBegin")),
             Map.entry("/rx/favoriteGroups", Set.of("command")),
             // providerPrivilege.jsp: submit=Add|Delete writes a privilege row, buttonUpdate merges one.
             Map.entry("/admin/ProviderPrivilege", Set.of("submit", "buttonUpdate")),
@@ -608,6 +608,7 @@ public class HttpMethodGuardFilter implements Filter {
                 || "/olis/viewletoutcome".equals(normalizedPathLower)
                 || "/admin/olis/settings/save".equals(normalizedPathLower)
                 || "/admin/olis/pollnow".equals(normalizedPathLower)
+                || "/admin/olis/alert/acknowledge".equals(normalizedPathLower)
                 || "/admin/olis/nomenclature/upload".equals(normalizedPathLower)
                 // Ontario SMART-on-FHIR & eReferral/eConsult POST-only clinician and admin mutators.
                 || "/ereferral/sendmessage".equals(normalizedPathLower)
@@ -618,6 +619,8 @@ public class HttpMethodGuardFilter implements Filter {
                 || "/admin/ereferral/requeuemessage".equals(normalizedPathLower)
                 || "/admin/smart/saveclient".equals(normalizedPathLower)
                 || "/admin/smart/rotatekey".equals(normalizedPathLower)
+                || "/admin/smart/withdrawkey".equals(normalizedPathLower)
+                || "/admin/smart/setclientenabled".equals(normalizedPathLower)
                 || "/admin/smart/revokegrants".equals(normalizedPathLower)) {
             return true;
         }

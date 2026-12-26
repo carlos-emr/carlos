@@ -171,7 +171,8 @@ public class PreferenceManagerImpl implements PreferenceManager {
 
                 if (key.contains(" Date")) {
                     SimpleDateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
-                    val = formatter.format(cme.getDateValue());
+                    // A date removed in the CPP editor leaves its row, without a date.
+                    val = cme.getDateValue() == null ? "" : formatter.format(cme.getDateValue());
                 } else {
                     val = cme.getValue();
                 }

@@ -55,6 +55,9 @@ public class HrmSftpConfig extends AbstractModel<Integer> {
     /** Default remote inbox directory when none is specified. */
     public static final String DEFAULT_REMOTE_DIRECTORY = "Test";
 
+    /** Shortest time between two automatic polls, from the OntarioMD HRM connectivity guide. */
+    public static final int MIN_POLL_INTERVAL_MINUTES = 30;
+
     /** Default polling cadence in minutes. */
     public static final int DEFAULT_POLL_INTERVAL_MINUTES = 30;
 
@@ -192,8 +195,12 @@ public class HrmSftpConfig extends AbstractModel<Integer> {
         this.remoteDirectory = remoteDirectory;
     }
 
+    /**
+     * @return minutes between two automatic polls; a shorter stored value counts as
+     *         {@value #MIN_POLL_INTERVAL_MINUTES}
+     */
     public int getPollIntervalMinutes() {
-        return pollIntervalMinutes;
+        return Math.max(pollIntervalMinutes, MIN_POLL_INTERVAL_MINUTES);
     }
 
     public void setPollIntervalMinutes(int pollIntervalMinutes) {

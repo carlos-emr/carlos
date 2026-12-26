@@ -223,6 +223,8 @@ class DhdrConsentOverrideServiceUnitTest {
         when(userContextLoader.load(anyString(), any(), any())).thenReturn(USER);
         when(limitResolver.resolve(request)).thenReturn(LIMITS);
         when(contextManagement.establishUserContext(any(), any())).thenReturn(acknowledged(CmsEvents.USER_LOGIN));
+        when(contextManagement.closePatientOfAnotherModule(any(), anyString()))
+                .thenReturn(CmsEventResult.notNeeded(CmsEvents.PATIENT_CLOSE, TOPIC));
         when(contextManagement.patientOpen(any(), anyString(), any(), anyInt(), any()))
                 .thenReturn(acknowledged(CmsEvents.PATIENT_OPEN));
         when(contextManagement.consentTargetChange(any(), anyString(), anyString(), anyInt()))
@@ -1567,6 +1569,34 @@ class DhdrConsentOverrideServiceUnitTest {
         }
 
         @Test
+        @DisplayName("should close the patient eConsult or OLIS left open before this patient is opened")
+        void shouldCloseOtherModulesPatient_beforePatientOpen() {
+            given(row(OVERRIDE_ID, Decision.CONTINUE));
+
+            assertThat(continueStep(false).status()).isEqualTo(Status.VIEWLET_READY);
+
+            InOrder order = inOrder(contextManagement);
+            order.verify(contextManagement).closePatientOfAnotherModule(any(CmsCallScope.class), eq(TOPIC));
+            order.verify(contextManagement).patientOpen(any(), eq(TOPIC), any(), eq(DEMOGRAPHIC), any());
+        }
+
+        @Test
+        @DisplayName("should open no patient and offer another try when the other module's close gets no answer")
+        void shouldAnswerContextFailed_whenOtherModulesPatientStaysOpen() {
+            given(row(OVERRIDE_ID, Decision.CONTINUE));
+            CmsEventResult unanswered = answered(CmsEvents.PATIENT_CLOSE, Outcome.NO_ANSWER, 2);
+            when(contextManagement.closePatientOfAnotherModule(any(), anyString())).thenReturn(unanswered);
+
+            DhdrConsentStep step = continueStep(false);
+
+            assertThat(step.status()).isEqualTo(Status.CONTEXT_FAILED);
+            assertThat(step.failedEvent()).isEqualTo(unanswered);
+            assertThat(step.finalOutcome()).isNull();
+            verify(persister, never()).openPatient(anyLong(), anyLong(), anyString(), anyString(), any());
+            verify(contextManagement, never()).patientOpen(any(), anyString(), any(), anyInt(), any());
+        }
+
+        @Test
         @DisplayName("should close the session as connection changed when an event reports another grant")
         void shouldCloseAsConnectionChanged_whenEventReportsAnotherGrant() {
             given(row(OVERRIDE_ID, Decision.CONTINUE));
@@ -2697,6 +2727,7 @@ class DhdrConsentOverrideServiceUnitTest {
         @ParameterizedTest
         @CsvSource({
                 "ACKNOWLEDGED, 1, ACKNOWLEDGED",
+                "NOT_NEEDED, 0, ACKNOWLEDGED",
                 "REFUSED, 1, FAILED",
                 "NO_ANSWER, 3, FAILED",
                 "SERVICE_ERROR, 2, FAILED",
@@ -3105,7 +3136,7 @@ class DhdrConsentOverrideServiceUnitTest {
 
     private static DhdrSearchResult searchResult(DhdrSearchOutcome outcome, Long transactionId) {
         return new DhdrSearchResult(outcome, DhdrSearchPeriod.daysBack(120), TODAY.minusDays(120), null, List.of(),
-                null, false, List.of(), DhdrSearchResult.Truncation.NONE, List.of(), List.of(), List.of(), null,
+                null, List.of(), DhdrSearchResult.Truncation.NONE, List.of(), List.of(), List.of(), null,
                 null, false, 200, "SR-FAKE-2", transactionId, "FAKE Clinic", NOW, null);
     }
 }

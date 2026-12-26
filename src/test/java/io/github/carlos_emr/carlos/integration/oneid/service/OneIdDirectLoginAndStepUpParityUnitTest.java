@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.service;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
@@ -100,9 +101,11 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -179,6 +182,8 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
                 .thenReturn("ONEID-FEDCBA9876543210");
         when(epochDao.findBySecurityNo(any())).thenReturn(Optional.empty());
         when(securityDao.recordMfaAttempt(any(), any())).thenAnswer(invocation ->
+                invocation.getArgument(1) != null ? SecurityDao.MfaAttempt.ACCEPTED : SecurityDao.MfaAttempt.INVALID);
+        when(securityDao.recordMfaAttemptBeforeForcedReset(any(), any())).thenAnswer(invocation ->
                 invocation.getArgument(1) != null ? SecurityDao.MfaAttempt.ACCEPTED : SecurityDao.MfaAttempt.INVALID);
     }
 
@@ -361,7 +366,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
             mfaStatic.when(MfaManager::isOscarMfaEnabled).thenReturn(true);
             mfaStatic.when(MfaManager::isOscarLegacyPinEnabled).thenReturn(false);
 
-            OneIdDirectLoginService.DirectLoginOutcome auaUnchecked = auaDirectService.submitLocalProof(
+            OneIdDirectLoginService.DirectLoginOutcome auaUnchecked = submitProof(auaDirectService,
                     req, new MockHttpServletResponse(), config, profile,
                     new OneIdDirectLoginService.ChallengeSubmission(
                             null, null, null, null, "000000", false, false, null),
@@ -370,7 +375,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
             assertThat(auaUnchecked.reasonCode()).isEqualTo("AUA_REQUIRED");
 
             for (int attempt = 1; attempt <= 4; attempt++) {
-                OneIdDirectLoginService.DirectLoginOutcome retry = directService.submitLocalProof(
+                OneIdDirectLoginService.DirectLoginOutcome retry = submitProof(directService,
                         req, new MockHttpServletResponse(), config, profile,
                         new OneIdDirectLoginService.ChallengeSubmission(
                                 null, null, null, null, "000000", true, false, null),
@@ -379,7 +384,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
                 assertThat(retry.reasonCode()).isEqualTo("INVALID_MFA_CODE");
             }
             // 5th wrong MFA attempt locks out and revokes the staged grant + queues token cleanup.
-            OneIdDirectLoginService.DirectLoginOutcome lockedOut = directService.submitLocalProof(
+            OneIdDirectLoginService.DirectLoginOutcome lockedOut = submitProof(directService,
                     req, new MockHttpServletResponse(), config, profile,
                     new OneIdDirectLoginService.ChallengeSubmission(
                             null, null, null, null, "000000", true, false, null),
@@ -727,7 +732,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
                     .isEqualTo("JBSWY3DPEHPK3PXP");
 
             String validOtp = computeTestTotp("JBSWY3DPEHPK3PXP", NOW);
-            OneIdDirectLoginService.DirectLoginOutcome enrolled = directService.submitLocalProof(
+            OneIdDirectLoginService.DirectLoginOutcome enrolled = submitProof(directService,
                     req, new MockHttpServletResponse(), config, profile,
                     new OneIdDirectLoginService.ChallengeSubmission(
                             "GoodPass1!", null, null, null, validOtp, true, false, null),
@@ -747,7 +752,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
             when(revocationService.currentRevocationEpoch()).thenReturn(41L);
             when(revocationService.wasRevokedSince(404, "999996", 41L)).thenReturn(true);
 
-            OneIdDirectLoginService.DirectLoginOutcome outcome = revocationAwareService().submitLocalProof(
+            OneIdDirectLoginService.DirectLoginOutcome outcome = submitProof(revocationAwareService(),
                     preAuthRequest("revoked-handle"), new MockHttpServletResponse(), config, sampleProfile(),
                     passwordProof(), "127.0.0.1");
 
@@ -761,6 +766,57 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should ask for a new ONE ID sign-in when the local proof comes ten minutes after it")
+    void shouldRefuseTheLocalProof_whenTheSignInIsTenMinutesOld() {
+        try (MockedStatic<MfaManager> mfaStatic = passwordOnlyMfaPolicy()) {
+            OneIdProfileConfig config = activeConfig(true, false, false);
+            OneIdBrowserGrant grant = stageRevocationFixture(config, "2.16.840.1:CLINIC-A");
+            grant.setCreatedAt(NOW.minusSeconds(600));
+
+            OneIdDirectLoginService.DirectLoginOutcome outcome = submitProof(revocationAwareService(),
+                    preAuthRequest("revoked-handle"), new MockHttpServletResponse(), config, sampleProfile(),
+                    passwordProof(), "127.0.0.1");
+
+            assertThat(outcome.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.DENIED);
+            verify(completionService, never()).completePrimarySession(any());
+        }
+    }
+
+    @Test
+    @DisplayName("should start the CARLOS inactivity limit when the session opens, not when ONE ID answered")
+    void shouldStartTheIdleLimit_whenTheSessionOpens() {
+        CarlosProperties properties = spy(CarlosProperties.getInstance());
+        doReturn("45").when(properties).getProperty("INACTIVITY_LIMIT_MINS");
+        try (MockedStatic<MfaManager> mfaStatic = passwordOnlyMfaPolicy();
+             MockedStatic<CarlosProperties> carlosProperties = mockStatic(CarlosProperties.class)) {
+            carlosProperties.when(CarlosProperties::getInstance).thenReturn(properties);
+            OneIdProfileConfig config = activeConfig(true, false, false);
+            OneIdBrowserGrant grant = stageRevocationFixture(config, "2.16.840.1:CLINIC-A");
+            grant.setCreatedAt(NOW.minusSeconds(300));
+            when(grantDao.transitionStatusConditionally(eq(905L), any(), any(), any())).thenReturn(1);
+            when(completionService.completePrimarySession(any())).thenAnswer(invocation -> {
+                PrimarySessionCompletionRequest request = invocation.getArgument(0);
+                request.getOneIdGrantCommitCallback().commitGrant(false, null);
+                return PrimarySessionCompletionOutcome.missingProvider();
+            });
+
+            submitProof(revocationAwareService(),
+                    preAuthRequest("revoked-handle"), new MockHttpServletResponse(), config, sampleProfile(),
+                    passwordProof(), "127.0.0.1");
+
+            assertThat(grant.getIdleExpiresAt()).isEqualTo(NOW.plusSeconds(45 * 60));
+
+            // Never past the end of the session itself.
+            grant.setStatus(OneIdDirectLoginService.GRANT_STATUS_PENDING_LOCAL_PROOF);
+            grant.setAbsoluteExpiresAt(NOW.plusSeconds(60));
+            submitProof(revocationAwareService(),
+                    preAuthRequest("revoked-handle"), new MockHttpServletResponse(), config, sampleProfile(),
+                    passwordProof(), "127.0.0.1");
+            assertThat(grant.getIdleExpiresAt()).isEqualTo(NOW.plusSeconds(60));
+        }
+    }
+
+    @Test
     @DisplayName("should hand session completion the revocation check and deny a sign-in it reports revoked")
     void shouldDenyDirectSignIn_whenCompletionReportsARevocationDuringActivation() {
         try (MockedStatic<MfaManager> mfaStatic = passwordOnlyMfaPolicy()) {
@@ -770,7 +826,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
             when(completionService.completePrimarySession(any()))
                     .thenReturn(PrimarySessionCompletionOutcome.revoked());
 
-            OneIdDirectLoginService.DirectLoginOutcome outcome = revocationAwareService().submitLocalProof(
+            OneIdDirectLoginService.DirectLoginOutcome outcome = submitProof(revocationAwareService(),
                     preAuthRequest("revoked-handle"), new MockHttpServletResponse(), config, sampleProfile(),
                     passwordProof(), "127.0.0.1");
 
@@ -799,7 +855,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
             OneIdDirectLoginService service = revocationAwareService();
             MockHttpServletRequest proofRequest = preAuthRequest("revoked-handle");
 
-            OneIdDirectLoginService.DirectLoginOutcome picker = service.submitLocalProof(
+            OneIdDirectLoginService.DirectLoginOutcome picker = submitProof(service,
                     proofRequest, new MockHttpServletResponse(), config, sampleProfile(), passwordProof(), "127.0.0.1");
             assertThat(picker.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.UAO_PICKER_REQUIRED);
             assertThat(proofRequest.getSession().getAttribute(OneIdDirectLoginService.SESSION_DIRECT_AUTH_START_EPOCH))
@@ -850,10 +906,10 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
                     .thenReturn(PrimarySessionCompletionOutcome.revoked());
             List<String> strictRows = new ArrayList<>();
 
-            OneIdDirectLoginService.DirectLoginOutcome outcome = revocationAwareService(
-                    (p, a, c, cid, ip, d) -> strictRows.add(String.join("|", p, a, c, cid, ip, d)))
-                    .submitLocalProof(preAuthRequest("revoked-handle"), new MockHttpServletResponse(), config,
-                            sampleProfile(), passwordProof(), "127.0.0.1");
+            OneIdDirectLoginService.DirectLoginOutcome outcome = submitProof(revocationAwareService(
+                    (p, a, c, cid, ip, d) -> strictRows.add(String.join("|", p, a, c, cid, ip, d))),
+                    preAuthRequest("revoked-handle"), new MockHttpServletResponse(), config,
+                    sampleProfile(), passwordProof(), "127.0.0.1");
 
             assertThat(outcome.reasonCode()).isEqualTo("REAUTH_REQUIRED");
             assertThat(strictRows).isEmpty();
@@ -883,7 +939,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
             MockHttpServletRequest request = preAuthRequest("revoked-handle");
             MockHttpSession preAuthSession = (MockHttpSession) request.getSession();
 
-            OneIdDirectLoginService.DirectLoginOutcome outcome = revocationAwareService().submitLocalProof(
+            OneIdDirectLoginService.DirectLoginOutcome outcome = submitProof(revocationAwareService(),
                     request, new MockHttpServletResponse(), config, sampleProfile(), resetProof(NEW_PASSWORD),
                     "127.0.0.1");
 
@@ -898,7 +954,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
             assertThat(grant.getStatus()).isEqualTo(PrimarySessionCompletionService.GRANT_STATUS_REVOKED);
             assertThat(preAuthSession.isInvalid()).isTrue();
             verify(completionService, never()).completePrimarySession(any());
-            verify(auditService).record(eq(DEPLOY_ID), eq("ONEID_DIRECT_PASSWORD_RESET"), eq("SUCCESS"),
+            verify(auditService).recordInTransaction(eq(DEPLOY_ID), eq("ONEID_DIRECT_PASSWORD_RESET"), eq("SUCCESS"),
                     eq("PASSWORD_UPDATED"), eq(404), any(), eq(905L), eq("127.0.0.1"), any(), any());
         }
     }
@@ -917,13 +973,18 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
             when(revocationService.resetPasswordAndRevoke(eq(404), any(), eq("$2a$10$newhash"))).thenReturn(true);
             // Enrollment stamps the locked row, which this transaction's copy of the login shares.
             org.mockito.Mockito.doAnswer(invocation -> {
-                security.setLastUpdateDate(Date.from(NOW.plusSeconds(1)));
+                security.setLastUpdateDate(Date.from(NOW.plusMillis(1_640)));
                 return null;
             }).when(mfaManager).saveMfaSecret(any(LoggedInInfo.class), eq(security), eq(ENROLL_SECRET_A));
+            // Reading the row again brings back what the database kept of that time: whole seconds.
+            when(securityDao.findForUpdate(404)).thenAnswer(invocation -> {
+                security.setLastUpdateDate(Date.from(NOW.plusSeconds(1)));
+                return security;
+            });
             MockHttpServletRequest request = preAuthRequest("revoked-handle");
             request.getSession().setAttribute(OneIdDirectLoginService.SESSION_PENDING_MFA_ENROLL_SECRET, ENROLL_SECRET_A);
 
-            OneIdDirectLoginService.DirectLoginOutcome outcome = revocationAwareService().submitLocalProof(
+            OneIdDirectLoginService.DirectLoginOutcome outcome = submitProof(revocationAwareService(),
                     request, new MockHttpServletResponse(), config, sampleProfile(),
                     resetAndEnrollProof(NEW_PASSWORD, computeTestTotp(ENROLL_SECRET_A, NOW)), "127.0.0.1");
 
@@ -934,6 +995,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
             ArgumentCaptor<String> resetVersion = ArgumentCaptor.forClass(String.class);
             order.verify(revocationService).resetPasswordAndRevoke(eq(404), resetVersion.capture(), eq("$2a$10$newhash"));
             // The reset is bound to the row as the enrollment left it, not to the proof-time row.
+            security.setLastUpdateDate(Date.from(NOW.plusSeconds(1)));
             assertThat(resetVersion.getValue())
                     .isEqualTo(SecurityEditVersion.forPasswordReset(security))
                     .isNotEqualTo(proofVersion);
@@ -956,7 +1018,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
             MockHttpServletRequest request = preAuthRequest("revoked-handle");
             request.getSession().setAttribute(OneIdDirectLoginService.SESSION_PENDING_MFA_ENROLL_SECRET, ENROLL_SECRET_B);
 
-            OneIdDirectLoginService.DirectLoginOutcome outcome = revocationAwareService().submitLocalProof(
+            OneIdDirectLoginService.DirectLoginOutcome outcome = submitProof(revocationAwareService(),
                     request, new MockHttpServletResponse(), config, sampleProfile(),
                     resetAndEnrollProof(NEW_PASSWORD, computeTestTotp(ENROLL_SECRET_B, NOW)), "127.0.0.1");
 
@@ -981,7 +1043,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
             when(securityManager.encodePassword(NEW_PASSWORD)).thenReturn("$2a$10$newhash");
             when(revocationService.resetPasswordAndRevoke(any(), any(), any())).thenReturn(false);
 
-            OneIdDirectLoginService.DirectLoginOutcome outcome = revocationAwareService().submitLocalProof(
+            OneIdDirectLoginService.DirectLoginOutcome outcome = submitProof(revocationAwareService(),
                     preAuthRequest("revoked-handle"), new MockHttpServletResponse(), config, sampleProfile(),
                     resetProof(NEW_PASSWORD), "127.0.0.1");
 
@@ -1005,7 +1067,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
             when(revocationService.currentRevocationEpoch()).thenReturn(41L);
             when(revocationService.wasRevokedSince(404, "999996", 41L)).thenReturn(true);
 
-            OneIdDirectLoginService.DirectLoginOutcome outcome = revocationAwareService().submitLocalProof(
+            OneIdDirectLoginService.DirectLoginOutcome outcome = submitProof(revocationAwareService(),
                     preAuthRequest("revoked-handle"), new MockHttpServletResponse(), config, sampleProfile(),
                     resetProof(NEW_PASSWORD), "127.0.0.1");
 
@@ -1024,7 +1086,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
             forcedResetSecurity();
             when(revocationService.currentRevocationEpoch()).thenReturn(41L);
 
-            OneIdDirectLoginService.DirectLoginOutcome outcome = revocationAwareService().submitLocalProof(
+            OneIdDirectLoginService.DirectLoginOutcome outcome = submitProof(revocationAwareService(),
                     preAuthRequest("revoked-handle"), new MockHttpServletResponse(), config, sampleProfile(),
                     new OneIdDirectLoginService.ChallengeSubmission(
                             "GoodPass1!", NEW_PASSWORD, NEW_PASSWORD + "x", null, null, true, false, null),
@@ -1038,7 +1100,41 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    @DisplayName("should keep the challenge open and save nothing when the new password was used before")
+    void shouldKeepChallengeOpen_whenTheNewPasswordWasUsedBefore() {
+        try (MockedStatic<MfaManager> mfaStatic = passwordOnlyMfaPolicy()) {
+            OneIdProfileConfig config = activeConfig(true, false, false);
+            OneIdBrowserGrant grant = stageRevocationFixture(config, "2.16.840.1:CLINIC-A");
+            forcedResetSecurity();
+            when(revocationService.currentRevocationEpoch()).thenReturn(41L);
+            when(securityManager.checkPasswordAgainstPrevious(NEW_PASSWORD, "999996")).thenReturn(true);
+            // The current password again: the history check leaves that comparison to its callers.
+            for (String refused : List.of(NEW_PASSWORD, "GoodPass1!")) {
+                OneIdDirectLoginService.DirectLoginOutcome outcome = submitProof(revocationAwareService(),
+                        preAuthRequest("revoked-handle"), new MockHttpServletResponse(), config, sampleProfile(),
+                        resetProof(refused), "127.0.0.1");
+
+                assertThat(outcome.status()).as(refused)
+                        .isEqualTo(OneIdDirectLoginService.OutcomeStatus.RETRYABLE_PROOF_ERROR);
+                assertThat(outcome.reasonCode()).isEqualTo("NEW_PASSWORD_USED_BEFORE");
+            }
+            assertThat(grant.getStatus()).isEqualTo(OneIdDirectLoginService.GRANT_STATUS_PENDING_LOCAL_PROOF);
+            verify(revocationService, never()).resetPasswordAndRevoke(any(), any(), any());
+        }
+    }
+
     /** Marks the fixture login 404 for a forced password reset and returns it. */
+    /** As the challenge page's action does it: reserve the check, submit the answer, release. */
+    private static OneIdDirectLoginService.DirectLoginOutcome submitProof(
+            OneIdDirectLoginService service, MockHttpServletRequest request, MockHttpServletResponse response,
+            OneIdProfileConfig config, OneIdRegistrationProfile profile,
+            OneIdDirectLoginService.ChallengeSubmission submission, String remoteIp) {
+        try (OneIdLocalProofReservation reservation = service.reserveLocalProof(request, config, remoteIp)) {
+            return service.submitLocalProof(request, response, config, profile, submission, remoteIp, reservation);
+        }
+    }
+
     private Security forcedResetSecurity() {
         Security security = securityDao.find(404);
         security.setForcePasswordReset(Boolean.TRUE);

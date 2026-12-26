@@ -104,10 +104,10 @@
 
     %>
     <div style="text-align: justify;"
-         data-boxover="fade=[on] header=[<%= SafeEncode.forTooltipText(String.valueOf(hMap.get("result"))) %>] body=[<%= SafeEncode.forTooltipText(String.valueOf(hMap.get("units"))) %> <%= SafeEncode.forTooltipText(String.valueOf(hMap.get("range"))) %>]"
+         data-boxover="fade=[on] header=[<%= SafeEncode.forTooltipText(String.valueOf(hMap.get("result")).replaceAll("(?i)<br\\s*/?>", "\n")) %>] body=[<%= SafeEncode.forTooltipText(String.valueOf(hMap.get("units"))) %> <%= SafeEncode.forTooltipText(String.valueOf(hMap.get("range"))) %>]"
          class="preventionProcedure" id="preventionProcedure<%=""+k+""+ran%>"
          onclick="javascript:popup(660,960,'<carlos:encode value='<%= labDisplayLink %>' context="javaScriptAttribute"/>','labReport')">
-        <p <%=r(hMap.get("abn"), hMap.get("measurementFlag"))%>><carlos:encode value='<%= String.valueOf(hMap.get("result")) %>' context="html"/><c:if test="${measurementFlag eq 'U'}"> <abbr title="${carlos:forHtmlAttribute(unknownFlag)}">?</abbr></c:if>
+        <p <%=r(hMap.get("abn"), hMap.get("measurementFlag"))%>><carlos:encode value='<%= String.valueOf(hMap.get("result")) %>' context="htmlWithBreakMarkers"/><c:if test="${measurementFlag eq 'U'}"> <abbr title="${carlos:forHtmlAttribute(unknownFlag)}">?</abbr></c:if>
             &nbsp;&nbsp;&nbsp; <carlos:encode value='<%= java.util.Objects.toString(hMap.get("collDate"), "") %>' context="html"/>
         </p>
     </div>

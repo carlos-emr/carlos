@@ -51,10 +51,19 @@ function billForm(codes = ['00100', '00200', '00300']) {
     xml_other1: field(), xml_other2: field(), xml_other3: field(),
     xml_diagnostic_detail1: field(), xml_diagnostic_detail2: field(), xml_diagnostic_detail3: field(),
   };
-  const context = { document: { forms: [form] }, jsAssocCodes: [], trayAssocCodes: [], alert() {} };
+  const alerts = [];
+  const context = {
+    document: { forms: [form] }, jsAssocCodes: [], trayAssocCodes: [], alert(text) { alerts.push(text); },
+  };
   vm.createContext(context);
   vm.runInContext(favouriteFunctions(), context);
-  return { form, context };
+  /** Ticks or unticks a favourite as the browser does: the box changes first, then its handler runs. */
+  const click = (index, checked) => {
+    form.service[index].checked = checked;
+    context.addSvcCode(form.service[index].value, form.service[index]);
+  };
+  const billed = () => [form.xml_other1.value, form.xml_other2.value, form.xml_other3.value];
+  return { form, context, alerts, click, billed };
 }
 
 test('shouldCallAddSvcCode_whenAFavouriteIsTickedInAnyGroup', () => {
@@ -159,4 +168,103 @@ test('shouldKeepTheCodeOnTheBill_whenOneOfTwoTickedBoxesForItIsUnticked', () => 
   group1.checked = false;
   context.addSvcCode(group1.value, group1);
   assert.equal(form.xml_other1.value, '');
+});
+
+test('shouldKeepTheSecondCode_whenTheCodeInTheFirstFieldIsUnticked', () => {
+  const { form, context, click, billed } = billForm();
+  context.jsAssocCodes = [['00100', '401'], ['00200', '250']];
+  click(0, true);
+  click(1, true);
+
+  click(0, false);
+
+  assert.deepEqual(billed(), ['', '00200', '']);
+  assert.equal(form.xml_diagnostic_detail1.value, '');
+  assert.equal(form.xml_diagnostic_detail2.value, '250');
+  context.checkSelectedCodes();
+  assert.equal(form.service[1].checked, true);
+});
+
+test('shouldRemoveTheTrayCodeWithItsService_whenTheServiceIsUnticked', () => {
+  // A tray fee is only billed with the service it belongs to, whichever field holds that service.
+  const first = billForm();
+  first.context.trayAssocCodes = [['00100', 'T0100']];
+  first.click(0, true);
+  assert.deepEqual(first.billed(), ['00100', 'T0100', '']);
+  first.click(0, false);
+  assert.deepEqual(first.billed(), ['', '', '']);
+
+  const second = billForm();
+  second.context.trayAssocCodes = [['00200', 'T0200']];
+  second.click(0, true);
+  second.click(1, true);
+  assert.deepEqual(second.billed(), ['00100', '00200', 'T0200']);
+  second.click(1, false);
+  assert.deepEqual(second.billed(), ['00100', '', '']);
+});
+
+test('shouldKeepTheThirdCode_whenATrayCodeHasNoFreeField', () => {
+  const { form, context, alerts, click, billed } = billForm(['00100', '00200', '00300', '00400']);
+  context.trayAssocCodes = [['00400', 'T0400']];
+  click(0, true);
+  click(1, true);
+  click(2, true);
+  click(1, false);
+
+  click(3, true);
+
+  assert.deepEqual(billed(), ['00100', '00400', '00300']);
+  assert.deepEqual(alerts, ['There are already three service codes entered']);
+  context.checkSelectedCodes();
+  assert.deepEqual(form.service.map((box) => box.checked), [true, false, true, true]);
+});
+
+test('shouldWarnThatTheTrayCodeWasLeftOff_whenItsServiceTakesTheLastField', () => {
+  const { context, alerts, click, billed } = billForm();
+  context.trayAssocCodes = [['00300', 'T0300']];
+  click(0, true);
+  click(1, true);
+
+  click(2, true);
+
+  assert.deepEqual(billed(), ['00100', '00200', '00300']);
+  assert.deepEqual(alerts, ['There are already three service codes entered']);
+});
+
+test('shouldUseTheFreeField_whenTheFieldAfterTheServiceIsTaken', () => {
+  const { context, alerts, click, billed } = billForm();
+  context.trayAssocCodes = [['00300', 'T0300']];
+  click(0, true);
+  click(1, true);
+  click(0, false);
+
+  click(2, true);
+  assert.deepEqual(billed(), ['00300', '00200', 'T0300']);
+  assert.deepEqual(alerts, []);
+
+  click(2, false);
+  assert.deepEqual(billed(), ['', '00200', '']);
+});
+
+test('shouldKeepTheTrayCodeOfAnotherService_whenBothShareOneTrayCode', () => {
+  const { context, click, billed } = billForm();
+  context.trayAssocCodes = [['00100', 'T0100'], ['00300', 'T0100']];
+  click(0, true);
+  click(2, true);
+  assert.deepEqual(billed(), ['00100', 'T0100', '00300']);
+
+  click(2, false);
+  assert.deepEqual(billed(), ['00100', 'T0100', '']);
+});
+
+test('shouldKeepATickedTrayCode_whenAServiceWithThatTrayCodeIsUnticked', () => {
+  // The tray code can be a favourite itself; its own tick keeps it on the bill.
+  const { context, click, billed } = billForm(['T0100', '00100']);
+  context.trayAssocCodes = [['00100', 'T0100']];
+  click(0, true);
+  click(1, true);
+  assert.deepEqual(billed(), ['T0100', '00100', 'T0100']);
+
+  click(1, false);
+  assert.deepEqual(billed(), ['T0100', '', '']);
 });

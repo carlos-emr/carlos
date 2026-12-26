@@ -5,6 +5,7 @@ const { randomUUID, createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const h = require('./lib/playwright-harness');
+const { chartContextFields } = require('./lib/chart-context-token');
 const { enableGroupNotes, programFacilityId } = require('./lib/group-note-settings');
 const { runWorkflow } = require('./lib/workflow-session');
 const { authzReadFixture } = require('./lib/authz-read-fixture');
@@ -17,7 +18,6 @@ const positive = value => /^[1-9]\d*$/.test(String(value));
 // the chart was opened with, and windows of one patient differ only by their signed nonce (#7276).
 const CHART_PROGRAM = '0';
 /** The fields a chart context token signs: patient, program and the per-window nonce. */
-const contextFields = token => Buffer.from(String(token).split('.')[0], 'base64url').toString('ascii').split(':');
 // #7238 retired anonymous group clients and reworded the popup's replace/clear confirmation.
 const CLEAR_CONFIRMATION = 'This will replace all previously associated clients';
 const LEGACY_PROGRAM_FIELDS = Object.freeze(['holdingTank','allowBatchAdmission','allowBatchDischarge','hic',
@@ -397,6 +397,8 @@ async function workflow(s) {
       providerNo: login.providerNo, programId: note.program.id })}`);
     await waitForNavbars(page, 90000);
     const editor = page.locator(`#caseNote_note${note.id}`);
+    // The notes come on their own request, which can end after the side boxes have loaded.
+    await editor.or(page.locator(`#edit${note.id}`)).filter({ visible: true }).first().waitFor();
     if (!(await editor.isVisible())) {
       const answer = page.waitForResponse(response => response.request().method() === 'POST'
         && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
@@ -442,7 +444,7 @@ async function workflow(s) {
       const later = await open(notes[1]);
       token = await primary.locator('#caseManagementEntryForm input[name="chartContext"]').inputValue();
       const laterToken = await later.locator('#caseManagementEntryForm input[name="chartContext"]').inputValue();
-      const [own, other] = [token, laterToken].map(contextFields);
+      const [own, other] = [token, laterToken].map(chartContextFields);
       h.assert(own.length === 3 && other.length === 3 && same(own.slice(0, 2), [patients[0].id, CHART_PROGRAM])
         && same(other.slice(0, 2), [patients[0].id, CHART_PROGRAM]) && own[2] !== other[2],
       'The two chart windows are not both program 0 with their own signed nonce');

@@ -18,6 +18,21 @@ class TeleplanExportErrorsUnitTest {
     }
 
     @Test
+    void shouldNameTheInvoiceForTheOperatorOnly_whenOneClaimStopsTheBatch() {
+        var claim = new IllegalArgumentException("Teleplan records require printable ASCII characters");
+        var failure = new IllegalStateException("transaction wrapper",
+                new TeleplanExportErrors.InvoiceFailure("4711", claim));
+        assertThat(TeleplanExportErrors.operatorMessage(failure))
+                .isEqualTo("Invoice 4711 \u2014 Teleplan records require printable ASCII characters");
+        assertThat(TeleplanExportErrors.describe(failure).message()).isEqualTo(claim.getMessage());
+        assertThat(TeleplanExportErrors.diagnostic(failure)).hasStackTraceContaining("printable ASCII")
+                .satisfies(safe -> assertThat(org.apache.commons.lang3.exception.ExceptionUtils.getStackTrace(safe))
+                        .doesNotContain("4711"));
+        assertThat(TeleplanExportErrors.operatorMessage(new IllegalStateException(TeleplanExportErrors.SEQUENCE_REQUIRED)))
+                .isEqualTo(TeleplanExportErrors.SEQUENCE_REQUIRED);
+    }
+
+    @Test
     void shouldPreserveDiagnosticLocationsAndCauseTypes_withoutPatientOrSqlText() {
         var failure = new IllegalStateException("FAKE-PATIENT",new java.sql.SQLException("SELECT FAKE-PATIENT"));
         failure.addSuppressed(new java.io.IOException("FAKE-PATIENT cleanup"));

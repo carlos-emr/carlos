@@ -115,4 +115,24 @@ public class ProviderConverter extends AbstractConverter<Provider, ProviderTo1> 
         return t;
     }
 
+    /**
+     * Names a provider inside another record, such as a patient's: number, name and type. The right
+     * to read a patient is not a right to the billing, contact and personal details of the
+     * providers named there. The fields left out stay in the answer without a value.
+     *
+     * @param d Provider the provider to name
+     * @return ProviderTo1 the number, name, type and enabled flag, and nothing else of the record
+     */
+    public ProviderTo1 getAsNamedOnly(Provider d) {
+        ProviderTo1 t = new ProviderTo1();
+        t.setProviderNo(d.getProviderNo());
+        t.setFirstName(d.getFirstName());
+        t.setLastName(d.getLastName());
+        t.setName(d.getLastName() + ", " + d.getFirstName());
+        t.setProviderType(d.getProviderType());
+        // The flag is always sent, and unset it would call an active provider inactive.
+        t.setEnabled(ConversionUtils.fromBoolString(d.getStatus()));
+        return t;
+    }
+
 }

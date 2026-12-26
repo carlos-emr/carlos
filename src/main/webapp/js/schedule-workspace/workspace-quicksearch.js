@@ -55,7 +55,8 @@
   var PENDING_KEY = 'carlosPendingAppt';
 
   /**
-   * The search type the legacy page infers: a comma is a name, eight digits a date of birth,
+   * The search type the legacy page infers: a comma is a name, eight digits a date of birth, ten
+   * digits (with a province or a version code, or without) a health number or a phone number, other
    * digits and separators a phone number, letters then digits a health number, a number then
    * words an address, anything else a name.
    */
@@ -65,6 +66,9 @@
     }
     if (/^\d{8}$/.test(query)) {
       return 'dob';
+    }
+    if (/^(?:[A-Za-z]{2}[\s\-]*)?(?:\d[\s\-().+]*){9}\d[\s\-]*[A-Za-z]{0,2}$/.test(query)) {
+      return 'hinOrPhone';
     }
     if (/^[\d\s\-().+]+$/.test(query)) {
       return 'phone';

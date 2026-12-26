@@ -89,7 +89,6 @@ public class HHSEmrDownloadHandler extends DefaultGenericHandler implements Mess
 
         for (int i = 0; i < getOBRCount(); i++) {
             headerList.add(getOBRName(i));
-            logger.debug("ADDING to header " + getOBRName(i));
         }
         logger.debug("AFTER");
         try {
@@ -346,6 +345,12 @@ public class HHSEmrDownloadHandler extends DefaultGenericHandler implements Mess
 //        return(getOBXField(i, j, 3, 0, 1));
 //    }
 //
+    /** A comment row (value type FT) has no name; the views print its text elsewhere or as plain text. */
+    @Override
+    public boolean isOBXNameWithheld(int i, int j) {
+        return "FT".equals(getOBXValueType(i, j));
+    }
+
     public String getOBXName(int i, int j) {
         if (getOBXField(i, j, 2, 0, 1).equals("FT")) {
             return "";
@@ -532,7 +537,8 @@ public class HHSEmrDownloadHandler extends DefaultGenericHandler implements Mess
 
             return (formatDateTime(year + mon + day));
         } catch (Exception e) {
-            return ("");
+            // Left blank, the birth date would not be compared when the report is filed.
+            return birthDateAsSent(dob);
         }
     }
 
@@ -603,7 +609,6 @@ public class HHSEmrDownloadHandler extends DefaultGenericHandler implements Mess
             day = UtilDateUtilities.justDay(date);
             time = justTime(date);
             serdate = (year + "-" + mon + "-" + day + " " + time);
-            logger.info("serdate = " + serdate);
             return serdate.toString();
         } catch (Exception e) {
             return ("");
@@ -704,7 +709,6 @@ public class HHSEmrDownloadHandler extends DefaultGenericHandler implements Mess
         String docNum;
         try {
             if ((docNum = terser.get("/.Z01-1-1")) != null) {
-                MiscUtils.getLogger().debug("Adding doc Num" + Misc.forwardZero(docNum, 6));
                 nums.add(Misc.forwardZero(docNum, 6));
             } else {
                 return super.getDocNums();

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/LegacyNavbarCommands.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 28,
-    "lines": 92.86,
-    "instructions": 95.73170731707317,
+    "executableLines": 29,
+    "lines": 93.10344827586206,
+    "instructions": 95.88235294117646,
     "branches": 100.0,
-    "sourceBlob": "dafb47c7a91ce83d46ab05316a3fbce8d53017b8"
+    "sourceBlob": "6d7496d09b7d9c42179846581c71e2e1e9d8fcee"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

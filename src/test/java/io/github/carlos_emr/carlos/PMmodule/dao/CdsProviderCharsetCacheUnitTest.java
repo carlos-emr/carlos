@@ -28,8 +28,11 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import org.hibernate.dialect.MariaDBDialect;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -85,19 +88,61 @@ class CdsProviderCharsetCacheUnitTest {
         var query = mock(Query.class);
         when(manager.createNativeQuery(anyString())).thenReturn(query);
         when(query.setMaxResults(3)).thenReturn(query);
-        when(query.getResultList()).thenReturn(metadata("latin1;invalid"), metadata("latin1"));
+        when(query.getResultList())
+                .thenReturn(
+                        metadata("latin1;invalid"),
+                        metadata("latin1", "latin1_general_ci;invalid"),
+                        metadata("latin1"));
         var dao = new ProviderDaoImpl();
         ReflectionTestUtils.setField(dao, "entityManager", manager);
-        assertThrows(
-                IllegalStateException.class,
-                () -> ReflectionTestUtils.invokeMethod(dao, "cdsNameCharsets"));
+        for (int refused = 0; refused < 2; refused++)
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> ReflectionTestUtils.invokeMethod(dao, "cdsNameCharsets"));
         Object valid = ReflectionTestUtils.invokeMethod(dao, "cdsNameCharsets");
         assertNotNull(valid);
         assertSame(valid, ReflectionTestUtils.invokeMethod(dao, "cdsNameCharsets"));
-        verify(query, times(2)).getResultList();
+        verify(query, times(3)).getResultList();
+    }
+
+    @Test
+    void shouldCompareEachNameInItsColumnsOwnCollation_whenTheServerIsMariaDb() {
+        // A converted value has the server's default collation of its character set. MariaDB refuses
+        // to compare it with a column of another one, unless the statement names the collation.
+        var manager = mock(EntityManager.class);
+        var factory = mock(SessionFactoryImplementor.class, RETURNS_DEEP_STUBS);
+        when(manager.getEntityManagerFactory()).thenReturn(factory);
+        doReturn(factory).when(factory).unwrap(SessionFactoryImplementor.class);
+        when(factory.getJdbcServices().getDialect()).thenReturn(new MariaDBDialect());
+        var columns = mock(Query.class, RETURNS_SELF);
+        doReturn(List.of(
+                        new Object[] {"first_name", "utf8mb4", "utf8mb4_uca1400_ai_ci"},
+                        new Object[] {"last_name", "latin1", "latin1_general_ci"}))
+                .when(columns).getResultList();
+        doReturn(columns).when(manager).createNativeQuery(contains("information_schema.COLUMNS"));
+        var names = mock(Query.class, RETURNS_SELF);
+        doReturn(List.of("T001")).when(names).getResultList();
+        doReturn(names).when(manager).createNativeQuery(anyString(), eq(String.class));
+        var dao = new ProviderDaoImpl();
+        ReflectionTestUtils.setField(dao, "entityManager", manager);
+
+        assertEquals(List.of("T001"), dao.findCdsProviderNosByExactName("FAKE-First", "FAKE-Last"));
+
+        var sql = ArgumentCaptor.forClass(String.class);
+        verify(manager).createNativeQuery(sql.capture(), eq(String.class));
+        assertTrue(sql.getValue().contains(
+                "first_name=CONVERT(:first USING utf8mb4) COLLATE utf8mb4_uca1400_ai_ci "), sql.getValue());
+        assertTrue(sql.getValue().contains(
+                "last_name=CONVERT(:last USING latin1) COLLATE latin1_general_ci "), sql.getValue());
     }
 
     private static List<Object[]> metadata(String first) {
-        return List.of(new Object[] {"first_name", first}, new Object[] {"last_name", "latin1"});
+        return metadata(first, "latin1_swedish_ci");
+    }
+
+    private static List<Object[]> metadata(String first, String firstCollation) {
+        return List.of(
+                new Object[] {"first_name", first, firstCollation},
+                new Object[] {"last_name", "latin1", "latin1_swedish_ci"});
     }
 }

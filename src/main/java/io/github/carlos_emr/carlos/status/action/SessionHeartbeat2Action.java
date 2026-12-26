@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.status.action;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import java.io.IOException;
 import java.io.PrintWriter;
 
 import org.apache.struts2.ActionSupport;
@@ -46,9 +47,11 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public final class SessionHeartbeat2Action extends ActionSupport {
 
+    /** Context-relative address of the heartbeat. */
+    public static final String PATH = "/status/SessionHeartbeat";
+
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
-    @SuppressFBWarnings(value = {"XSS_SERVLET", "IMPROPER_UNICODE"}, justification = "XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink. case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @Override
     public String execute() throws Exception {
         HttpServletRequest request = ServletActionContext.getRequest();
@@ -61,18 +64,34 @@ public final class SessionHeartbeat2Action extends ActionSupport {
             return NONE;
         }
 
+        HttpSession session = request.getSession(false);
+        write(response, "{\"valid\":" + (session != null && session.getAttribute("user") != null) + "}");
+
+        return NONE;
+    }
+
+    /**
+     * Writes the heartbeat's answer for a sign-in that is past its inactivity limit. The filters that
+     * refuse such a sign-in use it instead of a redirect: a script follows a redirect without noticing,
+     * and takes the logout page for a failed poll. {@code idle} says that the server still holds the
+     * session and would turn the next sign-in away, so the window has to end it on the logout page.
+     *
+     * @param response HttpServletResponse the response to a request for {@link #PATH}
+     * @throws IOException if the answer cannot be written
+     */
+    public static void answerIdle(HttpServletResponse response) throws IOException {
+        write(response, "{\"valid\":false,\"idle\":true}");
+    }
+
+    // FindSecBugs XSS_SERVLET: the answer is JSON made of fixed words, not an HTML XSS sink.
+    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "the answer is JSON made of fixed words, not an HTML XSS sink")
+    private static void write(HttpServletResponse response, String answer) throws IOException {
         response.setContentType("application/json;charset=UTF-8");
         response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
         response.setHeader("Pragma", "no-cache");
         response.setDateHeader("Expires", 0);
-
-        HttpSession session = request.getSession(false);
-        boolean valid = session != null && session.getAttribute("user") != null;
-
         try (PrintWriter out = response.getWriter()) {
-            out.write("{\"valid\":" + valid + "}");
+            out.write(answer);
         }
-
-        return NONE;
     }
 }

@@ -42,6 +42,10 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -204,7 +208,7 @@ class DemographicAdd2ActionTest extends CarlosWebTestBase {
         private void stubDefaultBehaviour() {
             when(mockCountryCodeDao.getAllCountryCodes()).thenReturn(new ArrayList<>());
             when(mockProviderDao.getActiveProvidersByRole(anyString())).thenReturn(new ArrayList<>());
-            when(mockPatientConsentManager.getConsentTypes()).thenReturn(new ArrayList<>());
+            when(mockPatientConsentManager.getActiveConsentTypes()).thenReturn(new ArrayList<>());
             // No UserProperty for HC_Type by default — exercises the fallback path
             when(mockUserPropertyDAO.getProp(anyString(), eq(UserProperty.HC_TYPE))).thenReturn(null);
         }
@@ -309,6 +313,47 @@ class DemographicAdd2ActionTest extends CarlosWebTestBase {
             assertThat(mockRequest.getAttribute("defaultProvince")).isEqualTo("AB");
         }
 
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(strings = {"", "  "})
+        @DisplayName("should use the clinic's province and sex when Preferences was saved without a choice")
+        void shouldUseTheClinicDefaults_whenTheSavedPreferenceIsBlank(String saved) throws Exception {
+            UserProperty blank = new UserProperty();
+            blank.setValue(saved);
+            when(mockUserPropertyDAO.getProp(anyString(), eq(UserProperty.HC_TYPE))).thenReturn(blank);
+            when(mockUserPropertyDAO.getProp(anyString(), eq(UserProperty.DEFAULT_SEX))).thenReturn(blank);
+            CarlosProperties props = CarlosProperties.getInstance();
+            String clinicSex = props.getProperty("defaultsex");
+            try {
+                props.setProperty("defaultsex", "F");
+
+                executeAction(action);
+
+                // billregion=ON is set in carlos.properties and hctype is not
+                assertThat(mockRequest.getAttribute("HCType")).isEqualTo("ON");
+                assertThat(mockRequest.getAttribute("defaultProvince")).isEqualTo("ON");
+                assertThat(mockRequest.getAttribute("defaultSex")).isEqualTo("F");
+            } finally {
+                if (clinicSex != null) {
+                    props.setProperty("defaultsex", clinicSex);
+                } else {
+                    props.remove("defaultsex");
+                }
+            }
+        }
+
+        @Test
+        @DisplayName("should use the sex chosen in Preferences before the clinic's")
+        void shouldUseTheChosenSex_whenThePreferenceIsSet() throws Exception {
+            UserProperty chosen = new UserProperty();
+            chosen.setValue("M");
+            when(mockUserPropertyDAO.getProp(anyString(), eq(UserProperty.DEFAULT_SEX))).thenReturn(chosen);
+
+            executeAction(action);
+
+            assertThat(mockRequest.getAttribute("defaultSex")).isEqualTo("M");
+        }
+
         @Test
         @DisplayName("should use hctype property when UserProperty is absent but hctype is configured")
         void shouldUseHctypeProperty_whenUserPropertyAbsentAndHctypeConfigured() throws Exception {
@@ -330,6 +375,56 @@ class DemographicAdd2ActionTest extends CarlosWebTestBase {
             }
         }
 
+        @ParameterizedTest
+        @CsvSource(nullValues = "-", value = {
+                // demographic.default_province, hctype, billregion, province the lists start on
+                "-, -, BC, BC", "'', '', BC, BC", "-, AB, BC, AB", "CA-SK, AB, ON, CA-SK", "-, -, ON, ON", "-, -, -, ''"})
+        @DisplayName("should start the ISO province lists on the clinic's province")
+        void shouldSendTheClinicsProvince_toTheIsoProvinceLists(String setting, String hctype, String region,
+                                                               String expected) throws Exception {
+            UserProperty preference = new UserProperty();
+            preference.setValue("QC");
+            when(mockUserPropertyDAO.getProp(anyString(), eq(UserProperty.HC_TYPE))).thenReturn(preference);
+            try (ClinicSettings settings = new ClinicSettings()) {
+                settings.set("demographic.default_province", setting);
+                settings.set("hctype", hctype);
+                settings.set("billregion", region);
+
+                executeAction(action);
+
+                assertThat(((MasterRecordScriptOptions) mockRequest.getAttribute("recordScripts")).defaultProvince())
+                        .isEqualTo(expected);
+            }
+        }
+
+        @ParameterizedTest
+        @CsvSource(nullValues = "-", value = {
+                // phoneprefix, billregion, start of the home phone
+                "-, ON, 905-", "-, BC, ''", "'', ON, ''", "604-, BC, 604-", "705-, ON, 705-"})
+        @DisplayName("should start the home phone on the clinic's prefix, and on 905- only in Ontario")
+        void shouldStartTheHomePhone_withTheClinicsPrefix(String setting, String region, String expected)
+                throws Exception {
+            try (ClinicSettings settings = new ClinicSettings()) {
+                settings.set("phoneprefix", setting);
+                settings.set("billregion", region);
+
+                executeAction(action);
+
+                assertThat(mockRequest.getAttribute("phonePrefix")).isEqualTo(expected);
+            }
+        }
+
+        @Test
+        @DisplayName("should ship no phone prefix, so that each province gets its own default")
+        void shouldLeaveThePhonePrefixUnset_inTheShippedSettings() throws Exception {
+            var shipped = new java.util.Properties();
+            try (var in = java.nio.file.Files.newInputStream(java.nio.file.Path.of("src/main/resources/carlos.properties"))) {
+                shipped.load(in);
+            }
+
+            assertThat(shipped).doesNotContainKeys("phoneprefix", "demographic.default_province", "hctype");
+        }
+
         @Test
         @DisplayName("should fallback to billregion when hctype property is not configured and UserProperty absent")
         void shouldFallbackToBillregion_whenHctypePropertyIsNotConfiguredAndUserPropertyAbsent() throws Exception {
@@ -349,18 +444,59 @@ class DemographicAdd2ActionTest extends CarlosWebTestBase {
             active.setType("consentToContact");
             var retired = new io.github.carlos_emr.carlos.commn.model.ConsentType();
             retired.setType(" PROVIDER_CONSENT_FILTER ");
-            when(mockPatientConsentManager.getConsentTypes()).thenReturn(java.util.List.of(active, retired));
+            when(mockPatientConsentManager.getActiveConsentTypes()).thenReturn(java.util.List.of(active, retired));
             executeAction(action);
 
-            verify(mockPatientConsentManager).getConsentTypes();
+            verify(mockPatientConsentManager).getActiveConsentTypes();
+            assertThat(mockRequest.getAttribute("consentTypes")).isEqualTo(java.util.List.of(active));
+        }
+
+        @Test
+        @DisplayName("should not offer a switched-off consent type, whose answer the save would drop")
+        void shouldOfferOnlyActiveConsentTypes_whenOneIsSwitchedOff() throws Exception {
+            var active = new io.github.carlos_emr.carlos.commn.model.ConsentType();
+            active.setType("electronic_communication_consent");
+            active.setActive(true);
+            var switchedOff = new io.github.carlos_emr.carlos.commn.model.ConsentType();
+            switchedOff.setType("default_consent_entry");
+            switchedOff.setActive(false);
+            when(mockPatientConsentManager.getConsentTypes()).thenReturn(java.util.List.of(switchedOff, active));
+            when(mockPatientConsentManager.getActiveConsentTypes()).thenReturn(java.util.List.of(active));
+
+            executeAction(action);
+
             assertThat(mockRequest.getAttribute("consentTypes")).isEqualTo(java.util.List.of(active));
         }
 
         @Test
         void shouldRenderAnEmptyConsentListWhenThereAreNoConfiguredTypes() throws Exception {
-            when(mockPatientConsentManager.getConsentTypes()).thenReturn(null);
+            when(mockPatientConsentManager.getActiveConsentTypes()).thenReturn(null);
             executeAction(action);
             assertThat(mockRequest.getAttribute("consentTypes")).isEqualTo(java.util.List.of());
+        }
+    }
+
+    /** Changes clinic settings for one test and puts the old ones back; null takes a setting away. */
+    private static final class ClinicSettings implements AutoCloseable {
+        private final CarlosProperties props = CarlosProperties.getInstance();
+        private final java.util.Map<String, Object> before = new java.util.HashMap<>();
+
+        void set(String name, String value) {
+            before.putIfAbsent(name, java.util.Optional.ofNullable(props.get(name)));
+            put(name, value);
+        }
+
+        private void put(String name, Object value) {
+            if (value == null) {
+                props.remove(name);
+            } else {
+                props.put(name, value);
+            }
+        }
+
+        @Override
+        public void close() {
+            before.forEach((name, value) -> put(name, ((java.util.Optional<?>) value).orElse(null)));
         }
     }
 }

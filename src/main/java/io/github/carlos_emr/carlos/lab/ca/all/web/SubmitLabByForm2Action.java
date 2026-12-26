@@ -94,7 +94,8 @@ public class SubmitLabByForm2Action extends ActionSupport {
 
     /**
      * Process a lab form submission: validate privileges, construct a Lab with its LabTest entries,
-     * generate an HL7 message, save and register the HL7 file, and invoke the configured message handler.
+     * generate an HL7 message, check that its own parser reads every result back, save and register the
+     * HL7 file, and invoke the configured message handler.
      *
      * Storage and handler exceptions are logged and reported according to transaction completion.
      *
@@ -226,6 +227,13 @@ public class SubmitLabByForm2Action extends ActionSupport {
         } else {
             logger.error("HL7 generation returned null for lab submission");
             addActionError("Failed to generate lab result. Please verify all required fields and try again.");
+            return manage();
+        }
+
+        // The upload handlers accept a message that only the fallback parser can open, which shows an empty report.
+        if (!ManualLabMessageValidator.isReadBack(lab, hl7)) {
+            logger.error("The generated HL7 message does not read back every entered result; nothing was stored");
+            addActionError(getText("oscarMDS.createLab.validation.notReadBack"));
             return manage();
         }
 

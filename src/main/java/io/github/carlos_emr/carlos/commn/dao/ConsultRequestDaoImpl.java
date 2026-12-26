@@ -173,7 +173,6 @@ public class ConsultRequestDaoImpl extends AbstractDaoImpl<ConsultationRequest> 
             queryWithParams.addParam("consultantId", filter.getConsultantId());
         }
 
-        String orderBy = "cr.referralDate";
         String orderDir = "desc";
 
         if (filter.getSortDir() != null) {
@@ -183,6 +182,7 @@ public class ConsultRequestDaoImpl extends AbstractDaoImpl<ConsultationRequest> 
                 orderDir = sortDir;
             }
         }
+        String orderBy = "cr.referralDate " + orderDir;
 
         // Sort mode determines the order by clause - these are controlled enums, not user input
         if (SORTMODE.AppointmentDate.equals(filter.getSortMode())) {

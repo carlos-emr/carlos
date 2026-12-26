@@ -536,7 +536,19 @@
                             <a href="javascript:void(0)"
                                onClick="popupPage('<%=bsurl%>/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=<%=bean.demographicNo%>&template=<%=flowsheet%>','flowsheet')"><%=MeasurementTemplateFlowSheetConfig.getInstance().getDisplayName(flowsheet)%>
                             </a>
-                            <%}%>
+                            <%}
+                                // Flowsheets made for this patient or this provider only. One that opens
+                                // under a link of this page needs none of its own.
+                                List<String> offered = new ArrayList<String>(flowsheets);
+                                offered.addAll(MeasurementTemplateFlowSheetConfig.getInstance().getUniveralFlowsheets());
+                                for (MeasurementFlowSheet scoped : MeasurementTemplateFlowSheetConfig.getInstance().getScopedFlowsheets(
+                                        loggedInInfo.getLoggedInProviderNo(), Integer.valueOf(chartPatientNo), offered)) {
+                                    if (scoped.isTriggeredBy(dxCodes)) {
+                            %>
+                            <a href="javascript:void(0)"
+                               onClick="popupPage('<carlos:encode value='<%= bsurl %>' context="javaScriptAttribute"/>/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=<carlos:encode value='<%= chartPatientNo %>' context="uriComponent"/>&template=<carlos:encode value='<%= scoped.getName() %>' context="uriComponent"/>','flowsheet')"><carlos:encode value='<%= scoped.getDisplayName() %>' context="html"/>
+                            </a>
+                            <%}}%>
 
                             <select name="measurementGroupSelect" class="ControlSelect"
                                     onchange="javascript:popUpMeasurements(500,1000,this,this.options[this.selectedIndex].value)">

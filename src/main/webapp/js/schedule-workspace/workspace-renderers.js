@@ -409,6 +409,24 @@
     return icon;
   }
 
+  /**
+   * Puts a sign with a name over each link of a visit that waits for the server, and takes it off again.
+   * Over the link, which keeps its size: the next click must not land on a neighbour that moved.
+   */
+  function showOpening(doc, visit, name, opening) {
+    Array.prototype.forEach.call(visit.querySelectorAll('[data-sw-control]'), function (link) {
+      var sign = link.querySelector('[data-sw-opening]');
+      var waits = opening(link.getAttribute('data-sw-control').split(' ')[0]);
+      if (waits && !sign) {
+        sign = namedIcon(doc, 'sw-opening noprint fa-solid fa-hourglass-half', name);
+        sign.setAttribute('data-sw-opening', 'true');
+        link.appendChild(sign);
+      } else if (sign && !waits) {
+        link.removeChild(sign);
+      }
+    });
+  }
+
   /** Badges whose title only explains the sign: a health card version or a roster status. */
   var PLAIN_BADGES = {version: true, feeForService: true, notRostered: true};
 
@@ -491,8 +509,26 @@
   }
 
   /**
+   * Adds the site a provider works at that day, in a multisite clinic: its short name on its colour, the
+   * whole name on hover. A visit dragged there keeps its own site, so the two must be easy to compare.
+   */
+  function addDaySite(doc, holder, day) {
+    if (!day || !day.site) {
+      return;
+    }
+    var site = el(doc, 'span', 'sw-day-site', day.siteShort || day.site);
+    site.title = day.site;
+    var colour = safeColour(day.siteColour);
+    if (colour) {
+      site.style.backgroundColor = colour;
+    }
+    holder.appendChild(site);
+  }
+
+  /**
    * A provider column header in the day and timeline views: week button, day sheet, search, flip
-   * view, the name (zoom; double-click flips), the count, the reason toggle and "not on schedule".
+   * view, the name (zoom; double-click flips), the count, the day's site, the reason toggle and
+   * "not on schedule".
    *
    * opts: label, open(link), week(resourceId), zoom(resourceId), flip(link), toggleReason(resourceId),
    *       zoomed (boolean), toggleReasonByProvider, contextPath
@@ -565,6 +601,7 @@
       });
     }
     holder.appendChild(name);
+    addDaySite(doc, holder, day);
 
     if (opts.toggleReasonByProvider) {
       var reason = el(doc, 'button', 'sw-header-button sw-reason-toggle noprint', '*');
@@ -849,9 +886,11 @@
     slotRangeTitle: slotRangeTitle,
     appointmentNodes: appointmentNodes,
     showReasons: showReasons,
+    showOpening: showOpening,
     editLink: editLink,
     tooltipLines: tooltipLines,
     tooltipNodes: tooltipNodes,
+    addDaySite: addDaySite,
     resourceHeaderNodes: resourceHeaderNodes,
     clockMinute: clockMinute,
     templateNodes: templateNodes,

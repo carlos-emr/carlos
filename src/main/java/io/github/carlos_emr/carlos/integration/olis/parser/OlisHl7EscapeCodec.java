@@ -30,7 +30,7 @@ import java.util.HexFormat;
 import java.util.Locale;
 
 /**
- * Single-pass HL7 v2.5.1 escape encoder and decoder tailored to OntarioMD OLIS {@code R01.32}
+ * Single-pass HL7 v2 escape encoder and decoder tailored to Ontario Health OLIS
  * messages and CARLOS {@link io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler}
  * line-break contracts.
  *
@@ -52,7 +52,7 @@ public final class OlisHl7EscapeCodec {
     }
 
     /**
-     * Decodes HL7 v2.5.1 escape sequences into display text, translating {@code \.br\} to
+     * Decodes HL7 v2 escape sequences into display text, translating {@code \.br\} to
      * {@code <br />} for CARLOS {@code MessageHandler} consumers.
      *
      * @param encoded String raw HL7 field or component text (nullable)
@@ -63,7 +63,7 @@ public final class OlisHl7EscapeCodec {
     }
 
     /**
-     * Decodes HL7 v2.5.1 escape sequences into plain text, optionally turning {@code \.br\} into
+     * Decodes HL7 v2 escape sequences into plain text, optionally turning {@code \.br\} into
      * {@code <br />} or {@code "\n"}.
      *
      * @param encoded            String raw HL7 field or component text (nullable)
@@ -121,7 +121,7 @@ public final class OlisHl7EscapeCodec {
     }
 
     /**
-     * Escapes HL7 v2.5.1 delimiter characters and converts CR/LF line breaks into {@code \.br\}
+     * Escapes HL7 v2 delimiter characters and converts CR/LF line breaks into {@code \.br\}
      * for safe ER7 text or comment fields ({@code OBX-5}, {@code NTE-3}).
      *
      * @param plainText String unescaped text (nullable)
@@ -132,7 +132,7 @@ public final class OlisHl7EscapeCodec {
     }
 
     /**
-     * Escapes HL7 v2.5.1 delimiter characters and strips CR/LF/control characters for structured
+     * Escapes HL7 v2 delimiter characters and strips CR/LF/control characters for structured
      * single-line HL7 components (names, identifiers, codes, units).
      *
      * @param value String unescaped component text (nullable)

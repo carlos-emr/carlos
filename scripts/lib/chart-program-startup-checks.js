@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const { createHash } = require('node:crypto');
 const h = require('./playwright-harness');
+const { chartContextFields } = require('./chart-context-token');
 const { signIn } = require('./authz-read-probe');
 const { waitForNavbars } = require('../echart-navbar-modules-playwright-checks');
 const { readPatientState, assertPatientStateUnchanged } = require('../echart-two-patient-isolation-playwright-checks');
@@ -17,7 +18,7 @@ function startupCases(program) {
 
 // A chart context token signs patient:program:nonce, one nonce per window (#7276).
 function requireOwnedForm(form, patient, provider, program) {
-  const fields = form ? Buffer.from(form.token.split('.')[0], 'base64url').toString('utf8').split(':') : [];
+  const fields = form ? chartContextFields(form.token) : [];
   h.assert(form && form.patient === patient && form.provider === provider && form.csrf
     && fields.length === 3 && fields[0] === String(patient) && fields[1] === String(program) && fields[2] !== ''
     && ['0', '-1'].includes(form.note), 'Startup form is not the expected owned empty-note chart');
@@ -155,6 +156,8 @@ async function checkChartProgramStartup(s, { fixture, program, role, facility, s
           h.assert(response && response.status() === 200 && Object.hasOwn(response.headers(), h.APPLICATION_HEADER),
             `${kind}/${test.label}: native startup did not reach application200`);
           await waitForNavbars(page, 90000);
+          // The notes and their editor come on their own request, which can end after the side boxes have loaded.
+          await page.locator('#caseManagementEntryForm textarea').first().waitFor({ state: 'attached' });
           await page.waitForFunction(() => !window.autoSaveXhr && !window.autoSaveOperation);
           await page.evaluate(() => { if (typeof clearAutoSaveTimer === 'function') clearAutoSaveTimer(); });
           form = await page.evaluate(() => {

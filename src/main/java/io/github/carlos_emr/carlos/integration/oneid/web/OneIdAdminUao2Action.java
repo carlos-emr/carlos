@@ -22,6 +22,9 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
+import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
@@ -50,13 +53,25 @@ import java.util.Optional;
  * <p>This page is where an administrator records which organisations a clinician may act under,
  * each with a friendly name (OntarioMD SSO03.01, SSO03.02). A clinician has at most one row for
  * an organisation: a save that names an organisation the clinician already has in ONE ID's
- * other notation is refused and names the existing entry.</p>
+ * other notation is refused and names the existing entry. A save must name an existing provider,
+ * and values the columns would cut short are refused: a cut number can be another clinician's.</p>
+ *
+ * <p>Each change and its audit record are stored together. The record names the clinician, the
+ * administrator, the organisation, and the assignment before and after (OntarioMD SSO06.03).</p>
  *
  * @since 2026-12-05
  */
 public class OneIdAdminUao2Action extends OneIdActionSupport {
 
     private static final long serialVersionUID = 1L;
+    private static final String ERROR_KEY = "oneIdUaoErrorKey";
+    private static final String ERROR_TEXTS = "oneid.admin.uao.error.";
+    /** Length of {@code oneid_uao_authority.uao_upi_exact}, in bytes. */
+    private static final int MAX_UAO_UPI_BYTES = 128;
+    /** Length of {@code oneid_uao_authority.friendly_name}, in characters. */
+    private static final int MAX_FRIENDLY_NAME_LENGTH = 255;
+    /** Length of {@code oneid_security_audit.detail_summary}, in characters. */
+    private static final int MAX_AUDIT_DETAIL_LENGTH = 512;
 
     private final transient OneIdFeatureAvailability availability;
     private final transient SecurityInfoManager securityInfoManager;
@@ -65,11 +80,13 @@ public class OneIdAdminUao2Action extends OneIdActionSupport {
     private final transient OneIdSecurityAuditService auditService;
     private final transient OneIdBrowserGrantDao browserGrantDao;
     private final transient OneIdTokenCleanupQueueDao cleanupQueueDao;
+    private final transient ProviderDao providerDao;
+    private final transient SecurityDao securityDao;
     private transient io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator smartGrantRevocationCollaborator;
 
     /** Default Struts constructor using lazy Spring bean resolution. */
     public OneIdAdminUao2Action() {
-        this(new OneIdFeatureAvailability(), null, null, null, null, null, null);
+        this(new OneIdFeatureAvailability(), null, null, null, null, null, null, null, null);
     }
 
     /** Constructor for deterministic unit testing. */
@@ -79,10 +96,10 @@ public class OneIdAdminUao2Action extends OneIdActionSupport {
             OneIdProfileRuntimeLoader runtimeLoader,
             OneIdUaoAuthorityDao uaoAuthorityDao,
             OneIdSecurityAuditService auditService) {
-        this(availability, securityInfoManager, runtimeLoader, uaoAuthorityDao, auditService, null, null);
+        this(availability, securityInfoManager, runtimeLoader, uaoAuthorityDao, auditService, null, null, null, null);
     }
 
-    /** Full constructor including grant &amp; cleanup DAOs for deactivation revocation testing. */
+    /** Full constructor including the DAOs the revocation, the provider check and the audit record need. */
     public OneIdAdminUao2Action(
             OneIdFeatureAvailability availability,
             SecurityInfoManager securityInfoManager,
@@ -90,7 +107,9 @@ public class OneIdAdminUao2Action extends OneIdActionSupport {
             OneIdUaoAuthorityDao uaoAuthorityDao,
             OneIdSecurityAuditService auditService,
             OneIdBrowserGrantDao browserGrantDao,
-            OneIdTokenCleanupQueueDao cleanupQueueDao) {
+            OneIdTokenCleanupQueueDao cleanupQueueDao,
+            ProviderDao providerDao,
+            SecurityDao securityDao) {
         this.availability = availability != null ? availability : new OneIdFeatureAvailability();
         this.securityInfoManager = securityInfoManager;
         this.runtimeLoader = runtimeLoader;
@@ -98,6 +117,8 @@ public class OneIdAdminUao2Action extends OneIdActionSupport {
         this.auditService = auditService;
         this.browserGrantDao = browserGrantDao;
         this.cleanupQueueDao = cleanupQueueDao;
+        this.providerDao = providerDao;
+        this.securityDao = securityDao;
     }
 
     /** Injects the transactional SMART/ONE ID UAO deactivation collaborator (primarily for tests). */
@@ -141,14 +162,18 @@ public class OneIdAdminUao2Action extends OneIdActionSupport {
 
         if (isPost) {
             String op = req.getParameter("operation");
+            boolean deactivate = "deactivate".equals(op);
             String providerNo = trimToNull(req.getParameter("providerNo"));
             String uaoUpi = trimToNull(req.getParameter("uaoUpi"));
             String friendlyName = trimToNull(req.getParameter("friendlyName"));
             boolean defaultAuth = "true".equalsIgnoreCase(req.getParameter("defaultAuthority"));
             boolean active = !"false".equalsIgnoreCase(req.getParameter("active"));
 
-            if (providerNo == null || uaoUpi == null || ("save".equals(op) && friendlyName == null)) {
+            if (providerNo == null || uaoUpi == null || (!deactivate && friendlyName == null)) {
                 req.setAttribute("oneIdUaoError", "Provider number, UAO UPI, and friendly name are required.");
+            } else if (!deactivate && isRefused(req, providerNo, uaoUpi, friendlyName)) {
+                req.setAttribute("oneIdUaoList", dao.findAllOrdered());
+                return SUCCESS;
             } else {
                 byte[] upiBytes = OneIdExactBytes.toUtf8Bytes(uaoUpi);
                 Optional<OneIdUaoAuthority> existingOpt = dao.findByProviderNoAndUaoUpi(providerNo, upiBytes);
@@ -168,14 +193,25 @@ public class OneIdAdminUao2Action extends OneIdActionSupport {
                     req.setAttribute("oneIdUaoList", dao.findAllOrdered());
                     return SUCCESS;
                 }
+                if (deactivate && existingOpt.isEmpty()) {
+                    req.setAttribute(ERROR_KEY, ERROR_TEXTS + "assignmentNotFound");
+                    req.setAttribute("oneIdUaoList", dao.findAllOrdered());
+                    return SUCCESS;
+                }
+                AssignmentState before = existingOpt.map(AssignmentState::of).orElse(null);
+                Integer subjectSecNo = onlyLoginOf(providerNo);
+                OneIdSecurityAuditService aud = resolveBean(auditService, OneIdSecurityAuditService.class);
+                String[] refBox = new String[1];
                 boolean[] deactivatedBox = {false};
                 Runnable persistAndRevoke = () -> {
-                    if ("deactivate".equals(op) && existingOpt.isPresent()) {
+                    AssignmentState after;
+                    if (deactivate) {
                         OneIdUaoAuthority row = existingOpt.get();
                         row.setActive(false);
                         row.setUpdatedBySecurityNo(actorSecNo);
                         row.setUpdatedAt(now);
                         dao.merge(row);
+                        after = AssignmentState.of(row);
                         deactivatedBox[0] = true;
                     } else if (existingOpt.isPresent()) {
                         OneIdUaoAuthority row = existingOpt.get();
@@ -186,6 +222,7 @@ public class OneIdAdminUao2Action extends OneIdActionSupport {
                         row.setUpdatedBySecurityNo(actorSecNo);
                         row.setUpdatedAt(now);
                         dao.merge(row);
+                        after = AssignmentState.of(row);
                         deactivatedBox[0] = wasActive && !active;
                     } else {
                         OneIdUaoAuthority row = new OneIdUaoAuthority();
@@ -197,6 +234,7 @@ public class OneIdAdminUao2Action extends OneIdActionSupport {
                         row.setUpdatedBySecurityNo(actorSecNo);
                         row.setUpdatedAt(now);
                         dao.persist(row);
+                        after = AssignmentState.of(row);
                     }
                     if (deactivatedBox[0]) {
                         OneIdBrowserGrantDao gDao = resolveOptionalBean(browserGrantDao, OneIdBrowserGrantDao.class);
@@ -220,19 +258,79 @@ public class OneIdAdminUao2Action extends OneIdActionSupport {
                             }
                         }
                     }
+                    refBox[0] = aud.recordInTransaction(deploymentId, "ONEID_UAO_UPDATED", "SUCCESS",
+                            deactivate ? "deactivate" : "save", subjectSecNo, actorSecNo, null,
+                            req.getRemoteAddr(), null, describeChange(providerNo, uaoUpi, before, after));
                 };
                 runInTransactionIfAvailable(persistAndRevoke);
-                OneIdSecurityAuditService aud = resolveBean(auditService, OneIdSecurityAuditService.class);
-                String ref = aud.record(deploymentId, "ONEID_UAO_UPDATED", "SUCCESS",
-                        op != null ? op : "save", actorSecNo, null, null, req.getRemoteAddr(), null,
-                        "updated local UAO authority");
                 req.setAttribute("oneIdUaoSuccess", Boolean.TRUE);
-                req.setAttribute("oneIdSupportRef", ref);
+                req.setAttribute("oneIdSupportRef", refBox[0]);
             }
         }
 
         req.setAttribute("oneIdUaoList", dao.findAllOrdered());
         return SUCCESS;
+    }
+
+    /** Checks what an administrator typed for a save; the page names the first value it cannot store. */
+    private boolean isRefused(HttpServletRequest req, String providerNo, String uaoUpi, String friendlyName) {
+        String error;
+        if (resolveBean(providerDao, ProviderDao.class).getProvider(providerNo) == null) {
+            error = "providerUnknown";
+        } else if (OneIdExactBytes.toUtf8Bytes(uaoUpi).length > MAX_UAO_UPI_BYTES) { // NOSONAR javabugs:S2259 - execute refuses a missing identifier before this
+            error = "uaoUpiTooLong";
+        } else if (friendlyName.length() > MAX_FRIENDLY_NAME_LENGTH) {
+            error = "friendlyNameTooLong";
+        } else {
+            return false;
+        }
+        req.setAttribute(ERROR_KEY, ERROR_TEXTS + error);
+        return true;
+    }
+
+    /**
+     * The account the audit files the change under. An assignment belongs to a provider, who may
+     * have several logins or none: the record then names the provider only.
+     */
+    private Integer onlyLoginOf(String providerNo) {
+        List<Security> logins = resolveBean(securityDao, SecurityDao.class).findByProviderNo(providerNo);
+        return logins != null && logins.size() == 1 ? logins.get(0).getSecurityNo() : null;
+    }
+
+    /** What the audit says of a change; long names are shortened so that both states stay readable. */
+    private static String describeChange(
+            String providerNo, String uaoUpi, AssignmentState before, AssignmentState after) {
+        String start = "provider=" + providerNo + ";org=" + uaoUpi + ";before=";
+        int names = MAX_AUDIT_DETAIL_LENGTH
+                - (start + describe(before, 0) + ";after=" + describe(after, 0)).length();
+        int nameLength = before == null ? names : names / 2;
+        return start + describe(before, nameLength) + ";after=" + describe(after, nameLength);
+    }
+
+    private static String describe(AssignmentState state, int nameLength) {
+        return state == null ? "(none)" : "(active=" + state.active() + ",default=" + state.defaultAuthority()
+                + ",name=\"" + shorten(state.friendlyName(), nameLength) + "\")";
+    }
+
+    private static String shorten(String name, int maxLength) {
+        // A quotation mark in the name must not look like the end of it.
+        String text = name == null ? "" : name.replace('"', '\'');
+        if (text.length() <= maxLength) {
+            return text;
+        }
+        int end = Math.max(0, maxLength - 3);
+        if (end > 0 && Character.isHighSurrogate(text.charAt(end - 1))) {
+            end--;
+        }
+        return end == 0 ? "" : text.substring(0, end) + "...";
+    }
+
+    /** An assignment at one moment; taken before the row is changed. */
+    private record AssignmentState(boolean active, boolean defaultAuthority, String friendlyName) {
+
+        private static AssignmentState of(OneIdUaoAuthority row) {
+            return new AssignmentState(row.isActive(), row.isDefaultAuthority(), row.getFriendlyName());
+        }
     }
 
     /**

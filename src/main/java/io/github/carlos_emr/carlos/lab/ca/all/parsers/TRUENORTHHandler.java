@@ -36,12 +36,14 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import ca.uhn.hl7v2.HL7Exception;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Hl7Utils;
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import ca.uhn.hl7v2.model.Segment;
 import ca.uhn.hl7v2.model.v23.datatype.XCN;
 import ca.uhn.hl7v2.model.v23.message.ORU_R01;
@@ -167,7 +169,7 @@ public class TRUENORTHHandler implements MessageHandler {
     }
 
     public boolean isOBXAbnormal(int i, int j) {
-        String abnormalFlag = getOBXAbnormalFlag(i, j);
+        String abnormalFlag = MessageHandler.effectiveFlag(getOBXAbnormalFlag(i, j));
         if (abnormalFlag.equals("") || abnormalFlag.equals("N"))
             return (false);
         else
@@ -179,7 +181,7 @@ public class TRUENORTHHandler implements MessageHandler {
 
         try {
 
-            return (getString(((obrSegMap.get(obrSegKeySet.get(i))).get(j)).getAbnormalFlags(0).getValue()));
+            return MessageHandler.abnormalFlags(((obrSegMap.get(obrSegKeySet.get(i))).get(j)).getAbnormalFlags());
         } catch (Exception e) {
             logger.error("Exception retrieving abnormal flag", e);
             return ("");
@@ -205,7 +207,6 @@ public class TRUENORTHHandler implements MessageHandler {
             if (subIdent != null)
                 ident = ident + "&" + subIdent;
 
-            logger.debug("returning obx identifier: " + ident);
             return (ident);
         } catch (Exception e) {
             logger.error("error returning obx identifier", e);
@@ -224,6 +225,12 @@ public class TRUENORTHHandler implements MessageHandler {
         }
 
         return ret;
+    }
+
+    /** A comment row (value type FT) has no name; the views print its text elsewhere or as plain text. */
+    @Override
+    public boolean isOBXNameWithheld(int i, int j) {
+        return "FT".equals(getOBXValueType(i, j));
     }
 
     public String getOBXName(int i, int j) {
@@ -266,7 +273,7 @@ public class TRUENORTHHandler implements MessageHandler {
         String result = "";
         try {
 
-            result = getString(Terser.get(((obrSegMap.get(obrSegKeySet.get(i))).get(j)), 5, 0, 1, 1));
+            result = TextObservationValue.read(getOBXSegment(i, j), this::getString);
 
             // format the result
             if (result.endsWith("."))
@@ -489,7 +496,7 @@ public class TRUENORTHHandler implements MessageHandler {
 
     public String getDOB() {
         try {
-            return (formatDateTime(getString(msg.getRESPONSE().getPATIENT().getPID().getDateOfBirth().getTimeOfAnEvent().getValue())).substring(0, 10));
+            return DefaultGenericHandler.birthDateAsSent(msg.getRESPONSE().getPATIENT().getPID().getDateOfBirth().getTimeOfAnEvent().getValue());
         } catch (Exception e) {
             logger.error("Exception retrieving DOB", e);
             return ("");
@@ -499,6 +506,10 @@ public class TRUENORTHHandler implements MessageHandler {
     public String getAge() {
         String age = "N/A";
         String dob = getDOB();
+        // The parser of dates would read "10-05-1980" as a day in the year 10.
+        if (!dob.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            return age;
+        }
         try {
             // Some examples
             DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
@@ -506,7 +517,7 @@ public class TRUENORTHHandler implements MessageHandler {
             java.util.Date serviceDate = formatter.parse(getServiceDate());
             age = UtilDateUtilities.calcAgeAtDate(dobDate, serviceDate);
         } catch (ParseException e) {
-            logger.error("Could not get age", e);
+            logger.error("Could not get age: {}", LogSafe.exceptionTrace(e));
 
         }
         return age;
@@ -717,6 +728,7 @@ public class TRUENORTHHandler implements MessageHandler {
 
     private String formatDateTime(String plain) {
         if (plain == null || plain.trim().equals("")) return "";
+        plain = ObservationTime.serverDigits(plain);
 
         String dateFormat = "yyyyMMddHHmmss";
         dateFormat = dateFormat.substring(0, plain.length());

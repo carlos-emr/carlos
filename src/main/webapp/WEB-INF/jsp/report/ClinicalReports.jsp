@@ -672,7 +672,14 @@
                         // cell gains a leading tab; ClinicalExport.jsp removes it again for the XLSX copy,
                         // where strings stay strings. The on-screen table is encoded separately, below.
                         CSVPrinter csvp = new CSVPrinter(swr, CSVFormat.DEFAULT);
+                        ArrayList<Hashtable> resultList = (ArrayList) request.getAttribute("list");
+                        List<Hashtable> list = deName.readableRows(LoggedInInfo.getLoggedInInfoFromSession(request), resultList, "_demographic_no");
+                        if (list.size() < resultList.size()) {
                 %>
+                <div class="alert alert-warning" role="status" id="restrictedPatientsOmitted">
+                    <fmt:message key="report.msgRestrictedPatientsOmitted"/>
+                </div>
+                <%      } %>
 
                 <table class="sortable tabular_list results" id="results_table">
                     <thead>
@@ -696,7 +703,6 @@
                     </thead>
                     <%
                         csvp.println();
-                        ArrayList<Hashtable> list = (ArrayList) request.getAttribute("list");
                         for (Hashtable h : list) {
 
                         Map<String, String> demoHash = deName.getNameAgeSexHashtable(LoggedInInfo.getLoggedInInfoFromSession(request), "" + h.get("_demographic_no"));

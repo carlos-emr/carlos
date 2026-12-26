@@ -270,9 +270,13 @@ async function workflow(s) {
 
   await s.step(STEP.simulate, async () => {
     const frame = await contentFrame();
-    const expectConflict = async (invalid, conflict) => {
+    const expectConflict = async (invalid, fault) => {
+      const conflict = `Invoice ${invalid.billingNo} — ${fault}`;
       await createReport(frame, SIM_ROUTE, 'GET', 'The conflicting registration simulation');
-      const correction = frame.getByRole('link', { name: conflict, exact: true });
+      // The simulation puts the Local ID and the patient between the invoice and the fault.
+      const [omittedInvoice, omittedFault] = [`Invoice ${invalid.billingNo} — Local ID ${invalid.billingmasterNo.padStart(7, '0')} — `,
+        ` — not in the file: ${fault}`];
+      const correction = frame.getByRole('link', { name: omittedInvoice }).filter({ hasText: omittedFault });
       h.assert(await correction.isVisible() &&
         (await correction.getAttribute('onclick')).includes(`reprocessBill?billingmaster_no=${invalid.billingmasterNo}'`),
         'The validation error does not link to the affected claim');
@@ -318,7 +322,7 @@ async function workflow(s) {
       'The corrected simulation must total all four claims');
     h.assert(await frame.getByText('LOCAL ID', { exact: true }).isVisible(), 'The correction ID must not be labelled as the wire sequence');
     for (const conflict of [suffixConflict, phnConflict]) {
-      h.assert(await frame.getByText(conflict, { exact: true }).count() === 0, 'A stale P102 error survived correction');
+      h.assert(await frame.getByText(conflict).count() === 0, 'A stale P102 error survived correction');
     }
     for (const claim of claims) {
       const link = claimLink(frame, claim.billingmasterNo);

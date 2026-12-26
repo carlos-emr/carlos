@@ -113,6 +113,8 @@ class DmsInboxManageViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentDao.class, mock(DocumentDao.class));
         registerMock(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class));
         registerMock(SystemPreferencesDao.class, systemPreferencesDao);
+        registerMock(io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.class, new io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService(
+                mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao.class), mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class), securityInfoManager));
 
         request = new MockHttpServletRequest();
         request.setContextPath("/carlos");
@@ -410,16 +412,15 @@ class DmsInboxManageViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
 
             String refHref = listHtml.selectFirst("tr#labdoc_404 a").attr("href");
             assertThat(refHref)
-                    .contains("/encounter/ViewRequest")
-                    .contains("requestId=404")
-                    .contains("segmentId=404")
-                    .doesNotContain("segmentID=404");
+                    .contains("/lab/CA/ALL/ViewLabDisplay")
+                    .contains("segmentID=404")
+                    .doesNotContainIgnoringCase("requestId");
 
             String pageSource = java.nio.file.Files.readString(
                     java.nio.file.Path.of("src/main/webapp/WEB-INF/jsp/oscarMDS/Page.jsp"));
             assertThat(pageSource)
-                    .contains("<jsp:param name=\"duplicateLabIds\" value=\"${row.duplicateLabIdsCsv()}\"/>")
-                    .contains("<jsp:param name=\"segmentId\" value=\"${row.segmentId()}\"/>");
+                    .contains("duplicateLabIds=\"${row.duplicateLabIdsCsv()}\"")
+                    .doesNotContain("/encounter/ViewRequest");
         } finally {
             if (previous == null) {
                 props.remove("legacy_document_upload_enabled");

@@ -8,6 +8,9 @@ import io.github.carlos_emr.carlos.commn.dao.MessageTblDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
+import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -549,6 +552,40 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(action.loaded).isNull();
         verify(security).hasPrivilege(login, "_measurements", "r", "101");
         verifyNoInteractions(demographics, templates, groups, charts, messages);
+    }
+
+    /**
+     * Every chart asks for the eConsult box, but most clinics and roles have no use for it: without
+     * reports and without a configured launch, or without the right to consultations, the answer is
+     * an empty body, not an empty heading or an error box.
+     */
+    @ParameterizedTest
+    @CsvSource({"true,false,false,false", "true,true,false,true", "true,false,true,true", "false,true,true,false"})
+    void shouldShowTheEconsultBox_onlyWithReportsOrAConfiguredLaunch(boolean consultations, boolean report,
+                                                                     boolean launchEnabled, boolean shown) throws Exception {
+        ConsultationManager manager = createAndRegisterMock(ConsultationManager.class);
+        ContextualLaunchService launch = createAndRegisterMock(ContextualLaunchService.class);
+        when(launch.isEnabled()).thenReturn(launchEnabled);
+        when(security.hasPrivilege(eq(login), anyString(), eq("r"), any())).thenReturn(true);
+        when(security.hasPrivilege(eq(login), eq("_con"), eq("r"), any())).thenReturn(consultations);
+        Document document = new Document();
+        document.setDocumentNo(77);
+        document.setDocdesc("FAKE specialist reply");
+        when(manager.getEconsultDocuments(login, 101)).thenReturn(report ? List.of(document) : List.of());
+        MockHttpServletRequest request = request("101", "0");
+        request.setParameter("cmd", "eConsult");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        try (var servlet = mockStatic(ServletActionContext.class);
+             var logs = LogCapture.forLogger(EctDisplayAction.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+
+            assertThat(new EctDisplayEconsult2Action().execute()).isEqualTo(shown ? "success" : null);
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getContentAsString()).isEmpty();
+            assertThat(logs.events()).filteredOn(event -> event.getLevel().isMoreSpecificThan(Level.ERROR)).isEmpty();
+        }
     }
 
     @Test

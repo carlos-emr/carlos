@@ -22,11 +22,18 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
+import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdAuthorityMode;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdSecurityEpochDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdTokenCleanupQueueDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdBrowserGrant;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
@@ -34,27 +41,38 @@ import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidato
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdDirectLoginService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdRateLimiter;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdStepUpService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdTokenCleanupService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdUaoService;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdPickerReturn;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
+import io.github.carlos_emr.carlos.managers.MfaManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -117,6 +135,10 @@ class OneIdUaoSelect2ActionUnitTest {
     }
 
     private OneIdUaoSelect2Action action(OneIdActionScenario scenario) {
+        return action(scenario, directLoginService);
+    }
+
+    private OneIdUaoSelect2Action action(OneIdActionScenario scenario, OneIdDirectLoginService directLoginService) {
         OneIdUaoSelect2Action action = new OneIdUaoSelect2Action(
                 scenario.securityInfoManager, OneIdActionScenario.ontario(), profileLoader, grantDao,
                 uaoService, directLoginService, stepUpService, flowService, completionService);
@@ -244,7 +266,7 @@ class OneIdUaoSelect2ActionUnitTest {
             action(scenario).execute();
 
             assertThat(scenario.response.getHeader("Location"))
-                    .isEqualTo("/carlos/oneId/status?code=UAO_NOT_AUTHORIZED");
+                    .isEqualTo("/carlos/oneId/status?reason=UAO_NOT_AUTHORIZED");
             assertThat(kept(session)).isNull();
             verify(grantDao, never()).transitionStatusConditionally(anyLong(), anyString(), anyString(), any());
         }
@@ -263,7 +285,7 @@ class OneIdUaoSelect2ActionUnitTest {
             action(scenario).execute();
 
             assertThat(scenario.response.getHeader("Location"))
-                    .isEqualTo("/carlos/oneId/status?code=CONCURRENT_GRANT_TRANSITION");
+                    .isEqualTo("/carlos/oneId/status?reason=CONCURRENT_GRANT_TRANSITION");
             assertThat(kept(session)).isNull();
         }
     }
@@ -296,7 +318,7 @@ class OneIdUaoSelect2ActionUnitTest {
             action(scenario).execute();
 
             assertThat(scenario.response.getHeader("Location"))
-                    .isEqualTo("/carlos/oneId/status?code=NO_ACTIVE_ONEID_GRANT");
+                    .isEqualTo("/carlos/oneId/status?reason=NO_ACTIVE_ONEID_GRANT");
             assertThat(kept(session)).isNull();
         }
     }
@@ -427,7 +449,7 @@ class OneIdUaoSelect2ActionUnitTest {
             action(scenario).execute();
 
             assertThat(scenario.response.getHeader("Location"))
-                    .isEqualTo("/carlos/oneId/status?code=RATE_LIMITED&ref=ONEID-FAKE0001");
+                    .isEqualTo("/carlos/oneId/status?reason=RATE_LIMITED&ref=ONEID-FAKE0001");
             // The choice stands: a later connect names it.
             assertThat(grant.getStatus()).isEqualTo(PrimarySessionCompletionService.GRANT_STATUS_ACTIVE);
             assertThat(grant.getSelectedUaoUpi()).isEqualTo(ORG_A);
@@ -458,7 +480,7 @@ class OneIdUaoSelect2ActionUnitTest {
             OneIdBrowserGrant pendingDirect = grant(DIRECT_HANDLE, "PENDING_UAO");
             scenario.request.getSession(true)
                     .setAttribute(OneIdDirectLoginService.SESSION_PENDING_DIRECT_HANDLE, DIRECT_HANDLE);
-            when(grantDao.findByGrantHandleSha256(pendingDirect.getGrantHandleSha256()))
+            when(directLoginService.findGrantAwaitingOrganisation(scenario.request, config))
                     .thenReturn(Optional.of(pendingDirect));
             bindRecordsTheChoice();
             when(directLoginService.completeAfterUaoSelection(any(), any(), any(), anyBoolean(), any(), any()))
@@ -474,6 +496,81 @@ class OneIdUaoSelect2ActionUnitTest {
             verify(flowService, never()).launchGatewayTokenRequest(any(), any(), any(), any(), any(), any(), any());
             verify(flowService, never()).launchAuthorization(any(), any(), any(), any(), any(), any(), any(), any());
         }
+    }
+
+    /** Sign-ins that must not reach the picker: everything but a current one with its local proof done. */
+    enum NotWaitingForAnOrganisation {
+        LOCAL_PROOF_MISSING(grant -> grant.setStatus("PENDING_LOCAL_PROOF")),
+        REVOKED(grant -> grant.setStatus("REVOKED")),
+        EXPIRED(grant -> grant.setStatus("EXPIRED")),
+        PAST_THE_IDLE_LIMIT(grant -> grant.setIdleExpiresAt(Instant.now().minusSeconds(1))),
+        TEN_MINUTES_OLD(grant -> grant.setCreatedAt(Instant.now().minusSeconds(601))),
+        OF_ANOTHER_DEPLOYMENT(grant -> grant.setDeploymentId(OneIdExactBytes.toUtf8Bytes("fake-other"))),
+        FROM_BEFORE_A_NEW_PROFILE(grant -> grant.setProfileGeneration(grant.getProfileGeneration() + 1));
+
+        private final Consumer<OneIdBrowserGrant> change;
+
+        NotWaitingForAnOrganisation(Consumer<OneIdBrowserGrant> change) {
+            this.change = change;
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(NotWaitingForAnOrganisation.class)
+    @DisplayName("should neither show nor take an organisation unless the pending sign-in waits for one")
+    void shouldServeNoOrganisation_whenThePendingSignInDoesNotWaitForOne(NotWaitingForAnOrganisation state)
+            throws Exception {
+        for (String method : List.of("GET", "POST")) {
+            try (OneIdActionScenario scenario = new OneIdActionScenario(method)) {
+                scenario.withNoSignedInUser();
+                state.change.accept(pendingDirectGrant(scenario));
+
+                String result = action(scenario, realDirectLoginService()).execute();
+
+                assertThat(result).as(method).isEqualTo(ActionSupport.NONE);
+                assertThat(scenario.response.getHeader("Location"))
+                        .isEqualTo("/carlos/oneId/status?reason=NO_ACTIVE_ONEID_GRANT");
+                assertThat(scenario.request.getAttribute("oneIdUaoOptions")).isNull();
+            }
+        }
+        verify(uaoService, never()).bindSelectedUao(any(), any(), any(), any(), any(), anyBoolean(), any());
+    }
+
+    @Test
+    @DisplayName("should show the organisations when the pending sign-in waits for one")
+    void shouldShowTheOrganisations_whenThePendingSignInWaitsForOne() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
+            scenario.withNoSignedInUser();
+            pendingDirectGrant(scenario);
+
+            assertThat(action(scenario, realDirectLoginService()).execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(scenario.request.getAttribute("oneIdUaoOptions")).asInstanceOf(LIST).hasSize(1);
+        }
+    }
+
+    /** A ONE ID sign-in whose local proof is done, found through the handle in the session. */
+    private OneIdBrowserGrant pendingDirectGrant(OneIdActionScenario scenario) {
+        OneIdBrowserGrant grant = grant(DIRECT_HANDLE, "PENDING_UAO");
+        grant.setFlowMode(OneIdDirectLoginService.FLOW_MODE_DIRECT);
+        grant.setProfileGeneration(config.getProfileGeneration());
+        grant.setModeGeneration(config.getDirectModeGeneration());
+        grant.setCreatedAt(Instant.now().minusSeconds(60));
+        grant.setBrokerExpiresAt(Instant.now().plusSeconds(3600));
+        scenario.request.getSession(true)
+                .setAttribute(OneIdDirectLoginService.SESSION_PENDING_DIRECT_HANDLE, DIRECT_HANDLE);
+        when(grantDao.findByGrantHandleSha256(grant.getGrantHandleSha256())).thenReturn(Optional.of(grant));
+        return grant;
+    }
+
+    /** The service that decides which pending sign-in may go on, over the mocked grants of this test. */
+    private OneIdDirectLoginService realDirectLoginService() {
+        return new OneIdDirectLoginService(
+                mock(OneIdAccountLinkDao.class), mock(OneIdSecurityEpochDao.class), grantDao,
+                mock(OneIdTokenCleanupQueueDao.class), mock(OneIdTokenCleanupService.class), uaoService,
+                new OneIdRateLimiter(), mock(OneIdSecurityAuditService.class), mock(SecurityDao.class),
+                mock(ProviderDao.class), mock(SecUserRoleDao.class), mock(SecurityManager.class),
+                mock(SecurityInfoManager.class), mock(MfaManager.class), completionService,
+                mock(AccountAccessRevocationService.class), Clock.systemUTC());
     }
 
     @Test
@@ -493,7 +590,7 @@ class OneIdUaoSelect2ActionUnitTest {
             action.execute();
 
             assertThat(scenario.response.getHeader("Location"))
-                    .isEqualTo("/carlos/oneId/status?code=UAO_NOT_AUTHORIZED");
+                    .isEqualTo("/carlos/oneId/status?reason=UAO_NOT_AUTHORIZED");
             // A launch without an organisation would be treated as a connect, not a switch.
             verify(flowService, never()).launchAuthorization(any(), any(), any(), any(), any(), any(), any(), any());
         }
@@ -560,7 +657,7 @@ class OneIdUaoSelect2ActionUnitTest {
             action(scenario).execute();
 
             assertThat(scenario.response.getHeader("Location"))
-                    .isEqualTo("/carlos/oneId/status?code=NO_ACTIVE_ONEID_GRANT");
+                    .isEqualTo("/carlos/oneId/status?reason=NO_ACTIVE_ONEID_GRANT");
         }
     }
 
@@ -602,7 +699,7 @@ class OneIdUaoSelect2ActionUnitTest {
             OneIdBrowserGrant pendingDirect = grant(DIRECT_HANDLE, "PENDING_UAO");
             scenario.request.getSession(true)
                     .setAttribute(OneIdDirectLoginService.SESSION_PENDING_DIRECT_HANDLE, DIRECT_HANDLE);
-            when(grantDao.findByGrantHandleSha256(pendingDirect.getGrantHandleSha256()))
+            when(directLoginService.findGrantAwaitingOrganisation(scenario.request, config))
                     .thenReturn(Optional.of(pendingDirect));
 
             String result = action(scenario).execute();

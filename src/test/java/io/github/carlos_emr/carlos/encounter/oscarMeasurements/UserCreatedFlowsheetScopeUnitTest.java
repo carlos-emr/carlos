@@ -1,0 +1,483 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
+
+import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
+import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
+import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
+import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
+import io.github.carlos_emr.carlos.commn.model.Flowsheet;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ImportMeasurementTypes;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayMeasurements2Action;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
+import io.github.carlos_emr.carlos.encounter.pageUtil.NavBarDisplayDAO;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.Vector;
+import java.util.function.Function;
+
+import org.apache.struts2.ServletActionContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedConstruction;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.when;
+
+/**
+ * Custom flowsheets made in Administration (or carried over from an OSCAR 19 clinic): what is
+ * registered for the whole clinic, what opens in one chart, and what each chart lists.
+ *
+ * <p>The clinic has one built-in flowsheet, "builtin", with weight and blood pressure.</p>
+ */
+@DisplayName("Custom flowsheets: loading, scope and content")
+@Tag("unit")
+@Tag("measurement")
+class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
+
+    private static final String DIABETES = "icd9:250";
+    private static final int PATIENT = 101;
+    private static final int OTHER_PATIENT = 202;
+    private static final String PROVIDER = "999998";
+    private static final String OTHER_PROVIDER = "100001";
+
+    @TempDir
+    Path files;
+
+    private final List<FlowSheetUserCreated> rows = new ArrayList<>();
+    /** Flowsheets an administrator switched off in Manage Flowsheets. */
+    private final Set<String> switchedOff = new HashSet<>();
+    /** Flowsheets the user may not read. */
+    private final Set<String> forbidden = new HashSet<>();
+    private MeasurementTemplateFlowSheetConfig configuration;
+    private FlowsheetDao settings;
+    private Path builtIn;
+    private MockedConstruction<ImportMeasurementTypes> importMeasurementTypes;
+    private MockedConstruction<EctMeasurementTypeBeanHandler> measurementTypeLookups;
+
+    @BeforeEach
+    void setUpClinic() throws Exception {
+        var constructor = MeasurementTemplateFlowSheetConfig.class.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        configuration = constructor.newInstance();
+        builtIn = Files.writeString(files.resolve("builtin.xml"), "<flowsheet name='builtin' display_name='Built-in sheet'"
+                + " dxcode_triggers='" + DIABETES + "'><item measurement_type='WT' display_name='Weight'/>"
+                + "<item measurement_type='BP' display_name='Blood pressure'/></flowsheet>");
+        configuration.setFlowSheets(List.of(builtIn.toFile()));
+        settings = mock(FlowsheetDao.class);
+        when(settings.findByName(anyString())).thenAnswer(call -> switchedOff.contains(call.<String>getArgument(0))
+                ? switchedOff(call.getArgument(0)) : null);
+        // Disable and Enable in Manage Flowsheets store a record of their own when there is none yet.
+        doAnswer(call -> store(call.getArgument(0))).when(settings).persist(any());
+        doAnswer(call -> store(call.getArgument(0))).when(settings).merge(any());
+        when(settings.findDisabledNames(any())).thenCallRealMethod();
+        registerMock(FlowsheetDao.class, settings);
+        registerMock(FlowSheetUserCreatedDao.class, storedRows());
+        importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class);
+        measurementTypeLookups = mockConstruction(EctMeasurementTypeBeanHandler.class);
+    }
+
+    @AfterEach
+    void closeConstructionMocks() {
+        measurementTypeLookups.close();
+        importMeasurementTypes.close();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = FlowSheetUserCreated.SCOPE_CLINIC)
+    void shouldShowStoredMeasurements_forClinicFlowsheetOpenedByItsOwnName(String scope) {
+        add("fcln", scope, null, content("Stored title", "A1C"));
+
+        configuration.loadFlowsheets();
+
+        MeasurementFlowSheet sheet = configuration.getFlowSheet("fcln");
+        assertThat(sheet.getMeasurementList()).containsExactly("A1C");
+        assertThat(sheet.getName()).isEqualTo("fcln");
+        assertThat(sheet.getDisplayName()).as("the title an administrator changed later is on the row").isEqualTo("FAKE fcln");
+        assertThat(sheet.getWarningColour()).isEqualTo("#E00000");
+        assertThat(sheet.getRecommendationColour()).isEqualTo("yellow");
+        assertThat(sheet.getIndicatorColour("LOW")).as("indicators of the stored content").isEqualTo("#123456");
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of(DIABETES))).contains("fcln");
+        assertThat(configuration.getFlowSheet("fcln", PROVIDER, PATIENT).getMeasurementList()).containsExactly("A1C");
+    }
+
+    @Test
+    void shouldKeepEmptyFlowsheetRegistered_forRowWithoutContent() {
+        // Create New Flowsheet stores no content and no scope; its items are customizations.
+        add("U2", null, null, null).setDxcodeTriggers(null);
+
+        configuration.loadFlowsheets();
+
+        assertThat(configuration.getFlowSheet("U2").getMeasurementList()).isEmpty();
+        assertThat(configuration.getFlowSheet("U2", PROVIDER, PATIENT).getDisplayName()).isEqualTo("FAKE U2");
+        assertThat(configuration.getDisplayName("U2")).isEqualTo("FAKE U2");
+        assertThat(configuration.getFlowSheet("U2").getIndicatorColour("HIGH")).isEqualTo("orange");
+    }
+
+    @Test
+    void shouldLoadTheOtherFlowsheets_whenOneRowCannotBeRead() {
+        add("fbad", FlowSheetUserCreated.SCOPE_CLINIC, null, "<flowsheet");
+        add("fcln", FlowSheetUserCreated.SCOPE_CLINIC, null, content("Stored title", "A1C"));
+
+        configuration.loadFlowsheets();
+
+        assertThat(configuration.getFlowSheet("fbad").getDisplayName()).isEqualTo("FAKE fbad");
+        assertThat(configuration.getFlowSheet("fbad").getMeasurementList()).isEmpty();
+        assertThat(configuration.getFlowSheet("fcln").getMeasurementList()).containsExactly("A1C");
+    }
+
+    @Test
+    void shouldNotRegisterFlowsheetForTheClinic_whenItBelongsToOnePatientOrProvider() {
+        forPatient(add("fpat", FlowSheetUserCreated.SCOPE_PATIENT, null, content("Stored title", "A1C")), PATIENT);
+        forProvider(add("fprv", FlowSheetUserCreated.SCOPE_PROVIDER, null, content("Stored title", "A1C")), PROVIDER);
+        forProvider(add("fold", FlowSheetUserCreated.SCOPE_PROVIDER_RENAMED, null, null), PROVIDER);
+
+        configuration.loadFlowsheets();
+
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of(DIABETES))).containsExactly("builtin");
+        assertThat(configuration.getFlowsheetDisplayNames()).containsOnlyKeys("builtin");
+        assertThat(configuration.getFlowSheet("fpat")).isNull();
+        assertThat(configuration.getFlowSheet("fprv")).isNull();
+        assertThat(configuration.getFlowSheet("fold")).isNull();
+    }
+
+    @Test
+    void shouldOpenFlowsheet_onlyForThePatientOrProviderItWasMadeFor() {
+        forPatient(add("fpat", FlowSheetUserCreated.SCOPE_PATIENT, null, content("Stored title", "A1C")), PATIENT);
+        forProvider(add("fprv", FlowSheetUserCreated.SCOPE_PROVIDER, null, null), PROVIDER);
+
+        configuration.loadFlowsheets();
+
+        assertThat(configuration.getFlowSheet("fpat", OTHER_PROVIDER, PATIENT).getMeasurementList()).containsExactly("A1C");
+        assertThat(configuration.getFlowSheet("fpat", OTHER_PROVIDER, PATIENT).getDisplayName()).isEqualTo("FAKE fpat");
+        assertThat(configuration.getFlowSheet("fpat", OTHER_PROVIDER, OTHER_PATIENT)).isNull();
+        assertThat(configuration.getFlowSheet("fprv", PROVIDER, OTHER_PATIENT).getDisplayName())
+                .as("a sheet without stored items still opens: its items may be customizations").isEqualTo("FAKE fprv");
+        assertThat(configuration.getFlowSheet("fprv", OTHER_PROVIDER, PATIENT)).isNull();
+        assertThat(configuration.getFlowSheet("fprv", PROVIDER, null).getDisplayName())
+                .as("the editor's page for all of the provider's patients names no patient").isEqualTo("FAKE fprv");
+        assertThat(configuration.getFlowSheet("fprv", OTHER_PROVIDER, null)).isNull();
+        assertThat(configuration.getFlowSheet("fpat", OTHER_PROVIDER, null)).isNull();
+        assertThat(configuration.getFlowSheet("fpat", OTHER_PROVIDER, OTHER_PATIENT, List.of(new FlowSheetCustomization())))
+                .as("leftover customizations of a sheet unknown to this patient").isNull();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  ", "<flowsheet"})
+    void shouldKeepTheBuiltInFlowsheet_whenItsCustomVersionHasNoContent(String stored) {
+        add("fcln", FlowSheetUserCreated.SCOPE_CLINIC, "builtin", stored);
+        forPatient(add("fpat", FlowSheetUserCreated.SCOPE_PATIENT, "builtin", stored), PATIENT);
+
+        configuration.loadFlowsheets();
+
+        assertThat(configuration.getFlowSheet("builtin", PROVIDER, PATIENT).getMeasurementList()).containsExactly("WT", "BP");
+        assertThat(configuration.getFlowSheet("builtin", PROVIDER, OTHER_PATIENT).getMeasurementList()).containsExactly("WT", "BP");
+        assertThat(configuration.getFlowSheetByName("fcln", PROVIDER, PATIENT).getMeasurementList()).isEmpty();
+    }
+
+    @Test
+    void shouldUseTheNextScope_whenTheNarrowerCustomVersionHasNoContent() {
+        forPatient(add("fpat", FlowSheetUserCreated.SCOPE_PATIENT, "builtin", null), PATIENT);
+        forProvider(add("fprv", FlowSheetUserCreated.SCOPE_PROVIDER, "builtin", content("Provider version", "A1C")), PROVIDER);
+        add("fcln", FlowSheetUserCreated.SCOPE_CLINIC, "builtin", content("Clinic version", "HDL"));
+
+        configuration.loadFlowsheets();
+
+        assertThat(configuration.getFlowSheet("builtin", PROVIDER, PATIENT).getMeasurementList()).containsExactly("A1C");
+        assertThat(configuration.getFlowSheet("builtin", OTHER_PROVIDER, PATIENT).getMeasurementList()).containsExactly("HDL");
+        assertThat(configuration.getFlowSheet("builtin", OTHER_PROVIDER, null).getMeasurementList()).containsExactly("WT", "BP");
+    }
+
+    @Test
+    void shouldUseTheNextScope_whenTheNarrowerCustomVersionIsSwitchedOff() {
+        forPatient(add("fpat", FlowSheetUserCreated.SCOPE_PATIENT, "builtin", content("Patient version", "FTST")), PATIENT);
+        forProvider(add("fprv", FlowSheetUserCreated.SCOPE_PROVIDER, "builtin", content("Provider version", "A1C")), PROVIDER);
+        add("fcln", FlowSheetUserCreated.SCOPE_CLINIC, "builtin", content("Clinic version", "HDL"));
+        configuration.loadFlowsheets();
+        assertThat(configuration.getFlowSheet("builtin", PROVIDER, PATIENT).getMeasurementList()).containsExactly("FTST");
+
+        configuration.disableFlowsheet("fpat");
+        assertThat(configuration.getFlowSheet("builtin", PROVIDER, PATIENT).getMeasurementList()).containsExactly("A1C");
+        configuration.disableFlowsheet("fprv");
+        assertThat(configuration.getFlowSheet("builtin", PROVIDER, PATIENT).getMeasurementList()).containsExactly("HDL");
+        configuration.disableFlowsheet("fcln");
+        assertThat(configuration.getFlowSheet("builtin", PROVIDER, PATIENT).getMeasurementList())
+                .as("no version is left").containsExactly("WT", "BP");
+
+        configuration.enableFlowsheet("fprv");
+        assertThat(configuration.getFlowSheet("builtin", PROVIDER, PATIENT).getMeasurementList()).containsExactly("A1C");
+    }
+
+    @Test
+    void shouldKnowTheFileOfEachBuiltInFlowsheet_afterEveryLoad() {
+        add("fcln", FlowSheetUserCreated.SCOPE_CLINIC, "builtin", content("Clinic version", "HDL"));
+
+        configuration.loadFlowsheets();
+        assertThat(configuration.getFileMap()).containsOnlyKeys("builtin").containsValue(builtIn.toFile());
+
+        configuration.setFlowSheets(List.of());
+        configuration.reloadFlowsheets();
+        assertThat(configuration.getFileMap()).isEmpty();
+    }
+
+    @Test
+    void shouldListCustomFlowsheet_onlyInTheChartsItWasMadeFor() {
+        forPatient(add("fpat", FlowSheetUserCreated.SCOPE_PATIENT, null, content("Stored title", "A1C")), PATIENT);
+        forProvider(add("fprv", FlowSheetUserCreated.SCOPE_PROVIDER, "", null), PROVIDER);
+        forPatient(add("fver", FlowSheetUserCreated.SCOPE_PATIENT, "builtin", content("Stored title", "A1C")), PATIENT);
+        forPatient(add("fdxx", FlowSheetUserCreated.SCOPE_PATIENT, null, null), PATIENT).setDxcodeTriggers("icd9:401");
+        add("fcln", FlowSheetUserCreated.SCOPE_CLINIC, null, null);
+
+        assertThat(flowsheetsListed(PATIENT, PROVIDER))
+                .as("the version of the built-in sheet opens under the built-in entry; fdxx needs another diagnosis")
+                .containsExactlyInAnyOrder("Built-in sheet", "FAKE fcln", "FAKE fpat", "FAKE fprv");
+        assertThat(flowsheetsListed(PATIENT, OTHER_PROVIDER))
+                .containsExactlyInAnyOrder("Built-in sheet", "FAKE fcln", "FAKE fpat");
+        assertThat(flowsheetsListed(OTHER_PATIENT, PROVIDER))
+                .containsExactlyInAnyOrder("Built-in sheet", "FAKE fcln", "FAKE fprv");
+        assertThat(flowsheetsListed(OTHER_PATIENT, OTHER_PROVIDER))
+                .containsExactlyInAnyOrder("Built-in sheet", "FAKE fcln");
+    }
+
+    @Test
+    void shouldListCustomVersion_whenTheFlowsheetItReplacesIsNotOffered() {
+        forProvider(add("fprv", FlowSheetUserCreated.SCOPE_PROVIDER, "builtin", content("Stored title", "A1C")), PROVIDER);
+        forPatient(add("fpat", FlowSheetUserCreated.SCOPE_PATIENT, "builtin", content("Stored title", "HDL")), OTHER_PATIENT);
+
+        switchedOff.add("builtin");
+        assertThat(flowsheetsListed(PATIENT, PROVIDER)).as("the built-in sheet is switched off").containsExactly("FAKE fprv");
+        assertThat(flowsheetsListed(OTHER_PATIENT, OTHER_PROVIDER)).containsExactly("FAKE fpat");
+        assertThat(flowsheetsListed(PATIENT, OTHER_PROVIDER)).isEmpty();
+
+        switchedOff.clear();
+        forbidden.add("builtin");
+        assertThat(flowsheetsListed(PATIENT, PROVIDER)).as("the user may not read the built-in sheet").containsExactly("FAKE fprv");
+
+        forbidden.clear();
+        assertThat(flowsheetsListed(PATIENT, PROVIDER)).as("it opens under the built-in entry").containsExactly("Built-in sheet");
+        switchedOff.add("fprv");
+        switchedOff.add("builtin");
+        assertThat(flowsheetsListed(PATIENT, PROVIDER)).as("switched off itself").isEmpty();
+    }
+
+    @Test
+    void shouldListCustomVersion_whenTheBuiltInEntryOpensAnotherOne() {
+        forProvider(add("fpr1", FlowSheetUserCreated.SCOPE_PROVIDER, "builtin", content("Stored title", "A1C")), PROVIDER);
+        forProvider(add("fpr2", FlowSheetUserCreated.SCOPE_PROVIDER_RENAMED, "builtin", content("Stored title", "HDL")), PROVIDER);
+        forPatient(add("fbad", FlowSheetUserCreated.SCOPE_PATIENT, "builtin", "<flowsheet"), PATIENT);
+        forPatient(add("fpat", FlowSheetUserCreated.SCOPE_PATIENT, "builtin", content("Stored title", "WT")), OTHER_PATIENT);
+
+        assertThat(flowsheetsListed(PATIENT, PROVIDER))
+                .containsExactlyInAnyOrder("Built-in sheet", "FAKE fpr2", "FAKE fbad");
+        assertThat(configuration.getFlowSheet("builtin", PROVIDER, PATIENT).getMeasurementList()).containsExactly("A1C");
+        assertThat(configuration.getFlowSheet("fpr2", PROVIDER, PATIENT).getMeasurementList()).containsExactly("HDL");
+        assertThat(flowsheetsListed(OTHER_PATIENT, PROVIDER))
+                .as("the patient's version comes before the provider's")
+                .containsExactlyInAnyOrder("Built-in sheet", "FAKE fpr1", "FAKE fpr2");
+        assertThat(configuration.getFlowSheet("builtin", PROVIDER, OTHER_PATIENT).getMeasurementList()).containsExactly("WT");
+    }
+
+    @Test
+    void shouldOfferTheBuiltInFlowsheet_whenOnlyItsCustomVersionIsSwitchedOff() {
+        forProvider(add("fpr1", FlowSheetUserCreated.SCOPE_PROVIDER, "builtin", content("Stored title", "A1C")), PROVIDER);
+
+        switchedOff.add("fpr1");
+        assertThat(flowsheetsListed(PATIENT, PROVIDER)).containsExactly("Built-in sheet");
+        assertThat(configuration.getFlowSheet("builtin", PROVIDER, PATIENT).getMeasurementList()).containsExactly("WT", "BP");
+        assertThat(configuration.getScopedFlowsheets(PROVIDER, PATIENT, List.of("builtin")))
+                .as("a list that does not ask for the switch itself").isEmpty();
+
+        forProvider(add("fpr2", FlowSheetUserCreated.SCOPE_PROVIDER, "builtin", content("Stored title", "HDL")), PROVIDER);
+        assertThat(flowsheetsListed(PATIENT, PROVIDER)).as("another version keeps its own link")
+                .containsExactlyInAnyOrder("Built-in sheet", "FAKE fpr2");
+        assertThat(configuration.getFlowSheet("builtin", PROVIDER, PATIENT).getMeasurementList()).containsExactly("WT", "BP");
+    }
+
+    /** The flowsheets the eChart's Measurements box lists for a patient with diabetes. */
+    private List<String> flowsheetsListed(int patient, String provider) {
+        configuration.reloadFlowsheets();
+        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        LoggedInInfo user = mock(LoggedInInfo.class);
+        when(user.getLoggedInProviderNo()).thenReturn(provider);
+        when(security.hasPrivilege(any(), anyString(), anyString(), any())).thenAnswer(call ->
+                !forbidden.contains(call.<String>getArgument(1).replace("_flowsheet.", "")));
+        registerMock(MeasurementGroupStyleDao.class, mock(MeasurementGroupStyleDao.class));
+        registerMock(MeasurementDao.class, mock(MeasurementDao.class));
+        registerMock(AdmissionDao.class, mock(AdmissionDao.class));
+        SecObjPrivilegeDao ownRights = mock(SecObjPrivilegeDao.class);
+        when(ownRights.findByObjectNames(any())).thenAnswer(call -> forbidden.stream()
+                .filter(name -> call.<Collection<String>>getArgument(0).contains("_flowsheet." + name))
+                .map(UserCreatedFlowsheetScopeUnitTest::denied).toList());
+        registerMock(SecObjPrivilegeDao.class, ownRights);
+        var request = new MockHttpServletRequest();
+        request.getSession().setAttribute("userrole", "doctor");
+        request.getSession().setAttribute("user", provider);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
+        EctSessionBean chart = mock(EctSessionBean.class);
+        chart.demographicNo = String.valueOf(patient);
+        when(chart.getDemographicNo()).thenReturn(String.valueOf(patient));
+        chart.appointmentNo = "0";
+        var panel = new NavBarDisplayDAO();
+        try (var servlet = mockStatic(ServletActionContext.class);
+                var config = mockStatic(MeasurementTemplateFlowSheetConfig.class);
+                var _ = mockConstruction(dxResearchBeanHandler.class, (problems, context) ->
+                        when(problems.getActiveCodeListWithCodingSystem()).thenReturn(new Vector<>(List.of(DIABETES))));
+                var _ = mockConstruction(EctMeasurementsDataBeanHandler.class, (readings, context) ->
+                        when(readings.getMeasurementsDataVector()).thenReturn(new Vector<>()))) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            config.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(configuration);
+            var action = spy(new EctDisplayMeasurements2Action(security, settings));
+            doReturn("Measurements").when(action).getText(anyString());
+            assertThat(action.getInfo(chart, request, panel)).isTrue();
+        }
+        List<String> titles = new ArrayList<>();
+        for (int i = 0; i < panel.numItems(); i++) {
+            titles.add(panel.getItem(i).getLinkTitle());
+        }
+        titles.remove("Measurements");
+        return titles;
+    }
+
+    private Object store(Flowsheet setting) {
+        return setting.isEnabled() ? switchedOff.remove(setting.getName()) : switchedOff.add(setting.getName());
+    }
+
+    private static Flowsheet switchedOff(String name) {
+        Flowsheet setting = new Flowsheet();
+        setting.setName(name);
+        setting.setExternal(true);
+        setting.setEnabled(false);
+        return setting;
+    }
+
+    private static SecObjPrivilege denied(String flowsheet) {
+        SecObjPrivilege right = new SecObjPrivilege();
+        right.setId(new SecObjPrivilegePrimaryKey("doctor", "_flowsheet." + flowsheet));
+        right.setPrivilege("o");
+        right.setPriority(0);
+        return right;
+    }
+
+    private FlowSheetUserCreated add(String name, String scope, String template, String xmlContent) {
+        FlowSheetUserCreated row = new FlowSheetUserCreated();
+        ReflectionTestUtils.setField(row, "id", rows.size() + 1);
+        row.setName(name);
+        row.setDisplayName("FAKE " + name);
+        row.setDxcodeTriggers(DIABETES);
+        row.setWarningColour("#E00000");
+        row.setRecommendationColour("yellow");
+        row.setScope(scope);
+        row.setTemplate(template);
+        row.setXmlContent(xmlContent);
+        rows.add(row);
+        return row;
+    }
+
+    private static FlowSheetUserCreated forPatient(FlowSheetUserCreated row, int demographicNo) {
+        row.setScopeDemographicNo(demographicNo);
+        return row;
+    }
+
+    private static FlowSheetUserCreated forProvider(FlowSheetUserCreated row, String providerNo) {
+        row.setScopeProviderNo(providerNo);
+        return row;
+    }
+
+    /** The content the flowsheet manager stores: the exported form, in its own namespace. */
+    private static String content(String title, String... types) {
+        StringBuilder xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<flowsheet xmlns=\"flowsheets.oscarehr.org\" name=\"stored\" display_name=\"" + title + "\">"
+                + "<indicator key=\"LOW\" colour=\"#123456\"/><header display_name=\"General\">");
+        for (String type : types) {
+            xml.append("<item measurement_type=\"").append(type).append("\" display_name=\"").append(type).append("\"/>");
+        }
+        return xml.append("</header></flowsheet>").toString();
+    }
+
+    /** Answers each lookup from {@link #rows}, as the queries of the real DAO do. */
+    private FlowSheetUserCreatedDao storedRows() {
+        FlowSheetUserCreatedDao dao = mock(FlowSheetUserCreatedDao.class);
+        when(dao.getAllUserCreatedFlowSheets()).thenAnswer(call -> List.copyOf(rows));
+        when(dao.findByPatientScope(anyString(), anyInt())).thenAnswer(call -> first(FlowSheetUserCreated.SCOPE_PATIENT,
+                row -> row.getScopeDemographicNo(), call.getArgument(1), FlowSheetUserCreated::getTemplate, call.getArgument(0)));
+        when(dao.findByProviderScope(anyString(), anyString())).thenAnswer(call -> first(FlowSheetUserCreated.SCOPE_PROVIDER,
+                row -> row.getScopeProviderNo(), call.getArgument(1), FlowSheetUserCreated::getTemplate, call.getArgument(0)));
+        when(dao.findByClinicScope(anyString())).thenAnswer(call -> first(FlowSheetUserCreated.SCOPE_CLINIC,
+                row -> null, null, FlowSheetUserCreated::getTemplate, call.getArgument(0)));
+        when(dao.findByPatientScopeName(anyString(), anyInt())).thenAnswer(call -> first(FlowSheetUserCreated.SCOPE_PATIENT,
+                row -> row.getScopeDemographicNo(), call.getArgument(1), FlowSheetUserCreated::getName, call.getArgument(0)));
+        when(dao.findByProviderScopeName(anyString(), anyString())).thenAnswer(call -> first(FlowSheetUserCreated.SCOPE_PROVIDER,
+                row -> row.getScopeProviderNo(), call.getArgument(1), FlowSheetUserCreated::getName, call.getArgument(0)));
+        when(dao.findByClinicScopeName(anyString())).thenAnswer(call -> first(FlowSheetUserCreated.SCOPE_CLINIC,
+                row -> null, null, FlowSheetUserCreated::getName, call.getArgument(0)));
+        return dao;
+    }
+
+    private FlowSheetUserCreated first(String scope, Function<FlowSheetUserCreated, Object> owner, Object wanted,
+            Function<FlowSheetUserCreated, String> column, String value) {
+        return rows.stream()
+                .filter(row -> scope.equals(row.getScope())
+                        || FlowSheetUserCreated.isProviderScope(scope) && FlowSheetUserCreated.isProviderScope(row.getScope()))
+                .filter(row -> Objects.equals(owner.apply(row), wanted) && value.equals(column.apply(row)))
+                .findFirst().orElse(null);
+    }
+}

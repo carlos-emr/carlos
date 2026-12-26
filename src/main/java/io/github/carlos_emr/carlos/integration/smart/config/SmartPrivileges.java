@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.integration.smart.config;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * RBAC security object names for SMART-on-FHIR v2.0, OntarioMD Contextual Launch, and
@@ -48,6 +50,9 @@ public final class SmartPrivileges {
     /** Chart/patient demographic object checked for #3903 patient-chart authorization. */
     public static final String DEMOGRAPHIC = "_demographic";
 
+    private static final String CONSULTATIONS = "_con";
+    private static final String DOCUMENTS = "_edoc";
+
     private SmartPrivileges() {
     }
 
@@ -70,5 +75,70 @@ public final class SmartPrivileges {
         }
         return securityInfoManager.hasPrivilege(loggedInInfo, DEMOGRAPHIC, "r", String.valueOf(demographicNo))
                 && securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo);
+    }
+
+    /**
+     * Asks {@link #hasPatientChartAccess} for many patients with a few queries.
+     *
+     * @param securityInfoManager SecurityInfoManager privilege evaluator
+     * @param loggedInInfo        LoggedInInfo clinician session context
+     * @param demographicNos      List patients to check
+     * @return List the patients whose chart the clinician may open, in the same order
+     * @throws RuntimeException when the rights cannot be read, because leaving patients out would look like there are
+     *                          none
+     */
+    public static List<Integer> withPatientChartAccess(
+            SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo, List<Integer> demographicNos) {
+        List<String> objects = new ArrayList<>();
+        objects.add(DEMOGRAPHIC);
+        for (Integer demographicNo : demographicNos) {
+            objects.add(DEMOGRAPHIC + "$" + demographicNo);
+            objects.add("_eChart$" + demographicNo);
+        }
+        SecurityInfoManager.PrivilegeSnapshot access = securityInfoManager.readOnlySnapshot(loggedInInfo, objects);
+        return demographicNos.stream()
+                .filter(demographicNo -> access.hasPrivilegeOrThrow(
+                        DEMOGRAPHIC, SecurityInfoManager.READ, String.valueOf(demographicNo))
+                        && access.isAllowedAccessToPatientRecord(demographicNo))
+                .toList();
+    }
+
+    /**
+     * Checks the right that the CARLOS pages with the same data ask for. An application never sees more than its
+     * user, so this comes on top of the scope of its token and of {@link #hasPatientChartAccess}.
+     *
+     * <p>Referral data needs the right to consultations or to eReferrals. Either can be taken away for one patient,
+     * as in {@code _con$42}. The other one does not make up for that, because it opens the same records.</p>
+     *
+     * @param securityInfoManager SecurityInfoManager privilege evaluator
+     * @param loggedInInfo        LoggedInInfo the user of the application
+     * @param resourceType        String FHIR resource type
+     * @param demographicNo       Integer the patient whose records are read, or {@code null} to ask whether the user
+     *                            may read records of this type at all
+     * @return boolean whether the user may read them
+     */
+    public static boolean mayReadResourceType(
+            SecurityInfoManager securityInfoManager,
+            LoggedInInfo loggedInInfo,
+            String resourceType,
+            Integer demographicNo) {
+        List<String> rights = switch (resourceType) {
+            case "DocumentReference" -> List.of(DOCUMENTS);
+            case "ServiceRequest", "Task", "Appointment", "Communication", "QuestionnaireResponse" ->
+                    List.of(EREFERRAL, CONSULTATIONS);
+            default -> List.of();
+        };
+        if (rights.isEmpty()) {
+            return true;
+        }
+        List<String> objects = new ArrayList<>(rights);
+        if (demographicNo != null) {
+            rights.forEach(right -> objects.add(right + "$" + demographicNo));
+        }
+        SecurityInfoManager.PrivilegeSnapshot access = securityInfoManager.readOnlySnapshot(loggedInInfo, objects);
+        List<String> held = rights.stream()
+                .filter(right -> access.hasPrivilege(right, SecurityInfoManager.READ, null)).toList();
+        return !held.isEmpty() && (demographicNo == null || held.stream().allMatch(right ->
+                access.hasPrivilege(right, SecurityInfoManager.READ, String.valueOf(demographicNo))));
     }
 }

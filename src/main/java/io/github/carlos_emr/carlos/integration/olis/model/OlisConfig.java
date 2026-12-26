@@ -65,8 +65,8 @@ public class OlisConfig extends AbstractModel<Integer> {
     /** Default HTTP/SOAP read timeout in seconds. */
     public static final int DEFAULT_READ_TIMEOUT_SECONDS = 45;
 
-    /** Default maximum response payload ceiling in bytes (4 MiB). */
-    public static final int DEFAULT_MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+    /** Default maximum response payload ceiling in bytes (10 MiB). */
+    public static final int DEFAULT_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 
     /** Default consecutive poll failures before raising a {@code POLL_OUTAGE} alert. */
     public static final int DEFAULT_OUTAGE_ALERT_THRESHOLD = 3;

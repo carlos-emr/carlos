@@ -42,23 +42,22 @@ one row of a custom prevention selection, so check compatibility before rollback
   them, as OSCAR 19 did. A later referral for the same patient never carries an
   earlier referral's attachments. Fetching them needs consultation write access
   for the patient, the same access needed to queue them.
-- **DHIR immunization submission.** If the ONE ID gateway cannot be reached,
-  or it refuses the sign-in, the result page says that nothing was sent. You
-  can send the same review again after signing in to ONE ID. If CARLOS cannot
-  tell whether the registry received a submission (a timeout after sending, or
-  a gateway error), the immunization stays pending. It cannot be sent again from
-  CARLOS until that pending entry is reconciled with the registry. This release
-  has no screen for that step.
+- **DHIR immunization submission.** This release cannot send immunizations to
+  DHIR, also after a ONE ID sign-in. Keep `dhir.enabled` at `false`, its
+  default. Immunizations are saved in the chart as before.
 - **Signed eForms imported from OSCAR 19.** Beta 11 could save an old signature
   reference but leave the signature area blank when a form or Rich Text Letter
   was reopened.
   With this fix, CARLOS uses the signature ID in a local path such as
   `/oscar/imageRenderingServlet` to display and print the original imported
   image. You do not need to re-sign the form or connect to the old server.
-  PDF generation stops if a mapped pad signature or an embedded letter
-  signature fails to load or is hidden in the print layout. This also applies
-  to letter signatures saved in CARLOS. A screen-only duplicate is allowed
-  when the same signature is visible in print. Review the original before sending.
+  CARLOS holds the PDF back and asks you when a pad or letter signature fails
+  to load or is hidden in the print layout. This also applies to letter
+  signatures saved in CARLOS. A screen-only duplicate is allowed when the same
+  signature is visible in print. Review the original before sending.
+- **Corrections from the review.** The rewritten parts were reviewed, and the
+  faults found there are corrected. Some corrections need a step from you: see
+  [After the corrections from the review](#after-the-corrections-from-the-review).
 - **Translations.** French, Spanish, Polish and Portuguese messages that showed
   codes such as "xe9" in place of accented letters now display correctly.
 
@@ -702,10 +701,6 @@ preserved. Certificate regeneration keeps an operator-stopped nginx stopped.
 Unattended installs announce a retained true debconf stop-port-conflicts answer;
 fresh defaults remain false and saved/preseeded choices are retained.
 
-Audit purge now verifies and durably stores exact locked cohorts before deleting
-them. Failures retain recoverable backups and report partial completion explicitly.
-See [audit purge and recovery](audit-log-purge.md) for client/TLS prerequisites.
-
 A release tag builds the WAR and software bill of materials into a draft. The
 Debian workflow adds the packages, verifies their versions, checksums and
 provenance against the tagged build, and publishes the verified assets. An
@@ -714,17 +709,17 @@ existing frozen draft can also use the full release qualification matrix. The
 
 ## eForm signatures
 
-A saved eForm signature is shown only when its stored address is this server's own:
-`/imageRenderingServlet?source=signature_stored` and a numeric signature id, under the deployed
-context path (read from the server, so a context such as `/clinic+east` works) or written without
-one. The form then holds that address. Any other saved value, such as one written under a different
-context path, now shows a note that the saved signature cannot be shown, instead of an empty space
-that looks unsigned, and is kept unchanged. A new signature the form cannot accept is reported the
-same way.
+A saved eForm signature is shown when its stored address is a local one:
+`/imageRenderingServlet?source=signature_stored` and a numeric signature id, written without an
+application path or under a path of one segment. That covers the deployed path, OSCAR 19's
+`/oscar`, and the path a clinic used before it was changed. An address that names another host or a
+deeper path is not used. Then, and when the image itself cannot be loaded, the form shows a note
+that the saved signature cannot be shown, instead of an empty space that looks unsigned, and the
+value is kept unchanged. A new signature the form cannot accept is reported the same way.
 
-A signature `width` or `height` passed to `signatureControl.initialize` is now applied only when it
-is a whole number of pixels (`200`) or a percentage (`50%`). Other values, such as `200px` or
-`199.5`, are ignored.
+The signature position passed to `signatureControl.initialize` may be a whole or decimal number,
+also negative, in px, %, em, rem, cm, mm, in or pt. The size may be a number of pixels or a
+percentage.
 
 ## Measurement charts, CML revisions and CDM forms
 
@@ -861,9 +856,12 @@ behavior differently, this section is the current one.
   appointment and consultation responses carry `hin` as before. Patients the caller may
   not read are still left out of lists and totals, and SIN is still not returned.
 - **Provider billing identifiers are returned without `_billing` read.** `billingNo`,
-  `ohipNo`, `hsoNo` and `rmaNo` appear wherever a provider record is returned over REST
-  or SOAP. The older REST rule that another provider's record is a summary unless the
-  caller is that provider or an administrator is unchanged.
+  `ohipNo`, `hsoNo` and `rmaNo` appear where the answer includes the provider's record over
+  REST or SOAP. Two answers only name a provider, by number, name and type: the OAuth status
+  route (`oauth/info`) and a patient's own `provider`, `doctors`, `nurses` and `midwives`. A
+  client that needs the billing identifiers reads the provider from `providerService`. The
+  older REST rule that another provider's record is a summary unless the caller is that
+  provider or an administrator is unchanged.
 - **`X-Carlos-Appointment-Write-Mode` is honoured on a deployed server.** The header was
   read from the wrong request object behind the service proxy and ignored. `guarded`
   now requires `editVersion` (HTTP 400 without it), `legacy-echo` ignores an echoed
@@ -953,6 +951,10 @@ report again. Downloads are never cached by the browser.
   to previews. Upload Remittance Files remains available alongside Manage
   Teleplan. The writer includes claim comments in P58 and rounds WorkSafeBC
   service units up in P20. Previously exported files remain unchanged.
+- After the upgrade, open Bill Status and choose **Not Submitted**. ICBC claims that an
+  earlier version set aside after a resubmission are marked UNSENT there. A WorkSafeBC bill
+  that was resubmitted in an earlier version may have gone to MSP instead: check the
+  resubmitted WorkSafeBC bills against your remittances.
 - When a single provider exceeds 9,000 Teleplan records, Generate stops
   between invoices and prompts you to generate the remaining invoices.
   Send the resulting files in sequence. For multiple providers, select
@@ -1039,10 +1041,11 @@ counts the rows that are shown, and a list that cannot be loaded says so
   showing it. Deleting requires document write access and a form submission.
 - Creating and updating providers requires write access to `_admin` or
   `_admin.userAdmin`. Saving BC Billing Settings requires `_admin` write access.
-  Teleplan operations that save or submit data require billing read access plus
-  write access to `_billing` or `_admin.billing`. The configured
-  `BILLING_SUPERUSER` is the only account that can change the Teleplan password.
-  Eligibility lookups still require only billing read access. Review custom roles
+  The Teleplan page opens with read access to `_billing` or `_admin.billing`.
+  Operations that save or submit data require write access to either one, and Get
+  Remittance requires write access to `_admin.billing`, as the import does. The
+  configured `BILLING_SUPERUSER` is the only account that can change the Teleplan
+  password. Eligibility lookups require `_billing` read access. Review custom roles
   that previously used read grants to save these settings.
 - Providers with `_lab` write access can view and change their own lab forwarding
   rules. Accessing another provider's rules also requires `_admin` or
@@ -1341,7 +1344,8 @@ Packaging:
   front-door site uses variables and connection zones that the candidate declared in
   `carlos-emr-limits.conf`. That file is a conffile, so an installation that had edited it kept
   its own copy on upgrade, `nginx -t` failed and nginx did not start after the next reboot. The
-  declarations now live in a new file, `conf.d/carlos-emr-site-http.conf`, that is always
+  declarations now live in new files, `conf.d/carlos-emr-site-http.conf`,
+  `conf.d/carlos-emr-smart-http.conf` and `conf.d/carlos-emr-mobile-http.conf`, that are always
   installed with the site.
 - **nginx also starts after upgrading from a release before 2026.08.0-beta10 with an edited
   limits file.** A `carlos-emr-limits.conf` kept from 2026.08.0-beta9 or earlier does not declare
@@ -1353,7 +1357,106 @@ Packaging:
   read, once `nginx -t` reports it declared twice. A deleted limits file is not replaced, since
   it also declares the upstream; configure prints the command that restores it.
 
+## Corrections from the review of the rewritten parts
+
+The parts that were rewritten for 2026.08 were reviewed against their specifications and the behaviour of the
+earlier version ([#7483](https://github.com/carlos-emr/carlos/issues/7483)). These corrections matter most in daily
+work. [The full list](release-2026.08-review-corrections.md) has every correction that a user can notice.
+
+- **Labs and Inbox.** Results with several abnormal flags are marked abnormal again. Results and comments in several
+  lines are shown in full, and text reports show in the preview and in print. A file that cannot be read under the
+  chosen lab type is refused instead of being filed as an empty report. The classic inbox lists every result.
+- **Hospital reports.** A new version goes unsigned to everyone who held an earlier one, and the record of who signed
+  the original stays. Only the newest version is listed. CARLOS names each report that it could not fetch or read.
+- **Chart.** Charts that hold a group note load again. When a colleague changed a note while you had unsaved text for
+  it, the chart opens on the newest version with your text beside it.
+- **Forms.** Marks on printed Rourke 2017 and 2020 records stand beside the item they belong to. The printed BC
+  Antenatal Record 2020 no longer cuts long entries. Flowsheets name the finding again, so a Yes is no longer read as a
+  completed check.
+- **eForms and letters.** Forms signed in OSCAR 19 show their signature. Boxes that share a name, and boxes that were
+  cleared, are saved as you left them. A PDF is held back when a signature or a picture would be missing in it.
+- **Email and fax.** Email to a patient who refused email is blocked. CARLOS says when a delivery is unconfirmed instead
+  of calling the message not sent.
+- **Patient record.** Saving no longer replaces or erases values that the form does not show or that are not in its lists.
+- **Billing.** BC private statements print each unpaid bill once. BC claims keep apostrophes and accented names readable.
+  Ontario claims that the ministry would refuse are left out of the file and named on the report.
+- **Ontario services.** OLIS reports go only into the chart of their own patient. eReferral messages reach the patient
+  and the referral they name, and the packaged firewall accepts them. eConsult opens with the patient of its window.
+- **ONE ID and connected applications.** A ONE ID session follows the normal inactivity limit. Users can link their own
+  ONE ID with the confirmation of a second person. A connected application gets only the records its user may open.
+- **Reports.** Cancer screening, vaccine and preventive care bonus reports count correctly after their templates are
+  imported again.
+
 ## Upgrade notes
+
+### After the corrections from the review
+
+Before the upgrade:
+
+- **HTTPS host names.** The packaged server closes the connection when a browser asks for a host name it does not know.
+  List every further name in use in `/etc/carlos-emr/nginx/https-names.conf`, for example
+  `server_name emr.clinic.example;`. Access by IP address still works.
+- **Encryption key and settings file.** CARLOS does not start when the encryption key is missing although encrypted data
+  is stored, or when `carlos.properties` in the home folder exists but cannot be read. See
+  [startup encryption key](startup-encryption-key.md).
+
+After the upgrade, every clinic:
+
+- **Stored times.** Specialist appointments, and visits booked by other programs, may be stored one hour early. The
+  upgrade does not correct them. Run the queries in [Stored times of day](stored-times-of-day.md) and compare the records
+  with the specialist's confirmation.
+- **Dashboard templates.** Import the templates for breast, cervical and colorectal cancer screening, and the bonus
+  templates for breast, cervical and colorectal screening, flu and childhood immunization, again from
+  `src/main/resources/indicatorXMLTemplates/`. Until then the earlier counts stay.
+- **College Type.** Choose the College Type in each physician's provider record. Without it, letters no longer print
+  "MD". See [Rich Text Letter](rich-text-letter-eform.md).
+- **eForms.** Generate forms made with "Strict User Signatures" again. A clinic that installed the Ontario lab
+  requisition or the Rourke eForms loads `release/ontarioLab.sql`, `release/RourkeEform.sql` and
+  `release/RourkeEformNational.sql` again.
+- **eForm report tables.** Remove a table of the eForm report tool and add it again to get a column for each long field
+  name.
+- **CDM Indicators flowsheet.** A "Yes" entered under the earlier label "Screened" may have meant "screened, negative".
+  It now reads "Depressed: Yes". Check such entries.
+- **Custom flowsheets.** Make a copy again that was filled by hand while copying a template did not work. Press Revert on
+  an item that was saved with a wrong rule.
+- **Periodic Health Visit flowsheet.** Adacel, Boostrix and shingles vaccines that were entered from this sheet are
+  stored as the children's vaccine (DTaP) or as chickenpox vaccine (Var, VZ). The sheet no longer lists them and says
+  that Preventions has no entry. Look in Preventions before you give a dose. To correct a record, enter the dose again
+  under Tdap, RZV (Shingrix) or LZV (Zostavax) with its original date and lot, then delete the wrong record. Some adults
+  did have chickenpox vaccine, so look at each record. A clinic's own copy of this flowsheet keeps the earlier lines and
+  goes on storing doses under the wrong type until the copy is made again.
+- **ICBC claims (BC).** ICBC claims that were corrected or resubmitted in an earlier version were set aside and never
+  sent. In Billing, Bill Status, choose Not Submitted, all practitioners and no dates, and leave every bill type ticked:
+  these claims are marked UNSENT. CARLOS does not send them by itself, because one can have been paid meanwhile. Check
+  each one. For a claim over 90 days old choose a submission code in Adjust Bill, then resubmit it.
+- **Health numbers.** When two charts hold the same health number, correct one of them. Until then the Master Record is
+  not saved.
+- **Episodes.** Roles without chart rights, such as receptionist, no longer see or save episodes.
+- **Firewall log.** Remove old copies of `/var/log/carlos-emr/modsec/modsec_audit.log`. They can hold a password that the
+  firewall refused by mistake. Change such a password.
+- **Password history.** A value of `password.pastPasswordsToNotUse` that is not a number switches the rule off.
+
+Ontario:
+
+- **ONE ID.** Give the right `_admin.oneid.recovery` to at least two people. A clinic that already activated a profile
+  checks the corrected issuer, then saves, validates and activates it. When `oneid.gateway.allowedOrigins` is set in the
+  server file, add `https://provider.ontariohealth.ca` and the address of the context service.
+- **SMART applications.** Enter the FHIR R4 Base URL in the eReferral and SMART settings. Without it every application is
+  refused. Then press the button that creates the signing key.
+- **eReferral and eConsult.** Enter the credential of the messaging partner, and a CMS entry under Subscribed Gateway
+  Products.
+- **OLIS.** Upload the Test Request Nomenclature. Complete the licence type of the providers listed on the OLIS settings
+  page.
+- **Hospital reports.** Two active providers with one licence number leave a report unassigned: correct the records.
+  Press Retry Skipped Files once. Mark reports as independent again that were marked before the upgrade.
+
+British Columbia:
+
+- **Area code.** Clear `phoneprefix = 905-` in `/etc/carlos-emr/carlos.properties`, or enter the clinic's own area code.
+- **Billing debits.** Compare debits of 1,000 dollars or more that were entered with cents. Their cents were cut and
+  cannot be restored automatically.
+
+Before a return to an older version, note the mail password. It is now stored encrypted and has to be entered again there.
 
 ### Startup configuration and mandatory modern chart
 

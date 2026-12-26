@@ -19,6 +19,7 @@ package io.github.carlos_emr.carlos.lab.ca.all;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -258,6 +259,21 @@ public class LabMeasurementFilingService {
         });
     }
 
+    /**
+     * Files the current one of an OLIS report's stored copies, as {@link #fileAfterCommit} does, after
+     * the caller has linked those copies to a chart.
+     *
+     * @param copies        List&lt;Integer&gt; lab numbers of the copies, all linked to the chart
+     * @param demographicNo int the chart
+     * @return int how many measurements the current copy holds
+     */
+    public int fileCurrentOlisCopyAfterCommit(List<Integer> copies, int demographicNo) {
+        String current = Hl7textResultsData.currentOlisVersion(copies.stream().map(String::valueOf).toArray(String[]::new));
+        LabMeasurementFilingDto filing = filingReader.apply(current, String.valueOf(demographicNo));
+        fileAfterCommit(filing);
+        return filing.measurements().size();
+    }
+
     /** What runs after the commit: never throws, except for a {@link VirtualMachineError}. */
     void filedAfterCommit(LabMeasurementFilingDto dto) {
         try {
@@ -421,17 +437,23 @@ public class LabMeasurementFilingService {
             return Result.PATIENT_CHANGED;
         }
 
+        // OLIS reports are followed through a merge of charts: a correction replaces what the old chart holds.
+        Set<Integer> charts = dto.olis() == null || dto.patient() == null
+                ? Collections.singleton(dto.patient()) : Hl7textResultsData.chartsOfPatient(dto.patient());
         // Reused accessions can span patients. Select this chart's reports before ranking revisions.
         String[] patientChain = matchingLabs.apply(labNo, version -> {
             if (!lockedReports.containsKey(version)) {
                 throw new IllegalStateException("The resolved lab chain extends beyond the locked reports");
             }
-            return version == report || belongsToPatientChart(version, dto.patient());
+            // A laboratory's own feed can carry the same number; its readings are not copies of the OLIS report.
+            return version == report || (dto.olis() == null || Hl7textResultsData.isOlisReport(version))
+                    && charts.stream().anyMatch(chart -> belongsToPatientChart(version, chart));
         }).split(",");
         if (!Arrays.asList(patientChain).contains(labNo)) {
             throw new IllegalStateException("The incoming lab is absent from its resolved version chain");
         }
-        String current = Hl7textResultsData.currentVersion(patientChain, dto.revisionOrdered(), dto.ontario() || dto.gdml()).trim();
+        String current = (dto.olis() != null ? Hl7textResultsData.currentOlisVersion(patientChain)
+                : Hl7textResultsData.currentVersion(patientChain, dto.revisionOrdered(), dto.ontario() || dto.gdml())).trim();
         if (!labNo.equals(current)) {
             // An older-numbered GDML upload may commit after the newest one filed its partial
             // history. Its pending obligation completes the current report with that earlier part.
@@ -458,7 +480,7 @@ public class LabMeasurementFilingService {
         // A GDML projection can contain prior messages. Recheck its source and routed chart under
         // the same locks that protect the archive, since a prior message may have been rematched.
         var currentFiling = dto.gdml() && dto.patient() != null ? rebuildLockedFiling(labNo, dto.patient(), own) : dto;
-        archive(labNo, dto.patient(), new LinkedHashSet<>(Arrays.asList(patientChain)));
+        archive(labNo, charts, new LinkedHashSet<>(Arrays.asList(patientChain)), dto.olis());
         store(currentFiling.measurements());
         return Result.FILED;
     }
@@ -583,6 +605,14 @@ public class LabMeasurementFilingService {
      * accession can put another patient's report in it.
      */
     private List<Measurement> archive(String labNo, Integer patient, Set<String> versions) {
+        return archive(labNo, Collections.singleton(patient), versions, null);
+    }
+
+    /**
+     * As above, for all charts of the patient; {@code null} stands for no patient. A copy from which OLIS withheld
+     * results leaves another copy's values for those results.
+     */
+    private List<Measurement> archive(String labNo, Set<Integer> charts, Set<String> versions, LabMeasurementFilingDto.OlisCopy olis) {
         List<MeasurementsDeleted> deleted = new ArrayList<>();
         List<Measurement> removed = new ArrayList<>();
         for (String version : versions) {
@@ -591,8 +621,8 @@ public class LabMeasurementFilingService {
                 Integer owner = m.getDemographicId();
                 // With no patient to compare against, replace only this report's own rows.
                 // Otherwise never touch another patient's rows, nor unowned rows of another version.
-                boolean replace = patient == null ? own : (owner != null ? patient.equals(owner) : own);
-                if (replace) {
+                boolean replace = owner == null || charts.contains(null) ? own : charts.contains(owner);
+                if (replace && (own || olis == null || olis.replaces(reportedResult(m)))) {
                     deleted.add(new MeasurementsDeleted(m));
                     removed.add(m);
                 }
@@ -601,6 +631,26 @@ public class LabMeasurementFilingService {
         measurementsDeletedDao.batchPersistAtomically(deleted);
         measurementDao.batchRemoveAtomically(removed);
         return removed;
+    }
+
+    private LabMeasurementFilingDto.ReportedResult reportedResult(Measurement filed) {
+        var identifier = measurementsExtDao.getMeasurementsExtByMeasurementIdAndKeyVal(filed.getId(), "identifier");
+        var observed = filed.getDateObserved();
+        return new LabMeasurementFilingDto.ReportedResult(identifier == null ? "" : identifier.getVal(),
+                observed == null ? null : java.time.Instant.ofEpochMilli(observed.getTime()));
+    }
+
+    /**
+     * What the clinic files a result as: the part of it that {@code HL7_LAB_MEASUREMENT_FILTER} accepts.
+     *
+     * @param result String the result as the report states it
+     * @param labNo  String the lab number, for the log only
+     * @param obr    int the test request index, for the log only
+     * @param obx    int the result index, for the log only
+     * @return String the value to file, or {@code null} to leave the result in the report only
+     */
+    public String measurementValue(String result, String labNo, int obr, int obx) {
+        return Hl7textResultsData.projectableValue(result, labNo, obr, obx);
     }
 
     private void store(List<FiledMeasurementDto> results) {

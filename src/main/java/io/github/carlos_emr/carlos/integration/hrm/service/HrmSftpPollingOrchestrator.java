@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun.RunStatus;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun.TriggerType;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmSftpConfig;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmRemoteFile;
+import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmRemoteFilenameValidator;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpClient;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpClientFactory;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpConnectionSpec;
@@ -56,9 +57,15 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -79,6 +86,15 @@ public class HrmSftpPollingOrchestrator {
     private static final String SYSTEM_AUDIT_USER = "SYSTEM";
     private static final Duration DEFAULT_LEASE_DURATION = Duration.ofMinutes(15);
     private static final int MAX_LEASE_TOKEN_LENGTH = 128;
+    /** The same trouble with files, without and with other reports that arrive in the same poll. */
+    private static final Set<String> FILES_FAILED = Set.of("INGESTION_FAILED", "PARTIAL_INGESTION_FAILURE");
+    /** Deletions that the server refused before and that one poll tries again. */
+    private static final int MAX_DELETE_RETRIES_PER_POLL = 50;
+    /** Keeps a clinic full of users who wait for a report from asking the hospital server all the time. */
+    private static final Duration MANUAL_POLL_GAP = Duration.ofMinutes(5);
+    private static final String LEASE_HELD = "LEASE_HELD";
+    private static final String INTERRUPTED = "INTERRUPTED";
+    private static final String UNEXPECTED_ERROR = "UNEXPECTED_ERROR";
 
     private final HrmFeatureAvailability featureAvailability;
     private final HrmSftpConfigDao configDao;
@@ -225,6 +241,65 @@ public class HrmSftpPollingOrchestrator {
     }
 
     /**
+     * Fetches reports at once for a user who may read them and needs no administrative rights for it (HRM01.02).
+     * Shortly after another fetch by hand nothing is asked of the server, and the result of that fetch is returned.
+     *
+     * @param loggedInInfo LoggedInInfo authenticated user session
+     * @return HrmPollRun execution summary of this fetch, or of the one just before it
+     * @throws SecurityException if the caller may not read hospital reports
+     */
+    public HrmPollRun fetchReports(LoggedInInfo loggedInInfo) {
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)) {
+            throw new SecurityException("missing required sec object (_hrm)");
+        }
+        Optional<HrmPollRun> justBefore = findLastFetchWithinGap();
+        if (justBefore.isPresent()) {
+            return justBefore.get();
+        }
+        LogAction.addLogSynchronous(loggedInInfo, "hrm.poll.manual", "trigger=MANUAL");
+        return executePoll(TriggerType.MANUAL, loggedInInfo.getLoggedInProviderNo());
+    }
+
+    /**
+     * @return Optional containing the time from which {@link #fetchReports} asks the server again, or empty when it
+     *         would do so now
+     */
+    public Optional<Instant> nextFetchAt() {
+        return findLastFetchWithinGap().map(run -> run.getStartedAt().plus(MANUAL_POLL_GAP));
+    }
+
+    private Optional<HrmPollRun> findLastFetchWithinGap() {
+        if (!featureAvailability.isOntarioDeployment()) {
+            return Optional.empty();
+        }
+        Instant now = clock.instant();
+        return inNewReadOnlyTransaction(() -> pollRunDao.findLastManualBetween(now.minus(MANUAL_POLL_GAP), now));
+    }
+
+    /**
+     * Polls at once and fetches again the files that polling skips because processing them failed before.
+     * Files left over because of the per-poll limit, or because no poll could run now, follow in later polls.
+     *
+     * @param loggedInInfo LoggedInInfo authenticated administrator session
+     * @return HrmPollRun execution summary
+     * @throws SecurityException if the caller lacks required HRM administrator write privilege
+     */
+    public HrmPollRun retrySkippedFiles(LoggedInInfo loggedInInfo) {
+        requireHrmAdminWritePrivilege(loggedInInfo);
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
+        if (featureAvailability.isOntarioDeployment()) {
+            int released = releaseSkippedFiles(providerNo);
+            LogAction.addLogSynchronous(loggedInInfo, "hrm.poll.retry", "skippedFiles=" + released);
+        }
+        return executePoll(TriggerType.MANUAL, providerNo);
+    }
+
+    private int releaseSkippedFiles(String auditUser) {
+        return inNewTransaction(() -> Integer.valueOf(
+                pollItemDao.releaseQuarantinedFiles(auditUser, clock.instant()))).intValue();
+    }
+
+    /**
      * Acknowledges an active HRM operational alert after enforcing HRM administrator write privilege.
      *
      * @param loggedInInfo LoggedInInfo authenticated administrator session
@@ -288,15 +363,21 @@ public class HrmSftpPollingOrchestrator {
         String leaseToken = buildLeaseToken(ownerNodeId);
         boolean leaseAcquired = Boolean.TRUE.equals(inNewTransaction(() -> Boolean.valueOf(
                 pollLockDao.tryAcquireLease(
-                        HrmPollLock.DEFAULT_LOCK_NAME, leaseToken, startedAt, leaseDuration, auditUser))));
+                        HrmPollLock.DEFAULT_LOCK_NAME, leaseToken, leaseDuration, auditUser))));
         if (!leaseAcquired) {
-            return persistTerminalRun(triggerType, triggeredByProvider, startedAt, RunStatus.SKIPPED_LOCKED,
-                    "LEASE_HELD", "Another HRM SFTP poll currently holds the distributed poll lease", auditUser);
+            HrmPollRun skipped = persistTerminalRun(triggerType, triggeredByProvider, startedAt,
+                    RunStatus.SKIPPED_LOCKED,
+                    LEASE_HELD, "Another HRM SFTP poll currently holds the distributed poll lease", auditUser);
+            if (triggerType == TriggerType.SCHEDULED) {
+                countSkippedPoll(skipped.getId(), startedAt, auditUser);
+            }
+            return skipped;
         }
 
         HrmPollRun run = null;
         try {
             run = inNewTransaction(() -> {
+                closeUnfinishedRuns(startedAt, auditUser);
                 HrmPollRun r = new HrmPollRun();
                 r.setTriggerType(triggerType.name());
                 r.setTriggeredByProvider(triggeredByProvider);
@@ -329,15 +410,6 @@ public class HrmSftpPollingOrchestrator {
     }
 
     private HrmPollRun runUnderLease(HrmPollRun run, String leaseToken, String auditUser) {
-        HrmDecryptedCredentials credentials;
-        try {
-            credentials = credentialVaultService.loadDecryptedCredentials();
-        } catch (HrmCredentialVaultException e) {
-            return recordPollConnectionFailure(
-                    run, "VAULT_ERROR", "HRM credential vault failed to load active transport credentials",
-                    false, auditUser);
-        }
-
         int discovered = 0;
         int ingested = 0;
         int duplicate = 0;
@@ -346,7 +418,7 @@ public class HrmSftpPollingOrchestrator {
         boolean ackFailureOccurred = false;
         boolean leaseLost = false;
 
-        try (HrmDecryptedCredentials creds = credentials;
+        try (HrmDecryptedCredentials creds = credentialVaultService.loadDecryptedCredentials();
              HrmSftpClient sftpClient = sftpClientFactory.create()) {
             byte[] privateKeyCopy = creds.copySshPrivateKeyBytes();
             byte[] passphraseCopy = creds.copySshPassphraseBytes();
@@ -371,13 +443,11 @@ public class HrmSftpPollingOrchestrator {
                 }
             }
 
-            java.util.Set<String> skipHashes = loadSkippedFilenameHashes(creds.isDeleteRemoteAfterCommit());
+            EarlierResults earlier = loadEarlierResults(creds.isDeleteRemoteAfterCommit());
             List<HrmRemoteFile> remoteFiles;
             try {
                 sftpClient.connect(spec);
-                remoteFiles = skipHashes.isEmpty()
-                        ? sftpClient.listFiles(creds.getRemoteDirectory(), maxFilesPerPoll)
-                        : sftpClient.listFiles(creds.getRemoteDirectory(), maxFilesPerPoll, skipHashes);
+                remoteFiles = listFilesToFetch(sftpClient, creds.getRemoteDirectory(), earlier);
             } catch (HrmSftpException sftpEx) {
                 boolean hostKeyMismatch = sftpEx.getCategory() == Category.HOST_KEY_MISMATCH;
                 return recordPollConnectionFailure(
@@ -397,26 +467,36 @@ public class HrmSftpPollingOrchestrator {
             // Process every discovered file independently: renew the distributed lease across
             // long batches and stop immediately if ownership is lost to prevent overlap.
             for (HrmRemoteFile remoteFile : remoteFiles) {
-                Instant renewNow = clock.instant();
-                boolean stillOwned = Boolean.TRUE.equals(inNewTransaction(() -> Boolean.valueOf(
-                        pollLockDao.renewLease(
-                                HrmPollLock.DEFAULT_LOCK_NAME, leaseToken, renewNow, leaseDuration, auditUser))));
-                if (!stillOwned) {
+                if (!renewLease(leaseToken, auditUser)) {
                     leaseLost = true;
                     logger.warn("Lost HRM SFTP poll lease mid-batch for run={}; halting remaining files", run.getId());
                     break;
                 }
 
-                HrmIngestionResult itemResult = ingestionPipelineService.ingestRemoteFile(
-                        sftpClient,
-                        creds.getRemoteDirectory(),
-                        remoteFile,
-                        creds.getAesDecryptionKeyHex(),
-                        creds.getMaxFileSizeBytes(),
-                        creds.isDeleteRemoteAfterCommit(),
-                        run.getId());
+                HrmIngestionResult itemResult;
+                try {
+                    itemResult = ingestionPipelineService.ingestRemoteFile(
+                            sftpClient,
+                            creds.getRemoteDirectory(),
+                            remoteFile,
+                            creds.getAesDecryptionKeyHex(),
+                            creds.getMaxFileSizeBytes(),
+                            creds.isDeleteRemoteAfterCommit(),
+                            run.getId());
+                } catch (RuntimeException | Error unexpected) {
+                    // On record, so that the next poll takes the files behind this one first.
+                    try {
+                        recordPollItemAndAlerts(run.getId(), remoteFile, new HrmIngestionResult(
+                                Outcome.PERSIST_FAILED, null, null,
+                                HrmRemoteFilenameValidator.sha256Hex(remoteFile.filename()), null, false,
+                                UNEXPECTED_ERROR), auditUser);
+                    } catch (RuntimeException notRecorded) {
+                        unexpected.addSuppressed(notRecorded);
+                    }
+                    throw unexpected;
+                }
 
-                recordPollItemAndAlerts(run.getId(), itemResult, auditUser);
+                recordPollItemAndAlerts(run.getId(), remoteFile, itemResult, auditUser);
 
                 switch (itemResult.outcome()) {
                     case INGESTED:
@@ -450,6 +530,13 @@ public class HrmSftpPollingOrchestrator {
                 }
             }
 
+            if (failed > 0) {
+                releaseFilesRefusedUnderFormerSettings(creds, auditUser);
+            }
+            if (!leaseLost && creds.isDeleteRemoteAfterCommit() && earlier.hasUndeletedFiles()) {
+                ackFailureOccurred |= !deleteStoredFiles(
+                        sftpClient, creds.getRemoteDirectory(), earlier, run.getId(), leaseToken, auditUser);
+            }
             if (leaseLost) {
                 return finalizeCompletedRun(
                         run, discovered, ingested, duplicate, failed + 1, transientFailed + 1,
@@ -458,46 +545,228 @@ public class HrmSftpPollingOrchestrator {
             return finalizeCompletedRun(
                     run, discovered, ingested, duplicate, failed, transientFailed,
                     ackFailureOccurred, false, auditUser);
-        } catch (RuntimeException unexpected) {
-            logger.warn("Unexpected error during HRM poll run={}", run.getId());
-            if (discovered > 0 || ingested > 0 || duplicate > 0 || failed > 0) {
-                return finalizeCompletedRun(
-                        run, discovered, ingested, duplicate, failed + 1, transientFailed + 1,
-                        ackFailureOccurred, false, auditUser);
-            }
+        } catch (HrmCredentialVaultException e) {
             return recordPollConnectionFailure(
-                    run, "UNEXPECTED_ERROR", "HRM poll cycle encountered an unexpected internal error",
+                    run, "VAULT_ERROR", "HRM credential vault failed to load active transport credentials",
                     false, auditUser);
+        } catch (RuntimeException | Error unexpected) {
+            logger.warn("Unexpected error during HRM poll run={}", run.getId());
+            HrmPollRun closed = discovered > 0 || ingested > 0 || duplicate > 0 || failed > 0
+                    ? finalizeCompletedRun(
+                            run, discovered, ingested, duplicate, failed + 1, transientFailed + 1,
+                            ackFailureOccurred, false, auditUser)
+                    : recordPollConnectionFailure(
+                            run, UNEXPECTED_ERROR, "HRM poll cycle encountered an unexpected internal error",
+                            false, auditUser);
+            if (unexpected instanceof Error error) {
+                throw error;
+            }
+            return closed;
         }
+    }
+
+    /**
+     * This poll holds the lease, so a run that is still marked as running is not at work: its server stopped in the
+     * middle of it. Runs from before the last success say nothing about polling now and are only closed.
+     */
+    private void closeUnfinishedRuns(Instant now, String auditUser) {
+        List<HrmPollRun> unfinished = pollRunDao.findByStatus(RunStatus.RUNNING);
+        if (unfinished.isEmpty()) {
+            return;
+        }
+        HrmSftpConfig cfg = configDao.findSingletonForUpdate().orElse(null);
+        int failures = 0;
+        for (HrmPollRun run : unfinished) {
+            run.setCompletedAt(now);
+            run.setStatus(RunStatus.FAILED.name());
+            run.setErrorCategory(INTERRUPTED);
+            run.setErrorSummary("HRM poll did not finish because the server stopped or lost the poll lease");
+            run.setLastUpdateUser(auditUser);
+            run.setLastUpdateDate(now);
+            pollRunDao.merge(run);
+            if (cfg != null && (cfg.getLastSuccessAt() == null || run.getStartedAt().isAfter(cfg.getLastSuccessAt()))) {
+                failures = countFailedPoll(cfg, INTERRUPTED, now, auditUser);
+            }
+        }
+        if (failures > 0 && failures >= cfg.getOutageAlertThreshold()) {
+            raiseOutageAlert(cfg, unfinished.getLast().getId(), failures, INTERRUPTED, now, auditUser);
+        }
+    }
+
+    /**
+     * Saving a new key or a higher maximum size released only the failures known by then, not those of a run that
+     * was still working with the settings from before.
+     */
+    private void releaseFilesRefusedUnderFormerSettings(HrmDecryptedCredentials used, String auditUser) {
+        try (HrmDecryptedCredentials current = credentialVaultService.loadDecryptedCredentials()) {
+            if (!used.getAesDecryptionKeyHex().equals(current.getAesDecryptionKeyHex())) {
+                releaseSkippedFiles(auditUser);
+            } else if (current.getMaxFileSizeBytes() > used.getMaxFileSizeBytes()) {
+                inNewTransaction(() -> Integer.valueOf(
+                        pollItemDao.releaseFilesRefusedForSize(auditUser, clock.instant())));
+            }
+        } catch (HrmCredentialVaultException e) {
+            logger.debug("HRM settings are no longer complete; skipped files stay skipped");
+        }
+    }
+
+    /** What to tell about a file that CARLOS will not fetch as it is, or {@code null} for any other outcome. */
+    private static String refusalNotice(String errorCode) {
+        return switch (errorCode == null ? "" : errorCode) {
+            case "FILE_TOO_LARGE", "PAYLOAD_TOO_LARGE" ->
+                    "An HRM report was not received because it is larger than the maximum file size. It stays on the"
+                            + " server. Raise the maximum file size, or ask for the report to be sent another way";
+            case "INVALID_FILENAME" ->
+                    "An HRM report was not received because CARLOS cannot use its file name. It stays on the server."
+                            + " Ask for the report to be sent again under another name";
+            default -> null;
+        };
     }
 
     private static boolean isTerminalPoisonErrorCode(String errorCode) {
         return "FILE_TOO_LARGE".equals(errorCode) || "INVALID_FILENAME".equals(errorCode);
     }
 
-    private java.util.Set<String> loadSkippedFilenameHashes(boolean deleteRemoteAfterCommit) {
-        java.util.LinkedHashSet<String> skipped = new java.util.LinkedHashSet<>();
-        if (!deleteRemoteAfterCommit) {
-            List<String> retained = inNewReadOnlyTransaction(
-                    () -> pollItemDao.findRetainedProcessedFilenameHashes(0));
-            if (retained != null) {
-                skipped.addAll(retained);
-            }
+    /** What earlier polls did with the files that are still on the server, each by the SHA-256 of its name. */
+    private record EarlierResults(Map<String, HrmPollItem> needNoDownload, Map<String, HrmPollItem> last) {
+
+        /** Whether the server lists the file as it was when an earlier poll dealt with it. */
+        boolean isKnown(HrmRemoteFile file) {
+            return isUnchanged(lastResultOf(file), file);
         }
-        List<String> poisoned = inNewReadOnlyTransaction(
-                () -> pollItemDao.findQuarantinedPoisonFilenameHashes(0));
-        if (poisoned != null) {
-            skipped.addAll(poisoned);
+
+        HrmPollItem lastResultOf(HrmRemoteFile file) {
+            return last.get(HrmRemoteFilenameValidator.sha256Hex(file.filename()));
         }
-        return skipped.isEmpty() ? java.util.Collections.emptySet() : java.util.Set.copyOf(skipped);
+
+        boolean needsNoDownload(HrmRemoteFile file) {
+            return isUnchanged(needNoDownload.get(HrmRemoteFilenameValidator.sha256Hex(file.filename())), file)
+                    || isStoredButNotDeleted(file);
+        }
+
+        boolean hasUndeletedFiles() {
+            return last.values().stream().anyMatch(EarlierResults::isUndeleted);
+        }
+
+        /**
+         * The report in this very file is stored, so that the file may be deleted without reading it again. Size and
+         * time have to be on record: another report can arrive under the same name.
+         */
+        boolean isStoredButNotDeleted(HrmRemoteFile file) {
+            HrmPollItem result = lastResultOf(file);
+            return result != null && isUndeleted(result)
+                    && result.getRemoteSizeBytes() != null && result.getRemoteModifiedEpochSeconds() != null
+                    && isUnchanged(result, file);
+        }
+
+        private static boolean isUndeleted(HrmPollItem result) {
+            return Outcome.COMMITTED_ACK_FAILED.name().equals(result.getOutcome());
+        }
     }
 
-    private void recordPollItemAndAlerts(Long pollRunId, HrmIngestionResult itemResult, String auditUser) {
+    private EarlierResults loadEarlierResults(boolean deleteRemoteAfterCommit) {
+        return inNewReadOnlyTransaction(() -> {
+            List<HrmPollItem> needNoDownload = new ArrayList<>(pollItemDao.findQuarantinedFiles());
+            if (!deleteRemoteAfterCommit) {
+                needNoDownload.addAll(pollItemDao.findRetainedProcessedFiles());
+            }
+            return new EarlierResults(
+                    lastByFile(needNoDownload), lastByFile(pollItemDao.findLastResultsOfFilesLeftOnServer()));
+        });
+    }
+
+    private static Map<String, HrmPollItem> lastByFile(List<HrmPollItem> items) {
+        Map<String, HrmPollItem> latest = new HashMap<>();
+        for (HrmPollItem item : items) {
+            latest.merge(item.getRemoteFilenameSha256(), item, (a, b) -> a.getId() > b.getId() ? a : b);
+        }
+        return latest;
+    }
+
+    /**
+     * New files come first: files that fail at every poll must not take the places of reports nobody has seen. The
+     * others follow in turn, those left alone for longest first, because a poll can end at one of them. A release
+     * counts as the failure it ends.
+     */
+    private List<HrmRemoteFile> listFilesToFetch(HrmSftpClient sftpClient, String directory, EarlierResults earlier)
+            throws HrmSftpException {
+        if (earlier.last().isEmpty() && earlier.needNoDownload().isEmpty()) {
+            return sftpClient.listFiles(directory, maxFilesPerPoll);
+        }
+        Comparator<HrmRemoteFile> byLastTry = Comparator.comparing(
+                file -> earlier.isKnown(file) ? earlier.lastResultOf(file) : null,
+                Comparator.nullsFirst(Comparator.comparing(HrmPollItem::getPollRunId)
+                        .thenComparing(HrmPollItem::getId)));
+        return sftpClient.listFiles(directory, Integer.MAX_VALUE, earlier::needsNoDownload).stream()
+                .sorted(byLastTry).limit(maxFilesPerPoll).toList();
+    }
+
+    /**
+     * Tries again to delete files whose report is stored, those left alone for longest first. The directory is
+     * listed anew, because fetching the other files takes a while in which a hospital may replace one.
+     *
+     * @return boolean whether the server deleted every file it was asked to
+     */
+    private boolean deleteStoredFiles(
+            HrmSftpClient sftpClient, String directory, EarlierResults earlier,
+            Long pollRunId, String leaseToken, String auditUser) {
+        List<HrmRemoteFile> files;
+        try {
+            files = sftpClient.listFiles(directory, Integer.MAX_VALUE, file -> !earlier.isStoredButNotDeleted(file));
+        } catch (HrmSftpException e) {
+            logger.warn("HRM poll run={} could not list the files left to delete, category={}",
+                    pollRunId, e.getCategory());
+            return false;
+        }
+        List<HrmRemoteFile> oldestTryFirst = files.stream()
+                .sorted(Comparator.comparing(file -> earlier.lastResultOf(file).getId()))
+                .limit(MAX_DELETE_RETRIES_PER_POLL).toList();
+        boolean allDeleted = true;
+        for (HrmRemoteFile file : oldestTryFirst) {
+            if (!renewLease(leaseToken, auditUser)) {
+                return false;
+            }
+            HrmPollItem stored = earlier.lastResultOf(file);
+            boolean deleted = false;
+            try {
+                sftpClient.deleteFile(directory, file.filename());
+                deleted = true;
+            } catch (HrmSftpException e) {
+                if (e.getCategory() != Category.DELETE_FAILED) {
+                    return false;
+                }
+                allDeleted = false;
+            }
+            recordPollItemAndAlerts(pollRunId, file, new HrmIngestionResult(
+                    deleted ? Outcome.DUPLICATE_EXACT : Outcome.COMMITTED_ACK_FAILED, null,
+                    stored.getHrmDocumentId(), stored.getRemoteFilenameSha256(), stored.getPayloadSha256(),
+                    deleted, deleted ? null : stored.getErrorCode()), auditUser);
+        }
+        return allDeleted;
+    }
+
+    private boolean renewLease(String leaseToken, String auditUser) {
+        return Boolean.TRUE.equals(inNewTransaction(() -> Boolean.valueOf(
+                pollLockDao.renewLease(HrmPollLock.DEFAULT_LOCK_NAME, leaseToken, leaseDuration, auditUser))));
+    }
+
+    /** A hospital may replace a file under the same name. Older rows have only the name to go by. */
+    private static boolean isUnchanged(HrmPollItem seen, HrmRemoteFile file) {
+        return seen != null
+                && (seen.getRemoteSizeBytes() == null || seen.getRemoteSizeBytes() == file.sizeBytes())
+                && (seen.getRemoteModifiedEpochSeconds() == null
+                        || seen.getRemoteModifiedEpochSeconds() == file.modifiedEpochSeconds());
+    }
+
+    private void recordPollItemAndAlerts(
+            Long pollRunId, HrmRemoteFile remoteFile, HrmIngestionResult itemResult, String auditUser) {
         Instant now = clock.instant();
         inNewTransaction(() -> {
             HrmPollItem item = new HrmPollItem();
             item.setPollRunId(pollRunId);
             item.setRemoteFilenameSha256(itemResult.remoteFilenameSha256());
+            item.setRemoteSizeBytes(remoteFile.sizeBytes());
+            item.setRemoteModifiedEpochSeconds(remoteFile.modifiedEpochSeconds());
             item.setPayloadSha256(itemResult.payloadSha256());
             item.setOutcome(itemResult.outcome().name());
             item.setHrmDocumentId(itemResult.hrmDocumentId());
@@ -508,6 +777,11 @@ public class HrmSftpPollingOrchestrator {
             item.setLastUpdateDate(now);
             pollItemDao.persist(item);
 
+            String refusal = refusalNotice(itemResult.errorCode());
+            if (refusal != null) {
+                persistAlert(AlertType.FILE_REFUSED, Severity.WARNING, pollRunId, refusal, auditUser, now);
+                return null;
+            }
             switch (itemResult.outcome()) {
                 case DECRYPT_FAILED:
                     persistAlert(AlertType.DECRYPT_FAILURE, Severity.WARNING, pollRunId,
@@ -520,12 +794,28 @@ public class HrmSftpPollingOrchestrator {
                             auditUser, now);
                     break;
                 case COMMITTED_ACK_FAILED:
-                    persistAlert(AlertType.ACK_FAILURE, Severity.WARNING, pollRunId,
-                            "HRM report committed locally but remote SFTP deletion failed; idempotent dedup will handle retry",
-                            auditUser, now);
+                    // One notice for the refusal, and none for a file whose deletion is only tried again.
+                    if (itemResult.committedOutcome() != null
+                            && !alertEventDao.hasUnacknowledged(AlertType.ACK_FAILURE)) {
+                        persistAlert(AlertType.ACK_FAILURE, Severity.WARNING, pollRunId,
+                                "The HRM server did not let CARLOS delete a report that is stored. CARLOS tries again"
+                                        + " at later polls. Later refusals are not listed until this notice is"
+                                        + " acknowledged",
+                                auditUser, now);
+                    }
                     break;
                 default:
                     break;
+            }
+            // One notice at a time: a hospital that never sends UTF-8 would push the failures off the page.
+            if (itemResult.convertedFrom() != null
+                    && itemResult.committedOutcome() == Outcome.INGESTED
+                    && !alertEventDao.hasUnacknowledged(AlertType.ENCODING_CONVERTED)) {
+                persistAlert(AlertType.ENCODING_CONVERTED, Severity.INFO, pollRunId,
+                        "An HRM report was not sent in UTF-8; CARLOS converted it from " + itemResult.convertedFrom()
+                                + ". Check accents and symbols in new reports. Later conversions are not listed"
+                                + " until this notice is acknowledged",
+                        auditUser, now);
             }
             return null;
         });
@@ -581,23 +871,17 @@ public class HrmSftpPollingOrchestrator {
 
             HrmSftpConfig cfg = configDao.findSingletonForUpdate().orElse(null);
             if (cfg != null) {
-                if (transientFailed == 0 && !leaseLost) {
+                // A run in which every file failed is no success, even when each failure is blamed on its
+                // file: that is also what a wrong decryption key looks like.
+                if (transientFailed == 0 && !leaseLost && finalStatus != RunStatus.FAILED) {
                     cfg.setConsecutiveFailureCount(0);
                     cfg.setLastSuccessAt(completedAt);
                     cfg.setLastFailureCategory(null);
                 } else {
-                    int failures = cfg.getConsecutiveFailureCount() + 1;
-                    cfg.setConsecutiveFailureCount(failures);
-                    cfg.setLastFailureAt(completedAt);
-                    cfg.setLastFailureCategory(finalErrorCategory);
-                    if (failures >= cfg.getOutageAlertThreshold()) {
-                        persistAlert(
-                                AlertType.SFTP_OUTAGE,
-                                Severity.CRITICAL,
-                                managedRun.getId(),
-                                "HRM SFTP polling reached " + failures + " consecutive failed/partial runs",
-                                auditUser,
-                                completedAt);
+                    int failures = countFailedPoll(cfg, finalErrorCategory, completedAt, auditUser);
+                    if (isAlertDue(managedRun, failures, cfg.getOutageAlertThreshold())) {
+                        raiseOutageAlert(
+                                cfg, managedRun.getId(), failures, finalErrorCategory, completedAt, auditUser);
                     }
                 }
                 cfg.setLastUpdateUser(auditUser);
@@ -629,36 +913,133 @@ public class HrmSftpPollingOrchestrator {
             int failures = 1;
             int threshold = HrmSftpConfig.DEFAULT_OUTAGE_ALERT_THRESHOLD;
             if (cfg != null) {
-                failures = cfg.getConsecutiveFailureCount() + 1;
                 threshold = cfg.getOutageAlertThreshold();
-                cfg.setConsecutiveFailureCount(failures);
-                cfg.setLastFailureAt(completedAt);
-                cfg.setLastFailureCategory(errorCategory);
-                cfg.setLastUpdateUser(auditUser);
-                cfg.setLastUpdateDate(completedAt);
-                configDao.saveOrUpdate(cfg);
+                failures = countFailedPoll(cfg, errorCategory, completedAt, auditUser);
             }
 
             if (hostKeyMismatch) {
-                persistAlert(
+                keepOneAlert(
                         AlertType.HOST_KEY_MISMATCH,
-                        Severity.CRITICAL,
+                        cfg,
                         managedRun.getId(),
                         "HRM SFTP server SSH host key failed pinned verification; polling halted fail-closed",
                         auditUser,
                         completedAt);
             }
-            if (failures >= threshold) {
-                persistAlert(
-                        AlertType.SFTP_OUTAGE,
-                        Severity.CRITICAL,
-                        managedRun.getId(),
-                        "HRM SFTP polling failed " + failures + " consecutive times (category=" + errorCategory + ")",
-                        auditUser,
-                        completedAt);
+            if (isAlertDue(managedRun, failures, threshold)) {
+                raiseOutageAlert(cfg, managedRun.getId(), failures, errorCategory, completedAt, auditUser);
             }
             return managedRun;
         });
+    }
+
+    /**
+     * One skipped poll is normal, since a poll started by hand may still be running. Several in a row mean that no
+     * new report has been asked for in all that time.
+     */
+    private void countSkippedPoll(Long pollRunId, Instant now, String auditUser) {
+        inNewTransaction(() -> {
+            HrmSftpConfig cfg = configDao.findSingletonForUpdate().orElse(null);
+            if (cfg != null) {
+                int failures = countFailedPoll(cfg, LEASE_HELD, now, auditUser);
+                if (failures >= Math.max(2, cfg.getOutageAlertThreshold())) {
+                    raiseOutageAlert(cfg, pollRunId, failures, LEASE_HELD, now, auditUser);
+                }
+            }
+            return null;
+        });
+    }
+
+    private static boolean isAlertDue(HrmPollRun run, int failures, int threshold) {
+        return failures >= failuresToTell(run, threshold);
+    }
+
+    /** @return int number of polls in a row without a success, this one included; other reports may have arrived */
+    private int countFailedPoll(HrmSftpConfig cfg, String errorCategory, Instant now, String auditUser) {
+        int failures = cfg.getConsecutiveFailureCount() + 1;
+        cfg.setConsecutiveFailureCount(failures);
+        cfg.setLastFailureAt(now);
+        cfg.setLastFailureCategory(errorCategory);
+        cfg.setLastUpdateUser(auditUser);
+        cfg.setLastUpdateDate(now);
+        configDao.saveOrUpdate(cfg);
+        return failures;
+    }
+
+    private void raiseOutageAlert(
+            HrmSftpConfig cfg, Long pollRunId, int failures, String errorCategory, Instant now, String auditUser) {
+        keepOneAlert(
+                AlertType.SFTP_OUTAGE,
+                cfg,
+                pollRunId,
+                "HRM SFTP polling failed " + (failures > 1 ? failures + " consecutive times " : "")
+                        + "(category=" + errorCategory + ")",
+                auditUser,
+                now);
+    }
+
+    /**
+     * An alert for each failed poll would bury the alerts about single reports, so one alert follows the outage. An
+     * administrator who has acknowledged it wants to hear no more of that outage.
+     */
+    private void keepOneAlert(
+            AlertType type, HrmSftpConfig cfg, Long pollRunId, String message, String auditUser, Instant now) {
+        HrmAlertEvent last = alertEventDao.findLastForUpdate(type).orElse(null);
+        if (last == null || (last.getAcknowledgedAt() != null && isNewTrouble(type, cfg, pollRunId))) {
+            persistAlert(type, Severity.CRITICAL, pollRunId, message, auditUser, now);
+        } else if (last.getAcknowledgedAt() == null) {
+            Instant lastSuccess = cfg == null ? null : cfg.getLastSuccessAt();
+            if (lastSuccess != null && !last.getCreatedAt().isAfter(lastSuccess)) {
+                last.setCreatedAt(now);
+            }
+            last.setPollRunId(pollRunId);
+            last.setMessage(message);
+            last.setLastUpdateUser(auditUser);
+            last.setLastUpdateDate(now);
+            alertEventDao.merge(last);
+        }
+    }
+
+    /**
+     * Whether the acknowledged alerts do not cover what is wrong now. It takes more than a look at the last success:
+     * a single file that can never be stored keeps polls from succeeding while all other reports arrive, and must not
+     * hide that the server is down or that nothing is stored any more. Goes by the order of the runs, because the
+     * clock may have been wrong at any of them.
+     */
+    private boolean isNewTrouble(AlertType type, HrmSftpConfig cfg, Long pollRunId) {
+        HrmPollRun run = pollRunDao.findById(pollRunId).orElse(null);
+        if (run == null || run.getErrorCategory() == null) {
+            return true;
+        }
+        int failuresToTell = type == AlertType.HOST_KEY_MISMATCH ? 1 : failuresToTell(
+                run, cfg == null ? HrmSftpConfig.DEFAULT_OUTAGE_ALERT_THRESHOLD : cfg.getOutageAlertThreshold());
+        boolean filesFailed = FILES_FAILED.contains(run.getErrorCategory());
+        long lastGood = run.getFilesDiscovered() > 0
+                ? pollRunDao.findLastWithoutFailure()
+                : pollRunDao.findLastThatReachedServer();
+        long told = alertEventDao.findLastRunTold(
+                type, filesFailed ? FILES_FAILED : Set.of(run.getErrorCategory()));
+        if (told <= lastGood) {
+            return pollRunDao.countFailuresAfter(lastGood) >= failuresToTell;
+        }
+        if (!filesFailed) {
+            return false;
+        }
+        // Further files may have failed between the last stored report and the acknowledged alert. Nothing is stored
+        // any more then, and each report that fails after it is part of the same outage.
+        long lastStored = pollRunDao.findLastWithReports();
+        if (pollItemDao.countRunsWithNewFailure(lastStored, told, lastStored) > 0) {
+            return false;
+        }
+        // One file that keeps failing while others are stored, or nothing stored in several polls: each of these may
+        // have ended at another file.
+        return pollItemDao.hasFileFailingSince(pollRunId, told, failuresToTell)
+                || pollItemDao.countRunsWithNewFailure(Math.max(told, lastStored), pollRunId, told) >= failuresToTell;
+    }
+
+    /** Somebody waits for the reports of a poll started by hand, so its failure is told at once (HRM03.02). */
+    private static int failuresToTell(HrmPollRun run, int threshold) {
+        return TriggerType.MANUAL.name().equals(run.getTriggerType()) ? 1 : threshold;
     }
 
     private void persistAlert(

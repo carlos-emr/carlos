@@ -431,7 +431,7 @@
 
 <html>
     <head>
-        <title><%=WordUtils.capitalize(userlastname + ", " + org.apache.commons.lang3.StringUtils.substring(userfirstname, 0, 1)) + "-"%><fmt:message key="provider.appointmentProviderAdminDay.title"/></title>
+        <title><fmt:message key="provider.appointmentProviderAdminDay.title"/> &mdash; <carlos:encode value='<%= WordUtils.capitalize(userlastname + ", " + org.apache.commons.lang3.StringUtils.substring(userfirstname, 0, 1)) %>'/></title>
         <script type="text/javascript" src="${pageContext.servletContext.contextPath}/js/global.js"></script>
         <script type="text/javascript" src="${pageContext.servletContext.contextPath}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script> 
         <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -986,18 +986,6 @@
                                     </li>
                                 </security:oscarSec>
 
-                            <%
-                                boolean hide_eConsult = CarlosProperties.getInstance().isPropertyActive("hide_eConsult_link");
-                                if ("on".equalsIgnoreCase(prov) && !hide_eConsult) {
-                            %>
-                            <li id="econ">
-                                <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/econsult"
-                                   onclick="popupOscarRx(625, 1024, this.href); return false;"
-                                   title="<fmt:message key="provider.appointmentProviderAdminDay.eConsult"/>">
-                                    <span><fmt:message key="provider.appointmentProviderAdminDay.eConsult"/></span></a>
-                            </li>
-                            <% } %>
-
 
                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_edoc" rights="r">
                                     <li>
@@ -1357,7 +1345,7 @@
                             <%
                                 for (nProvider = 0; nProvider < numProvider; nProvider++) {
                             %>
-                            <option value="<%=curProvider_no[nProvider]%>"<%=curProvider_no[nProvider].equals(provNum) ? " selected" : ""%>><%=curProviderName[nProvider]%>
+                            <option value="<%=curProvider_no[nProvider]%>"<%=curProvider_no[nProvider].equals(provNum) ? " selected" : ""%>><carlos:encode value='<%= curProviderName[nProvider] %>'/>
                             </option>
                             <%
                                 }
@@ -1598,6 +1586,11 @@
                             Set<String> shownProviders = new LinkedHashSet<>();
                             Set<Integer> shownPatients = new HashSet<>();
 
+                            // The reads below that ask only for these general rights answer a user without them with an
+                            // exception, and one exception would cost the whole day.
+                            boolean canReadPatients = securityInfoManager.hasPrivilegeReadOnly(loggedInInfo1, "_demographic", "r", null);
+                            boolean canReadTicklers = securityInfoManager.hasPrivilegeReadOnly(loggedInInfo1, "_tickler", "r", null);
+
                             // for each providers schedule in the display
                             for (int iterNum = 0; iterNum < iterMax; iterNum++) {
 
@@ -1682,6 +1675,16 @@
                                 shownProviders.add(curProvider_no[nProvider]);
                                 Integer appointmentCount = 0;
 
+                                // Asked for the whole column before any patient is read: a patient whose record is
+                                // closed to this user must not cost the user everyone else's visits.
+                                Set<Integer> columnPatients = new HashSet<>();
+                                for (Appointment appointment : appointments) {
+                                    if (appointment.getDemographicNo() > 0) {
+                                        columnPatients.add(appointment.getDemographicNo());
+                                    }
+                                }
+                                Set<Integer> readablePatients = securityInfoManager.getReadableDemographicIds(loggedInInfo1, columnPatients);
+
                                 for (Appointment appointment : appointments) {
                                     if (!noCountStatus.contains(appointment.getStatus()) && appointment.getDemographicNo() != 0
                                             && shownDate.equals(ScheduleWallClock.localDate(appointment.getAppointmentDate()))
@@ -1690,6 +1693,34 @@
                                         appointmentCount++;
                                     }
                                 }
+
+                                // The hours of the viewer's preferences may end before this provider's visits do. The rows
+                                // below then leave visits out, so the heading says how many, before and after the hours.
+                                int firstDrawnMinute = startHour * 60;
+                                int endDrawnMinute = firstDrawnMinute
+                                        + (Math.floorDiv(endHour * 60 + (60 / depth - 1) * depth - firstDrawnMinute, depth) + 1) * depth;
+                                int visitsBefore = 0;
+                                int visitsAfter = 0;
+                                for (Appointment appointment : appointments) {
+                                    java.time.LocalDate visitDate = ScheduleWallClock.localDate(appointment.getAppointmentDate());
+                                    String site = appointment.getLocation() == null ? "" : appointment.getLocation().trim();
+                                    boolean siteShown = !bMultisites || (selectedSite == null && CurrentSiteMap.get(site) != null) || site.equals(selectedSite);
+                                    if (!shownDate.equals(visitDate) || !siteShown
+                                            || (appointment.getStatus() != null && noCountStatus.contains(appointment.getStatus().trim()))) {
+                                        continue;
+                                    }
+                                    ScheduleWallClock.Interval taken = ScheduleWallClock.occupied(shownDate, visitDate,
+                                            ScheduleWallClock.localTime(appointment.getStartTime()), ScheduleWallClock.localTime(appointment.getEndTime())).orElse(null);
+                                    if (taken != null && taken.lastMinute() < firstDrawnMinute) {
+                                        visitsBefore++;
+                                    } else if (taken != null && taken.firstMinute() >= endDrawnMinute) {
+                                        visitsAfter++;
+                                    }
+                                }
+                                pageContext.setAttribute("visitsBefore", visitsBefore);
+                                pageContext.setAttribute("visitsAfter", visitsAfter);
+                                pageContext.setAttribute("firstHourDrawn", String.format("%02d:%02d", firstDrawnMinute / 60, firstDrawnMinute % 60));
+                                pageContext.setAttribute("endOfHoursDrawn", String.format("%02d:%02d", endDrawnMinute / 60, endDrawnMinute % 60));
 
                                 bColor = bColor ? false : true;
                         %>
@@ -1757,6 +1788,16 @@
                                             <%
                                                 }
                                             %>
+                                            <c:if test="${visitsBefore > 0}">
+                                                <div class="outside-hours"><fmt:message key="${visitsBefore == 1 ? 'schedule.workspace.visitBefore' : 'schedule.workspace.visitsBefore'}">
+                                                    <fmt:param value="${visitsBefore}"/><fmt:param value="${firstHourDrawn}"/>
+                                                </fmt:message></div>
+                                            </c:if>
+                                            <c:if test="${visitsAfter > 0}">
+                                                <div class="outside-hours"><fmt:message key="${visitsAfter == 1 ? 'schedule.workspace.visitAfter' : 'schedule.workspace.visitsAfter'}">
+                                                    <fmt:param value="${visitsAfter}"/><fmt:param value="${endOfHoursDrawn}"/>
+                                                </fmt:message></div>
+                                            </c:if>
 
 
 
@@ -1874,6 +1915,30 @@
 
 
                                                               int demographic_no = appointment.getDemographicNo();
+                                                              String status = appointment.getStatus() != null ? appointment.getStatus().trim() : "";
+                                                              String sitename = appointment.getLocation() != null ? appointment.getLocation().trim() : "";
+                                                              //multi-site. if a site have been selected, only display appointment in that site
+                                                              //(scripts/native-schedule-context.test.js and its neighbours read this condition)
+                                                              boolean isSiteShown = false;
+                                                              if (!bMultisites || (selectedSite == null && CurrentSiteMap.get(sitename) != null) || sitename.equals(selectedSite)) {
+                                                                  isSiteShown = true;
+                                                              }
+
+                                                              // The visit of a patient whose record is closed to this user is drawn as in the
+                                                              // schedule workspace: the block says that the time is taken and nothing else. A
+                                                              // cancelled or missed one is not drawn, for it takes no time any more.
+                                                              if (demographic_no > 0 && !readablePatients.contains(demographic_no)) {
+                                                                  bFirstTimeRs=true;
+                                                                  if (!isSiteShown || noCountStatus.contains(status)) {
+                                                                      continue;
+                                                                  }
+                                                                  bFirstFirstR = false;
+                                                    %>
+                                                    <td class="appt" bgcolor="#FFFFFF" rowspan="<%=iRows%>" nowrap><fmt:message key="schedule.workspace.restricted"/></td>
+                                                    <%
+                                                                  continue;
+                                                              }
+
 															  pageContext.setAttribute("appointment", appointment);
                                                               Demographic demographic = null;
 
@@ -1899,7 +1964,8 @@
                                                                   name = nameBuilder.toString();
                                                               }
                                                               else {
-																  name = appointment.getName();
+																  // A program can book time through the web service without a name.
+																  name = appointment.getName() == null ? "" : appointment.getName();
                                                               }
 
                                                               paramTickler[0]=String.valueOf(demographic_no);
@@ -1908,10 +1974,9 @@
                                                               tickler_note="";
 
                                                              // An unassigned slot carries demographic 0, which SecurityInfoManager
-                                                             // refuses as a patient number; check the general _tickler object for it,
-                                                             // as before that check became strict.
-                                                             if(securityInfoManager.hasPrivilege(loggedInInfo1, "_tickler", "r",
-                                                                     demographic_no > 0 ? String.valueOf(demographic_no) : null)) {
+                                                             // refuses as a patient number; the general _tickler object decides for it.
+                                                             if(canReadTicklers && (demographic_no <= 0 || securityInfoManager.hasPrivilege(loggedInInfo1, "_tickler", "r",
+                                                                     String.valueOf(demographic_no)))) {
                                                                   for(Tickler t: ticklerManager.search_tickler(loggedInInfo1, demographic_no, MyDateFormat.getSysDate(strDate))) {
                                                                       tickler_no = t.getId().toString();
                                                                       tickler_note = t.getMessage()==null?tickler_note:tickler_note + "\n" + t.getMessage();
@@ -1919,7 +1984,7 @@
                                                              }
 
                                                               //alerts and notes
-                                                              DemographicCust dCust = demographicManager.getDemographicCust(loggedInInfo1,demographic_no);
+                                                              DemographicCust dCust = canReadPatients ? demographicManager.getDemographicCust(loggedInInfo1,demographic_no) : null;
 
                                                               ver = "";
                                                               roster = "";
@@ -1943,8 +2008,6 @@
 
                                                                       String reason = appointment.getReason() != null ? appointment.getReason().trim() : "";
                                                                       String notes = appointment.getNotes() != null ? appointment.getNotes().trim() : "";
-                                                                      String status = appointment.getStatus() != null ? appointment.getStatus().trim() : "";
-                                                                      String sitename = appointment.getLocation() != null ? appointment.getLocation().trim() : "";
                                                                       String type = appointment.getType() != null ? appointment.getType() : "";
                                                                       String urgency = appointment.getUrgency();
                                                                       String reasonCodeName = "";
@@ -1981,7 +2044,16 @@
                                                                   String appointmentTooltipSummary = appointmentTooltipSummaryBuilder.toString();
 
                                                                   if (demographic != null) {
-                                                                      name = name + " - " + demographic.getAgeAsOf(new Date(), request.getLocale()) ;
+                                                                      String age = null;
+                                                                      try {
+                                                                          age = demographic.getAgeAsOf(new Date(), request.getLocale());
+                                                                      } catch (NumberFormatException notADate) {
+                                                                          // The stored birth date is not one. The visit is drawn without an age, as in
+                                                                          // the schedule workspace: one record must not cost everyone the whole day.
+                                                                      }
+                                                                      if (age != null) {
+                                                                          name = name + " - " + age;
+                                                                      }
                                                                   }
                                                                   StringBuilder appointmentTooltipFullBuilder = new StringBuilder();
                                                                   appendTooltipLine(appointmentTooltipFullBuilder, "<i class='fa-solid fa-person' aria-hidden='true'></i>", name);
@@ -1996,7 +2068,11 @@
                                                                   String preventionWarning = "";
                                                                   if (!providerPreventionManager.isDisabled() && demographic_no != 0) {
                                                                       // prevention warnings is concatenated "[" + me.getKey() + "=" + me.getValue() + "]"
-                                                                      preventionWarning = providerPreventionManager.getWarnings(loggedInInfo1, String.valueOf(demographic_no));
+                                                                      try {
+                                                                          preventionWarning = providerPreventionManager.getWarnings(loggedInInfo1, String.valueOf(demographic_no));
+                                                                      } catch (NumberFormatException notADate) {
+                                                                          // The rules go by the patient's age, so there are none to show without a birth date.
+                                                                      }
                                                                       preventionWarning = preventionWarning.replaceAll(
                                                                           "\\[[^=\\]]*=([^\\]]*)\\](?:\\r?\\n)?",
                                                                           "$1<br>"
@@ -2013,8 +2089,7 @@
                                                                   bFirstTimeRs=true;
                                                             as.setApptStatus(status);
 
-                                                         //multi-site. if a site have been selected, only display appointment in that site
-                                                   if (!bMultisites || (selectedSite == null && CurrentSiteMap.get(sitename) != null) || sitename.equals(selectedSite)) {
+                                                   if (isSiteShown) {
                                                         shownPatients.add(demographic_no);
                                                         // Check if this is a cancelled appointment (C, CS, CV, N, NS, NV)
                                                         boolean isCancelled = noCountStatus.contains(status);
@@ -2648,7 +2723,8 @@
          * Detect search type from the query string.
          * - comma present → name (Last, First)
          * - 8 pure digits → dob (YYYYMMDD format)
-         * - pure digits or digits + separators → phone
+         * - 10 digits, also with separators, a province (2 letters) or a version code → HIN or phone
+         * - other digits or digits + separators → phone
          * - letters followed by digits → HIN
          * - digit + space + letters → address
          * - default → name
@@ -2656,6 +2732,7 @@
         function detectSearchType(query) {
             if (query.indexOf(',') !== -1) return 'name';
             if (/^\d{8}$/.test(query)) return 'dob';
+            if (/^(?:[A-Za-z]{2}[\s\-]*)?(?:\d[\s\-().+]*){9}\d[\s\-]*[A-Za-z]{0,2}$/.test(query)) return 'hinOrPhone';
             if (/^[\d\s\-().+]+$/.test(query)) return 'phone';
             if (/^[A-Za-z]{2,4}\d{4,}/i.test(query)) return 'hin';
             if (/^\d+\s+[A-Za-z]/i.test(query)) return 'address';

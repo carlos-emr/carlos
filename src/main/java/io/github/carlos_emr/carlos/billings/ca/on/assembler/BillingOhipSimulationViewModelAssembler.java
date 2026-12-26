@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
 import java.util.List;
@@ -149,44 +148,12 @@ public class BillingOhipSimulationViewModelAssembler {
 
     private BillingOhipSimulationViewModel.SimulationPreview buildMultisitePreview(
             HttpServletRequest request, LoggedInInfo loggedInInfo) {
-        String pro = request.getParameter("providers");
-        List<String> errorMessages = new ArrayList<>();
-        DateRange dateRange = resolveDateRange(request);
-
-        var proObj = lookupService.getProviderObj(pro);
-        // Same rule generation enforces before allocating a disk (OhipProviderFields).
-        if (!OhipProviderFields.isWellFormedBillingNumber(proObj.getOhipNo())) {
-            errorMessages.add("The provider's billing code is not correct!");
-        }
-        String proOHIP = proObj.getOhipNo();
-        String groupNo = proObj.getBillingGroupNo();
-        String specialty = proObj.getSpecialtyCode();
-        if (!OhipProviderFields.isWellFormedSpecialtyCode(specialty)) {
-            errorMessages.add("The provider's specialty code is not correct!");
-            specialty = "00";
-        }
-        if (groupNo.length() != PROVIDER_GROUPNO_LENGTH) {
-            errorMessages.add("The provider's group no is not correct!");
-            groupNo = "0000";
-        }
-
-        OhipClaimFileService dbObj = ohipClaimFileFactory.getObject();
-        dbObj.setContextPath(request.getContextPath());
-        dbObj.setEFlag("0");
-        dbObj.setDateRange(dateRange);
-        dbObj.setProviderNo(pro);
-        BillingBatchHeaderDto bhObj = new BillingBatchHeaderDto();
-        bhObj.setSpecId("   ");
-        bhObj.setMohOffice(" ");
-        bhObj.setGroupNum(groupNo);
-        bhObj.setProviderRegNum(proOHIP);
-        bhObj.setSpecialty(specialty);
-        dbObj.setBatchHeaderObj(bhObj);
+        OhipClaimFileService dbObj = newDryRun(request, request.getParameter("providers"));
         dbObj.createSiteBillingFileStr(loggedInInfo, "0", new String[]{"O", "W", "I"});
 
         return new BillingOhipSimulationViewModel.SimulationPreview(
-                true, true, false, errorMessages, dbObj.getHtmlValue(),
-                dbObj.getRecordCount(), 0, dbObj.getBigTotal().toString());
+                true, true, false, List.of(), dbObj.getHtmlValue(),
+                dbObj.getRecordCount(), countErrors(dbObj), dbObj.getBigTotal().toString());
     }
 
     private BillingOhipSimulationViewModel.SimulationPreview buildSoloPreview(
@@ -198,43 +165,7 @@ public class BillingOhipSimulationViewModelAssembler {
         StringBuilder htmlValue = new StringBuilder();
 
         for (String provider : providerList) {
-            StringBuilder errorMsg = new StringBuilder();
-            var proObj = lookupService.getProviderObj(provider);
-            // Same rule generation enforces before allocating a disk (OhipProviderFields).
-            if (!OhipProviderFields.isWellFormedBillingNumber(proObj.getOhipNo())) {
-                errorMsg.append(formatErrorLine("The billing code (" + proObj.getOhipNo()
-                        + ") for providers (" + provider + ") is not correct!"));
-            }
-            String proOHIP = proObj.getOhipNo();
-            String groupNo = proObj.getBillingGroupNo();
-            String specialty = proObj.getSpecialtyCode();
-            DateRange dateRange = resolveDateRange(request);
-
-            if (!OhipProviderFields.isWellFormedSpecialtyCode(specialty)) {
-                errorMsg.append(formatErrorLine("The specialty code (" + specialty
-                        + ") for providers (" + provider + ") is not correct!"));
-                specialty = "00";
-            }
-            if (groupNo.length() != PROVIDER_GROUPNO_LENGTH) {
-                errorMsg.append(formatErrorLine("The group no (" + groupNo
-                        + ") for providers (" + provider + ") is not correct!"));
-                groupNo = "0000";
-            }
-
-            OhipClaimFileService dbObj = ohipClaimFileFactory.getObject();
-            dbObj.setContextPath(request.getContextPath());
-            dbObj.setEFlag("0");
-            dbObj.setDateRange(dateRange);
-            dbObj.setProviderNo(provider);
-            BillingBatchHeaderDto bhObj = new BillingBatchHeaderDto();
-            bhObj.setSpecId("   ");
-            bhObj.setMohOffice(" ");
-            bhObj.setGroupNum(groupNo);
-            bhObj.setProviderRegNum(proOHIP);
-            bhObj.setSpecialty(specialty);
-            dbObj.setBatchHeaderObj(bhObj);
-            dbObj.appendErrorMsg(errorMsg.toString());
-
+            OhipClaimFileService dbObj = newDryRun(request, provider);
             dbObj.createBillingFileStr(loggedInInfo, "0",
                     new String[]{"O", "W", "I"}, true, null, summaryView);
             if (dbObj.getRecordCount() > 0
@@ -244,15 +175,67 @@ public class BillingOhipSimulationViewModelAssembler {
                 bigTotal = bigTotal.add(dbObj.getBigTotal());
                 htmlValue.append(dbObj.getHtmlValue());
             }
-            errorCount += "".equals(dbObj.getErrorMsg()) ? 0 : dbObj.getErrorMsg().split("<br>").length;
-            errorCount += "".equals(dbObj.getErrorFatalMsg())
-                    ? 0 : dbObj.getErrorFatalMsg().split("<br>").length;
+            errorCount += countErrors(dbObj);
             dbObj.setErrorMsg("");
         }
 
         return new BillingOhipSimulationViewModel.SimulationPreview(
                 true, false, summaryView, List.of(), htmlValue.toString(),
                 recordCount, errorCount, bigTotal.toString());
+    }
+
+    /**
+     * A claim-file writer that changes nothing, set up for one provider. Problems with the provider's own billing
+     * fields are already on its error list, so they count towards the verdict of the report.
+     */
+    private OhipClaimFileService newDryRun(HttpServletRequest request, String provider) {
+        StringBuilder errorMsg = new StringBuilder();
+        var proObj = lookupService.getProviderObj(provider);
+        // Same rule generation enforces before allocating a disk (OhipProviderFields).
+        if (!OhipProviderFields.isWellFormedBillingNumber(proObj.getOhipNo())) {
+            errorMsg.append(formatErrorLine("The billing code (" + proObj.getOhipNo()
+                    + ") for providers (" + provider + ") is not correct!"));
+        }
+        String groupNo = proObj.getBillingGroupNo();
+        String specialty = proObj.getSpecialtyCode();
+        if (!OhipProviderFields.isWellFormedSpecialtyCode(specialty)) {
+            errorMsg.append(formatErrorLine("The specialty code (" + specialty
+                    + ") for providers (" + provider + ") is not correct!"));
+            specialty = "00";
+        }
+        if (groupNo.length() != PROVIDER_GROUPNO_LENGTH) {
+            errorMsg.append(formatErrorLine("The group no (" + groupNo
+                    + ") for providers (" + provider + ") is not correct!"));
+            groupNo = "0000";
+        }
+
+        OhipClaimFileService dbObj = ohipClaimFileFactory.getObject();
+        dbObj.setContextPath(request.getContextPath());
+        dbObj.setEFlag("0");
+        dbObj.setDateRange(resolveDateRange(request));
+        dbObj.setProviderNo(provider);
+        BillingBatchHeaderDto bhObj = new BillingBatchHeaderDto();
+        // The multi-site report builds the batch header record and calls a record of the wrong length fatal, so the
+        // fields that a simulation cannot know yet are filled to their full width.
+        bhObj.setTranscId(BillingOnConstants.BATCHHEADER_TRANSACTIONIDENTIFIER);
+        bhObj.setRecId(BillingOnConstants.BATCHHEADER_REORDIDENTIFICATION);
+        bhObj.setSpecId(BillingOnConstants.BATCHHEADER_SPECID);
+        bhObj.setMohOffice(" ");
+        bhObj.setBatchId("0".repeat(12));
+        bhObj.setGroupNum(groupNo);
+        bhObj.setProviderRegNum(proObj.getOhipNo());
+        bhObj.setSpecialty(specialty);
+        dbObj.setBatchHeaderObj(bhObj);
+        dbObj.appendErrorMsg(errorMsg.toString());
+        return dbObj;
+    }
+
+    private static int countErrors(OhipClaimFileService dbObj) {
+        return countErrorLines(dbObj.getErrorMsg()) + countErrorLines(dbObj.getErrorFatalMsg());
+    }
+
+    private static int countErrorLines(String errors) {
+        return "".equals(errors) ? 0 : errors.split("<br>").length;
     }
 
     private DateRange resolveDateRange(HttpServletRequest request) {

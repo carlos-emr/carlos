@@ -161,6 +161,20 @@ public class SmartPlatformConfig extends AbstractModel<Integer> implements Seria
         this.pccgEndpointUrl = pccgEndpointUrl;
     }
 
+    /**
+     * Address messages are sent to, or {@code null} while none is set that CARLOS can reach. The delivery runs without
+     * a signed-in clinician, so a path on the provincial gateway, which needs one, does not count.
+     */
+    public String findPartnerMessagingUrl() {
+        String address = pccgEndpointUrl == null ? "" : pccgEndpointUrl.trim();
+        return address.regionMatches(true, 0, "https://", 0, 8) ? address : null;
+    }
+
+    /** Whether CARLOS sends messages to the partner; nothing is queued for delivery otherwise. */
+    public boolean isMessageDeliveryConfigured() {
+        return enabled && directMessagingEnabled && findPartnerMessagingUrl() != null;
+    }
+
     public String getOtnhubLaunchUrl() {
         return otnhubLaunchUrl;
     }

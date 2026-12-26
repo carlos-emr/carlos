@@ -22,6 +22,8 @@ function ScriptAttach() {
 
 function setfocus() {
     this.focus();
+    // A user without the right to search patients has no search form on this page.
+    if (!document.titlesearch) return;
     document.titlesearch.keyword.focus();
     document.titlesearch.keyword.select();
 }
@@ -99,6 +101,8 @@ function popupS(varpage) {
 }
 
 function checkRosterStatus() {
+    // The clinic can switch the rostering section off: nothing to check, and nothing is saved from it.
+    if (!document.updatedelete.roster_status) return true;
     if (rosterStatusChangedNotBlank()) {
         if (document.updatedelete.roster_status.value == 'RO') {
             //Patient rostered

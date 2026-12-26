@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmReportSubClassAs
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentSubClass;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HrmFacilitySubClassRule;
+import io.github.carlos_emr.carlos.integration.hrm.service.HrmReportStatusBanner;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.Comparator;
 import java.util.List;
@@ -81,7 +82,7 @@ final class HrmDisplayNameResolver {
         }
 
         String status = resolveStatus(document, report);
-        String finalName = "C".equalsIgnoreCase(status) ? CANCELLED_PREFIX + baseName : baseName;
+        String finalName = HrmReportStatusBanner.isCancelled(status) ? CANCELLED_PREFIX + baseName : baseName;
         return new ResolvedLabels(displaySubClass, finalName);
     }
 

@@ -26,6 +26,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
 import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrMessages;
 import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrText;
+import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrEventPatient;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrEventRow;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrIdentityComparison;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrNotice;
@@ -58,12 +59,15 @@ import java.util.List;
 import java.util.Objects;
 import java.util.ResourceBundle;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * The DHDR printout (plan section 11.4, DHDR10). Every page carries the CARLOS and the DHDR
  * patient details, the print date and time, the disclaimer, the confidentiality statement and
  * "Page X of Y". The body lists every event, ungrouped, most recent first, drug dispenses and
  * then pharmacy services, each with all its summary and detail items, then the number of records.
+ * An event DHDR marks as reversed or not completed is printed too, marked and struck out, and is
+ * counted apart from the others.
  *
  * <p>Text goes through {@link PdfFonts}, so a name in any script prints with the bundled faces
  * and never depends on the host's fonts. The page numbers are stamped in a second pass, once the
@@ -122,8 +126,8 @@ public class DhdrHistoryPdfComposer {
             statement = text(bundle, "print.confidentiality");
         }
         try {
-            Header header = new Header(view.identity(), disclaimer(disclaimerUrl), footer(statement),
-                    text(bundle, "print.printedAt", printedAt), bundle);
+            Header header = new Header(pageTop(view.identity(), text(bundle, "print.printedAt", printedAt),
+                    disclaimer(disclaimerUrl), bundle), footer(statement));
             byte[] body = body(view, header, bundle);
             return withPageNumbers(body, bundle);
         } catch (DocumentException | IOException failure) {
@@ -157,19 +161,30 @@ public class DhdrHistoryPdfComposer {
         section(document, text(bundle, "print.drugs"), view.drugEvents(), false, bundle);
         section(document, text(bundle, "print.services"), view.serviceEvents(), true, bundle);
 
-        Paragraph count = PdfFonts.paragraph(text(bundle, "print.count",
-                String.valueOf(view.drugEvents().size() + view.serviceEvents().size())),
-                PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 9));
+        Font countFont = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 9);
+        long records = counted(view.drugEvents()) + counted(view.serviceEvents());
+        long notCompleted = view.drugEvents().size() + view.serviceEvents().size() - records;
+        Paragraph count = PdfFonts.paragraph(text(bundle, "print.count", String.valueOf(records)), countFont);
         count.setSpacingBefore(8f);
         document.add(count);
+        if (notCompleted > 0) {
+            // Both numbers together are the events printed (DHDR13.01).
+            document.add(PdfFonts.paragraph(text(bundle, "print.notCounted", String.valueOf(notCompleted)),
+                    countFont));
+        }
         // A partial list says so again beside its count, which may be pages after the first notice.
         for (DhdrNotice notice : view.notices()) {
-            if ("PARTIAL".equals(notice.kind())) {
+            if ("PARTIAL".equals(notice.kind()) || "BLOCKED_PARTIAL".equals(notice.kind())) {
                 document.add(PdfFonts.paragraph(noticeText(notice), noticeFont));
             }
         }
         document.close();
         return out.toByteArray();
+    }
+
+    /** The events that count: a reversed or uncompleted one is printed, but not as something the patient received. */
+    private static long counted(List<DhdrEventRow> rows) {
+        return rows.stream().filter(row -> !row.notCompleted()).count();
     }
 
     /** A notice's message followed by its items, such as why a list is partial. */
@@ -183,7 +198,7 @@ public class DhdrHistoryPdfComposer {
 
     private static void section(Document document, String heading, List<DhdrEventRow> rows, boolean services,
             ResourceBundle bundle) throws DocumentException {
-        Paragraph title = PdfFonts.paragraph(heading + " (" + rows.size() + ")", PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 10));
+        Paragraph title = PdfFonts.paragraph(heading + " (" + counted(rows) + ")", PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 10));
         title.setSpacingBefore(10f);
         title.setSpacingAfter(4f);
         document.add(title);
@@ -192,7 +207,7 @@ public class DhdrHistoryPdfComposer {
         }
     }
 
-    /** One event: every item as label and value, four pairs to a line. */
+    /** One event: how it is marked, if it is, and every item as label and value, four pairs to a line. */
     private static PdfPTable eventTable(DhdrEventRow row, boolean service, ResourceBundle bundle) {
         List<String[]> items = new ArrayList<>();
         items.add(pair(bundle, "col.dispensedDate", row.dispensedDate()));
@@ -205,15 +220,19 @@ public class DhdrHistoryPdfComposer {
             items.add(pair(bundle, "col.pharmacist", row.pharmacist()));
             items.add(pair(bundle, "col.pharmacyFax", row.pharmacyFax()));
             items.add(pair(bundle, "col.genericName", row.genericName()));
+            items.add(pair(bundle, "col.productName", row.productName()));
             items.add(pair(bundle, "col.prescriber", row.prescriber()));
         } else {
             items.add(pair(bundle, "col.genericName", row.genericName()));
+            items.add(pair(bundle, "col.productName", row.productName()));
             items.add(pair(bundle, row.strengthIsProductDescription() ? "col.productDescription" : "col.strength",
                     row.strength()));
             items.add(pair(bundle, "col.dosageForm", row.dosageForm()));
             items.add(pair(bundle, "col.dose", row.dose()));
             items.add(pair(bundle, "col.frequency", row.frequency()));
             items.add(pair(bundle, "col.instructions", row.instructions()));
+            items.add(pair(bundle, "col.route", row.route()));
+            items.add(pair(bundle, "col.patientInstruction", row.patientInstruction()));
             items.add(pair(bundle, "col.daysSupply", row.daysSupply()));
             items.add(pair(bundle, "col.quantity", row.quantity()));
             items.add(pair(bundle, "col.refillsRemaining", row.refillsRemaining()));
@@ -233,15 +252,29 @@ public class DhdrHistoryPdfComposer {
             items.add(pair(bundle, "col.pharmacist", row.pharmacist()));
             items.add(pair(bundle, "col.pharmacyPhone", row.pharmacyPhone()));
         }
+        if (!row.ingredients().isEmpty()) {
+            items.add(pair(bundle, "col.ingredients", row.ingredients()));
+        }
         if (!row.category().isEmpty()) {
             items.add(pair(bundle, "col.category", row.category()));
         }
         Font label = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 7);
-        Font value = PdfFonts.getFont(BaseFont.HELVETICA, 7);
+        Font value = PdfFonts.getFont(BaseFont.HELVETICA, 7,
+                row.notCompleted() ? Font.STRIKETHRU : Font.NORMAL, Color.BLACK);
         PdfPTable table = new PdfPTable(new float[] {1.1f, 2f, 1.1f, 2f, 1.1f, 2f, 1.1f, 2f});
         table.setWidthPercentage(100f);
         table.setSpacingAfter(6f);
         table.setKeepTogether(true);
+        if (!row.status().isEmpty()) {
+            PdfPCell mark = cell(row.status(), PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 9), true);
+            mark.setColspan(table.getNumberOfColumns());
+            table.addCell(mark);
+        }
+        if (row.patient() != null) {
+            PdfPCell patient = cell(patientText(row.patient()), PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 8), true);
+            patient.setColspan(table.getNumberOfColumns());
+            table.addCell(patient);
+        }
         for (String[] item : items) {
             table.addCell(cell(item[0], label, true));
             table.addCell(cell(item[1], value, false));
@@ -252,6 +285,20 @@ public class DhdrHistoryPdfComposer {
             table.addCell(cell("", value, false));
         }
         return table;
+    }
+
+    /** What is wrong with the event's patient, then each item DHDR sent with the event, marked where it differs. */
+    private static String patientText(DhdrEventPatient patient) {
+        String items = patient.items().stream().map(item -> item.label() + ": " + marked(item.value(), item.mark()))
+                .collect(Collectors.joining(" | "));
+        return items.isEmpty() ? patient.text() : patient.text() + " " + items;
+    }
+
+    private static String marked(String value, String mark) {
+        if (mark.isEmpty()) {
+            return value;
+        }
+        return value.isEmpty() ? mark : value + " (" + mark + ")";
     }
 
     private static String joinedRx(DhdrEventRow row) {
@@ -352,62 +399,120 @@ public class DhdrHistoryPdfComposer {
         return DhdrText.get(bundle, KEY + key, values);
     }
 
+    /**
+     * What stands at the top of every page. The disclaimer and the print time are mandatory, and a
+     * column drops without a word what does not fit it, so the text is measured first: patient
+     * details too long to leave room for the rest are shortened, visibly, to the length that does.
+     */
+    private static List<Paragraph> pageTop(DhdrIdentityComparison identity, String printedAt, String disclaimer,
+            ResourceBundle bundle) throws DocumentException {
+        int longest = identity == null ? 0 : identity.items().stream()
+                .mapToInt(item -> Math.max(item.emr().length(), item.dhdr().length())).max().orElse(0);
+        List<Paragraph> whole = pageTop(identity, longest, printedAt, disclaimer, bundle);
+        if (fitsPageTop(whole)) {
+            return whole;
+        }
+        int fits = 0;
+        int tooLong = longest;
+        while (tooLong - fits > 1) {
+            int middle = (fits + tooLong) >>> 1;
+            if (fitsPageTop(pageTop(identity, middle, printedAt, disclaimer, bundle))) {
+                fits = middle;
+            } else {
+                tooLong = middle;
+            }
+        }
+        List<Paragraph> shortened = pageTop(identity, fits, printedAt, disclaimer, bundle);
+        if (!fitsPageTop(shortened)) {
+            // Only a disclaimer address longer than the header leaves nothing to shorten.
+            throw new IllegalStateException("the DHDR printout header does not fit the page");
+        }
+        logger.warn("Patient details of up to {} characters are too long for the DHDR printout header;"
+                + " they are printed shortened", longest);
+        return shortened;
+    }
+
+    private static List<Paragraph> pageTop(DhdrIdentityComparison identity, int maxLength, String printedAt,
+            String disclaimer, ResourceBundle bundle) {
+        Font bold = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 8);
+        Font normal = PdfFonts.getFont(BaseFont.HELVETICA, 7.5f);
+        Paragraph warning = PdfFonts.paragraph(disclaimer, normal);
+        warning.setSpacingBefore(4f);
+        return List.of(PdfFonts.paragraph(patientLine(identity, true, maxLength, bundle), bold),
+                PdfFonts.paragraph(patientLine(identity, false, maxLength, bundle), bold),
+                PdfFonts.paragraph(printedAt, normal), warning);
+    }
+
+    private static boolean fitsPageTop(List<Paragraph> lines) throws DocumentException {
+        ColumnText column = pageTopColumn(null, LANDSCAPE_LETTER, lines);
+        return !ColumnText.hasMoreText(column.go(true));
+    }
+
+    private static ColumnText pageTopColumn(PdfContentByte canvas, Rectangle page, List<Paragraph> lines) {
+        ColumnText column = new ColumnText(canvas);
+        column.setSimpleColumn(MARGIN, page.getHeight() - MARGIN - HEADER_HEIGHT + 6f, page.getWidth() - MARGIN,
+                page.getHeight() - MARGIN);
+        lines.forEach(column::addElement);
+        return column;
+    }
+
+    /**
+     * "CARLOS patient: Last, First; health card; gender; date of birth (age)", each item marked as
+     * the page marks it (DHDR03.02): "Missing" on the side without a value, and "Does not match"
+     * beside the DHDR value that is not the chart's.
+     */
+    private static String patientLine(
+            DhdrIdentityComparison identity, boolean emr, int maxLength, ResourceBundle bundle) {
+        List<String> values = new ArrayList<>();
+        String age = "";
+        if (identity != null) {
+            for (DhdrIdentityComparison.Item item : identity.items()) {
+                String value = emr ? item.emr() : item.dhdr();
+                String mark = "";
+                if (item.state() == DhdrIdentityComparison.State.MISSING && value.isEmpty()) {
+                    mark = text(bundle, "label.identity.missing");
+                } else if (item.state() == DhdrIdentityComparison.State.MISMATCH && !emr) {
+                    mark = text(bundle, "label.identity.mismatch");
+                }
+                values.add(marked(shortened(value, maxLength), mark));
+            }
+            age = emr ? identity.emrAge() : identity.dhdrAge();
+        }
+        while (values.size() < 5) {
+            values.add("");
+        }
+        return text(bundle, emr ? "print.emrPatient" : "print.dhdrPatient",
+                values.get(1), values.get(0), values.get(2), values.get(3), values.get(4), age);
+    }
+
+    private static String shortened(String value, int maxLength) {
+        if (value.length() <= maxLength) {
+            return value;
+        }
+        boolean splitsCharacter = maxLength > 0 && Character.isHighSurrogate(value.charAt(maxLength - 1));
+        return value.substring(0, splitsCharacter ? maxLength - 1 : maxLength).stripTrailing() + ELLIPSIS;
+    }
+
     /** Draws the patient details, the disclaimer and the statement on every page. */
     private static final class Header extends PdfPageEventHelper {
-        private final DhdrIdentityComparison identity;
-        private final String disclaimer;
+        private final List<Paragraph> top;
         private final Footer footer;
-        private final String printedAt;
-        private final ResourceBundle bundle;
 
-        private Header(DhdrIdentityComparison identity, String disclaimer, Footer footer, String printedAt,
-                ResourceBundle bundle) {
-            this.identity = identity;
-            this.disclaimer = disclaimer;
+        private Header(List<Paragraph> top, Footer footer) {
+            this.top = top;
             this.footer = footer;
-            this.printedAt = printedAt;
-            this.bundle = bundle;
         }
 
         @Override
         public void onEndPage(PdfWriter writer, Document document) {
             Rectangle page = document.getPageSize();
-            float left = MARGIN;
-            float right = page.getWidth() - MARGIN;
-            Font bold = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 8);
-            Font normal = PdfFonts.getFont(BaseFont.HELVETICA, 7.5f);
-
-            ColumnText top = new ColumnText(writer.getDirectContent());
-            top.setSimpleColumn(left, page.getHeight() - MARGIN - HEADER_HEIGHT + 6f, right, page.getHeight() - MARGIN);
-            top.addElement(PdfFonts.paragraph(patientLine("print.emrPatient", true), bold));
-            top.addElement(PdfFonts.paragraph(patientLine("print.dhdrPatient", false), bold));
-            top.addElement(PdfFonts.paragraph(printedAt, normal));
-            Paragraph warning = PdfFonts.paragraph(disclaimer, normal);
-            warning.setSpacingBefore(4f);
-            top.addElement(warning);
-            goQuietly(top);
+            goQuietly(pageTopColumn(writer.getDirectContent(), page, top));
 
             ColumnText bottom = new ColumnText(writer.getDirectContent());
-            bottom.setSimpleColumn(left, MARGIN, right, MARGIN + footer.height() - FOOTER_GAP);
+            bottom.setSimpleColumn(MARGIN, MARGIN, page.getWidth() - MARGIN, MARGIN + footer.height() - FOOTER_GAP);
             bottom.addElement(PdfFonts.paragraph(footer.text(),
                     PdfFonts.getFont(BaseFont.HELVETICA, footer.fontSize())));
             goQuietly(bottom);
-        }
-
-        /** "CARLOS patient: Last, First; health card; gender; date of birth (age)". */
-        private String patientLine(String key, boolean emr) {
-            List<String> values = new ArrayList<>();
-            String age = "";
-            if (identity != null) {
-                for (DhdrIdentityComparison.Item item : identity.items()) {
-                    values.add(emr ? item.emr() : item.dhdr());
-                }
-                age = emr ? identity.emrAge() : identity.dhdrAge();
-            }
-            while (values.size() < 5) {
-                values.add("");
-            }
-            return text(bundle, key, values.get(1), values.get(0), values.get(2), values.get(3), values.get(4), age);
         }
 
         private static void goQuietly(ColumnText column) {

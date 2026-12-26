@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -317,6 +318,33 @@ class FrmVtSaveIntegrityIntegrationTest {
         FrmForm2Action action = submit("save");
 
         assertThat(action.getActionErrors()).contains("errors.range:Weight|0|300");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"save", "exit"})
+    @DisplayName("should refuse the save when a reading is dated in the future")
+    void shouldRefuseWholeSave_whenObservationDateIsInTheFuture(String submit) throws Exception {
+        request.setParameter("value(BPValue)", "120/80");
+        request.setParameter("value(WTValue)", "75");
+        request.setParameter("value(WTDate)", "2099-01-01");
+
+        FrmForm2Action action = submit(submit);
+
+        assertThat(action.getActionErrors()).containsExactly("errors.futureDate:Weight");
+        assertThat(formRows()).as("form rows").isZero();
+        assertThat(measurementRows()).as("measurement rows").isZero();
+        assertThat(redisplayedValues(action)).containsEntry("WTDate", "2099-01-01");
+    }
+
+    @Test
+    @DisplayName("should accept the calendar day after today, which a browser east of the server may already have reached")
+    void shouldSaveMeasurement_whenObservationDateIsTheNextDay() throws Exception {
+        request.setParameter("value(WTValue)", "75");
+        request.setParameter("value(WTDate)", LocalDate.now().plusDays(1).toString());
+
+        assertThat(submit("exit").getActionErrors()).isEmpty();
+
+        assertThat(measurementRows()).isEqualTo(1);
     }
 
     @ParameterizedTest

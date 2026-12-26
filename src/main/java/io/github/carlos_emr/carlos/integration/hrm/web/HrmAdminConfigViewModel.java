@@ -40,7 +40,9 @@ import java.util.List;
  * @param errors         List of safe validation or operational error messages
  * @param vaultStatus    HrmVaultStatus non-secret SFTP transport and credential vault snapshot
  * @param recentRuns     List of recent poll run summaries
- * @param openAlerts     List of unacknowledged operational alerts
+ * @param openAlerts     List of unacknowledged operational alerts on the shown page
+ * @param openAlertCount long number of unacknowledged alerts on all pages
+ * @param alertsPage     int the shown page of the alerts, from 1
  * @since 2026-12-20
  */
 public record HrmAdminConfigViewModel(
@@ -51,7 +53,12 @@ public record HrmAdminConfigViewModel(
         List<String> errors,
         HrmVaultStatus vaultStatus,
         List<PollRunSummary> recentRuns,
-        List<AlertSummary> openAlerts) {
+        List<AlertSummary> openAlerts,
+        long openAlertCount,
+        int alertsPage) {
+
+    /** How many alerts one page of the list shows. */
+    static final int ALERTS_PER_PAGE = 50;
 
     public HrmAdminConfigViewModel {
         outcomeCode = outcomeCode == null ? "" : outcomeCode;
@@ -59,6 +66,16 @@ public record HrmAdminConfigViewModel(
         errors = errors == null ? List.of() : List.copyOf(errors);
         recentRuns = recentRuns == null ? List.of() : List.copyOf(recentRuns);
         openAlerts = openAlerts == null ? List.of() : List.copyOf(openAlerts);
+    }
+
+    /** @return long number of the first alert shown, counted from 1 */
+    public long firstAlertShown() {
+        return (alertsPage - 1L) * ALERTS_PER_PAGE + 1;
+    }
+
+    /** @return long number of the last alert shown, counted from 1 */
+    public long lastAlertShown() {
+        return firstAlertShown() + openAlerts.size() - 1;
     }
 
     /**

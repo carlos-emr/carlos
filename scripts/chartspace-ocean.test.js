@@ -1,10 +1,13 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const vm = require('node:vm');
 
 const SOURCE_PATH = path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'chartspace', 'chartspace-ocean.js');
-const { FakeDocument, byClass, descendants } = require('./chartspace-fake-dom.js');
+const { FakeDocument, byClass, descendants, make } = require('./chartspace-fake-dom.js');
 
 function withDom(fn) {
   const doc = new FakeDocument();
@@ -113,42 +116,386 @@ test('an Ocean box on a page that has jQuery adds only the loader', () => {
   });
 });
 
-test('the shared loader validates ocean-host over HTTPS and injects the toolbar script once the placeholder exists', () => {
-  const source = require('node:fs').readFileSync(path.join(path.dirname(SOURCE_PATH), '../custom/ocean/cme.js'), 'utf8');
-  const appended = [];
-  const attrs = {};
-  const placeholder = {
-    setAttribute(k, v) { attrs[k] = v; }
-  };
-  let hostAttr = 'https://ocean.example.test';
-  const doc = {
-    readyState: 'complete',
-    head: { appendChild(el) { appended.push(el); } },
-    getElementById(id) {
-      if (id === 'mainScript') {
-        return { getAttribute(name) { return name === 'ocean-host' ? hostAttr : null; } };
-      }
-      if (id === 'ocean_placeholder') {
-        return placeholder;
-      }
-      if (id === 'carlosOceanToolbarScript') {
-        return appended.find(el => el.attrs.id === 'carlosOceanToolbarScript') || null;
-      }
-      return null;
-    },
-    createElement(tag) {
-      return { tag, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
+const OCEAN_SCRIPTS = path.join(path.dirname(SOURCE_PATH), '../custom/ocean');
+const TOOLBAR = 'https://ocean.example.test/oscar_resources/OscarToolbar.js';
+
+/** A page with the loader's own script tag; scripts() lists what the loader added to the head. */
+function oceanPage(host) {
+  const doc = new FakeDocument();
+  doc.readyState = 'complete';
+  doc.head = doc.createElement('head');
+  const inBody = doc.getElementById.bind(doc);
+  doc.getElementById = (id) => inBody(id) || descendants(doc.head).find((node) => node.id === id) || null;
+  make(doc, doc.body, 'script', { id: 'mainScript', 'ocean-host': host, src: '/carlos/js/custom/ocean/conreq.js?no-cache=1' });
+  const win = { document: doc, URL, jQuery() {}, timers: [], setTimeout(fn) { this.timers.push(fn); } };
+  return {
+    doc,
+    win,
+    scripts: () => descendants(doc.head).map((script) => script.src),
+    load(name) {
+      const source = fs.readFileSync(path.join(OCEAN_SCRIPTS, name), 'utf8');
+      vm.runInNewContext(source, { window: win, document: doc, URL, URLSearchParams });
     }
   };
-  const win = { document: doc, URL };
-  require('node:vm').runInNewContext(source, { window: win, document: doc, URL });
-  assert.equal(attrs['data-ocean-origin'], 'https://ocean.example.test');
-  assert.equal(appended.length, 1);
-  assert.equal(appended[0].src, 'https://ocean.example.test/ocean/js/oscar/OscarToolbar.js');
+}
 
-  // Invalid / non-HTTPS / IPv4 hosts must be rejected without injecting any script
-  appended.length = 0;
-  hostAttr = 'http://127.0.0.1';
-  require('node:vm').runInNewContext(source, { window: win, document: doc, URL });
-  assert.equal(appended.length, 0);
+/** The chart's placeholder as newCaseManagementView.jsp renders it. */
+function chartPlaceholder(page) {
+  const placeholder = make(page.doc, page.doc.body, 'div', { id: 'ocean_placeholder' });
+  placeholder.style = { display: 'none' };
+  return placeholder;
+}
+
+test('the chart loader shows the placeholder and gives the toolbar its container and host before asking Ocean for it', () => {
+  const page = oceanPage('https%3A%2F%2Focean.example.test');
+  const placeholder = chartPlaceholder(page);
+  let ready = null;
+  page.doc.head.appendChild = function (script) {
+    // The toolbar looks for these as soon as it runs.
+    ready = { container: page.doc.getElementById('ocean_div')?.parentNode.id, host: page.win.oceanHost };
+    return Object.getPrototypeOf(this).appendChild.call(this, script);
+  };
+  page.load('cme.js');
+  assert.deepEqual(page.scripts(), [TOOLBAR]);
+  assert.deepEqual(ready, { container: 'ocean_placeholder', host: 'https://ocean.example.test' });
+  assert.equal(placeholder.style.display, '');
+  assert.equal(placeholder.getAttribute('data-ocean-origin'), 'https://ocean.example.test');
+  assert.equal(page.win.section, undefined, 'the chart leaves the section unnamed, so the toolbar waits for the notes');
+  page.load('cme.js');
+  assert.equal(page.scripts().length + descendants(placeholder).length, 2, 'a second run adds nothing');
+});
+
+test('the chart loader waits for the placeholder and for jQuery, which the toolbar uses at once', () => {
+  const page = oceanPage('https://ocean.example.test');
+  delete page.win.jQuery;
+  page.load('cme.js');
+  const placeholder = chartPlaceholder(page);
+  page.win.timers.shift()();
+  assert.deepEqual(page.scripts(), []);
+  assert.equal(placeholder.style.display, 'none');
+  page.win.jQuery = function () {};
+  page.win.timers.shift()();
+  assert.deepEqual(page.scripts(), [TOOLBAR]);
+  assert.equal(page.win.timers.length, 0);
+});
+
+test('the Ocean loaders refuse a host that is not a public HTTPS name', () => {
+  for (const host of ['http://127.0.0.1', 'http://ocean.example.test', 'https://ocean.local', '']) {
+    const page = oceanPage(host);
+    const placeholder = chartPlaceholder(page);
+    make(page.doc, page.doc.body, 'span', { id: 'ocean' });
+    page.load('global.js');
+    page.load('cme.js');
+    page.load('conreq.js');
+    assert.deepEqual(page.scripts(), [], host);
+    assert.equal(placeholder.style.display, 'none', host);
+    assert.equal(page.doc.getElementById('ocean_div'), null, host);
+  }
+});
+
+/** The placeholder of the page itself: the eChart's own markup, or the one a ChartSpace Ocean box makes. */
+const PLACEHOLDERS = {
+  eChart: /<div id="ocean_placeholder"[\s\S]*?<\/div>/.exec(fs.readFileSync(path.join(__dirname,
+    '../src/main/webapp/WEB-INF/jsp/casemgmt/newCaseManagementView.jsp'), 'utf8'))[0]
+    .replace(/\$\{carlos:forHtmlAttribute\((\w+)\)\}/g, 'FAKE $1'),
+  ChartSpace: `<div id="box"></div><script>${fs.readFileSync(SOURCE_PATH, 'utf8')}</script><script>
+    ChartSpace.oceanBlock('w1', true).render(document.getElementById('box'), { state: 'OK', items: [] },
+      { oceanUnavailable: 'FAKE oceanUnavailable', oceanAddressRefused: 'FAKE oceanAddressRefused' });</script>`
+};
+
+for (const [chart, placeholder] of Object.entries(PLACEHOLDERS)) {
+  test(`the ${chart} says so when the Ocean toolbar cannot be shown`, async (t) => {
+    const browser = await require('./lib/test-chromium').launchTestChromium();
+    t.after(() => browser.close());
+    /** Opens the chart with this Ocean address and answer to the toolbar's script; returns the text to read. */
+    async function shown(host, answer) {
+      const page = await browser.newPage();
+      await page.route('**/*', (route) => (route.request().url().endsWith('/OscarToolbar.js') ? answer(route)
+        : route.fulfill({ contentType: 'text/html', body: `<!DOCTYPE html><html><body>${placeholder}
+          <script>window.jQuery = function () {};</script>
+          <script id="mainScript" ocean-host="${encodeURIComponent(host)}">${
+  fs.readFileSync(path.join(OCEAN_SCRIPTS, 'cme.js'), 'utf8')}</script></body></html>` })));
+      await page.goto('http://carlos.invalid/chart', { waitUntil: 'networkidle' });
+      const text = await page.locator('#ocean_placeholder').innerText();
+      const visible = await page.locator('#ocean_placeholder').isVisible();
+      await page.close();
+      return visible ? text.trim() : '(hidden)';
+    }
+    const toolbar = (route) => route.fulfill({ contentType: 'text/javascript',
+      body: "document.getElementById('ocean_div').textContent = 'FAKE toolbar';" });
+    const host = 'https://ocean.example.test';
+    assert.equal(await shown(host, (route) => route.abort()), 'FAKE oceanUnavailable');
+    assert.equal(await shown(host, (route) => route.fulfill({ status: 404, body: '' })), 'FAKE oceanUnavailable');
+    assert.equal(await shown(host, toolbar), 'FAKE toolbar');
+    for (const refused of ['http://ocean.example.test', 'https://10.1.2.3', 'https://ocean.clinic.local', 'https://oceanhost', '']) {
+      assert.equal(await shown(refused, toolbar), 'FAKE oceanAddressRefused', refused);
+    }
+  });
+}
+
+/**
+ * The consultation form as ConsultationFormRequest.jsp renders it, with its attachments, and a stand-in
+ * for the toolbar's Refer link: it runs the page's eRefer first, then opens Ocean.
+ */
+function consultationPage(attachments) {
+  const page = oceanPage('https://ocean.example.test');
+  const { doc, win } = page;
+  const form = make(doc, doc.body, 'form', { id: 'EctConsultationFormRequest2Form' });
+  form.querySelectorAll = (selector) => byClass(form, selector.replace(/^\./, ''));
+  form.querySelector = (selector) => (selector === 'input[name="CSRF-TOKEN"]' ? { value: 'FAKE-token' } : null);
+  make(doc, form, 'input', { id: 'demographicNo' }).value = '41';
+  make(doc, form, 'input', { id: 'requestId' }).value = '77';
+  make(doc, form, 'span', { id: 'ocean', 'data-attachments-failed': 'FAKE attachments failed',
+    'data-attachments-waiting': 'FAKE attachments waiting' });
+  make(doc, form, 'span', { id: 'oceanReferButton' });
+  attachments.forEach(([name, value]) => Object.assign(make(doc, form, 'input', { className: 'delegateAttachment' }), { name, value }));
+  page.requests = [];
+  page.alerts = [];
+  page.answer = { ok: true, redirected: false };
+  win.fetch = async (url, options) => {
+    page.requests.push({ url, method: options.method, token: options.headers['CSRF-TOKEN'],
+      body: Object.fromEntries(new URLSearchParams(options.body)) });
+    return page.answer;
+  };
+  win.alert = (message) => page.alerts.push(message);
+  page.questions = [];
+  win.confirm = (message) => {
+    page.questions.push(message);
+    page.answer = page.afterQuestion || page.answer;
+    return page.confirmed;
+  };
+  page.load('global.js');
+  page.load('conreq.js');
+  page.opened = 0;
+  page.refer = {
+    click() {
+      let stopped = false;
+      const event = { currentTarget: page.refer, stopImmediatePropagation() { stopped = true; } };
+      win.eRefer(event);
+      if (!stopped) page.opened += 1;
+    }
+  };
+  page.settle = () => new Promise((resolve) => setImmediate(resolve));
+  return page;
+}
+
+test('the consultation loader gives the toolbar its container, host, section and page functions', () => {
+  const page = consultationPage([]);
+  assert.deepEqual(page.scripts(), [TOOLBAR]);
+  assert.equal(page.doc.getElementById('ocean_div')?.parentNode.id, 'ocean');
+  assert.equal(page.win.oceanHost, 'https://ocean.example.test');
+  assert.equal(page.win.section, 'consultation', 'without it the toolbar waits for the notes of a chart');
+  assert.equal(typeof page.win.eRefer, 'function');
+  assert.equal(typeof page.win.attachOceanAttachments, 'function');
+});
+
+test('Refer queues the chosen attachments first and opens Ocean once they are queued', async () => {
+  const page = consultationPage([['docNo', '10'], ['labNo', 'HL7:20'], ['eFormNo', '30'], ['hrmNo', '40']]);
+  page.refer.click();
+  page.refer.click();
+  assert.equal(page.opened, 0, 'Ocean must not open before the attachments are queued');
+  await page.settle();
+  assert.deepEqual(page.requests, [{ url: '/carlos/encounter/eRefer', method: 'POST', token: 'FAKE-token',
+    body: { method: 'attachOceanEReferralConsult', demographicNo: '41', documents: 'D10|LHL7:20|E30|H40|', waitingBatches: 'ask' } }],
+  'a second click while they are being queued sends nothing');
+  assert.equal(page.opened, 1);
+  page.refer.click();
+  await page.settle();
+  assert.equal(page.requests.length, 2, 'a later referral queues its attachments again');
+  assert.equal(page.requests[1].body.waitingBatches, 'remove', 'they replace what this form queued before');
+  assert.equal(page.opened, 2);
+  assert.deepEqual(page.alerts, []);
+});
+
+test('Refer opens Ocean when nothing is attached, even if CARLOS cannot be asked what waits', async () => {
+  for (const answer of [{ ok: true, status: 200, redirected: false }, { ok: false, status: 500 }]) {
+    const page = consultationPage([]);
+    page.answer = answer;
+    page.refer.click();
+    await page.settle();
+    assert.equal(page.opened, 1);
+    assert.deepEqual(page.requests.map((request) => [request.body.documents, request.body.waitingBatches]), [['|', 'ask']]);
+    assert.deepEqual(page.alerts, []);
+  }
+});
+
+test('Refer asks before it goes on while attachments of an earlier referral wait for Ocean', async () => {
+  // Ocean asks only for the patient, so it would take the earlier attachments for this referral.
+  for (const attachments of [[['docNo', '10']], []]) {
+    const page = consultationPage(attachments);
+    page.answer = { ok: false, status: 409, redirected: false };
+    page.confirmed = false;
+    page.refer.click();
+    await page.settle();
+    assert.deepEqual(page.questions, ['FAKE attachments waiting']);
+    assert.equal(page.opened, 0, 'the earlier referral can be finished first');
+    assert.equal(page.requests.length, 1);
+
+    page.confirmed = true;
+    page.afterQuestion = { ok: true, status: 200, redirected: false };
+    page.refer.click();
+    await page.settle();
+    assert.equal(page.opened, 1);
+    assert.deepEqual(page.requests.map((request) => request.body.waitingBatches), ['ask', 'ask', 'remove']);
+    assert.deepEqual(page.alerts, []);
+  }
+});
+
+test('Refer asks again on a later click when this form has queued no attachments itself', async () => {
+  // What waits then was queued by another form or another user, also after a removal the user agreed to.
+  for (const removedFirst of [false, true]) {
+    const page = consultationPage([]);
+    if (removedFirst) {
+      page.answer = { ok: false, status: 409, redirected: false };
+      page.confirmed = true;
+      page.afterQuestion = { ok: true, status: 200, redirected: false };
+    }
+    page.refer.click();
+    await page.settle();
+    assert.equal(page.opened, 1);
+
+    page.requests.length = 0;
+    page.answer = { ok: false, status: 409, redirected: false };
+    page.confirmed = false;
+    page.questions.length = 0;
+    page.afterQuestion = undefined;
+    page.refer.click();
+    await page.settle();
+    assert.deepEqual(page.requests.map((request) => request.body.waitingBatches), ['ask']);
+    assert.deepEqual(page.questions, ['FAKE attachments waiting']);
+    assert.equal(page.opened, 1);
+  }
+});
+
+test('Refer keeps Ocean closed and says so when the attachments cannot be queued', async () => {
+  for (const answer of [{ ok: false }, { ok: true, redirected: true }]) {
+    const page = consultationPage([['docNo', '10']]);
+    page.answer = answer;
+    page.refer.click();
+    await page.settle();
+    assert.equal(page.opened, 0);
+    assert.deepEqual(page.alerts, ['FAKE attachments failed']);
+    page.answer = { ok: true, redirected: false };
+    page.refer.click();
+    await page.settle();
+    assert.equal(page.opened, 1, 'the user can try again');
+  }
+});
+
+test('Refer keeps Ocean closed and says so when an attachment is of a kind Ocean cannot take', async () => {
+  // Ocean takes HL7 labs only, and the queue keeps no source, so another kind must never be sent.
+  // It passes over a form without an error, so the referral would leave without it.
+  for (const refused of [['labNo', 'MDS:20'], ['formNo', '50']]) {
+    const page = consultationPage([['docNo', '10'], refused]);
+    page.refer.click();
+    await page.settle();
+    assert.equal(page.opened, 0, refused[0]);
+    assert.deepEqual(page.requests, [], refused[0]);
+    assert.deepEqual(page.alerts, ['FAKE attachments failed'], refused[0]);
+  }
+});
+
+test('changed attachments of an existing Ocean referral are saved, an emptied list included', async () => {
+  for (const [attachments, documents] of [[[['docNo', '10'], ['labNo', 'HL7:20']], 'D10|LHL7:20|'], [[], '|']]) {
+    const page = consultationPage(attachments);
+    page.win.attachOceanAttachments();
+    await page.settle();
+    assert.deepEqual(page.requests, [{ url: '/carlos/encounter/eRefer', method: 'POST', token: 'FAKE-token',
+      body: { method: 'editOceanEReferralConsult', demographicNo: '41', documents, requestId: '77' } }]);
+    assert.deepEqual(page.alerts, []);
+    page.answer = { ok: false };
+    page.win.attachOceanAttachments();
+    await page.settle();
+    assert.deepEqual(page.alerts, ['FAKE attachments failed']);
+  }
+});
+
+test('a refusal that comes with a text for the user shows that text, any other answer the general one', async () => {
+  const answer = (status, type, text) => ({ ok: false, status, redirected: false,
+    headers: { get: (name) => (name === 'Content-Type' ? type : null) }, text: async () => text });
+  for (const [refusal, shown] of [
+    [answer(403, 'text/plain; charset=UTF-8', 'FAKE reason'), 'FAKE reason'],
+    [answer(403, null, ''), 'FAKE attachments failed'],
+    [answer(403, 'text/html; charset=UTF-8', '<html>FAKE page</html>'), 'FAKE attachments failed'],
+    [answer(500, 'text/plain', 'FAKE trace'), 'FAKE attachments failed']]) {
+    const page = consultationPage([['docNo', '10']]);
+    page.answer = refusal;
+    page.win.attachOceanAttachments();
+    await page.settle();
+    page.refer.click();
+    await page.settle();
+    assert.deepEqual(page.alerts, [shown, shown]);
+    assert.equal(page.opened, 0);
+  }
+});
+
+test('a form stored on an existing Ocean referral does not stop its other attachments from being saved', async () => {
+  // The picker offers no forms on such a referral, so the user could not take the stored one off.
+  const page = consultationPage([['formNo', '50'], ['docNo', '10']]);
+  page.win.attachOceanAttachments();
+  await page.settle();
+  assert.equal(page.requests.length, 1);
+  assert.match(page.requests[0].body.documents, /\bD10\|/);
+  assert.deepEqual(page.alerts, []);
+});
+
+const CONSULTATION_FORM = fs.readFileSync(path.join(__dirname,
+  '../src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp'), 'utf8');
+
+/** One loaded copy of jQuery: it knows only the widgets and data that were set through itself. */
+function jQueryCopy(fields, hasWidgets) {
+  const stored = new Map();
+  const dataOf = (node) => stored.get(node) || stored.set(node, {}).get(node);
+  return (target) => {
+    const node = fields[target] || (typeof target === 'string' ? { handlers: {} } : target);
+    const set = {
+      0: node,
+      append: () => set,
+      appendTo: () => set,
+      val(value) { if (value === undefined) return node.value; node.value = value; return set; },
+      on(type, handler) { node.handlers[type] = handler.bind(node); return set; },
+      data(key, value) { if (value === undefined) return dataOf(node)[key]; dataOf(node)[key] = value; return set; }
+    };
+    if (hasWidgets) {
+      set.autocomplete = (options, term) => {
+        if (options !== 'search') return set.data('ui-autocomplete', { ...options, searches: [] });
+        assert.ok(set.data('ui-autocomplete'), 'cannot call methods on autocomplete prior to initialization');
+        set.data('ui-autocomplete').searches.push(term);
+        return set;
+      };
+    }
+    return set;
+  };
+}
+
+test('the Service and Specialist lists keep working when the toolbar replaces the page\'s jQuery', () => {
+  const lists = CONSULTATION_FORM.slice(CONSULTATION_FORM.indexOf('const pageJQuery'), CONSULTATION_FORM.indexOf('function onServiceSelected('));
+  // The directory may be answered before the toolbar's own jQuery arrives, or after it and before its widgets.
+  for (const toolbarFirst of [false, true]) {
+    const fields = Object.fromEntries(['#serviceInput', '#service', '#specialistInput', '#specialist'].map((id) => [id, { value: '', handlers: {} }]));
+    const pageCopy = jQueryCopy(fields, true);
+    const page = vm.createContext({ jQuery: pageCopy, allServicesData: [], allSpecialistsData: [] });
+    vm.runInContext(lists, page);
+    if (toolbarFirst) page.jQuery = jQueryCopy(fields, false);
+    page.initServiceAutocomplete();
+    page.initSpecialistAutocomplete();
+    page.jQuery = jQueryCopy(fields, true);
+    for (const id of ['#serviceInput', '#specialistInput']) {
+      fields[id].handlers.click();
+      assert.deepEqual(pageCopy(fields[id]).data('ui-autocomplete').searches, [''], id + ' opens its whole list on a click');
+    }
+    // The list stores each entry on what _renderItem returns and reads it back when the entry is chosen.
+    const specialist = { name: 'FAKE-One', serviceNames: [] };
+    const entry = pageCopy(fields['#specialistInput']).data('ui-autocomplete')._renderItem({}, specialist);
+    entry.data('ui-autocomplete-item', specialist);
+    assert.equal(pageCopy(entry[0]).data('ui-autocomplete-item'), specialist, 'a chosen specialist is found again');
+  }
+});
+
+test('the consultation form loads the shared Ocean functions before its loader, only for an Ocean clinic', () => {
+  const block = /<% if \("ocean"\.equals\(props\.get\("cme_js"\)\)\) \{\s*int randomNo[\s\S]*?<% \} %>/.exec(CONSULTATION_FORM)[0];
+  assert.deepEqual(Array.from(block.matchAll(/js\/custom\/ocean\/(\w+\.js)/g), (m) => m[1]), ['global.js', 'conreq.js']);
+  assert.equal(CONSULTATION_FORM.match(/js\/custom\/ocean\/global\.js/g).length, 1);
+  assert.match(CONSULTATION_FORM, /<span id="ocean" [^\n]*data-attachments-failed="\$\{carlos:forHtmlAttribute\(oceanAttachmentsFailed\)\}"/);
+  assert.match(CONSULTATION_FORM, /<span id="ocean" [^\n]*data-attachments-waiting="\$\{carlos:forHtmlAttribute\(oceanAttachmentsWaiting\)\}"/);
 });

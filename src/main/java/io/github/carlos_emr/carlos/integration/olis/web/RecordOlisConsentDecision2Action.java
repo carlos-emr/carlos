@@ -22,42 +22,55 @@
  */
 package io.github.carlos_emr.carlos.integration.olis.web;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException;
 import io.github.carlos_emr.carlos.integration.olis.consent.OlisConsentOverrideCoordinator;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
+import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryProfile;
+import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConsentOverrideLog;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
+import io.github.carlos_emr.carlos.integration.olis.service.OlisQueryGateway;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
 /**
  * {@code POST olis/consentDecision}: records a clinician consent-override decision
  * ({@code CONTINUE}, {@code REFUSE}, or {@code CANCEL}), PHIPA consent basis, and prose reason
- * into {@code olis_consent_override_log} ({@code _lab r}, POST-only).
+ * into {@code olis_consent_override_log} ({@code _lab r}, POST-only). A refusal also ends an override that the
+ * clinician gave over HL7 before; OLIS has to be told about that.
  *
  * @since 2026-12-20
  */
 public class RecordOlisConsentDecision2Action extends ActionSupport {
 
     private static final long serialVersionUID = 1L;
+    private static final Logger LOGGER = MiscUtils.getLogger();
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;
     private final transient OlisConfigDao configDao;
     private final transient OlisConsentOverrideCoordinator consentCoordinator;
+    private final transient DemographicDao demographicDao;
+    private final transient OlisQueryGateway queryGateway;
 
     /**
      * Constructs the consent decision recording action.
@@ -66,16 +79,22 @@ public class RecordOlisConsentDecision2Action extends ActionSupport {
      * @param featureAvailability OlisFeatureAvailability Ontario-region guard
      * @param configDao           OlisConfigDao singleton OLIS config DAO
      * @param consentCoordinator  OlisConsentOverrideCoordinator consent override coordinator
+     * @param demographicDao      DemographicDao patient chart DAO
+     * @param queryGateway        OlisQueryGateway OLIS gateway
      */
     public RecordOlisConsentDecision2Action(
             SecurityInfoManager securityInfoManager,
             OlisFeatureAvailability featureAvailability,
             OlisConfigDao configDao,
-            OlisConsentOverrideCoordinator consentCoordinator) {
+            OlisConsentOverrideCoordinator consentCoordinator,
+            DemographicDao demographicDao,
+            OlisQueryGateway queryGateway) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
         this.consentCoordinator = Objects.requireNonNull(consentCoordinator, "consentCoordinator");
+        this.demographicDao = Objects.requireNonNull(demographicDao, "demographicDao");
+        this.queryGateway = Objects.requireNonNull(queryGateway, "queryGateway");
     }
 
     /**
@@ -153,6 +172,8 @@ public class RecordOlisConsentDecision2Action extends ActionSupport {
         Long txId = parseOptionalLong(request.getParameter("transactionLogId"));
 
         try {
+            boolean heldByOlis = decision == PcoiConsentCodes.Decision.REFUSE
+                    && consentCoordinator.mayOlisHoldHl7Override(loggedInInfo.getLoggedInProviderNo(), demographicNo);
             OlisConsentOverrideLog saved = consentCoordinator.recordConsentDecision(
                     loggedInInfo.getLoggedInProviderNo(),
                     demographicNo,
@@ -168,12 +189,42 @@ public class RecordOlisConsentDecision2Action extends ActionSupport {
             body.put("decision", decision.name());
             body.put("consentBasis", basis.name());
             body.put("blockType", blockType.name());
+            if (heldByOlis) {
+                boolean withdrawn = withdrawInOlis(request, loggedInInfo, demographicNo, config, saved);
+                body.put("withdrawn", withdrawn);
+                body.put("message", LocaleUtils.getMessage(request,
+                        withdrawn ? "olis.search.consent.withdrawn" : "olis.search.consent.notWithdrawn"));
+            }
             OlisWebReplies.writeJson(response, HttpServletResponse.SC_OK, body);
         } catch (OlisValidationException invalid) {
             OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
                     Map.of("ok", false, "errorCode", "VALIDATION_ERROR", "message", invalid.getMessage()));
         }
         return NONE;
+    }
+
+    /** Tells OLIS that the override has ended, and adds to the refusal what OLIS said to that. */
+    private boolean withdrawInOlis(HttpServletRequest request, LoggedInInfo loggedInInfo, Integer demographicNo,
+            OlisConfig config, OlisConsentOverrideLog refusal) {
+        OlisHl7QueryRequest withdrawal = null;
+        if (featureAvailability.isHl7TransportOffered() && config.isHl7SoapEnabled()) {
+            try {
+                // OLIS takes a withdrawal only with a query, so this one asks for as little as possible.
+                withdrawal = ExecuteOlisQuery2Action.patientQuery(request, OlisHl7QueryProfile.Z01, demographicNo,
+                                demographicDao.getDemographicById(demographicNo))
+                        .startTimestamp(Instant.now().minus(Duration.ofHours(1)))
+                        .maxQuantity(1)
+                        .withdrawConsentOverride()
+                        .build();
+            } catch (OlisValidationException incomplete) {
+                LOGGER.warn("The patient record lacks what OLIS needs to end a consent override");
+            }
+        }
+        if (withdrawal == null) {
+            consentCoordinator.recordHl7Result(refusal, OlisConsentOverrideLog.Hl7Result.HL7_NOT_SENT, null);
+            return false;
+        }
+        return queryGateway.withdrawHl7Override(loggedInInfo, withdrawal, refusal);
     }
 
     private static Long parseOptionalLong(String raw) {

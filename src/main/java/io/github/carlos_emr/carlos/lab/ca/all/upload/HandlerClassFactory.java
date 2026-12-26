@@ -57,6 +57,7 @@ import java.util.function.Supplier;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
 public final class HandlerClassFactory {
@@ -196,6 +197,21 @@ public final class HandlerClassFactory {
         }
 
         return HANDLERS.handlerFor(type);
+    }
+
+    /**
+     * Lists the lab types that have a reader of their own in message_config.xml.
+     *
+     * @return the configured names; empty when the configuration cannot be read
+     */
+    public static List<String> configuredTypes() {
+        try (InputStream config = HandlerClassFactory.class.getClassLoader().getResourceAsStream(CONFIG_RESOURCE)) {
+            return XmlUtils.createSecureXmlTreeParser().parse(config).getRootElement().getChildren().stream()
+                    .map(handler -> handler.getAttributeValue("name")).filter(Objects::nonNull).toList();
+        } catch (Exception e) {
+            logger.error("Could not read the configured lab types", e);
+            return List.of();
+        }
     }
 
     // this method is added to get the DefaultHandler during Private/Decryption Key upload in HRM

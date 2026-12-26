@@ -43,6 +43,7 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.PMmodule.utility.DateTimeFormatUtils;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -359,6 +360,8 @@ public class ManageDocument2Action extends ActionSupport {
         String typedDescription = request.getParameter("documentDescription");
         String description = typedDescription == null ? null : typedDescription.trim();
         if (!Document.descriptionFits(description)) throw new DescriptionTooLongException();
+        Date observation = typedObservationDate(request.getParameter("observationDate"));
+        if (observation == null) throw new ObservationDateInvalidException();
         String sourceId = documentId;
         String requestedPatient = destination;
         String filedPatient = singleMetadataParameter("filedPatient");
@@ -373,8 +376,11 @@ public class ManageDocument2Action extends ActionSupport {
             IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(securityInfoManager, info, sourceId);
             CtlDocument primary = ctlDocumentDao.getCtrlDocument(Integer.parseInt(sourceId));
             if (filedPatient != null) {
-                String current = primary != null && primary.isDemographicDocument()
-                        ? String.valueOf(primary.getId().getModuleId()) : "0";
+                // Uploads and received faxes without a patient are stored with module_id -1,
+                // the viewer posts "no patient yet" as 0.
+                Integer owner = primary != null && primary.isDemographicDocument()
+                        ? primary.getId().getModuleId() : null;
+                String current = owner != null && owner > 0 ? String.valueOf(owner) : "0";
                 if (!current.equals(filedPatient) && !current.equals(requestedPatient)) {
                     throw new jakarta.persistence.OptimisticLockException("The document's patient has changed");
                 }
@@ -392,9 +398,10 @@ public class ManageDocument2Action extends ActionSupport {
                 }
             }
             document.setDocdesc(description);
-            document.setDoctype(request.getParameter("docType"));
-            Date observation = UtilDateUtilities.StringToDate(request.getParameter("observationDate"));
-            if (observation != null) document.setObservationdate(observation);
+            // A viewer that does not offer the stored type posts a blank one, which is not a request to clear it.
+            String type = request.getParameter("docType");
+            if (type != null && !type.isBlank()) document.setDoctype(type);
+            document.setObservationdate(observation);
             documentDao.merge(document);
             if (patient != null) routeMetadataPatient(info, document, primary, Integer.parseInt(patient));
             return new MetadataUpdate(sourceId, patient);
@@ -511,6 +518,26 @@ public class ManageDocument2Action extends ActionSupport {
         DescriptionTooLongException() { super("Document description is longer than its column"); }
     }
 
+    /** An observation date that is missing or not a calendar day; refused as the long description is. */
+    private static final class ObservationDateInvalidException extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+        ObservationDateInvalidException() { super("Observation date is missing or is not a calendar day"); }
+    }
+
+    /**
+     * Reads the observation date of the document forms, a free text box that takes dashes or slashes.
+     *
+     * @param typed String the submitted text; may be {@code null}
+     * @return Date the start of that day, or {@code null} when nothing was typed or no such day exists
+     */
+    private static Date typedObservationDate(String typed) {
+        try {
+            return DateTimeFormatUtils.getDateFromString(Objects.toString(typed, "").trim().replace('/', '-'));
+        } catch (IllegalStateException notACalendarDay) {
+            return null;
+        }
+    }
+
     private static final class MetadataWriteFailure extends RuntimeException {
         private static final long serialVersionUID = 1L;
         private final boolean accepted;
@@ -545,9 +572,12 @@ public class ManageDocument2Action extends ActionSupport {
         ObjectNode data = objectMapper.createObjectNode().put("success", false).put("accepted", accepted).put("retryable", false)
                 .put("error", accepted ? "Document outcome is unconfirmed; do not submit again" : "Document update was refused");
         if (cause instanceof DescriptionTooLongException) {
-            // The one refusal the user can correct in the form: say so in their language.
+            // The user can correct this in the form: say so in their language.
             data.put("descriptionTooLong", true).put("error", ResourceBundle.getBundle("oscarResources", request.getLocale())
                     .getString("dms.error.descriptionTooLong"));
+        } else if (cause instanceof ObservationDateInvalidException) {
+            data.put("observationDateInvalid", true).put("error", ResourceBundle.getBundle("oscarResources", request.getLocale())
+                    .getString("dms.error.observationDateInvalid"));
         }
         if (IncomingDocumentCapacityResponse.positiveId(documentId)) data.put("document", Integer.parseInt(documentId));
         try {
@@ -998,6 +1028,17 @@ public class ManageDocument2Action extends ActionSupport {
         IncomingDocumentCapacityResponse.requireStoredDocumentReadAccess(securityInfoManager, info, Integer.parseInt(docNo));
     }
 
+    /** Writes the audit row of one view, filed under the patient the document belongs to. */
+    private void logDocumentRead(String docNo) {
+        String provider = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(); // NOSONAR javabugs:S2259 - every caller has refused a request without a login
+        CtlDocument link = ctlDocumentDao.getCtrlDocument(Integer.parseInt(docNo));
+        if (link != null && link.isDemographicDocument()) {
+            LogAction.addLog(provider, LogConst.READ, LogConst.CON_DOCUMENT, docNo, request.getRemoteAddr(), "" + link.getId().getModuleId());
+        } else {
+            LogAction.addLog(provider, LogConst.READ, LogConst.CON_DOCUMENT, docNo, request.getRemoteAddr());
+        }
+    }
+
     /**
      * Renders a page at the default resolution. Delegates; holds no path sinks of its own.
      *
@@ -1132,8 +1173,7 @@ public class ManageDocument2Action extends ActionSupport {
         String doc_no = request.getParameter("doc_no");
         requireDocumentPatientAccess(request, doc_no);
         log.debug("Document No :{}", LogSafe.sanitize(doc_no));
-        LoggedInInfo liPage = LoggedInInfo.getLoggedInInfoFromSession(request);
-        LogAction.addLog(liPage != null ? liPage.getLoggedInProviderNo() : null, LogConst.READ, LogConst.CON_DOCUMENT, doc_no, request.getRemoteAddr());
+        logDocumentRead(doc_no);
         Document d = documentDao.getDocument(doc_no);
         if (d == null) {
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
@@ -1202,9 +1242,18 @@ public class ManageDocument2Action extends ActionSupport {
         }
         Integer pn = Integer.parseInt(pageNum);
         log.debug("Document No :{}", LogSafe.sanitize(doc_no));
-        LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.READ, LogConst.CON_DOCUMENT, doc_no, request.getRemoteAddr());
 
         Document d = documentDao.getDocument(doc_no);
+        //if the file is not a pdf, use display function, which also writes the audit row
+        if (d != null && !(d.getContenttype().equals("application/pdf") || d.getDocfilename().endsWith(".pdf"))) {
+            try {
+                display();
+            } catch (Exception e) {
+                log.error("Error while displaying document: {}", LogSafe.exceptionTrace(e));
+            }
+            return;
+        }
+        logDocumentRead(doc_no);
         if (d == null) {
             log.error("Document not found for ID: {}", LogSafe.sanitize(doc_no)); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
             try {
@@ -1216,15 +1265,6 @@ public class ManageDocument2Action extends ActionSupport {
         }
 
         log.debug("Rendering selected document"); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
-        //if the file is not a pdf, use display function
-        if (!(d.getContenttype().equals("application/pdf") || d.getDocfilename().endsWith(".pdf"))) {
-            try {
-                display();
-            } catch (Exception e) {
-                log.error("Error while displaying document: {}", LogSafe.exceptionTrace(e));
-            }
-            return;
-        }
 
         String name = d.getDocfilename() + "_" + pn + ".png";
         log.debug("name {}", LogSafe.sanitize(name)); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
@@ -1312,12 +1352,7 @@ public class ManageDocument2Action extends ActionSupport {
         byte[] contentBytes = null;
         String filename = null;
 
-        CtlDocument ctld = ctlDocumentDao.getCtrlDocument(Integer.parseInt(doc_no));
-        if (ctld != null && ctld.isDemographicDocument()) {
-            LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.READ, LogConst.CON_DOCUMENT, doc_no, request.getRemoteAddr(), "" + ctld.getId().getModuleId());
-        } else {
-            LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.READ, LogConst.CON_DOCUMENT, doc_no, request.getRemoteAddr());
-        }
+        logDocumentRead(doc_no);
 
         Document d = documentDao.getDocument(doc_no);
         if (d == null) {
@@ -1327,7 +1362,7 @@ public class ManageDocument2Action extends ActionSupport {
 
         log.debug("Rendering selected document"); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
 
-        docxml = d.getDocxml();
+        docxml = Document.isEconsultImportMarker(d.getDocxml()) ? null : d.getDocxml();
         contentType = d.getContenttype();
         filename = d.getDocfilename();
 
@@ -1671,6 +1706,12 @@ public class ManageDocument2Action extends ActionSupport {
             IncomingDocumentCapacityResponse.filingDescriptionTooLong(request, response);
             return NONE;
         }
+        // The chart lists documents by this date, so one without a readable date is not filed.
+        Date obDate = typedObservationDate(observationDate);
+        if (obDate == null) {
+            IncomingDocumentCapacityResponse.filingObservationDateInvalid(request, response);
+            return NONE;
+        }
 
         String incomingDocDir = CarlosProperties.getInstance().getProperty("INCOMINGDOCUMENT_DIR");
         File incomingDir = validateConfiguredDocumentDirectory(incomingDocDir, "INCOMINGDOCUMENT_DIR");
@@ -1695,7 +1736,6 @@ public class ManageDocument2Action extends ActionSupport {
             File saveDir = validateConfiguredDocumentDirectory(savePath, "DOCUMENT_DIR");
 
 
-            Date obDate = UtilDateUtilities.StringToDate(observationDate);
             String formattedDate = UtilDateUtilities.DateToString(obDate, EDocUtil.DMS_DATE_FORMAT);
             String source = "";
 
@@ -1775,7 +1815,7 @@ public class ManageDocument2Action extends ActionSupport {
                 newDoc.setContentType("application/pdf");
                 newDoc.setNumberOfPages(numberOfPages);
                 doc_no = EDocUtil.addDocumentSQL(newDoc);
-                LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.ADD, LogConst.CON_DOCUMENT, doc_no, request.getRemoteAddr());
+                LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.ADD, LogConst.CON_DOCUMENT, doc_no, request.getRemoteAddr(), demographic_no);
                 routeDocumentToProviders(flagproviders, doc_no);
 
                 PatientLabRoutingDao patientLabRoutingDao = SpringUtils.getBean(PatientLabRoutingDao.class);

@@ -23,8 +23,11 @@
 package io.github.carlos_emr.carlos.integration.olis.schedule;
 
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdSettingException;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.apache.logging.log4j.Logger;
 import org.springframework.beans.BeansException;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
@@ -34,6 +37,8 @@ import org.springframework.context.SmartLifecycle;
  * Eager Ontario-guarded {@link SmartLifecycle} bootstrapper that starts
  * {@link OlisPollingScheduler} automatically on Ontario ({@code billregion=ON}) deployments
  * while remaining a zero-DB, zero-DAO, zero-thread no-op on BC and generic installations.
+ * It is the same no-op in Ontario while {@link OlisFeatureAvailability#isHl7TransportOffered()}
+ * says that polling is not offered.
  *
  * @since 2026-12-20
  */
@@ -41,6 +46,8 @@ public class OlisPollingBootstrap implements SmartLifecycle, ApplicationContextA
 
     /** Bean name of the lazily initialized {@link OlisPollingScheduler}. */
     public static final String SCHEDULER_BEAN_NAME = "olisPollingScheduler";
+
+    private static final Logger logger = MiscUtils.getLogger();
 
     private final OlisFeatureAvailability featureAvailability;
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -66,16 +73,23 @@ public class OlisPollingBootstrap implements SmartLifecycle, ApplicationContextA
 
     @Override
     public synchronized void start() {
-        if (!featureAvailability.isAvailable()) {
+        if (!featureAvailability.isAvailable() || !featureAvailability.isHl7TransportOffered()) {
             return;
         }
         ApplicationContext ctx = this.applicationContextRef.get();
         if (ctx == null || !running.compareAndSet(false, true)) {
             return;
         }
-        OlisPollingScheduler scheduler = ctx.getBean(SCHEDULER_BEAN_NAME, OlisPollingScheduler.class);
-        scheduler.start();
-        this.startedSchedulerRef.set(scheduler);
+        try {
+            OlisPollingScheduler scheduler = ctx.getBean(SCHEDULER_BEAN_NAME, OlisPollingScheduler.class);
+            scheduler.start();
+            this.startedSchedulerRef.set(scheduler);
+        } catch (RuntimeException e) {
+            // The OLIS services also need ONE ID. A wrong ONE ID setting must not keep CARLOS from starting.
+            running.set(false);
+            logger.error("OLIS is not polled until this is corrected and CARLOS is restarted: {}",
+                    OneIdSettingException.describe(e));
+        }
     }
 
     @Override

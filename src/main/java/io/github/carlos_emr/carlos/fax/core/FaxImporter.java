@@ -132,6 +132,11 @@ public class FaxImporter {
     private static final AtomicLong fileCounter = new AtomicLong(0);
 
     private static final String DEFAULT_USER = "-1";
+
+    /** Closes the status text of a fax that could not be fetched; the row is where the count is kept. */
+    private static final String ATTEMPT_NOTE =
+            " Attempt %d; CARLOS tries again while the fax is unread at the fax service.";
+    private static final java.util.regex.Pattern ATTEMPT_COUNT = java.util.regex.Pattern.compile(" Attempt (\\d{1,8});");
     private final FaxConfigDao faxConfigDao;
     private final FaxJobDao faxJobDao;
     private final QueueDocumentLinkDao queueDocumentLinkDao;
@@ -318,6 +323,8 @@ public class FaxImporter {
             // Only account setup/listing failures back off the account. A local document failure
             // must not delay the next provider poll or turn a healthy connection into an outage.
             try {
+                pollBackoff.retainFaxes(accountId, faxList.stream().map(FaxImporter::providerFaxKey)
+                        .collect(java.util.stream.Collectors.toSet()));
                 for (FaxJob receivedFax : faxList) {
 
                     receivedFax.setDirection(FaxJob.Direction.IN);
@@ -350,6 +357,11 @@ public class FaxImporter {
                         continue;
                     }
 
+                    String faxKey = providerFaxKey(receivedFax);
+                    if (!pollBackoff.isFaxDue(accountId, faxKey)) {
+                        continue;
+                    }
+
                     FaxJob faxFile = null;
 
                     if (!FaxJob.STATUS.ERROR.equals(receivedFax.getStatus())) {
@@ -360,7 +372,7 @@ public class FaxImporter {
                                     faxConfig.getProviderType(), e.getHttpStatus(), e.getClass().getSimpleName());
                             receivedFax.setStatus(FaxJob.STATUS.ERROR);
                             receivedFax.setStatusString("Incoming fax download failed. Check the fax service configuration and retry.");
-                            saveFaxJob(new FaxJob(receivedFax));
+                            pollBackoff.holdFax(accountId, faxKey, recordFailedAttempt(receivedFax), pollCheckpoint);
                             continue;
                         }
                     }
@@ -379,7 +391,7 @@ public class FaxImporter {
                         if (receivedFax.getStatusString() == null) {
                             receivedFax.setStatusString("Download or save to incoming directory failed");
                         }
-                        saveFaxJob(new FaxJob(receivedFax));
+                        pollBackoff.holdFax(accountId, faxKey, recordFailedAttempt(receivedFax), pollCheckpoint);
                         continue;
                     }
 
@@ -421,6 +433,8 @@ public class FaxImporter {
                         receivedFax.setStatusString("Downloaded but import failed - pending retry from incoming directory");
                     }
 
+                    // Looked up under the provider's file name, which the next lines replace.
+                    FaxJob failedRow = findFailedRow(receivedFax);
                     if (fileName != null) {
                         receivedFax.setFile_name(fileName);
                     } else {
@@ -428,7 +442,16 @@ public class FaxImporter {
                         // persisting a row with a null filename.
                         receivedFax.setFile_name(incomingFile.getFileName().toString());
                     }
-                    saveFaxJob(new FaxJob(receivedFax));
+                    if (failedRow == null) {
+                        saveFaxJob(new FaxJob(receivedFax));
+                    } else {
+                        // The fax has arrived after all, so its error row must not stay behind.
+                        failedRow.setStatus(receivedFax.getStatus());
+                        failedRow.setStatusString(clampStatusString(receivedFax.getStatusString(), ""));
+                        failedRow.setFile_name(receivedFax.getFile_name());
+                        failedRow.setStamp(receivedFax.getStamp());
+                        faxJobDao.merge(failedRow);
+                    }
                 }
 
             } catch (RuntimeException e) {
@@ -437,6 +460,57 @@ public class FaxImporter {
             }
         }
 
+    }
+
+    /** Identifies one unread fax of an account from poll to poll. */
+    private static String providerFaxKey(FaxJob fax) {
+        return fax.getJobId() != null ? "id " + fax.getJobId() : "name " + fax.getFile_name();
+    }
+
+    /**
+     * Records that an unread fax could not be fetched. The fax is listed again by every poll, so its
+     * one row is updated instead of joined by another; the time it was first seen stays.
+     *
+     * @return how often the fax was tried, this time included
+     */
+    private int recordFailedAttempt(FaxJob receivedFax) {
+        FaxJob row = findFailedRow(receivedFax);
+        int attempts = 1;
+        if (row != null && row.getStatusString() != null) {
+            var earlier = ATTEMPT_COUNT.matcher(row.getStatusString());
+            if (earlier.find()) {
+                attempts += Integer.parseInt(earlier.group(1));
+            }
+        }
+        String status = clampStatusString(receivedFax.getStatusString(), String.format(ATTEMPT_NOTE, attempts));
+        if (row == null) {
+            receivedFax.setStatusString(status);
+            saveFaxJob(new FaxJob(receivedFax));
+        } else {
+            row.setStatusString(status);
+            // Staff who resolved the row know about this fax; only its arrival changes the row again.
+            if (row.getStatus() != FaxJob.STATUS.RESOLVED) {
+                row.setStatus(FaxJob.STATUS.ERROR);
+            }
+            faxJobDao.merge(row);
+        }
+        return attempts;
+    }
+
+    /**
+     * Finds the row of an earlier failed try of the same fax on the same line. Only called once
+     * {@link #isAlreadyImported} has ruled out a row that shows the fax is already held.
+     */
+    private FaxJob findFailedRow(FaxJob receivedFax) {
+        List<FaxJob> rows = receivedFax.getJobId() != null
+                ? faxJobDao.findByProviderJobId(receivedFax.getJobId())
+                : faxJobDao.findByFileName(receivedFax.getFile_name());
+        String line = receivedFax.getFax_line();
+        return rows.stream()
+                .filter(row -> row.getDirection() == FaxJob.Direction.IN)
+                .filter(row -> row.getStatus() == FaxJob.STATUS.ERROR || row.getStatus() == FaxJob.STATUS.RESOLVED)
+                .filter(row -> blank(line) ? blank(row.getFax_line()) : FaxRouting.sameLine(line, row.getFax_line()))
+                .max(java.util.Comparator.comparing(FaxJob::getId)).orElse(null);
     }
 
     private void recordPollFailure(FaxConfig faxConfig, Exception failure, long pollCheckpoint) {
@@ -1207,20 +1281,29 @@ public class FaxImporter {
 
     private Integer saveFaxJob(FaxJob saveFax) {
         saveFax.setUser(DEFAULT_USER);
-        String status = saveFax.getStatusString();
-        if (status != null && status.length() > STATUS_STRING_MAX) {
-            // Truncate on a CODE-POINT boundary: a plain substring(0,255) can
+        saveFax.setStatusString(clampStatusString(saveFax.getStatusString(), ""));
+        faxJobDao.persist(saveFax);
+        return saveFax.getId();
+    }
+
+    /** Shortens {@code status} so that it fits the column together with a note that must stay whole. */
+    private static String clampStatusString(String status, String note) {
+        if (status == null) {
+            return note.isEmpty() ? null : note.trim();
+        }
+        int room = STATUS_STRING_MAX - note.length();
+        if (status.length() > room) {
+            // Truncate on a CODE-POINT boundary: a plain substring can
             // split a surrogate pair, and utf8mb4 has no encoding for a lone
             // surrogate — under strict sql_mode that INSERT throws "Incorrect
             // string value" and abandons the batch, the very failure this
             // clamp exists to avoid. offsetByCodePoints backs off to the last
             // whole code point at or before the limit.
             int end = status.offsetByCodePoints(0,
-                    Math.min(STATUS_STRING_MAX, status.codePointCount(0, status.length())));
-            saveFax.setStatusString(status.substring(0, end));
+                    Math.min(room, status.codePointCount(0, status.length())));
+            return status.substring(0, end) + note;
         }
-        faxJobDao.persist(saveFax);
-        return saveFax.getId();
+        return status + note;
     }
 
     /**

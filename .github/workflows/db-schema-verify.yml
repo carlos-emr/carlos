@@ -17,6 +17,7 @@ on:
       - 'database/mysql/**'
       - 'src/main/java/db/migration/**'
       - 'src/main/java/io/github/carlos_emr/carlos/phone/**'
+      - 'scripts/test-measurement-validation-migration.py'
       - 'scripts/test-patient-alert-migration.py'
       - 'scripts/test-provider-signature-migration.py'
       - 'scripts/schema-contract.py'

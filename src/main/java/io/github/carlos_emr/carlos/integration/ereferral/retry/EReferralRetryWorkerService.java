@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.ereferral.retry;
 
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralActorRole;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
@@ -37,6 +38,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -61,7 +63,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li><strong>CDS maintenance aware:</strong> defers retries while clinical import maintenance is active.</li>
  *   <li><strong>Cluster-safe DB row claim:</strong> atomically transitions each due row to
  *       {@code IN_FLIGHT} with a bounded lease before executing outbound HTTP I/O completely outside
- *       any database transaction.</li>
+ *       any database transaction, and records the result only while that lease is still its own.</li>
  *   <li><strong>Bounded exponential backoff:</strong> {@code 60s * 2^(attempt-1)}, promoting to
  *       {@code dead_lettered = true} upon non-retryable 4xx or exceeding {@code max_retry_attempts}
  *       (default 5) and emitting a strictly non-PHI admin alert in {@code ereferral_audit_log}.</li>
@@ -164,9 +166,7 @@ public class EReferralRetryWorkerService {
                 return new RetrySweepSummary(0, 0, 0, 0);
             }
             int maxRetries = Math.max(1, configOpt.get().getMaxRetryAttempts());
-            LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
-            LocalDateTime leaseUntil = now.plusSeconds(IN_FLIGHT_LEASE_SECONDS);
-            List<EReferralMessageLog> due = inShortTx(() -> messageLogDao.findDueRetries(now, BATCH_LIMIT));
+            List<EReferralMessageLog> due = inShortTx(() -> messageLogDao.findDueRetries(utcNow(), BATCH_LIMIT));
 
             int processed = 0;
             int delivered = 0;
@@ -174,8 +174,12 @@ public class EReferralRetryWorkerService {
             int deadLettered = 0;
 
             for (EReferralMessageLog entry : due) {
+                // The messages before this one may have taken minutes, so its reservation starts now.
+                LocalDateTime claimedAt = utcNow();
+                LocalDateTime leaseUntil = claimedAt.plusSeconds(IN_FLIGHT_LEASE_SECONDS);
                 if (entry.getId() != null) {
-                    int claimed = inShortTx(() -> messageLogDao.claimForDelivery(entry.getId(), now, leaseUntil));
+                    int claimed = inShortTx(
+                            () -> messageLogDao.claimForDelivery(entry.getId(), claimedAt, leaseUntil));
                     if (claimed != 1) {
                         continue;
                     }
@@ -190,12 +194,12 @@ public class EReferralRetryWorkerService {
                     outcome = new RetryAttemptOutcome(false, 502, "DELIVERY_HANDLER_ERROR");
                 }
                 RetryAttemptOutcome finalOutcome = outcome;
-                int outcomeCode = inShortTx(() -> persistAttemptOutcome(entry, finalOutcome, maxRetries, now));
+                int outcomeCode = inShortTx(() -> persistAttemptOutcome(entry, finalOutcome, maxRetries, leaseUntil));
                 if (outcomeCode == 1) {
                     delivered++;
                 } else if (outcomeCode == 2) {
                     deadLettered++;
-                } else {
+                } else if (outcomeCode == 3) {
                     rescheduled++;
                 }
             }
@@ -206,11 +210,18 @@ public class EReferralRetryWorkerService {
         }
     }
 
+    /** The current time as the table keeps it, to the millisecond, so that a reservation can be recognised by its time. */
+    private LocalDateTime utcNow() {
+        return LocalDateTime.now(clock.withZone(ZoneOffset.UTC)).truncatedTo(ChronoUnit.MILLIS);
+    }
+
+    /** @return int 1 delivered, 2 given up, 3 to be tried again, 0 when the message changed meanwhile and was left alone */
     private int persistAttemptOutcome(
             EReferralMessageLog entry,
             RetryAttemptOutcome outcome,
             int maxRetries,
-            LocalDateTime now) {
+            LocalDateTime leaseUntil) {
+        LocalDateTime now = utcNow();
         entry.setHttpStatus(outcome.httpStatus());
         entry.setLastUpdateUser("retry-worker");
         entry.setLastUpdateDate(now);
@@ -235,7 +246,6 @@ public class EReferralRetryWorkerService {
                 entry.setOutcome(EReferralMessageLog.OUTCOME_DEAD_LETTER);
                 entry.setNextRetryAt(null);
                 resultCode = 2;
-                emitDeadLetterAlert(entry);
             } else {
                 long backoffSeconds = computeBackoffSeconds(nextAttempt);
                 entry.setDeadLettered(false);
@@ -244,7 +254,14 @@ public class EReferralRetryWorkerService {
                 resultCode = 3;
             }
         }
-        messageLogDao.merge(entry);
+        if (messageLogDao.finishDelivery(entry, leaseUntil) != 1) {
+            LOG.info("eReferral message changed while it was sent; its delivery result was not recorded"
+                    + " [correlationId={}, httpStatus={}]", entry.getCorrelationId(), outcome.httpStatus());
+            return 0;
+        }
+        if (resultCode == 2) {
+            emitDeadLetterAlert(entry);
+        }
         return resultCode;
     }
 
@@ -281,7 +298,11 @@ public class EReferralRetryWorkerService {
     }
 
     /**
-     * Safely re-queues a dead-lettered message for manual redelivery by an authorized administrator.
+     * Safely re-queues a dead-lettered message for manual redelivery by an authorized administrator. A revocation notice
+     * is queued only when it can be sent now, and only for the partner address it is for. When none was recorded, the
+     * administrator decides with this that it is for the present one.
+     *
+     * @return boolean whether the message was queued
      */
     @Transactional
     public boolean requeueDeadLetterMessage(long messageLogId, String adminProviderNo, String correlationId) {
@@ -291,6 +312,16 @@ public class EReferralRetryWorkerService {
         EReferralMessageLog entry = messageLogDao.find(messageLogId);
         if (entry == null || !entry.isDeadLettered()) {
             return false;
+        }
+        if (EReferralEventCode.REVOKE_SERVICE_REQUEST.getCode().equals(entry.getEventCode())) {
+            String address = configDao.findSingleton().filter(SmartPlatformConfig::isMessageDeliveryConfigured)
+                    .map(SmartPlatformConfig::findPartnerMessagingUrl).orElse(null);
+            if (address != null && entry.getSourceEndpoint().isEmpty()) {
+                entry.setPartnerAddress(address);
+            }
+            if (!entry.isForPartnerAt(address)) {
+                return false;
+            }
         }
         LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
         entry.setDeadLettered(false);

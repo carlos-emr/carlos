@@ -492,7 +492,7 @@ async function filterHandoff(s, charts, A, B, notes) {
       chartA.waitForResponse(candidate => candidate.request().method() === 'POST'
         && new URL(candidate.url()).pathname.endsWith('/CaseManagementEntry')
         && new URLSearchParams(candidate.request().postData() || '').get('ajaxview') === 'ajaxView', { timeout: TIMEOUT }),
-      chartA.locator('#filter input[type="button"][value="Hide"]').click(),
+      chartA.locator('#filter input[type="button"][data-note-action="hideFilter"]').click(),
     ]);
     h.assert(applied.status() === 200, 'Applying the issue filter in A\'s chart failed');
     const deadline = Date.now() + TIMEOUT;

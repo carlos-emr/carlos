@@ -55,8 +55,10 @@ import java.util.stream.IntStream;
 import org.apache.logging.log4j.Logger;
 
 import io.github.carlos_emr.carlos.lab.ca.all.util.Hl7Utils;
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Segment;
@@ -239,7 +241,7 @@ public class CMLHandler implements MessageHandler {
 
     @Override
     public String getOBXResult(int i, int j){
-        return getObxField(i, j, 5, 1); // OBX-5: Observation Value
+        return Hl7Utils.safeHl7String(() -> TextObservationValue.read(getOBXSegment(i, j), this::getString));
     }
 
     @Override
@@ -303,11 +305,10 @@ public class CMLHandler implements MessageHandler {
 
                 for (j=0; j < msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATIONReps(); j++){
                     // only check the obx segment for a header if it is one that will be displayed
-                    if (getOBXName(i, j) != null && getOBXName(i, j).length() != 0) {
+                    if (!MessageHandler.displayName(this, i, j, "unnamed").isEmpty()) {
                         currentHeader = getObservationHeader(i, j);
 
                         if (!headers.contains(currentHeader)){
-                            logger.info("Adding header: '"+currentHeader+"' to list");
                             headers.add(currentHeader);
                         }
                     }
@@ -401,7 +402,7 @@ public class CMLHandler implements MessageHandler {
     @Override
     public String getDOB(){
         try{
-            return(formatDateTime(getString(msg.getRESPONSE().getPATIENT().getPID().getDateOfBirth().getTimeOfAnEvent().getValue())));
+            return DefaultGenericHandler.birthDateAsSent(msg.getRESPONSE().getPATIENT().getPID().getDateOfBirth().getTimeOfAnEvent().getValue());
         }catch(Exception e){
             return("");
         }
@@ -411,13 +412,17 @@ public class CMLHandler implements MessageHandler {
     public String getAge(){
         String age = "N/A";
         String dob = getDOB();
+        // The parser of dates would read "10-05-1980" as a day in the year 10.
+        if (!dob.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            return age;
+        }
         try {
             // Some examples
             DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
             java.util.Date date = formatter.parse(dob);
             age = UtilDateUtilities.calcAge(date);
         } catch (ParseException e) {
-            logger.error("Could not get age", e);
+            logger.error("Could not get age: {}", LogSafe.exceptionTrace(e));
 
         }
         return age;
@@ -602,9 +607,9 @@ public class CMLHandler implements MessageHandler {
 
     protected String formatDateTime(String plain){
         if (plain == null || plain.trim().isEmpty()) return "";
-        String trimmed = plain.trim();
-        // Acceptable lengths: 8 (yyyyMMdd), 12 (yyyyMMddHHmm), 14 (yyyyMMddHHmmss)
-        if (!(trimmed.matches("\\d{8}") || trimmed.matches("\\d{12}") || trimmed.matches("\\d{14}"))) {
+        String trimmed = ObservationTime.serverDigits(plain.trim());
+        // Acceptable lengths: 8 (yyyyMMdd), 10 (yyyyMMddHH), 12 (yyyyMMddHHmm), 14 (yyyyMMddHHmmss)
+        if (!(trimmed.matches("\\d{8}") || trimmed.matches("\\d{10}") || trimmed.matches("\\d{12}") || trimmed.matches("\\d{14}"))) {
             // Unexpected format, return empty string or handle as needed
             return "";
         }
@@ -614,6 +619,10 @@ public class CMLHandler implements MessageHandler {
             case 8:
                 dateFormat = "yyyyMMdd";
                 stringFormat = "yyyy-MM-dd";
+                break;
+            case 10:
+                dateFormat = "yyyyMMddHH";
+                stringFormat = "yyyy-MM-dd HH";
                 break;
             case 12:
                 dateFormat = "yyyyMMddHHmm";

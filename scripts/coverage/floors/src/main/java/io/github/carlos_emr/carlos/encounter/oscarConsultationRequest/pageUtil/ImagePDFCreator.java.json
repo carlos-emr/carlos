@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ImagePDFCreator.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 166,
-    "lines": 76.69,
-    "instructions": 76.42,
-    "branches": 58.14,
-    "sourceBlob": "44582dd6be4032dac78ea8873795e198079408d1"
+    "executableLines": 179,
+    "lines": 78.77094972067039,
+    "instructions": 82.58221680876979,
+    "branches": 65.2542372881356,
+    "sourceBlob": "f2f8cbbeb01b2c155ddf3d7780840650d0e6a8a6"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

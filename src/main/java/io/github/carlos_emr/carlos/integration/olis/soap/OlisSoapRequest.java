@@ -25,25 +25,16 @@ package io.github.carlos_emr.carlos.integration.olis.soap;
 import java.util.Objects;
 
 /**
- * Immutable outbound OLIS HIAL SOAP 1.1 request envelope metadata and HL7 v2.5.1 ER7 payload.
+ * One OLIS query, ready to be signed and sent. The specification asks for the person who asks in the {@code ZSH}
+ * segment of the query; the submitter elements of the envelope are optional and on their way out, so they are not sent.
  *
  * <p>{@link #toString()} strictly omits {@code hl7Payload} to uphold zero-PHI logging.</p>
  *
- * @param clientTransactionId   String unique client transaction UUID
- * @param submitterId           String HIAL submitter identifier
- * @param submitterFullName     String HIAL submitter display name
- * @param submitterRole         String HIAL submitter role (e.g. {@code PRACTITIONER}, {@code SYSTEM})
- * @param submitterOrganization String HIAL submitter HIC/organization name
- * @param hl7Payload            String encoded HL7 v2.5.1 ER7 query payload
+ * @param clientTransactionId String unique transaction ID, equal to MSH-10 of the query
+ * @param hl7Payload          String HL7 v2.3.1 ER7 query
  * @since 2026-12-20
  */
-public record OlisSoapRequest(
-        String clientTransactionId,
-        String submitterId,
-        String submitterFullName,
-        String submitterRole,
-        String submitterOrganization,
-        String hl7Payload) {
+public record OlisSoapRequest(String clientTransactionId, String hl7Payload) {
 
     /** Validates non-null mandatory envelope fields. */
     public OlisSoapRequest {
@@ -55,7 +46,6 @@ public record OlisSoapRequest(
     public String toString() {
         return "OlisSoapRequest{"
                 + "clientTransactionId='" + clientTransactionId + '\''
-                + ", submitterRole='" + submitterRole + '\''
                 + ", hl7Payload=<REDACTED>"
                 + '}';
     }

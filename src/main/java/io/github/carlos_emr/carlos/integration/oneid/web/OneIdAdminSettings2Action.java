@@ -22,11 +22,13 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdJweMode;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfileValidator;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdResponseMode;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileConfigService;
@@ -54,6 +56,10 @@ import java.util.Set;
 public class OneIdAdminSettings2Action extends OneIdActionSupport {
 
     private static final long serialVersionUID = 1L;
+
+    /** The fields of the page that hold a number of seconds, in the order of the page. */
+    private static final List<String> SECONDS_FIELDS =
+            List.of("maxIdleSeconds", "maxGrantLifetimeSeconds", "gatewayReadTimeoutSeconds");
 
     private final transient OneIdFeatureAvailability availability;
     private final transient SecurityInfoManager securityInfoManager;
@@ -117,6 +123,13 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
             } else if ("activate".equals(op)) {
                 boolean confirmMigration = "true".equalsIgnoreCase(req.getParameter("confirmIssuerMigration"));
                 outcome = svc.activateDraft(confirmMigration, actorSecNo, info.getLoggedInProviderNo(), req.getRemoteAddr());
+            } else if ("withdrawKey".equals(op)) {
+                outcome = svc.withdrawKey(
+                        req.getParameter("withdrawKeyAlias"),
+                        "true".equalsIgnoreCase(req.getParameter("confirmWithdrawKey")),
+                        actorSecNo,
+                        info.getLoggedInProviderNo(),
+                        req.getRemoteAddr());
             } else if ("updateModes".equals(op)) {
                 outcome = svc.updateModeSwitches(
                         "true".equalsIgnoreCase(req.getParameter("directLoginEnabled")),
@@ -132,7 +145,7 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
                 OneIdRegistrationProfile baseDraft = (existingCfg != null
                         && existingCfg.getDraftProfileJson() != null
                         && !existingCfg.getDraftProfileJson().isBlank())
-                        ? OneIdProfileRuntimeLoader.parseProfileJson(existingCfg.getDraftProfileJson())
+                        ? OneIdProfileRuntimeLoader.parseDraftProfileJson(existingCfg.getDraftProfileJson())
                         : OneIdRegistrationProfile.defaultDraft(deploymentId, OneIdEnvironment.PST);
                 List<String> bindErrors = new ArrayList<>();
                 OneIdRegistrationProfile draft = bindDraftProfile(req, baseDraft, deploymentId, bindErrors);
@@ -148,7 +161,10 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
                             req.getParameter("decryptionKeyPassword"),
                             req.getParameter("oidcMtlsKeystorePassword"),
                             req.getParameter("gatewayMtlsKeystorePassword"),
-                            req.getParameter("gatewayClientSecret"));
+                            // A browser can fill in the field on its own, so the box decides.
+                            "true".equalsIgnoreCase(req.getParameter("removeGatewayClientSecret"))
+                                    ? OneIdProfileConfigService.REMOVE_SECRET
+                                    : req.getParameter("gatewayClientSecret"));
                     outcome = svc.saveDraft(
                             expectedVersion, draft, secrets, actorSecNo, info.getLoggedInProviderNo(),
                             req.getRemoteAddr());
@@ -161,12 +177,15 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
 
         OneIdProfileConfig cfg = svc.loadOrDefaultConfig();
         OneIdRegistrationProfile draft = cfg.getDraftProfileJson() != null
-                ? OneIdProfileRuntimeLoader.parseProfileJson(cfg.getDraftProfileJson())
+                ? OneIdProfileRuntimeLoader.parseDraftProfileJson(cfg.getDraftProfileJson())
                 : OneIdRegistrationProfile.defaultDraft(loader.getTrustRoots().getDeploymentId(), OneIdEnvironment.PST);
 
         req.setAttribute("oneIdConfig", cfg);
         req.setAttribute("oneIdDraft", draft);
         req.setAttribute("oneIdSecretSentinel", OneIdProfileConfigService.MASKED_SECRET_SENTINEL);
+        req.setAttribute("oneIdGatewayClientSecretStored", svc.isGatewayClientSecretStored(cfg));
+        req.setAttribute("oneIdKeys", svc.listKeys(cfg));
+        req.setAttribute("oneIdWithdrawableKeys", svc.withdrawableKeys(cfg));
         req.setAttribute("oneIdCanWrite",
                 sim.hasPrivilege(info, OneIdPrivileges.ADMIN_CONFIG, "w", null));
         return SUCCESS;
@@ -188,12 +207,31 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
                 : OneIdRegistrationProfile.defaultDraft(deploymentId, OneIdEnvironment.PST);
         p.setDeploymentId(deploymentId);
 
-        String envRaw = req.getParameter("environment");
-        if (envRaw != null && !envRaw.isBlank()) {
-            p.setEnvironment(parseEnum(envRaw, OneIdEnvironment.class, p.getEnvironment()));
+        OneIdEnvironment environment = parseEnum(
+                req.getParameter("environment"), OneIdEnvironment.class, p.getEnvironment());
+        String shownIssuer = p.getIssuer();
+        String postedGatewayOrigin = req.getParameter("gatewayBaseOrigin");
+        // The second test corrects a draft that was stored with the addresses of another environment:
+        // the page has no field for most of them, so choosing the environment again must be enough.
+        boolean addressesReplaced = environment != p.getEnvironment()
+                || OneIdRegistrationProfileValidator.holdsAddressOfAnotherEnvironment(p);
+        if (addressesReplaced) {
+            if (postedGatewayOrigin != null && postedGatewayOrigin.trim().equals(p.getGatewayBaseOrigin())) {
+                // The page sends back the origin it showed. That is the old environment's, not a choice.
+                postedGatewayOrigin = null;
+            }
+            p.useEnvironment(environment);
         }
 
-        setIfNonBlank(req.getParameter("issuer"), p::setIssuer);
+        // Every environment has its own issuer. The one posted with a new environment is still the
+        // old environment's, unless the administrator typed another over it.
+        String postedIssuer = req.getParameter("issuer");
+        boolean issuerFollowsEnvironment = addressesReplaced
+                && (postedIssuer == null || postedIssuer.isBlank() || postedIssuer.trim().equals(shownIssuer)
+                || OneIdEnvironment.isBareBrokerOrigin(postedIssuer.trim()));
+        if (!issuerFollowsEnvironment) {
+            setIfNonBlank(postedIssuer, p::setIssuer);
+        }
         setIfNonBlank(req.getParameter("authorizeUrl"), p::setAuthorizeUrl);
         setIfNonBlank(req.getParameter("tokenUrl"), p::setTokenUrl);
         setIfNonBlank(req.getParameter("tokenAssertionAudience"), p::setCanonicalAssertionAudience);
@@ -206,9 +244,15 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
         setIfNonBlank(req.getParameter("postLogoutRedirectUri"), p::setPostLogoutRedirectUri);
         setIfNonBlank(req.getParameter("signingKeystorePath"), p::setSigningKeystorePath);
         setIfNonBlank(req.getParameter("activeSigningKeyAlias"), p::setActiveSigningKeyAlias);
+        setLinesIfSubmitted(req.getParameter("previousPublicKeyAliases"), p::setPreviousPublicKeyAliases);
+        setLinesIfSubmitted(req.getParameter("previousDecryptionKeyAliases"), p::setPreviousDecryptionKeyAliases);
         setIfNonBlank(req.getParameter("decryptionKeystorePath"), p::setDecryptionKeystorePath);
         setIfNonBlank(req.getParameter("activeDecryptionKeyAlias"), p::setActiveDecryptionKeyAlias);
-        setIfNonBlank(req.getParameter("gatewayBaseOrigin"), p::setGatewayBaseOrigin);
+        String shownGatewayOrigin = p.getGatewayBaseOrigin();
+        // Capitals, the standard port or a closing slash are no different address, so none is stored.
+        setIfNonBlank(postedGatewayOrigin, typed -> p.setGatewayBaseOrigin(OneIdDeploymentTrustRoots.isHttpsOrigin(typed)
+                ? OneIdDeploymentTrustRoots.extractCanonicalHttpsOrigin(typed) : typed));
+        p.setAllowedCoAudiences(withGatewayOrigin(p.getAllowedCoAudiences(), shownGatewayOrigin, p.getGatewayBaseOrigin()));
         setIfNonBlank(req.getParameter("gatewayClientId"), p::setGatewayClientId);
         setIfNonBlank(req.getParameter("gatewayMtlsKeystorePath"), p::setGatewayMtlsKeystorePath);
         setIfNonBlank(req.getParameter("gatewayMtlsKeyAlias"), p::setGatewayMtlsKeyAlias);
@@ -238,6 +282,16 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
             p.setInboundBackchannelLogoutEnabled(
                     "true".equalsIgnoreCase(req.getParameter("inboundBackchannelLogoutEnabled")));
         }
+
+        if (req.getParameter("authTimeTrusted") != null || req.getParameter("authTimeTrustedSubmitted") != null) {
+            p.setAuthTimeTrusted("true".equalsIgnoreCase(req.getParameter("authTimeTrusted")));
+        }
+        setWordsIfSubmitted(req.getParameter("permittedAcrValues"), p::setPermittedAcrValues);
+        setWordsIfSubmitted(req.getParameter("permittedAmrValues"), p::setPermittedAmrValues);
+        bindSeconds(req, Map.of(
+                "maxIdleSeconds", p::setMaxIdleSeconds,
+                "maxGrantLifetimeSeconds", p::setMaxGrantLifetimeSeconds,
+                "gatewayReadTimeoutSeconds", p::setGatewayReadTimeoutSeconds), bindErrors);
 
         String rawProvisional = req.getParameter("provisionalFields");
         if (rawProvisional != null) {
@@ -273,6 +327,13 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
             p.setProvisionalFields(remaining);
         }
 
+        if (issuerFollowsEnvironment) {
+            // The page showed the old environment's issuer, so a tick beside it did not confirm this one.
+            Set<String> provisional = new LinkedHashSet<>(p.getProvisionalFields());
+            provisional.add("issuer");
+            p.setProvisionalFields(provisional);
+        }
+
         String rawScopes = req.getParameter("registeredGatewayScopes");
         if (rawScopes != null && !rawScopes.isBlank()) {
             List<String> scopes = Arrays.stream(rawScopes.trim().split("[\\s,]+"))
@@ -281,22 +342,28 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
             p.setApprovedGatewayScopes(scopes);
         }
 
-        // The one field a submitted empty value clears. Every other field is left as it was
-        // when submitted blank, but going back to a release that does not know this field
-        // depends on being able to empty it here (the stored profile is read strictly).
-        String rawResourceProfiles = req.getParameter("approvedResourceProfiles");
-        if (rawResourceProfiles != null) {
-            p.setApprovedResourceProfiles(Arrays.stream(rawResourceProfiles.split("\\s+"))
-                    .filter(s -> !s.isBlank())
-                    .distinct()
-                    .toList());
-        }
+        // A submitted empty value clears this list, unlike most fields, which are left as they were
+        // when submitted blank: going back to a release that does not know this field depends on
+        // being able to empty it here (the stored profile is read strictly).
+        setWordsIfSubmitted(req.getParameter("approvedResourceProfiles"), p::setApprovedResourceProfiles);
 
         String rawProducts = req.getParameter("gatewaySubscribedProductVersions");
         if (rawProducts != null && !rawProducts.isBlank()) {
             p.setGatewaySubscribedProductVersions(parseProductVersions(rawProducts, bindErrors));
         }
         return p;
+    }
+
+    /**
+     * The co-audiences with the names of the gateway among them in place of those of the earlier one,
+     * so that a token for a gateway the clinic no longer uses is not accepted.
+     */
+    private static List<String> withGatewayOrigin(List<String> coAudiences, String before, String now) {
+        Set<String> audiences = new LinkedHashSet<>(coAudiences);
+        audiences.remove(before);
+        OneIdEnvironment.gatewayNames(before).forEach(audiences::remove);
+        audiences.addAll(OneIdEnvironment.gatewayNames(now));
+        return new ArrayList<>(audiences);
     }
 
     /**
@@ -363,6 +430,51 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
     private static void clearIfPopulated(Set<String> provisional, String fieldName, String value) {
         if (value != null && !value.isBlank()) {
             provisional.remove(fieldName);
+        }
+    }
+
+    /** Stores the words of a submitted field, each once; a field submitted empty clears the list. */
+    private static void setWordsIfSubmitted(String value, java.util.function.Consumer<List<String>> setter) {
+        setPartsIfSubmitted(value, "\\s+", setter);
+    }
+
+    /** Stores the lines of a submitted field in the same way: a key alias can hold spaces. */
+    private static void setLinesIfSubmitted(String value, java.util.function.Consumer<List<String>> setter) {
+        setPartsIfSubmitted(value, "[\\r\\n]+", setter);
+    }
+
+    private static void setPartsIfSubmitted(
+            String value, String separator, java.util.function.Consumer<List<String>> setter) {
+        if (value != null) {
+            setter.accept(Arrays.stream(value.split(separator))
+                    .map(String::trim)
+                    .filter(part -> !part.isEmpty())
+                    .distinct()
+                    .toList());
+        }
+    }
+
+    /**
+     * Stores the submitted numbers of seconds. A field that holds no whole number is named, by its label
+     * on the page, in {@code bindErrors}, in the order of the page; what was typed is not repeated.
+     */
+    private static void bindSeconds(
+            HttpServletRequest req, Map<String, java.util.function.IntConsumer> setters, List<String> bindErrors) {
+        List<String> notANumber = new ArrayList<>();
+        for (String field : SECONDS_FIELDS) {
+            String typed = req.getParameter(field);
+            if (typed == null || typed.isBlank()) {
+                continue;
+            }
+            try {
+                setters.get(field).accept(Integer.parseInt(typed.trim()));
+            } catch (NumberFormatException e) {
+                notANumber.add("oneid.admin.settings." + field);
+            }
+        }
+        if (!notANumber.isEmpty()) {
+            bindErrors.add("oneid.admin.settings.error.notANumber");
+            bindErrors.addAll(notANumber);
         }
     }
 

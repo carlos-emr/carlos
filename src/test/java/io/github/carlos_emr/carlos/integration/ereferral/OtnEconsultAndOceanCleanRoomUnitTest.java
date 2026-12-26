@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -129,35 +130,23 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         dto.setDocDescription("   ");
         assertThat(converter.getAsDomainObject(info, dto).getDocdesc()).isEqualTo("OTN eConsult Consultation");
 
-        // 2. Normal text with HTML metacharacters is encoded via SafeEncode.forHtmlContent
+        // 2. Text with HTML metacharacters is stored as written: every page encodes it when it shows it
         dto.setDocDescription("Cardiology reply & plan");
-        assertThat(converter.getAsDomainObject(info, dto).getDocdesc()).isEqualTo("Cardiology reply &amp; plan");
+        assertThat(converter.getAsDomainObject(info, dto).getDocdesc()).isEqualTo("Cardiology reply & plan");
 
-        // 3. Entity-heavy text never splits an HTML entity and stays <= 255 code points
-        dto.setDocDescription("x&".repeat(100));
-        String entityBounded = converter.getAsDomainObject(info, dto).getDocdesc();
-        assertThat(entityBounded).isEqualTo("x&amp;".repeat(42) + "x");
-        assertThat(Document.descriptionFits(entityBounded)).isTrue();
-
-        // 4. 4-byte emoji (surrogate pairs) truncated by Unicode code points without splitting surrogates
+        // 3. 4-byte emoji (surrogate pairs) truncated by Unicode code points without splitting surrogates
         dto.setDocDescription("\uD83D\uDE00".repeat(300));
         String emojiBounded = converter.getAsDomainObject(info, dto).getDocdesc();
         assertThat(emojiBounded).isEqualTo("\uD83D\uDE00".repeat(255));
         assertThat(emojiBounded.codePointCount(0, emojiBounded.length())).isEqualTo(Document.DESCRIPTION_MAX_LENGTH);
         assertThat(Document.descriptionFits(emojiBounded)).isTrue();
-
-        // 5. Repeated '<' never splits &lt;
-        dto.setDocDescription("<".repeat(100));
-        String ltBounded = converter.getAsDomainObject(info, dto).getDocdesc();
-        assertThat(ltBounded).isEqualTo("&lt;".repeat(63));
-        assertThat(Document.descriptionFits(ltBounded)).isTrue();
     }
 
     @Test
     void shouldEnforcePrivilegesAndRedirectThroughContextualLaunchAndOneIdStepUp() throws Exception {
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         ContextualLaunchService launch = mock(ContextualLaunchService.class);
-        EConsult2Action action = new EConsult2Action(sec, launch);
+        EConsult2Action action = new EConsult2Action(sec, launch, mock(DemographicDao.class));
 
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/econsult");
         req.setContextPath("/carlos");
@@ -219,8 +208,8 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
                 java.nio.file.Path.of("src/main/webapp/WEB-INF/jsp/smart/denied.jsp"), StandardCharsets.UTF_8);
         assertThat(deniedJsp)
                 .doesNotContain("<script>")
-                .contains("data-redirect-url")
-                .contains("/js/integration/ereferral-ui.js");
+                .doesNotContain("data-redirect-url")
+                .contains("smartDeniedReturn");
 
         // Phase C Minor 17: Ocean JS rejects IPv4 & local/internal TLDs and has zero vendor brand names
         for (String js : List.of(
@@ -287,8 +276,11 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         assertThat(action.getInfo(bean, req, new NavBarDisplayDAO())).isFalse();
         org.mockito.Mockito.verify(consultMgr, org.mockito.Mockito.never()).getEconsultDocuments(any(), org.mockito.ArgumentMatchers.anyInt());
 
-        // Authorized via BOTH _con r (demoNo) and isAllowedAccessToPatientRecord -> renders encoded title
+        // Authorized via _con r (demoNo), isAllowedAccessToPatientRecord and the rights to open a document -> renders encoded title
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
+        for (String object : List.of("_con", "_edoc", "_newCasemgmt.documents")) {
+            when(sec.hasPrivilege(any(), eq(object), eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
+        }
         Document doc = new Document();
         doc.setDocumentNo(77);
         doc.setDocdesc("FAKE <script>alert(1)</script> eConsult");

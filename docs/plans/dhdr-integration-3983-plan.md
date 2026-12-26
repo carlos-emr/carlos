@@ -770,10 +770,13 @@ entries in the same document, contained resources, and direct references.
 | a Dispensed date | `MedicationDispense.whenPrepared` |
 | b Pickup date | `MedicationDispense.whenHandedOver` |
 | c Generic name | `Medication.code.coding` with system `…/ca-drug-gen-name`, `display`; else `Medication.code.text` |
+| Product name (not in OntarioMD's lists) | The brand name Ontario's profile makes mandatory: the `display` of the DIN coding, else of the PIN coding, else of the `hc-CCDD` coding or its older name `canadianclinicaldrugdataset`. It is an item of its own and stands in the name column only when there is no generic name; it is never offered as a generic name to filter by, and never groups. |
+| Ingredients (not in OntarioMD's lists) | `Medication.ingredient.item`, each with its strength, for a compound |
 | d Strength | Medication extension `ext-medication-strength-description`, or the older `ca-on-medications-ext-medication-strength` named in OntarioMD's mapping workbook; else `Medication.ingredient.strength`; else `Medication.amount`. The last two are ratios and are shown with their units, for example "500 mg / 5 mL". |
 | e Dosage form | `Medication.form.text`; else `Medication.form.coding.display` |
-| f Dose | `dosageInstruction.doseAndRate.dose[x]`, value with unit |
-| g Frequency | `dosageInstruction.timing`, rendered as "N times per period". The pharmacy's own wording (`dosageInstruction.text`) is shown beside it, because in Ontario Health's example the two disagree. |
+| f Dose | `dosageInstruction.doseAndRate.dose[x]`, value with unit; a range with one end is worded "up to" or "at least". `maxDosePerPeriod`, with any comparator, follows it as the maximum. |
+| g Frequency | `dosageInstruction.timing`, rendered as "N times per period". The pharmacy's own wording (`dosageInstruction.text`) is shown beside it, because in Ontario Health's example the two disagree; `additionalInstruction` follows that wording, unless the wording already says it. "As needed" is added when `asNeeded[x]` says so. |
+| Route, patient instruction (not in OntarioMD's lists) | `dosageInstruction.route`; `dosageInstruction.patientInstruction`, when it says something else than the pharmacy's wording |
 | h Days' supply | `daysSupply.value`, with its unit or "days" |
 | i Quantity | `quantity.value` and `quantity.unit` |
 | j Refills remaining | extension `ca-on-medications-ext-refills-remaining`; else the older `medicationdispense-refillsRemaining` |
@@ -789,6 +792,15 @@ entries in the same document, contained resources, and direct references.
 | Detail f Regulatory body | prescriber `Practitioner.identifier.system`, shown as the college's name from a fixed table of the Ontario licence identifier systems (physician, nurse, pharmacist, midwife and the others Ontario Health publishes); an unknown system is shown as it is, so nothing is hidden when the table lacks an entry |
 | Detail g Pharmacist | dispenser `Practitioner.name` |
 | Detail h Pharmacy phone | pharmacy `Organization.telecom`, system `phone` |
+| Mark (not in OntarioMD's lists) | `MedicationDispense.status`, and `Composition.status` of its document |
+
+**Reversed events.** Ontario Health's guide gives the dispense two statuses: `completed` for one
+that occurred and `entered-in-error` for one the pharmacy reversed. FHIR makes the status a
+modifier, so it cannot be left out: a reversed dispense is not a drug the patient received. An
+event is marked "Reversed (entered in error)" for `entered-in-error` on the dispense or on its
+document, "Not completed" for any other FHIR status except `completed` and `unknown`, and "Status
+not given" when DHDR sent none that says anything. The first two are listed and printed, struck
+out, but are left out of every count, and a group is shown as its most recent event that counts.
 
 **Pharmacy service events** (DHDR07.01 a to h): a and b as above; c service type is the
 `code` of the `MedicationDispense.type` coding and d service description is that coding's
@@ -809,7 +821,8 @@ is then shown whole in the strength column and is not parsed. Grouping (DHDR04.0
 name, strength and dosage form when an event has both; otherwise it uses generic name and the
 DIN or PIN, which can never merge two strengths, at the cost of not merging the same drug from
 two manufacturers. Each event carries its group key, and the page groups whatever events the
-current filter leaves, so a group always shows the most recent event that is still listed.
+current filter leaves, so a group always shows the most recent event that is still listed and
+counts.
 
 **Drug or service.** An event is a pharmacy service when `MedicationDispense.category` has the
 code `service`, whichever code-system address accompanies it. Every other event, including the
@@ -817,9 +830,7 @@ code `service`, whichever code-system address accompanies it. Every other event,
 labelled with its category when that is not `drug`.
 
 **DHDR patient identity** (DHDR03.02): the `Patient` resource of the most recent event's
-document: given and family name, the health-card identifier, gender, birth date. Every other
-document's Patient is compared with it, and a difference between documents is reported as a
-notice, since one search should describe one person.
+document: given and family name, the health-card identifier, gender, birth date.
 
 The comparison with the EMR values: names ignore letter case and surrounding spaces, and the
 EMR first name must equal the DHDR given names joined by a space or the first of them; the
@@ -828,20 +839,31 @@ EMR's male or female with FHIR's, and any other pairing with a value on both sid
 mismatch; the birth date must be the same day. A value missing on either side is shown as
 missing and marked.
 
+One search should describe one person, but nothing in a reply guarantees it, so **every event's**
+Patient is compared with the EMR patient by the same rules; a value the EMR itself lacks is not
+held against an event. An event that differs, or that came without a Patient, stays in the list
+and in the count, and carries the DHDR name, health card number, gender and birth date with the
+differing ones marked, on the page and on the printout. A group's row says how many of its events
+are marked. A different health card number or birth date can mean another person, so it is worded
+and coloured more strongly than a name spelling; a notice for each kind says how many there are.
+
 **EMR medications** (DHDR05.02 a to j), from the patient's current and past prescriptions
 (`Drug`), most recent first: a written date, else start date; b DIN (`regionalIdentifier`);
 c brand name, else generic name, else custom name; d strength (`dosage` with `unit`); e dose
-(`takeMin` to `takeMax`, with the dosage form as what is taken); f frequency (`freqCode`, with
+(`takeMin` to `takeMax`, with the dosage form as what is taken; with no numeric amount, the
+imported dose text, else the written directions); f frequency (`freqCode`, with
 PRN); g duration (`duration` with `durUnit`) and quantity (`quantity` with its dispensing unit,
 `unitName`); h repeats; i refill duration (`refillDuration`, in days) and refill quantity
-(`refillQuantity`, with the same dispensing unit); j prescriber name, or the recorded
-outside prescriber. Archived prescriptions are included and labelled, because a comparison
-against a dispensing history needs them; a switch limits the list to current prescriptions.
+(`refillQuantity`, with the same dispensing unit); j the recorded outside
+prescriber, else the provider's name. Archived prescriptions are included and labelled, because a comparison
+against a dispensing history needs them; deleted ones are left out; a switch limits the list to
+current prescriptions.
 Where the views sort by "dispensed date", an EMR record sorts by the date in item a; where
 they sort by generic name, it sorts by its generic name when it has one, else by the name
 shown in item c.
 
-**Counts** are computed from the parsed events, not taken from the Bundle's `total`. In FHIR
+**Counts** are computed from the parsed events that took place, not taken from the Bundle's
+`total`; reversed and uncompleted events are counted apart, in a notice and on the printout. In FHIR
 that field counts the resources the search matched, which here are documents; the one published
 example cannot show the difference, so the plan does not depend on it.
 
@@ -851,9 +873,10 @@ example cannot show the difference, so the plan does not depend on it.
 |---|---|
 | An OperationOutcome issue with code `suppressed`, or with detail code `CONSENT_EXISTS` | Consent block (section 6). The description is read from `details.text` and `diagnostics`; Ontario Health's two examples put it in different places. |
 | An issue with detail code `CONSENT_TEMP_UNBLOCK` | Temporary unblock in effect: an information notice above the results |
-| A successful response with no dispense events, no consent block and no issue of severity `error` or `fatal` | No records |
+| A successful response with no dispense events, no consent block, no issue of severity `error` or `fatal` and no unreadable record | No records |
 | A successful response with no dispense events and an issue of severity `error` or `fatal` that is not a consent block | The service's own error: shown with its code, description and severity, and logged as a failure, never as "no records" |
 | A successful response whose body cannot be read as a FHIR Bundle or OperationOutcome | A response CARLOS could not read: the user is told so, with the time and a support reference, and the row is logged as a failure |
+| An entry that should have given an event and gave none: one with no resource, a document without a dispense, or another kind of record. Messages, and the supporting resources an older search includes, are not counted | An unreadable record. With no event at all, the response is one CARLOS could not read; otherwise a notice above the results says how many there were |
 | Any other issue | Shown with its code, description and severity |
 
 An OperationOutcome is looked for both as the whole response and as an entry inside the result
@@ -1017,6 +1040,11 @@ sequenceDiagram
   `Patient-open` is refused too, or there is no such earlier session, the page shows the
   service's code and reason with two buttons: Try again, and Connect ONE ID. The second
   does not depend on CMS: a new grant has a new topic, which holds no patient.
+- **A patient opened by eConsult or OLIS** on the same topic is no DHDR session, so none of
+  the rules above finds it. `ContextManagementService` remembers the patient each topic
+  holds, and the sequence closes one that another module opened before its own
+  `Patient-open`. When that close gets no answer, no patient is opened and the page offers
+  Try again.
 - **The other window closes.** The page announces a take-over on a `BroadcastChannel`, as
   the logout broadcast does, so another window in the same browser closes its viewlet at
   once. A window in another browser cannot hear that. Every page with a consent step open,
@@ -1129,7 +1157,8 @@ sequenceDiagram
   another window, where it continues. In each case the decision is
   finished, so the page that remains offers **Search again** and no prompt.
 - `Patient-close` is sent for every consent session whose `Patient-open` was sent, whatever
-  the outcome and whether or not the viewlet was opened (CM06.03). The guide requires it to
+  the outcome and whether or not the viewlet was opened (CM06.03), unless eConsult or OLIS has
+  since opened another patient on the topic, whom it would clear. The guide requires it to
   carry the Patient resource of the chart being closed, so it is rebuilt from the patient
   number on the decision row; this also covers a take-over and a close that
   happens later. It can only be sent on one of the user's own requests, and only under the
@@ -1357,7 +1386,7 @@ page that uses it.
 | Store them | New nullable column `oneid_browser_grant.encrypted_launch_context`, sealed with the existing `{ONEID1}` cipher and bound to the grant. Written by a new static `OneIdSealedLaunchContext` at the two places a grant is created, only when the gateway is enabled and only beside an access token; a value too large for the column is not stored, with a warning. Cleared wherever the access token is cleared: the entity setter (a plain assignment today, called with null at eleven places) also clears it, and the seven bulk update statements in the grant DAO are extended. |
 | Read them | New `OneIdLaunchContextResolver`: for a verified live grant, returns a `OneIdLaunchContext` holding the grant's id, its organisation and organisation name, the toolbar values, `authzid`, the `rid` values, the token's expiry and `usableUntil`: the earliest of the token's expiry and the grant's idle, absolute and ONE ID session limits, which is when the gateway stops accepting the grant (section 6.5). A stored value that cannot be opened gives no context and one error line, never a partial one. Toolbar lookup is by configured key, case-insensitive, because OntarioMD writes `PCOI_url` and the developer guide writes `pcoi_url`. Declared in `applicationContextOneId.xml` with explicit references. |
 | Send `_profile` | New registration-profile field `approvedResourceProfiles`. `OneIdAuthorizationFlowService` adds `_profile` under the same condition as the gateway scopes. DHDR needs one value. The specification shows only a single value in the request, so if several are ever configured the separator (a space, as for scopes) must be confirmed first. `aud` is not sent; the specification makes the gateway the default. |
-| Access token audience | `OneIdTokenValidator` took one yes-or-no for the gateway: with it, the access token's `aud` had to name the registered gateway origin; without it, a token naming that origin was refused. Under the organisation rule a deployment with the gateway on also makes requests for identity only (a sign-in, and the first of two trips), and ONE ID may name the gateway on those tokens too, because the gateway is its default audience. The rule now follows what the request asked for (`GatewayAudience`): **required** when the request asked for the gateway's token, **permitted** when the gateway is on and the request asked for identity only, **refused** when the gateway is off. Every other audience check is unchanged, and the existing two-valued method keeps its meaning for its other callers. |
+| Access token audience | `OneIdTokenValidator` took one yes-or-no for the gateway: with it, the access token's `aud` had to name the registered gateway origin; without it, a token naming that origin was refused. Under the organisation rule a deployment with the gateway on also makes requests for identity only (a sign-in, and the first of two trips), and ONE ID may name the gateway on those tokens too, because the gateway is its default audience. The rule now follows what the request asked for (`GatewayAudience`): **required** when the request asked for the gateway's token, **permitted** when the request asked for identity only, with the gateway on or off. (A first version refused such a token while the gateway was off, which locked out a clinic that uses only ONE ID sign-in.) Every other audience check is unchanged. |
 | Settings screen | `admin/oneId/settings` cannot switch the gateway on today: enabling it requires the gateway mTLS key alias, and the page has no field for it. The action already reads `gatewayMtlsKeyAlias`, `gatewayMtlsKeystorePassword`, `gatewayBaseOrigin` and `registeredGatewayScopes`; the page sends none of them. This change adds those four fields, plus resource profiles and subscribed gateway products with their four-part versions. The validator checks each. The action leaves a field unchanged when it is submitted blank; the resource-profile field is the one exception, where a submitted empty value clears it, because the step for going back a release (below) depends on being able to clear it. The identity fields the page also omits are filled from the chosen environment and are left alone. |
 | Gateway request options | `targetOrigin(String)`: send to this origin instead of the profile's, accepted only if it is in the server-owned `oneid.gateway.allowedOrigins`; the audit row records the origin used. `retainErrorBody(boolean)`: keep the body of a response that is not 200, 201 or 204, at both places it is discarded today (the client and `OneAccessGatewayResponse`); the body is still withheld when the call's audit row could not be completed, so nothing received is handed on unaudited. `maxResponseBytesOverride(Integer)`: this call's response limit in place of the configured one (1 MiB by default), whether higher or lower, never past the existing 4 MiB ceiling. A reply over the limit in force used to be reported as a transport failure like any other; it now carries the reason `RESPONSE_TOO_LARGE`, with the body discarded as before, so a caller can tell the user to ask for less instead of to try again. `requireGrantId(Long)`: send only under this grant; when the session's grant is a different one the call is refused before dispatch with `GATEWAY_GRANT_CHANGED`, and when the grant changes between the first check and the dispatch lock, with `GRANT_CHANGED_BEFORE_DISPATCH`; nothing is sent in either case. DHDR and CMS read the grant once at the start of a user action and bind every call of that action to it. |
 | Viewlet allowlist | `OneIdDeploymentTrustRoots` reads `oneid.viewlet.allowedOrigins`. Its one public constructor has six call sites; a compatibility constructor keeps them compiling. A list with an entry that is not a plain `https` origin allows no viewlet origin at all and logs one error naming the property, never the value. It does not stop the application: the trust roots are read at start-up by parts that have nothing to do with viewlets. |
@@ -1552,7 +1581,8 @@ DHDR15.01 asks for success or failure, and the third value keeps a search that w
 sent from being counted as either. `outcome` is the classification of sections 5.4 and
 12 as a fixed code (`DhdrSearchOutcome`): `RESULTS`, `NO_RECORDS`, `CONSENT_BLOCKED`;
 `SERVICE_REPORTED_ERROR`, `UNREADABLE_RESPONSE`, `NOT_RESPONDING`, `RESPONSE_TOO_LARGE`,
-`SERVICE_ERROR`, `REQUEST_REJECTED`, `UNAUTHORIZED`, `NOT_AVAILABLE`, `UNEXPECTED_STATUS`;
+`SERVICE_ERROR`, `REQUEST_REJECTED`, `UNAUTHORIZED`, `PATIENT_NOT_FOUND`, `NOT_AVAILABLE`,
+`UNEXPECTED_STATUS`;
 and, with nothing sent, `CONNECT_REQUIRED`, `AUTHORITY_PENDING`, `CONNECTION_CHANGED`,
 `MISSING_PATIENT_DATA`, `NOT_SET_UP`, `BUSY`, `REFUSED_LOCALLY` and `OUT_OF_TIME`.
 
@@ -1796,19 +1826,20 @@ The new pages follow the current CARLOS page standard
 |---|---|---|
 | Header | `page-header-bar`; `fa-prescription-bottle-medical` | "DHDR" and the patient's name; the ONE ID organisation; a connection badge with `fa-plug` |
 | Alert banner | the standard `jsAlertBanner` | Page-level failures |
-| Patient identity | `card` with a compact `table table-sm` | EMR values in one row, DHDR values in the next: first name, last name, health card number, gender, date of birth with age. A cell that differs gets `table-warning`, `fa-not-equal` and the words "does not match". EMR data is never updated from DHDR. |
+| Patient identity | `card` with a compact `table table-sm` | EMR values in one row, DHDR values in the next: first name, last name, health card number, gender, date of birth with age. A cell that differs gets `table-warning`, `fa-not-equal` and the words "does not match". EMR data is never updated from DHDR. An event sent for a patient who differs from the EMR's has a row under it with that patient's details, always open. |
 | Search | `card`; `btn-check` toggle group; `form-control-sm`; flatpickr; `fa-magnifying-glass`, `fa-calendar-days`, `fa-floppy-disk` | Last N days, a date range, or all available events; **Search**; a separate **Save as my default**, shown only to users who may change their own preferences. The period searched is printed beside the results. |
 | Disclaimer | `alert alert-warning`, not dismissible; `fa-triangle-exclamation`; link with `fa-up-right-from-square` | The mandated text with a working link, above the results. It never overlays them and never needs closing. |
 | Notices | `alert-danger` with `fa-circle-xmark`, `alert-warning` with `fa-triangle-exclamation`, `alert-info` with `fa-circle-info` | Each message from DHDR with code, description, severity, date and time, a support reference, and what to do next |
 | Views | `nav nav-tabs`, each tab with a `badge` count | Drug dispenses: Summary (default) and Comparative. Pharmacy services: Summary and Comparative. |
-| Toolbar | `form-select-sm` filters; active filters as `badge` chips with a close button; `btn-group-sm` sort buttons; `fa-filter`, `fa-arrow-down-wide-short`, `fa-arrow-up-wide-short`, `fa-angles-down`, `fa-angles-up`, `fa-eye`, `fa-eye-slash`, `fa-print` | Filter by generic name, dispensed date and prescriber, filled with the values returned; sort by generic name or dispensed date, either direction, with the active sort marked and announced through `aria-sort`; expand all and collapse all; show or hide the columns decision D14 lists; show or hide the DHDR side; print. Each tab's badge is the total returned; while a filter is active the list also says "N of TOTAL shown". |
+| Toolbar | `form-select-sm` filters; active filters as `badge` chips with a close button; `btn-group-sm` sort buttons; `fa-filter`, `fa-arrow-down-wide-short`, `fa-arrow-up-wide-short`, `fa-angles-down`, `fa-angles-up`, `fa-eye`, `fa-eye-slash`, `fa-print` | Filter by generic name, dispensed date and prescriber, filled with the values returned; sort by generic name or dispensed date, either direction, with the active sort marked and announced through `aria-sort`; expand all and collapse all; show or hide the columns decision D14 lists; show or hide the DHDR side; print. Each tab's badge is the total returned without the reversed or uncompleted events; while a filter is active the list also says "N of TOTAL shown", with the number not counted beside it. |
 | Tables | `table table-sm table-hover align-middle` in `table-responsive` | See below |
 
 **Summary views.** Events most recent first. The server gives every event a group key
 (section 5.3: generic name, strength and dosage form, with the stated fallback; services: the
 service type) and the page forms the groups from the events the current filter leaves. Two
 or more events that share a key form a group, shown as its most
-recent event on a `table-light` row with `fa-layer-group`, a count badge and a chevron button
+recent event that counts on a `table-light` row with `fa-layer-group`, a count badge, a second
+badge for events not counted and a chevron button
 (`fa-chevron-right`, `fa-chevron-down`, with `aria-expanded`). Groups start collapsed. Expanding
 one lists its events most recent first. Groups are ordered by their most recent event, or by
 generic name when that sort is chosen. A filter removes events first and groups what is left,
@@ -1860,10 +1891,13 @@ the source has one.
 ### 11.4 Printout
 
 A PDF built with the bundled fonts (`PdfFonts`). Every page carries the EMR patient details, the
-DHDR patient details (name, health card number, date of birth, gender and age in both), the
-print date and time, the disclaimer, the confidentiality statement and "Page X of Y". The body
+DHDR patient details (name, health card number, date of birth, gender and age in both, each
+marked "does not match" or "missing" as on the page), the print date and time, the disclaimer,
+the confidentiality statement and "Page X of Y". Details too long for the header are shortened
+with "…", so the disclaimer is always printed in full. The body
 lists every event, ungrouped, most recent first, drug dispenses then pharmacy services, with all
-summary and detail fields, then the record count. It states the period, that no filter is
+summary and detail fields, then the record count and, apart from it, the number of reversed or
+uncompleted events, each marked and struck out. It states the period, that no filter is
 applied, and that the order is by dispensed date, most recent first. When the clinic has not configured a confidentiality statement, a standard one from the
 language bundle is printed, because the requirement is unconditional.
 
@@ -1917,7 +1951,7 @@ never from a status alone.
 |---|---|
 | DHDR returns issues, on success or failure | Each issue with code, description, severity, date and time |
 | No records | "No records found for the specified search date period." with the period |
-| Consent block | The mandated message and the prompt |
+| Consent block | The mandated message and the prompt. Records that DHDR returns with the block are listed, beside the CARLOS prescriptions, under a second notice that says the list is partial because the patient has blocked some records; the event limit and the following pages apply as in any search |
 | Temporary unblock in effect | An information notice above the results |
 | No answer within the timeout, or a transport failure | "The DHDR EHR Service is not responding", with the time, a support reference and "try again" |
 | A reply larger than CARLOS accepts (4 MiB for DHDR, section 13) | "The DHDR EHR Service returned more than CARLOS can read at once. Narrow the search period and search again." No "try again": the same search would fail the same way. The reply is discarded and the log row says why. An administrator who sees this often can lower the page size. |
@@ -1930,7 +1964,8 @@ never from a status alone.
 | A successful response CARLOS cannot read as a FHIR result | "The DHDR EHR Service returned a response CARLOS could not read", with the time, a support reference and "try again" |
 | The DHDR tables cannot be read (migration `on/V1.0.84` not applied) | Clinical users see no DHDR control, and the clinical routes answer 404. The administration pages show a notice that names the migration. |
 | HTTP 400 | The returned code and description when present; otherwise that the request was rejected and that the clinic's CARLOS administrator should be told, with the support reference. The gateway also uses 400 for token problems, so reconnecting is offered. |
-| HTTP 403, 404, 405 | DHDR is not available with the current settings; the status and support reference; contact the administrator |
+| HTTP 404 on the first page, with an issue of severity error or fatal and code `not-found` | "DHDR could not find this patient": the health card number is not in the provincial registry. Check the number in the patient's record; if it is correct, give the support reference to the administrator |
+| HTTP 403, 405, or any other 404 | DHDR is not available with the current settings; the status and support reference; contact the administrator. The gateway also uses 404 for an unsupported resource, so the status alone does not mean an unknown patient |
 | Any other status | The status, any returned code and description, and a support reference. 422 and 429 reach DHDR code in the same category as a transport failure, so the status is read, not the category. |
 | The service is busy (gateway concurrency limit) | Try again shortly |
 | Missing health card number or date of birth | What is missing; nothing is sent |
@@ -2338,7 +2373,7 @@ test; the encrypted-data inventory tests.
 | DHDR02.04 | Tell the user when no records are returned | The suggested wording, also for an empty result with no outcome | `DhdrSearchService`, `DhdrMessages` |
 | DHDR02.05 | Show the search period with the results | Period text in the result model, also with zero results; "All available events" shown as such | `DhdrSearchResultViewModelAssembler` |
 | DHDR03.01 | Five views; total count on each; most recent first | Tabs with counts; in-place detail; server-side ordering | `history.jsp`, `dhdr-views.js` |
-| DHDR03.02 | Identify the patient from both EMR and DHDR; flag differences; never update the EMR; no navigating away | Two-row identity card with markers on the same page | `DhdrIdentityComparison` |
+| DHDR03.02 | Identify the patient from both EMR and DHDR; flag differences; never update the EMR; no navigating away | Two-row identity card with markers on the same page; each event of a patient who differs is marked with that patient's details | `DhdrIdentityComparison`, `DhdrEventPatient` |
 | DHDR03.03 | Disclaimer on summary and comparative views with a working link; never overlaying | Static banner above the views | `history.jsp` |
 | DHDR03.04 | Filter by generic name, dispensed date, prescriber in all summary and comparative views; show and remove active filters; values pre-filled | Filter controls and chips on every tab | `DhdrFilterOptions`, `dhdr-views.js` |
 | DHDR03.05 | Sort DHDR events and EMR records by generic name and dispensed date, both directions; show the active sort | Sort controls on both lists | `dhdr-views.js` |

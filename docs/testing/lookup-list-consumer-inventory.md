@@ -39,7 +39,9 @@ exact identities/order/active state in reopened management and consumer screens,
 persists/reopens each consumer's selected value, and removes one list's row
 without changing the others. Every removal uses the native application manager
 to evict lookup caches. Newly opened consumers must immediately omit inactive
-items. Final SQL teardown is permitted only after all owned rows are inactive;
+items; only the one an opened provider or patient record already holds stays
+selected there, marked inactive. Final SQL teardown is permitted only after
+all owned rows are inactive;
 an application cleanup failure retains them and fails the run. The observed
 provider editor still offers inactive rows ([#5816](https://github.com/carlos-emr/carlos/issues/5816)).
 This is a failed product assertion, not successful cache invalidation. After

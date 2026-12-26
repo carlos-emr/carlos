@@ -1,0 +1,360 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
+
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
+import io.github.carlos_emr.carlos.commn.dao.FlowSheetDxDao;
+import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
+import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
+import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
+import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
+import io.github.carlos_emr.carlos.commn.model.Flowsheet;
+import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService;
+import io.github.carlos_emr.carlos.commn.web.FlowSheetCustom2Action;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.Recommendation;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RecommendationCondition;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.web.FieldNames;
+import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+
+import org.apache.struts2.ActionContext;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.jsoup.nodes.Document;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.context.WebApplicationContext;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * Update Flowsheet, opened for an item of a flowsheet and sent as the browser sends it: the rules
+ * that are stored must be the rules the item had, whatever kind they are.
+ */
+@DisplayName("Update Flowsheet")
+@Tag("integration")
+@Tag("measurement")
+class UpdateFlowsheetJspIntegrationTest {
+
+    private static final String UPDATE = "/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/UpdateFlowsheet.jsp";
+    private static final String EDIT = "/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp";
+    private static final Path SHIPPED_FLOWSHEETS = Path.of("src/main/resources/oscar/encounter/oscarMeasurements/flowsheets");
+    private static final String PROVIDER = "999998";
+    private static final String CUSTOM_ITEM = """
+            <flowsheet name="fakesheet" display_name="FAKE sheet"><item measurement_type="WT" display_name="Weight" value_name="Weight">
+            <rules><recommendation strength="%s" message="FAKE"><condition type="%s" value="5"/></recommendation></rules></item></flowsheet>""";
+
+    @TempDir
+    Path files;
+
+    private final FlowSheetCustomizationDao stored = mock(FlowSheetCustomizationDao.class);
+    private final LoggedInInfo user = mock(LoggedInInfo.class);
+    private Object previousConfiguration;
+    private JspRenderServer server;
+
+    @BeforeEach
+    void startClinic() throws Exception {
+        when(user.getLoggedInProviderNo()).thenReturn(PROVIDER);
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(true);
+        FlowsheetDao settings = mock(FlowsheetDao.class);
+        when(settings.findByName(anyString())).thenAnswer(call -> {
+            Flowsheet setting = new Flowsheet();
+            setting.setExternal(true);
+            setting.setEnabled(true);
+            return setting;
+        });
+        server = JspRenderServer.builder(files)
+                .jsp(UPDATE, EDIT)
+                .grantRole("doctor", "x", security)
+                .bean(FlowSheetCustomizationDao.class, stored)
+                .bean(FlowSheetCustomizationService.class, mock(FlowSheetCustomizationService.class))
+                .bean(FlowSheetUserCreatedDao.class, mock(FlowSheetUserCreatedDao.class))
+                .bean(FlowSheetDxDao.class, mock(FlowSheetDxDao.class))
+                .bean(FlowsheetDao.class, settings)
+                .bean(MeasurementTypeDao.class, mock(MeasurementTypeDao.class))
+                .bean(ValidationsDao.class, mock(ValidationsDao.class))
+                .bean(DemographicDao.class, mock(DemographicDao.class))
+                .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
+                .bean(DemographicManager.class, mock(DemographicManager.class))
+                .start();
+        previousConfiguration = ReflectionTestUtils.getField(
+                MeasurementTemplateFlowSheetConfig.class, "measurementTemplateFlowSheetConfig");
+    }
+
+    @AfterEach
+    void stopClinic() throws Exception {
+        ActionContext.clear();
+        if (server != null) {
+            ReflectionTestUtils.setField(MeasurementTemplateFlowSheetConfig.class,
+                    "measurementTemplateFlowSheetConfig", previousConfiguration);
+            server.close();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"BCTR", "FAS", "STIS", "POSK", "MCCS", "COGA", "FAHS", "ECHK", "BMI"})
+    void shouldKeepTheShippedRules_whenTheyAreNotTouched(String item) throws Exception {
+        use(periodicHealthVisit());
+
+        assertThat(update("phv", item)).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(rules(storedItem().getRecommendations())).isNotEmpty()
+                .isEqualTo(rules(shippedItem("phv", item).getRecommendations()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"FAKE<b>", "fakeKind"})
+    void shouldRefuseTheUpdate_whenTheRuleIsOfAnUnknownKind(String kind) throws Exception {
+        use(Files.writeString(files.resolve("fakesheet.xml"), CUSTOM_ITEM.formatted("warning", kind.replace("<", "&lt;"))));
+        Document page = open("fakesheet", "WT");
+        assertThat(page.select("select[name=type1c1] option[selected]").eachText()).containsExactly(kind);
+
+        assertThat(send(page)).as("another kind of rule must not take its place").isEqualTo(ActionSupport.ERROR);
+        verify(stored, never()).persist(any());
+    }
+
+    @Test
+    void shouldRefuseTheUpdate_whenTheStrengthIsUnknown() throws Exception {
+        use(Files.writeString(files.resolve("fakesheet.xml"), CUSTOM_ITEM.formatted("urgent", "monthrange")));
+
+        assertThat(update("fakesheet", "WT")).isEqualTo(ActionSupport.ERROR);
+        verify(stored, never()).persist(any());
+    }
+
+    @Test
+    void shouldRemoveACondition_whenItIsNotSet() throws Exception {
+        use(periodicHealthVisit());
+        Document page = open("phv", "BCTR");
+
+        choose(page, "type1c1", "-1");
+        assertThat(send(page)).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(storedItem().getRecommendations()).isEmpty();
+    }
+
+    @Test
+    void shouldStoreARuleForSex_whenItIsAddedOnTheBlankRow() throws Exception {
+        use(periodicHealthVisit());
+        Document page = open("phv", "BCTR");
+
+        choose(page, "strength2", "hidden");
+        choose(page, "type2c1", "isMale");
+        assertThat(send(page)).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(rules(storedItem().getRecommendations())).containsExactly("hidden/: patientAge//>49", "hidden/: isMale//");
+    }
+
+    @Test
+    void shouldNameEveryChoice_inTheLanguageOfTheUser() throws Exception {
+        use(periodicHealthVisit());
+
+        for (String language : List.of("en", "es", "fr", "pl", "pt-BR")) {
+            Document page = render(server.request(UPDATE).header("Accept-Language", language), "phv", "BCTR");
+            assertThat(page.select("select[name=type1c1] option").eachAttr("value")).contains("-1")
+                    .containsAll(RecommendationCondition.TYPES).hasSize(RecommendationCondition.TYPES.size() + 1);
+            assertThat(page.select("select[name=type1c1] option, select[name=strength1] option").eachText()).as(language)
+                    .hasSize(10).doesNotHaveDuplicates().allSatisfy(label -> assertThat(label).isNotBlank().doesNotContain("???"));
+            assertThat(page.html()).doesNotContain("???");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"omdDiabetesFlowsheet.xml,diab2,BP,165/100", "omdChf.xml,chf,BP,165/100",
+            "diabetesQueensFlowsheet.xml,diab3,BP,165/100", "inrFlowsheet.xml,inrFlow,INR,5.5"})
+    void shouldKeepMarkingAHighValue_whenOnlyTheLabelIsChanged(String file, String flowsheet, String item, String high)
+            throws Exception {
+        use(shipped(file));
+        assertThat(mark(MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet(flowsheet), item, high)).isEqualTo("HIGH 1");
+        Document page = open(flowsheet, item);
+
+        page.expectFirst("input[name=display_name]").val("FAKE label");
+        assertThat(send(page)).isEqualTo(ActionSupport.SUCCESS);
+
+        MeasurementFlowSheet updated = updated(flowsheet);
+        assertThat(updated.getFlowSheetItem(item).getDisplayName()).isEqualTo("FAKE label");
+        assertThat(mark(updated, item, high)).as("the marks of the sheet's rules file").isEqualTo("HIGH 1");
+    }
+
+    @Test
+    void shouldMarkByTheTargetOfTheUser_whenTheItemHasARulesFile() throws Exception {
+        use(shipped("omdDiabetesFlowsheet.xml"));
+        assertThat(open("diab2", "BMI").select("#shipped-marks")).as("an item without a rules file").isEmpty();
+        Document page = open("diab2", "BP");
+        assertThat(page.select("#shipped-marks").text()).as("the user must know that a target replaces the marks")
+                .contains("replaces");
+
+        choose(page, "targettype1c1", "getNumberFromSplit");
+        page.expectFirst("input[name=targetvalue1c1]").val(">160/");
+        page.expectFirst("input[name=col1][value=HIGH]").attr("checked", "checked");
+        assertThat(send(page)).isEqualTo(ActionSupport.SUCCESS);
+
+        MeasurementFlowSheet updated = updated("diab2");
+        assertThat(mark(updated, "BP", "165/100")).isEqualTo("HIGH");
+        assertThat(mark(updated, "BP", "150/100")).isNull();
+    }
+
+    @Test
+    void shouldKeepTheGuidelineEmpty_whenTheItemHasNone() throws Exception {
+        use(shipped("omdDiabetesFlowsheet.xml"));
+
+        assertThat(update("diab2", "ECG")).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(storedItem().getGuideline()).isEmpty();
+    }
+
+    @Test
+    void shouldNameTheBoxesOfTheItem_forAScreenReader() throws Exception {
+        use(shipped("omdDiabetesFlowsheet.xml"));
+
+        assertThat(FieldNames.of(open("diab2", "ECG"),
+                "input[name=display_name], input[name=guideline], input[name=value_name]"))
+                .containsExactly("Display Name:", "Guideline:", "Value Name:");
+    }
+
+    @Test
+    void shouldNameTheListOfMeasurements_whenAnItemIsAddedToTheFlowsheet() throws Exception {
+        use(shipped("omdDiabetesFlowsheet.xml"));
+
+        Document page = render(server.request(EDIT), "diab2", "ECG");
+
+        assertThat(FieldNames.of(page, "select[name=measurement]")).containsExactly("Select a Measurement");
+    }
+
+    private Path periodicHealthVisit() throws Exception {
+        return shipped("periodicHealthVisit.xml");
+    }
+
+    /** A shipped sheet; its list of measurement types belongs in the clinic's database, which is not under test. */
+    private Path shipped(String file) throws Exception {
+        String sheet = Files.readString(SHIPPED_FLOWSHEETS.resolve(file)).replaceAll("(?s)<measurement .*?</measurement>", "");
+        return Files.writeString(files.resolve(file), sheet);
+    }
+
+    private void use(Path flowsheet) throws Exception {
+        var constructor = MeasurementTemplateFlowSheetConfig.class.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        MeasurementTemplateFlowSheetConfig configuration = constructor.newInstance();
+        configuration.setFlowSheets(List.of(flowsheet.toFile()));
+        ReflectionTestUtils.setField(
+                MeasurementTemplateFlowSheetConfig.class, "measurementTemplateFlowSheetConfig", configuration);
+        // Loaded here and not by the first page: compiled rules are kept for the whole JVM, and rules compiled
+        // during a request keep the class loader of a server that is closed when a later test runs them.
+        MeasurementTemplateFlowSheetConfig.getInstance();
+    }
+
+    private static FlowSheetItem shippedItem(String flowsheet, String item) {
+        return MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet(flowsheet).getFlowSheetItem(item);
+    }
+
+    private Object update(String flowsheet, String item) throws Exception {
+        return send(open(flowsheet, item));
+    }
+
+    private Document open(String flowsheet, String item) throws Exception {
+        return render(server.request(UPDATE), flowsheet, item);
+    }
+
+    private Document render(JspRenderServer.Request request, String flowsheet, String item) throws Exception {
+        return request.parameter("flowsheet", flowsheet).parameter("measurement", item).render(page -> {
+            page.getSession().setAttribute("user", PROVIDER);
+            page.getSession().setAttribute("userrole", "doctor");
+            LoggedInInfo.setLoggedInInfoIntoSession(page.getSession(), user);
+            WebApplicationContext beans = mock(WebApplicationContext.class);
+            when(beans.getBean(FlowSheetCustomizationDao.class)).thenReturn(stored);
+            page.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, beans);
+        }).assertOk().document();
+    }
+
+    private static void choose(Document page, String list, String value) {
+        var options = page.expectFirst("select[name=" + list + "]").select("option");
+        options.removeAttr("selected");
+        assertThat(options.select("[value=" + value + "]").attr("selected", "selected")).as(list + " offers " + value).hasSize(1);
+    }
+
+    /** Sends the form of the page to the action behind it. */
+    private Object send(Document page) {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/FlowSheetCustomAction");
+        for (var entry : page.expectForm("form[action=FlowSheetCustomAction]").formData()) {
+            request.addParameter(entry.key(), entry.value());
+        }
+        request.addPreferredLocale(Locale.ENGLISH);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
+        ActionContext.of(new HashMap<>()).bind();
+        ServletActionContext.setRequest(request);
+        ServletActionContext.setResponse(new MockHttpServletResponse());
+        return new FlowSheetCustom2Action().update();
+    }
+
+    private FlowSheetItem storedItem() {
+        return MeasurementTemplateFlowSheetConfig.getInstance().getItemFromString(storedUpdate().getPayload());
+    }
+
+    private FlowSheetCustomization storedUpdate() {
+        var saved = ArgumentCaptor.forClass(FlowSheetCustomization.class);
+        verify(stored).persist(saved.capture());
+        return saved.getValue();
+    }
+
+    /** The flowsheet as the chart opens it after the update. */
+    private MeasurementFlowSheet updated(String flowsheet) {
+        return MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet(flowsheet, List.of(storedUpdate()));
+    }
+
+    /** The indicator the flowsheet gives a reading, or {@code null} for a reading it does not mark. */
+    private static String mark(MeasurementFlowSheet flowsheet, String item, String value) {
+        var reading = new EctMeasurementsDataBean();
+        reading.setDemo("1001");
+        reading.setType(item);
+        reading.setDataField(value);
+        flowsheet.runRulesForMeasurement(null, reading);
+        return reading.getIndicationColour();
+    }
+
+    /** What a rule means: strength, text and conditions; a missing attribute means the same as an empty one. */
+    private static List<String> rules(List<Recommendation> recommendations) {
+        List<String> rules = new ArrayList<>();
+        for (Recommendation rule : recommendations) {
+            StringBuilder text = new StringBuilder(rule.getStrength() + "/" + Objects.toString(rule.getText(), "") + ":");
+            for (var condition : rule.getRecommendationCondition()) {
+                text.append(' ').append(condition.getType()).append('/').append(Objects.toString(condition.getParam(), ""))
+                        .append('/').append(Objects.toString(condition.getValue(), ""));
+            }
+            rules.add(text.toString());
+        }
+        return rules;
+    }
+}

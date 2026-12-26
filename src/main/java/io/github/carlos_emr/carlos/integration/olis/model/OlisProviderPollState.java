@@ -32,7 +32,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 
 /**
- * Per-practitioner ({@code PROVIDER_Z04}) or per-facility ({@code FACILITY_Z06}) OLIS HL7 v2.5.1
+ * Per-practitioner ({@code PROVIDER_Z04}) or per-facility ({@code FACILITY_Z06}) OLIS HL7
  * polling watermark and continuation state mapped to {@code olis_provider_poll_state}.
  *
  * @since 2026-12-20
@@ -48,6 +48,8 @@ public class OlisProviderPollState extends AbstractModel<Long> {
 
     /** Scope type for facility/clinic Z06 polling targets. */
     public static final String SCOPE_FACILITY_Z06 = "FACILITY_Z06";
+    /** Stands in the licence type of a facility: OLIS defines licence types for practitioners only. */
+    public static final String LICENSE_TYPE_FACILITY = "FAC";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -83,6 +85,7 @@ public class OlisProviderPollState extends AbstractModel<Long> {
     @Column(name = "lastUpdateUser", length = 16)
     private String lastUpdateUser;
 
+    /** When the target was last read to the end or changed by an administrator; a poll that fails leaves it. */
     @Column(name = "lastUpdateDate", nullable = false)
     private Instant lastUpdateDate;
 

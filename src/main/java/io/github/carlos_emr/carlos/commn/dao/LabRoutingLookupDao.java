@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
 
@@ -19,6 +20,8 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 public class LabRoutingLookupDao extends AbstractDaoImpl<Demographic> {
+    private static final Pattern HL7_DOB =
+            Pattern.compile("(?<year>\\d{4})(?:-?(?<month>\\d{2})(?:-?(?<day>\\d{2}))?)?");
     private static final Set<String> PROVIDER_COLUMNS = Set.of(
             "ohip_no", "provider_no", "last_name", "first_name", "practitionerno", "hso_no");
 
@@ -72,6 +75,20 @@ public class LabRoutingLookupDao extends AbstractDaoImpl<Demographic> {
         return rows.stream().map(row -> StringUtils.trimToEmpty((String) row)).toList();
     }
 
+    /**
+     * Finds the providers who hold a licence number of a college. Each college numbers its own members, so the
+     * number alone does not say who is meant.
+     * @param licenceNumber String licence number, never null
+     * @param licenceTypes Set&lt;String&gt; licence types of a provider record that count, in upper case; an empty
+     *                     string stands for a record that states none
+     * @return List&lt;String&gt; matching provider numbers
+     */
+    public List<String> findProvidersByLicence(String licenceNumber, Set<String> licenceTypes) {
+        return entityManager.createQuery("SELECT p.providerNo FROM Provider p WHERE p.practitionerNo = ?1"
+                        + " AND UPPER(TRIM(COALESCE(p.practitionerNoType, ''))) IN ?2 ORDER BY p.providerNo", String.class)
+                .setParameter(1, licenceNumber).setParameter(2, licenceTypes).getResultList();
+    }
+
     /** @return List&lt;ProviderIdentifier&gt; provider/OHIP pairs with nonempty OHIP identifiers */
     public List<ProviderIdentifier> findCmlProviderIdentifiers() {
         List<?> rows = entityManager.createNativeQuery(
@@ -86,16 +103,18 @@ public class LabRoutingLookupDao extends AbstractDaoImpl<Demographic> {
     /**
      * Matches HL7 patients with legacy HIN, name-prefix, DOB and sex rules. A 12-character
      * HIN loses its final two characters only when its first ten characters are numeric.
-     * Missing HIN requires full names, DOB and sex; non-F/M stored sex remains a wildcard.
+     * Missing HIN requires full names, a complete DOB and sex; non-F/M stored sex remains a wildcard.
+     * With a HIN, a DOB of only a year or a year and month is compared by the parts it has. A DOB that
+     * is not a date matches nobody, so the report waits for a person to file it.
      * @param lastName String nonnull surname
      * @param firstName String nonnull given name
      * @param sex String incoming sex code
-     * @param dob String hyphen-separated DOB, empty or UNKNOWN means unspecified
+     * @param dob String DOB as YYYY[-MM[-DD]] or YYYY[MM[DD]], blank or UNKNOWN means unspecified
      * @param hin String health number, null/blank/UNKNOWN means missing
      * @param ignoreNames boolean whether HIN matching omits name-prefix checks
      * @return List&lt;Patient&gt; candidate patients, empty when required no-HIN fields are absent
+     *         or the DOB cannot be read
      * @throws NullPointerException if either name is null
-     * @throws ArrayIndexOutOfBoundsException if a specified DOB lacks three components
      */
     // FindSecBugs IMPROPER_UNICODE: UNKNOWN is a legacy missing-value marker, not an identity or authorization comparison; changing this fold would change established lab routing semantics.
     @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive UNKNOWN checks preserve legacy missing-value semantics; they do not compare identities or authorize access, and every lookup value is bound")
@@ -106,15 +125,20 @@ public class LabRoutingLookupDao extends AbstractDaoImpl<Demographic> {
         java.util.Objects.requireNonNull(firstName, "HL7 patient given name");
         String health = hl7HealthNumber(hin);
         String year = "%", month = "%", day = "%";
-        boolean hasDob = dob != null && !dob.isEmpty() && !dob.equalsIgnoreCase("UNKNOWN");
-        if (hasDob) {
-            String[] parts = dob.trim().split("-");
-            year = parts[0]; month = parts[1]; day = parts[2];
+        boolean wholeDob = false;
+        if (!StringUtils.isBlank(dob) && !dob.equalsIgnoreCase("UNKNOWN")) {
+            var parts = HL7_DOB.matcher(dob.trim());
+            // The parts become LIKE patterns, so anything but digits could match every patient.
+            if (!parts.matches()) return List.of();
+            year = parts.group("year");
+            if (parts.group("month") != null) month = parts.group("month");
+            if (parts.group("day") != null) day = parts.group("day");
+            wholeDob = parts.group("day") != null;
         }
         StringBuilder sql = new StringBuilder("SELECT demographic_no, provider_no FROM demographic WHERE ");
         List<String> params = new ArrayList<>();
         if (health == null || health.trim().isEmpty()) {
-            if (!hasDob || StringUtils.isBlank(lastName) || StringUtils.isBlank(firstName)
+            if (!wholeDob || StringUtils.isBlank(lastName) || StringUtils.isBlank(firstName)
                     || StringUtils.isBlank(sex) || "UNKNOWN".equalsIgnoreCase(sex)) return List.of();
             sql.append("year_of_birth LIKE ?1 AND month_of_birth LIKE ?2 AND date_of_birth LIKE ?3"
                     + " AND (sex LIKE ?4 OR sex NOT IN ('F','M')) AND last_name = ?5 AND first_name = ?6");

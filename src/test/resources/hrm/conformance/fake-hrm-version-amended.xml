@@ -44,7 +44,7 @@
       <AuthorPhysician><cdsd:FirstName>FAKE-Author</cdsd:FirstName><cdsd:LastName>FAKE-Clinician</cdsd:LastName></AuthorPhysician>
       <SendingFacility>F007</SendingFacility>
       <SendingFacilityReportNumber>FAKE-VER-8001</SendingFacilityReportNumber>
-      <ResultStatus>C</ResultStatus>
+      <ResultStatus>S</ResultStatus>
     </ReportsReceived>
     <TransactionInformation>
       <MessageUniqueID>FAKE-MSG-VER-8001-V2</MessageUniqueID>

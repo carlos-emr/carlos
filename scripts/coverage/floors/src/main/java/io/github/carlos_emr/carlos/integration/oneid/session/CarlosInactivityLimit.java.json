@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/session/CarlosInactivityLimit.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 9,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "05d15930f25ce0fe8af274245d8a766b4dcd93a1"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

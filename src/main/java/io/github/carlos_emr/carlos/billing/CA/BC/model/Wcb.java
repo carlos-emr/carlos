@@ -435,7 +435,8 @@ public class Wcb extends AbstractModel<Integer> {
         return duration == null ? 0 : duration;
     }
 
-    public void setDuration(int duration) {
+    /** @param duration the duration code, or null when it was not chosen */
+    public void setDuration(Integer duration) {
         this.duration = duration;
     }
 

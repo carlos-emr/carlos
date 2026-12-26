@@ -68,6 +68,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.BeanFactory;
@@ -82,6 +83,7 @@ import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.log.LogActionTestHooks;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.utility.WebXmlFilterMappings.Mapping;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -112,6 +114,7 @@ import static org.mockito.Mockito.verify;
 @Tag("integration")
 @Tag("filter")
 @DisplayName("Request-boundary filters around real Struts actions, JSP forwards and servlets")
+@ExtendWith(MockInvocationReleaseExtension.class)
 public class RequestBoundaryFilterOrderIntegrationTest {
 
     private static final String PRODUCTION = "/carlos";
@@ -378,7 +381,8 @@ public class RequestBoundaryFilterOrderIntegrationTest {
             String logoutTarget = PRODUCTION + "/logoutPage?autoLogout=true&errorMessage=logged%20out%20due%20to%20inactivity";
             assertThat(action.statusCode()).isEqualTo(302);
             assertThat(action.headers().firstValue("Location")).hasValueSatisfying(l -> assertThat(l).endsWith(logoutTarget));
-            assertThat(heartbeat.statusCode()).isEqualTo(302);
+            assertThat(heartbeat.statusCode()).isEqualTo(200);
+            assertThat(heartbeat.body()).isEqualTo("{\"valid\":false,\"idle\":true}");
             assertThat(Probe.actionRuns.get()).as("neither request may reach its action").isZero();
 
             HttpResponse<String> logoutPage = get(client, PRODUCTION + "/logoutPage?autoLogout=true");

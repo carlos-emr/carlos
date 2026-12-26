@@ -96,6 +96,7 @@ function setup() {
     jQuery: () => ({ serialize: () => '' }),
     ctx: '/carlos', chartContext: '',
     demographicNo: 1,
+    caseNote: undefined,
     setInterval(fn, ms) {
       assert.equal(typeof fn, 'function', 'the poll is armed with a function, not an eval string');
       assert.equal(ms, 1000);

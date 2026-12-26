@@ -29,6 +29,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -45,6 +46,7 @@ import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
@@ -55,6 +57,7 @@ import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -68,6 +71,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
@@ -76,11 +80,13 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
@@ -124,6 +130,7 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
     private final Billingmaster claim = new Billingmaster();
     private final Billing invoice = new Billing();
     private final Demographic patient = new Demographic();
+    private final WCB workSafeForm = new WCB();
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -326,11 +333,17 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         when(mockBillingmasterDao.getBillingMasterByBillingMasterNo("41")).thenReturn(claim);
         when(mockBillingDao.findForUpdate(7)).thenReturn(invoice);
         when(mockBillingmasterDao.lockForRemittance(41)).thenReturn(claim);
+        // The form and the chart number of the claim, for the cases that make it a WorkSafeBC one.
+        workSafeForm.setStatus("B");
+        workSafeForm.setW_feeitem("12345");
+        when(mockBillingmasterDao.lockWcbCorrectionFormId(41)).thenReturn(72);
+        when(mockBillingmasterDao.lockTeleplanForm(7, 72)).thenReturn(workSafeForm);
         createAndRegisterMock(DemographicCustDao.class);
         createAndRegisterMock(DiagnosticCodeDao.class);
         patient.setFirstName("FAKE");
         patient.setLastName("TEST");
         patient.setHcType("BC");
+        patient.setHin("9411800006");
         patient.setYearOfBirth("2000");
         patient.setMonthOfBirth("01");
         patient.setDateOfBirth("01");
@@ -362,7 +375,7 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
             verify(histories.constructed().getFirst()).createBillingHistoryArchive("41");
         }
-        assertThat(claim.getBillingstatus()).isEqualTo(status);
+        assertThat(claim.getBillingstatus()).isEqualTo("I".equals(status) ? "O" : status);
         assertThat(claim.getPaymentMethod()).isEqualTo(payment);
         assertThat(claim.getPayeeNo()).isEqualTo("BC55".equals(physician) ? "84444" : "81234");
         assertThat(invoice.getBillingtype()).isEqualTo(type);
@@ -373,6 +386,23 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         verify(transactions).commit(any());
         verify(mockBillingmasterDao, never()).update(any(Billingmaster.class));
         verify(mockBillingmasterDao, never()).update(any(Billing.class));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"T,'',0,'','',''", "T,61235,B,'',T,''", "B,61235,T,61236,B,T"})
+    void shouldStoreNoReferralType_withoutAPractitionerNumber(String type1, String number1, String type2, String number2,
+            String stored1, String stored2) throws Exception {
+        var action = edit("O");
+        action.setReferalPracCD1(type1);
+        action.setReferalPrac1(number1);
+        action.setReferalPracCD2(type2);
+        action.setReferalPrac2(number2);
+        try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getReferralFlag1()).isEqualTo(stored1);
+        assertThat(claim.getReferralFlag2()).isEqualTo(stored2);
+        assertThat(claim.getReferralNo1()).isEqualTo(number1);
     }
 
     @ParameterizedTest
@@ -448,7 +478,7 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({"R,MSP,Settle Bill,S", "R,MSP,Revert to PWE,E", "R,MSP,Resubmit Bill,O",
-            "W,WCB,Resubmit Bill,W", "'',ICBC,Resubmit Bill,I", "O,MSP,Resubmit Bill,O"})
+            "W,WCB,Resubmit Bill,W", "'',ICBC,Resubmit Bill,O", "O,MSP,Resubmit Bill,O"})
     void shouldApplyTheSelectedOperation_whenReprocessingDifferentClaimTypes(
             String status, String type, String submit, String expected) throws Exception {
         var action = edit(status);
@@ -460,6 +490,197 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
             verify(histories.constructed().getFirst()).createBillingHistoryArchive("41");
         }
         assertThat(claim.getBillingstatus()).isEqualTo(expected);
+    }
+
+    /**
+     * The Teleplan file takes a waiting ICBC claim under the status of a waiting MSP claim (O). A claim that has
+     * the ICBC status of older versions (I) is in no file, so nothing may store it and only a user may end it.
+     */
+    @ParameterizedTest(name = "claim status [{0}], change type [{1}], button [{2}]")
+    @CsvSource({"R,'',Resubmit Bill,O,O,ICBC", "R,'',Reprocess and Resubmit Bill,O,O,ICBC",
+            "R,'',Reprocess Bill,R,B,ICBC", "O,'',Reprocess Bill,O,B,ICBC", "B,'',Reprocess Bill,B,B,ICBC",
+            "I,'',Reprocess Bill,I,B,ICBC", "I,'',Resubmit Bill,O,O,ICBC", "R,I,Reprocess Bill,O,O,ICBC",
+            "R,X,Resubmit Bill,O,O,ICBC", "R,X,Reprocess Bill,X,B,ICBC", "I,'',Settle Bill,S,B,ICBC",
+            // Only the type that the user picks makes it another insurer's claim.
+            "R,O,Resubmit Bill,O,O,MSP", "I,O,Reprocess Bill,O,O,MSP", "R,W,Resubmit Bill,W,W,WCB"})
+    void shouldKeepAnIcbcClaimInTheTeleplanFile_whenItIsCorrectedOrResubmitted(String stored, String changeType,
+            String button, String claimStatus, String invoiceStatus, String billingType) throws Exception {
+        var action = edit(changeType);
+        claim.setBillingstatus(stored);
+        invoice.setBillingtype("ICBC");
+        invoice.setStatus("B");
+        action.setIcbcClaim("LU005213");
+        action.setSubmit(button);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getBillingstatus()).isEqualTo(claimStatus);
+        assertThat(invoice.getStatus()).isEqualTo(invoiceStatus);
+        assertThat(invoice.getBillingtype()).isEqualTo(billingType);
+        assertThat(claim.getIcbcClaimNo()).isEqualTo("LU005213");
+    }
+
+    /** P60 takes Y or N. A claim keeps its code when the page posts none, or a text that is neither. */
+    @ParameterizedTest(name = "stored [{0}], posted [{1}]")
+    @CsvSource(nullValues = "NULL", value = {"N,Y,Y", "Y,N,N", "NULL,Y,Y", "0,N,N", "Y,NULL,Y", "Y,'',Y", "Y,X,Y",
+            "N,y,N", "Y,'N ',Y", "0,NULL,0"})
+    void shouldStoreTheMvaChoice_forYesOrNoOnly(String stored, String posted, String expected) throws Exception {
+        var action = edit("");
+        claim.setMvaClaimCode(stored);
+        action.setMvaClaim(posted);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getMvaClaimCode()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest(name = "stored [{0}]")
+    @CsvSource(nullValues = "NULL", value = {"Y,Y", "N,N", "0,0", "NULL,''"})
+    void shouldKeepTheMvaCode_whenBillStatusResubmitsTheClaim(String stored, String expected) throws Exception {
+        editFromBillStatus("R");
+        claim.setMvaClaimCode(stored);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class);
+             var _ = Mockito.mockConstruction(MSPBillingNote.class);
+             var _ = Mockito.mockConstruction(BillingNote.class)) {
+            assertThat(new BillingReProcessBill2Action().execute()).isEqualTo("save");
+        }
+        assertThat(claim.getBillingstatus()).isEqualTo("O");
+        assertThat(claim.getMvaClaimCode()).isEqualTo(expected);
+    }
+
+    /** Only a claim that goes out again opens its form, and only the type that the user picks changes the insurer. */
+    @ParameterizedTest(name = "claim status [{0}], change type [{1}], button [{2}]")
+    @CsvSource({"R,'',Reprocess Bill,R,B,WCB,B", "B,'',Reprocess Bill,B,B,WCB,B", "R,'',Settle Bill,S,B,WCB,B",
+            "O,'',Settle Bill,S,B,WCB,B", "S,'',Revert to PWE,E,B,WCB,B", "R,X,Reprocess Bill,X,B,WCB,B",
+            "R,'',Resubmit Bill,O,O,WCB,O", "R,'',Reprocess and Resubmit Bill,O,O,WCB,O", "R,X,Resubmit Bill,O,O,WCB,O",
+            "O,'',Reprocess Bill,O,B,WCB,O", "R,W,Resubmit Bill,W,W,WCB,O", "R,O,Resubmit Bill,O,O,MSP,B",
+            "R,O,Reprocess Bill,O,O,MSP,B"})
+    void shouldLeaveTheClaimWithWorkSafe_whenItIsCorrectedOrResubmitted(String stored, String changeType, String button,
+            String claimStatus, String invoiceStatus, String billingType, String formStatus) throws Exception {
+        var action = edit(changeType);
+        claim.setBillingstatus(stored);
+        invoice.setBillingtype("WCB");
+        invoice.setStatus("B");
+        action.setSubmit(button);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getBillingstatus()).isEqualTo(claimStatus);
+        assertThat(invoice.getStatus()).isEqualTo(invoiceStatus);
+        assertThat(invoice.getBillingtype()).isEqualTo(billingType);
+        assertThat(workSafeForm.getStatus()).isEqualTo(formStatus);
+        verify(transactions).commit(argThat(transaction -> !transaction.isRollbackOnly()));
+    }
+
+    /** A waiting claim counts too: a corrected service code that its form does not have would stop the next file. */
+    @ParameterizedTest(name = "claim status [{0}], change type [{1}], button [{2}]")
+    @CsvSource({"R,'',Resubmit Bill", "O,'',Reprocess Bill", "R,W,Reprocess Bill"})
+    void shouldStoreNothing_whenTheWorkSafeFormIsForAnotherServiceCode(String stored, String changeType, String button)
+            throws Exception {
+        var action = edit(changeType);
+        claim.setBillingstatus(stored);
+        invoice.setBillingtype("WCB");
+        action.setSubmit(button);
+        action.setService_code("12346");
+        try (var history = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(history.constructed()).isEmpty();
+        }
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("billing.billingCorrection.alert.wcbForm");
+        assertThat(workSafeForm.getStatus()).isEqualTo("B");
+        verify(transactions).commit(argThat(TransactionStatus::isRollbackOnly));
+    }
+
+    /** P102 of a WorkSafeBC record is the BC health number of the chart, and no record is for a dependent. */
+    @ParameterizedTest(name = "chart number [{0}], dependent [{1}], change type [{2}], button [{3}]")
+    @CsvSource(nullValues = "NULL", value = {"NULL,00,'',Resubmit Bill", "9411800007,00,'',Resubmit Bill",
+            "9411800006,66,'',Resubmit Bill", "123456789,00,W,Reprocess Bill"})
+    void shouldStoreNothing_whenTheWorkSafeRecordCannotNameTheWorker(String number, String dependent, String changeType,
+            String button) throws Exception {
+        var action = edit(changeType);
+        invoice.setBillingtype("WCB");
+        patient.setHin(number);
+        action.setDependentNo(dependent);
+        action.setSubmit(button);
+        try (var history = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(history.constructed()).isEmpty();
+        }
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE))
+                .isEqualTo("billing.billingCorrection.alert.wcbHealthNumber");
+        verify(transactions).commit(argThat(TransactionStatus::isRollbackOnly));
+    }
+
+    /** A claim that is only settled or corrected after its payment goes to nobody. Its form keeps what was sent. */
+    @ParameterizedTest(name = "claim status [{0}], button [{1}]")
+    @CsvSource({"R,Settle Bill", "S,Reprocess Bill"})
+    void shouldLeaveTheNumberOnTheForm_whenTheClaimIsNotSentAgain(String stored, String button) throws Exception {
+        var action = edit("");
+        claim.setBillingstatus(stored);
+        invoice.setBillingtype("WCB");
+        workSafeForm.setW_phn("9012372173");
+        action.setSubmit(button);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(workSafeForm.getW_phn()).isEqualTo("9012372173");
+    }
+
+    @ParameterizedTest(name = "claim status [{0}]")
+    @ValueSource(strings = {"R", "I"})
+    void shouldPutTheIcbcClaimInTheNextTeleplanFile_whenBillStatusResubmitsIt(String stored) throws Exception {
+        editFromBillStatus(stored);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class);
+             var _ = Mockito.mockConstruction(MSPBillingNote.class);
+             var _ = Mockito.mockConstruction(BillingNote.class)) {
+            assertThat(new BillingReProcessBill2Action().execute()).isEqualTo("save");
+        }
+        assertThat(request.getAttribute(BillingReProcessBill2Action.NOT_SAVED)).isEqualTo(Map.of());
+        assertThat(claim.getBillingstatus()).isEqualTo("O");
+        assertThat(claim.getPaymentMethod()).isEqualTo(6);
+        assertThat(invoice.getStatus()).isEqualTo("O");
+        assertThat(invoice.getBillingtype()).isEqualTo("ICBC");
+    }
+
+    @Test
+    void shouldCheckTheDayAndHealthNumber_whenBillStatusResubmitsAnIcbcClaim() throws Exception {
+        editFromBillStatus("R");
+        try (var history = Mockito.mockConstruction(BillingHistoryDAO.class);
+             var _ = Mockito.mockConstruction(MSPBillingNote.class);
+             var _ = Mockito.mockConstruction(BillingNote.class)) {
+            claim.setServiceDate("20260230");
+            assertThat(new BillingReProcessBill2Action().execute()).isEqualTo("save");
+            assertThat(request.getAttribute(BillingReProcessBill2Action.NOT_SAVED))
+                    .isEqualTo(Map.of("7", "billing.billingCorrection.alert.validServiceDate"));
+
+            claim.setServiceDate("20261015");
+            patient.setHcType("AB");
+            patient.setHin(null);
+            assertThat(new BillingReProcessBill2Action().execute()).isEqualTo("save");
+            assertThat(request.getAttribute(BillingReProcessBill2Action.NOT_SAVED))
+                    .isEqualTo(Map.of("7", "error.refusal.healthNumberMissing"));
+            history.constructed().forEach(archive -> verify(archive, never()).createBillingHistoryArchive("41"));
+        }
+        assertThat(claim.getBillingstatus()).isEqualTo("R");
+        assertThat(invoice.getStatus()).isEqualTo("B");
+    }
+
+    /** An ICBC claim of invoice 7, ticked on Bill Status for Reprocess And Resubmit. */
+    private void editFromBillStatus(String stored) {
+        edit("");
+        claim.setBillingstatus(stored);
+        claim.setClarificationCode("00");
+        claim.setBillAmount("12.50");
+        claim.setServiceDate("20261015");
+        invoice.setBillingtype("ICBC");
+        invoice.setStatus("B");
+        when(mockBillingmasterDao.getBillingmaster("41")).thenReturn(claim);
+        when(mockBillingmasterDao.getBilling(7)).thenReturn(invoice);
+        request.removeParameter("billingmasterNo");
+        request.setParameter("billCheck", "7_41");
+        request.setParameter("submitOperation", BillingReProcessBill2Action.SUBMIT_REPROCESS_AND_RESUBMIT);
     }
 
     @ParameterizedTest
@@ -508,6 +729,319 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(claim.getWcbId()).isEqualTo(72);
     }
 
+    /** A claim that names no insurer is a BC claim, which needs the patient's own number (Teleplan P14, P100). */
+    @ParameterizedTest(name = "card type [{0}]")
+    @NullSource
+    @ValueSource(strings = {"", " ", "BC"})
+    void shouldKeepTheHealthNumber_whenTheChartNamesNoOtherInsurer(String cardType) throws Exception {
+        var action = edit("O");
+        patient.setHcType(cardType);
+        patient.setHin("9411800006");
+        action.setInsurerCode("");
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getPhn()).isEqualTo("9411800006");
+        assertThat(claim.getNameVerify()).isEqualTo("F TE");
+        assertThat(claim.getOinInsurerCode()).isEmpty();
+        assertThat(claim.getOinRegistrationNo()).isEmpty();
+        verify(transactions).commit(any());
+    }
+
+    @ParameterizedTest(name = "[{0}]")
+    @ValueSource(strings = {"2026/1/5", "2026-1-5", "2026.1.5", " 2026-01-05 ", "2026/01/05", "20260105"})
+    void shouldStoreTheStandardDate_whenTheDateIsTypedInAnotherForm(String typed) throws Exception {
+        var action = edit("O");
+        claim.setServiceDate("20251231");
+        action.setServiceDate(typed);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getServiceDate()).isEqualTo("20260105");
+        assertThat(invoice.getBillingDate()).isEqualTo("2026-01-05");
+    }
+
+    @ParameterizedTest(name = "[{0}]")
+    @ValueSource(strings = {"2026/2/30", "20260230", "2026-02-30", "260105", "26/1/5", "1/5/2026", "2026-1", "", "today"})
+    void shouldRefuseTheEdit_whenTheTypedDateNamesNoCertainDay(String typed) throws Exception {
+        var action = edit("O");
+        claim.setServiceDate("20251231");
+        java.util.Date billed = java.sql.Date.valueOf("2025-12-31");
+        invoice.setBillingDate(billed);
+        action.setServiceDate(typed);
+        try (var history = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(history.constructed()).isEmpty();
+        }
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(response.getErrorMessage()).contains("billing date");
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE))
+                .isEqualTo("billing.billingCorrection.alert.validServiceDate");
+        assertThat(claim.getServiceDate()).isEqualTo("20251231");
+        assertThat(claim.getBillingstatus()).isEqualTo("R");
+        assertThat(claim.getBillingCode()).isNotEqualTo("12345");
+        assertThat(invoice.getBillingDate()).isEqualTo(billed);
+    }
+
+    /**
+     * Settling or correcting an old bill must not fail over a date nobody touched, nor move it to another day.
+     * The column cut a typed 2026/1/15 to 2026/1/1, so that text does not name the day for certain.
+     */
+    @ParameterizedTest(name = "[{0}]")
+    @CsvSource(nullValues = "NULL", value = {"260105,260105", "20260230,20260230", "00000000,00000000", "'',''", "20251231,NULL",
+            "2026/1/1,2026/1/1", "2026.1.3,2026.1.3", "2026/01/,2026/01/"})
+    void shouldLeaveTheStoredDate_whenItWasNotChanged(String stored, String posted) throws Exception {
+        var action = edit("S");
+        claim.setServiceDate(stored);
+        java.util.Date billed = java.sql.Date.valueOf("2025-12-31");
+        invoice.setBillingDate(billed);
+        action.setServiceDate(posted);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getServiceDate()).isEqualTo(stored);
+        assertThat(invoice.getBillingDate()).isEqualTo(billed);
+        assertThat(claim.getBillingstatus()).isEqualTo("S");
+    }
+
+    /** Teleplan takes P30 as it is stored, so a claim that goes out again needs a certain day. */
+    @ParameterizedTest(name = "[{0}], claim status [{1}], button [{2}], change type [{3}]")
+    @CsvSource({"20260230,R,Resubmit Bill,R", "2026/1/1,E,Reprocess and Resubmit Bill,E", "2026/01/,R,'',O",
+            "260105,O,Reprocess Bill,''", "'',R,Resubmit Bill,W", "00000000,S,Resubmit Bill,S"})
+    void shouldRefuseTheClaim_whenItIsSentWithAnUnchangedUncertainDate(
+            String stored, String status, String button, String changeType) throws Exception {
+        refuseTheUncertainDate("MSP", stored, status, button, changeType);
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        refuseTheUncertainDate("ICBC", stored, status, button, changeType);
+    }
+
+    private void refuseTheUncertainDate(String type, String stored, String status, String button, String changeType)
+            throws Exception {
+        var action = edit(changeType);
+        invoice.setBillingtype(type);
+        claim.setBillingstatus(status);
+        claim.setServiceDate(stored);
+        action.setServiceDate(stored);
+        action.setSubmit(button);
+        try (var history = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(history.constructed()).isEmpty();
+        }
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE))
+                .isEqualTo("billing.billingCorrection.alert.validServiceDate");
+        assertThat(claim.getServiceDate()).isEqualTo(stored);
+        assertThat(claim.getBillingstatus()).isEqualTo(status);
+        assertThat(claim.getBillingCode()).isNotEqualTo("12345");
+    }
+
+    /** Bill Status posts many bills at once. One that needs a correction must not hold up the others. */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"Reprocess and Resubmit Bill,R,O", "Settle Bill,S,S"})
+    void shouldNameTheRefusedBillAndSaveTheOthers_whenReprocessingSeveralBills(
+            String operation, String unclear, String clear) throws Exception {
+        edit("");
+        request.removeParameter("billingmasterNo");
+        request.setParameter("submitOperation", operation);
+        request.addParameter("billCheck", "7_41", "8_42");
+        claim.setServiceDate("20260230");
+        var other = new Billingmaster();
+        other.setBillingmasterNo(42);
+        other.setBillingNo(8);
+        other.setBillingstatus("R");
+        other.setServiceDate("20261015");
+        var otherInvoice = new Billing();
+        otherInvoice.setDemographicNo(1);
+        otherInvoice.setBillingtype("MSP");
+        when(mockBillingDao.findForUpdate(8)).thenReturn(otherInvoice);
+        when(mockBillingmasterDao.lockForRemittance(42)).thenReturn(other);
+        when(mockBillingmasterDao.getBillingMasterByBillingMasterNo("42")).thenReturn(other);
+        when(mockBillingmasterDao.getBilling(7)).thenReturn(invoice);
+        when(mockBillingmasterDao.getBilling(8)).thenReturn(otherInvoice);
+        for (Billingmaster line : List.of(claim, other)) {
+            line.setClarificationCode("00");
+            line.setBillAmount("12.50");
+            when(mockBillingmasterDao.getBillingmaster(String.valueOf(line.getBillingmasterNo()))).thenReturn(line);
+        }
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class);
+             var _ = Mockito.mockConstruction(MSPBillingNote.class);
+             var _ = Mockito.mockConstruction(BillingNote.class)) {
+            assertThat(new BillingReProcessBill2Action().execute()).isEqualTo("save");
+        }
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        assertThat(claim.getBillingstatus()).isEqualTo(unclear);
+        assertThat(claim.getServiceDate()).isEqualTo("20260230");
+        assertThat(other.getBillingstatus()).isEqualTo(clear);
+        assertThat(request.getAttribute(BillingReProcessBill2Action.NOT_SAVED)).isEqualTo("S".equals(unclear) ? Map.of()
+                : Map.of("7", "billing.billingCorrection.alert.validServiceDate"));
+    }
+
+    @ParameterizedTest(name = "[{0}]")
+    @CsvSource({"2026/1/5,2026/1/5,20260105", "2026/1/1,20260101,20260101", "2026/1/1,2026/1/15,20260115"})
+    void shouldBringAnOldDateIntoTheStandardForm_whenItsDayIsCertain(String stored, String posted, String saved)
+            throws Exception {
+        var action = edit("S");
+        claim.setServiceDate(stored);
+        action.setServiceDate(posted);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getServiceDate()).isEqualTo(saved);
+    }
+
+    /**
+     * Bill Status takes the insurer from the stored claim. Once the chart holds a BC number, the province the
+     * claim named before has no registration for it, so the claim goes out as a BC claim with that number. Pay
+     * patient, institutional and WorkSafeBC codes are for BC patients and stay.
+     */
+    @ParameterizedTest(name = "stored insurer [{0}], card type [{1}]")
+    @CsvSource(nullValues = "NULL", value = {"AB,BC,''", "AB,'',''", "AB,NULL,''", "QC,BC,''", "'',BC,''",
+            "PP,BC,PP", "IN,BC,IN", "WC,'',WC"})
+    void shouldNotKeepAnotherProvincesCode_whenTheChartNamesNoOtherInsurer(
+            String storedInsurer, String cardType, String expected) throws Exception {
+        edit("O");
+        patient.setHcType(cardType);
+        patient.setHin("9411800006");
+        claim.setPhn("0000000000");
+        claim.setClarificationCode("00");
+        claim.setBillAmount("12.50");
+        claim.setServiceDate("20261015");
+        claim.setOinInsurerCode(storedInsurer);
+        claim.setOinRegistrationNo("123456789");
+        when(mockBillingmasterDao.getBillingmaster("41")).thenReturn(claim);
+        when(mockBillingmasterDao.getBilling(7)).thenReturn(invoice);
+        request.removeParameter("billingmasterNo");
+        request.setParameter("billCheck", "7_41");
+        request.setParameter("submitOperation", BillingReProcessBill2Action.SUBMIT_REPROCESS_AND_RESUBMIT);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class);
+             var _ = Mockito.mockConstruction(MSPBillingNote.class);
+             var _ = Mockito.mockConstruction(BillingNote.class)) {
+            assertThat(new BillingReProcessBill2Action().execute()).isEqualTo("save");
+        }
+        assertThat(claim.getOinInsurerCode()).isEqualTo(expected);
+        assertThat(claim.getPhn()).isEqualTo("9411800006");
+        assertThat(claim.getOinRegistrationNo()).isEmpty();
+        verify(transactions).commit(any());
+    }
+
+    /**
+     * P14 holds zeros on these claims, so the registration is the only number that names the patient. A chart
+     * that lost its card type or its number says nothing against the insurer and the number already billed.
+     */
+    @ParameterizedTest(name = "chart type [{0}], number [{1}], posted insurer [{2}]")
+    @CsvSource(nullValues = "NULL", value = {
+            "AB,NULL,'',AB,123456789", "AB,' ',AB,AB,123456789", "AB,987654321,AB,AB,987654321",
+            "'',123456789,AB,AB,123456789", "NULL,123456789,'',AB,123456789", "NULL,NULL,AB,AB,123456789",
+            "AB,000000000,AB,AB,123456789", "'',9411800006,AB,'',''", "'',123456789,PP,PP,''", "BC,123456789,AB,'',''"})
+    void shouldNameTheInsurerAndItsNumberTogether_whenTheChartHasLostOneOfThem(
+            String cardType, String chartNumber, String posted, String insurer, String registration) throws Exception {
+        var action = edit("O");
+        patient.setHcType(cardType);
+        patient.setHin(chartNumber);
+        action.setInsurerCode(posted);
+        claim.setOinInsurerCode("AB");
+        claim.setOinRegistrationNo("123456789");
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getOinInsurerCode()).isEqualTo(insurer);
+        assertThat(claim.getOinRegistrationNo()).isEqualTo(registration);
+        assertThat(claim.getPhn()).isEqualTo(registration.isEmpty() ? chartNumber : "000000000");
+    }
+
+    /** The check digit tells a BC health number from another province's, so the claim was billed to the wrong plan. */
+    @ParameterizedTest(name = "billed as [{0}] with [{1}], card type [{2}], posted insurer [{3}]")
+    @CsvSource(nullValues = "NULL", value = {"AB,9411800006,'','','',9411800006", "AB,9411800006,NULL,AB,'',9411800006",
+            "AB,9411800006,'',IN,IN,9411800006", "ON,9411800007,'','',ON,000000000"})
+    void shouldBillTheBcNumber_whenItWasSentToAnotherProvinceByMistake(
+            String billed, String number, String cardType, String posted, String insurer, String phn) throws Exception {
+        var action = edit("O");
+        patient.setHcType(cardType);
+        patient.setHin(number);
+        action.setInsurerCode(posted);
+        claim.setOinInsurerCode(billed);
+        claim.setOinRegistrationNo(number);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getOinInsurerCode()).isEqualTo(insurer);
+        assertThat(claim.getPhn()).isEqualTo(phn);
+        assertThat(claim.getOinRegistrationNo()).isEqualTo("ON".equals(insurer) ? number : "");
+    }
+
+    /** Teleplan would get the insurer with zeros, and nothing on the claim would name the patient. */
+    @ParameterizedTest(name = "chart type [{0}], number [{1}], billed as [{2}] with [{3}]")
+    @CsvSource(nullValues = "NULL", value = {"SK,'',AB,123456789", "AB,NULL,AB,''", "AB,' ',AB,000000000",
+            "SK,0000000000,AB,123456789", "SK,NULL,'',''"})
+    void shouldSendNoClaim_whenTheChartNamesAnotherInsurerWithoutANumber(
+            String cardType, String chartNumber, String billed, String registration) throws Exception {
+        var action = edit("O");
+        patient.setHcType(cardType);
+        patient.setHin(chartNumber);
+        claim.setPhn("0000000000");
+        claim.setOinInsurerCode(billed);
+        claim.setOinRegistrationNo(registration);
+        claim.setServiceDate("20261014");
+
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.refusal.healthNumberMissing");
+            assertThat(claim.getBillingstatus()).isEqualTo("R");
+            assertThat(claim.getServiceDate()).isEqualTo("20261014");
+
+            action.setStatus("");
+            action.setSubmit(BillingReProcessBill2Action.SUBMIT_SETTLE);
+            assertThat(action.execute()).as("a settled claim is not sent").isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getBillingstatus()).isEqualTo("S");
+        assertThat(claim.getOinInsurerCode()).isEqualTo(billed);
+        assertThat(claim.getOinRegistrationNo()).isEqualTo(registration);
+        assertThat(claim.getPhn()).isEqualTo("0000000000");
+    }
+
+    @Test
+    void shouldKeepTheNumberOfTheClaim_whenBillStatusCannotSendItAgain() throws Exception {
+        edit("");
+        patient.setHcType("SK");
+        patient.setHin(null);
+        claim.setPhn("0000000000");
+        claim.setClarificationCode("00");
+        claim.setBillAmount("12.50");
+        claim.setServiceDate("20261015");
+        claim.setOinInsurerCode("AB");
+        claim.setOinRegistrationNo("123456789");
+        when(mockBillingmasterDao.getBillingmaster("41")).thenReturn(claim);
+        when(mockBillingmasterDao.getBilling(7)).thenReturn(invoice);
+        request.removeParameter("billingmasterNo");
+        request.setParameter("billCheck", "7_41");
+        request.setParameter("submitOperation", BillingReProcessBill2Action.SUBMIT_REPROCESS_AND_RESUBMIT);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class);
+             var _ = Mockito.mockConstruction(MSPBillingNote.class);
+             var _ = Mockito.mockConstruction(BillingNote.class)) {
+            assertThat(new BillingReProcessBill2Action().execute()).isEqualTo("save");
+        }
+        assertThat(request.getAttribute(BillingReProcessBill2Action.NOT_SAVED))
+                .isEqualTo(Map.of("7", "error.refusal.healthNumberMissing"));
+        assertThat(claim.getBillingstatus()).isEqualTo("R");
+        assertThat(claim.getOinInsurerCode()).isEqualTo("AB");
+        assertThat(claim.getOinRegistrationNo()).isEqualTo("123456789");
+    }
+
+    @Test
+    void shouldNameNoInsurer_whenNeitherTheChartNorTheClaimHoldsANumber() throws Exception {
+        var action = edit("O");
+        patient.setHcType("");
+        action.setInsurerCode("AB");
+        claim.setOinInsurerCode("AB");
+        claim.setOinRegistrationNo("");
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getOinInsurerCode()).isEmpty();
+    }
+
     @ParameterizedTest
     @CsvSource({"true,''", "false,invalid"})
     void shouldOnlyClearAnExistingNote_whenABlankMessageIsSubmitted(boolean existing, String wcbId) throws Exception {
@@ -527,6 +1061,17 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(claim.getPhn()).isEqualTo("1234567890Z");
         assertThat(claim.getNameVerify()).isEqualTo("F TE");
         assertThat(claim.getWcbId()).isEqualTo(71);
+    }
+
+    @Test
+    void shouldStoreTheNameCheckInPlainLetters_whenTheChartNameHasAccents() throws Exception {
+        var action = edit("O");
+        patient.setFirstName("\u00c9MILE-FAKE");
+        patient.setLastName("E\u0301THIER-FAKE");
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getNameVerify()).isEqualTo("E ET");
     }
 
     @Test

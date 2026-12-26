@@ -44,5 +44,25 @@ public interface GroupNoteDao extends AbstractDao<GroupNoteLink> {
 
     public List<GroupNoteLink> findLinksByNoteId(Integer noteId);
 
+    /**
+     * Active links of a note on any of its revisions, for its author to see and withdraw. Every save of a note
+     * stores a new revision and leaves the links on the revision that was open when the group was chosen, so a
+     * lookup by the open revision alone misses them. A patient linked on two revisions is returned twice.
+     *
+     * <p>This never widens what a recipient reads: a link still shows its own revision only.</p>
+     *
+     * @param noteId any revision of the note
+     * @return the links, oldest first
+     */
+    List<GroupNoteLink> findLinksOfEveryRevision(Integer noteId);
+
+    /**
+     * Withdraws one link if it is still active, inside the caller's transaction.
+     *
+     * @param linkId the link's id
+     * @return {@code false} when another request withdrew it first
+     */
+    boolean retireLink(Integer linkId);
+
     public int getNumberOfLinksByNoteId(Integer noteId);
 }

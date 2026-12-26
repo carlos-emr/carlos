@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.olis.dao;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisPollRun;
 import jakarta.persistence.TypedQuery;
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -68,6 +69,37 @@ public class OlisPollRunDao extends AbstractDaoImpl<OlisPollRun> {
                 "SELECT r FROM OlisPollRun r ORDER BY r.startedAt DESC, r.id DESC",
                 OlisPollRun.class);
         query.setMaxResults(limit);
+        return query.getResultList();
+    }
+
+    /**
+     * Counts the polls that began after the given moment and could read some of their targets, but not all. A poll that
+     * read none, or that lost its lease, is a failure of the connection and is counted there.
+     *
+     * @param moment Instant the moment
+     * @return long number of polls
+     */
+    public long countPartialPollsStartedAfter(Instant moment) {
+        return entityManager.createQuery(
+                "SELECT COUNT(r) FROM OlisPollRun r WHERE r.startedAt > :moment AND r.status = :partial"
+                        + " AND r.errorCategory <> :leaseLost",
+                Long.class)
+                .setParameter("moment", moment)
+                .setParameter("partial", OlisPollRun.RunStatus.PARTIAL.name())
+                .setParameter("leaseLost", OlisPollRun.LEASE_LOST)
+                .getSingleResult();
+    }
+
+    /**
+     * Returns the runs that never ended, oldest first: a server that stops during a poll leaves them behind.
+     *
+     * @return List&lt;OlisPollRun&gt; runs still listed as {@code RUNNING}
+     */
+    public List<OlisPollRun> findRunning() {
+        TypedQuery<OlisPollRun> query = entityManager.createQuery(
+                "SELECT r FROM OlisPollRun r WHERE r.status = :running ORDER BY r.id",
+                OlisPollRun.class);
+        query.setParameter("running", OlisPollRun.RunStatus.RUNNING.name());
         return query.getResultList();
     }
 }

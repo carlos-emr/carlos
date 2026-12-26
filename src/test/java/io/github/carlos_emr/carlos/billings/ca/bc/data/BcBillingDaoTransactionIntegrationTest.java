@@ -76,6 +76,8 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
                     .setParameter("id", logId).executeUpdate();
             entityManager.createQuery("delete from Billingmaster b where b.billingmasterNo = :id")
                     .setParameter("id", masterId).executeUpdate();
+            entityManager.createNativeQuery("delete from wcb where billing_no = :id")
+                    .setParameter("id", billId).executeUpdate();
             entityManager.createQuery("delete from Billing b where b.id = :id")
                     .setParameter("id", billId).executeUpdate();
         });
@@ -121,6 +123,11 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
         String line = Integer.toString(masterId);
         String history = "select billingstatus from billing_history where billingmaster_no=?";
         jdbc.update("update billing set billingtype='MSP' where billing_no=?", billId);
+        // The action gives a claim the type WCB only when it has a form with its service code and a BC health number.
+        // The BC table requires these dates.
+        jdbc.update("insert into wcb (billing_no, demographic_no, provider_no, status, w_feeitem, formCreated, formEdited, "
+                + "w_dob, w_servicedate, w_doi) values (?, 0, '0', 'O', '19937', '2026-11-01 09:00:00', '2026-11-01 09:00:00', "
+                + "'2000-01-01', '2026-11-01', '2026-11-01')", billId);
         var request = new MockHttpServletRequest("POST", "/billing/CA/BC/reprocessBill");
         request.addParameter("billingmasterNo", line);
         request.getSession().setAttribute("user", "BC54");
@@ -131,6 +138,7 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
         demo.setFirstName("FAKE");
         demo.setLastName("TEST");
         demo.setHcType("BC");
+        demo.setHin("9012372173");
         demo.setYearOfBirth("2000");
         demo.setMonthOfBirth("01");
         demo.setDateOfBirth("01");
@@ -158,6 +166,7 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
             action.setLocationVisit("00");
             action.setServiceDate("2026-10-15");
             action.setStatus("W");
+            action.setService_code("19937");
             action.setSubmissionCode("C");
             action.setCorrespondenceCode("N");
             action.setBillingAmount("12.50");

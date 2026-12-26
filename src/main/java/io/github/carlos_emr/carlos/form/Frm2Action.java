@@ -41,6 +41,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -138,7 +139,10 @@ public final class Frm2Action extends ActionSupport {
                 request.getParameter("demographic_no"), "_form", isReadOnlySubmit(submitType) ? "r" : "w");
         var coverageWarning = LabCoverage.warning(formClassName, request::getParameter);
         if (coverageWarning.isPresent()) {
-            return sendLabCoverageConflict(coverageWarning.get());
+            return refuseAnswers(coverageWarning.get());
+        }
+        if (!isReadOnlySubmit(submitType) && !RourkeStartOfPregnancyValidator.accepts(formClassName, request::getParameter)) {
+            return refuseAnswers(LocaleUtils.getMessage(request, RourkeStartOfPregnancyValidator.MESSAGE_KEY));
         }
         String id = request.getParameter("formId");
         Integer formId = null;
@@ -303,7 +307,7 @@ public final class Frm2Action extends ActionSupport {
 
                 var mergedCoverageWarning = LabCoverage.warning(formClassName, props::getProperty);
                 if (mergedCoverageWarning.isPresent()) {
-                    return sendLabCoverageConflict(mergedCoverageWarning.get());
+                    return refuseAnswers(mergedCoverageWarning.get());
                 }
 
                 props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
@@ -469,12 +473,12 @@ public final class Frm2Action extends ActionSupport {
         }
     }
 
-    private String sendLabCoverageConflict(String warning) {
+    private String refuseAnswers(String warning) {
         response.setStatus(422);
         try {
             response.sendError(422, warning);
         } catch (IOException e) {
-            log.error("Could not send 422 for conflicting lab coverage", e);
+            log.error("Could not send 422 for form answers that cannot be saved", e);
         }
         return NONE;
     }

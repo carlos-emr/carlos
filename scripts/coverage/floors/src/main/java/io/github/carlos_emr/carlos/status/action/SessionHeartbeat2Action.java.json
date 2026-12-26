@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/status/action/SessionHeartbeat2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 17,
+    "executableLines": 6,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 87.5,
-    "sourceBlob": "f2a24788d8725e4b11c3fb1f6c72ce38d6b54b58"
+    "branches": 100.0,
+    "sourceBlob": "fc9323e3510e7e8782833eebb2e4d03f9c12c089"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

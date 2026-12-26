@@ -31,6 +31,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.time.LocalDate;
 import java.util.Date;
 import java.util.List;
 import jakarta.persistence.Query;
@@ -68,61 +69,73 @@ public class ReportAgeSexDaoImpl extends AbstractDaoImpl<ReportAgeSex> implement
     /** {@inheritDoc} */
     @NativeSql("reportagesex")
     @Override
-    public void populateAll(String yearOfBirth) {
+    public void rebuild(LocalDate clinicDate) {
+        entityManager.createQuery("delete from ReportAgeSex").executeUpdate();
+
         // reportagesex.roster is varchar(4) but demographic.roster_status is varchar(20) and holds values such as
         // "NA - not applicable". A permissive sql_mode used to cut them to four characters silently; a strict one
         // rejects the whole INSERT (error 1406) and the report fails. The report only compares the column with short
         // codes such as "RO", so LEFT() keeps exactly the value that was always stored.
         String copyQuery =
                 "INSERT INTO reportagesex(demographic_no, age, roster, sex, provider_no, reportdate, status, date_joined) " +
-                        "SELECT d.demographic_no, TIMESTAMPDIFF(YEAR, STR_TO_DATE(CONCAT(d.year_of_birth,'-',d.month_of_birth,'-',d.date_of_birth), '%Y-%m-%d'), CURRENT_DATE()), LEFT(d.roster_status, 4), d.sex, d.provider_no, CURRENT_DATE(), d.patient_status, d.date_joined " +
-                        "FROM demographic d WHERE d.year_of_birth >= ?1";
+                        "SELECT d.demographic_no, TIMESTAMPDIFF(YEAR, STR_TO_DATE(CONCAT(d.year_of_birth,'-',d.month_of_birth,'-',d.date_of_birth), '%Y-%m-%d'), ?1), LEFT(d.roster_status, 4), d.sex, d.provider_no, ?1, d.patient_status, d.date_joined " +
+                        "FROM demographic d WHERE d.year_of_birth >= '1800'";
         Query query = entityManager.createNativeQuery(copyQuery);
-        query.setParameter(1, yearOfBirth);
+        query.setParameter(1, clinicDate);
         query.executeUpdate();
     }
 
+    /**
+     * A provider's active patients. A comparison with NULL is never true in SQL, so each optional field
+     * says what its NULL means: a patient without a status is active, one without a roster status is
+     * not rostered.
+     */
+    private static final String ACTIVE_PATIENTS = "select count(x) from ReportAgeSex x "
+            + "where (x.status is null or x.status not in ('OP','IN','DE')) and x.providerNo=:providerNo ";
+    private static final String WITH_ROSTER = "and coalesce(x.roster,'') like :roster ";
+    private static final String WITHOUT_ROSTER = "and coalesce(x.roster,'') <> :roster ";
+
     @Override
     public Long count_reportagesex_noroster(String roster, String sex, String providerNo, int minAge, int maxAge, Date dateStarted, Date dateEnded) {
-        String sql = "select count(x)  from ReportAgeSex x  where (x.status<>'OP' and x.status<>'IN' and x.status<>'DE') " +
-        "and x.roster<>?1 and x.sex like ?2 and x.providerNo=?3 and x.age >= ?4 and x.age <=?5 and x.dateJoined >=?6 and x.dateJoined <=?7";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, roster);
-        query.setParameter(2, sex);
-        query.setParameter(3, providerNo);
-        query.setParameter(4, minAge);
-        query.setParameter(5, maxAge);
-        query.setParameter(6, dateStarted);
-        query.setParameter(7, dateEnded);
-
-        Long results = (Long) query.getSingleResult();
-        return results;
+        return count(WITHOUT_ROSTER, roster, sex, providerNo, minAge, maxAge, dateStarted, dateEnded);
     }
 
     @Override
     public Long count_reportagesex(String roster, String sex, String providerNo, int minAge, int maxAge, Date startDate, Date endDate) {
-        String sql =
-                "select count(x) from ReportAgeSex x " +
-                        "where " +
-                        "( x.status <> 'OP' and x.status <> 'IN' and x.status <> 'DE') and " +
-                        "x.roster like ?1 and " +
-                        "x.sex like ?2 and " +
-                        "x.providerNo=?3 and " +
-                        "x.age >= ?4 and " +
-                        "x.age <=?5 and " +
-                        "x.dateJoined >=?6 and " +
-                        "x.dateJoined <=?7";
+        return count(WITH_ROSTER, roster, sex, providerNo, minAge, maxAge, startDate, endDate);
+    }
 
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, roster);
-        query.setParameter(2, sex);
-        query.setParameter(3, providerNo);
-        query.setParameter(4, minAge);
-        query.setParameter(5, maxAge);
-        query.setParameter(6, startDate);
-        query.setParameter(7, endDate);
+    private Long count(String rosterCondition, String roster, String sex, String providerNo, int minAge, int maxAge, Date joinedFrom, Date joinedTo) {
+        String sql = ACTIVE_PATIENTS + rosterCondition + "and x.sex like :sex and x.age >= :minAge and x.age <= :maxAge"
+                + (joinedFrom == null ? "" : " and x.dateJoined >= :joinedFrom")
+                + (joinedTo == null ? "" : " and x.dateJoined <= :joinedTo");
+        Query query = entityManager.createQuery(sql); // NOSONAR java:S2077 - only fixed texts of this class; every value is bound
+        query.setParameter("roster", roster);
+        query.setParameter("sex", sex);
+        query.setParameter("providerNo", providerNo);
+        query.setParameter("minAge", minAge);
+        query.setParameter("maxAge", maxAge);
+        if (joinedFrom != null) query.setParameter("joinedFrom", joinedFrom);
+        if (joinedTo != null) query.setParameter("joinedTo", joinedTo);
+        return (Long) query.getSingleResult();
+    }
 
-        Long results = (Long) query.getSingleResult();
-        return results;
+    @Override
+    public Long countWithoutDateJoined(String roster, String providerNo) {
+        return countWithoutDateJoined(WITH_ROSTER, roster, providerNo);
+    }
+
+    @Override
+    public Long countNotRosteredWithoutDateJoined(String roster, String providerNo) {
+        return countWithoutDateJoined(WITHOUT_ROSTER, roster, providerNo);
+    }
+
+    private Long countWithoutDateJoined(String rosterCondition, String roster, String providerNo) {
+        // The report's age limits, so that both figures speak of the same patients.
+        Query query = entityManager.createQuery(ACTIVE_PATIENTS + rosterCondition // NOSONAR java:S2077 - only fixed texts of this class; every value is bound
+                + "and x.age >= 0 and x.age <= 200 and x.dateJoined is null");
+        query.setParameter("roster", roster);
+        query.setParameter("providerNo", providerNo);
+        return (Long) query.getSingleResult();
     }
 }

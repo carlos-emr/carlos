@@ -94,6 +94,7 @@
           lazy-init="true">
         <constructor-arg ref="olisConfigDao"/>
         <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="olisFeatureAvailability"/>
         <constructor-arg ref="oneIdProfileRuntimeLoader"/>
         <constructor-arg ref="olisClock"/>
     </bean>
@@ -155,6 +156,9 @@
         <constructor-arg ref="olisAuditLogService"/>
         <constructor-arg ref="olisConsentOverrideCoordinator"/>
         <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="providerDao"/>
+        <constructor-arg ref="olisHl7v251ResponseParser"/>
+        <constructor-arg ref="olisClock"/>
     </bean>
 
     <bean id="olisFhirBundleParser"
@@ -174,6 +178,20 @@
         <constructor-arg ref="olisNomenclatureLoaderService"/>
     </bean>
 
+    <bean id="olisPatientResolver"
+          class="io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolver"
+          lazy-init="true">
+        <constructor-arg ref="labRoutingLookupDao"/>
+        <constructor-arg ref="demographicDao"/>
+        <constructor-arg ref="demographicMergeResolver"/>
+    </bean>
+
+    <bean id="olisRecipientResolver"
+          class="io.github.carlos_emr.carlos.integration.olis.ingest.OlisRecipientResolver"
+          lazy-init="true">
+        <constructor-arg ref="mrpRoutingService"/>
+    </bean>
+
     <bean id="olisInboxIngestionService"
           class="io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService"
           lazy-init="true">
@@ -185,10 +203,13 @@
         <constructor-arg ref="providerLabRoutingDao"/>
         <constructor-arg ref="patientLabRoutingDaoImpl"/>
         <constructor-arg ref="labRoutingLookupDao"/>
-        <constructor-arg ref="measurementDaoImpl"/>
-        <constructor-arg ref="measurementsExtDaoImpl"/>
+        <constructor-arg ref="olisPatientResolver"/>
+        <constructor-arg ref="olisRecipientResolver"/>
         <constructor-arg ref="measurementMapDaoImpl"/>
+        <constructor-arg ref="labMeasurementFilingService"/>
+        <constructor-arg ref="oscarLogDao"/>
         <constructor-arg ref="olisClock"/>
+        <constructor-arg ref="transactionManager"/>
     </bean>
 
     <bean id="olisPollingOrchestrator"
@@ -223,7 +244,8 @@
 
     <!--
       Eager SmartLifecycle bootstrapper: starts olisPollingScheduler automatically on Ontario
-      (billregion=ON) deployments while remaining a zero-DB, zero-DAO, zero-thread no-op outside ON.
+      (billregion=ON) deployments while remaining a zero-DB, zero-DAO, zero-thread no-op outside ON
+      and while OlisFeatureAvailability.isHl7TransportOffered() says that polling is not offered.
     -->
     <bean id="olisPollingBootstrap"
           class="io.github.carlos_emr.carlos.integration.olis.schedule.OlisPollingBootstrap"

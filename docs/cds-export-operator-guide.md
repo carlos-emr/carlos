@@ -286,8 +286,8 @@ stored file that is not a readable HRM message is attached exactly as stored (`x
 unusual link holds the patient: a link whose chart or report number is spelled other than
 CARLOS writes it (`CDS_EXPORT_HRM_REPORT_LINK_REQUIRES_REVIEW`) or a sign-off state CARLOS never
 writes (`CDS_EXPORT_HRM_SIGN_OFF_STATUS_REQUIRES_REVIEW`). A message that holds several reports
-is exported as one report for each (CARLOS shows the first; the Notes of each say which one it
-is). A report, document or embedded laboratory document whose comments and reviews are longer
+is exported as one report for each (CARLOS shows the first and says that the file holds more; the
+Notes of each say which one it is). A report, document or embedded laboratory document whose comments and reviews are longer
 than Notes can carry (32,000 characters) is exported with a second report beside it, subclass
 "CARLOS context of a report", that holds the complete text; the first report's Notes name the
 reference that both carry. HRM files are read from `DOCUMENT_DIR` under the
@@ -415,7 +415,8 @@ display reads it; before this release every such report held its patient with
 for eGFR, or a titre "1:20") is the result text with its unit. An embedded document (the PDF
 pathology, cytology and histology reports LifeLabs sends through Excelleris) is a Lab Report
 under Reports, attached as the decoded file, with the report's accession number in its Notes
-and the report's inbox acknowledgements as its reviewers; without Reports the chart is still
+and the report's inbox acknowledgements as its reviewers; a document the patient or the
+laboratory blocked says so in its Notes; without Reports the chart is still
 exported and the document is listed in the ReadMe as not exported. A time the laboratory sent
 only to the minute or hour is exported as its date (CDS requires seconds, which are never
 invented); the exact time is in the NewCategory record. An ordered test with no result yet (a
@@ -937,7 +938,12 @@ populated must-be-empty table with no patient link) stops the whole job with
 row in a patient-linked must-be-empty table holds only that patient
 (`CDS_EXPORT_CLINICAL_SOURCE_UNREVIEWED`). Either way the blocking table names
 are printed on the technical channel (CLI standard error, web application log)
-as `CDS_EXPORT_SOURCE: {"code":...,"tables":[...]}`, with no row values.
+as `CDS_EXPORT_SOURCE: {"code":...,"tables":[...],"more":0,"columns":[...],"moreColumns":0}`,
+with no row values. `columns` names, as `table.column`, the columns of a changed
+table that the reviewed structure does not have; `more` and `moreColumns` count
+the names left out after the first twenty. The columns an OSCAR 19 import keeps
+beside CARLOS's own (`import_archived_...`) are not a change when the import
+manifest names them: the export runs and leaves them out.
 
 Chart records that CDS 5.2 has no element for (encounter forms, eForms,
 consultations and the earlier versions CARLOS keeps of each edited consultation request, ticklers, e-mails, faxes, messages, consents, the cumulative

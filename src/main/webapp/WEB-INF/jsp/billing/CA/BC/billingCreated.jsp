@@ -497,6 +497,12 @@
                                             <td><%=bean.getGrandtotal()%>
                                             </td>
                                         </tr>
+                                        <% if ("pri".equalsIgnoreCase(bean.getBillingType())) { %>
+                                        <%-- The fee of a taxable service is shown without its GST, the line total with it. --%>
+                                        <tr>
+                                            <td colspan="5"><fmt:message key="billing.bc.invoice.totalsIncludeGst"/></td>
+                                        </tr>
+                                        <% } %>
 
                                     </table>
                                 </td>

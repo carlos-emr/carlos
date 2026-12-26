@@ -222,7 +222,7 @@ async function workflow(s) {
     const remove = async (view, box, what) => {
       await menu(view);
       await config.locator(box).check();
-      const dialogs = await h.withExpectedDialogs(config, () => clickAndAwaitReload(config, config.locator('input[name="delete"]')));
+      const dialogs = await h.withExpectedDialogs(config, () => clickAndAwaitReload(config, config.locator('button[name="delete"]')));
       h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', `Deleting the ${what} bypassed its confirmation`);
     };
     await remove('ViewEditSpecialists', `input[name="specialists"][value="${specId}"]`, 'consultant');

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/GroupNoteDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 15,
-    "lines": 86.67,
-    "instructions": 74.6,
+    "executableLines": 11,
+    "lines": 100.0,
+    "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "e91497124054d7c003d90b120c32a704210a408f"
+    "sourceBlob": "4126fa8ae388bddb4bf9c2354e8ff9a2b6d98e29"
   },
-  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

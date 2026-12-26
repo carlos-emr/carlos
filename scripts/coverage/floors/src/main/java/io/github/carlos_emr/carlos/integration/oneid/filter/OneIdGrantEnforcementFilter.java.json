@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/filter/OneIdGrantEnforcementFilter.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 24,
-    "lines": 75.0,
-    "instructions": 80.77,
-    "branches": 70.0,
-    "sourceBlob": "c503564218e4858873cdbc8fb8ae47a1a1b63ef0"
+    "executableLines": 28,
+    "lines": 78.57142857142857,
+    "instructions": 83.14606741573034,
+    "branches": 75.0,
+    "sourceBlob": "414172dd3519e7301778d803c2e540ef3d20c367"
   },
-  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

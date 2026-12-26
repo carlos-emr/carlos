@@ -1,0 +1,32 @@
+-- Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+--
+-- This software is published under the GNU Affero General Public License.
+-- This program is free software; you can redistribute it and/or
+-- modify it under the terms of the GNU Affero General Public License
+-- as published by the Free Software Foundation; version 3
+-- of the License, or (at your option) any later version.
+--
+-- This program is distributed in the hope that it will be useful,
+-- but WITHOUT ANY WARRANTY; without even the implied warranty of
+-- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+-- GNU Affero General Public License for more details.
+--
+-- You should have received a copy of the GNU Affero General Public License
+-- along with this program; if not, see <https://www.gnu.org/licenses/>.
+--
+-- SPDX-License-Identifier: AGPL-3.0-or-later
+--
+-- CARLOS EMR Project
+-- https://github.com/carlos-emr/carlos
+--
+-- When the present content of an eReferral (payload_json) was taken over. A correction that waits for a clinician can be
+-- older than an update that arrived meanwhile; the details page then warns that accepting it puts the older values back,
+-- and a decision made on a page that did not show the update is refused.
+--
+-- Rows stored before stay NULL. A correction that on/V1.0.59.111 carried over for them holds the same message as the
+-- referral itself, so there is no newer content to warn about.
+--
+-- Plain idempotent MariaDB DDL only (no prepared or dynamic SQL).
+
+ALTER TABLE `ereferral_request`
+    ADD COLUMN IF NOT EXISTS `content_applied_at` DATETIME(3) DEFAULT NULL;

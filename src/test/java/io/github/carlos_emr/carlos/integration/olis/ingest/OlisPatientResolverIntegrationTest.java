@@ -1,0 +1,158 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.integration.olis.ingest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
+import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolver.Match;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
+import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import java.util.Date;
+import java.util.List;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Transactional;
+
+/** In which chart a polled OLIS report is filed, with the real chart lookup. */
+@Tag("integration")
+@Tag("lab")
+@Tag("olis")
+@Transactional
+@DisplayName("OLIS automatic patient matching")
+class OlisPatientResolverIntegrationTest extends CarlosTestBase {
+
+    private static final String HEALTH_NUMBER = "9999999974";
+
+    @Autowired LabRoutingLookupDao lookups;
+    @Autowired DemographicDao demographics;
+    @Autowired DemographicMergedDao merges;
+
+    private OlisPatientResolver resolver;
+
+    @BeforeEach
+    void createResolver() {
+        resolver = new OlisPatientResolver(lookups, demographics, new DemographicMergeResolver(merges));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "9999999974, FAKE-ALPHA, 1985-01-02, F", "9999999974, FAKE ALPHA, 1985-01-02, F",
+            "9999999974, fakealph\u00e1, 1985-01-02, F"})
+    void shouldFileInTheChart_whenAllFourElementsAgree(String hin, String lastName, String born, String sex) {
+        int chart = chart("FAKE-ALPHA", HEALTH_NUMBER, "F");
+
+        assertThat(resolver.resolve(patient(hin, lastName, born, sex))).isEqualTo(new Match(chart, "999998"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "9999999974, FAKE-OTHER, 1985-01-02, F", "9999999974, FAKE-OTHER, '', ''", "9999999974, '', 1985-01-02, F",
+            "9999999974, FAKE-ALPHA, '', F", "9999999974, FAKE-ALPHA, 1985-01, F", "9999999974, FAKE-ALPHA, 1985, F",
+            "9999999974, FAKE-ALPHA, 1985-01-03, F", "9999999974, FAKE-ALPHA, 1985-01-02, ''",
+            "9999999974, FAKE-ALPHA, 1985-01-02, U", "9999999974, FAKE-ALPHA, 1985-01-02, M",
+            "'', FAKE-ALPHA, 1985-01-02, F", "9999999982, FAKE-ALPHA, 1985-01-02, F"})
+    void shouldLeaveTheReportForStaff_whenAnElementDiffersOrIsMissing(
+            String hin, String lastName, String born, String sex) {
+        chart("FAKE-ALPHA", HEALTH_NUMBER, "F");
+
+        assertThat(resolver.resolve(patient(hin, lastName, born, sex))).isEqualTo(Match.NONE);
+    }
+
+    @Test
+    void shouldFileInTheChart_whenItsSexIsNeitherMaleNorFemale() {
+        int chart = chart("FAKE-ALPHA", HEALTH_NUMBER, "X");
+
+        assertThat(resolver.resolve(patient(HEALTH_NUMBER, "FAKE-ALPHA", "1985-01-02", "F")).demographicNo())
+                .isEqualTo(chart);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "9999999974, FAKE-OTHER, 1985-01-02, F, LAST_NAME", "9999999974, FAKE-ALPHA, 1985-01, F, BIRTH_DATE",
+            "9999999974, FAKE-ALPHA, 1985-01-03, M, SEX BIRTH_DATE", "9999999974, FAKE-ALPHA, 1985-01-02, F, ''",
+            "9999999982, FAKE-OTHER, 1985-01-03, M, ''", "'', FAKE-OTHER, 1985-01-02, F, ''"})
+    void shouldNameWhatKeptAReportOut_ofTheChartWithItsHealthNumber(
+            String hin, String lastName, String born, String sex, String open) {
+        chart("FAKE-ALPHA", HEALTH_NUMBER, "F");
+
+        assertThat(resolver.openElements(patient(hin, lastName, born, sex)).stream().map(Enum::name)
+                .collect(Collectors.joining(" "))).isEqualTo(open);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {HEALTH_NUMBER, ""})
+    void shouldFileInTheRemainingChart_whenThePatientsChartsWereMerged(String numberOfTheRemainingChart) {
+        int merged = chart("FAKE-ALPHA", HEALTH_NUMBER, "F");
+        int remaining = chart("FAKE-ALPHA", numberOfTheRemainingChart, "F", "999997");
+        merge(merged, remaining);
+
+        assertThat(resolver.resolve(patient(HEALTH_NUMBER, "FAKE-ALPHA", "1985-01-02", "F")))
+                .isEqualTo(new Match(remaining, "999997"));
+        assertThat(resolver.remainingChart(merged)).isEqualTo(remaining);
+        assertThat(resolver.remainingChart(remaining)).isEqualTo(remaining);
+    }
+
+    @Test
+    void shouldLeaveTheReportForStaff_whenTwoChartsAgreeOrTheMergeHasNoEnd() {
+        int first = chart("FAKE-ALPHA", HEALTH_NUMBER, "F");
+        int second = chart("FAKE-ALPHA", HEALTH_NUMBER, "F");
+        PatientSnapshot patient = patient(HEALTH_NUMBER, "FAKE-ALPHA", "1985-01-02", "F");
+
+        assertThat(resolver.resolve(patient)).isEqualTo(Match.NONE);
+        merge(first, second);
+        merge(second, first);
+        assertThat(resolver.resolve(patient)).isEqualTo(Match.NONE);
+        // Whoever has a chart open has chosen it.
+        assertThat(resolver.remainingChart(first)).isEqualTo(first);
+    }
+
+    private void merge(int chart, int into) {
+        var link = new DemographicMerged();
+        link.setDemographicNo(chart);
+        link.setMergedTo(into);
+        link.setLastUpdateUser("999998");
+        link.setLastUpdateDate(new Date());
+        merges.persist(link);
+        hibernateTemplate.flush();
+    }
+
+    private int chart(String lastName, String healthNumber, String sex) {
+        return chart(lastName, healthNumber, sex, "999998");
+    }
+
+    private int chart(String lastName, String healthNumber, String sex, String providerNo) {
+        var chart = new Demographic();
+        chart.setFirstName("FAKE-A");
+        chart.setLastName(lastName);
+        chart.setPrefName("");
+        chart.setHin(healthNumber);
+        chart.setYearOfBirth("1985");
+        chart.setMonthOfBirth("01");
+        chart.setDateOfBirth("02");
+        chart.setSex(sex);
+        chart.setPatientStatus("AC");
+        chart.setProviderNo(providerNo);
+        demographics.save(chart);
+        hibernateTemplate.flush();
+        return chart.getDemographicNo();
+    }
+
+    private static PatientSnapshot patient(String hin, String lastName, String born, String sex) {
+        return new PatientSnapshot(hin, "", "", "", lastName, "FAKE-A", "", born, sex, false, List.of());
+    }
+}

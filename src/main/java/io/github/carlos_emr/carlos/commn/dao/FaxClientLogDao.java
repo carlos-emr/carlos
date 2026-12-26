@@ -50,6 +50,7 @@ public interface FaxClientLogDao extends AbstractDao<FaxClientLog> {
     /**
      * Returns consultation fax history joined to jobs, without one job lookup per log.
      * Logs whose job is missing are excluded, preserving the existing display behavior.
+     * So are faxes of eForms, documents and prescriptions that carry the same number.
      *
      * @param requestId int the consultation request ID
      * @return {@code List<ConsultationFaxRow>} in newest-first log order; empty if no jobs match

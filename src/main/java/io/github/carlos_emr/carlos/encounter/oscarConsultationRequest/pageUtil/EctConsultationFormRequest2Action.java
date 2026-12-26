@@ -178,17 +178,21 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
 
     private ConsultationConsultantSelection resolveConsultant(LoggedInInfo loggedInInfo, int demographicId,
             Integer consultationRequestId, ProfessionalSpecialistDao specialists) {
-        boolean healthCareTeam = CarlosProperties.getInstance()
-                .getBooleanProperty("ENABLE_HEALTH_CARE_TEAM_IN_CONSULTATION_REQUESTS", "true");
-        ConsultationConsultantSelection selection = ConsultationConsultantSelection.resolve(specialists,
-                healthCareTeam ? SpringUtils.getBean(DemographicContactDao.class) : null,
-                healthCareTeam ? SpringUtils.getBean(ContactDao.class) : null,
-                demographicId, getSpecialist(), healthCareTeam);
+        ConsultationConsultantSelection selection = selectedConsultant(demographicId, specialists);
         if (selection == null) {
             rejectForm(demographicId, consultationRequestId,
                     "Please select an active consultant from the consultant directory before saving.");
         }
         return selection;
+    }
+
+    private ConsultationConsultantSelection selectedConsultant(int demographicId, ProfessionalSpecialistDao specialists) {
+        boolean healthCareTeam = CarlosProperties.getInstance()
+                .getBooleanProperty("ENABLE_HEALTH_CARE_TEAM_IN_CONSULTATION_REQUESTS", "true");
+        return ConsultationConsultantSelection.resolve(specialists,
+                healthCareTeam ? SpringUtils.getBean(DemographicContactDao.class) : null,
+                healthCareTeam ? SpringUtils.getBean(ContactDao.class) : null,
+                demographicId, getSpecialist(), healthCareTeam);
     }
 
     private boolean missingSubmittedSignature(LoggedInInfo actor, boolean manual, String submitted, String token,
@@ -474,8 +478,10 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         Date date = null;
 
         // By default, the referral date will not have a value on edit, so we need to make sure
-        // that the newly inputted date is parsed, or pulled from the previous date value
-        if (StringUtils.isNotBlank(this.getReferalDate())) {
+        // that the newly inputted date is parsed, or pulled from the previous date value.
+        // A clinic that locks the date keeps the day the referral was made, whatever is posted.
+        if (StringUtils.isNotBlank(this.getReferalDate())
+                && !CarlosProperties.getInstance().isPropertyActive("CONSULTATION_LOCK_REFERRAL_DATE")) {
             date = DateUtils.parseDateStrictly(this.getReferalDate(), format);
         } else {
             date = consult.getReferralDate();
@@ -484,7 +490,10 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         consult.setReferralDate(date);
         consult.setServiceId(parseOptionalId(this.getService()));
         consult.setSignatureImg(signatureId);
-        consult.setProviderNo(this.getProviderNo());
+        // The form posts a referring practitioner only when it offers the list to choose from.
+        if (!this.getProviderNo().isEmpty()) {
+            consult.setProviderNo(this.getProviderNo());
+        }
         consult.setLetterheadName(this.getLetterheadName());
         consult.setLetterheadAddress(this.getLetterheadAddress());
         consult.setLetterheadPhone(this.getLetterheadPhone());
@@ -497,12 +506,16 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         if (StringUtils.isNotBlank(this.getAppointmentDate())) {
             date = DateUtils.parseDateStrictly(this.getAppointmentDate(), format);
             consult.setAppointmentDate(date);
-            try {
-                date = DateUtils.setHours(date, Integer.valueOf(appointmentHour));
-                date = DateUtils.setMinutes(date, Integer.valueOf(this.getAppointmentMinute()));
-                consult.setAppointmentTime(date);
-            } catch (NumberFormatException nfEx) {
-                MiscUtils.getLogger().error("Invalid Time ({})", nfEx.getClass().getSimpleName());
+            if (appointmentHour.isEmpty() || this.getAppointmentMinute().isEmpty()) {
+                consult.setAppointmentTime(null);
+            } else {
+                try {
+                    date = DateUtils.setHours(date, Integer.valueOf(appointmentHour));
+                    date = DateUtils.setMinutes(date, Integer.valueOf(this.getAppointmentMinute()));
+                    consult.setAppointmentTime(date);
+                } catch (NumberFormatException nfEx) {
+                    MiscUtils.getLogger().error("Invalid Time ({})", nfEx.getClass().getSimpleName());
+                }
             }
         } else {
             consult.setAppointmentDate(null);
@@ -518,13 +531,15 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         consult.setSendTo(this.getSendTo());
         consult.setConcurrentProblems(this.getConcurrentProblems());
         consult.setUrgency(this.getUrgency());
-        consult.setAppointmentInstructions(this.getAppointmentInstructions());
-        consult.setSiteName(this.getSiteName());
-        Boolean pWillBook = false;
-        if (this.getPatientWillBook() != null) {
-            pWillBook = this.getPatientWillBook().equals("1");
+        // The form leaves out the instruction list or the Patient Will Book box when the clinic switched
+        // it off. What it did not show, the editor did not change.
+        if (request.getParameter("appointmentInstructions") != null) {
+            consult.setAppointmentInstructions(this.getAppointmentInstructions());
         }
-        consult.setPatientWillBook(pWillBook);
+        consult.setSiteName(this.getSiteName());
+        if (request.getParameter("patientWillBookRendered") != null) {
+            consult.setPatientWillBook("1".equals(this.getPatientWillBook()));
+        }
 
         if (StringUtils.isNotBlank(this.getFollowUpDate())) {
             date = DateUtils.parseDateStrictly(this.getFollowUpDate(), format);
@@ -552,7 +567,8 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         else requests.merge(consult);
         int id = consult.getId();
         saveFormExtensions(extras, id, create);
-        String provider = consult.getProviderNo();
+        // Who attached the records. The column is NOT NULL, a stored referring practitioner may be missing.
+        String provider = StringUtils.defaultIfEmpty(this.getProviderNo(), loggedInInfo.getLoggedInProviderNo());
         documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.DOC, getDocNo(), provider, id, patient);
         documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.LAB, getLabNo(), provider, id, patient);
         documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.FORM, getFormNo(), provider, id, patient);
@@ -637,7 +653,7 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         String appointmentPm = this.getAppointmentPm();
 
 
-        if (appointmentPm.equals("PM") && Integer.parseInt(appointmentHour) < 12) {
+        if (!appointmentHour.isEmpty() && appointmentPm.equals("PM") && Integer.parseInt(appointmentHour) < 12) {
             appointmentHour = Integer.toString(Integer.parseInt(appointmentHour) + 12);
         } else if (appointmentHour.equals("12") && appointmentPm.equals("AM")) {
             appointmentHour = "0";
@@ -669,20 +685,40 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
 
         if (submission.startsWith("Submit")) {
 
+            int demographicId;
             try {
-                int demographicId;
-                try {
-                    demographicId = Integer.parseInt(demographicNo);
-                } catch (NumberFormatException e) {
-                    MiscUtils.getLogger().error("Invalid demographic number for new consultation: {}", LogSafe.sanitize(demographicNo));
-                    rejectInput(INVALID_DEMOGRAPHIC_NUMBER);
-                    return INPUT;
-                }
-                demographicNo = String.valueOf(demographicId);
-                requireConsultWritePrivilege(loggedInInfo, demographicNo);
-                requirePatientRecordAccessForDisclosure(loggedInInfo, demographicId, submission, getDocNo(),
-                        getLabNo(), getFormNo(), geteFormNo(), getHrmNo());
+                demographicId = Integer.parseInt(demographicNo);
+            } catch (NumberFormatException e) {
+                MiscUtils.getLogger().error("Invalid demographic number for new consultation: {}", LogSafe.sanitize(demographicNo));
+                rejectInput(INVALID_DEMOGRAPHIC_NUMBER);
+                return INPUT;
+            }
+            demographicNo = String.valueOf(demographicId);
+            requireConsultWritePrivilege(loggedInInfo, demographicNo);
+            requirePatientRecordAccessForDisclosure(loggedInInfo, demographicId, submission, getDocNo(),
+                    getLabNo(), getFormNo(), geteFormNo(), getHrmNo());
 
+            // Before the validation: a repeat's drawn signature has already been stored with the first
+            // save, so the signature check would ask for a new one and lead to a second consultation.
+            String submissionDigest = ConsultationCreateSubmission.digest(request.getParameterMap());
+            FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),
+                    request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.CONSULTATION_CREATE,
+                    demographicNo, FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+            if (attempt.verdict() == FormSubmissionGuard.Verdict.ALREADY_SAVED) {
+                ConsultationCreateSubmission saved = ConsultationCreateSubmission.parse(attempt.result());
+                if (!saved.digest().equals(submissionDigest)) {
+                    // The user went back and changed the referral that is already saved. Ending as the
+                    // first save did would report the changes as saved.
+                    return FormSubmissionGuard.refuse(request, response, FormSubmissionGuard.Verdict.UNCONFIRMED);
+                }
+                requestId = saved.requestId();
+                if (saved.signatureNotApplied()) request.setAttribute(ATTR_SIGNATURE_NOT_APPLIED, Boolean.TRUE);
+                ConsultationConsultantSelection consultant = selectedConsultant(demographicId, professionalSpecialistDao);
+                if (consultant != null) request.setAttribute("professionalSpecialistName", consultant.displayName());
+            } else if (attempt.verdict() != FormSubmissionGuard.Verdict.PROCEED
+                    && attempt.verdict() != FormSubmissionGuard.Verdict.ABSENT) {
+                return FormSubmissionGuard.refuse(request, response, attempt.verdict());
+            } else try (FormSubmissionGuard.Claim claim = attempt.claim()) {
                 // Before the signature, the consultation and any attachment are written (#3867).
                 if (!consultAttachmentsVerified(loggedInInfo, null, demographicId, getDocNo(),
                         getLabNo(), getFormNo(), geteFormNo(), getHrmNo())) {
@@ -796,6 +832,7 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
                 var transaction = new org.springframework.transaction.support.TransactionTemplate(
                         SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
                 int consultationRequestId = transaction.execute(status -> {
+                    if (claim != null) claim.storageStarted();
                     if (!lockConsultationPatient(demographicId)) {
                         throw new IllegalArgumentException("Missing consultation patient");
                     }
@@ -803,6 +840,10 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
                 });
                 requestId = String.valueOf(consultationRequestId);
                 consultTargetWriteVerified = true;
+                if (claim != null) {
+                    claim.saved(new ConsultationCreateSubmission(requestId, submissionDigest,
+                            Boolean.TRUE.equals(request.getAttribute(ATTR_SIGNATURE_NOT_APPLIED))).result());
+                }
             } catch (ParseException | IllegalArgumentException e) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid consultation date or attachment selection");
                 return NONE;
@@ -1137,7 +1178,8 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         }
         return new FaxCoverAttachments(documents, labsNotIncluded,
                 ConsultationAttachmentsNotIncluded.describe(consultationManager, loggedInInfo,
-                        Integer.parseInt(requestId), attachedFormsList, attachedHRMDocumentsList, locale));
+                        Integer.parseInt(requestId), attachedDocumentList, attachedEFormsList, attachedFormsList,
+                        attachedHRMDocumentsList, locale));
     }
 
     private boolean persistManualSignatureForRendering(LoggedInInfo loggedInInfo, String requestId, String demographicNo,
@@ -1282,7 +1324,9 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         } catch (PDFGenerationException e) {
             // Neither application logs nor the browser may receive renderer paths or causes.
             logger.error("Consultation attachment rendering failed ({})", e.getClass().getSimpleName());
-            request.setAttribute(ATTR_ERROR_MESSAGE, "A print preview of this consultation could not be generated. Please try again or contact support.");
+            String unsupportedImage = UnsupportedImageFormatException.describe(e, request);
+            request.setAttribute(ATTR_ERROR_MESSAGE, unsupportedImage != null ? unsupportedImage
+                    : "A print preview of this consultation could not be generated. Please try again or contact support.");
             return false;
         }
 

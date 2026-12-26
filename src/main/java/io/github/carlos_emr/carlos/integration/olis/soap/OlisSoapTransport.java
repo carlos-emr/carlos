@@ -26,17 +26,17 @@ import io.github.carlos_emr.carlos.integration.olis.crypto.OlisDecryptedSoapCred
 
 /**
  * Transport boundary for dispatching signed OLIS HIAL SOAP 1.1 requests over mTLS.
- * Production implementation is {@link CxfOlisSoapClient} backed by Apache CXF 4.1.9 + WSS4J.
+ * Production implementation is {@link CxfOlisSoapClient} backed by Apache CXF.
  *
  * @since 2026-12-20
  */
 public interface OlisSoapTransport {
 
     /**
-     * Dispatches a SOAP 1.1 {@code HIALRequest} carrying an HL7 v2.5.1 ER7 query payload.
+     * Dispatches a SOAP 1.1 {@code HIALRequest} carrying a signed HL7 v2.3.1 ER7 query.
      *
      * @param request     OlisSoapRequest outbound HIAL request metadata and ER7 query
-     * @param credentials OlisDecryptedSoapCredentials in-memory mTLS + WS-Security credentials
+     * @param credentials OlisDecryptedSoapCredentials in-memory mTLS and message signing credentials
      * @return OlisSoapResponse parsed response or SOAP fault classification
      */
     OlisSoapResponse send(OlisSoapRequest request, OlisDecryptedSoapCredentials credentials);

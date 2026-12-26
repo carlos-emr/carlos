@@ -8,6 +8,7 @@ import java.util.Date;
 import java.util.Objects;
 
 import io.github.carlos_emr.MyDateFormat;
+import io.github.carlos_emr.carlos.commn.dao.SecurityArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
@@ -74,38 +75,44 @@ public class SecurityRecordUpdateService {
     }
 
     private final SecurityDao securityDao;
+    private final SecurityArchiveDao securityArchiveDao;
     private final SecurityManager securityManager;
     private final UserAdminTargetValidator targetValidator;
     private final AccountAccessRevocationService revocations;
 
     /**
      * Creates the service without a revocation collaborator, for callers that only use
-     * {@link #update}; {@link #updateAndRevoke} needs the four-argument constructor.
+     * {@link #update}; {@link #updateAndRevoke} needs the five-argument constructor.
      *
      * @param securityDao     SecurityDao login record DAO
+     * @param securityArchiveDao SecurityArchiveDao history of replaced login records
      * @param securityManager SecurityManager password encoding manager
      * @param targetValidator UserAdminTargetValidator target-scope and privilege-ceiling validator
      */
     public SecurityRecordUpdateService(SecurityDao securityDao,
+                                       SecurityArchiveDao securityArchiveDao,
                                        SecurityManager securityManager,
                                        UserAdminTargetValidator targetValidator) {
-        this(securityDao, securityManager, targetValidator, null);
+        this(securityDao, securityArchiveDao, securityManager, targetValidator, null);
     }
 
     /**
      * Creates the service with Spring-injected collaborators.
      *
      * @param securityDao     SecurityDao login record DAO
+     * @param securityArchiveDao SecurityArchiveDao history of replaced login records
      * @param securityManager SecurityManager password encoding manager
      * @param targetValidator UserAdminTargetValidator target-scope and privilege-ceiling validator
      * @param revocations     AccountAccessRevocationService revokes the login's access after a saved edit
      */
     @Autowired
     public SecurityRecordUpdateService(SecurityDao securityDao,
+                                       SecurityArchiveDao securityArchiveDao,
                                        SecurityManager securityManager,
                                        UserAdminTargetValidator targetValidator,
                                        AccountAccessRevocationService revocations) {
         this.securityDao = securityDao;
+        this.securityArchiveDao = securityArchiveDao;
         this.securityManager = securityManager;
         this.targetValidator = targetValidator;
         this.revocations = revocations;
@@ -172,8 +179,13 @@ public class SecurityRecordUpdateService {
         Boolean forceResetBefore = security.isForcePasswordReset();
         boolean expiredBefore = !io.github.carlos_emr.carlos.security.AccountLivenessResolver.isSecurityUnexpired(security);
 
-        applyFormFields(security, edit, providerNoChanged);
         boolean secretRotated = !keepsStoredPassword(edit);
+        if (secretRotated) {
+            // Before anything is changed: the password-reuse rule reads replaced passwords from here,
+            // under the provider they belonged to.
+            securityArchiveDao.archiveRecord(security);
+        }
+        applyFormFields(security, edit, providerNoChanged);
         if (secretRotated) {
             security.setPassword(securityManager.encodePassword(edit.password()));
             security.setPasswordUpdateDate(new Date());

@@ -57,6 +57,16 @@ public class OneIdDiscoveryClient {
         this.trustRoots = Objects.requireNonNull(trustRoots, "trustRoots");
     }
 
+    /** The published issuer is not the one the profile expects, as opposed to metadata that could not be read. */
+    public static final class IssuerMismatchException extends IllegalStateException {
+
+        private static final long serialVersionUID = 1L;
+
+        IssuerMismatchException() {
+            super("Discovered OIDC issuer does not match profile.issuer byte-for-byte");
+        }
+    }
+
     /**
      * Verified OIDC discovery metadata snapshot.
      *
@@ -79,17 +89,20 @@ public class OneIdDiscoveryClient {
     /**
      * Fetches and validates discovery metadata for the supplied registration profile.
      *
-     * @param profile     OneIdRegistrationProfile profile specifying {@code discoveryUrl} and {@code issuer}
+     * @param profile     OneIdRegistrationProfile profile specifying the {@code issuer} to compare and,
+     *                    where it is not the environment's own, the {@code discoveryUrl}
      * @param overrideSsl SSLContext optional OIDC mTLS SSL context
      * @return DiscoveryMetadata validated discovery document
+     * @throws IssuerMismatchException if the document names another issuer than the profile
      */
     public DiscoveryMetadata fetchAndValidate(OneIdRegistrationProfile profile, SSLContext overrideSsl) {
         Objects.requireNonNull(profile, "profile");
-        if (profile.getDiscoveryUrl() == null || profile.getDiscoveryUrl().isBlank()) {
-            throw new IllegalArgumentException("discoveryUrl is not configured on profile");
+        String discoveryUrl = profile.getDiscoveryUrl();
+        if (discoveryUrl == null || discoveryUrl.isBlank()) {
+            discoveryUrl = profile.getEnvironment().getDefaultDiscoveryUrl();
         }
         OneIdPinnedHttpsTransport.HttpResponseData response =
-                transport.get(profile.getDiscoveryUrl(), OneIdPinnedHttpsTransport.Lane.JWKS, overrideSsl, null);
+                transport.get(discoveryUrl, OneIdPinnedHttpsTransport.Lane.JWKS, overrideSsl, null);
         if (response.statusCode() != 200) {
             throw new IllegalStateException(
                     "OIDC discovery endpoint returned HTTP " + response.statusCode());
@@ -105,7 +118,7 @@ public class OneIdDiscoveryClient {
         String issuer = requireText(root, "issuer");
         if (!OneIdExactBytes.constantTimeEquals(
                 OneIdExactBytes.toUtf8Bytes(issuer), profile.getIssuer())) {
-            throw new IllegalStateException("Discovered OIDC issuer does not match profile.issuer byte-for-byte");
+            throw new IssuerMismatchException();
         }
         String authz = requirePinnedEndpoint(root, "authorization_endpoint");
         String token = requirePinnedEndpoint(root, "token_endpoint");

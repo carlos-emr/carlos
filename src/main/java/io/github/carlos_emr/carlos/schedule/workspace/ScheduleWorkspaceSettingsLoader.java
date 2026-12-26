@@ -40,8 +40,6 @@ public class ScheduleWorkspaceSettingsLoader {
 
     private static final int DEFAULT_START_HOUR = 8;
     private static final int DEFAULT_END_HOUR = 18;
-    private static final int DEFAULT_EVERY_MIN = 15;
-    private static final int MAX_EVERY_MIN = 120;
     private static final int SHORT_NAME_LENGTH = 11;
     private static final int FULL_NAME_LENGTH = 25;
 
@@ -102,8 +100,7 @@ public class ScheduleWorkspaceSettingsLoader {
             startHour = DEFAULT_START_HOUR;
             endHour = DEFAULT_END_HOUR;
         }
-        Integer every = preference.getEveryMin();
-        int everyMin = every == null || every < 1 || every > MAX_EVERY_MIN ? DEFAULT_EVERY_MIN : every;
+        int everyMin = ProviderPreference.slotMinutes(stored);
         String group = group(preference);
 
         Map<String, String> user = userPropertyDao.getProviderPropertiesByNames(providerNo, USER_PROPERTIES);

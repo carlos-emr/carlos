@@ -129,7 +129,7 @@ public final class CachedDateFormats {
         Map<String, SimpleDateFormat> cache = CACHE.get();
         SimpleDateFormat cached = cache.get(key);
         if (cached != null) {
-            return cached;
+            return inDefaultZone(cached);
         }
         SimpleDateFormat created = locale == null
                 ? new SimpleDateFormat(pattern)
@@ -150,7 +150,16 @@ public final class CachedDateFormats {
      * exposed to callers; use {@link #parseDefault}/{@link #formatDefault} instead.
      */
     private static SimpleDateFormat defaultInstance() {
-        return CACHE.get().computeIfAbsent(NO_ARG_KEY, k -> new SimpleDateFormat());
+        return inDefaultZone(CACHE.get().computeIfAbsent(NO_ARG_KEY, k -> new SimpleDateFormat()));
+    }
+
+    /**
+     * A formatter keeps the zone in which it was made, and parsing a text that names a zone replaces it.
+     * A new {@link SimpleDateFormat} would use the default zone of this call, so a cached one does too.
+     */
+    private static SimpleDateFormat inDefaultZone(SimpleDateFormat cached) {
+        cached.setTimeZone(TimeZone.getDefault());
+        return cached;
     }
 
     /**

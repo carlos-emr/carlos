@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.integration.smart.dao;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartSigningKey;
+import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -46,19 +48,85 @@ public class SmartSigningKeyDao extends AbstractDaoImpl<SmartSigningKey> {
      */
     public List<SmartSigningKey> findActiveKeys() {
         return entityManager.createQuery(
-                "SELECT k FROM SmartSigningKey k WHERE k.active = true ORDER BY k.createdAt DESC",
+                "SELECT k FROM SmartSigningKey k WHERE k.active = true ORDER BY k.createdAt DESC, k.id DESC",
                 SmartSigningKey.class)
                 .getResultList();
     }
 
     /**
-     * Finds the newest active signing key for signing new OIDC {@code id_token} JWTs.
+     * Finds the newest active signing key that has not been replaced, for signing new OIDC
+     * {@code id_token} JWTs.
      *
      * @return Optional&lt;SmartSigningKey&gt; primary signing key
      */
     public Optional<SmartSigningKey> findPrimaryActiveKey() {
-        List<SmartSigningKey> active = findActiveKeys();
-        return active.isEmpty() ? Optional.empty() : Optional.of(active.getFirst());
+        return findActiveKeys().stream().filter(key -> key.getRetiredAt() == null).findFirst();
+    }
+
+    /**
+     * Makes a change of the keys wait until the one another request has begun is finished; without it the
+     * two block each other and the database ends one of them with an error. The lock is on one row that is
+     * always there, the oldest key: locks on all keys in use are not always taken in the same order.
+     */
+    public void lockForChange() {
+        Long oldest = entityManager.createQuery("SELECT MIN(k.id) FROM SmartSigningKey k", Long.class)
+                .getSingleResult();
+        if (oldest != null) {
+            entityManager.find(SmartSigningKey.class, oldest, LockModeType.PESSIMISTIC_WRITE);
+        }
+    }
+
+    /**
+     * Marks every other key as replaced. Conditional updates, here and in {@link #withdraw}, so that a
+     * request that read a key earlier cannot bring a withdrawn key back.
+     *
+     * @param kid   String key that is in use from now on
+     * @param actor String provider number of the administrator
+     * @param now   Instant time of the change
+     */
+    public void retireOthers(String kid, String actor, Instant now) {
+        entityManager.createQuery("UPDATE SmartSigningKey k SET k.retiredAt = :now, k.lastUpdateUser = :actor, "
+                        + "k.lastUpdateDate = :now WHERE k.active = true AND k.retiredAt IS NULL AND k.kid <> :kid")
+                .setParameter("now", now)
+                .setParameter("actor", actor)
+                .setParameter("kid", kid)
+                .executeUpdate();
+    }
+
+    /**
+     * Notes for a key without a date that it was replaced earlier.
+     *
+     * @param kid        String key that was replaced
+     * @param replacedAt Instant when another key took over
+     * @param actor      String provider number of the administrator
+     * @param now        Instant time of the change
+     */
+    public void retire(String kid, Instant replacedAt, String actor, Instant now) {
+        entityManager.createQuery("UPDATE SmartSigningKey k SET k.retiredAt = :replacedAt, k.lastUpdateUser = :actor, "
+                        + "k.lastUpdateDate = :now WHERE k.active = true AND k.retiredAt IS NULL AND k.kid = :kid")
+                .setParameter("replacedAt", replacedAt)
+                .setParameter("now", now)
+                .setParameter("actor", actor)
+                .setParameter("kid", kid)
+                .executeUpdate();
+    }
+
+    /**
+     * Ends the trust in a key.
+     *
+     * @param kid   String key to withdraw
+     * @param actor String provider number of the administrator
+     * @param now   Instant time of the change
+     * @return boolean false when there is no such key or it was withdrawn before
+     */
+    public boolean withdraw(String kid, String actor, Instant now) {
+        return entityManager.createQuery("UPDATE SmartSigningKey k SET k.active = false, "
+                        + "k.retiredAt = COALESCE(k.retiredAt, :now), k.lastUpdateUser = :actor, k.lastUpdateDate = :now "
+                        + "WHERE k.active = true AND k.kid = :kid")
+                .setParameter("now", now)
+                .setParameter("actor", actor)
+                .setParameter("kid", kid)
+                .executeUpdate() > 0;
     }
 
     /**

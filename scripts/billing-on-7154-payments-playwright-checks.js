@@ -35,7 +35,7 @@ const { saveDownload, scratchDir } = require('./lib/export-content-helpers');
 const { pageCount, pageText } = require('./lib/pdf-graph');
 
 const NAME = 'billing-on-7154-payments';
-const STEPS = 10;
+const STEPS = 11;
 const PAYMENT = '/billing/CA/ON/billingON3rdPayments';
 const STATUS = '/billing/CA/ON/ViewBillStatus';
 const RECEIVED = '/billing/CA/ON/BillingONPayment';
@@ -741,6 +741,47 @@ async function statusRefusals(s, f) {
   check(failures.length === 0, failures.join(', '));
 }
 
+/** Neither button sends a typed date that does not exist, and the server records nothing under it either. */
+async function impossiblePaymentDate(s, f) {
+  const bill = f.bill('impossible-date');
+  const before = f.snapshot(bill);
+  const page = await stage('Open the payment form for the impossible date', () => openPaymentAction(s, bill));
+  const failures = [];
+  let sent = 0;
+  page.on('request', request => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith(PAYMENT)) sent++;
+  });
+  const date = page.locator('#paymentDate');
+  await page.locator('#payment0').fill('10.00');
+  for (const [name, button] of [['Save', '#saveBtn'], ['Save & settle', '#saveAndSettleBtn']]) {
+    await stage('Type the impossible date and press ' + name, async () => {
+      await date.fill('');
+      await date.pressSequentially('2026-02-31');
+      await page.locator(button).click();
+    });
+    if (sent !== 0) failures.push(name + ' sent the impossible date');
+    if (await date.inputValue() !== '2026-02-31' || await date.getAttribute('aria-invalid') !== 'true') {
+      failures.push('the date is not left as typed and marked after ' + name);
+    }
+    if (await page.locator('#payment0').inputValue() !== '10.00') failures.push(name + ' discarded the typed amount');
+    sent = 0;
+  }
+  const response = await post(s, PAYMENT, {
+    method: 'savePayment', billingNo: bill.id, size: '1', itemId0: bill.items[0], sel0: 'payment',
+    payment0: '10.00', discount0: '0.00', paymentType: f.payType, paymentDate: '2026-02-31',
+    carlosFormSubmission: await page.locator('#editPayment input[name="carlosFormSubmission"]').inputValue(),
+  });
+  try {
+    check(response.status() === 200 && response.headers()['content-type']?.includes('application/json'),
+      'Save did not return the action JSON; fixture session or route may be invalid');
+    if (Number((await response.json()).ret) !== 1) failures.push('the server accepted the impossible date');
+  } finally {
+    await response.dispose();
+  }
+  if (f.snapshot(bill) !== before) failures.push('the impossible date changed the invoice');
+  check(failures.length === 0, failures.join(', '));
+}
+
 async function paymentDeletionAudit(s, f) {
   const bill = f.bill('F3', { paid: 1000 });
   const payment = f.payment(bill, { paid: 1000 });
@@ -975,6 +1016,7 @@ async function workflow(s) {
   await steps.run('7154-C8 status report type filter and one-row Action selection', () => statusSelection(s, fixtures, context));
   await steps.run('7154-F1 Save & settle refuses a bad-debt bill', () => badDebtSettlement(s, fixtures));
   await steps.run('7154-F2 payments cannot be recorded or removed on invalid bill states', () => statusRefusals(s, fixtures));
+  await steps.run('7154-date a payment date that does not exist is neither sent nor recorded', () => impossiblePaymentDate(s, fixtures));
   await steps.run('7154-F3 committed payment removal names the payment in the audit log', () => paymentDeletionAudit(s, fixtures));
   await steps.run('7154-F6 invoice list print applies its selection limit and prints two', () => bulkPrint(s, fixtures, context, directory));
   await steps.run('7154-F8 invoice print forms and actions require POST', () => printMethodContract(s, fixtures, context));

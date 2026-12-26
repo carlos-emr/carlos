@@ -26,11 +26,12 @@ import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.demographic.cds.contract.CdsHealthCardAuthority;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
-import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralAppointments;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
 import java.time.ZoneOffset;
 import java.util.Date;
@@ -38,6 +39,7 @@ import java.util.Locale;
 import java.util.Optional;
 import org.hl7.fhir.r4.model.Address;
 import org.hl7.fhir.r4.model.Appointment;
+import org.hl7.fhir.r4.model.CodeType;
 import org.hl7.fhir.r4.model.CodeableConcept;
 import org.hl7.fhir.r4.model.Coding;
 import org.hl7.fhir.r4.model.Communication;
@@ -45,6 +47,7 @@ import org.hl7.fhir.r4.model.DocumentReference;
 import org.hl7.fhir.r4.model.Enumerations;
 import org.hl7.fhir.r4.model.HealthcareService;
 import org.hl7.fhir.r4.model.Identifier;
+import org.hl7.fhir.r4.model.InstantType;
 import org.hl7.fhir.r4.model.Location;
 import org.hl7.fhir.r4.model.Organization;
 import org.hl7.fhir.r4.model.Patient;
@@ -63,6 +66,10 @@ import org.hl7.fhir.r4.model.Task;
  *
  * <p>Revoked {@link EReferralRequest} entities are NEVER projected with clinical content.</p>
  *
+ * <p>A referral is not an appointment. An Appointment may only be built from what a partner sent
+ * about one, never from the status of the referral: FHIR R4 allows an Appointment without a start
+ * and end only while it is proposed or cancelled (invariant app-3).</p>
+ *
  * @since 2026-12-21
  */
 @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
@@ -79,6 +86,12 @@ public final class FhirR4RestResourceMapper {
     /** Canonical FHIR HealthcareService id for the local CARLOS eReferral service. */
     public static final String LOCAL_HEALTHCARE_SERVICE_ID = "hs-carlos-ereferral";
 
+    private static final String DATA_ABSENT_REASON = "http://hl7.org/fhir/StructureDefinition/data-absent-reason";
+
+    /** Extension of the Ontario eReferral guide for the two letters printed behind the health card number. */
+    private static final String HEALTH_CARD_VERSION_CODE =
+            "http://ehealthontario.ca/fhir/StructureDefinition/ext-id-health-card-version-code";
+
     private FhirR4RestResourceMapper() {
     }
 
@@ -86,9 +99,7 @@ public final class FhirR4RestResourceMapper {
         Patient patient = new Patient();
         patient.setId(String.valueOf(demo.getDemographicNo()));
         if (demo.getHin() != null && !demo.getHin().isBlank()) {
-            patient.addIdentifier(new Identifier()
-                    .setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM)
-                    .setValue(demo.getHin().replaceAll("[^0-9A-Za-z]", "")));
+            patient.addIdentifier(toHealthNumber(demo));
         }
         var name = patient.addName();
         if (demo.getLastName() != null && !demo.getLastName().isBlank()) {
@@ -110,6 +121,39 @@ public final class FhirR4RestResourceMapper {
             patient.setBirthDate(demo.getBirthDay().getTime());
         }
         return patient;
+    }
+
+    private static Identifier toHealthNumber(Demographic demo) {
+        Identifier number = new Identifier()
+                .setType(new CodeableConcept()
+                        .addCoding(new Coding().setSystem("http://terminology.hl7.org/CodeSystem/v2-0203").setCode("JHN"))
+                        .setText("Health card number"))
+                .setValue(demo.getHin().replaceAll("[^0-9A-Za-z]", ""));
+        String system = healthNumberSystem(demo.getHcType());
+        number.setSystem(system);
+        if (EReferralEventCode.ONTARIO_HCN_SYSTEM.equals(system)
+                && demo.getVer() != null && !demo.getVer().isBlank()) {
+            number.addExtension(HEALTH_CARD_VERSION_CODE, new StringType(demo.getVer().trim()));
+        }
+        return number;
+    }
+
+    /**
+     * Names the register that issued a health card number, as the Canadian URI Registry lists it.
+     * Ten digits of another province look like an Ontario number, so a card type that names no
+     * province gives no system. It is never taken for Ontario.
+     */
+    private static String healthNumberSystem(String cardType) {
+        String type = cardType == null ? "" : cardType.trim().toUpperCase(Locale.ROOT);
+        // Older charts can hold "NF", the former code of Newfoundland and Labrador.
+        String issuer = CdsHealthCardAuthority.normalize("NF".equals(type) ? "NL" : type);
+        if (!CdsHealthCardAuthority.CANADIAN.contains(issuer)) {
+            return null;
+        }
+        return "ON".equals(issuer)
+                ? EReferralEventCode.ONTARIO_HCN_SYSTEM
+                : "https://fhir.infoway-inforoute.ca/NamingSystem/ca-" + issuer.toLowerCase(Locale.ROOT)
+                        + "-patient-healthcare-id";
     }
 
     public static Practitioner toFhirPractitioner(Provider provider) {
@@ -146,25 +190,12 @@ public final class FhirR4RestResourceMapper {
         if (req.isRevoked()) {
             throw new IllegalStateException("Revoked ServiceRequest must not be projected");
         }
-        ServiceRequest sr = new ServiceRequest();
+        ServiceRequest sr = FhirR4ServiceRequestComposer.compose(req);
         sr.setId(req.getFhirServiceRequestId());
-        sr.setIntent(ServiceRequest.ServiceRequestIntent.ORDER);
-        sr.setStatus(parseServiceRequestStatus(req.getStatus()));
+        sr.setStatus(FhirR4ReferralStatuses.ofServiceRequest(
+                req.getStatus(), req.getPendingCorrectionAt() != null));
         if (req.getPlacerIdentifier() != null && !req.getPlacerIdentifier().isBlank()) {
             sr.addIdentifier(new Identifier().setValue(req.getPlacerIdentifier()));
-        }
-        sr.addCategory(new CodeableConcept().addCoding(new Coding(
-                "http://ehealthontario.ca/fhir/CodeSystem/process-request-code",
-                req.getWorkflowKind(),
-                req.getWorkflowKind())));
-        if (req.getDemographicNo() != null && req.getDemographicNo() > 0) {
-            sr.setSubject(new Reference("Patient/" + req.getDemographicNo()));
-        }
-        if (req.getProviderNo() != null && !req.getProviderNo().isBlank()) {
-            sr.setRequester(new Reference("Practitioner/" + req.getProviderNo()));
-        }
-        if (req.getCreatedAt() != null) {
-            sr.setAuthoredOn(Date.from(req.getCreatedAt().toInstant(ZoneOffset.UTC)));
         }
         return sr;
     }
@@ -173,34 +204,54 @@ public final class FhirR4RestResourceMapper {
         Task task = new Task();
         task.setId("task-" + req.getFhirServiceRequestId());
         task.setIntent(Task.TaskIntent.ORDER);
-        task.setStatus(parseTaskStatus(req.getTaskStatus(), req.isRevoked()));
+        task.setStatus(req.isRevoked()
+                ? Task.TaskStatus.CANCELLED : FhirR4ReferralStatuses.ofTask(req.getTaskStatus()));
+        task.addBasedOn(new Reference("ServiceRequest/" + req.getFhirServiceRequestId()));
         task.setFocus(new Reference("ServiceRequest/" + req.getFhirServiceRequestId()));
         if (req.getDemographicNo() != null && req.getDemographicNo() > 0) {
             task.setFor(new Reference("Patient/" + req.getDemographicNo()));
         }
-        String codeVal = EReferralRequest.WORKFLOW_ECONSULT.equals(req.getWorkflowKind()) ? "eConsult" : "eReferral";
-        task.setCode(new CodeableConcept().addCoding(new Coding(
-                "http://ehealthontario.ca/fhir/CodeSystem/process-request-code", codeVal, codeVal)));
+        task.setCode(new CodeableConcept().addCoding(new Coding()
+                .setSystem(EReferralEventCode.TASK_CODE_SYSTEM)
+                .setCode(EReferralRequest.WORKFLOW_ECONSULT.equals(req.getWorkflowKind())
+                        ? EReferralEventCode.TASK_CODE_ECONSULT : EReferralEventCode.TASK_CODE_EREFERRAL)));
         if (req.getLastUpdateDate() != null) {
             task.setLastModified(Date.from(req.getLastUpdateDate().toInstant(ZoneOffset.UTC)));
         }
         return task;
     }
 
-    public static Appointment toFhirAppointment(EReferralRequest req) {
+    /**
+     * Gives an appointment as the partner reported it. What the partner left out stays out.
+     *
+     * @param stored Entry an appointment stored with the referral
+     * @param req EReferralRequest that referral
+     * @return Appointment with an id of this server, because two partners may use the same id
+     */
+    public static Appointment toFhirAppointment(EReferralAppointments.Entry stored, EReferralRequest req) {
         if (req.isRevoked()) {
-            throw new IllegalStateException("Revoked referral Appointment must not be projected");
+            throw new IllegalStateException("Appointment of a revoked referral must not be projected");
         }
         Appointment appt = new Appointment();
-        appt.setId("appt-" + req.getFhirServiceRequestId());
-        appt.setStatus(parseAppointmentStatus(req.getStatus()));
+        appt.setId("appt-" + req.getId() + "-" + stored.id());
+        appt.setStatus(Appointment.AppointmentStatus.fromCode(stored.status()));
+        appt.setStartElement(stored.start() == null ? null : new InstantType(stored.start()));
+        appt.setEndElement(stored.end() == null ? null : new InstantType(stored.end()));
+        appt.setDescription(stored.description());
+        appt.setPatientInstruction(stored.instructions());
+        appt.setComment(stored.comment());
         appt.addBasedOn(new Reference("ServiceRequest/" + req.getFhirServiceRequestId()));
-        var participant = appt.addParticipant();
-        if (req.getDemographicNo() != null && req.getDemographicNo() > 0) {
-            participant.setActor(new Reference("Patient/" + req.getDemographicNo()));
+        addParticipant(appt, new Reference("Patient/" + req.getDemographicNo()));
+        if (stored.place() != null) {
+            addParticipant(appt, new Reference().setType("Location").setDisplay(stored.place()));
         }
-        participant.setStatus(Appointment.ParticipationStatus.ACCEPTED);
         return appt;
+    }
+
+    /** FHIR requires a participation status. It is not stored, so it is marked as unknown and never "accepted". */
+    private static void addParticipant(Appointment appt, Reference actor) {
+        appt.addParticipant().setActor(actor).getStatusElement()
+                .addExtension(DATA_ABSENT_REASON, new CodeType("unknown"));
     }
 
     public static Communication toFhirCommunication(EReferralCommunication comm, EReferralRequest parent) {
@@ -238,8 +289,7 @@ public final class FhirR4RestResourceMapper {
     public static QuestionnaireResponse toFhirQuestionnaireResponse(
             EReferralQuestionnaireResponse row, EReferralRequest parent) {
         if (row.getResponseJson() != null && !row.getResponseJson().isBlank()) {
-            return EReferralMessageBundleBuilder.FHIR_R4.newJsonParser()
-                    .parseResource(QuestionnaireResponse.class, row.getResponseJson());
+            return FhirR4QuestionnaireResponseComposer.compose(row, parent);
         }
         QuestionnaireResponse qr = new QuestionnaireResponse();
         qr.setId(row.getFhirQrId());
@@ -319,10 +369,6 @@ public final class FhirR4RestResourceMapper {
                 ? clinic.getClinicName().trim() + " eReferral Service"
                 : "CARLOS EMR eReferral Service";
         hs.setName(name);
-        hs.addCategory(new CodeableConcept().addCoding(new Coding(
-                "http://ehealthontario.ca/fhir/CodeSystem/process-request-code",
-                "eReferral",
-                "Ontario eReferral")));
         return hs;
     }
 
@@ -346,48 +392,5 @@ public final class FhirR4RestResourceMapper {
             populated = true;
         }
         return populated ? addr : null;
-    }
-
-    private static ServiceRequest.ServiceRequestStatus parseServiceRequestStatus(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return ServiceRequest.ServiceRequestStatus.ACTIVE;
-        }
-        return switch (raw.trim().toLowerCase(Locale.ROOT)) {
-            case "draft" -> ServiceRequest.ServiceRequestStatus.DRAFT;
-            case "on-hold", "data-correction-pending" -> ServiceRequest.ServiceRequestStatus.ONHOLD;
-            case "revoked" -> ServiceRequest.ServiceRequestStatus.REVOKED;
-            case "completed" -> ServiceRequest.ServiceRequestStatus.COMPLETED;
-            case "entered-in-error" -> ServiceRequest.ServiceRequestStatus.ENTEREDINERROR;
-            default -> ServiceRequest.ServiceRequestStatus.ACTIVE;
-        };
-    }
-
-    private static Appointment.AppointmentStatus parseAppointmentStatus(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return Appointment.AppointmentStatus.BOOKED;
-        }
-        return switch (raw.trim().toLowerCase(Locale.ROOT)) {
-            case "proposed" -> Appointment.AppointmentStatus.PROPOSED;
-            case "pending" -> Appointment.AppointmentStatus.PENDING;
-            case "arrived" -> Appointment.AppointmentStatus.ARRIVED;
-            case "fulfilled", "completed" -> Appointment.AppointmentStatus.FULFILLED;
-            case "cancelled", "revoked" -> Appointment.AppointmentStatus.CANCELLED;
-            case "noshow" -> Appointment.AppointmentStatus.NOSHOW;
-            default -> Appointment.AppointmentStatus.BOOKED;
-        };
-    }
-
-    private static Task.TaskStatus parseTaskStatus(String raw, boolean revoked) {
-        if (revoked) {
-            return Task.TaskStatus.CANCELLED;
-        }
-        if (raw == null || raw.isBlank()) {
-            return Task.TaskStatus.REQUESTED;
-        }
-        try {
-            return Task.TaskStatus.fromCode(raw.trim().toLowerCase(Locale.ROOT));
-        } catch (RuntimeException ignored) {
-            return Task.TaskStatus.INPROGRESS;
-        }
     }
 }

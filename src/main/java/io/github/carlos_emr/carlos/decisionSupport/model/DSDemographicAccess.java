@@ -560,12 +560,14 @@ public class DSDemographicAccess {
 
             List<FlowSheetCustomization> custList = flowSheetCustomizationDao.getFlowSheetCustomizations(flowsheetId, providerNo, Integer.parseInt(demographicNo));
 
-            MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(flowsheetId, custList);
+            MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(
+                    flowsheetId, providerNo, Integer.valueOf(demographicNo), custList);
 
             MeasurementInfo mi = new MeasurementInfo(demographicNo);
             List<String> measurementLs = mFlowsheet.getMeasurementList();
 
             mi.getMeasurements(measurementLs);
+            mi.getPreventions(loggedInInfo, mFlowsheet);
             try {
                 mFlowsheet.getMessages(mi);
             } catch (Exception e) {

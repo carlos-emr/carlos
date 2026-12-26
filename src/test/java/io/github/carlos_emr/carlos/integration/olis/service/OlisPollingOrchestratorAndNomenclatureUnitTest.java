@@ -24,15 +24,18 @@ package io.github.carlos_emr.carlos.integration.olis.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsCallScope;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsEventResult;
@@ -46,6 +49,7 @@ import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailabili
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException;
 import io.github.carlos_emr.carlos.integration.olis.consent.OlisConsentOverrideCoordinator;
+import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultService;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisPollLockDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisPollRunDao;
@@ -63,8 +67,10 @@ import io.github.carlos_emr.carlos.integration.olis.model.OlisResultNomenclature
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureImportResult;
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
 import io.github.carlos_emr.carlos.integration.olis.schedule.OlisPollingBootstrap;
+import io.github.carlos_emr.carlos.integration.olis.schedule.OlisPollingScheduler;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapResponse;
 import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdLaunchParameters;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiFramePolicyResolver;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiViewletSettings;
@@ -76,10 +82,17 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
@@ -126,6 +139,33 @@ class OlisPollingOrchestratorAndNomenclatureUnitTest {
     }
 
     @Test
+    void shouldNotStartPollingWithTheApplication_whenTheReleaseDoesNotOfferIt() {
+        OlisConfigDao configDao = mock(OlisConfigDao.class);
+        OlisPollingOrchestrator orchestrator = mock(OlisPollingOrchestrator.class);
+        try (GenericApplicationContext context = new GenericApplicationContext()) {
+            new XmlBeanDefinitionReader(context).loadBeanDefinitions("classpath:applicationContextOlis.xml");
+            context.registerBean("olisFeatureAvailability", OlisFeatureAvailability.class,
+                    () -> new OlisFeatureAvailability(() -> "ON"));
+            context.registerBean("olisConfigDao", OlisConfigDao.class, () -> configDao);
+            context.registerBean("olisPollingOrchestrator", OlisPollingOrchestrator.class, () -> orchestrator,
+                    definition -> definition.setLazyInit(true));
+            context.registerBean("securityInfoManagerImpl", SecurityInfoManager.class,
+                    () -> mock(SecurityInfoManager.class));
+            context.registerBean("oneIdProfileRuntimeLoader", OneIdProfileRuntimeLoader.class,
+                    () -> mock(OneIdProfileRuntimeLoader.class));
+
+            context.refresh();
+
+            assertThat(context.getBean(OlisPollingBootstrap.class).isRunning()).isFalse();
+            assertThat(context.getBeanFactory().containsSingleton(OlisPollingBootstrap.SCHEDULER_BEAN_NAME)).isFalse();
+            // The bean itself starts when it is created, so it has to ask as well.
+            assertThat(context.getBean(OlisPollingScheduler.class).isRunning()).isFalse();
+            assertThat(context.getBean(OlisCredentialVaultService.class)).isNotNull();
+            verifyNoInteractions(configDao, orchestrator);
+        }
+    }
+
+    @Test
     void shouldHaltRemainingTargetsAsPartialAndReleaseLease_whenLeaseRenewalFailsMidBatch() {
         OlisFeatureAvailability onGuard = new OlisFeatureAvailability(() -> "ON");
         OlisConfigDao configDao = mock(OlisConfigDao.class);
@@ -161,14 +201,15 @@ class OlisPollingOrchestratorAndNomenclatureUnitTest {
                 onGuard, configDao, stateDao, lockDao, runDao, gateway, audit, sec,
                 noOpTransactionManager(), Clock.fixed(FIXED_NOW, ZoneOffset.UTC),
                 "node-test", 5,
-                (payload, target, actor) -> new OlisPollIngestionCallback.IngestionPageSummary(2, 2, 0, null));
+                (payload, target, actor) -> new OlisPollIngestionCallback.IngestionPageSummary(2, 2, 0, null,
+                        List.of(FIXED_NOW.minusSeconds(60), FIXED_NOW.minusSeconds(90)), List.of()));
 
         OlisPollRun run = orchestrator.runScheduledPoll();
 
         assertThat(run.getStatus()).isEqualTo(OlisPollRun.RunStatus.PARTIAL.name());
         assertThat(run.getTargetsPolled()).isEqualTo(1);
         assertThat(run.getReportsIngested()).isEqualTo(2);
-        assertThat(t1.getLastPollTimestamp()).isEqualTo(FIXED_NOW);
+        assertThat(t1.getLastPollTimestamp()).as("the newest report received").isEqualTo(FIXED_NOW.minusSeconds(60));
         verify(gateway, times(1)).executeSystemPollQuery(any(), eq("SYSTEM"));
         verify(lockDao, times(1)).releaseLease(any(), any(), any(), eq("SYSTEM"));
     }
@@ -211,7 +252,7 @@ class OlisPollingOrchestratorAndNomenclatureUnitTest {
         OlisPollRun failedRun = orchestrator.runScheduledPoll();
         assertThat(failedRun.getStatus()).isEqualTo(OlisPollRun.RunStatus.FAILED.name());
         assertThat(cfg.getConsecutiveFailureCount()).isEqualTo(2);
-        verify(audit).recordAlert(
+        verify(audit).recordAlertOnce(
                 eq(OlisAlertEvent.AlertType.TLS_OR_SIGNATURE_ERROR),
                 eq(OlisAlertEvent.Severity.CRITICAL),
                 any(),
@@ -273,6 +314,157 @@ class OlisPollingOrchestratorAndNomenclatureUnitTest {
                 .hasMessage("missing required sec object (_admin.olis)");
     }
 
+    /** The header lines of the two lists that Ontario Health publishes, shortened to columns that can be mixed up. */
+    private static final String OFFICIAL_REQUEST_HEADER = "OLIS Test Request Code,External Test Request Code,"
+            + "External Source,Test Request Name,Request Alternate Name 1,Test Request Category,Test Request sub-cat,"
+            + "End Date,Workflow Status Indicator,Validation Status Indicator,Registration Status Indicator,Sort Key\n";
+    private static final String OFFICIAL_RESULT_HEADER = "LOINC Code,External Code,LOINC Component Name,Units,"
+            + "LOINC Fully Specified Name,Result Alternate Name 1,Result Alternate Name 2,Result Category,"
+            + "LOINC Answer List,LOINC Status,Workflow Status Indicator,Validation Status Indicator,Sort Key\n";
+
+    @Test
+    void shouldReadOntarioHealthsTestRequestList_byItsColumnNames() {
+        OlisRequestNomenclatureDao requestDao = mock(OlisRequestNomenclatureDao.class);
+
+        OlisNomenclatureImportResult result = loader(requestDao, mock(OlisResultNomenclatureDao.class))
+                .importRequestNomenclature(administrator(), utf8(OFFICIAL_REQUEST_HEADER
+                        + "TR90001-1,c1,FAKE-SRC,\"FAKE Sodium, serum\",FAKE Na,CHEMISTRY,FAKE,,"
+                        + "RELEASED,ACTIVE,STANDARD,010.020\n"
+                        + "TR90002-9,,,FAKE Withdrawn test,,CHEMISTRY,,20200101,"
+                        + "RETIRED WITHDRAWN,INACTIVE,STANDARD,010.030\n"
+                        + "TR90003-7,,,FAKE Archived test,,CHEMISTRY,,20200101,"
+                        + "Retired archived,Inactive,STANDARD,010.040\n"
+                        + ",,,,,,,,,,,\n"), "FAKE-3.08");
+
+        assertThat(result.rowsUpserted()).isEqualTo(3);
+        assertThat(result.rowsSkipped()).isZero();
+        ArgumentCaptor<OlisRequestNomenclature> stored = ArgumentCaptor.forClass(OlisRequestNomenclature.class);
+        verify(requestDao, times(3)).upsert(stored.capture());
+        assertThat(stored.getAllValues())
+                .extracting(OlisRequestNomenclature::getCode, OlisRequestNomenclature::getName,
+                        OlisRequestNomenclature::getCategory, OlisRequestNomenclature::getSortKey,
+                        OlisRequestNomenclature::isActive)
+                .containsExactly(
+                        tuple("TR90001-1", "FAKE Sodium, serum", "CHEMISTRY", "010.020", true),
+                        tuple("TR90002-9", "FAKE Withdrawn test", "CHEMISTRY", "010.030", false),
+                        tuple("TR90003-7", "FAKE Archived test", "CHEMISTRY", "010.040", false));
+    }
+
+    @Test
+    void shouldReadOntarioHealthsTestResultList_withLineBreaksInsideACell() {
+        OlisResultNomenclatureDao resultDao = mock(OlisResultNomenclatureDao.class);
+
+        OlisNomenclatureImportResult result = loader(mock(OlisRequestNomenclatureDao.class), resultDao)
+                .importResultNomenclature(administrator(), utf8(OFFICIAL_RESULT_HEADER
+                        + "90001-1,,FAKE Sodium,mmol/L,FAKE Sodium:SCnc:Pt,FAKE Sodium,,CHEMISTRY,"
+                        + "\"FAKE low\nFAKE \"\"high\"\"\",,RELEASED,ACTIVE,020.010\n"
+                        + "90002-9,,FAKE Old,,FAKE Old:ACnc:Pt,\"FAKE Old\nresult\",,SEROLOGY,"
+                        + ",,RETIRED ARCHIVED,INACTIVE,020.020\n"),
+                        "FAKE-3.08");
+
+        assertThat(result.rowsSkipped()).isZero();
+        ArgumentCaptor<OlisResultNomenclature> stored = ArgumentCaptor.forClass(OlisResultNomenclature.class);
+        verify(resultDao, times(2)).upsert(stored.capture());
+        assertThat(stored.getAllValues())
+                .extracting(OlisResultNomenclature::getCode, OlisResultNomenclature::getName,
+                        OlisResultNomenclature::getCategory, OlisResultNomenclature::getUnits,
+                        OlisResultNomenclature::isActive)
+                .containsExactly(
+                        tuple("90001-1", "FAKE Sodium", "CHEMISTRY", "mmol/L", true),
+                        tuple("90002-9", "FAKE Old result", "SEROLOGY", null, false));
+    }
+
+    @Test
+    void shouldReadAListWithSemicolons_asExcelWritesItOnAFrenchCanadianComputer() {
+        OlisRequestNomenclatureDao requestDao = mock(OlisRequestNomenclatureDao.class);
+
+        OlisNomenclatureImportResult result = loader(requestDao, mock(OlisResultNomenclatureDao.class))
+                .importRequestNomenclature(administrator(), utf8("\uFEFF" + OFFICIAL_REQUEST_HEADER.replace(',', ';')
+                        + "TR90001-1;c1;FAKE-SRC;FAKE Sodium, serum;\"FAKE Na; s\";CHEMISTRY;FAKE;;"
+                        + "RELEASED;ACTIVE;STANDARD;010.020\n"), "FAKE-3.08");
+
+        assertThat(result.rowsSkipped()).isZero();
+        ArgumentCaptor<OlisRequestNomenclature> stored = ArgumentCaptor.forClass(OlisRequestNomenclature.class);
+        verify(requestDao).upsert(stored.capture());
+        assertThat(stored.getValue())
+                .extracting(OlisRequestNomenclature::getCode, OlisRequestNomenclature::getName,
+                        OlisRequestNomenclature::getCategory, OlisRequestNomenclature::getSortKey)
+                .containsExactly("TR90001-1", "FAKE Sodium, serum", "CHEMISTRY", "010.020");
+    }
+
+    static Stream<Arguments> filesThatAreNoTestRequestList() {
+        return Stream.of(
+                Arguments.of("prose", "FAKE letter, not a list\nFAKE second line, with a comma\n"),
+                Arguments.of("no column names", "TR90001-1,FAKE Sodium\nTR90002-9,FAKE Potassium\n"),
+                Arguments.of("other column names", "kode,naam\nTR90001-1,FAKE Sodium\n"),
+                Arguments.of("the list of test results", OFFICIAL_RESULT_HEADER
+                        + "90001-1,,FAKE Sodium,mmol/L,FAKE,FAKE Sodium,,CHEMISTRY,,,RELEASED,ACTIVE,020.010\n"),
+                Arguments.of("column names only", "code,name\n"),
+                Arguments.of("mostly rows without a name",
+                        "code,name\nTR90001-1,FAKE Sodium\nTR90002-9,\nTR90003-7,\n"),
+                Arguments.of("a quote that never ends", "code,name\nTR90001-1,FAKE Sodium\nTR90002-9,\"FAKE Potassium\n"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("filesThatAreNoTestRequestList")
+    void shouldRefuseTheFileAndStoreNothing_whenItIsNoTestRequestList(String kind, String content) {
+        OlisRequestNomenclatureDao requestDao = mock(OlisRequestNomenclatureDao.class);
+        OlisNomenclatureLoaderService loader = loader(requestDao, mock(OlisResultNomenclatureDao.class));
+        LoggedInInfo admin = administrator();
+
+        assertThatThrownBy(() -> loader.importRequestNomenclature(admin, utf8(content), "FAKE-3.08"))
+                .isInstanceOf(OlisValidationException.class);
+
+        verifyNoInteractions(requestDao);
+    }
+
+    @Test
+    void shouldCountTheRowsItLeavesOut_whenAFewAreUnusable() {
+        OlisRequestNomenclatureDao requestDao = mock(OlisRequestNomenclatureDao.class);
+
+        OlisNomenclatureImportResult result = loader(requestDao, mock(OlisResultNomenclatureDao.class))
+                .importRequestNomenclature(administrator(), utf8("Code\tName\nTR90001-1\tFAKE Sodium\n"
+                        + "TR90002-9\tFAKE Potassium\nFAKE footnote of the sheet\n"), "FAKE-3.08");
+
+        assertThat(result.rowsProcessed()).isEqualTo(3);
+        assertThat(result.rowsUpserted()).isEqualTo(2);
+        assertThat(result.rowsSkipped()).isEqualTo(1);
+        verify(requestDao, times(2)).upsert(any());
+    }
+
+    @Test
+    void shouldReadAListOfTwelveMegabytes_asLargeAsOntarioHealthsTestResults() {
+        StringBuilder list = new StringBuilder("LOINC Code,Result Alternate Name 1,LOINC Answer List\n");
+        String wideCell = "F".repeat(1_900);
+        for (int row = 1; row <= 6_400; row++) {
+            list.append(row).append("-1,FAKE result ").append(row).append(',').append(wideCell).append('\n');
+        }
+
+        OlisNomenclatureImportResult result = loader(mock(OlisRequestNomenclatureDao.class),
+                mock(OlisResultNomenclatureDao.class, withSettings().stubOnly()))
+                .importResultNomenclature(administrator(), utf8(list.toString()), "FAKE-3.08");
+
+        assertThat(result.rowsUpserted()).isEqualTo(6_400);
+    }
+
+    private static OlisNomenclatureLoaderService loader(
+            OlisRequestNomenclatureDao requestDao, OlisResultNomenclatureDao resultDao) {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), eq("_admin.olis"), eq("w"), isNull())).thenReturn(true);
+        return new OlisNomenclatureLoaderService(
+                requestDao, resultDao, security, Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+    }
+
+    private static LoggedInInfo administrator() {
+        LoggedInInfo administrator = mock(LoggedInInfo.class);
+        when(administrator.getLoggedInProviderNo()).thenReturn("999998");
+        return administrator;
+    }
+
+    private static byte[] utf8(String text) {
+        return text.getBytes(StandardCharsets.UTF_8);
+    }
+
     @Test
     void shouldCoordinateCmsAndSharedPcoiViewlet_andHashHubTopicInAuditLog() {
         ContextManagementService cms = mock(ContextManagementService.class);
@@ -289,7 +481,7 @@ class OlisPollingOrchestratorAndNomenclatureUnitTest {
 
         CmsEventResult ack = CmsEventResult.notNeeded("OH.userLogin", "FAKE-CMS-TOPIC-77");
         when(cms.establishUserContext(scope, userCtx)).thenReturn(ack);
-        when(cms.patientOpen(eq(scope), eq("FAKE-CMS-TOPIC-77"), eq(patientCtx), eq(42), any())).thenReturn(ack);
+        when(cms.switchPatient(scope, "FAKE-CMS-TOPIC-77", patientCtx, 42)).thenReturn(ack);
         when(cms.consentTargetChange(eq(scope), eq("FAKE-CMS-TOPIC-77"),
                 eq(PcoiConsentCodes.OLIS_CONSENT_TARGET), eq(42))).thenReturn(ack);
 
@@ -304,20 +496,20 @@ class OlisPollingOrchestratorAndNomenclatureUnitTest {
         OlisConsentOverrideCoordinator coordinator = new OlisConsentOverrideCoordinator(
                 cms, framePolicy, launchResolver, messageParser, auditLog);
 
-        OlisConsentOverrideCoordinator.PcoiSessionLaunchResult res = coordinator.initiateFhirPcoiOverride(
-                scope, userCtx, patientCtx, 42,
+        OlisConsentOverrideLog decision = coordinator.recordPcoiDecision("999998", 42,
                 PcoiConsentCodes.BlockType.TEST_REQUEST_320,
                 PcoiConsentCodes.ConsentBasis.PATIENT_EXPRESS,
                 "FAKE patient gave verbal consent for lab review",
-                new OlisConfig(),
-                OneIdLaunchParameters.EMPTY,
                 100L);
+        OlisConsentOverrideCoordinator.PcoiSessionLaunchResult res = coordinator.initiateFhirPcoiOverride(
+                scope, userCtx, patientCtx, decision, new OlisConfig(), OneIdLaunchParameters.EMPTY);
 
         assertThat(res.ready()).isTrue();
         assertThat(res.hubTopicHash()).hasSize(64).isNotEqualTo("FAKE-CMS-TOPIC-77");
-        assertThat(res.auditRow().getCmsHubTopicHash()).isEqualTo(res.hubTopicHash());
+        assertThat(decision.getCmsHubTopicHash()).isEqualTo(res.hubTopicHash());
         assertThat(res.frameOrigins()).containsExactly("https://pcoi.pst.ehealthontario.ca");
         verify(cms, never()).patientClose(any(), any(), any(), anyInt(), any());
+        verify(cms, never()).closeOpenPatient(any(), any(), any());
     }
 
     @Test
@@ -378,6 +570,7 @@ class OlisPollingOrchestratorAndNomenclatureUnitTest {
         s.setLicenseType(licenseType);
         s.setLicenseNumber(licenseNum);
         s.setEnabled(true);
+        s.setLastPollTimestamp(FIXED_NOW.minusSeconds(3600));
         return s;
     }
 

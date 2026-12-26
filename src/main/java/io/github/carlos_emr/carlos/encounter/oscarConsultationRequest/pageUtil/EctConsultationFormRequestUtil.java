@@ -31,6 +31,7 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
 import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
+import io.github.carlos_emr.carlos.commn.ISO36612;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
@@ -171,7 +172,7 @@ public class EctConsultationFormRequestUtil {
             StringBuilder patientAddressSb = new StringBuilder();
             patientAddressSb.append(StringUtils.noNull(demographic.getAddress())).append("\n")
                     .append(StringUtils.noNull(demographic.getCity())).append(",")
-                    .append(StringUtils.noNull(demographic.getProvince())).append("\n")
+                    .append(StringUtils.noNull(ISO36612.forAddress(demographic.getProvince()))).append("\n")
                     .append(StringUtils.noNull(demographic.getPostal()));
             patientAddress = patientAddressSb.toString();
             patientPhone = StringUtils.noNull(demographic.getPhone());
@@ -450,7 +451,8 @@ public class EctConsultationFormRequestUtil {
             recipient.setStatus(faxJob.status());
             recipient.setSent(faxJob.sent());
             if (!specialistFax.isEmpty() && specialistFax.equals(FaxDestination.baseComparisonKey(recipient.getRawFax()))) {
-                setSpecialistFaxLog(recipient);
+                // Newest first: the first match is the latest fax to the specialist.
+                if (getSpecialistFaxLog() == null) setSpecialistFaxLog(recipient);
             } else {
                 getCopyToFaxLog().add(recipient);
             }
@@ -747,6 +749,26 @@ public class EctConsultationFormRequestUtil {
 
     public void setService(String service) {
         this.service = service;
+    }
+
+    /**
+     * The role under which the form adds this request's specialist to the patient's health care team:
+     * the team specialty with the name of the consultation service, else "other". The two lists have
+     * their own ids and names, and a clinic may have neither entry; the role is then "0", which the
+     * team shows as unspecified.
+     *
+     * @return String the id of a team specialty, or "0"
+     */
+    public String getHealthCareTeamRole() {
+        ContactSpecialtyDao specialties = SpringUtils.getBean(ContactSpecialtyDao.class);
+        int serviceId = ConversionUtils.fromIntString(service);
+        ConsultationServices consultationService = serviceId > 0 ? consultationServiceDao.find(serviceId) : null;
+        ContactSpecialty specialty = consultationService == null ? null
+                : specialties.findBySpecialty(consultationService.getServiceDesc());
+        if (specialty == null) {
+            specialty = specialties.findBySpecialty("other");
+        }
+        return specialty == null ? "0" : specialty.getId().toString();
     }
 
     public String getSpecialist() {

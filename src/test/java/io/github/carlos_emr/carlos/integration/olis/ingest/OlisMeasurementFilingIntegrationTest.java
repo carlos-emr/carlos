@@ -1,0 +1,760 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.olis.ingest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
+import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
+import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
+import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
+import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7Converter;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
+import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
+import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
+import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.BrokenBarrierException;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Which values of an OLIS report stay on the chart when further copies of it arrive, against the real
+ * DAOs, the real version chain and the real filing service. The reports are FHIR search results, as
+ * the OLIS page imports them.
+ */
+@Tag("integration")
+@Tag("lab")
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@Isolated("Binds legacy HL7 static DAOs to the real test context")
+@DisplayName("OLIS report versions in measurement filing")
+class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
+
+    private static final String A1C = "4548-4";
+    private static final String GLUCOSE = "2345-7";
+    private static final String BLOCK = "\"dataAbsentReason\": {\"coding\": [{\"code\": \"masked\"}]},";
+
+    @Autowired PlatformTransactionManager transactions;
+    @Autowired PatientLabRoutingDao patients;
+    @Autowired ProviderLabRoutingDao providers;
+    @Autowired LabRoutingLookupDao lookups;
+    @Autowired MrpRoutingService matching;
+    @Autowired MeasurementDao measurements;
+    @Autowired MeasurementsExtDao extensions;
+    @Autowired MeasurementMapDao measurementMap;
+    @Autowired Hl7TextMessageDao messages;
+    @Autowired Hl7TextInfoDao infos;
+    @Autowired DemographicDao demographics;
+    @Autowired DemographicMergedDao merges;
+    @Autowired LabMeasurementFilingService filing;
+    @Autowired OscarLogDao auditLog;
+    @PersistenceContext(unitName = "entityManagerFactory") EntityManager em;
+
+    private final Map<Field, Object> saved = new LinkedHashMap<>();
+    private final List<Integer> reports = new ArrayList<>();
+    private OlisInboxIngestionService ingestion;
+    private TransactionTemplate tx;
+    private int patient;
+    private int remainingChart;
+    private String placerGroup;
+    private String oldFilter;
+
+    @BeforeEach
+    void prepareFixtures() throws Exception {
+        tx = new TransactionTemplate(transactions);
+        tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        // A unit test may have initialised the legacy reader first with mocked Spring beans.
+        for (Field field : Hl7textResultsData.class.getDeclaredFields()) {
+            if (Modifier.isStatic(field.getModifiers()) && field.getName().endsWith("Dao")) {
+                rebind(field, applicationContext.getBean(field.getType()));
+            }
+        }
+        rebind(CommonLabResultData.class.getDeclaredField("patientLabRoutingDao"), patients);
+        rebind(CommonLabResultData.class.getDeclaredField("providerLabRoutingDao"), providers);
+        oldFilter = CarlosProperties.getInstance().getProperty("HL7_LAB_MEASUREMENT_FILTER");
+        CarlosProperties.getInstance().setProperty("HL7_LAB_MEASUREMENT_FILTER", ".*");
+        placerGroup = "FAKE-PGN-" + UUID.randomUUID().toString().substring(0, 12);
+        ingestion = ingestion(messages);
+        remainingChart = 0;
+        tx.executeWithoutResult(status -> {
+            em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)")
+                    .executeUpdate();
+            patient = chart(null);
+        });
+    }
+
+    private int chart(String healthNumber) {
+        var demo = new Demographic();
+        demo.setFirstName("FAKE-OLIS");
+        demo.setLastName(placerGroup);
+        demo.setPrefName("");
+        demo.setHin(healthNumber);
+        demo.setYearOfBirth("1980");
+        demo.setMonthOfBirth("01");
+        demo.setDateOfBirth("02");
+        demo.setSex("F");
+        demo.setPatientStatus("AC");
+        demo.setProviderNo("999998");
+        demographics.save(demo);
+        return demo.getDemographicNo();
+    }
+
+    /** Merges the patient's chart into another one, which alone holds the health number. */
+    private void mergeTheChart() {
+        tx.executeWithoutResult(status -> {
+            remainingChart = chart("9999999997");
+            var link = new DemographicMerged();
+            link.setDemographicNo(patient);
+            link.setMergedTo(remainingChart);
+            link.setLastUpdateUser("999998");
+            link.setLastUpdateDate(new Date());
+            merges.persist(link);
+        });
+    }
+
+    private OlisInboxIngestionService ingestion(Hl7TextMessageDao messages) {
+        return new OlisInboxIngestionService(new OlisHl7v251ResponseParser(), new OlisFhirBundleParser(),
+                new OlisFhirToHl7Converter(), messages, infos, providers, patients, lookups,
+                new OlisPatientResolver(lookups, demographics, new DemographicMergeResolver(merges)),
+                OpenInboxes.ofEveryone(), measurementMap, filing, auditLog, Clock.systemUTC(), transactions);
+    }
+
+    private void rebind(Field field, Object dao) throws IllegalAccessException {
+        field.setAccessible(true);
+        saved.put(field, field.get(null));
+        field.set(null, dao);
+    }
+
+    @AfterEach
+    void removeFixtures() throws Exception {
+        try {
+            tx.executeWithoutResult(status -> {
+                var ids = em.createQuery("select e.measurementId from MeasurementsExt e where e.keyVal='lab_no' and e.val in ?1", Integer.class)
+                        .setParameter(1, reports.stream().map(String::valueOf).toList()).getResultList();
+                if (!ids.isEmpty()) {
+                    em.createQuery("delete from MeasurementsExt e where e.measurementId in ?1").setParameter(1, ids).executeUpdate();
+                    em.createQuery("delete from Measurement m where m.id in ?1").setParameter(1, ids).executeUpdate();
+                }
+                em.createQuery("delete from MeasurementsDeleted d where d.demographicNo in ?1")
+                        .setParameter(1, List.of(patient, remainingChart)).executeUpdate();
+                if (!reports.isEmpty()) {
+                    em.createQuery("delete from ProviderLabRoutingModel p where p.labType='HL7' and p.labNo in ?1")
+                            .setParameter(1, reports).executeUpdate();
+                    em.createQuery("delete from PatientLabRouting p where p.labType='HL7' and p.labNo in ?1")
+                            .setParameter(1, reports).executeUpdate();
+                    em.createNativeQuery("delete from providerLabRoutingLock where lab_no in (:reports)")
+                            .setParameter("reports", reports).executeUpdate();
+                    em.createQuery("delete from Hl7TextInfo h where h.labNumber in ?1").setParameter(1, reports).executeUpdate();
+                    em.createQuery("delete from PendingLabMeasurementFiling p where p.labNo in ?1")
+                            .setParameter(1, reports).executeUpdate();
+                    em.createQuery("delete from Hl7TextMessage h where h.id in ?1").setParameter(1, reports).executeUpdate();
+                }
+                em.createQuery("delete from DemographicMerged m where m.demographicNo=?1").setParameter(1, patient).executeUpdate();
+                em.createQuery("delete from Demographic d where d.demographicNo in ?1")
+                        .setParameter(1, List.of(patient, remainingChart)).executeUpdate();
+            });
+        } finally {
+            if (oldFilter == null) CarlosProperties.getInstance().remove("HL7_LAB_MEASUREMENT_FILTER");
+            else CarlosProperties.getInstance().setProperty("HL7_LAB_MEASUREMENT_FILTER", oldFilter);
+            for (var entry : saved.entrySet()) entry.getKey().set(null, entry.getValue());
+        }
+    }
+
+    /** One result of a report; a blocked one says so in place of its value. */
+    private static String result(String code, String value, String status) {
+        return """
+                {"resourceType": "Observation", "status": "%s", "code": {"coding": [{"system": "http://loinc.org",
+                 "code": "%s", "display": "FAKE %s"}]}, "effectiveDateTime": "2025-03-04T10:20:00-05:00",
+                 "issued": "2025-03-05T08:00:00-05:00", "valueQuantity": {"value": %s, "unit": "mmol/L"}}
+                """.formatted(status, code, code, value);
+    }
+
+    private static String withheld(String code) {
+        return """
+                {"resourceType": "Observation", %s "status": "final", "code": {"coding": [{"system": "http://loinc.org",
+                 "code": "%s", "display": "FAKE %s"}]}, "effectiveDateTime": "2025-03-04T10:20:00-05:00"}
+                """.formatted(BLOCK, code, code);
+    }
+
+    /** A copy of the same report as an OLIS patient query returned it. */
+    private String copy(String status, String issued, String... results) {
+        var entries = new StringBuilder();
+        var references = new ArrayList<String>();
+        for (int i = 0; i < results.length; i++) {
+            entries.append("{\"fullUrl\": \"urn:uuid:obs-").append(i).append("\", \"resource\": ").append(results[i]).append("},");
+            references.add("{\"reference\": \"urn:uuid:obs-" + i + "\"}");
+        }
+        return """
+                {"resourceType": "Bundle", "type": "searchset", "entry": [%s
+                  {"fullUrl": "urn:uuid:dr", "resource": {"resourceType": "DiagnosticReport", "status": "%s", "issued": "%s",
+                   "identifier": [{"type": {"coding": [{"code": "PGN"}]}, "value": "%s"}], "result": [%s]}}]}
+                """.formatted(entries, status, issued, placerGroup, String.join(",", references));
+    }
+
+    private OlisIngestionResult importCopy(Integer chart, String bundle) {
+        var result = ingestion.ingestFhirBundle(bundle, false, chart, "999998", false, "999998").getFirst();
+        reports.add(result.labNumber());
+        return result;
+    }
+
+    private List<String> onChart() {
+        return onChart(patient);
+    }
+
+    private List<String> onChart(int chart) {
+        return tx.execute(status -> measurements.findByDemographicNo(chart).stream()
+                .map(Measurement::getDataField).sorted().toList());
+    }
+
+    private long archived() {
+        return tx.execute(status -> em.createQuery("select count(d) from MeasurementsDeleted d where d.demographicNo=?1", Long.class)
+                .setParameter(1, patient).getSingleResult());
+    }
+
+    @Test
+    void shouldKeepOnlyTheCorrectedValue_whenACorrectedCopyArrives() {
+        importCopy(patient, copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));
+        assertThat(onChart()).containsExactly("9.1");
+
+        importCopy(patient, copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "5.4", "corrected")));
+
+        assertThat(onChart()).containsExactly("5.4");
+        assertThat(archived()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRemoveTheValue_whenTheLaboratoryInvalidatesIt() {
+        importCopy(patient, copy("final", "2025-03-05T08:00:00-05:00",
+                result(A1C, "9.1", "final"), result(GLUCOSE, "5.1", "final")));
+
+        importCopy(patient, copy("corrected", "2025-03-06T08:00:00-05:00",
+                result(A1C, "9.1", "entered-in-error"), result(GLUCOSE, "5.1", "final")));
+
+        assertThat(onChart()).containsExactly("5.1");
+    }
+
+    @Test
+    void shouldKeepTheFullerCopysValue_whenOlisWithholdsItsRequest() {
+        importCopy(patient, copy("final", "2025-03-05T08:00:00-05:00",
+                result(A1C, "9.1", "final"), result(GLUCOSE, "5.1", "final")));
+
+        importCopy(patient, copy("corrected", "2025-03-06T08:00:00-05:00",
+                withheld(A1C), result(GLUCOSE, "6.2", "corrected")));
+
+        // The released result is replaced; nothing is known about the withheld one.
+        assertThat(onChart()).containsExactly("6.2", "9.1");
+        assertThat(archived()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldKeepTheCorrectedValue_whenAnOlderCopyIsImportedAfterIt() {
+        importCopy(patient, copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "5.4", "corrected")));
+
+        importCopy(patient, copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));
+
+        assertThat(onChart()).containsExactly("5.4");
+    }
+
+    @Test
+    void shouldFileOnlyWhatTheClinicsFilterAccepts_forNarrativeResults() {
+        CarlosProperties.getInstance().setProperty("HL7_LAB_MEASUREMENT_FILTER", "^[0-9.]+");
+
+        importCopy(patient, copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final"),
+                result(GLUCOSE, "5.1", "final").replace("\"valueQuantity\": {\"value\": 5.1, \"unit\": \"mmol/L\"}",
+                        "\"valueString\": \"FAKE narrative\"")));
+
+        assertThat(onChart()).containsExactly("9.1");
+    }
+
+    @Test
+    void shouldLeaveTheDirectFeedsReading_whenItsReportHasTheSameNumber() {
+        int direct = tx.execute(status -> {
+            var message = new Hl7TextMessage();
+            message.setType("SYNTHETIC-GENERIC");
+            message.setServiceName("Synthetic");
+            message.setBase64EncodedeMessage(Base64.getEncoder().encodeToString("FAKE".getBytes(StandardCharsets.UTF_8)));
+            messages.persist(message);
+            reports.add(message.getId());
+            var info = new Hl7TextInfo();
+            info.setLabNumber(message.getId());
+            info.setAccessionNumber(placerGroup);
+            info.setFillerOrderNum(placerGroup);
+            info.setObrDate("2025-03-04 10:20:00");
+            info.setReportStatus("F");
+            infos.persist(info);
+            patients.persist(new PatientLabRouting(message.getId(), "HL7", patient));
+            var reading = new Measurement();
+            reading.setType("");
+            reading.setDemographicId(patient);
+            reading.setProviderNo("0");
+            reading.setDataField("7.7");
+            reading.setMeasuringInstruction("");
+            reading.setComments("");
+            reading.setDateObserved(new Date());
+            reading.setAppointmentNo(0);
+            measurements.persist(reading);
+            var source = new MeasurementsExt(reading.getId());
+            source.setKeyVal("lab_no");
+            source.setVal(String.valueOf(message.getId()));
+            extensions.persist(source);
+            return message.getId();
+        });
+        assertThat(direct).isPositive();
+
+        importCopy(patient, copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));
+
+        assertThat(onChart()).containsExactly("7.7", "9.1");
+    }
+
+    private static final String CML = "OBX|1|ST|7010^FAKE GLUCOSE FASTING|H^CHEM|5.40|mmol/L|3.6-6.0|N|||F";
+    private static final String OLIS = "OBX|1|NM|4548-4^FAKE Glucose^LN|1|5.4|mmol/L|3.6 - 6.0|N|||F";
+
+    /** The laboratory's own copy, in the chart and in the inbox of 977002, who has signed it. */
+    private int laboratoryCopy(String accession, String day, String results) {
+        return tx.execute(status -> {
+            var message = new Hl7TextMessage();
+            message.setType("CML");
+            message.setServiceName("CML");
+            message.setBase64EncodedeMessage(Base64.getEncoder().encodeToString(String.join("\r",
+                    "MSH|^~\\&|Reports|CML|||202503051200-500||ORU^R01||1|2.3",
+                    "PID|1|||9999999997^^ON|" + placerGroup + "^FAKE-OLIS||19800102|F",
+                    "ORC|NW|" + accession + "|||F",
+                    "OBR|1|" + accession + "||111F^FAKE||" + day + "|" + day, results).getBytes(StandardCharsets.UTF_8)));
+            messages.persist(message);
+            reports.add(message.getId());
+            var info = new Hl7TextInfo();
+            info.setLabNumber(message.getId());
+            info.setAccessionNumber(accession);
+            info.setObrDate(day.replaceFirst("(....)(..)(..)", "$1-$2-$3 00:00:00"));
+            info.setReportStatus("F");
+            infos.persist(info);
+            patients.persist(new PatientLabRouting(message.getId(), "HL7", patient));
+            providers.persist(new ProviderLabRoutingModel("977002", message.getId(), "A", "", new Date(), "HL7"));
+            return message.getId();
+        });
+    }
+
+    private OlisNormalizedReport fetched(String reportStatus, String results) {
+        return released("20250305120000", reportStatus, results);
+    }
+
+    private OlisNormalizedReport released(String time, String reportStatus, String results) {
+        return new OlisHl7v251ResponseParser().parseSingleReport(String.join("\r",
+                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|" + time + "||ORU^R01|FAKE-1|P|2.5.1",
+                "PID|1||9999999997^^^ON^JHN||" + placerGroup + "^FAKE-OLIS||19800102|F",
+                "ORC|RE||FAKE-FILL|" + placerGroup,
+                "OBR|1||FAKE-FILL|TR10101-1^FAKE^LN|||20250304102000||||||||||||||||||" + reportStatus,
+                results));
+    }
+
+    private OlisIngestionResult importResults(String reportStatus, String results) {
+        return deliver(fetched(reportStatus, results), patient, "999998");
+    }
+
+    private OlisIngestionResult deliver(OlisNormalizedReport report, Integer chart, String providerNo) {
+        var result = ingestion.ingestNormalizedReport(report, chart, providerNo, providerNo);
+        reports.add(result.labNumber());
+        return result;
+    }
+
+    private List<String> inbox(int report) {
+        return tx.execute(status -> providers.findAllLabRoutingByIdandType(report, "HL7").stream()
+                .map(entry -> entry.getProviderNo() + ":" + entry.getStatus()).sorted().toList());
+    }
+
+    /** OLIS and the laboratory name most tests differently; three values that agree tell enough about a panel. */
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+            CML + ";" + OLIS,
+            "OBX|1|ST|7010^FAKE GLUCOSE||5.40|mmol/L|FASTING||||F;OBX|1|NM|4548-4^FAKE Glucose^LN|1|5.4|mmol/L|Fasting|N|||F",
+            "OBX|1|ST|7010^FAKE GLUCOSE||7.40|mmol/L|3.6-6.0|H|||F;OBX|1|NM|4548-4^FAKE Glucose^LN|1|7.4|mmol/L|3.6 - 6.0|H|||F",
+            "OBX|1|ST|7010^FAKE WBC||5.4|x|||||F!OBX|2|ST|7011^FAKE RBC||4.61|x|||||F!OBX|3|ST|7012^FAKE HB||131|g/L|||||F;"
+                    + "OBX|1|NM|1-1^FAKE Hemoglobin^LN|1|131|g/L|||||F!OBX|2|NM|1-2^FAKE Leukocytes^LN|1|5.4|x|||||F"
+                    + "!OBX|3|NM|1-3^FAKE Erythrocytes^LN|1|4.61|x|||||F!OBX|4|NM|3142-7^FAKE Weight stated^LN|1|70|kg|||||Z"})
+    void shouldShowTheReportOnce_whenTheLaboratoryHasSentItItself(String sent, String fetched) {
+        int own = laboratoryCopy(placerGroup.substring(9), "20250304", sent.replace('!', '\r'));
+
+        var found = fetched("F", fetched.replace('!', '\r'));
+        assertThat(ingestion.findReceivedFromLaboratory(List.of(found), patient)).containsExactly(found);
+
+        List<String> logged = new ArrayList<>();
+        try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
+            log.when(() -> LogAction.addLog(anyString(), anyString(), anyString(), anyString(), any(), any(), anyString()))
+                    .thenAnswer(entry -> logged.add(entry.getArgument(6)));
+            for (int time = 0; time < 2; time++) {
+                var imported = importResults("F", fetched.replace('!', '\r'));
+
+                assertThat(imported.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+                assertThat(imported.labNumber()).isEqualTo(own);
+                // Whoever asked OLIS for it finds it in the inbox, too.
+                assertThat(inbox(own)).containsExactly("977002:A", "999998:N");
+            }
+        }
+        assertThat(logged).isNotEmpty().allSatisfy(entry -> assertThat(entry)
+                .startsWith("reason=received from the laboratory; ").contains("ORC.4=" + placerGroup, "OBR.4=TR10101-1"));
+        assertThat(onChart()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+            "true; 20250304; F; 5.40; 5.41; ;",
+            "true; 20250304; F; mmol/L; mg/dL; ;",
+            "true; 20250304; F; 3.6-6.0; 3.6-5.0; ;",
+            "true; 20250304; F; |N|; |A|; ;",
+            "true; 20250304; F; |||F; |||C; ;",
+            "true; 20250304; F; GLUCOSE; POTASSIUM; ;",
+            "true; 20250303; F; ; ; ;",
+            "false; 20250304; F; ; ; ;",
+            "true; 20250304; P; ; ; ;",
+            "true; 20250304; F; ; ; !NTE|1|L|FAKE hemolyzed;",
+            "true; 20250304; F; ; ; !OBX|2|NM|1-4^FAKE Glucose 2h^LN|1|7.1|mmol/L|||||F;"})
+    void shouldStoreTheReport_whenItIsNotWhatTheLaboratoryHasSent(
+            boolean sameNumber, String day, String reportStatus, String was, String is, String more) {
+        int own = laboratoryCopy(sameNumber ? placerGroup.substring(9) : "OTHER-NUMBER", day,
+                was == null ? CML : CML.replace(was, is));
+
+        assertThat(ingestion.findReceivedFromLaboratory(
+                List.of(fetched(reportStatus, (more == null ? OLIS : OLIS + more).replace('!', '\r'))), patient)).isEmpty();
+
+        var imported = importResults(reportStatus, (more == null ? OLIS : OLIS + more).replace('!', '\r'));
+
+        assertThat(imported.status()).isEqualTo(OlisIngestionResult.Status.INGESTED);
+        assertThat(inbox(imported.labNumber())).contains("999998:N");
+        assertThat(inbox(own)).containsExactly("977002:A");
+    }
+
+    /** How far a result is out of its range, and what the range is said to be, are a part of the result. */
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {"3.6-6.0|H; 3.6 - 6.0|HH", "3.6-6.0|H; 3.6 - 6.0|L", "FASTING|H; SEE NOTE|H",
+            "<=6.0|H; <6.0|H", "3.6-6.0|H; 3.6-6.0 FASTING|H", "3.6-6.0|A; 3.6-6.0|"})
+    void shouldStoreTheReport_whenItsFlagOrRangeReadsDifferently(String sent, String fetched) {
+        laboratoryCopy(placerGroup.substring(9), "20250304", "OBX|1|ST|7010^FAKE GLUCOSE||7.4|mmol/L|" + sent + "|||F");
+        String result = "OBX|1|NM|4548-4^FAKE Glucose^LN|1|7.4|mmol/L|" + fetched + "|||F";
+
+        assertThat(ingestion.findReceivedFromLaboratory(List.of(fetched("F", result)), patient)).isEmpty();
+        assertThat(importResults("F", result).status()).isEqualTo(OlisIngestionResult.Status.INGESTED);
+    }
+
+    @Test
+    void shouldReachEveryoneWithTheLaboratorysCopy_whenOlisSendsACorrection() {
+        laboratoryCopy(placerGroup.substring(9), "20250304", CML);
+        importResults("F", OLIS);
+
+        var corrected = importResults("C", OLIS.replace("|5.4|", "|4.5|").replace("|||F", "|||C"));
+
+        assertThat(corrected.status()).isEqualTo(OlisIngestionResult.Status.INGESTED);
+        assertThat(inbox(corrected.labNumber())).containsExactly("977002:N", "999998:N");
+    }
+
+    @Test
+    void shouldKeepTheCorrection_whenTheCopyThatEqualsTheLaboratorysComesOnceMore() {
+        int own = laboratoryCopy(placerGroup.substring(9), "20250304", CML);
+        importResults("F", OLIS);
+        String corrected = OLIS.replace("|5.4|", "|7.7|").replace("|||F", "|||C");
+        int correction = deliver(released("20250306120000", "C", corrected), patient, "999998").labNumber();
+
+        // A search page that was opened before the correction still holds the first copy.
+        var again = deliver(fetched("F", OLIS), patient, "999996");
+
+        assertThat(again.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+        assertThat(again.labNumber()).isEqualTo(own);
+        assertThat(onChart()).containsExactly("7.7");
+        // Whoever imported it gets the correction along with it.
+        assertThat(inbox(own)).containsExactly("977002:A", "999996:N", "999998:N");
+        assertThat(inbox(correction)).containsExactly("977002:N", "999996:N", "999998:N");
+
+        // Released after the correction, the same values are news.
+        assertThat(deliver(released("20250307120000", "F", OLIS), patient, "999998").status())
+                .isEqualTo(OlisIngestionResult.Status.INGESTED);
+        assertThat(onChart()).containsExactly("5.4");
+    }
+
+    @Test
+    void shouldShowTheReportOnce_whenTheLaboratorysCopyIsInTheMergedChart() {
+        int own = laboratoryCopy(placerGroup.substring(9), "20250304", CML);
+        mergeTheChart();
+
+        assertThat(ingestion.findReceivedFromLaboratory(List.of(fetched("F", OLIS)), remainingChart)).hasSize(1);
+        assertThat(deliver(fetched("F", OLIS), null, "999998").labNumber()).isEqualTo(own);
+    }
+
+    @Test
+    void shouldFileTheSameResults_whenAStoredUnmatchedReportIsMatchedByHand() {
+        int stored = importCopy(null, copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final"),
+                result("718-7", "88", "entered-in-error"), withheld(GLUCOSE))).labNumber();
+        assertThat(onChart()).isEmpty();
+
+        matching.matchPatientLab(Integer.toString(stored), "HL7", patient, "999998");
+
+        // Neither the invalidated value nor the notice that stands in place of the blocked one.
+        assertThat(onChart()).containsExactly("9.1");
+    }
+
+    /** The report names a practitioner by licence number, type and province; one clinician's record holds the rest. */
+    @ParameterizedTest
+    @CsvSource({
+            "MDL, ON, 77777, CPSO, , true",
+            "MDL, ON, 77777, , , true",
+            "'', '', 77777, CPSO, , true",
+            "MDL, ON, 77777, CNORNP, , false",
+            "MDL, MB, 77777, CPSO, , false",
+            "NPL, ON, 77777, CNORNP, , true",
+            "NPL, ON, 77777, CNORN, , true",
+            "NPL, ON, 77777, CPSO, , false",
+            "NPL, ON, 77777, , , false",
+            "ML, ON, 77777, CMO, , true",
+            "PHARM, ON, 77777, OCP, , true",
+            "DDSL, ON, 77777, CPSO, , false",
+            "MDL, ON, , CPSO, 077777, false"})
+    void shouldReachTheClinicianWhoHoldsTheLicence_byTypeAndProvince(
+            String type, String province, String number, String recordType, String billingNumber, boolean found) {
+        var clinician = new Provider("977001", "FAKE-CLINICIAN", "doctor", "F", "", "FAKE");
+        clinician.setPractitionerNo(number);
+        clinician.setPractitionerNoType(recordType);
+        clinician.setOhipNo(billingNumber);
+        tx.executeWithoutResult(status -> em.persist(clinician));
+        try {
+            String practitioner = "77777^FAKE-CLINICIAN^FAKE^^^^^^^^^^" + type + "^^^^^^^^^" + province;
+            var result = ingestion.ingestNormalizedReport(new OlisHl7v251ResponseParser().parseSingleReport(String.join("\r",
+                    "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20250304120000||ORU^R01|FAKE-1|P|2.5.1",
+                    "PID|1||FAKE-MRN^^^FAKE-LAB^MR||" + placerGroup + "^FAKE",
+                    "ORC|RE||FAKE-FILL|" + placerGroup + "||||||||" + practitioner,
+                    "OBR|1||FAKE-FILL|TR10101-1^FAKE^LN|||20250304102000||||||||||||||||||F",
+                    "OBX|1|NM|4548-4^FAKE^LN|1|5.4|%||N|||F")), null, null, "SYSTEM");
+            reports.add(result.labNumber());
+
+            assertThat(result.routedProviderNos()).containsExactly(found ? "977001" : "0");
+        } finally {
+            tx.executeWithoutResult(status ->
+                    em.createQuery("delete from Provider p where p.providerNo='977001'").executeUpdate());
+        }
+    }
+
+    /** The same report for a patient whom the clinic knows by health number. */
+    private String forPatient(String bundle) {
+        return bundle.replace("{\"resourceType\": \"DiagnosticReport\",",
+                "{\"resourceType\": \"DiagnosticReport\", \"contained\": [{\"resourceType\": \"Patient\", \"id\": \"p\","
+                        + " \"identifier\": [{\"type\": {\"coding\": [{\"code\": \"JHN\"}]}, \"value\": \"9999999997\"}],"
+                        + " \"name\": [{\"family\": \"" + placerGroup + "\", \"given\": [\"FAKE-OLIS\"]}],"
+                        + " \"gender\": \"female\", \"birthDate\": \"1980-01-03\"}],"
+                        + " \"subject\": {\"reference\": \"#p\"},");
+    }
+
+    private List<Integer> charts(int report) {
+        return tx.execute(status -> patients.findByLabNoAndLabType(report, "HL7").stream()
+                .map(PatientLabRouting::getDemographicNo).toList());
+    }
+
+    @Test
+    void shouldPutTheStoredReportIntoTheChart_whenItIsImportedThere() {
+        // Its birth date differs by a day from the chart's, so nobody was matched when it was stored.
+        String first = forPatient(copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));
+        String corrected = forPatient(copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "5.4", "corrected")));
+        int older = importCopy(null, first).labNumber();
+        int newer = importCopy(null, corrected).labNumber();
+        assertThat(newer).isNotEqualTo(older);
+        assertThat(charts(newer)).containsExactly(0);
+
+        var imported = importCopy(patient, first);
+
+        assertThat(imported.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+        assertThat(imported.matchedDemographicNo()).isEqualTo(patient);
+        assertThat(imported.measurementsFiled()).isEqualTo(1);
+        assertThat(charts(older)).containsExactly(patient);
+        assertThat(charts(newer)).containsExactly(patient);
+        // Its corrected copy goes along, and the chart gets that copy's value.
+        assertThat(onChart()).containsExactly("5.4");
+
+        assertThat(importCopy(patient, corrected).measurementsFiled()).isZero();
+        assertThat(onChart()).containsExactly("5.4");
+    }
+
+    /** The search page names the chart; a poll finds the remaining one by the health number. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRecogniseTheReport_whenItsChartWasMergedIntoAnother(boolean polled) {
+        String first = forPatient(copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "5.4", "final")))
+                .replace("1980-01-03", "1980-01-02");
+        String corrected = forPatient(copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "7.7", "corrected")))
+                .replace("1980-01-03", "1980-01-02");
+        int stored = importCopy(patient, first).labNumber();
+        mergeTheChart();
+        Integer chart = polled ? null : (Integer) remainingChart;
+
+        var again = importCopy(chart, first);
+
+        assertThat(again.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+        assertThat(again.labNumber()).isEqualTo(stored);
+        assertThat(onChart()).containsExactly("5.4");
+        assertThat(onChart(remainingChart)).isEmpty();
+
+        var correction = ingestion.ingestFhirBundle(corrected, false, chart, "999996", false, "999996").getFirst();
+        reports.add(correction.labNumber());
+
+        assertThat(correction.priorVersionLabNumbers()).containsExactly(stored);
+        assertThat(charts(correction.labNumber())).containsExactly(remainingChart);
+        // Whoever had the first copy learns of the correction, and the wrong value stays in neither chart.
+        List<String> inbox = tx.execute(status -> providers.findAllLabRoutingByIdandType(correction.labNumber(), "HL7").stream()
+                .map(entry -> entry.getProviderNo() + ":" + entry.getStatus()).sorted().toList());
+        assertThat(inbox).containsExactly("999996:N", "999998:N");
+        assertThat(onChart()).isEmpty();
+        assertThat(onChart(remainingChart)).containsExactly("7.7");
+    }
+
+    /** Somebody searches OLIS in a chart that was merged into another one, and imports what was found. */
+    @Test
+    void shouldFileInTheRemainingChart_whenTheMergedOneIsOpen() {
+        mergeTheChart();
+        String first = forPatient(copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "5.4", "final")))
+                .replace("1980-01-03", "1980-01-02");
+        String corrected = forPatient(copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "7.7", "corrected")))
+                .replace("1980-01-03", "1980-01-02");
+        importCopy(null, first);
+        assertThat(onChart(remainingChart)).containsExactly("5.4");
+
+        var imported = importCopy(patient, corrected);
+
+        assertThat(imported.matchedDemographicNo()).isEqualTo(remainingChart);
+        assertThat(charts(imported.labNumber())).containsExactly(remainingChart);
+        assertThat(onChart(remainingChart)).containsExactly("7.7");
+        assertThat(onChart()).isEmpty();
+    }
+
+    @Test
+    void shouldAddOneInboxEntry_whenTheSameImportIsSentTwiceAtOnce() throws Exception {
+        String bundle = forPatient(copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));
+        int stored = importCopy(patient, bundle).labNumber();
+        try (var senders = Executors.newFixedThreadPool(2)) {
+            var sent = tx.execute(status -> {
+                // Somebody signs the report off, so neither import gets to its inbox entries yet.
+                providers.lockRoutingReport(stored);
+                var both = List.of(senders.submit(() -> importStored(bundle)), senders.submit(() -> importStored(bundle)));
+                assertThatThrownBy(() -> both.getFirst().get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+                return both;
+            });
+            assertThat(List.of(sent.getFirst().get(60, TimeUnit.SECONDS).routedProviderNos(),
+                    sent.getLast().get(60, TimeUnit.SECONDS).routedProviderNos()))
+                    .containsExactlyInAnyOrder(List.of("999997"), List.of());
+        }
+        List<String> inbox = tx.execute(status -> providers.findAllLabRoutingByIdandType(stored, "HL7").stream()
+                .map(entry -> entry.getProviderNo() + ":" + entry.getStatus()).sorted().toList());
+        assertThat(inbox).containsExactly("999997:N", "999998:N");
+    }
+
+    @Test
+    void shouldStoreOneCopy_whenTwoImportsOfItOverlap() throws Exception {
+        String bundle = copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final"));
+        // Each import waits here for the other, so that neither has stored its copy when both have looked for one.
+        var bothLooked = new CyclicBarrier(2);
+        Hl7TextMessageDao meetingPoint = mock(Hl7TextMessageDao.class, delegatesTo(messages));
+        doAnswer(call -> {
+            try {
+                bothLooked.await(2, TimeUnit.SECONDS);
+            } catch (TimeoutException | BrokenBarrierException alone) {
+                // The other import is not let in before this one has ended.
+            }
+            messages.persist(call.getArgument(0));
+            return null;
+        }).when(meetingPoint).persist(any(Hl7TextMessage.class));
+        OlisInboxIngestionService service = ingestion(meetingPoint);
+        List<OlisIngestionResult> results = new ArrayList<>();
+        try (var senders = Executors.newFixedThreadPool(2)) {
+            Callable<OlisIngestionResult> send = () ->
+                    service.ingestFhirBundle(bundle, false, patient, "999998", false, "999998").getFirst();
+            for (var sent : senders.invokeAll(List.of(send, send))) {
+                results.add(sent.get());
+            }
+        }
+        reports.addAll(results.stream().map(OlisIngestionResult::labNumber).distinct().toList());
+
+        assertThat(results).extracting(OlisIngestionResult::status).containsExactlyInAnyOrder(
+                OlisIngestionResult.Status.INGESTED, OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+        assertThat(results.getFirst().labNumber()).isEqualTo(results.getLast().labNumber());
+        assertThat(onChart()).containsExactly("9.1");
+    }
+
+    private OlisIngestionResult importStored(String bundle) {
+        return ingestion.ingestFhirBundle(bundle, false, null, "999997", false, "999997").getFirst();
+    }
+}

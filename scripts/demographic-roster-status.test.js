@@ -26,7 +26,7 @@ function select(values, selected) {
 
 function update(status, enrolled, confirmResult, { mrp = '42', offered = ['', '17', '42'] } = {}) {
   const fields = { roster_status: { value: status }, enrolledTo: select(offered, enrolled),
-    mrp: select(['', '17', '42', '99'], mrp) };
+    mrp: mrp === null ? null : select(['', '17', '42', '99'], mrp) };
   const prompts = [];
   const context = { document: { getElementById: id => fields[id] },
     Option: function Option(text, value) { return { text, value }; },
@@ -73,4 +73,56 @@ test('rostering with no MRP chosen clears nothing that is not offered', () => {
   const result = update('RO', '17', true, { mrp: '' });
   assert.equal(result.value, '');
   assert.equal(result.offered.length, 3);
+});
+// A clinic can switch off the section that holds the MRP list and keep the rostering one.
+test('rostering without an MRP list on the page leaves the enrolled provider alone', () => {
+  const result = update('RO', '17', true, { mrp: null });
+  assert.equal(result.value, '17');
+  assert.deepEqual(result.prompts, []);
+});
+
+// The save checks, with the page's own scripts and only the controls the page shows.
+function saveChecks(controls) {
+  const alerts = [];
+  const form = {};
+  for (const [name, value] of Object.entries({
+    initial_patientstatus: 'AC', patient_status: 'AC',
+    patientstatus_date_year: '', patientstatus_date_month: '', patientstatus_date_day: '', ...controls,
+  })) form[name] = { value, focus() {} };
+  const context = {
+    document: { updatedelete: form },
+    i18n: { msgBlankRoster: 'blank roster', msgForbiddenRosterDate: 'roster date', msgWrongRosterDate: 'bad roster date',
+      msgLeaveBlank: 'or blank', msgWrongPatientStatusDate: 'bad patient status date' },
+    recordNavigationData: { validatePostal: 'false' },
+    showAlert: message => alerts.push(message), alert: message => alerts.push(message),
+    checkName: () => true, checkDob: () => true, checkHin: () => true, checkSex: () => true,
+    checkDate(yyyy, mm, dd, message) {
+      const valid = /^\d{4}$/.test(yyyy) && /^\d{2}$/.test(mm) && /^\d{2}$/.test(dd);
+      if (!valid) alerts.push(message);
+      return valid;
+    },
+  };
+  const part = (file, from, to) => {
+    const source = fs.readFileSync('src/main/webapp/js/demographic/' + file, 'utf8');
+    const first = source.indexOf(from);
+    const last = source.indexOf(to, first);
+    assert.ok(first >= 0 && last > first, `Missing ${from}`);
+    return source.slice(first, last);
+  };
+  vm.runInNewContext(part('record-navigation.js', 'function checkRosterStatus()', 'function checkSex()')
+    + part('record-navigation.js', 'function checkTypeInEdit()', 'function rs(')
+    + part('record-validation.js', 'function rosterStatusChangedNotBlank()', 'function checkONReferralNo()'), context);
+  return { valid: context.checkTypeInEdit(), alerts };
+}
+
+test('the save checks pass when the clinic switched the rostering section off', () => {
+  assert.deepEqual(saveChecks({}), { valid: true, alerts: [] });
+});
+test('the patient status is still checked when the rostering section is off', () => {
+  assert.deepEqual(saveChecks({ patient_status: 'IN' }), { valid: false, alerts: ['bad patient status date'] });
+});
+test('a roster section on the page is still checked', () => {
+  const roster = { initial_rosterstatus: '', roster_status: '', roster_date_year: '2026', roster_date_month: '',
+    roster_date_day: '' };
+  assert.deepEqual(saveChecks(roster), { valid: false, alerts: ['roster date'] });
 });

@@ -256,6 +256,37 @@ class EFormUtilTemplateDocumentUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(EFormInstanceService.EFormInstanceException.class);
     }
 
+    /** A clinic may rename the stock "doctor" role. The note is still written, with no author role. */
+    @Test
+    void shouldFileTheEncounterNote_whenDoctorRoleIsRenamed() {
+        io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager cmm =
+                createAndRegisterMock(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
+        io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO linkDao =
+                createAndRegisterMock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.SecRoleDao.class);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            invocation.getArgument(0, io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote.class).setId(41L);
+            return null;
+        }).when(cmm).saveNoteSimple(any());
+        EForm eForm = new EForm();
+        eForm.setFormName("FAKE template form");
+        eForm.setDemographicNo("7");
+        eForm.setProviderNo("111");
+        eForm.setFormDate("2026-10-16");
+        eForm.setFormHtml("<html><body><form><input name=\"notes\"></form>"
+                + "<!-- <template><EncounterNote>Summary: $t{notes}</EncounterNote></template> --></body></html>");
+
+        EFormUtil.writeEformTemplate(null, new ArrayList<>(List.of("notes")), new ArrayList<>(List.of("FAKE text")),
+                eForm, "5", "10016", "/carlos");
+
+        var note = org.mockito.ArgumentCaptor.forClass(
+                io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote.class);
+        verify(cmm).saveNoteSimple(note.capture());
+        assertThat(note.getValue().getNote()).isEqualTo("Summary: FAKE text");
+        assertThat(note.getValue().getReporter_caisi_role()).isEqualTo("0");
+        verify(linkDao).save(any(io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink.class));
+    }
+
     @Test
     @DisplayName("should ignore a document directive injected through a field value inside an EncounterNote template")
     void shouldIgnoreInjectedDocumentDirective_whenFieldValueClosesEncounterNote() {

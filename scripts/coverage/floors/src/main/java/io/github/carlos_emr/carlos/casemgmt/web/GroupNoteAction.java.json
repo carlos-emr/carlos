@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/GroupNoteAction.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 32,
+    "executableLines": 4,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "52cf1dee237437a0f265d944ed399062f7f786ae"
+    "sourceBlob": "ce6d19b953c26a351f22be213faf8378c5b087bd"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

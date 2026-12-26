@@ -921,6 +921,9 @@ function bulkInboxAction(url, filelabs) {
 // 4xx, which it gives before it writes anything. No answer at all (a dropped connection, a
 // timeout) and an error page from the server or something in front of it say nothing about
 // whether the work was done, so the user is sent to look at the inbox first.
+//
+// A 403 is about the user's rights only when the action itself gave it. An ended session, an
+// expired security token and a proxy answer 403 as well, and a refresh is what helps there.
 function bulkInboxFailureMessage(url, xhr) {
     const done = url.includes("FileLabs") ? "filed" : "forwarded";
     const reply = xhr && xhr.responseJSON ? xhr.responseJSON : null;
@@ -928,6 +931,9 @@ function bulkInboxFailureMessage(url, xhr) {
         return "Some of the selected items may have been " + done + ". Refresh the inbox before trying again.";
     }
     if (xhr && xhr.status === 403) {
+        if (!reply || reply.success !== false) {
+            return "The selected items were not " + done + ". Refresh the inbox and try again.";
+        }
         return "The selected items were not " + done + ". Your account does not have access to one or more of them."
             + " Hospital reports need HRM write access.";
     }
@@ -1627,7 +1633,8 @@ function showThisPatientDocs(patientId, keepPrevious) {
 }
 
 function popupConsultation(segmentId) {
-    const page = contextpath + '/encounter/ViewRequest?segmentId=' + segmentId;
+    // A received referral is an HL7 message, not a consultation of this clinic: only the HL7 viewer shows it.
+    const page = contextpath + '/lab/CA/ALL/ViewLabDisplay?segmentID=' + encodeURIComponent(segmentId);
     const windowprops = "height=960,width=700,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=0,left=0";
     // msgConsReq was never defined here, so this threw before the window opened.
     const popup = window.open(page, 'consultationRequest', windowprops);
@@ -2108,6 +2115,7 @@ function confirmedDocumentMetadata(json, num, next) {
             const input = document.getElementById('autocompletedemo' + num);
             if (input) input.disabled = true;
         }
+        refreshClassicInbox();
     }
 }
 
@@ -2159,6 +2167,12 @@ function checkObservationDate(formid) {
     // year value between 1902 and 2015
     if (regs[0] < 1902 || regs[0] > (new Date()).getFullYear()) {
         alert("Invalid value for year: " + regs[0] + " - must be between 1902 and " + (new Date()).getFullYear());
+        form.elements["observationDate"].focus();
+        return false;
+    }
+    // Date() carries a day past the end of the month into the next month
+    if (new Date(regs[0], regs[1] - 1, regs[2]).getDate() !== Number(regs[2])) {
+        alert("Invalid value for day: " + regs[2]);
         form.elements["observationDate"].focus();
         return false;
     }
@@ -2303,6 +2317,12 @@ function confirmedLabAcknowledgement(responseBody) {
     }
 }
 
+// An item handled in a preview of the classic inbox changes its counts and the pages still to be
+// loaded. The other pages that use this file have no such function.
+function refreshClassicInbox() {
+    if (typeof refreshCategoryList === 'function') refreshCategoryList();
+}
+
 function updateStatus(formid, requireConfirmation) {//acknowledge
     const num = formid.split("_");
     const doclabid = num[1];
@@ -2362,7 +2382,10 @@ function updateStatus(formid, requireConfirmation) {//acknowledge
                     //Hide document
                     labDocumentRows(doclabid, data.labType).slideUp();
                     if (data.labType === 'HL7' && !chain) refreshView();
-                    else updateGlobalDataAndSideNav(doclabid, null);
+                    else {
+                        updateGlobalDataAndSideNav(doclabid, null);
+                        refreshClassicInbox();
+                    }
                 }
             }
             if (data.labType === 'DOC') return window.CarlosDocumentMetadata.acknowledge(formid, acknowledged);
@@ -2388,7 +2411,10 @@ function fileDoc(docId) {
         if (typeof _in_window !== 'undefined' && _in_window) {
             if (self.opener && typeof self.opener.removeReport === 'function') self.opener.removeReport(docId, 'DOC');
             window.close();
-        } else labDocumentRows(docId, 'DOC').slideUp();
+        } else {
+            labDocumentRows(docId, 'DOC').slideUp();
+            refreshClassicInbox();
+        }
     });
 }
 

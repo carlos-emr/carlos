@@ -256,6 +256,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             assertThat(mockResponse.getStatus()).isEqualTo(409);
             assertThat(mockResponse.getRedirectedUrl()).isNull();
             waitingListUtilMock.verify(() -> WLWaitingListUtil.noteLengthErrors("Needs evening slot"));
+            waitingListUtilMock.verify(() -> WLWaitingListUtil.isInvalidOnListSince("2026-04-14"));
             waitingListUtilMock.verifyNoMoreInteractions();
         }
 
@@ -501,6 +502,8 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             mockRequest.setParameter("waitingListBean[0].note", "reviewed & ready");
             mockRequest.setParameter("waitingListBean[0].onListSince", "2026-06-01");
             SecurityInfoManager.PrivilegeSnapshot patientAccess = grantPatientWriteAccess();
+            waitingListUtilMock.when(() -> WLWaitingListUtil.updateCurrentWaitingListRecord(any(), any(), any(), any()))
+                    .thenReturn(true);
 
             // The mutation runs first; the page render that follows reads the provider preference
             // from a session this unit test does not populate and fails with an NPE there. Only
@@ -510,9 +513,9 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             executeThroughMutation();
 
             waitingListUtilMock.verify(() ->
-                WLWaitingListUtil.updateWaitingListRecord("7", "reviewed & ready", "42", "2026-06-01"));
+                WLWaitingListUtil.updateCurrentWaitingListRecord("7", "reviewed & ready", "42", "2026-06-01"));
             verify(patientAccess).hasPrivilege("_demographic", "w", "42");
-            assertThat(mockResponse.getStatus()).isNotEqualTo(400);
+            assertThat(mockResponse.getStatus()).isEqualTo(200);
         }
 
         @Test
@@ -562,7 +565,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
 
             executeThroughMutation();
 
-            waitingListUtilMock.verify(() -> WLWaitingListUtil.updateWaitingListRecord("7", "", "42", "2026-06-01"));
+            waitingListUtilMock.verify(() -> WLWaitingListUtil.updateCurrentWaitingListRecord("7", "", "42", "2026-06-01"));
             waitingListUtilMock.verify(() -> WLWaitingListUtil.rePositionWaitingList(any()), never());
         }
 

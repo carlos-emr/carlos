@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EConsult2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 62,
-    "lines": 60.89,
-    "instructions": 64.63,
-    "branches": 67.02,
-    "sourceBlob": "6d19482df788159f4ab88642a231c50a718bd1c6"
+    "executableLines": 72,
+    "lines": 75.0,
+    "instructions": 82.95081967213115,
+    "branches": 69.44444444444444,
+    "sourceBlob": "6c82143143f7182ec00924ec1758201235993a55"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/ConsultationResponseSearchResult.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 40,
+    "executableLines": 15,
     "lines": 82.5,
     "instructions": 78.18,
     "branches": 100.0,
-    "sourceBlob": "fb2925fa65b71ec32bdf9f96b85a22479d09cef5"
+    "sourceBlob": "968786bf50dfcf97f29d2656df89fc4978874ed9"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

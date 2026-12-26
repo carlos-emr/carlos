@@ -59,14 +59,12 @@ import org.springframework.transaction.annotation.Transactional;
 import javax.net.ssl.SSLContext;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.security.KeyStore;
 import java.security.SecureRandom;
 import java.security.interfaces.RSAPrivateKey;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -384,10 +382,13 @@ public class OneIdLogoutService {
         }
         Integer secNo = info.getLoggedInSecurity().getSecurityNo();
         Security security = secNo == null ? null : securityDao.find(secNo.intValue());
-        if (security == null || !NativeLocalAuthBridge.verifyLocalPassword(securityManager, security, localPassword)) {
-            return new UnlinkOutcome(false, "INVALID_LOCAL_PASSWORD", null);
-        }
         String deploymentId = profileLoader.getTrustRoots().getDeploymentId();
+        if (security == null || !NativeLocalAuthBridge.verifyLocalPassword(securityManager, security, localPassword)) {
+            String refusalRef = auditService.record(deploymentId, "ONEID_UNLINK_PROOF_FAILED", "DENIED",
+                    "INVALID_LOCAL_PASSWORD", secNo, secNo, null, remoteIp, null,
+                    "wrong local password entered to remove the ONE ID link");
+            return new UnlinkOutcome(false, "INVALID_LOCAL_PASSWORD", refusalRef);
+        }
         Instant now = clock.instant();
         String supportRef = accountLinkService.unlinkAccount(new OneIdAccountLinkService.UnlinkRequest(
                 deploymentId,
@@ -689,7 +690,7 @@ public class OneIdLogoutService {
      * {@code logout_token} (enforcing {@code iss}, {@code aud}, forbidden {@code nonce}, required
      * backchannel-logout {@code events} URI, and atomic {@code jti} replay insert) and revokes
      * matching {@code broker_sid_exact} and/or {@code (issuer_exact, subject_exact)} grants across
-     * all nodes.</p>
+     * all nodes, sign-ins that are not completed yet included.</p>
      *
      * @param rawLogoutToken String {@code logout_token} form parameter
      * @param remoteIp       String caller IP
@@ -921,20 +922,7 @@ public class OneIdLogoutService {
         }
         char[] ksPass = toChars(secrets.decryptionKeystorePassword());
         char[] keyPass = secrets.decryptionKeyPassword() != null ? toChars(secrets.decryptionKeyPassword()) : ksPass;
-        KeyStore ks = keystoreAccess.loadPkcs12(profile.getDecryptionKeystorePath(), ksPass);
-        Map<String, RSAPrivateKey> map = new LinkedHashMap<>();
-        if (profile.getActiveDecryptionKeyAlias() != null && !profile.getActiveDecryptionKeyAlias().isBlank()) {
-            OneIdKeystoreAccess.LoadedRsaKeyEntry entry =
-                    keystoreAccess.extractValidatedRsaKey(ks, profile.getActiveDecryptionKeyAlias(), keyPass);
-            map.put(entry.alias(), entry.privateKey());
-        }
-        for (String prev : profile.getPreviousDecryptionKeyAliases()) {
-            if (prev != null && !prev.isBlank() && !map.containsKey(prev)) {
-                OneIdKeystoreAccess.LoadedRsaKeyEntry entry = keystoreAccess.extractValidatedRsaKey(ks, prev, keyPass);
-                map.put(entry.alias(), entry.privateKey());
-            }
-        }
-        return map;
+        return keystoreAccess.loadDecryptionKeys(profile, ksPass, keyPass);
     }
 
     private SSLContext loadOptionalOidcMtls(

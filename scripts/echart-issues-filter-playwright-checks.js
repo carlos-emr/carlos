@@ -270,12 +270,18 @@ async function workflow(s) {
       const [provider, role] = sql.rows(`SELECT provider_no, reporter_caisi_role FROM casemgmt_note WHERE note_id=${notes.a}`)[0];
       h.assert(/^\d+$/.test(provider) && /^\d+$/.test(role), 'The note fixture has no provider/role filter values');
       await chart.locator('#notesFilterToggle').click();
-      // With programs forced off (#7199) the note editor stores reporter_caisi_role "0", which names no secRole,
-      // so the role list offers no box for it; the always-present "All" box is then the role selection to retain.
-      const allRoles = chart.locator('#filter input[name="filter_roles"][value="a"]');
-      await allRoles.waitFor({ state: 'attached', timeout: TIMEOUT });
-      const roleBoxes = await chart.locator(`#filter input[name="filter_roles"][value="${role}"]`).count();
-      const retained = { filter_providers: provider, filter_roles: roleBoxes ? role : 'a', note_sort: 'observation_date_asc' };
+      const retained = { filter_providers: provider, note_sort: 'observation_date_asc' };
+      await chart.locator('#filter input[name="filter_providers"][value="a"]').waitFor({ state: 'attached', timeout: TIMEOUT });
+      const roleChoices = await chart.locator('#filter input[name="filter_roles"]')
+        .evaluateAll(inputs => inputs.map(input => input.value));
+      if (role === '0') {
+        // Programs are off (#7199): the note was written under no role, so no role may be offered to
+        // filter by. Every choice but "All" would hide it.
+        h.assert(roleChoices.length === 0, 'The notes filter offers roles although notes are written without one');
+      } else {
+        h.assert(roleChoices.includes(role), 'The notes filter does not offer the role the note was written under');
+        retained.filter_roles = role;
+      }
       for (const [name, value] of Object.entries(retained)) {
         await chart.locator(`#filter input[name="${name}"][value="${value}"]`).check();
       }
@@ -286,7 +292,7 @@ async function workflow(s) {
       const [applied] = await Promise.all([
         chart.waitForResponse(candidate => chartSaveRequest('edit')(candidate.request())
           && new URLSearchParams(candidate.request().postData() || '').get('ajaxview') === 'ajaxView', { timeout: TIMEOUT }),
-        chart.locator('#filter input[type="button"][value="Hide"]').click(),
+        chart.locator('#filter input[type="button"][data-note-action="hideFilter"]').click(),
       ]);
       h.assert(applied.status() === 200, 'Applying provider/role/sort and issue filters failed');
       await chart.waitForFunction(element => !element.isConnected, previousFilter, { timeout: TIMEOUT });
@@ -973,11 +979,15 @@ async function workflow(s) {
     await chart.locator(`#filter input[name="issues"][value="${link.id}"]`).check();
     const [response] = await Promise.all([
       chart.waitForResponse(candidate => chartSaveRequest('edit')(candidate.request()), { timeout: TIMEOUT }),
-      chart.locator('#filter input[type="button"][value="Hide"]').click(),
+      chart.locator('#filter input[type="button"][data-note-action="hideFilter"]').click(),
     ]);
     h.assert(response.status() === 200, 'Applying the filter failed');
     await waitForListed(chart, [notes.a], 'The filter did not restrict the list to the linked note');
     h.assert(!(await chart.locator('#filter').isVisible()), 'The applied filter panel did not close');
+    const summary = chart.locator('#filteredresults');
+    h.assert(await summary.isVisible(), 'The chart does not say that a note filter is in use');
+    const named = (await chart.locator(`#filter label:has(input[name="issues"][value="${link.id}"])`).textContent()).replace(/\s+/g, ' ').trim();
+    h.assert(named !== '' && (await summary.innerText()).includes(named), 'The filter line does not name the chosen issue');
     await chart.locator('#notesFilterToggle').click();
     await chart.locator(`#filter input[name="issues"][value="${link.id}"]`).check();
     await chart.locator('#filter input[name="note_sort"]').first().check();
@@ -989,6 +999,7 @@ async function workflow(s) {
     h.assert(data.get('resetFilter') === 'true' && !data.has('issues') && !data.has('note_sort'),
       'Reset submitted selected issue or sort filters');
     await waitForListed(chart, [notes.a, notes.b], 'Reset did not restore every note');
+    h.assert(!(await summary.isVisible()), 'The filter line stayed after Reset');
     await chart.locator('#notesFilterToggle').click();
     h.assert(await chart.locator('#filter').isVisible(), 'The replacement filter panel cannot reopen');
     h.assert(await chart.locator('#filter input:checked').count() === 0, 'Reset left selected filters behind');

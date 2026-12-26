@@ -70,6 +70,8 @@
     var SAVING_ATTRIBUTE = 'data-allergy-saving';
     // Set by RxAddAllergy2Action on a 409 that answers a reused save token, not a stale amendment.
     var SAVE_TOKEN_HEADER = 'X-Allergy-Save-Token';
+    // Set by RxAddAllergy2Action on a 400 that refuses one entry: the name of the form field.
+    var INVALID_FIELD_HEADER = 'X-Allergy-Invalid-Field';
 
     /**
      * The built-in English messages: the fallback for any message the page did not localize.
@@ -98,8 +100,15 @@
         msgSaveConflict: 'Allergy NOT saved: this allergy was changed or inactivated in another window after this'
             + ' form was opened, so saving would record a second version of it. Your entries are still in this'
             + ' form. Copy them, reload this page to review the patient\u2019s current allergies, and enter the'
-            + ' change again on the current version if it is still needed.'
+            + ' change again on the current version if it is still needed.',
+        msgSaveInvalidStartDate: 'Allergy NOT saved: the start date is not a date on the calendar. Enter it as'
+            + ' yyyy-mm-dd, yyyy-mm or yyyy. Your entries are still in this form.',
+        msgSaveInvalidAgeOfOnset: 'Allergy NOT saved: the age of onset must be a whole number of at most three'
+            + ' digits. Your entries are still in this form.'
     };
+
+    /** Which message reports a save refused because of one form field. */
+    var INVALID_FIELDS = {startDate: 'msgSaveInvalidStartDate', ageOfOnset: 'msgSaveInvalidAgeOfOnset'};
 
     /** Which message reports a failure of each allergy-page AJAX route. */
     var REQUESTS = [
@@ -131,6 +140,22 @@
             return localized;
         }
         return DEFAULT_MESSAGES[name];
+    }
+
+    /**
+     * Whether text is a year, a year and month, or a day that exists: the rule RxAddAllergy2Action
+     * applies. The browser's own Date cannot be asked, because Chromium reads 2024-02-30 as 1 March.
+     */
+    function isStartDate(text) {
+        var parts = /^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?$/.exec(text);
+        if (!parts || Number(parts[1]) === 0) {
+            return false;
+        }
+        var month = parts[2] === undefined ? 1 : Number(parts[2]);
+        var day = parts[3] === undefined ? 1 : Number(parts[3]);
+        // Day 0 of the following month is the last day of this one.
+        return month >= 1 && month <= 12 && day >= 1
+            && day <= new Date(Date.UTC(Number(parts[1]), month, 0)).getUTCDate();
     }
 
     /** template with every "{0}" replaced by value, taken as plain text. */
@@ -198,10 +223,14 @@
      * @param {Object} [messages] the page's localized messages; English where absent
      * @param {boolean} [afterRedirect] true when the answer is not /rx/addAllergy2's own
      * @param {boolean} [saveTokenConflict] true when a 409 carries the save-token marker header
+     * @param {string} [invalidField] the form field a 400 says was refused
      * @returns {string} the message shown in the dialogue
      */
-    function saveFailureMessage(status, messages, afterRedirect, saveTokenConflict) {
+    function saveFailureMessage(status, messages, afterRedirect, saveTokenConflict, invalidField) {
         var code = Number(status) || 0;
+        if (!afterRedirect && code === 400 && Object.prototype.hasOwnProperty.call(INVALID_FIELDS, invalidField)) {
+            return message(messages, INVALID_FIELDS[invalidField]);
+        }
         if (!afterRedirect && code === 409) {
             // A 409 marked by the save token (#3488) means this dialogue's earlier attempt may
             // already have saved (with other values) or is still saving, so it is not a refusal.
@@ -305,11 +334,17 @@
                 && response.headers.get(SAVE_TOKEN_HEADER) === 'conflict');
         }
 
+        /** The form field RxAddAllergy2Action refused, or null when it named none. */
+        function invalidField(response) {
+            return response.headers && typeof response.headers.get === 'function'
+                ? response.headers.get(INVALID_FIELD_HEADER) : null;
+        }
+
         /** Ends a save that was not confirmed: re-enables the form and says why, keeping every value. */
-        function fail(form, submitter, status, afterRedirect, saveTokenConflict) {
+        function fail(form, submitter, status, afterRedirect, saveTokenConflict, refusedField) {
             setBusy(form, false);
-            showMessage(saveStatusRegion(form),
-                saveFailureMessage(status, win.CarlosAllergyDialogMessages, afterRedirect, saveTokenConflict));
+            showMessage(saveStatusRegion(form), saveFailureMessage(status, win.CarlosAllergyDialogMessages,
+                afterRedirect, saveTokenConflict, refusedField));
             // The button was disabled while the request was out, which drops keyboard focus to the
             // page. Put it back so a keyboard user can retry with Enter.
             if (submitter && typeof submitter.focus === 'function') {
@@ -373,7 +408,7 @@
                 }
                 fail(form, submitter, response.ok ? 200 : response.status,
                     response.redirected === true || !routeEndsWith(response.url, '/rx/addAllergy2'),
-                    isSaveTokenConflict(response));
+                    isSaveTokenConflict(response), invalidField(response));
                 return 'failed';
             }, function () {
                 fail(form, submitter, 0);
@@ -470,6 +505,7 @@
         create: create,
         requestFailureMessage: requestFailureMessage,
         saveFailureMessage: saveFailureMessage,
+        isStartDate: isStartDate,
         DEFAULT_MESSAGES: DEFAULT_MESSAGES
     };
     if (typeof module !== 'undefined' && module.exports) {
@@ -483,7 +519,8 @@
             reportRequestFailure: dialog.reportRequestFailure,
             clearRequestFailure: dialog.clearRequestFailure,
             requestFailureMessage: requestFailureMessage,
-            saveFailureMessage: saveFailureMessage
+            saveFailureMessage: saveFailureMessage,
+            isStartDate: isStartDate
         };
     }
 })(typeof window !== 'undefined' ? window : null);

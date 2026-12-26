@@ -123,7 +123,15 @@ if(!authed) {
 					case "CONSULTATION":
 						type = "CONSULT";
 						break outerLoop;
+					case "DOCUMENT":
+						type = "DOCUMENT";
+						break outerLoop;
+					case "FORM":
+						type = "FORM";
+						break outerLoop;
 					default:
+						// A type this page does not know: say no more than that it is a fax.
+						type = "FAX";
 						break outerLoop;
 				}
 			}

@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.olis.fhir;
 
 import ca.uhn.fhir.context.FhirContext;
 import ca.uhn.fhir.parser.DataFormatException;
+import ca.uhn.fhir.parser.IParser;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
@@ -474,6 +475,12 @@ public class OlisFhirQueryClient {
         return "anon:" + fallbackIndex;
     }
 
+    private static IParser newParser() {
+        IParser parser = FHIR_R4.newJsonParser();
+        parser.setParserErrorHandler(new OlisFhirIssueCodeTolerance());
+        return parser;
+    }
+
     private Bundle parseBundle(String json, QueryAccumulator acc) {
         if (json == null || json.isBlank()) {
             acc.fatalFailure = OlisTransactionLog.Outcome.TRANSPORT_ERROR;
@@ -481,7 +488,7 @@ public class OlisFhirQueryClient {
             return null;
         }
         try {
-            IBaseResource parsed = FHIR_R4.newJsonParser().parseResource(json);
+            IBaseResource parsed = newParser().parseResource(json);
             if (parsed instanceof Bundle bundle) {
                 return bundle;
             }
@@ -510,7 +517,7 @@ public class OlisFhirQueryClient {
             return;
         }
         try {
-            IBaseResource parsed = FHIR_R4.newJsonParser().parseResource(errorJson);
+            IBaseResource parsed = newParser().parseResource(errorJson);
             if (parsed instanceof OperationOutcome outcome) {
                 acc.consentDetection = acc.consentDetection.merge(consentDetector.inspectOperationOutcome(outcome));
             }

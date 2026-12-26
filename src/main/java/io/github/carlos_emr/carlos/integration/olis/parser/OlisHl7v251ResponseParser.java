@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatur
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ConsentWarning;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ObservationRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.OrganizationInfo;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ParentResult;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PractitionerInfo;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ReportStatus;
@@ -41,6 +42,11 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -51,11 +57,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Clean-room Ontario Health OLIS HL7 v2.5.1 {@code R01.32} parser supporting both
- * {@code RSP^K11} query/polling responses and {@code ORU^R01} reports.
+ * Clean-room parser for the HL7 v2.3.1 {@code ERP^Znn} answers that the Ontario Health OLIS Interface
+ * Specification R01.33 publishes, and for the HL7 v2.5.1 {@code ORU^R01} copies that CARLOS stores.
+ * {@link OlisHl7Layout} tells them apart.
  *
  * <p>Uses HAPI HL7 v2.5.1 ({@code ca.uhn.hapi:hapi-structures-v251:2.6.0}) with
  * {@link NoValidation} and safe {@link DefaultModelClassFactory} so custom OLIS Z-segments
@@ -70,17 +78,48 @@ public class OlisHl7v251ResponseParser {
     /** Strict maximum HL7 ER7 message payload size (10 MiB). */
     public static final int MAX_HL7_PAYLOAD_BYTES = 10 * 1024 * 1024;
 
+    /**
+     * CARLOS-only segment {@code ZRS|1|status} with the {@link ReportStatus} of the whole report. A copy that
+     * CARLOS wrote has it when the requests and results alone would be read as another status. OLIS has no
+     * segment of this name.
+     */
+    static final String REPORT_STATUS_SEGMENT = "ZRS";
+
     private static final int MAX_SEGMENTS = 100_000;
+
+    /** Laboratories send the offset of their own site, and north-western Ontario keeps Central Time. */
+    private static final Pattern TIME_WITH_OFFSET = Pattern.compile("(\\d{12}(?:\\d{2})?)(?:\\.\\d*)?([+-]\\d{4})");
+
+    private static final DateTimeFormatter HL7_TIME_WITH_OFFSET =
+            DateTimeFormatter.ofPattern("uuuuMMddHHmmssxx").withResolverStyle(ResolverStyle.STRICT);
+
+    private static final DateTimeFormatter CLINIC_TIME = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss");
+
     private static final Pattern SAFE_CODE_TOKEN = Pattern.compile("^[A-Za-z0-9._-]{1,32}$");
 
     private final OlisNomenclatureLoaderService nomenclatureService;
 
     /**
-     * Aggregated result of parsing an OLIS HL7 v2.5.1 {@code RSP^K11} or {@code ORU^R01} payload.
+     * An error or warning in the words of OLIS. The text can repeat a value of the query, so it is for the person who
+     * asked and never for a log.
+     *
+     * @param code String {@code ERR-1.4.1}
+     * @param text String {@code ERR-1.4.2}, empty if OLIS gives none
+     */
+    public record ReportedError(String code, String text) {
+
+        @Override
+        public String toString() {
+            return "ReportedError[code=" + code + "]";
+        }
+    }
+
+    /**
+     * Aggregated result of parsing an OLIS {@code ERP^Znn} or {@code ORU^R01} payload.
      *
      * @param acknowledgementCode String {@code MSA-1} acknowledgement code (e.g. {@code AA}, {@code AE})
      * @param queryResponseStatus String {@code QAK-2} status (e.g. {@code OK}, {@code NF}, {@code AE})
-     * @param errorCodes          List&lt;String&gt; non-PHI error/warning codes from {@code ERR} segments
+     * @param errors              List&lt;ReportedError&gt; errors and warnings from {@code ERR} segments, each once
      * @param consentWarnings     List&lt;ConsentWarning&gt; OLIS {@code 320}/{@code 920} consent warnings
      * @param continuationPointer String {@code DSC-1} continuation pointer for multi-page polling (nullable)
      * @param reports             List&lt;OlisNormalizedReport&gt; normalized reports parsed from the message
@@ -89,7 +128,7 @@ public class OlisHl7v251ResponseParser {
     public record OlisHl7ParseResult(
             String acknowledgementCode,
             String queryResponseStatus,
-            List<String> errorCodes,
+            List<ReportedError> errors,
             List<ConsentWarning> consentWarnings,
             String continuationPointer,
             List<OlisNormalizedReport> reports,
@@ -99,22 +138,31 @@ public class OlisHl7v251ResponseParser {
         public OlisHl7ParseResult {
             acknowledgementCode = acknowledgementCode == null ? "" : acknowledgementCode;
             queryResponseStatus = queryResponseStatus == null ? "" : queryResponseStatus;
-            errorCodes = errorCodes == null ? List.of() : List.copyOf(errorCodes);
+            errors = errors == null ? List.of() : List.copyOf(errors);
             consentWarnings = consentWarnings == null ? List.of() : List.copyOf(consentWarnings);
             reports = reports == null ? List.of() : List.copyOf(reports);
             obxSegments = obxSegments == null ? List.of() : List.copyOf(obxSegments);
         }
+
+        /**
+         * Lists the codes of the errors and warnings.
+         *
+         * @return List&lt;String&gt; non-PHI codes in the order of the message, each once
+         */
+        public List<String> errorCodes() {
+            return errors.stream().map(ReportedError::code).distinct().toList();
+        }
     }
 
     /**
-     * Constructs a standalone OLIS HL7 v2.5.1 parser without nomenclature DB lookups.
+     * Constructs a standalone OLIS HL7 parser without nomenclature DB lookups.
      */
     public OlisHl7v251ResponseParser() {
         this(null);
     }
 
     /**
-     * Constructs an OLIS HL7 v2.5.1 parser with optional runtime nomenclature enrichment.
+     * Constructs an OLIS HL7 parser with optional runtime nomenclature enrichment.
      *
      * @param nomenclatureService OlisNomenclatureLoaderService optional TR/LOINC lookup (nullable)
      */
@@ -123,14 +171,24 @@ public class OlisHl7v251ResponseParser {
     }
 
     /**
-     * Parses an OLIS HL7 v2.5.1 {@code RSP^K11} or {@code ORU^R01} ER7 payload into normalized
+     * Parses an OLIS {@code ERP^Znn} or {@code ORU^R01} ER7 payload into normalized
      * reports, acknowledgement/error metadata, consent warnings, and {@code DSC} continuation pointer.
      *
-     * @param hl7Payload String raw HL7 v2.5.1 ER7 message
+     * @param hl7Payload String raw HL7 ER7 message
      * @return OlisHl7ParseResult parsed response structure
      * @throws OlisParseException if payload is empty, oversized, or lacks a valid {@code MSH} segment
      */
     public OlisHl7ParseResult parse(String hl7Payload) {
+        return parse(hl7Payload, false);
+    }
+
+    /**
+     * Parses a message as {@link #parse(String)} does.
+     *
+     * @param hl7Payload      String raw HL7 v2.5.1 ER7 message
+     * @param patientsLeftOut boolean {@code true} if patients of the original message were left out of this one
+     */
+    OlisHl7ParseResult parse(String hl7Payload, boolean patientsLeftOut) {
         if (hl7Payload == null || hl7Payload.isBlank()) {
             throw new OlisParseException("OLIS_HL7_EMPTY_PAYLOAD", "HL7 payload must not be empty");
         }
@@ -165,11 +223,12 @@ public class OlisHl7v251ResponseParser {
         String dscPointer = null;
         String mshTimestamp = "";
         OrganizationInfo mshSendingFacility = null;
-        Set<String> errorCodes = new LinkedHashSet<>();
+        Set<ReportedError> errors = new LinkedHashSet<>();
         Set<String> consentWarningCodes = new LinkedHashSet<>();
         List<ConsentWarning> envelopeWarnings = new ArrayList<>();
+        OlisHl7Layout layout = OlisHl7Layout.PUBLISHED;
 
-        // Accumulate per-patient report builders so multi-patient RSP^K11 polling responses split cleanly
+        // Accumulate per-patient report builders so multi-patient polling responses split cleanly
         List<PatientBuilder> patients = new ArrayList<>();
         PatientBuilder currentPatient = null;
         OrderBuilder currentOrder = null;
@@ -181,6 +240,8 @@ public class OlisHl7v251ResponseParser {
             String segId = fields[0].trim().toUpperCase(Locale.ROOT);
             switch (segId) {
                 case "MSH" -> {
+                    // MSH-1 is the separator itself, so MSH-n is at index n - 1.
+                    layout = OlisHl7Layout.of(field(fields, 8), field(fields, 11), field(fields, 20));
                     mshTimestamp = normalizeHl7Timestamp(field(fields, 6));
                     String sendingFac = field(fields, 3);
                     if (!sendingFac.isEmpty()) {
@@ -200,7 +261,7 @@ public class OlisHl7v251ResponseParser {
                     currentContext = "HEADER";
                 }
                 case "ERR" -> {
-                    extractErrCodes(fields, errorCodes, consentWarningCodes, envelopeWarnings);
+                    extractErrors(fields, errors, consentWarningCodes, envelopeWarnings);
                     currentContext = "HEADER";
                 }
                 case "DSC" -> {
@@ -219,7 +280,11 @@ public class OlisHl7v251ResponseParser {
                 }
                 case "ZPD" -> {
                     if (currentPatient != null) {
-                        applyZpd(currentPatient, fields, consentWarningCodes, envelopeWarnings);
+                        if (layout == OlisHl7Layout.EARLIER_CARLOS_COPY) {
+                            applyEarlierZpd(currentPatient, fields);
+                        } else {
+                            applyZpd(layout, currentPatient, fields);
+                        }
                     }
                 }
                 case "PV1" -> {
@@ -249,6 +314,11 @@ public class OlisHl7v251ResponseParser {
                         }
                     }
                 }
+                case REPORT_STATUS_SEGMENT -> {
+                    if (currentPatient != null) {
+                        currentPatient.reportStatus = ReportStatus.fromFhirStatus(field(fields, 2));
+                    }
+                }
                 case "ORC" -> {
                     currentPatient = ensurePatient(patients, currentPatient, mshTimestamp, mshSendingFacility);
                     currentOrder = ensurePendingOrder(currentPatient);
@@ -262,13 +332,13 @@ public class OlisHl7v251ResponseParser {
                         currentOrder = new OrderBuilder();
                         currentPatient.orders.add(currentOrder);
                     }
-                    applyObr(currentPatient, currentOrder, fields);
+                    applyObr(layout, currentPatient, currentOrder, fields);
                     currentObs = null;
                     currentContext = "OBR";
                 }
                 case "ZBR" -> {
                     if (currentPatient != null && currentOrder != null) {
-                        applyZbr(currentPatient, currentOrder, fields);
+                        applyZbr(layout, currentOrder, fields);
                     }
                 }
                 case "ZCT" -> {
@@ -287,7 +357,26 @@ public class OlisHl7v251ResponseParser {
                     currentContext = "OBX";
                 }
                 case "ZBX" -> {
-                    applyZbx(fields, currentPatient, currentOrder, currentObs, consentWarningCodes, envelopeWarnings);
+                    if (layout == OlisHl7Layout.EARLIER_CARLOS_COPY) {
+                        applyEarlierZbx(fields, currentPatient, currentOrder, currentObs,
+                                consentWarningCodes, envelopeWarnings);
+                    } else if (currentObs != null) {
+                        currentObs.sortKey = OlisHl7EscapeCodec.unescape(field(fields, 2), false);
+                    }
+                }
+                case OlisHl7Layout.CONSENT_STATE_SEGMENT -> {
+                    // Only a copy CARLOS wrote may say that a result was withheld or released by an override.
+                    if (layout == OlisHl7Layout.CARLOS_COPY && currentPatient != null) {
+                        boolean withheld = "Y".equals(field(fields, 2));
+                        boolean override = "Y".equals(field(fields, 3));
+                        if (currentOrder == null) {
+                            currentPatient.patientLevelBlocked = withheld;
+                            currentPatient.overrideApplied = override;
+                        } else {
+                            applyConsentState(withheld, override, currentPatient, currentOrder, currentObs,
+                                    consentWarningCodes, envelopeWarnings);
+                        }
+                    }
                 }
                 case "NTE" -> {
                     String comment = parseNteComment(fields);
@@ -308,30 +397,39 @@ public class OlisHl7v251ResponseParser {
             }
         }
 
-        boolean err920 = consentWarningCodes.contains(PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE);
-        boolean err320 = consentWarningCodes.contains(PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE);
+        // OLIS leaves out what it may not release. What it does return with a 320 or 920 warning, or with
+        // a block mark, was released to a practitioner named on the order and must stay readable. A copy
+        // written by CARLOS marks what it withholds on its own patient, request or result.
+        List<ConsentWarning> sharedWarnings = envelopeWarnings;
+        if (patients.size() > 1 || patientsLeftOut) {
+            // A 920 warning speaks of one patient: with several, only their own mark says which one.
+            sharedWarnings = envelopeWarnings.stream()
+                    .filter(w -> !PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE.equals(w.code())).toList();
+        }
         int totalEstimatedReports = 0;
         for (PatientBuilder pb : patients) {
             totalEstimatedReports += pb.estimatedReportCount();
         }
         List<OlisNormalizedReport> reports = new ArrayList<>(Math.max(patients.size(), totalEstimatedReports));
         String rawForSingle = totalEstimatedReports == 1 ? normalizedEr7 : "";
+        List<ConsentWarning> allWarnings = envelopeWarnings;
         for (PatientBuilder pb : patients) {
-            reports.addAll(pb.buildReports(envelopeWarnings, rawForSingle, err920, err320));
+            reports.addAll(pb.buildReports(withPatientBlockWarning(sharedWarnings, pb), rawForSingle));
+            allWarnings = withPatientBlockWarning(allWarnings, pb);
         }
 
         return new OlisHl7ParseResult(
                 msaCode,
                 qakStatus,
-                new ArrayList<>(errorCodes),
-                envelopeWarnings,
+                new ArrayList<>(errors),
+                allWarnings,
                 dscPointer,
                 reports,
                 obxSegments);
     }
 
     /**
-     * Convenience helper parsing a single HL7 v2.5.1 {@code ORU^R01} report.
+     * Convenience helper parsing a single {@code ORU^R01} report.
      *
      * @param er7 String raw HL7 ER7 report text
      * @return OlisNormalizedReport first normalized report
@@ -354,7 +452,7 @@ public class OlisHl7v251ResponseParser {
             // Do not expose raw HL7 message text in exception or log
             throw new OlisParseException(
                     "OLIS_HL7_SYNTAX_ERROR",
-                    "HL7 v2.5.1 message failed structural parsing");
+                    "HL7 message failed structural parsing");
         }
     }
 
@@ -390,13 +488,16 @@ public class OlisHl7v251ResponseParser {
                 String val = OlisHl7EscapeCodec.unescape(component(c, 0), false).trim();
                 String auth = OlisHl7EscapeCodec.unescape(component(c, 3), false).trim();
                 String idType = OlisHl7EscapeCodec.unescape(component(c, 4), false).trim().toUpperCase(Locale.ROOT);
-                String extraVer = OlisHl7EscapeCodec.unescape(component(c, 5), false).trim().toUpperCase(Locale.ROOT);
+                // OLIS sends the version code in PID-3.11. CARLOS writes it in PID-3.6, which OLIS never fills.
+                String extraVer = component(c, component(c, 10).isBlank() ? 5 : 10);
                 if (val.isEmpty()) {
                     continue;
                 }
+                // A hospital record number (MR) can have ten digits too: only a number without a type is judged by them.
                 if ("JHN".equals(idType) || "HC".equals(idType) || "OHIP".equals(idType)
-                        || (pb.hin.isEmpty() && isLikelyHin(val))) {
+                        || (idType.isEmpty() && pb.hin.isEmpty() && isLikelyHin(val))) {
                     extractHinAndVersion(val, extraVer, pb);
+                    pb.hinProvince = provinceOf(component(c, 8), auth);
                 } else if ("MR".equals(idType) || pb.mrn.isEmpty()) {
                     pb.mrn = val;
                     pb.mrnAuth = auth;
@@ -422,9 +523,9 @@ public class OlisHl7v251ResponseParser {
             String cleaned = OlisHl7EscapeCodec.unescape(pid19, false).replaceAll("\\s+", "");
             if (pb.hin.isEmpty()) {
                 extractHinAndVersion(cleaned, "", pb);
-            } else if (pb.hinVersion.isEmpty() && cleaned.length() == 12
+            } else if (pb.hinVersion.isEmpty() && cleaned.length() == pb.hin.length() + 2
                     && cleaned.startsWith(pb.hin)) {
-                pb.hinVersion = cleaned.substring(10).toUpperCase(Locale.ROOT);
+                pb.hinVersion = cleaned.substring(pb.hin.length()).toUpperCase(Locale.ROOT);
             }
         }
 
@@ -445,15 +546,23 @@ public class OlisHl7v251ResponseParser {
 
     private static void extractHinAndVersion(String raw, String explicitVersion, PatientBuilder pb) {
         String compact = raw.replaceAll("\\s+", "");
-        if (compact.length() == 12 && compact.substring(0, 10).chars().allMatch(Character::isDigit)) {
+        // Twelve digits are a whole number, as Newfoundland and Labrador issues them.
+        if (compact.matches("\\d{10}[A-Za-z]{2}")) {
             pb.hin = compact.substring(0, 10);
             pb.hinVersion = compact.substring(10).toUpperCase(Locale.ROOT);
         } else {
             pb.hin = compact;
-            if (explicitVersion != null && !explicitVersion.isBlank()) {
-                pb.hinVersion = explicitVersion.trim().toUpperCase(Locale.ROOT);
-            }
+            pb.hinVersion = OlisHl7EscapeCodec.unescape(explicitVersion, false).trim().toUpperCase(Locale.ROOT);
         }
+    }
+
+    /** OLIS names the province in PID-3.9, a copy written by CARLOS in PID-3.4. */
+    private static String provinceOf(String jurisdiction, String authority) {
+        String code = OlisHl7EscapeCodec.unescape(jurisdiction.split("&", -1)[0], false);
+        if (code.isBlank() && authority.matches("[A-Za-z]{2}")) {
+            code = authority;
+        }
+        return code.trim().toUpperCase(Locale.ROOT);
     }
 
     private static boolean isLikelyHin(String val) {
@@ -462,21 +571,33 @@ public class OlisHl7v251ResponseParser {
                 && compact.substring(0, 10).chars().allMatch(Character::isDigit);
     }
 
-    private static void applyZpd(
-            PatientBuilder pb,
-            String[] fields,
-            Set<String> consentWarningCodes,
-            List<ConsentWarning> warnings) {
+    private static List<ConsentWarning> withPatientBlockWarning(List<ConsentWarning> warnings, PatientBuilder pb) {
+        if (!pb.blockMarked || warnings.stream()
+                .anyMatch(w -> PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE.equals(w.code()))) {
+            return warnings;
+        }
+        List<ConsentWarning> extended = new ArrayList<>(warnings);
+        extended.add(new ConsentWarning(
+                PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE, PcoiConsentCodes.OLIS_BLOCK_920_NOTICE));
+        return extended;
+    }
+
+    /** {@code ZPD-3} is the Patient Consent Block-All indicator. */
+    private static void applyZpd(OlisHl7Layout layout, PatientBuilder pb, String[] fields) {
+        if ("Y".equals(field(fields, 3).trim())) {
+            pb.blockMarked = true;
+            // A CARLOS copy marks each request in its own ZBR-1.
+            pb.markAllRequests = layout == OlisHl7Layout.PUBLISHED;
+        }
+    }
+
+    private static void applyEarlierZpd(PatientBuilder pb, String[] fields) {
         String blockIndicator = field(fields, 2).trim().toUpperCase(Locale.ROOT);
         String overrideIndicator = field(fields, 3).trim().toUpperCase(Locale.ROOT);
         if ("Y".equals(blockIndicator) || "TRUE".equals(blockIndicator) || "1".equals(blockIndicator)
                 || "BLOCKED".equals(blockIndicator)) {
             pb.patientLevelBlocked = true;
-            if (consentWarningCodes.add(PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE)) {
-                warnings.add(new ConsentWarning(
-                        PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE,
-                        PcoiConsentCodes.OLIS_BLOCK_920_NOTICE));
-            }
+            pb.blockMarked = true;
         }
         if ("Y".equals(overrideIndicator) || "TRUE".equals(overrideIndicator) || "1".equals(overrideIndicator)) {
             pb.overrideApplied = true;
@@ -508,6 +629,7 @@ public class OlisHl7v251ResponseParser {
         }
         if (!placerGroup.isEmpty()) {
             order.placerGroupNumber = placerGroup;
+            order.placerGroupAssigner = EntityId.parse(field(fields, 4), "\\^").authority();
             if (pb.placerGroupNumber.isEmpty()) {
                 pb.placerGroupNumber = placerGroup;
             }
@@ -522,10 +644,13 @@ public class OlisHl7v251ResponseParser {
         }
     }
 
-    private void applyObr(PatientBuilder pb, OrderBuilder order, String[] fields) {
+    private void applyObr(OlisHl7Layout layout, PatientBuilder pb, OrderBuilder order, String[] fields) {
         order.obrPopulated = true;
         String placerOrder = firstComponent(field(fields, 2));
         String fillerOrder = firstComponent(field(fields, 3));
+        order.placerEntity = EntityId.parse(field(fields, 2), "\\^");
+        order.fillerEntity = EntityId.parse(field(fields, 3), "\\^");
+        order.parentLink = ParentLink.parse(field(fields, 26), field(fields, 29));
         if (!placerOrder.isEmpty()) {
             order.placerOrderNumber = placerOrder;
         }
@@ -553,9 +678,12 @@ public class OlisHl7v251ResponseParser {
         String obr15 = field(fields, 15);
         if (!obr15.isEmpty()) {
             String[] c = obr15.split("\\^", -1);
-            order.specimenType = OlisHl7EscapeCodec.unescape(component(c, 0), false).trim();
-            order.specimenSourceSite = OlisHl7EscapeCodec.unescape(component(c, 1), false).trim();
+            order.specimenType = codedText(component(c, 0), "&");
+            // The site modifier is component 5; the earlier copies kept the site in component 2.
+            order.specimenSourceSite = codedText(
+                    component(c, layout == OlisHl7Layout.EARLIER_CARLOS_COPY ? 1 : 4), "&");
         }
+        order.notes.addAll(OlisNormalizedReport.collectorComment(codedText(field(fields, 39), "\\^")));
 
         PractitionerInfo obrOrdering = parseXcn(field(fields, 16));
         if (obrOrdering != null) {
@@ -589,11 +717,15 @@ public class OlisHl7v251ResponseParser {
         }
     }
 
-    private static void applyZbr(PatientBuilder pb, OrderBuilder order, String[] fields) {
-        OrganizationInfo collecting = parseOrgField(field(fields, 2), "", "COLLECTING");
-        OrganizationInfo performing = parseOrgField(field(fields, 3), "", "PERFORMING");
+    private static void applyZbr(OlisHl7Layout layout, OrderBuilder order, String[] fields) {
+        boolean earlier = layout == OlisHl7Layout.EARLIER_CARLOS_COPY;
+        // ZBR-1 is the Test Request Blocking Indicator; the earlier copies kept a set id there.
+        order.blockMarked = !earlier && "Y".equals(field(fields, 1).trim());
+        order.sortKey = earlier ? "" : OlisHl7EscapeCodec.unescape(field(fields, 11), false);
+        OrganizationInfo collecting = parseOrgField(field(fields, earlier ? 2 : 3), "", "COLLECTING");
+        OrganizationInfo performing = parseOrgField(field(fields, earlier ? 3 : 6), "", "PERFORMING");
         OrganizationInfo reporting = parseOrgField(field(fields, 4), "", "REPORTING");
-        OrganizationInfo destination = parseOrgField(field(fields, 5), "", "DESTINATION");
+        OrganizationInfo destination = parseOrgField(field(fields, earlier ? 5 : 8), "", "DESTINATION");
         if (collecting != null) {
             order.collectingLabName = collecting.displayLabel();
             if (order.collectingLab == null) {
@@ -657,6 +789,7 @@ public class OlisHl7v251ResponseParser {
         obs.abnormalFlag = OlisHl7EscapeCodec.unescape(field(fields, 8), false).trim();
         obs.resultStatus = OlisHl7EscapeCodec.unescape(field(fields, 11), false).trim().toUpperCase(Locale.ROOT);
         obs.observationTimestamp = normalizeHl7Timestamp(field(fields, 14));
+        obs.notes.addAll(OlisNormalizedReport.observationMethod(codedText(field(fields, 17), "\\^")));
 
         // Performing org OBX-15 or OBX-23
         OrganizationInfo perfOrg = parseOrgField(field(fields, 23), "", "PERFORMING");
@@ -701,7 +834,7 @@ public class OlisHl7v251ResponseParser {
         return OlisHl7EscapeCodec.unescape(rawField5, true);
     }
 
-    private static void applyZbx(
+    private static void applyEarlierZbx(
             String[] fields,
             PatientBuilder pb,
             OrderBuilder order,
@@ -715,7 +848,30 @@ public class OlisHl7v251ResponseParser {
                 || "1".equals(blockFlag) || "BLOCKED".equals(blockFlag);
         boolean isOverride = "Y".equals(overrideFlag) || "TRUE".equals(overrideFlag) || "1".equals(overrideFlag);
 
-        if ("REQ_BLOCK".equals(tagOrSubId.toUpperCase(Locale.ROOT)) || (currentObs == null && order != null)) {
+        boolean isRequestLevel = "REQ_BLOCK".equals(tagOrSubId.toUpperCase(Locale.ROOT));
+        if (!isRequestLevel && currentObs == null && order == null) {
+            return;
+        }
+        applyConsentState(isBlocked, isOverride, pb, order, isRequestLevel ? null : currentObs,
+                consentWarningCodes, warnings);
+        if (!isRequestLevel && currentObs != null) {
+            String parentSubId = field(fields, 5).trim();
+            if (!parentSubId.isEmpty() && currentObs.parentSubId.isEmpty()) {
+                currentObs.parentSubId = parentSubId;
+            }
+        }
+    }
+
+    /** Records what CARLOS noted about a result, or about the whole request when there is no result yet. */
+    private static void applyConsentState(
+            boolean isBlocked,
+            boolean isOverride,
+            PatientBuilder pb,
+            OrderBuilder order,
+            ObsBuilder currentObs,
+            Set<String> consentWarningCodes,
+            List<ConsentWarning> warnings) {
+        if (currentObs == null) {
             if (isBlocked && order != null) {
                 order.testRequestBlocked = true;
                 if (consentWarningCodes.add(PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE)) {
@@ -730,54 +886,58 @@ public class OlisHl7v251ResponseParser {
             return;
         }
 
-        if (currentObs != null) {
-            if (isBlocked) {
-                currentObs.blocked = true;
-                if (consentWarningCodes.add(PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE)) {
-                    warnings.add(new ConsentWarning(
-                            PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE,
-                            PcoiConsentCodes.OLIS_BLOCK_320_NOTICE));
-                }
+        if (isBlocked) {
+            currentObs.blocked = true;
+            if (consentWarningCodes.add(PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE)) {
+                warnings.add(new ConsentWarning(
+                        PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE,
+                        PcoiConsentCodes.OLIS_BLOCK_320_NOTICE));
             }
-            if (isOverride) {
-                currentObs.sensitiveOverride = true;
-                if (pb != null) {
-                    pb.overrideApplied = true;
-                }
-            }
-            String parentSubId = field(fields, 5).trim();
-            if (!parentSubId.isEmpty() && currentObs.parentSubId.isEmpty()) {
-                currentObs.parentSubId = parentSubId;
+        }
+        if (isOverride) {
+            currentObs.sensitiveOverride = true;
+            if (pb != null) {
+                pb.overrideApplied = true;
             }
         }
     }
 
-    private static void extractErrCodes(
+    /**
+     * OLIS repeats {@code ERR-1} for each error, warning and notice, with its code in {@code ERR-1.4.1} and its text
+     * in {@code ERR-1.4.2}.
+     * HL7 2.5.1 has the codes in {@code ERR-3} and {@code ERR-5}, which count only when {@code ERR-1} has none.
+     */
+    private static void extractErrors(
             String[] fields,
-            Set<String> errorCodes,
+            Set<ReportedError> errors,
             Set<String> consentWarningCodes,
             List<ConsentWarning> warnings) {
-        // ERR-3 (HL7 error code), ERR-5 (OLIS application error code: 320 / 920), ERR-8 (user message)
-        for (int idx : new int[]{3, 5}) {
-            String raw = field(fields, idx);
-            if (raw.isEmpty()) {
-                continue;
+        Set<String> codes = new LinkedHashSet<>();
+        for (String error : field(fields, 1).split("~", -1)) {
+            String[] parts = component(error.split("\\^", -1), 3).split("&", -1);
+            String code = component(parts, 0).trim();
+            if (SAFE_CODE_TOKEN.matcher(code).matches()) {
+                codes.add(code);
+                errors.add(new ReportedError(code, OlisHl7EscapeCodec.unescape(component(parts, 1), false).trim()));
             }
-            String[] comps = raw.split("\\^", -1);
-            String code = component(comps, 0).trim();
-            if (PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE.equals(code)) {
-                errorCodes.add(code);
-                if (consentWarningCodes.add(code)) {
-                    warnings.add(new ConsentWarning(code, PcoiConsentCodes.OLIS_BLOCK_320_NOTICE));
+        }
+        if (codes.isEmpty()) {
+            for (int position : new int[]{3, 5}) {
+                String code = component(field(fields, position).split("\\^", -1), 0).trim();
+                if (SAFE_CODE_TOKEN.matcher(code).matches() && codes.add(code)) {
+                    errors.add(new ReportedError(code, ""));
                 }
-            } else if (PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE.equals(code)) {
-                errorCodes.add(code);
-                if (consentWarningCodes.add(code)) {
-                    warnings.add(new ConsentWarning(code, PcoiConsentCodes.OLIS_BLOCK_920_NOTICE));
-                }
-            } else if (SAFE_CODE_TOKEN.matcher(code).matches()) {
-                errorCodes.add(code);
             }
+        }
+        if (codes.contains(PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE)
+                && consentWarningCodes.add(PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE)) {
+            warnings.add(new ConsentWarning(
+                    PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE, PcoiConsentCodes.OLIS_BLOCK_320_NOTICE));
+        }
+        if (codes.contains(PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE)
+                && consentWarningCodes.add(PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE)) {
+            warnings.add(new ConsentWarning(
+                    PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE, PcoiConsentCodes.OLIS_BLOCK_920_NOTICE));
         }
     }
 
@@ -809,11 +969,13 @@ public class OlisHl7v251ResponseParser {
         String suffix = OlisHl7EscapeCodec.unescape(component(c, 4), false).trim();
         String prefix = OlisHl7EscapeCodec.unescape(component(c, 5), false).trim();
         String degree = OlisHl7EscapeCodec.unescape(component(c, 6), false).trim();
-        String idType = OlisHl7EscapeCodec.unescape(component(c, 8), false).trim();
+        // Table 90 of the specification: licence type in component 13, province or state in component 22.
+        String idType = OlisHl7EscapeCodec.unescape(component(c, 12), false).trim();
+        String jurisdiction = component(c, 21).split("&", -1)[0].trim();
         if (id.isEmpty() && last.isEmpty() && first.isEmpty()) {
             return null;
         }
-        return new PractitionerInfo(id, idType, last, first, middle, prefix, suffix, degree, "");
+        return new PractitionerInfo(id, idType, last, first, middle, prefix, suffix, degree, "", jurisdiction);
     }
 
     private static OrganizationInfo parseOrgField(String rawField, String fallbackId, String role) {
@@ -825,6 +987,10 @@ public class OlisHl7v251ResponseParser {
         String id = OlisHl7EscapeCodec.unescape(component(c, 1), false).trim();
         if (id.isEmpty()) {
             id = OlisHl7EscapeCodec.unescape(component(c, 9), false).trim();
+        }
+        if (id.isEmpty()) {
+            // Published ZBR form: name^^^^^&<identifier>&ISO
+            id = OlisHl7EscapeCodec.unescape(component(component(c, 5).split("&", -1), 1), false).trim();
         }
         if (id.isEmpty() && fallbackId != null) {
             id = fallbackId.trim();
@@ -905,14 +1071,26 @@ public class OlisHl7v251ResponseParser {
 
     /**
      * Normalizes partial or full HL7 timestamps into {@code yyyy-MM-dd HH:mm:ss} (or partial date)
-     * without throwing on partial dates such as {@code YYYY} or {@code YYYYMM}.
+     * without throwing on partial dates such as {@code YYYY} or {@code YYYYMM}. A time with an offset
+     * is given in the time zone of the clinic's server, the zone in which filed results and other
+     * laboratories' times are kept.
      */
     static String normalizeHl7Timestamp(String raw) {
         if (raw == null || raw.isBlank()) {
             return "";
         }
         String trimmed = raw.trim();
-        // Strip trailing timezone offset (+/-zzzz) for core calendar formatting
+        Matcher zoned = TIME_WITH_OFFSET.matcher(trimmed);
+        if (zoned.lookingAt()) {
+            String time = zoned.group(1).length() == 12 ? zoned.group(1) + "00" : zoned.group(1);
+            try {
+                return CLINIC_TIME.format(OffsetDateTime.parse(time + zoned.group(2), HL7_TIME_WITH_OFFSET)
+                        .atZoneSameInstant(ZoneId.systemDefault()));
+            } catch (DateTimeException notARealTime) {
+                // Shown as it came, below
+            }
+        }
+        // A date alone is the same day in every zone, so its offset is only left out.
         int tzIdx = Math.max(trimmed.indexOf('+'), trimmed.indexOf('-', 8));
         String core = tzIdx > 0 ? trimmed.substring(0, tzIdx) : trimmed;
         int dotIdx = core.indexOf('.');
@@ -963,6 +1141,13 @@ public class OlisHl7v251ResponseParser {
         return index >= 0 && index < components.length ? components[index] : "";
     }
 
+    /** Returns the text of a coded element, or its code when it has no text. */
+    private static String codedText(String raw, String separatorRegex) {
+        String[] parts = raw.split(separatorRegex, -1);
+        String text = OlisHl7EscapeCodec.unescape(component(parts, 1), false).trim();
+        return !text.isEmpty() ? text : OlisHl7EscapeCodec.unescape(component(parts, 0), false).trim();
+    }
+
     private static String firstComponent(String rawField) {
         if (rawField == null || rawField.isEmpty()) {
             return "";
@@ -972,9 +1157,90 @@ public class OlisHl7v251ResponseParser {
         return OlisHl7EscapeCodec.unescape(part, false).trim();
     }
 
+    /** HL7 entity identifier: {@code id^namespace^universal id^type}, or the same in subcomponents. */
+    private record EntityId(String id, String authority) {
+        static final EntityId NONE = new EntityId("", "");
+
+        static EntityId parse(String raw, String separatorRegex) {
+            String[] parts = raw.split(separatorRegex, -1);
+            return new EntityId(
+                    OlisHl7EscapeCodec.unescape(component(parts, 0), false).trim(),
+                    OlisHl7EscapeCodec.unescape(component(parts, 2), false).trim());
+        }
+
+        boolean sameAs(EntityId other) {
+            return id.equals(other.id)
+                    && (authority.isEmpty() || other.authority.isEmpty() || authority.equals(other.authority));
+        }
+    }
+
+    /**
+     * Pointer to a result of another test request in the same order. {@code OBR-26} gives the code and
+     * sub-id of the result, and in HL7 v2 may repeat its value; {@code OBR-29} names the request.
+     */
+    private record ParentLink(EntityId placer, EntityId filler,
+            String code, String codeName, String codeSystem, String subId, String value) {
+
+        static ParentLink parse(String obr26, String obr29) {
+            if (obr26.isBlank()) {
+                return null;
+            }
+            String[] result = obr26.split("\\^", -1);
+            String[] resultCode = component(result, 0).split("&", -1);
+            String[] parent = obr29.split("\\^", -1);
+            return new ParentLink(
+                    EntityId.parse(component(parent, 0), "&"),
+                    EntityId.parse(component(parent, 1), "&"),
+                    OlisHl7EscapeCodec.unescape(component(resultCode, 0), false).trim(),
+                    OlisHl7EscapeCodec.unescape(component(resultCode, 1), false).trim(),
+                    OlisHl7EscapeCodec.unescape(component(resultCode, 2), false).trim(),
+                    OlisHl7EscapeCodec.unescape(component(result, 1), false).trim(),
+                    OlisHl7EscapeCodec.unescape(component(result, 2), false).trim());
+        }
+
+        private boolean pointsTo(OrderBuilder order) {
+            boolean placerKnown = !placer.id().isEmpty() && !order.placerEntity.id().isEmpty();
+            boolean fillerKnown = !filler.id().isEmpty() && !order.fillerEntity.id().isEmpty();
+            return (placerKnown || fillerKnown)
+                    && (!placerKnown || placer.sameAs(order.placerEntity))
+                    && (!fillerKnown || filler.sameAs(order.fillerEntity));
+        }
+
+        /** Names a result only when the link leads to exactly one; a wrong organism is worse than none. */
+        ParentResult resolve(List<OrderBuilder> orders, List<TestRequestRecord> requests) {
+            ObservationRecord found = null;
+            boolean ambiguous = false;
+            for (int i = 0; i < orders.size(); i++) {
+                if (!pointsTo(orders.get(i))) {
+                    continue;
+                }
+                for (ObservationRecord obs : PatientBuilder.flatten(requests.get(i).observations())) {
+                    if (obs.observationCode().equals(code) && obs.subId().equals(subId)
+                            && !obs.isCancelled()
+                            && (obs.hasCodedValue() || (obs.blocked() && !obs.sensitiveOverride()))) {
+                        ambiguous |= found != null && !found.displayValue().equals(obs.displayValue());
+                        found = obs;
+                    }
+                }
+            }
+            if (found == null || ambiguous) {
+                return new ParentResult(placer.id(), filler.id(), code, codeName, codeSystem, subId,
+                        ambiguous ? "" : value, false, false);
+            }
+            return new ParentResult(placer.id(), filler.id(), code, codeName, codeSystem, subId,
+                    found.value(), found.blocked(), found.sensitiveOverride());
+        }
+    }
+
+    /** The report status that a message with these requests is read with when it does not state one. */
+    static ReportStatus statusReadFrom(List<TestRequestRecord> requests) {
+        return PatientBuilder.deriveReportStatus(requests);
+    }
+
     private static final class PatientBuilder {
         String hin = "";
         String hinVersion = "";
+        String hinProvince = "";
         String mrn = "";
         String mrnAuth = "";
         String lastName = "";
@@ -984,6 +1250,8 @@ public class OlisHl7v251ResponseParser {
         String sex = "";
         boolean patientLevelBlocked;
         boolean overrideApplied;
+        boolean blockMarked;
+        boolean markAllRequests;
         List<String> patientNotes = new ArrayList<>();
 
         String placerGroupNumber = "";
@@ -1003,24 +1271,23 @@ public class OlisHl7v251ResponseParser {
         OrganizationInfo destinationLab;
         OrganizationInfo orderingFacility;
 
+        /** Status of the whole report as a CARLOS copy states it; {@code null} when its requests tell it. */
+        ReportStatus reportStatus;
+
         List<OrderBuilder> orders = new ArrayList<>();
 
         int estimatedReportCount() {
             return Math.max(1, partitionOrdersByPlacerGroup().size());
         }
 
-        List<OlisNormalizedReport> buildReports(
-                List<ConsentWarning> warnings,
-                String rawHl7,
-                boolean err920,
-                boolean err320) {
+        List<OlisNormalizedReport> buildReports(List<ConsentWarning> warnings, String rawHl7) {
             Map<String, List<OrderBuilder>> grouped = partitionOrdersByPlacerGroup();
             if (grouped.size() <= 1) {
-                return List.of(buildForOrders(placerGroupNumber, orders, warnings, rawHl7, err920, err320));
+                return List.of(buildForOrders(placerGroupNumber, orders, warnings, rawHl7));
             }
             List<OlisNormalizedReport> out = new ArrayList<>(grouped.size());
             for (Map.Entry<String, List<OrderBuilder>> entry : grouped.entrySet()) {
-                out.add(buildForOrders(entry.getKey(), entry.getValue(), warnings, "", err920, err320));
+                out.add(buildForOrders(entry.getKey(), entry.getValue(), warnings, ""));
             }
             return out;
         }
@@ -1053,13 +1320,11 @@ public class OlisHl7v251ResponseParser {
                 String groupPlacerNumber,
                 List<OrderBuilder> groupOrders,
                 List<ConsentWarning> warnings,
-                String rawHl7,
-                boolean err920,
-                boolean err320) {
-            boolean effectivePatientBlocked = patientLevelBlocked || err920;
+                String rawHl7) {
             List<TestRequestRecord> requests = new ArrayList<>(groupOrders.size());
-            boolean anyBlocked = effectivePatientBlocked || err320;
+            boolean anyBlocked = patientLevelBlocked;
             String groupFillerOrderNumber = "";
+            String groupAssigner = "";
             String groupLastUpdated = "";
             String groupDiscipline = "";
             PractitionerInfo groupOrderingProvider = null;
@@ -1071,7 +1336,7 @@ public class OlisHl7v251ResponseParser {
             Set<PractitionerInfo> groupCopiedTo = new LinkedHashSet<>();
 
             for (OrderBuilder ob : groupOrders) {
-                TestRequestRecord tr = ob.build(effectivePatientBlocked, overrideApplied);
+                TestRequestRecord tr = ob.build(patientLevelBlocked, overrideApplied, markAllRequests);
                 requests.add(tr);
                 if (tr.testRequestBlocked() || hasAnyBlocked(tr.observations())) {
                     anyBlocked = true;
@@ -1079,7 +1344,11 @@ public class OlisHl7v251ResponseParser {
                 if (groupFillerOrderNumber.isEmpty() && !tr.fillerOrderNumber().isEmpty()) {
                     groupFillerOrderNumber = tr.fillerOrderNumber();
                 }
-                if (!ob.lastUpdatedTimestamp.isEmpty()) {
+                if (groupAssigner.isEmpty()) {
+                    groupAssigner = ob.placerGroupAssigner;
+                }
+                // The tests come in any order, and polling goes on from the newest change of the report.
+                if (ob.lastUpdatedTimestamp.compareTo(groupLastUpdated) > 0) {
                     groupLastUpdated = ob.lastUpdatedTimestamp;
                 }
                 if (groupDiscipline.isEmpty() && !ob.discipline.isEmpty()) {
@@ -1105,6 +1374,13 @@ public class OlisHl7v251ResponseParser {
                 }
                 groupCopiedTo.addAll(ob.copiedToProviders);
             }
+            for (int i = 0; i < requests.size(); i++) {
+                ParentLink link = groupOrders.get(i).parentLink;
+                if (link != null) {
+                    requests.set(i, requests.get(i).withParentResult(link.resolve(groupOrders, requests)));
+                }
+            }
+            requests = OlisLaboratoryOrder.arrange(requests, groupOrders.stream().map(o -> o.sortKey).toList());
             if (groupFillerOrderNumber.isEmpty()) {
                 groupFillerOrderNumber = fillerOrderNumber;
             }
@@ -1141,10 +1417,10 @@ public class OlisHl7v251ResponseParser {
             if (effectivePlacerGroup.isEmpty()) {
                 effectivePlacerGroup = accession;
             }
-            ReportStatus status = deriveReportStatus(requests);
+            ReportStatus status = reportStatus != null ? reportStatus : deriveReportStatus(requests);
             PatientSnapshot snapshot = new PatientSnapshot(
                     hin, hinVersion, mrn, mrnAuth, lastName, firstName, middleName, dob, sex,
-                    effectivePatientBlocked, patientNotes);
+                    patientLevelBlocked, patientNotes, hinProvince);
 
             return new OlisNormalizedReport(
                     effectivePlacerGroup,
@@ -1169,10 +1445,12 @@ public class OlisHl7v251ResponseParser {
                     warnings,
                     anyBlocked,
                     overrideApplied,
-                    rawHl7);
+                    rawHl7,
+                    groupAssigner);
         }
 
         private static ReportStatus deriveReportStatus(List<TestRequestRecord> requests) {
+            boolean anyPartial = false;
             boolean anyPreliminary = false;
             boolean anyCorrected = false;
             boolean anyFinal = false;
@@ -1183,7 +1461,9 @@ public class OlisHl7v251ResponseParser {
                 String rs = req.resultStatus().trim().toUpperCase(Locale.ROOT);
                 switch (rs) {
                     case "P", "S", "R" -> anyPreliminary = true;
-                    case "C", "A" -> anyCorrected = true;
+                    // OLIS: some, but not all, results available. It does not mean amended.
+                    case "A" -> anyPartial = true;
+                    case "C" -> anyCorrected = true;
                     case "F" -> anyFinal = true;
                     case "X", "W", "D" -> anyCancelled = true;
                     case "I", "O" -> anyRegistered = true;
@@ -1204,6 +1484,9 @@ public class OlisHl7v251ResponseParser {
                         }
                     }
                 }
+            }
+            if (anyPartial) {
+                return ReportStatus.PARTIAL;
             }
             if (anyCancelled && !anyFinal && !anyCorrected && !anyPreliminary) {
                 return ReportStatus.CANCELLED;
@@ -1247,11 +1530,16 @@ public class OlisHl7v251ResponseParser {
 
         boolean obrPopulated;
         String placerGroupNumber = "";
+        String placerGroupAssigner = "";
         String requestCode = "";
         String requestName = "";
         String codingSystem = "";
         String fillerOrderNumber = "";
         String placerOrderNumber = "";
+        EntityId placerEntity = EntityId.NONE;
+        EntityId fillerEntity = EntityId.NONE;
+        ParentLink parentLink;
+        String sortKey = "";
         String specimenCollectedAt = "";
         String specimenReceivedAt = "";
         String specimenType = "";
@@ -1261,6 +1549,7 @@ public class OlisHl7v251ResponseParser {
         String lastUpdatedTimestamp = "";
         String discipline = "";
         boolean testRequestBlocked;
+        boolean blockMarked;
         String performingLabName = "";
         String collectingLabName = "";
         PractitionerInfo orderingProvider;
@@ -1273,7 +1562,7 @@ public class OlisHl7v251ResponseParser {
         List<ObsBuilder> observations = new ArrayList<>();
         List<String> notes = new ArrayList<>();
 
-        TestRequestRecord build(boolean patientBlocked, boolean overrideApplied) {
+        TestRequestRecord build(boolean patientBlocked, boolean overrideApplied, boolean markAllRequests) {
             List<ObservationRecord> hierarchical = buildObservationHierarchy(
                     observations, patientBlocked || testRequestBlocked, overrideApplied);
             return new TestRequestRecord(
@@ -1292,7 +1581,9 @@ public class OlisHl7v251ResponseParser {
                     performingLabName,
                     collectingLabName,
                     hierarchical,
-                    notes);
+                    notes,
+                    (blockMarked || markAllRequests) && !testRequestBlocked && !patientBlocked,
+                    null);
         }
 
         /**
@@ -1330,7 +1621,7 @@ public class OlisHl7v251ResponseParser {
 
             Set<ObsBuilder> visited = Collections.newSetFromMap(new IdentityHashMap<>());
             List<ObservationRecord> result = new ArrayList<>(roots.size());
-            for (ObsBuilder root : roots) {
+            for (ObsBuilder root : OlisLaboratoryOrder.arrange(roots, roots.stream().map(o -> o.sortKey).toList())) {
                 if (!visited.contains(root)) {
                     result.add(root.build(orderBlocked, overrideApplied, visited, 0, MAX_HIERARCHY_DEPTH));
                 }
@@ -1361,6 +1652,7 @@ public class OlisHl7v251ResponseParser {
         String observationName = "";
         String codingSystem = "";
         String subId = "";
+        String sortKey = "";
         String parentSubId = "";
         String valueType = "ST";
         String value = "";
@@ -1386,7 +1678,8 @@ public class OlisHl7v251ResponseParser {
             boolean effOverride = sensitiveOverride || inheritedOverride;
             List<ObservationRecord> childRecords = new ArrayList<>(children.size());
             if (depth < maxDepth) {
-                for (ObsBuilder child : children) {
+                for (ObsBuilder child : OlisLaboratoryOrder.arrange(
+                        children, children.stream().map(o -> o.sortKey).toList())) {
                     if (!visited.contains(child)) {
                         childRecords.add(child.build(effBlocked, effOverride, visited, depth + 1, maxDepth));
                     }

@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailabi
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
@@ -119,6 +120,7 @@ public class SendEReferralMessage2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, null)) {
+            EReferralAccessAudit.noRight(loggedInInfo, serviceRequestId, EReferralAccessAudit.MESSAGE, "_con");
             throw new SecurityException("missing required sec object (_con)");
         }
         if (!"POST".equals(request.getMethod())) {
@@ -138,6 +140,8 @@ public class SendEReferralMessage2Action extends ActionSupport {
 
         Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestId(serviceRequestId);
         if (foundOpt.isEmpty() || foundOpt.get().isRevoked()) {
+            foundOpt.ifPresent(revoked ->
+                    EReferralAccessAudit.revoked(loggedInInfo, revoked, EReferralAccessAudit.MESSAGE));
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
@@ -145,15 +149,19 @@ public class SendEReferralMessage2Action extends ActionSupport {
         if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0
                 && !SmartPrivileges.hasPatientChartAccess(
                         securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
+            EReferralAccessAudit.chartClosed(
+                    loggedInInfo, serviceRequestId, entity.getDemographicNo(), EReferralAccessAudit.MESSAGE);
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
         Boolean persisted = persistMessageAtomically(loggedInInfo.getLoggedInProviderNo());
         if (!Boolean.TRUE.equals(persisted)) {
+            EReferralAccessAudit.revoked(loggedInInfo, entity, EReferralAccessAudit.MESSAGE);
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
 
+        EReferralAccessAudit.done(loggedInInfo, LogConst.ADD, entity, EReferralAccessAudit.MESSAGE);
         redirectToDetail(request, response, serviceRequestId);
         return NONE;
     }
@@ -190,7 +198,7 @@ public class SendEReferralMessage2Action extends ActionSupport {
         communicationDao.persist(comm);
 
         Optional<SmartPlatformConfig> configOpt = configDao.findSingleton();
-        if (configOpt.isPresent() && isOutboundDeliveryConfigured(configOpt.get())) {
+        if (configOpt.isPresent() && configOpt.get().isMessageDeliveryConfigured()) {
             EReferralEventCode eventCode = isRmsTarget
                     ? EReferralEventCode.SEND_COMMUNICATION_FROM_PROVIDER
                     : EReferralEventCode.SEND_COMMUNICATION_FROM_REQUESTER;
@@ -210,13 +218,6 @@ public class SendEReferralMessage2Action extends ActionSupport {
             messageLogDao.persist(staged);
         }
         return Boolean.TRUE;
-    }
-
-    private static boolean isOutboundDeliveryConfigured(SmartPlatformConfig config) {
-        return config.isEnabled()
-                && config.isDirectMessagingEnabled()
-                && config.getPccgEndpointUrl() != null
-                && !config.getPccgEndpointUrl().isBlank();
     }
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",

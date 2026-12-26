@@ -71,7 +71,7 @@
              data-inbox-inline="${vm.inboxInline() ? 'true' : 'false'}"
              data-inbox-window="${vm.inWindow() ? 'true' : 'false'}">
             <div class="alert alert-warning" role="alert">
-                <fmt:message key="oscarMDS.segmentDisplay.msgUnreadable"/>
+                <fmt:message key="${requestScope.hrmReportTooLarge ? 'hrm.tooLarge.explanation' : 'oscarMDS.segmentDisplay.msgUnreadable'}"/>
             </div>
         </div>
     </c:when>
@@ -82,6 +82,8 @@
 
             <div id="carlos-hrm-action-bar" class="d-flex flex-wrap align-items-center gap-2 mb-2">
                 <c:choose>
+                    <%-- An attachment CARLOS cannot print is offered for download below instead. --%>
+                    <c:when test="${!vm.printable()}"></c:when>
                     <c:when test="${!vm.inboxInline()}">
                         <form method="post" action="${carlos:forHtmlAttribute(ctxPath)}/hospitalReportManager/PrintHRMReport" class="d-inline">
                             <input type="hidden" name="CSRF-TOKEN" value=""/>
@@ -161,7 +163,57 @@
                                 <fmt:message key="hrm.status.banner.preliminary"/>
                             </div>
                         </c:when>
+                        <c:when test="${requestScope.hrmStatusBanner.kind().name() eq 'UNDEFINED'}">
+                            <fmt:message key="hrm.status.banner.undefined" var="undefinedStatusText">
+                                <fmt:param value="${requestScope.hrmStatusBanner.rawCode()}"/>
+                            </fmt:message>
+                            <div id="carlos-hrm-status-banner" class="alert alert-info mb-2" role="alert">
+                                ${carlos:forHtml(undefinedStatusText)}
+                            </div>
+                        </c:when>
                     </c:choose>
+                </c:if>
+                <c:if test="${vm.reportCount() > 1}">
+                    <fmt:message key="hrm.moreReportsInFile" var="moreReportsText">
+                        <fmt:param value="${vm.reportCount()}"/>
+                    </fmt:message>
+                    <div class="alert alert-warning mb-2" role="alert">${carlos:forHtml(moreReportsText)}</div>
+                </c:if>
+                <c:if test="${not empty vm.unknownRecipients()}">
+                    <fmt:message key="hrm.unknownRecipient.notice" var="unknownRecipientText">
+                        <fmt:param value="${vm.unknownRecipients()}"/>
+                    </fmt:message>
+                    <div id="carlos-hrm-unknown-recipient${vm.reportId()}" class="alert alert-warning mb-2" role="alert">
+                        <div>${carlos:forHtml(unknownRecipientText)}</div>
+                        <button type="button" class="btn btn-sm btn-outline-secondary mt-1"
+                                <c:if test="${empty vm.assignedProviders()}">hidden="hidden"</c:if>
+                                onclick="carlosHrmDismissUnknownRecipient('${vm.reportId()}'); return false;">
+                            <fmt:message key="hrm.unknownRecipient.dismiss"/>
+                        </button>
+                        <div id="unknownrecipientstatus${vm.reportId()}" class="small"></div>
+                    </div>
+                </c:if>
+                <c:if test="${vm.chartCorrection() != null}">
+                    <c:set var="otherChart" value="${vm.chartCorrection()}"/>
+                    <div id="carlos-hrm-chart-correction${vm.reportId()}" class="alert alert-warning mb-2" role="alert">
+                        <c:choose>
+                            <c:when test="${!otherChart.moved()}"><fmt:message key="hrm.chartCorrection.removed"/></c:when>
+                            <c:when test="${empty otherChart.demographicNo()}"><fmt:message key="hrm.chartCorrection.movedUnnamed"/></c:when>
+                            <c:otherwise>
+                                <fmt:message key="hrm.chartCorrection.moved" var="chartCorrectionText">
+                                    <fmt:param value="${otherChart.demographicName()}"/>
+                                </fmt:message>
+                                <div>${carlos:forHtml(chartCorrectionText)}</div>
+                                <button type="button" class="btn btn-sm btn-outline-secondary mt-1"
+                                        data-demographic-no="${carlos:forHtmlAttribute(otherChart.demographicNo())}"
+                                        data-demographic-name="${carlos:forHtmlAttribute(otherChart.demographicName())}"
+                                        onclick="carlosHrmFileWithOtherVersion('${vm.reportId()}', this); return false;">
+                                    <fmt:message key="hrm.chartCorrection.fileThere"/>
+                                </button>
+                                <div id="chartcorrectionstatus${vm.reportId()}" class="small"></div>
+                            </c:otherwise>
+                        </c:choose>
+                    </div>
                 </c:if>
                 <c:if test="${vm.notLatestVersion()}">
                     <div class="alert alert-warning mb-2" role="alert">
@@ -180,10 +232,20 @@
                                     <c:choose>
                                         <c:when test="${rel.currentReport()}">
                                             <span>${carlos:forHtml(not empty rel.reportDateDisplay() ? rel.reportDateDisplay() : unknownDateLabel)}
-                                                <c:if test="${not empty rel.description()}"> — ${carlos:forHtml(rel.description())}</c:if> (Current)</span>
+                                                <c:if test="${not empty rel.description()}"> — ${carlos:forHtml(rel.description())}</c:if> (<fmt:message key="hrm.version.thisReport"/>)</span>
                                         </c:when>
                                         <c:otherwise>
-                                            <a href="${carlos:forHtmlAttribute(ctxPath)}/hospitalReportManager/Display?id=${rel.id()}">
+                                            <%-- Sign-off closes only an inbox window. The report page keeps the patient when the related report is filed to them, else uses its own. --%>
+                                            <c:url var="relatedUrl" value="/hospitalReportManager/Display">
+                                                <c:param name="id" value="${rel.id()}"/>
+                                                <c:if test="${vm.inWindow()}">
+                                                    <c:param name="inWindow" value="true"/>
+                                                </c:if>
+                                                <c:if test="${not empty vm.linkedDemographicNo()}">
+                                                    <c:param name="demographicNo" value="${vm.linkedDemographicNo()}"/>
+                                                </c:if>
+                                            </c:url>
+                                            <a href="${carlos:forHtmlAttribute(relatedUrl)}">
                                                 ${carlos:forHtml(not empty rel.reportDateDisplay() ? rel.reportDateDisplay() : unknownDateLabel)}
                                                 <c:if test="${not empty rel.description()}"> — ${carlos:forHtml(rel.description())}</c:if>
                                             </a>
@@ -204,29 +266,39 @@
             <div class="row g-3">
                 <div class="col-lg-8">
                     <div id="hrmReportContent" class="border rounded p-3 bg-white mb-3">
+                        <c:if test="${!vm.printable()}">
+                            <p class="small text-muted mb-2"><fmt:message key="hrm.print.attachmentNotPrintable"/></p>
+                        </c:if>
+                        <%-- The report number names the row: two stored copies share one checksum, and an older row can have none. --%>
+                        <c:url var="attachmentUrl" value="/hospitalReportManager/HRMDownloadFile">
+                            <c:param name="hrmDocumentId" value="${vm.reportId()}"/>
+                            <c:if test="${not empty vm.downloadHash()}">
+                                <c:param name="hash" value="${vm.downloadHash()}"/>
+                            </c:if>
+                        </c:url>
                         <c:choose>
                             <c:when test="${vm.binaryPreviewKind().name() eq 'PDF'}">
                                 <div class="mb-2">
-                                    <a href="${carlos:forHtmlAttribute(ctxPath)}/hospitalReportManager/HRMDownloadFile?hash=${carlos:forUriComponent(vm.downloadHash())}">
+                                    <a href="${carlos:forHtmlAttribute(attachmentUrl)}">
                                         Download Attachment (${carlos:forHtml(vm.fileExtension())})
                                     </a>
                                 </div>
-                                <iframe src="${carlos:forHtmlAttribute(ctxPath)}/hospitalReportManager/HRMDownloadFile?hash=${carlos:forUriComponent(vm.downloadHash())}&amp;disposition=inline"
+                                <iframe src="${carlos:forHtmlAttribute(attachmentUrl)}&amp;disposition=inline"
                                         title="HRM PDF Report"
                                         style="width: 100%; height: 700px; border: 1px solid #ccc;"></iframe>
                             </c:when>
                             <c:when test="${vm.binaryPreviewKind().name() eq 'IMAGE'}">
                                 <div class="mb-2">
-                                    <a href="${carlos:forHtmlAttribute(ctxPath)}/hospitalReportManager/HRMDownloadFile?hash=${carlos:forUriComponent(vm.downloadHash())}">
+                                    <a href="${carlos:forHtmlAttribute(attachmentUrl)}">
                                         Download Attachment (${carlos:forHtml(vm.fileExtension())})
                                     </a>
                                 </div>
-                                <img src="${carlos:forHtmlAttribute(ctxPath)}/hospitalReportManager/HRMDownloadFile?hash=${carlos:forUriComponent(vm.downloadHash())}"
+                                <img src="${carlos:forHtmlAttribute(attachmentUrl)}"
                                      alt="HRM Binary Report" class="img-fluid"/>
                             </c:when>
                             <c:when test="${vm.binaryPreviewKind().name() eq 'DOWNLOAD_ONLY'}">
                                 <div class="mb-2">
-                                    <a href="${carlos:forHtmlAttribute(ctxPath)}/hospitalReportManager/HRMDownloadFile?hash=${carlos:forUriComponent(vm.downloadHash())}">
+                                    <a href="${carlos:forHtmlAttribute(attachmentUrl)}">
                                         Download Attachment (${carlos:forHtml(vm.fileExtension())})
                                     </a>
                                 </div>
@@ -279,6 +351,15 @@
                                     </c:forEach>
                                     </tbody>
                                 </table>
+                                <%-- Grouped by the report number alone: the notice above is shown only for a stored link. --%>
+                                <c:if test="${empty vm.relatedReports()}">
+                                    <div id="carlos-hrm-similar-notice${vm.reportId()}" class="mt-2">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary"
+                                                onclick="carlosHrmDetachReport('${vm.reportId()}'); return false;">
+                                            Mark as Independent Report
+                                        </button>
+                                    </div>
+                                </c:if>
                             </c:if>
                         </div>
                     </c:if>

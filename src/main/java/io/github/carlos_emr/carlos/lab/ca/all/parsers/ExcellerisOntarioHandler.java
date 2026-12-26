@@ -45,12 +45,12 @@ import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 
@@ -66,6 +66,7 @@ import ca.uhn.hl7v2.parser.Parser;
 import ca.uhn.hl7v2.parser.PipeParser;
 import ca.uhn.hl7v2.util.Terser;
 import ca.uhn.hl7v2.validation.impl.NoValidation;
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -82,6 +83,9 @@ public class ExcellerisOntarioHandler implements MessageHandler {
             "MICROGCMT", "MICROGRT", "MICROBCT", "TRANSCRIP", "NOTIF");
 
     public static final String VIHARTF = "CELLPATHR";
+
+    /** Two double quotes are HL7's way to say that a field has no value. */
+    private static final String HL7_NULL = "\"\"";
 
     public static enum OBX_DATA_TYPES {NM, ST, CE, TX, FT} // Numeric, String, Coded Element, Text, String
 
@@ -132,7 +136,8 @@ public class ExcellerisOntarioHandler implements MessageHandler {
     /**
      * The checks a NEW upload must pass before it is stored: MSH-9 is {@code ORU^R01} (HAPI picks
      * the structure from MSH-9.3 alone, so an {@code ADT^A01^ORU_R01} message would otherwise
-     * parse as a lab report), and the report names exactly one patient and at least one order.
+     * parse as a lab report), the report names exactly one patient and at least one order, and a
+     * collection time (OBR-7), when any is sent, can be read from at least one order.
      * Not applied when a stored report is read again.
      *
      * @throws HL7Exception naming the failed check, without message content
@@ -147,6 +152,14 @@ public class ExcellerisOntarioHandler implements MessageHandler {
         if (msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTIReps() != 1
                 || msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTIReps() == 0) {
             throw new HL7Exception("ExcellerisON requires one patient and at least one order in a report");
+        }
+        // Stored without a report date, the report would be listed under the time of its envelope.
+        if (getServiceDate().isEmpty()) {
+            for (int i = 0; i < getOBRCount(); i++) {
+                if (!sentObservationDate(i).isEmpty()) {
+                    throw new HL7Exception("ExcellerisON requires an HL7 date and time in OBR-7");
+                }
+            }
         }
     }
 
@@ -216,7 +229,9 @@ public class ExcellerisOntarioHandler implements MessageHandler {
     //PID-7
     public String getDOB(){
         try{
-            return(formatDateTime(getString(msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getPIDPD1NK1NTEPV1PV2().getPID().getPid7_DateTimeOfBirth().getTimeOfAnEvent().getValue())).substring(0, 10));
+            String born = DefaultGenericHandler.birthDateAsSent(msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getPIDPD1NK1NTEPV1PV2().getPID().getPid7_DateTimeOfBirth().getTimeOfAnEvent().getValue());
+            // The patient search does not compare UNKNOWN, so it stands only for a birth date that was not sent.
+            return born.isEmpty() ? "UNKNOWN" : born;
         }catch(Exception e){
             return("UNKNOWN");
         }
@@ -225,6 +240,10 @@ public class ExcellerisOntarioHandler implements MessageHandler {
     public String getAge(){
         String age = "UNKNOWN";
         String dob = getDOB();
+        // The parser of dates would read "10-05-1980" as a day in the year 10.
+        if (!dob.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            return age;
+        }
         String service = getServiceDate();
         try {
             // Some examples
@@ -233,7 +252,7 @@ public class ExcellerisOntarioHandler implements MessageHandler {
             java.util.Date serviceDate = formatter.parse(service);
             age = UtilDateUtilities.calcAgeAtDate(birthDate, serviceDate);
         } catch (ParseException e) {
-            logger.error("Could not get age", e);
+            logger.error("Could not get age: {}", LogSafe.exceptionTrace(e));
 
         }
         return age;
@@ -419,24 +438,16 @@ public class ExcellerisOntarioHandler implements MessageHandler {
         }
     }
 
-    //OBR-7
+    //OBR-7: the earliest collection time that any order of the report gives
     public String getServiceDate(){
-        int obrCount = getOBRCount();
         String earliestServiceDate = "";
-        List<String> serviceDates = new ArrayList<>();
-        for (int i = 0; i < obrCount; i++) {
-            try {
-                String date = getString(msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i).getOBR().getObservationDateTime().getTimeOfAnEvent().getValue());
-                serviceDates.add(date);
-            } catch(Exception e){
-                serviceDates.add("");
+        for (int i = 0; i < getOBRCount(); i++) {
+            String date = getObservationDate(i);
+            if (!date.isEmpty() && (earliestServiceDate.isEmpty() || date.compareTo(earliestServiceDate) < 0)) {
+                earliestServiceDate = date;
             }
         }
-
-        for (String reportStatusChangeDate : serviceDates) {
-            if (earliestServiceDate.isEmpty() || reportStatusChangeDate.compareTo(earliestServiceDate) < 0) { earliestServiceDate = reportStatusChangeDate; }
-        }
-        return earliestServiceDate.isEmpty() ? earliestServiceDate : formatDateTime(earliestServiceDate);
+        return earliestServiceDate;
     }
 
     //OBR-6
@@ -448,24 +459,30 @@ public class ExcellerisOntarioHandler implements MessageHandler {
         }
     }
 
-    //OBR-22
+    /**
+     * OBR-22: when the status of the report last changed.
+     *
+     * @return the latest time that any order gives; when none can be read, the text as it was sent,
+     *         because an unusual time must never keep a result from being shown
+     */
     public String getReportStatusChangeDate() {
-        int obrCount = getOBRCount();
-        String latestReportStatusChangeDate = "";
-        List<String> reportStatusChangeDates = new ArrayList<>();
-        for (int i = 0; i < obrCount; i++) {
+        String latest = "";
+        String unreadable = "";
+        for (int i = 0; i < getOBRCount(); i++) {
+            String sent;
             try {
-                String date = getString(msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i).getOBR().getResultsRptStatusChngDateTime().getTimeOfAnEvent().getValue());
-                reportStatusChangeDates.add(date);
-            } catch(Exception e){
-                reportStatusChangeDates.add("");
+                sent = getString(msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i).getOBR().getResultsRptStatusChngDateTime().getTimeOfAnEvent().getValue());
+            } catch (Exception e) {
+                sent = "";
+            }
+            String shown = formatDateTime(sent);
+            if (shown.compareTo(latest) > 0) {
+                latest = shown;
+            } else if (shown.isEmpty() && unreadable.isEmpty() && !HL7_NULL.equals(sent)) {
+                unreadable = sent;
             }
         }
-
-        for (String reportStatusChangeDate : reportStatusChangeDates) {
-            if (latestReportStatusChangeDate.isEmpty() || reportStatusChangeDate.compareTo(latestReportStatusChangeDate) > 0) { latestReportStatusChangeDate = reportStatusChangeDate; }
-        }
-        return latestReportStatusChangeDate.isEmpty() ? latestReportStatusChangeDate : formatDateTime(latestReportStatusChangeDate);
+        return latest.isEmpty() ? unreadable : latest;
     }
 
     //OBR-25
@@ -723,7 +740,7 @@ public class ExcellerisOntarioHandler implements MessageHandler {
 
     public String getOBXResult(int i, int j) {
         try {
-            return (getString(Terser.get(msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i).getOBXNTE(j).getOBX(), 5, 0, 1, 1)));
+            return TextObservationValue.read(getOBXSegment(i, j), this::getString);
         } catch (Exception e) {
             return ("");
         }
@@ -823,13 +840,33 @@ public class ExcellerisOntarioHandler implements MessageHandler {
         return count;
     }
 
-    //OBX-14
-    public String getTimeStamp(int i, int j) {
+    /**
+     * OBR-7 of one order: when its specimen was collected.
+     *
+     * @return the time as it is displayed, empty when the order has none that can be read
+     */
+    public String getObservationDate(int i) {
+        return formatDateTime(sentObservationDate(i));
+    }
+
+    private String sentObservationDate(int i) {
         try {
-            return (formatDateTime(getString(msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i).getOBXNTE(j).getOBX().getDateTimeOfTheObservation().getTimeOfAnEvent().getValue())));
+            String sent = getString(msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i).getOBR().getObservationDateTime().getTimeOfAnEvent().getValue());
+            return HL7_NULL.equals(sent) ? "" : sent;
         } catch (Exception e) {
             return ("");
         }
+    }
+
+    //OBX-14, which a laboratory may leave empty when the time of the order (OBR-7) holds for the result
+    public String getTimeStamp(int i, int j) {
+        String own;
+        try {
+            own = formatDateTime(getString(msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i).getOBXNTE(j).getOBX().getDateTimeOfTheObservation().getTimeOfAnEvent().getValue()));
+        } catch (Exception e) {
+            own = "";
+        }
+        return own.isEmpty() ? getObservationDate(i) : own;
     }
 
     public boolean isOBXAbnormal(int i, int j) {
@@ -904,7 +941,6 @@ public class ExcellerisOntarioHandler implements MessageHandler {
      */
     public ArrayList<String> getHeaders() {
         int i;
-        int arraySize;
         int k = 0;
 
         ArrayList<String> headers = new ArrayList<String>();
@@ -914,9 +950,7 @@ public class ExcellerisOntarioHandler implements MessageHandler {
             for (i = 0; i < msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTIReps(); i++) {
 
                 currentHeader = getObservationHeader(i, 0);
-                arraySize = headers.size();
-                if (arraySize == 0 || !currentHeader.equals(headers.get(arraySize - 1))) {
-                    logger.debug("Adding header: '" + currentHeader + "' to list");
+                if (!headers.contains(currentHeader)) {
                     headers.add(currentHeader);
                 }
 
@@ -966,21 +1000,7 @@ public class ExcellerisOntarioHandler implements MessageHandler {
 
 
     private String formatDateTime(String plain) {
-        String stringFormat = "yyyy-MM-dd HH:mm:ss";
-
-        if (plain == null || plain.trim().equals("")) return "";
-
-        if (plain.length() == 19) {
-            Date date = UtilDateUtilities.StringToDate(plain, "yyyyMMddHHmmssZ");
-            return UtilDateUtilities.DateToString(date, stringFormat);
-        }
-
-        String dateFormat = "yyyyMMddHHmmss";
-        dateFormat = dateFormat.substring(0, plain.length());
-        stringFormat = stringFormat.substring(0, stringFormat.lastIndexOf(dateFormat.charAt(dateFormat.length() - 1)) + 1);
-
-        Date date = UtilDateUtilities.StringToDate(plain, dateFormat);
-        return UtilDateUtilities.DateToString(date, stringFormat);
+        return ObservationTime.display(plain);
     }
 
     private String getString(String retrieve) {

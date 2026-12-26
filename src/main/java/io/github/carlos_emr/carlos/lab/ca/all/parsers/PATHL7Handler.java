@@ -42,6 +42,7 @@ package io.github.carlos_emr.carlos.lab.ca.all.parsers;
 
 import ca.uhn.hl7v2.HL7Exception;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Hl7Utils;
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import ca.uhn.hl7v2.model.Type;
 import ca.uhn.hl7v2.model.Varies;
 import ca.uhn.hl7v2.model.v23.datatype.ED;
@@ -56,6 +57,7 @@ import ca.uhn.hl7v2.util.Terser;
 import ca.uhn.hl7v2.validation.impl.NoValidation;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
@@ -454,12 +456,9 @@ public class PATHL7Handler implements MessageHandler {
         int count = 0;
         try {
             count = msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATIONReps();
-            // if count is 1 there may only be an nte segment and no obx segments so check
-            if (count == 1) {
-                String test = msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(0).getOBX().getObservationIdentifier().getIdentifier().getValue();
-                // logger.info("name: "+test);
-                if (test == null)
-                    count = 0;
+            // An order with a comment and no result can hold one empty OBX. OBX-3.1 is optional on a real result.
+            if (count == 1 && msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(0).getOBX().isEmpty()) {
+                count = 0;
             }
         } catch (Exception e) {
             logger.error("Error retrieving obx count", e);
@@ -548,7 +547,7 @@ public class PATHL7Handler implements MessageHandler {
 
                 }
             }
-            return (getString(Terser.get(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX(), 5, 0, 1, 1)));
+            return TextObservationValue.read(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX(), this::getString);
         } catch (Exception e) {
             return ("");
         }
@@ -765,7 +764,6 @@ public class PATHL7Handler implements MessageHandler {
      */
     public ArrayList<String> getHeaders() {
         int i;
-        int arraySize;
         int k = 0;
 
         ArrayList<String> headers = new ArrayList<String>();
@@ -775,8 +773,7 @@ public class PATHL7Handler implements MessageHandler {
             for (i = 0; i < msg.getRESPONSE().getORDER_OBSERVATIONReps(); i++) {
 
                 currentHeader = getObservationHeader(i, 0);
-                arraySize = headers.size();
-                if (arraySize == 0 || !currentHeader.equals(headers.get(arraySize - 1))) {
+                if (!headers.contains(currentHeader)) {
                     //logger.info("Adding header: '"+currentHeader+"' to list");
                     headers.add(currentHeader);
                 }
@@ -858,7 +855,7 @@ public class PATHL7Handler implements MessageHandler {
             return "";
         }
 
-        plain = plain.trim();
+        plain = ObservationTime.serverDigits(plain.trim());
 
         try {
             SimpleDateFormat outputFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
@@ -968,7 +965,7 @@ public class PATHL7Handler implements MessageHandler {
             }
 
         } catch (ParseException e) {
-            MiscUtils.getLogger().error("Error while parsing date time: " + plain, e);
+            MiscUtils.getLogger().error("Error while parsing date time: {}", LogSafe.exceptionTrace(e));
 
             // Try one more fallback: if it looks like an incomplete time format, try to fix it
             try {
@@ -997,7 +994,7 @@ public class PATHL7Handler implements MessageHandler {
             Date date = stringToDate.parse(plain);
             plain = dateToString.format(date);
         } catch (ParseException e) {
-            MiscUtils.getLogger().error("error while parsing date: " + plain, e);
+            MiscUtils.getLogger().error("error while parsing date: {}", LogSafe.exceptionTrace(e));
         }
         return plain;
     }

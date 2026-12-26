@@ -67,6 +67,7 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.lab.ca.all.AcknowledgementData" %>
 <%@ page import="io.github.carlos_emr.carlos.mds.data.ReportStatus" %>
+<%@ page import="io.github.carlos_emr.carlos.providers.ProviderNameResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
@@ -101,6 +102,10 @@
     ArrayList doctypes = EDocUtil.getActiveDocTypes("demographic");
 
     EDoc curdoc = EDocUtil.getDoc(documentNo);
+    if (org.apache.commons.lang3.StringUtils.isNotBlank(curdoc.getType()) && !doctypes.contains(curdoc.getType())) {
+        // The save posts the selected type, so a type that is no longer offered must stay selectable here.
+        doctypes.add(curdoc.getType());
+    }
 
     String demographicID = curdoc.getModuleId();
 
@@ -287,7 +292,7 @@
                                             for (int j = 0; j < doctypes.size(); j++) {
                                                 String doctype = (String) doctypes.get(j);
                                         %>
-                                        <option value="<carlos:encode value='<%= doctype %>' context="htmlAttribute"/>" <%=(curdoc.getType().equals(doctype)) ? " selected" : ""%>><carlos:encode value='<%= doctype %>' context="html"/>
+                                        <option value="<carlos:encode value='<%= doctype %>' context="htmlAttribute"/>" <%=(doctype.equals(curdoc.getType())) ? " selected" : ""%>><carlos:encode value='<%= doctype %>' context="html"/>
                                         </option>
                                         <%}%>
                                     </select>
@@ -632,6 +637,12 @@
                                                 form.elements["observationDate"].focus();
                                                 return false;
                                             }
+                                            // Date() carries a day past the end of the month into the next month
+                                            if (new Date(regs[0], regs[1] - 1, regs[2]).getDate() !== Number(regs[2])) {
+                                                alert("Invalid value for day: " + regs[2]);
+                                                form.elements["observationDate"].focus();
+                                                return false;
+                                            }
                                             return true;
                                         }
 
@@ -660,15 +671,14 @@
                                 <td colspan="2">
                                     Linked Providers:
                                     <%
-                                        // Filled by the schedule. Without it the list shows provider numbers.
-                                        Object providerNames = session.getAttribute("providerBean");
-                                        Properties p = providerNames instanceof Properties ? (Properties) providerNames : new Properties();
+                                        // Not the session's list of names: only the schedule fills it.
+                                        ProviderNameResolver providerNames = ProviderNameResolver.forPage(request);
                                         List<ProviderInboxItem> routeList = providerInboxRoutingDao.getProvidersWithRoutingForDocument("DOC", Integer.parseInt(docId));
                                     %>
                                     <ul>
                                         <%
                                             for (ProviderInboxItem pItem : routeList) {
-                                                String s = p.getProperty(pItem.getProviderNo(), pItem.getProviderNo());
+                                                String s = providerNames.label(pItem.getProviderNo());
                                                 if (!s.equals("0")) {
                                         %>
                                         <li><carlos:encode value='<%= s %>' context="html"/>

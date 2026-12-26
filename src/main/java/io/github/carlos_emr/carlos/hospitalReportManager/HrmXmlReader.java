@@ -23,6 +23,7 @@
  */
 package io.github.carlos_emr.carlos.hospitalReportManager;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.OmdCds;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -32,16 +33,12 @@ import io.github.carlos_emr.carlos.utility.XmlUtils;
 import jakarta.xml.bind.JAXBContext;
 import jakarta.xml.bind.JAXBException;
 import jakarta.xml.bind.Unmarshaller;
-import java.io.ByteArrayOutputStream;
+import java.io.ByteArrayInputStream;
 import java.io.File;
-import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.StringReader;
-import java.nio.ByteBuffer;
-import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CharsetDecoder;
-import java.nio.charset.CodingErrorAction;
+import java.io.InputStreamReader;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -63,7 +60,8 @@ import org.xml.sax.XMLReader;
 /**
  * Schema-validated, XXE-hardened OntarioMD HRM 1.1.2 XML reader with JDK 25 processing
  * limits (#6494), bounded file reading, {@code DOCUMENT_DIR} containment (including
- * relocated-storage basename recovery), and strict UTF-8 to {@code ISO-8859-1} fallback.
+ * relocated-storage basename recovery), and decoding by the bytes of the file
+ * ({@link HrmReportEncoding}).
  *
  * @since 2026-12-19
  */
@@ -74,7 +72,6 @@ final class HrmXmlReader {
     private static final String XSD_DIR = "/xsd/hrm/1.1.2/";
     private static final String ROOT_XSD = XSD_DIR + "ontariomd_hrm.xsd";
     private static final Set<String> ALLOWED_IMPORTS = Set.of("ontariomd_hrm_dt.xsd");
-    private static final int MAX_REPORT_XML_BYTES = 25 * 1024 * 1024;
 
     private static final String[] JDK_XML_LIMIT_PROPERTIES = {
             "http://www.oracle.com/xml/jaxp/properties/entityExpansionLimit",
@@ -121,10 +118,15 @@ final class HrmXmlReader {
         if (input == null) {
             throw new IOException("HRM XML input stream must not be null");
         }
+        return unmarshal(input.readAllBytes());
+    }
+
+    private static OmdCds unmarshal(byte[] xml)
+            throws IOException, SAXException, ParserConfigurationException, JAXBException {
         JAXBContext context = getOrInitContext();
         Schema schema = getOrInitSchema();
 
-        SAXSource source = createHardenedSaxSource(new NonClosingInputStream(input));
+        SAXSource source = createHardenedSaxSource(inputSource(xml));
         Unmarshaller unmarshaller = context.createUnmarshaller();
         unmarshaller.setSchema(schema);
         Object result = unmarshaller.unmarshal(source);
@@ -134,11 +136,24 @@ final class HrmXmlReader {
         return omdCds;
     }
 
+    private static InputSource inputSource(byte[] xml) {
+        ByteArrayInputStream bytes = new ByteArrayInputStream(xml);
+        Charset encoding = HrmReportEncoding.of(xml);
+        if (!StandardCharsets.UTF_8.equals(encoding)) {
+            // As characters, so that neither the declaration nor the encodings the parser knows play a part.
+            return new InputSource(new InputStreamReader(bytes, encoding));
+        }
+        // The parser reads the bytes itself, so it can take a leading byte order mark for what it is.
+        InputSource input = new InputSource(bytes);
+        input.setEncoding(encoding.name());
+        return input;
+    }
+
     /**
      * Resolves {@code hrmReportFileLocation} safely within {@code DOCUMENT_DIR}, reads up
-     * to {@value #MAX_REPORT_XML_BYTES} bytes, applies strict UTF-8 to {@code ISO-8859-1}
-     * fallback when necessary, and returns a parsed {@link HRMReport} (or {@code null} on
-     * any containment, I/O, or XML failure).
+     * to {@link HRMReportParser#MAX_STORED_REPORT_BYTES} bytes, decodes them as {@link HrmReportEncoding}
+     * tells, and returns a parsed {@link HRMReport} (or {@code null} on any containment, I/O,
+     * or XML failure).
      *
      * @param hrmReportFileLocation String stored report filename or relocated path
      * @return HRMReport parsed report, or {@code null} when missing, rejected, or invalid
@@ -152,32 +167,58 @@ final class HrmXmlReader {
             if (validatedFile == null) {
                 return null;
             }
-            byte[] rawBytes = readBoundedBytes(validatedFile.toPath(), MAX_REPORT_XML_BYTES);
+            byte[] rawBytes = readBoundedBytes(validatedFile.toPath(), HRMReportParser.MAX_STORED_REPORT_BYTES);
             if (rawBytes == null || rawBytes.length == 0) {
                 return null;
             }
-            String xmlText = decodeToXmlString(rawBytes);
-            OmdCds root = unmarshalXmlString(xmlText);
-            return new HRMReport(root, validatedFile.getAbsolutePath());
+            return new HRMReport(unmarshal(rawBytes), validatedFile.getAbsolutePath());
         } catch (IOException | SAXException | ParserConfigurationException | JAXBException | SecurityException e) {
             logger.warn("Unable to read or parse HRM report file: {}", LogSafe.exceptionTrace(e));
             return null;
         }
     }
 
-    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
-            value = "PATH_TRAVERSAL_IN",
-            justification = "rawLocation is rejected on traversal segments and strictly contained inside DOCUMENT_DIR via PathValidationUtils.validateExistingPath / validatePathComponent")
-    static File resolveContainedReportFile(String rawLocation) {
-        if (containsTraversalSegment(rawLocation)) {
-            throw new SecurityException("HRM report path contains traversal segment");
+    static boolean isTooLarge(String hrmReportFileLocation) {
+        if (hrmReportFileLocation == null || hrmReportFileLocation.isBlank()) {
+            return false;
         }
+        try {
+            File stored = resolveContainedReportFile(hrmReportFileLocation.trim());
+            return stored != null && stored.length() > HRMReportParser.MAX_STORED_REPORT_BYTES;
+        } catch (SecurityException e) {
+            return false;
+        }
+    }
+
+    static boolean isStored(String hrmReportFileLocation, File documentDirectory) {
+        if (hrmReportFileLocation == null || hrmReportFileLocation.isBlank()) {
+            return false;
+        }
+        try {
+            File stored = resolveContainedReportFile(hrmReportFileLocation.trim(), documentDirectory);
+            return stored != null && stored.length() > 0;
+        } catch (SecurityException e) {
+            return false;
+        }
+    }
+
+    static File resolveContainedReportFile(String rawLocation) {
         String configuredDocDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         if (configuredDocDir == null || configuredDocDir.isBlank()) {
             configuredDocDir = CarlosProperties.getInstance().getDocumentDirectory();
         }
-        File docDir = PathValidationUtils.resolveConfiguredDirectory(configuredDocDir, "DOCUMENT_DIR");
+        return resolveContainedReportFile(
+                rawLocation, PathValidationUtils.resolveConfiguredDirectory(configuredDocDir, "DOCUMENT_DIR"));
+    }
 
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+            value = "PATH_TRAVERSAL_IN",
+            justification = "rawLocation is rejected on traversal segments and strictly contained inside docDir via PathValidationUtils.validateExistingPath / validatePathComponent")
+    // rawLocation is checked for traversal segments, and every candidate is contained in docDir before it is used.
+    static File resolveContainedReportFile(String rawLocation, File docDir) {
+        if (containsTraversalSegment(rawLocation)) {
+            throw new SecurityException("HRM report path contains traversal segment");
+        }
         File directCandidate = new File(rawLocation);
         if (directCandidate.isAbsolute() || rawLocation.startsWith("/") || rawLocation.startsWith("\\")) {
             // Try direct containment first (existing file inside DOCUMENT_DIR).
@@ -218,48 +259,12 @@ final class HrmXmlReader {
 
     private static byte[] readBoundedBytes(Path path, int maxBytes) throws IOException {
         try (InputStream in = Files.newInputStream(path)) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int total = 0;
-            int n;
-            while ((n = in.read(buf)) != -1) {
-                total += n;
-                if (total > maxBytes) {
-                    throw new IOException("HRM report file exceeds maximum permitted byte size");
-                }
-                out.write(buf, 0, n);
+            byte[] bytes = in.readNBytes(maxBytes + 1);
+            if (bytes.length > maxBytes) {
+                throw new IOException("HRM report file exceeds maximum permitted byte size");
             }
-            return out.toByteArray();
+            return bytes;
         }
-    }
-
-    static String decodeToXmlString(byte[] rawBytes) {
-        CharsetDecoder utf8Decoder = StandardCharsets.UTF_8.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT);
-        try {
-            return utf8Decoder.decode(ByteBuffer.wrap(rawBytes)).toString();
-        } catch (CharacterCodingException notUtf8) {
-            return StandardCharsets.ISO_8859_1.decode(ByteBuffer.wrap(rawBytes)).toString();
-        }
-    }
-
-    static byte[] normalizeToUtf8(byte[] rawBytes) {
-        return decodeToXmlString(rawBytes).getBytes(StandardCharsets.UTF_8);
-    }
-
-    private static OmdCds unmarshalXmlString(String xmlText)
-            throws IOException, SAXException, ParserConfigurationException, JAXBException {
-        JAXBContext context = getOrInitContext();
-        Schema schema = getOrInitSchema();
-        SAXSource source = createHardenedSaxSource(new InputSource(new StringReader(xmlText)));
-        Unmarshaller unmarshaller = context.createUnmarshaller();
-        unmarshaller.setSchema(schema);
-        Object result = unmarshaller.unmarshal(source);
-        if (!(result instanceof OmdCds omdCds)) {
-            throw new JAXBException("Unexpected HRM root element type");
-        }
-        return omdCds;
     }
 
     private static JAXBContext getOrInitContext() throws JAXBException {
@@ -275,6 +280,10 @@ final class HrmXmlReader {
         }
     }
 
+    // XXE_SCHEMA_FACTORY: the factory refuses external DTDs, and the resolver admits only the bundled schema files.
+    @SuppressFBWarnings(
+            value = "XXE_SCHEMA_FACTORY",
+            justification = "XmlUtils.createSecureSchemaFactory refuses external DTDs and the classpath resolver admits only the bundled OntarioMD schema files")
     private static Schema getOrInitSchema() throws IOException, SAXException {
         Schema current = cachedSchema;
         if (current != null) {
@@ -295,11 +304,6 @@ final class HrmXmlReader {
             }
             return cachedSchema;
         }
-    }
-
-    private static SAXSource createHardenedSaxSource(InputStream stream)
-            throws ParserConfigurationException, SAXException {
-        return createHardenedSaxSource(new InputSource(stream));
     }
 
     private static SAXSource createHardenedSaxSource(InputSource inputSource)
@@ -325,16 +329,5 @@ final class HrmXmlReader {
             }
         }
         return new SAXSource(reader, inputSource);
-    }
-
-    private static final class NonClosingInputStream extends FilterInputStream {
-        private NonClosingInputStream(InputStream in) {
-            super(in);
-        }
-
-        @Override
-        public void close() {
-            // Deliberately keep caller's InputStream open.
-        }
     }
 }

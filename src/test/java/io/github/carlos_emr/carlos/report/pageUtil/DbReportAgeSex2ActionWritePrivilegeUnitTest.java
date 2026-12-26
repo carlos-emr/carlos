@@ -23,13 +23,15 @@ package io.github.carlos_emr.carlos.report.pageUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
+
+import java.time.LocalDate;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -120,9 +122,12 @@ class DbReportAgeSex2ActionWritePrivilegeUnitTest extends CarlosUnitTestBase {
     @DisplayName("should regenerate age/sex report data when caller holds write privilege")
     void shouldRegenerateData_whenWritePrivilegeHeld(String secObject) throws Exception {
         when(securityInfoManager.hasPrivilege(loggedInInfo, secObject, SecurityInfoManager.WRITE, null)).thenReturn(true);
+        LocalDate before = LocalDate.now();
 
         assertThat(new DbReportAgeSex2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
-        verify(reportAgeSexDao).deleteAllByDate(any());
-        verify(reportAgeSexDao).populateAll(eq("1800"));
+
+        // One call, so that the old rows leave and the new ones arrive in one transaction.
+        verify(reportAgeSexDao).rebuild(argThat(date -> !date.isBefore(before) && !date.isAfter(LocalDate.now())));
+        verifyNoMoreInteractions(reportAgeSexDao);
     }
 }

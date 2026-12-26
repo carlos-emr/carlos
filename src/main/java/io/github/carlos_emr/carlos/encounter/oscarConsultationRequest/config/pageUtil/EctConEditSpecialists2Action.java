@@ -31,7 +31,6 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
 import java.io.IOException;
-import java.util.ResourceBundle;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -75,9 +74,8 @@ public class EctConEditSpecialists2Action extends ActionSupport {
             return NONE;
         }
 
-        ResourceBundle oscarR = ResourceBundle.getBundle("oscarResources", request.getLocale());
-
-        boolean deleteRequested = delete.equals(oscarR.getString("encounter.oscarConsultationRequest.config.EditSpecialists.btnDeleteSpecialist"));
+        // The button posts this word in every language; only its label is translated.
+        boolean deleteRequested = "Delete".equals(delete);
 
         ProfessionalSpecialistDao professionalSpecialistDao = (ProfessionalSpecialistDao) SpringUtils.getBean(ProfessionalSpecialistDao.class);
 

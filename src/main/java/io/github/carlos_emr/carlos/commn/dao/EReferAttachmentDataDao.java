@@ -48,7 +48,8 @@ public interface EReferAttachmentDataDao extends AbstractDao<EReferAttachmentDat
 
     /**
      * Removes a single pending attachment from its parent eReferral queue under a parent-first
-     * pessimistic write lock, deleting the parent queue row only if zero child rows remain.
+     * pessimistic write lock, deleting the parent queue row only if zero child rows remain. A batch
+     * that Ocean has collected (archived) is left as it is.
      *
      * @param data EReferAttachmentData pending attachment entry to remove (may be detached)
      */
@@ -57,7 +58,7 @@ public interface EReferAttachmentDataDao extends AbstractDao<EReferAttachmentDat
     /**
      * Removes all recent unarchived pending attachment rows matching the document/lab ID, type,
      * patient demographic number, and creation cutoff under ascending parent-ID pessimistic write
-     * locks without deleting empty parent queue rows.
+     * locks, and deletes the patient's waiting parent queue rows that hold no attachment afterwards.
      *
      * @param docId int positive document or lab identifier
      * @param type String non-blank attachment type code

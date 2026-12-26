@@ -21,59 +21,71 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto;
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 
-/** Exact OSCAR stable columns preserved for recovery outside the native CDS capture. */
+/**
+ * The live columns an OSCAR 19 import adds to keep source values CARLOS has no column for. They
+ * are recovery copies: no page of CARLOS shows or writes them, some hold old passwords, and an
+ * export never captures them.
+ *
+ * <p>{@code cds-export/o19-archived-columns.json} names the source columns of each table. It is
+ * derived from the import manifest ({@code debian/assets/o19-manifest/o19map_schema.json}), and
+ * {@code CdsExportO19ArchiveReadSupportUnitTest} keeps the two in step. A column is known by its
+ * table and name, never by the prefix alone: one that only a clinic's own OSCAR had may hold
+ * anything, so it still needs review.
+ */
 public final class CdsExportO19ArchiveReadSupport {
-    private static final String TEXT_255 = "varchar(255)";
-
-    // carlos-ctl adds a nullable twin only for columns present in the source dump.
-    private static final Map<String, Map<String, String>> TYPES =
-            Map.of(
-                    "CVCImmunization",
-                    Map.of(
-                            "import_archived_route", "varchar(10)",
-                            "import_archived_shelfStatus", TEXT_255,
-                            "import_archived_strength", TEXT_255,
-                            "import_archived_typicalDose", TEXT_255,
-                            "import_archived_typicalDoseUofM", TEXT_255),
-                    "DHIRSubmissionLog",
-                    Map.of("import_archived_contentLocation", TEXT_255, "import_archived_status", TEXT_255),
-                    "formRourke2017", Map.of("import_archived_ID", "int(10)"),
-                    "erefer_attachment", Map.of("import_archived_archived", "tinyint(1)"));
-
-    // The importer preserves the source encoding. Pin each reviewed collation to its charset.
-    private static final Map<String, String> ENCODINGS =
-            Map.of(
-                    "latin1_swedish_ci", "latin1",
-                    "utf8mb3_general_ci", "utf8mb3",
-                    "utf8mb4_general_ci", "utf8mb4",
-                    "utf8mb4_uca1400_ai_ci", "utf8mb4");
+    private static final Map<String, Set<String>> COLUMNS = load();
 
     private CdsExportO19ArchiveReadSupport() {}
 
-    static boolean isArchived(String table, String name) {
-        return TYPES.getOrDefault(table, Map.of()).containsKey(name);
+    /** Whether the import keeps a source column of this table under this name. */
+    public static boolean isArchived(String table, String name) {
+        return name != null && COLUMNS.getOrDefault(table, Set.of()).contains(name);
     }
 
-    /** Leave every unexpected column or altered descriptor in the exact schema comparison. */
+    /**
+     * The table without the preserved columns; every other column or altered descriptor stays in
+     * the exact schema comparison. The importer copies the type and encoding of the clinic's own
+     * column, which no contract can pin, but always adds it nullable and never generated.
+     */
     public static CdsExportTableSchemaDto nativeSchema(CdsExportTableSchemaDto actual) {
-        var types = TYPES.get(actual.table());
-        if (types == null) return actual;
+        if (!COLUMNS.containsKey(actual.table())) return actual;
         var nativeColumns = new ArrayList<>(actual.columns());
-        nativeColumns.removeIf(column -> {
-            String type = types.get(column.name());
-            if (type == null) return false;
-            if (!type.startsWith("varchar(")) {
-                return column.equals(new CdsExportTableSchemaDto.Column(column.name(), type, "YES", null, null, null));
-            }
-            return ENCODINGS.entrySet().stream()
-                            .anyMatch(encoding -> column.equals(new CdsExportTableSchemaDto.Column(
-                                    column.name(), type, "YES", encoding.getValue(), encoding.getKey(), null)));
-        });
+        nativeColumns.removeIf(column -> isArchived(actual.table(), column.name())
+                && "YES".equals(column.nullable())
+                && column.expression() == null);
         return new CdsExportTableSchemaDto(
                 actual.table(), actual.engine(), nativeColumns, actual.primaryKeyColumns());
+    }
+
+    private static Map<String, Set<String>> load() {
+        try (var input = CdsExportO19ArchiveReadSupport.class.getResourceAsStream(
+                "/cds-export/o19-archived-columns.json")) {
+            if (input == null) throw new IOException("CDS_EXPORT_O19_ARCHIVED_COLUMNS_MISSING");
+            var tables = new ObjectMapper().readValue(input, new TypeReference<Map<String, List<String>>>() {});
+            return tables.entrySet().stream().collect(Collectors.toMap(
+                    Map.Entry::getKey, table -> archived(table.getValue())));
+        } catch (IOException unreadable) {
+            throw new IllegalStateException("CDS_EXPORT_O19_ARCHIVED_COLUMNS_INVALID", unreadable);
+        }
+    }
+
+    private static Set<String> archived(List<String> sources) {
+        // MariaDB compares column names without case, and the importer keeps the spelling of the
+        // clinic's own dump.
+        var names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for (String source : sources) names.add("import_archived_" + source);
+        return Collections.unmodifiableSet(names);
     }
 }

@@ -162,7 +162,7 @@
         }
 
         function graphHC(age, hc) {
-            if ((hc != "") && (age != "") && isInteger(hc) && isInteger(age)) {
+            if ((hc != "") && isInteger(hc) && isInteger(age)) {
                 if ((hc >= 28) && (hc < 54) && (age >= 0) && (age < 38)) {
                     fHeadCirc(age, hc, "<img src='<%=red%>'>");
                 }

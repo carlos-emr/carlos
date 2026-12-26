@@ -30,6 +30,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -59,6 +60,7 @@ import io.github.carlos_emr.carlos.integration.hrm.schedule.HrmSftpPollingSchedu
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmSftpPollingOrchestrator;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpClient;
+import io.github.carlos_emr.carlos.integration.hrm.sftp.JschHrmSftpClient;
 import io.github.carlos_emr.carlos.integration.hrm.web.HrmAdminConfigViewModel;
 import io.github.carlos_emr.carlos.integration.hrm.web.SaveHrmConfig2Action;
 import io.github.carlos_emr.carlos.integration.hrm.web.ViewHrmConfig2Action;
@@ -68,6 +70,7 @@ import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.Query;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.RandomAccessFile;
@@ -173,6 +176,34 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepPolling_whenTheServerClockIsSetBack() {
+        HrmSftpPollingOrchestrator orchestrator = mock(HrmSftpPollingOrchestrator.class);
+        when(orchestrator.getActivePollIntervalMinutes()).thenReturn(30);
+        AtomicReference<Instant> serverTime = new AtomicReference<>(Instant.parse("2026-12-20T15:00:00Z"));
+        Clock clock = mock(Clock.class);
+        when(clock.instant()).thenAnswer(ignored -> serverTime.get());
+        HrmSftpPollingScheduler scheduler =
+                new HrmSftpPollingScheduler(new HrmFeatureAvailability(() -> "ON"), orchestrator, clock);
+
+        scheduler.tick();
+        serverTime.set(Instant.parse("2026-12-20T15:29:00Z"));
+        scheduler.tick();
+        verify(orchestrator, times(1)).runScheduledPoll();
+
+        serverTime.set(Instant.parse("2026-12-18T15:30:00Z"));
+        scheduler.tick();
+        verify(orchestrator, times(2)).runScheduledPoll();
+
+        // From here the interval counts from the corrected time: no more than one poll in 30 minutes.
+        serverTime.set(Instant.parse("2026-12-18T15:59:00Z"));
+        scheduler.tick();
+        verify(orchestrator, times(2)).runScheduledPoll();
+        serverTime.set(Instant.parse("2026-12-18T16:00:00Z"));
+        scheduler.tick();
+        verify(orchestrator, times(3)).runScheduledPoll();
+    }
+
+    @Test
     void shouldHardenSpoolingEmptyMediaEnumStringsNonExistentAndBounds_inReadHrmFile(@TempDir Path tempDir)
             throws Exception {
         Path spoolDir = Files.createDirectories(tempDir.resolve("spool"));
@@ -252,6 +283,9 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         emField.set(dao, em);
 
         Instant now = Instant.parse("2026-12-20T12:00:00Z");
+        Query databaseClock = mock(Query.class);
+        when(databaseClock.getSingleResult()).thenReturn(now.getEpochSecond());
+        when(em.createNativeQuery("SELECT UNIX_TIMESTAMP()")).thenReturn(databaseClock);
         HrmPollLock activeLock = new HrmPollLock();
         activeLock.setLockName(HrmPollLock.DEFAULT_LOCK_NAME);
         activeLock.setOwnerNode("node-same:11111111-1111-1111-1111-111111111111");
@@ -264,7 +298,6 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         assertThat(dao.tryAcquireLease(
                 HrmPollLock.DEFAULT_LOCK_NAME,
                 activeLock.getOwnerNode(),
-                now,
                 Duration.ofMinutes(15),
                 "SYSTEM")).isFalse();
 
@@ -273,7 +306,6 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         assertThat(dao.tryAcquireLease(
                 HrmPollLock.DEFAULT_LOCK_NAME,
                 "node-same:22222222-2222-2222-2222-222222222222",
-                now,
                 Duration.ofMinutes(15),
                 "SYSTEM")).isTrue();
         assertThat(activeLock.getOwnerNode()).isEqualTo("node-same:22222222-2222-2222-2222-222222222222");
@@ -295,7 +327,7 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         when(configDao.saveOrUpdate(any())).thenAnswer(inv -> inv.getArgument(0));
 
         HrmPollLockDao lockDao = mock(HrmPollLockDao.class);
-        when(lockDao.tryAcquireLease(anyString(), anyString(), any(), any(), anyString())).thenReturn(true);
+        when(lockDao.tryAcquireLease(anyString(), anyString(), any(), anyString())).thenReturn(true);
         when(lockDao.releaseLease(anyString(), anyString(), any(), anyString())).thenReturn(true);
 
         HrmPollRunDao runDao = mock(HrmPollRunDao.class);
@@ -313,7 +345,7 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         when(spyCreds.getRemoteDirectory()).thenReturn("Test");
         when(spyCreds.getKnownHostsEntry()).thenReturn("sftp.fake.invalid ssh-ed25519 AAAAFAKE");
         when(spyCreds.getAesDecryptionKeyHex()).thenReturn(FAKE_AES_HEX);
-        when(spyCreds.getMaxFileSizeBytes()).thenReturn(ReadHRMFile.MAX_HRM_FILE_BYTES);
+        when(spyCreds.getMaxFileSizeBytes()).thenReturn(HrmSftpConfig.DEFAULT_MAX_FILE_SIZE_BYTES);
         when(spyCreds.copySshPrivateKeyBytes()).thenReturn(capturedKeyCopy);
         when(spyCreds.copySshPassphraseBytes()).thenReturn(capturedPassCopy);
 
@@ -349,7 +381,7 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
 
         ArgumentCaptor<String> tokens = ArgumentCaptor.forClass(String.class);
         verify(lockDao, org.mockito.Mockito.times(2))
-                .tryAcquireLease(eq(HrmPollLock.DEFAULT_LOCK_NAME), tokens.capture(), any(), any(), eq("SYSTEM"));
+                .tryAcquireLease(eq(HrmPollLock.DEFAULT_LOCK_NAME), tokens.capture(), any(), eq("SYSTEM"));
         List<String> captured = tokens.getAllValues();
         assertThat(captured).hasSize(2);
         assertThat(captured.get(0)).startsWith("node-alpha:");
@@ -371,7 +403,7 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
 
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         HrmCredentialVaultService vault = new HrmCredentialVaultService(
-                configDao, sec, Clock.fixed(Instant.parse("2026-12-20T12:00:00Z"), ZoneOffset.UTC));
+                configDao, mock(HrmPollItemDao.class), sec, Clock.fixed(Instant.parse("2026-12-20T12:00:00Z"), ZoneOffset.UTC));
 
         // Initial save with known_hosts + passphrase-encrypted SSH key
         HrmConfigUpdateRequest initial = baseUpdateRequest();
@@ -408,7 +440,8 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         // Explicit clearKnownHosts=true clears stored known_hosts_entry
         HrmConfigUpdateRequest clearKnownHosts = baseUpdateRequest();
         clearKnownHosts.setClearKnownHosts(true);
-        clearKnownHosts.setHostKeyFingerprint("SHA256:FAKEFINGERPRINT");
+        clearKnownHosts.setHostKeyFingerprint(
+                JschHrmSftpClient.computeSha256Fingerprint("FAKE server key".getBytes(StandardCharsets.UTF_8)));
         clearKnownHosts.setEnabled(true);
         vault.saveConfigInternal(clearKnownHosts, "999998");
         assertThat(stored.get().getKnownHostsEntry()).isNull();
@@ -511,7 +544,7 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         req.setSftpUsername("fakeuser");
         req.setRemoteDirectory("Test");
         req.setPollIntervalMinutes(30);
-        req.setMaxFileSizeBytes(ReadHRMFile.MAX_HRM_FILE_BYTES);
+        req.setMaxFileSizeBytes(HrmSftpConfig.DEFAULT_MAX_FILE_SIZE_BYTES);
         req.setOutageAlertThreshold(3);
         req.setDemoMatchingMode("FOUR_WAY");
         req.setDeleteRemoteAfterCommit(true);

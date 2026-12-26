@@ -55,8 +55,10 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.casemgmt.model.ProviderExt;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.OscarLogManager;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
@@ -441,7 +443,17 @@ public class ProviderService extends AbstractServiceImpl {
             throw new WebApplicationException("Invalid consultation warning period in months", Response.Status.BAD_REQUEST);
         }
         if (!io.github.carlos_emr.carlos.utility.AppointmentQuickLinks.valid(json.getAppointmentScreenQuickLinks())) {
-            throw new WebApplicationException("Invalid appointment quick link", Response.Status.BAD_REQUEST);
+            throw new WebApplicationException("Invalid appointment quick link: use a web or local address of at most "
+                    + ProviderPreference.QuickLink.URL_MAX_LENGTH + " characters and a name of at most "
+                    + ProviderPreference.QuickLink.NAME_MAX_LENGTH, Response.Status.BAD_REQUEST);
+        }
+        if (!ProviderExt.signatureFits(json.getSignature())) {
+            throw new WebApplicationException("The signature is longer than "
+                    + ProviderExt.SIGNATURE_MAX_LENGTH + " characters", Response.Status.BAD_REQUEST);
+        }
+        if (!ProviderPreference.defaultDxCodeFits(json.getDefaultDxCode())) {
+            throw new WebApplicationException("The default diagnostic code is longer than "
+                    + ProviderPreference.DEFAULT_DX_CODE_MAX_LENGTH + " characters", Response.Status.BAD_REQUEST);
         }
         providerManager.updateProviderSettings(getLoggedInInfo(), providerNo, json);
         return RestResponse.successResponse(null);

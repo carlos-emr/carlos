@@ -6,6 +6,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
@@ -14,12 +15,19 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Duration;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -31,6 +39,9 @@ class EmailLogDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private EmailLogDao emailLogDao;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
@@ -82,6 +93,42 @@ class EmailLogDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("should return the stored email while another user's save holds the patient's row")
+    void shouldReturnStoredEmail_whileThePatientRowIsLocked() throws Exception {
+        var newTransaction = new TransactionTemplate(transactionManager);
+        newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        var patient = new Demographic();
+        patient.setFirstName("FAKE");
+        patient.setLastName("FAKE-Locked");
+        patient.setSex("F");
+        patient.setYearOfBirth("1980");
+        patient.setMonthOfBirth("01");
+        patient.setDateOfBirth("01");
+        EmailLog log = new EmailLog();
+        log.setDemographic(patient);
+        log.setStatus(EmailLog.EmailStatus.RESOLVED);
+        newTransaction.executeWithoutResult(status -> {
+            entityManager.persist(patient);
+            entityManager.persist(log);
+        });
+        try (var reader = Executors.newSingleThreadExecutor()) {
+            newTransaction.executeWithoutResult(status -> {
+                entityManager.createQuery("UPDATE Demographic d SET d.lastName = 'FAKE-Saving' WHERE d.demographicNo = :id")
+                        .setParameter("id", patient.getDemographicNo()).executeUpdate();
+                assertThat(reader.submit(() -> emailLogDao.findFresh(log.getId())))
+                        .succeedsWithin(Duration.ofSeconds(30))
+                        .extracting(EmailLog::getStatus).isEqualTo(EmailLog.EmailStatus.RESOLVED);
+            });
+        } finally {
+            newTransaction.executeWithoutResult(status -> {
+                entityManager.remove(entityManager.find(EmailLog.class, log.getId()));
+                entityManager.remove(entityManager.find(Demographic.class, patient.getDemographicNo()));
+            });
+        }
+    }
+
+    @Test
     @DisplayName("should preserve the stored send time when resolution receives an older snapshot")
     void shouldPreserveStoredSendTime_whenResolutionSnapshotIsStale() {
         Date originalTime = new Date(1760000000000L);
@@ -108,8 +155,10 @@ class EmailLogDaoIntegrationTest extends CarlosTestBase {
 
     @ParameterizedTest
     @EnumSource(EmailLog.EmailStatus.class)
-    @DisplayName("should resolve only failed rows, preserving their original send time")
-    void shouldResolveOnlyFailedRows_preservingSendTime(EmailLog.EmailStatus initialStatus) {
+    @DisplayName("should resolve only failed rows and unconfirmed rows that have waited, preserving their send time")
+    void shouldResolveOnlyReviewableRows_preservingSendTime(EmailLog.EmailStatus initialStatus) {
+        boolean reviewable = initialStatus == EmailLog.EmailStatus.FAILED
+                || initialStatus == EmailLog.EmailStatus.UNCONFIRMED;
         EmailLog log = new EmailLog();
         log.setStatus(initialStatus);
         log.setErrorMessage("FAKE original message");
@@ -123,12 +172,27 @@ class EmailLogDaoIntegrationTest extends CarlosTestBase {
         entityManager.clear();
 
         EmailLog stored = entityManager.find(EmailLog.class, log.getId());
-        assertThat(updated).isEqualTo(initialStatus == EmailLog.EmailStatus.FAILED ? 1 : 0);
-        assertThat(stored.getStatus()).isEqualTo(initialStatus == EmailLog.EmailStatus.FAILED
-                ? EmailLog.EmailStatus.RESOLVED : initialStatus);
-        assertThat(stored.getErrorMessage()).isEqualTo(initialStatus == EmailLog.EmailStatus.FAILED
-                ? null : "FAKE original message");
+        assertThat(updated).isEqualTo(reviewable ? 1 : 0);
+        assertThat(stored.getStatus()).isEqualTo(reviewable ? EmailLog.EmailStatus.RESOLVED : initialStatus);
+        assertThat(stored.getErrorMessage()).isEqualTo(reviewable ? null : "FAKE original message");
         assertThat(stored.getTimestamp().getTime()).isEqualTo(timestamp.getTime());
+    }
+
+    @ParameterizedTest(name = "{0} minutes old")
+    @CsvSource({"14, 0", "16, 1"})
+    @DisplayName("should not resolve an unconfirmed row that may still be on its way to the mail server")
+    void shouldResolveUnconfirmedRow_onlyAfterFifteenMinutes(int minutes, int expected) {
+        EmailLog log = new EmailLog();
+        log.setStatus(EmailLog.EmailStatus.UNCONFIRMED);
+        log.setTimestamp(new Date(System.currentTimeMillis() - minutes * 60_000L));
+        entityManager.persist(log);
+        entityManager.flush();
+
+        assertThat(emailLogDao.updateEmailStatus(log.getId(), EmailLog.EmailStatus.RESOLVED, null, null))
+                .isEqualTo(expected);
+        entityManager.clear();
+        assertThat(entityManager.find(EmailLog.class, log.getId()).getStatus()).isEqualTo(
+                expected == 1 ? EmailLog.EmailStatus.RESOLVED : EmailLog.EmailStatus.UNCONFIRMED);
     }
 
     @ParameterizedTest

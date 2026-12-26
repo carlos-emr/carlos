@@ -139,8 +139,8 @@ class HrmSftpPollingOrchestratorUnitTest {
         when(configDao.findSingleton()).thenAnswer(inv -> Optional.of(config));
         when(configDao.findSingletonForUpdate()).thenAnswer(inv -> Optional.of(config));
         when(configDao.saveOrUpdate(any(HrmSftpConfig.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(lockDao.tryAcquireLease(anyString(), anyString(), any(), any(), anyString())).thenReturn(true);
-        when(lockDao.renewLease(anyString(), anyString(), any(), any(), anyString())).thenReturn(true);
+        when(lockDao.tryAcquireLease(anyString(), anyString(), any(), anyString())).thenReturn(true);
+        when(lockDao.renewLease(anyString(), anyString(), any(), anyString())).thenReturn(true);
         when(lockDao.releaseLease(anyString(), anyString(), any(), anyString())).thenReturn(true);
         doAnswer(inv -> {
             HrmPollRun r = inv.getArgument(0);
@@ -176,8 +176,17 @@ class HrmSftpPollingOrchestratorUnitTest {
     }
 
     @Test
+    void shouldPollEveryThirtyMinutes_whenAShorterIntervalIsStored() {
+        config.setPollIntervalMinutes(1);
+        assertThat(newOrchestrator("ON").getActivePollIntervalMinutes()).isEqualTo(30);
+
+        config.setPollIntervalMinutes(45);
+        assertThat(newOrchestrator("ON").getActivePollIntervalMinutes()).isEqualTo(45);
+    }
+
+    @Test
     void shouldRecordSkippedLocked_whenAnotherNodeHoldsDistributedLease() {
-        when(lockDao.tryAcquireLease(anyString(), anyString(), any(), any(), anyString())).thenReturn(false);
+        when(lockDao.tryAcquireLease(anyString(), anyString(), any(), anyString())).thenReturn(false);
         HrmSftpPollingOrchestrator orchestrator = newOrchestrator("ON");
 
         HrmPollRun run = orchestrator.runScheduledPoll();
@@ -217,7 +226,7 @@ class HrmSftpPollingOrchestratorUnitTest {
                 .extracting(HrmAlertEvent::getAlertType)
                 .containsExactly(AlertType.DECRYPT_FAILURE.name());
         org.mockito.ArgumentCaptor<String> acquiredToken = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(lockDao).tryAcquireLease(anyString(), acquiredToken.capture(), any(), any(), eq("SYSTEM"));
+        verify(lockDao).tryAcquireLease(anyString(), acquiredToken.capture(), any(), eq("SYSTEM"));
         assertThat(acquiredToken.getValue()).matches("^test-node-1:[0-9a-f-]{36}$");
         verify(lockDao).releaseLease(anyString(), eq(acquiredToken.getValue()), any(), eq("SYSTEM"));
     }
@@ -292,6 +301,51 @@ class HrmSftpPollingOrchestratorUnitTest {
             assertThat(manualRun.getStatus()).isEqualTo(RunStatus.SUCCESS.name());
             logAction.verify(() -> LogAction.addLogSynchronous(eq(admin), eq("hrm.poll.manual"), eq("trigger=MANUAL")));
         }
+    }
+
+    @Test
+    void shouldCountRunAsFailed_whenEveryFileFailed() throws Exception {
+        config.setOutageAlertThreshold(2);
+        HrmRemoteFile file = new HrmRemoteFile("FAKE-1.enc", 128, 1700000001L);
+        when(sftpClient.listFiles("Test", 500)).thenReturn(List.of(file));
+        when(pipelineService.ingestRemoteFile(any(), anyString(), any(), anyString(), anyInt(), anyBoolean(), any()))
+                .thenReturn(new HrmIngestionResult(Outcome.DECRYPT_FAILED, null, null,
+                        HrmRemoteFilenameValidator.sha256Hex(file.filename()), null, false, "DECRYPTION_FAILED"));
+        HrmSftpPollingOrchestrator orchestrator = newOrchestrator("ON");
+
+        HrmPollRun run = orchestrator.runScheduledPoll();
+
+        assertThat(run.getStatus()).isEqualTo(RunStatus.FAILED.name());
+        assertThat(config.getConsecutiveFailureCount()).isEqualTo(1);
+        assertThat(config.getLastFailureCategory()).isEqualTo("INGESTION_FAILED");
+        assertThat(config.getLastSuccessAt()).isNull();
+
+        orchestrator.runScheduledPoll();
+        assertThat(savedAlerts).extracting(HrmAlertEvent::getAlertType).contains(AlertType.SFTP_OUTAGE.name());
+    }
+
+    @Test
+    void shouldReleaseSkippedFilesAndPoll_onlyForAnHrmAdministrator() throws Exception {
+        when(sftpClient.listFiles("Test", 500)).thenReturn(List.of());
+        when(itemDao.releaseQuarantinedFiles("999998", fixedClock.instant())).thenReturn(3);
+        HrmSftpPollingOrchestrator orchestrator = newOrchestrator("ON");
+
+        LoggedInInfo denied = mock(LoggedInInfo.class);
+        assertThatThrownBy(() -> orchestrator.retrySkippedFiles(denied))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_hrm.administrator)");
+        verify(itemDao, never()).releaseQuarantinedFiles(any(), any());
+
+        LoggedInInfo admin = mock(LoggedInInfo.class);
+        when(admin.getLoggedInProviderNo()).thenReturn("999998");
+        when(securityInfoManager.hasPrivilege(eq(admin), eq("_admin.hrm"), eq("w"), isNull())).thenReturn(true);
+        try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
+            HrmPollRun run = orchestrator.retrySkippedFiles(admin);
+            assertThat(run.getTriggerType()).isEqualTo(HrmPollRun.TriggerType.MANUAL.name());
+            assertThat(run.getStatus()).isEqualTo(RunStatus.SUCCESS.name());
+            logAction.verify(() -> LogAction.addLogSynchronous(eq(admin), eq("hrm.poll.retry"), eq("skippedFiles=3")));
+        }
+        verify(itemDao).releaseQuarantinedFiles("999998", fixedClock.instant());
     }
 
     private HrmSftpPollingOrchestrator newOrchestrator(String billRegion) {

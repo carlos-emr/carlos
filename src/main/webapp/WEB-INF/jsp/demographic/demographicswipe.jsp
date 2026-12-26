@@ -154,6 +154,14 @@
     <div><b><fmt:message key="demographic.demographicswipe.validationResult"/> </b></div>
     <div id="card-validation-result">
         <c:choose>
+            <c:when test="${not requestScope.validationResult.checked}">
+                <fmt:message key="demographic.healthCard.notChecked"/>
+                <c:if test="${not empty requestScope.validationResult.ebsFault}">
+                    <br><fmt:message key="demographic.healthCard.notCheckedReason"/>
+                    <carlos:encode value="${requestScope.validationResult.ebsFaultDescription}" context="html"/>
+                    (<carlos:encode value="${requestScope.validationResult.ebsFaultCode}" context="html"/>)
+                </c:if>
+            </c:when>
             <c:when test="${requestScope.localCardCheck and requestScope.validationResult.valid}">
                 <fmt:message key="demographic.demographicswipe.validFormat"/>
             </c:when>
@@ -166,8 +174,10 @@
             <c:otherwise><fmt:message key="demographic.demographicswipe.noDescription"/></c:otherwise>
         </c:choose>
     </div>
+    <c:if test="${requestScope.validationResult.checked}">
     <div><b><fmt:message key="demographic.demographicswipe.responseAction"/> </b></div>
     <div>(<carlos:encode value='<%= responseCode %>' context="html"/>) <carlos:encode value='<%= responseAction %>' context="html"/></div>
+    </c:if>
     <div><b id="card-last_name"><fmt:message key="demographic.demographicswipe.lastName"/> </b></div>
     <div><input type="text" readonly name="last_name" aria-labelledby="card-last_name"
     value="<carlos:encode value='<%= lastName %>' context="htmlAttribute"/>"></div>

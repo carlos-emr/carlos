@@ -64,7 +64,7 @@ public class LocalSMTPEmailSender extends SMTPEmailSender {
             mailSender.setUsername(jsonNode.get("username").asText());
         }
         if (jsonNode.has("password")) {
-            mailSender.setPassword(jsonNode.get("password").asText());
+            mailSender.setPassword(EmailTransportConfiguration.credential(jsonNode, "password"));
         }
 
         Properties properties = new Properties();

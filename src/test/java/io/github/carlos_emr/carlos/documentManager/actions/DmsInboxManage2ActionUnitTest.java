@@ -26,6 +26,14 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.daos.security.SecObjectNameDao;
+import io.github.carlos_emr.carlos.documentManager.inbox.InboxPageViewModel;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -68,6 +76,8 @@ import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import org.apache.logging.log4j.core.LogEvent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -147,6 +157,8 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(PatientLabRoutingDao.class, patients);
         registerMock(ProgramManager2.class, programs);
         registerMock(org.springframework.transaction.PlatformTransactionManager.class, transactions);
+        registerMock(io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.class, new io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService(
+                mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao.class), mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class), securityInfoManager));
     }
 
     @AfterEach
@@ -343,6 +355,8 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
             // sidebar's counts must be given the same rule, and before they are counted.
             org.mockito.InOrder order = inOrder(counts);
             order.verify(counts).setHrmPatientReadable(notNull());
+            // The list leaves out superseded versions as well, so the counts are told which those are.
+            order.verify(counts).setHrmVersions(notNull());
             order.verify(counts).populateCountsAndPatients();
         }
     }
@@ -494,7 +508,12 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         };
         when(counts.count(any(), any(), isNull(), any())).thenThrow(failure);
 
-        assertThat(new DmsInboxManage2Action().prepareForIndexPage()).isEqualTo("error");
+        try (LogCapture log = LogCapture.forLogger(DmsInboxManage2Action.class)) {
+            assertThat(new DmsInboxManage2Action().prepareForIndexPage()).isEqualTo("error");
+            assertThat(log.messages()).singleElement().asString()
+                    .contains(failure.getClass().getName()).doesNotContain("synthetic");
+            assertThat(log.events()).extracting(LogEvent::getThrown).containsOnlyNulls();
+        }
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(request.getAttribute("categoryData")).isNull();
     }
@@ -519,6 +538,32 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
             assertThat((List<?>) request.getAttribute("labdocs")).isEmpty();
             // An omitted row held a place on this page; a truly empty page ends the inbox.
             assertThat(request.getAttribute("inboxPageFiltered")).isEqualTo(omitted != 0 ? Boolean.TRUE : null);
+        }
+    }
+
+    /**
+     * Hospital reports are paged by offset. A date bound that moved with the page would shrink the set
+     * the offset counts in, and the reports in between would never be shown.
+     */
+    @ParameterizedTest
+    @CsvSource(value = {"NONE,NONE", "2026-03-10,2026-03-10 23:59:59.999"}, nullValues = "NONE")
+    void shouldReadHospitalReportsWithinTheDatesAskedFor_onLaterPages(String endDate, String expected) throws Exception {
+        request.getSession().setAttribute("userrole", "doctor");
+        request.getSession().setAttribute("user", "991820");
+        request.setParameter("view", "hrms");
+        request.setParameter("page", "2");
+        request.setParameter("newestDate", "2026-03-01 09:00:00");
+        if (endDate != null) request.setParameter("endDate", endDate);
+        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
+
+        try (var hrm = mockConstruction(io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData.class)) {
+            assertThat(new DmsInboxManage2Action().prepareForContentPage()).isEqualTo("dms_page");
+
+            var newest = org.mockito.ArgumentCaptor.forClass(Date.class);
+            verify(hrm.constructed().get(0)).populateHRMdocumentsResultsData(any(), any(), any(), any(), any(), any(),
+                    any(), newest.capture(), isNull(), eq(true), eq(1), eq(20));
+            assertThat(newest.getValue())
+                    .isEqualTo(expected == null ? null : java.sql.Timestamp.valueOf(expected));
         }
     }
 
@@ -548,6 +593,85 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
             assertThat((List<?>) request.getAttribute("labdocs")).isEmpty();
             assertThat(request.getAttribute("inboxPageFiltered")).isEqualTo(Boolean.TRUE);
         }
+    }
+
+    /** Reports of a patient this user may not open take places on the database page too. */
+    @Test
+    void shouldKeepPaging_whenEveryHospitalReportOnThePageIsHidden() throws Exception {
+        request.getSession().setAttribute("userrole", "doctor");
+        request.getSession().setAttribute("user", "991820");
+        LoggedInInfo user = new LoggedInInfo();
+        user.setLoggedInProvider(new Provider("991820"));
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
+        request.setParameter("view", "hrms");
+        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
+        registerMock(DemographicManager.class, mock(DemographicManager.class));
+        registerMock(HRMDocumentDao.class, mock(HRMDocumentDao.class));
+        registerMock(io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver.class,
+                mock(io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver.class));
+        HRMDocumentToProvider route = new HRMDocumentToProvider();
+        route.setHrmDocumentId(77);
+        HRMDocumentToDemographic patient = new HRMDocumentToDemographic();
+        patient.setHrmDocumentId(77);
+        patient.setDemographicNo(500);
+        var routes = mock(HRMDocumentToProviderDao.class);
+        var patientLinks = mock(HRMDocumentToDemographicDao.class);
+        registerMock(HRMDocumentToProviderDao.class, routes);
+        registerMock(HRMDocumentToDemographicDao.class, patientLinks);
+        when(patientLinks.findByHrmDocumentId(77)).thenReturn(List.of(patient));
+        when(routes.findForInbox(any(), any(), any(), any(), any(), any(), any(), eq(true), eq(0), eq(20), any(), any()))
+                .thenReturn(List.of(route));
+
+        assertThat(contentPage()).satisfies(page -> {
+            assertThat(page.rows()).isEmpty();
+            assertThat(page.pageFiltered()).isTrue();
+            assertThat(page.endOfResults()).isFalse();
+        });
+
+        request.removeAttribute("inboxPageFiltered");
+        request.setParameter("page", "2");
+        assertThat(contentPage()).as("the page beyond the last report").satisfies(page -> {
+            assertThat(page.pageFiltered()).isFalse();
+            assertThat(page.endOfResults()).isTrue();
+        });
+    }
+
+    /** "-1" asks for the inboxes of all providers, but is also stored as the provider of an unclaimed report. */
+    @ParameterizedTest
+    @CsvSource({"-1,1", "991821,1", "991822,0"})
+    void shouldListAReportRoutedToANamedProvider_whenAllProvidersAreSearched(String searched, int listed) {
+        request.getSession().setAttribute("userrole", "doctor");
+        request.getSession().setAttribute("user", "991820");
+        LoggedInInfo user = new LoggedInInfo();
+        user.setLoggedInProvider(new Provider("991820"));
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
+        request.setParameter("view", "hrms");
+        request.setParameter("searchProviderNo", searched);
+        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
+        registerMock(DemographicManager.class, mock(DemographicManager.class));
+        registerMock(HRMDocumentToDemographicDao.class, mock(HRMDocumentToDemographicDao.class));
+        registerMock(io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver.class,
+                mock(io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver.class));
+        HRMDocument report = new HRMDocument();
+        report.setId(77);
+        var reports = mock(HRMDocumentDao.class);
+        lenient().when(reports.find(77)).thenReturn(report);
+        registerMock(HRMDocumentDao.class, reports);
+        HRMDocumentToProvider route = new HRMDocumentToProvider();
+        route.setHrmDocumentId(77);
+        route.setProviderNo("991821");
+        var routes = mock(HRMDocumentToProviderDao.class);
+        when(routes.findForInbox(any(), any(), any(), any(), any(), any(), any(), eq(true), eq(0), eq(20), any(), any()))
+                .thenAnswer(call -> List.of("%", route.getProviderNo()).contains(call.<String>getArgument(0))
+                        ? List.of(route) : List.of());
+        registerMock(HRMDocumentToProviderDao.class, routes);
+
+        assertThat(contentPage().rows()).hasSize(listed);
+    }
+
+    private InboxPageViewModel contentPage() {
+        assertThat(new DmsInboxManage2Action().prepareForContentPage()).isEqualTo("dms_page");
+        return (InboxPageViewModel) request.getAttribute("inboxPageViewModel");
     }
 
     private Document prepareQueueFiling() {

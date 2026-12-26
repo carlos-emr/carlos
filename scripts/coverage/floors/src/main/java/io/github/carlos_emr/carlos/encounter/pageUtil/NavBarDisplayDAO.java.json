@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/NavBarDisplayDAO.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 214,
-    "lines": 66.82,
-    "instructions": 67.02,
-    "branches": 34.85,
-    "sourceBlob": "71b0ffe7dfbc29ea01096774ace8e9afba26359a"
+    "executableLines": 3,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "17336316e1df406a8e66f33081f19f5a06811adb"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

@@ -43,6 +43,7 @@ Calendar._TT["TIME"] = "Hora:";
 Calendar._TT["CLOSE"] = "Cerrar";
 Calendar._TT["TODAY"] = "Hoy";
 Calendar._TT["CHOOSE_DATE"] = "Elegir una fecha";
+Calendar._TT["INVALID_DATE"] = "No se puede leer esta fecha. Escríbala como {0} o elíjala en el calendario.";
 
 Calendar._flatpickrLocale = "es";
 

@@ -191,6 +191,13 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
     }
 
     @Override
+    public List<Hl7TextInfo> findByObrDateAndLastName(String obrDate, String lastName) {
+        return entityManager.createQuery(
+                        "select x from Hl7TextInfo x where x.obrDate = ?1 and x.lastName = ?2", Hl7TextInfo.class)
+                .setParameter(1, obrDate).setParameter(2, lastName).getResultList();
+    }
+
+    @Override
     public List<Hl7TextInfo> findLabelHistory(String accession, String feed, String facility, String healthNumber) {
         if (accession == null || accession.isBlank()) return List.of();
         boolean ontario = "ExcellerisON".equals(feed);

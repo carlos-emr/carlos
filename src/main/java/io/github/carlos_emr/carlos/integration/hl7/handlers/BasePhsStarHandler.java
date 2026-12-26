@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.integration.hl7.handlers;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -44,11 +45,17 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Message;
+import ca.uhn.hl7v2.model.Segment;
+import ca.uhn.hl7v2.model.Structure;
+import ca.uhn.hl7v2.util.ReadOnlyMessageIterator;
 import ca.uhn.hl7v2.util.Terser;
 
 public class BasePhsStarHandler {
 
     Logger logger = MiscUtils.getLogger();
+
+    /** The explicit null of HL7: the sender asks for the stored value to be deleted. A field left out keeps it. */
+    protected static final String HL7_NULL = "\"\"";
 
     Message msg = null;
     Terser t = null;
@@ -56,15 +63,48 @@ public class BasePhsStarHandler {
     SimpleDateFormat sdf = new SimpleDateFormat("yyyyMMddHHmm");
     SimpleDateFormat sdfShort = new SimpleDateFormat("yyyyMMdd");
 
+    /**
+     * The value at a Terser path. In an appointment message (SIU), a path that starts with {@code "/."}
+     * reads the first segment of its name that the message holds, wherever HAPI filed it: for the HL7
+     * versions it has a structure for, HAPI puts a segment in a group that depends on the segments sent
+     * before it, and for the others it leaves all segments side by side. The Terser alone would stop at the
+     * first place the structure has for the segment, even when that place is empty and the segment stands
+     * in a later one.
+     *
+     * <p>Every other message is left to the Terser. In those versions it does not see a visit (PV1) that a
+     * patient message (ADT) sends out of place, and the appointment is then found by the patient's account
+     * number; searching for the visit would change which appointment such a message updates.
+     *
+     * @param path a Terser path, for example {@code "/.PID-3(1)-4"}
+     * @return the value, or {@code null} when the segment does not have it
+     * @throws HL7Exception if the message has no such segment and its structure has no place for one
+     */
+    protected String get(String path) throws HL7Exception {
+        if (path.startsWith("/.") && "SIU".equals(t.get("/MSH-9-1"))) {
+            Segment segment = firstSegment(path.substring(2, path.indexOf('-')));
+            if (segment != null) {
+                int[] field = Terser.getIndices(path);
+                return Terser.get(segment, field[0], field[1], field[2], field[3]);
+            }
+        }
+        return t.get(path);
+    }
+
+    private Segment firstSegment(String name) {
+        Iterator<Structure> segments =
+                ReadOnlyMessageIterator.createPopulatedStructureIterator(t.getFinder().getRoot(), name);
+        return segments.hasNext() ? (Segment) segments.next() : null;
+    }
+
     protected String extractOrEmpty(String path) throws HL7Exception {
-        String value = t.get(path);
-        if (value == null)
+        String value = get(path);
+        if (value == null || HL7_NULL.equals(value))
             value = "";
         return value;
     }
 
     protected String extractXtnPhone(int field) throws HL7Exception {
-        return extractXtnPhone("PID-" + field + "-");
+        return extractXtnPhone("/.PID-" + field + "-");
     }
 
     protected String extractXtnPhone(String path) throws HL7Exception {
@@ -98,11 +138,12 @@ public class BasePhsStarHandler {
         Map<String, PatientId> ids = new LinkedHashMap<String, PatientId>();
         int x = 0;
         while (true) {
-            String identifier = t.get("PID-3(" + x + ")-1");
-            String authority = t.get("PID-3(" + x + ")-4");
-            String typeId = t.get("PID-3(" + x + ")-5");
+            String identifier = get("/.PID-3(" + x + ")-1");
+            String authority = get("/.PID-3(" + x + ")-4");
+            String typeId = get("/.PID-3(" + x + ")-5");
 
-            if (identifier != null) {
+            // A null in the place of a number names nobody.
+            if (identifier != null && !HL7_NULL.equals(identifier)) {
                 PatientId tmp = new PatientId(identifier, authority, typeId);
                 if (typeId.equals("MR") && authority.equals("ST01L")) {
                     x++;
@@ -111,7 +152,7 @@ public class BasePhsStarHandler {
                 ids.put(typeId, tmp);
             }
 
-            if (identifier == null && t.get("PID-3(" + (x + 1) + ")-1") == null) {
+            if (identifier == null && get("/.PID-3(" + (x + 1) + ")-1") == null) {
                 break;
             }
             x++;
@@ -123,19 +164,19 @@ public class BasePhsStarHandler {
     protected String getHealthCardVer() throws HL7Exception {
         int x = 0;
         while (true) {
-            String identifier = t.get("PID-3(" + x + ")-1");
+            String identifier = get("/.PID-3(" + x + ")-1");
             //String authority = t.get("PID-3("+x+")-4");
-            String typeId = t.get("PID-3(" + x + ")-5");
+            String typeId = get("/.PID-3(" + x + ")-5");
             //String renewDate = t.get("PID-3("+x+")-8");
-            String ver = t.get("PID-3(" + x + ")-10");
+            String ver = get("/.PID-3(" + x + ")-10");
 
 
-            if (identifier == null && t.get("PID-3(" + (x + 1) + ")-1") == null) {
+            if (identifier == null && get("/.PID-3(" + (x + 1) + ")-1") == null) {
                 break;
             }
 
             if (typeId != null && typeId.equals("JHN")) {
-                return ver;
+                return HL7_NULL.equals(ver) ? "" : ver;
             }
             x++;
         }
@@ -145,14 +186,14 @@ public class BasePhsStarHandler {
     protected String getHealthCardRenewDate() throws HL7Exception {
         int x = 0;
         while (true) {
-            String identifier = t.get("PID-3(" + x + ")-1");
+            String identifier = get("/.PID-3(" + x + ")-1");
             //String authority = t.get("PID-3("+x+")-4");
-            String typeId = t.get("PID-3(" + x + ")-5");
-            String renewDate = t.get("PID-3(" + x + ")-8");
+            String typeId = get("/.PID-3(" + x + ")-5");
+            String renewDate = get("/.PID-3(" + x + ")-8");
             //String ver = t.get("PID-3("+x+")-10");
 
 
-            if (identifier == null && t.get("PID-3(" + (x + 1) + ")-1") == null) {
+            if (identifier == null && get("/.PID-3(" + (x + 1) + ")-1") == null) {
                 break;
             }
 
@@ -185,9 +226,9 @@ public class BasePhsStarHandler {
     protected PatientId extractPatientAccountNumber() throws HL7Exception {
         PatientId id = null;
 
-        String identifier = t.get("PID-18-1");
-        String authority = t.get("PID-18-4");
-        String typeId = t.get("PID-18-5");
+        String identifier = get("/.PID-18-1");
+        String authority = get("/.PID-18-4");
+        String typeId = get("/.PID-18-5");
 
         if (identifier == null)
             return null;

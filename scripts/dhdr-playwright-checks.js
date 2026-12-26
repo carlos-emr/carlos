@@ -1114,6 +1114,156 @@ async function run(browser) {
       watch.assertClean();
     });
 
+    await check('a reversed dispense is listed and marked, never counted and never stands for its group', async () => {
+      const reversedMark = label('dhdr.history.label.status.REVERSED');
+      const notCounted = (n) => format(label('dhdr.history.label.notCounted'), [n]);
+      const warning = format(label('dhdr.history.msg.notCompleted'), [4]);
+      const unread = format(label('dhdr.history.msg.unreadRecords'), [2]);
+      const reversed = (values) => drugEvent({status: reversedMark, notCompleted: true, prescriber: ALPHA, ...values});
+      const [d1, d4, d2] = drugEvents();
+      const [s1, s2] = serviceEvents();
+      state.searchReplies.push(searchResult({
+        drugEvents: [
+          reversed({id: 'r1', groupKey: ATORVASTATIN, dispensedDate: '2026-11-25', genericName: 'ATORVASTATIN',
+            genericSort: 'atorvastatin', strength: '20 mg'}),
+          d1,
+          reversed({id: 'r4', groupKey: d4.groupKey, dispensedDate: '2026-10-06', genericName: 'METFORMIN',
+            genericSort: 'metformin', strength: '500 mg'}),
+          d4, d2,
+          reversed({id: 'r5', groupKey: 'amoxicillin|500 mg|capsule', dispensedDate: '2026-08-01',
+            genericName: 'AMOXICILLIN', genericSort: 'amoxicillin', strength: '500 mg'})],
+        serviceEvents: [{...s1, status: reversedMark, notCompleted: true}, s2],
+        drugTotal: 3, serviceTotal: 1, notices: [notice({kind: 'UNREAD_RECORDS', text: unread}),
+          notice({kind: 'NOT_COMPLETED', text: warning})]}));
+      await search(page);
+      const counts = await page.locator('[data-count]').evaluateAll((badges) =>
+        badges.map((badge) => `${badge.getAttribute('data-count')}=${badge.textContent}`));
+      assert.deepEqual([...new Set(counts)].sort(), ['drug=3', 'emr=2', 'service=1']);
+      const shown = await page.locator('#dhdrNotices').textContent();
+      assert(shown.includes(warning) && shown.includes(unread));
+      const said = `${format(label('dhdr.history.label.announce.results'), [3, 1])} ${unread} ${warning}`;
+      await page.waitForFunction((text) => document.getElementById('dhdrAnnouncer').textContent === text, said);
+      // The newest event of each group is the reversed one: the group stands at, and is ordered by, the
+      // newest that took place, and says how many it holds beside those counted.
+      assert.deepEqual(await rowIds(page, DRUG_SUMMARY), [`group:${ATORVASTATIN}:2`, `group:${d4.groupKey}:1`, 'r5']);
+      const groups = page.locator(`${DRUG_SUMMARY} tr.dhdr-group`);
+      const groupTexts = await groups.allTextContents();
+      assert.match(groupTexts[0], /2026-11-20/);
+      assert.match(groupTexts[1], /2026-10-05/);
+      for (const text of groupTexts) {
+        assert(text.includes(notCounted(1)), 'a closed group hides that it holds a reversed dispense');
+        assert(!text.includes(reversedMark), 'a group is shown as its reversed dispense');
+      }
+      const struck = (selector) => page.locator(`${selector} tbody tr[data-row], ${selector} tbody tr.dhdr-group`)
+        .evaluateAll((rows) => rows.filter((row) => [...row.cells].every((cell) =>
+          getComputedStyle(cell).textDecorationLine === 'line-through')).map((row) => row.getAttribute('data-row')));
+      assert.deepEqual(await struck(DRUG_SUMMARY), ['r5']);
+      await page.locator('#dhdrExpandAll').click();
+      assert.deepEqual(await rowIds(page, DRUG_SUMMARY),
+        [`group:${ATORVASTATIN}:2`, 'r1', 'd1', 'd2', `group:${d4.groupKey}:1`, 'r4', 'd4', 'r5']);
+      assert.deepEqual(await struck(DRUG_SUMMARY), ['r1', 'r4', 'r5']);
+      assert.deepEqual(await page.locator(`${DRUG_SUMMARY} tr[data-row]`, {hasText: reversedMark})
+        .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-row'))), ['r1', 'r4', 'r5']);
+      await page.locator(`${DRUG_SUMMARY} tr[data-row="r1"] [data-detail]`).click();
+      const detail = page.locator(`${DRUG_SUMMARY} tr.dhdr-detail`);
+      assert((await detail.textContent()).startsWith(`${label('dhdr.history.col.status')}${reversedMark}`));
+      await page.locator(`${DRUG_SUMMARY} tr[data-row="d1"] [data-detail]`).click();
+      assert((await detail.nth(1).textContent()).startsWith(label('dhdr.history.col.dispensedDate')));
+      await page.locator('#dhdrFilterGeneric').selectOption('AMOXICILLIN');
+      assert.equal(await page.locator('#dhdrShownCount').textContent(),
+        `${format(label('dhdr.history.label.shownOf'), [0, 3])} (${notCounted(1)})`);
+      assert.deepEqual(await struck('#dhdrPaneDrugComparative table[data-list="drug"]'), ['r5']);
+      assert.deepEqual(await struck('#dhdrPaneServiceSummary table[data-list="service"]'), ['s1']);
+      await search(page);
+      watch.assertClean();
+    });
+
+    await check('an event sent for another patient says so, also from inside a closed group', async () => {
+      const patientItem = (name, shown, mark = '') => build('viewmodel/DhdrEventPatient.java', 'Item',
+        {label: label(`dhdr.history.label.item.${name}`), value: shown, mark});
+      const differs = label('dhdr.history.label.identity.mismatch');
+      const missing = label('dhdr.history.label.identity.missing');
+      const serious = label('dhdr.history.label.eventPatient.danger');
+      const mild = label('dhdr.history.label.eventPatient.warning');
+      const other = build('viewmodel/DhdrEventPatient.java', 'DhdrEventPatient', {level: 'danger', text: serious,
+        items: [patientItem('LAST_NAME', 'FAKE-<b>OTHER</b>', differs),
+          patientItem('HEALTH_CARD_NUMBER', '8888888888', differs), patientItem('GENDER', '', missing),
+          patientItem('BIRTH_DATE', '1980-01-01')]});
+      const respelled = build('viewmodel/DhdrEventPatient.java', 'DhdrEventPatient', {level: 'warning', text: mild,
+        items: [patientItem('LAST_NAME', 'FAKE-PATIENTE', differs)]});
+      const [d1, d4, d2, d5, d3] = drugEvents();
+      const [s1, s2] = serviceEvents();
+      state.searchReplies.push(searchResult({drugEvents: [d1, {...d4, patient: respelled}, {...d2, patient: other}, d5, d3],
+        serviceEvents: [{...s1, patient: other}, s2]}));
+      await search(page);
+      const line = (selector) => page.locator(`${selector} tr.dhdr-event-patient`);
+      // The group shows its newest event, which is the chart's patient's own; the group says it holds another's.
+      const group = page.locator(`${DRUG_SUMMARY} tr.dhdr-group`);
+      const check1 = format(label('dhdr.history.label.eventPatient.group'), [1]);
+      assert.equal(await group.locator('.badge.text-bg-danger').textContent(), check1);
+      assert.equal(await line(DRUG_SUMMARY).count(), 1);
+      assert.equal(await line(DRUG_SUMMARY).textContent(),
+        ` ${mild} ${label('dhdr.history.label.item.LAST_NAME')}: FAKE-PATIENTE (${differs})`);
+      await page.locator('#dhdrExpandAll').click();
+      const marked = await page.locator(`${DRUG_SUMMARY} tbody tr`).evaluateAll((rows) => rows
+        .filter((row) => row.classList.contains('dhdr-event-patient'))
+        .map((row) => [row.previousElementSibling.getAttribute('data-row'), row.className, row.cells[0].textContent,
+          [...row.querySelectorAll('strong')].slice(1).map((node) => node.textContent)]));
+      const item = (name) => label(`dhdr.history.label.item.${name}`);
+      const wrong = [`${item('LAST_NAME')}: FAKE-<b>OTHER</b> (${differs})`,
+        `${item('HEALTH_CARD_NUMBER')}: 8888888888 (${differs})`, `${item('GENDER')}: ${missing}`];
+      assert.deepEqual(marked, [
+        ['d2', 'dhdr-event-patient table-danger',
+          ` ${serious} ${wrong.join(' | ')} | ${item('BIRTH_DATE')}: 1980-01-01`, wrong],
+        ['d4', 'dhdr-event-patient table-warning', ` ${mild} ${item('LAST_NAME')}: FAKE-PATIENTE (${differs})`,
+          [`${item('LAST_NAME')}: FAKE-PATIENTE (${differs})`]]]);
+      assert.equal(await line('#dhdrPaneDrugComparative table[data-list="drug"]').count(), 2);
+      assert.equal(await line('#dhdrPaneServiceSummary table[data-list="service"]').count(), 1);
+      await page.locator('#dhdrCollapseAll').click();
+      await search(page);
+      watch.assertClean();
+    });
+
+    await check('a dispense is named by its product and ingredients when DHDR sends no generic name', async () => {
+      const product = label('dhdr.history.col.productName');
+      const ingredients = label('dhdr.history.col.ingredients');
+      const event = (id, dispensedDate, values) => drugEvent({id, groupKey: id, dispensedDate, prescriber: ALPHA,
+        strength: '5 mg', genericName: '', genericSort: '', ...values});
+      state.searchReplies.push(searchResult({
+        drugEvents: [
+          event('p1', '2026-11-20', {genericName: 'FAKEDRUGINE', genericSort: 'fakedrugine', productName: 'FAKE-BRAND',
+            frequency: 'FAKE daily', instructions: 'FAKE take one', route: 'FAKE oral',
+            patientInstruction: 'FAKE with food'}),
+          event('p2', '2026-11-19', {productName: 'FAKE-BRAND'}),
+          event('p3', '2026-11-18', {ingredients: 'FAKE-ONE 1 %; FAKE-TWO'}),
+          event('p4', '2026-11-17', {genericName: 'FAKEDRUGOL', genericSort: 'fakedrugol'})],
+        serviceEvents: [], drugTotal: 4, serviceTotal: 0,
+        drugFilters: build('viewmodel/DhdrFilterOptions.java', 'DhdrFilterOptions',
+          {genericNames: ['FAKEDRUGINE', 'FAKEDRUGOL', ''], prescribers: [ALPHA], dispensedDates: ['2026-11-20']})}));
+      await search(page);
+      const names = await page.locator(`${DRUG_SUMMARY} tbody tr[data-row]`).evaluateAll((rows) =>
+        rows.map((row) => [...row.cells[3].childNodes].map((node) => node.textContent)));
+      assert.deepEqual(names, [['FAKEDRUGINE', `${product}: FAKE-BRAND`], ['FAKE-BRAND', product],
+        ['FAKE-ONE 1 %; FAKE-TWO', ingredients], ['FAKEDRUGOL']]);
+      const patientInstruction = label('dhdr.history.col.patientInstruction');
+      const directions = await page.locator(`${DRUG_SUMMARY} tr[data-row="p1"]`).evaluate((row) =>
+        [...row.cells[7].childNodes].map((node) => node.textContent));
+      assert.deepEqual(directions, ['FAKE daily', 'FAKE take one', `${patientInstruction}: FAKE with food`]);
+      await page.locator(`${DRUG_SUMMARY} tr[data-row="p1"] [data-detail]`).click();
+      await page.locator(`${DRUG_SUMMARY} tr[data-row="p3"] [data-detail]`).click();
+      const detail = page.locator(`${DRUG_SUMMARY} tr.dhdr-detail`);
+      const first = await detail.nth(0).textContent();
+      assert(first.includes(`${product}FAKE-BRAND`) && !first.includes(ingredients));
+      assert(first.includes(`${patientInstruction}FAKE with food`));
+      assert(first.includes(`${label('dhdr.history.col.route')}FAKE oral`));
+      assert((await detail.nth(1).textContent()).includes(`${ingredients}FAKE-ONE 1 %; FAKE-TWO`));
+      // The product name is not a generic name, so it is not offered as one.
+      await page.locator('#dhdrFilterGeneric').selectOption('__none__');
+      assert.deepEqual(await rowIds(page, DRUG_SUMMARY), ['p2', 'p3', 'dhdr-detail']);
+      await search(page);
+      watch.assertClean();
+    });
+
     await check('save default, and the printout opens as a PDF', async () => {
       await page.locator('#dhdrSaveDefault').click();
       await page.locator('#dhdrDefaultSaved').waitFor({state: 'visible'});
@@ -1182,6 +1332,42 @@ async function run(browser) {
         await consent.clock.fastForward(9000);
         await toast.waitFor({state: 'hidden'});
       }
+      consoleWatch.assertClean();
+      await consent.close();
+    });
+
+    await check('the events sent with a consent block are listed as partial, whatever is chosen', async () => {
+      const {page: consent, console: consoleWatch} = await openHistory(context, {clock: true});
+      const partial = format(label('dhdr.history.msg.blockedPartial'), [7]);
+      const blocked = {outcome: 'CONSENT_BLOCKED', consentBlocked: true, drugEvents: drugEvents(),
+        serviceEvents: serviceEvents(), drugTotal: 5, serviceTotal: 2, printToken: 'print-token-blocked',
+        notices: [notice({kind: 'CONSENT_BLOCKED', text: MANDATED.consentBlocked}),
+          notice({kind: 'BLOCKED_PARTIAL', text: partial})]};
+      for (const decision of ['REFUSE', 'CANCEL']) {
+        state.searchReplies.push(searchResult({...blocked, searchRef: `ref-partial-${decision}`}));
+        state.decisionReply = (params) => consentStep({status: 'DECISION_RECORDED', decision: params.decision[0],
+          level: 'info', message: 'FAKE recorded', toast: true});
+        await search(consent);
+        await consent.locator('#dhdrConsentModal').waitFor({state: 'visible'});
+        assert.equal(await consent.locator('#dhdrResults').isHidden(), false, 'the returned events are hidden');
+        // One announcement: that access is blocked first, then what is listed and that it is partial.
+        const totals = format(label('dhdr.history.label.announce.results'), [5, 2]);
+        await consent.waitForFunction((text) => document.getElementById('dhdrAnnouncer').textContent === text,
+          `${MANDATED.consentBlocked} ${totals} ${partial}`);
+        await consent.locator(`[data-consent-decision="${decision}"]`).click();
+        await consent.locator('#dhdrConsentModal').waitFor({state: 'hidden'});
+        assert.equal(await consent.locator('#dhdrResults').isVisible(), true);
+        assert.match(await consent.locator(DRUG_SUMMARY).textContent(), /METFORMIN/);
+        assert.equal(await consent.locator('#dhdrPrint').isEnabled(), true);
+        assert.equal(await consent.locator('#dhdrPrintForm input[name="printToken"]').inputValue(),
+          'print-token-blocked');
+        assert((await consent.locator('#dhdrNotices').textContent()).includes(partial));
+      }
+      // A block that came without events still shows no list.
+      state.searchReplies.push(searchResult({outcome: 'CONSENT_BLOCKED', consentBlocked: true, searchRef: 'ref-empty'}));
+      await search(consent);
+      await consent.locator('#dhdrConsentModal').waitFor({state: 'visible'});
+      assert.equal(await consent.locator('#dhdrResults').isHidden(), true);
       consoleWatch.assertClean();
       await consent.close();
     });

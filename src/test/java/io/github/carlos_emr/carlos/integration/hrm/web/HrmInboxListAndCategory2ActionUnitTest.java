@@ -40,6 +40,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
@@ -59,6 +61,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -346,6 +350,34 @@ class HrmInboxListAndCategory2ActionUnitTest extends CarlosUnitTestBase {
         verify(hrmDocumentDao, never()).query(
                 nullable(String.class), anyBoolean(), anyBoolean(), anyBoolean(),
                 anyInt(), anyInt(), nullable(String.class), nullable(String.class));
+    }
+
+    /** The list falls back on a stored date for sorting; the reader must not take it for the hospital's. */
+    @ParameterizedTest(name = "the hospital wrote {0}")
+    @CsvSource({"2018, 2018", "'', ''"})
+    void shouldListTheDateTheHospitalGave_whenItIsPartialOrMissing(String written, String shown) throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm.administrator", "r", null)).thenReturn(true);
+        HRMDocument document = new HRMDocument();
+        document.setId(1);
+        document.setReportFile("1.xml");
+        document.setReportDate(java.sql.Timestamp.valueOf("2018-01-01 00:00:00"));
+        when(hrmDocumentDao.query(isNull(), eq(false), eq(false), eq(false), anyInt(), anyInt(),
+                nullable(String.class), eq("DESC"))).thenReturn(List.of(document));
+        HRMReport report = mock(HRMReport.class);
+        when(report.getStatedDate()).thenReturn(written.isEmpty() ? null
+                : new HRMReport.StatedDate(java.util.Calendar.getInstance(), written));
+        request.setMethod("GET");
+        request.setParameter("providerNo", "ALL");
+        request.setParameter("draw", "1");
+
+        try (MockedStatic<HRMReportParser> parser = mockStatic(HRMReportParser.class)) {
+            parser.when(() -> HRMReportParser.parseReport(any(), eq("1.xml"))).thenReturn(report);
+            newAction().execute();
+        }
+
+        assertThat(JSON.readTree(response.getContentAsString()).path("data").get(0).path("report_date").asText())
+                .isEqualTo(shown);
     }
 
     @Test

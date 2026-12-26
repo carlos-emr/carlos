@@ -177,10 +177,7 @@
                                 function checkStartDate() {
                                     var field = document.forms.RxAddAllergyForm.startDate;
                                     if (field.value.trim() != "") {
-                                        var t = /^\d{4}(-[0-1]*\d{1}(-[0-3]*\d{1})*)*$/;
-                                        var startDate = new Date(field.value);
-
-                                        if (!t.test(field.value) || startDate == "Invalid Date") {
+                                        if (!CarlosAllergyDialog.isStartDate(field.value.trim())) {
                                             alert("Invalid Start Date");
                                             setTimeout(function () {
                                                 field.focus();
@@ -191,9 +188,10 @@
 
                                 function checkAgeOfOnset() {
                                     var field = document.forms.RxAddAllergyForm.ageOfOnset;
-                                    if (field.value.trim() !== "") {
+                                    // The server keeps an imported text that is left as it was.
+                                    if (field.value.trim() !== "" && field.value !== field.defaultValue) {
                                         var t = /^\d{1,3}$/;
-                                        if (!t.test(field.value)) {
+                                        if (!t.test(field.value.trim())) {
                                             alert("Invalid Age of Onset (3-digit integer only)");
                                             setTimeout(function () {
                                                 field.focus();
@@ -262,7 +260,8 @@
                                                 showsTime: false,
                                                 button: "startDateCal",
                                                 singleClick: true,
-                                                step: 1
+                                                step: 1,
+                                                partialDates: true // a year, or a year and month, as the hint beside the box says
                                             });
                                         </script>
 

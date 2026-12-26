@@ -121,7 +121,8 @@
      * Enables Tab key navigation between placeholder markers in clinical note templates.
      * - '?' placeholders: Tab highlights, Enter removes so you can type
      * - '<option1|option2>' sections: Tab cycles through options, Enter selects one
-     * - Clicking inside a <...> section selects that individual option
+     * - Clicking inside such a section selects that individual option
+     * - '<', '>' and '|' in clinical text ("LDL <2.0") are left alone, see choiceSectionAt()
      * - Wraps around to the top of the note when no more placeholders are found
      *
      * Ported from OSCAR19 newEncounterLayout.js.jsp (lines 420-752).
@@ -171,39 +172,12 @@
 
                 const selection = getTextSelection(event.target);
 
-                // Walk backward from click position to find opening '<'
-                let sectionStart = selection.start || 0;
-                let sectionStartFound = false;
-                for (let i = sectionStart; i > 0; --i) {
-                    if (value[i - 1] === smartTmplVM.TMPL_DELIM_END) {
-                        return;
-                    }
-                    if (value[i - 1] === smartTmplVM.TMPL_DELIM_START) {
-                        sectionStart = i - 1;
-                        sectionStartFound = true;
-                        break;
-                    }
-                }
-                if (!sectionStartFound) {
+                const section = choiceSectionAt(value, selection.start);
+                if (!section) {
                     return;
                 }
-
-                // Walk forward to find closing '>'
-                let sectionEnd = sectionStart;
-                for (let i = sectionStart; i < value.length - 1; ++i) {
-                    if (value[i + 1] === smartTmplVM.TMPL_DELIM_START) {
-                        return;
-                    }
-                    if (value[i + 1] === smartTmplVM.TMPL_DELIM_END) {
-                        sectionEnd = i + 2;
-                        break;
-                    }
-                }
-
-                const section = value.substring(sectionStart, sectionEnd);
-                if (!section || !section.length) {
-                    return;
-                }
+                const sectionStart = section.start;
+                const sectionEnd = section.end;
 
                 // Find the specific choice the user clicked on
                 let choiceStart = selection.start;
@@ -391,8 +365,50 @@
             const right = value[selectionEnd];
             return (
                 (left === smartTmplVM.TMPL_DELIM_START || left === smartTmplVM.TMPL_DELIM_CHOICE) &&
-                (right === smartTmplVM.TMPL_DELIM_CHOICE || right === smartTmplVM.TMPL_DELIM_END)
+                (right === smartTmplVM.TMPL_DELIM_CHOICE || right === smartTmplVM.TMPL_DELIM_END) &&
+                choiceSectionAt(value, selectionStart) !== null
             );
+        }
+
+        // The <opt1|opt2> section around a position (after its '<', at the latest before its '>'),
+        // as {start, end} with both signs included, or null when there is none.
+        function choiceSectionAt(value, position) {
+            const before = value.substring(0, position);
+            const start = before.lastIndexOf(smartTmplVM.TMPL_DELIM_START);
+            const close = value.indexOf(smartTmplVM.TMPL_DELIM_END, position);
+            if (start === -1 || close === -1
+                || before.lastIndexOf(smartTmplVM.TMPL_DELIM_END) > start
+                || value.substring(position, close).includes(smartTmplVM.TMPL_DELIM_START)) {
+                return null;
+            }
+            const options = value.substring(start + 1, close);
+            if (!options.includes(smartTmplVM.TMPL_DELIM_CHOICE) || /[\r\n]/.test(options)
+                || readsAsComparison(options, value.substring(close + 1))) {
+                return null;
+            }
+            return { start: start, end: close + 1 };
+        }
+
+        // Whether the signs around the text are "less than" and "greater than" (or an arrow), as in
+        // "BP <140 | on ramipril 5 mg | eGFR >30". Taking that for a list of options would delete
+        // what the clinician wrote, so a doubtful pair is left alone.
+        function readsAsComparison(options, after) {
+            const spacedStart = /^\s/.test(options);
+            const spacedEnd = /\s$/.test(options);
+            const list = options.split(smartTmplVM.TMPL_DELIM_CHOICE);
+            const startsWithNumber = option => /^\s*\.?\d/.test(option);
+            return spacedStart !== spacedEnd                          // "<140 | ... eGFR > normal"
+                || /^(=[^|]|\s+\.?\d)/.test(options)                  // "<= 140", "< 140"
+                || /^(=|\.?\d)/.test(after)                           // ">30", ">= 30"
+                || (spacedEnd && /^\s+\.?\d/.test(after))             // "> 30"
+                || (/\s\|/.test(options) && /^\p{L}/u.test(after))    // "<3.5 | Cr>ULN"
+                || /[^|\s]\s+[-=]+$/.test(options)                    // "5 -> 10"
+                || (/^\.?\d/.test(options) && /[-=]$/.test(options))   // "<3.5 | hold->recheck"
+                || (/^\.?\d[\d.\/%]*\s*$/.test(list[0])               // "<7 | goal met | LDL> target"
+                    && !list.slice(1).some(startsWithNumber))
+                || (startsWithNumber(list[0])                         // "<50 kg | thin | intake> 1200"
+                    && !startsWithNumber(list[list.length - 1])
+                    && /^(\s*\.?\d|\p{L})/u.test(after));
         }
 
         // Find the next '?' placeholder character at or after selectionEnd
@@ -403,64 +419,18 @@
             return value.indexOf(smartTmplVM.TMPL_PLACEHOLDER_CHAR, selectionEnd);
         }
 
-        // Find the next option text range within <...> at or after selectionEnd
+        // Find the next option text range within a <opt1|opt2> section at or after selectionEnd
         function findSelectionTextIndex(selectionEnd, value) {
-            let startIndex = -1;
-            let endIndex = -1;
-
-            if (!value || !value.length) {
-                return { startIndex, endIndex };
+            for (let i = selectionEnd; i < value.length; i++) {
+                const opensOption = value[i] === smartTmplVM.TMPL_DELIM_START || value[i] === smartTmplVM.TMPL_DELIM_CHOICE;
+                const section = opensOption ? choiceSectionAt(value, i + 1) : null;
+                if (section) {
+                    const nextChoice = value.indexOf(smartTmplVM.TMPL_DELIM_CHOICE, i + 1);
+                    const lastEnd = section.end - 1;
+                    return { startIndex: i + 1, endIndex: nextChoice === -1 ? lastEnd : Math.min(nextChoice, lastEnd) };
+                }
             }
-
-            try {
-                startIndex = value.indexOf(smartTmplVM.TMPL_DELIM_START, selectionEnd);
-                const pipeIndex = value.indexOf(smartTmplVM.TMPL_DELIM_CHOICE, selectionEnd);
-
-                // Only treat a '|' as a valid delimiter if it is enclosed inside a <...> block.
-                // A standalone '|' (e.g. a separator in clinical text "BP 120/80 | normal") must
-                // not be mistaken for an option delimiter.
-                let validPipeIndex = -1;
-                if (pipeIndex !== -1) {
-                    const precedingAngle = value.lastIndexOf(smartTmplVM.TMPL_DELIM_START, pipeIndex);
-                    const followingClose = value.indexOf(smartTmplVM.TMPL_DELIM_END, pipeIndex);
-                    const lastCloseBeforePipe = value.lastIndexOf(smartTmplVM.TMPL_DELIM_END, pipeIndex);
-                    // Valid only if there is a '<' before the pipe that is not already closed
-                    if (precedingAngle !== -1 && followingClose !== -1 && lastCloseBeforePipe < precedingAngle) {
-                        validPipeIndex = pipeIndex;
-                    }
-                }
-
-                if (startIndex === -1) { startIndex = validPipeIndex; }
-                if (startIndex !== -1) {
-                    if (validPipeIndex !== -1 && startIndex > validPipeIndex) {
-                        // A valid '|' delimiter comes before '<', start selection there
-                        startIndex = validPipeIndex;
-                    }
-                    endIndex = value
-                        .substring(startIndex, value.length)
-                        .indexOf(smartTmplVM.TMPL_DELIM_END);
-                    if (endIndex !== -1) {
-                        endIndex += startIndex + 1;
-                    }
-                }
-
-                if (startIndex !== -1 && endIndex !== -1) {
-                    startIndex++;
-                    const substring = value.substring(startIndex, endIndex);
-                    if (substring && substring.includes(smartTmplVM.TMPL_DELIM_CHOICE)) {
-                        endIndex = substring.indexOf(smartTmplVM.TMPL_DELIM_CHOICE);
-                    } else if (substring) {
-                        endIndex = substring.indexOf(smartTmplVM.TMPL_DELIM_END);
-                    }
-                    if (endIndex !== -1) {
-                        endIndex += startIndex;
-                    }
-                }
-            } catch (e) {
-                /* ignore selection index errors */
-            }
-
-            return { startIndex, endIndex };
+            return { startIndex: -1, endIndex: -1 };
         }
 
         return {

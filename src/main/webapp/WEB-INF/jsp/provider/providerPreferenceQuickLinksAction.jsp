@@ -33,6 +33,7 @@
 <%@page import="io.github.carlos_emr.carlos.web.admin.ProviderPreferencesUIBean" %>
 <%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LogSafe" %>
+<%@page import="io.github.carlos_emr.carlos.utility.RefusalNotice" %>
 <%
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -43,6 +44,11 @@
         String url = request.getParameter("url");
         if (!ProviderPreferencesUIBean.allowedQuickLink(url)) {
             response.sendError(400);
+            return;
+        }
+        if (!ProviderPreferencesUIBean.quickLinkFits(name, url)) {
+            RefusalNotice.send(request, response, 400, "provider.providerpreference.js.quickLinkTooLong",
+                    "Quick link name or address too long");
             return;
         }
         ProviderPreferencesUIBean.addQuickLink(providerNo, name, url);

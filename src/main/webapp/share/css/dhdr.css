@@ -43,6 +43,19 @@
     border-left: 3px solid var(--bs-primary);
 }
 
+/* An event DHDR says was reversed or not completed. Its mark, a badge, is not struck out. */
+.dhdr-table tr.dhdr-not-completed > td {
+    text-decoration: line-through;
+}
+
+/* Whose record the event above is stays in view when a wide list is scrolled sideways. */
+.dhdr-table tr.dhdr-event-patient > td > div {
+    position: sticky;
+    left: 0.25rem;
+    width: fit-content;
+    max-width: 90vw;
+}
+
 /* The in-place detail reads as part of the event above it. */
 .dhdr-table tr.dhdr-detail > td {
     background-color: var(--bs-tertiary-bg);

@@ -453,8 +453,6 @@ public class BillingmasterDAO {
 
         boolean hasStatusType = statusType != null && !statusType.trim().isEmpty();
         boolean hasProviderNo = providerNo != null && !providerNo.trim().equalsIgnoreCase("all");
-        boolean hasStartDate = startDate != null && !startDate.trim().isEmpty();
-        boolean hasEndDate = endDate != null && !endDate.trim().isEmpty();
 
         if (hasStatusType) {
             sb.append(" and bm.billingstatus = :statusType");
@@ -464,12 +462,13 @@ public class BillingmasterDAO {
             sb.append(" and b.provider_no = :providerNo");
         }
 
-        String startParam = appendServiceDateBound(sb, hasStartDate, startDate, true);
-        String endParam = appendServiceDateBound(sb, hasEndDate, endDate, false);
-        if (hasStartDate || hasEndDate) {
-            sb.append(BcBillingDates.VALID_SERVICE_DATE);
-        }
+        List<String> serviceDates = new ArrayList<>();
+        sb.append(BcBillingDates.serviceDateCondition("bm.service_date", "b.billing_date", startDate, endDate, false, value -> {
+            serviceDates.add(value);
+            return ":serviceDate" + serviceDates.size();
+        }));
 
+        // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- fixed clauses only; every value is bound below.
         Query query = entityManager.createNativeQuery(sb.toString());
 
         if (hasStatusType) {
@@ -480,32 +479,11 @@ public class BillingmasterDAO {
             query.setParameter("providerNo", providerNo.trim());
         }
 
-        if (startParam != null) {
-            query.setParameter("startDate", startParam);
-        }
-
-        if (endParam != null) {
-            query.setParameter("endDate", endParam);
+        for (int i = 0; i < serviceDates.size(); i++) {
+            query.setParameter("serviceDate" + (i + 1), serviceDates.get(i));
         }
 
         return query.getResultList();
-    }
-
-    static String appendServiceDateBound(StringBuilder sb, boolean present, String rawDate, boolean lowerBound) {
-        if (!present) {
-            return null;
-        }
-        String ymd = BcBillingDates.compactOrNull(rawDate);
-        if (ymd != null) {
-            sb.append(lowerBound
-                    ? " and bm.service_date > :startDate "
-                    : " and bm.service_date < :endDate ");
-            return ymd;
-        }
-        sb.append(lowerBound
-                ? " and ( to_days(service_date) > to_days(:startDate)) "
-                : " and ( to_days(service_date) < to_days(:endDate)) ");
-        return rawDate.trim();
     }
 
     // Use the same form on display and save. The explicit link can predate the invoice
@@ -640,7 +618,7 @@ public class BillingmasterDAO {
                        bm.billingmaster_no, b.billing_no, b.demographic_name, b.demographic_no,
                        bm.billing_unit, bm.billing_code, bm.bill_amount, bm.billingstatus,
                        bm.mva_claim_code, bm.service_location, bm.phn, bm.service_end_time,
-                       service_start_time, bm.service_to_day, bm.service_date, bm.oin_sex_code,
+                       service_start_time, bm.service_to_day, bm.service_date, b.billing_date, bm.oin_sex_code,
                        b.dob, dx_code1, b.provider_no, apptProvider_no, bt.sortOrder
                 FROM demographic, provider,
                      billing AS b LEFT JOIN billingtypes bt ON b.billingtype = bt.billingtype,
@@ -663,7 +641,7 @@ public class BillingmasterDAO {
                 rs.getString("bill_amount"),
                 rs.getString("billing_code"),
                 rs.getString("dx_code1"),
-                rs.getString("service_date"),
+                BcBillingDates.reportDay(rs.getString("service_date"), rs.getString("billing_date")),
                 rs.getString("mva_claim_code"),
                 rs.getString("phn"),
                 rs.getString("service_location"),
@@ -700,7 +678,7 @@ public class BillingmasterDAO {
         String sql = """
                 SELECT teleplanS00.t_payment, b.billingtype, b.demographic_name, apptProvider_no,
                        provider_no, payee_no, b.demographic_no, teleplanS00.t_paidamt,
-                       t_exp1, t_exp2, t_dataseq, bm.service_date, bm.paymentMethod,
+                       t_exp1, t_exp2, t_dataseq, bm.service_date, b.billing_date, bm.paymentMethod,
                        teleplanS00.t_ajc1, teleplanS00.t_aja1, teleplanS00.t_aja2,
                        teleplanS00.t_aja3, teleplanS00.t_aja4, teleplanS00.t_aja5,
                        teleplanS00.t_aja6, teleplanS00.t_aja7, bm.billingmaster_no,
@@ -718,7 +696,7 @@ public class BillingmasterDAO {
                 rs.getString("demographic_name"),
                 rs.getString("t_paidamt"),
                 rs.getString("bm.billingmaster_no"),
-                rs.getString("service_date"),
+                BcBillingDates.reportDay(rs.getString("service_date"), rs.getString("billing_date")),
                 rs.getString("t_dataseq"),
                 rs.getString("t_exp1"),
                 rs.getString("t_exp2"),
@@ -753,7 +731,7 @@ public class BillingmasterDAO {
         String criteriaQry = createBcCriteriaString(account, payeeNo, providerNo, startDate, endDate, true, true, false, true, "", "creation_date", criteriaParams);
         String sql = """
                 SELECT b.billingtype, bm.billingmaster_no, b.demographic_no, b.demographic_name,
-                       bm.service_date, b.apptProvider_no, b.provider_no, bm.payee_no,
+                       bm.service_date, b.billing_date, b.apptProvider_no, b.provider_no, bm.payee_no,
                        CASE WHEN CAST(bh.creation_date AS CHAR(30)) LIKE '0000-00-00%' THEN NULL ELSE bh.creation_date END AS creation_date,
                        bh.amount_received, payment_type_id
                 FROM billing_history bh LEFT JOIN billingmaster bm ON bh.billingmaster_no = bm.billingmaster_no,
@@ -765,7 +743,7 @@ public class BillingmasterDAO {
                 rs.getString(BILLING_TYPE_COLUMN),
                 rs.getString("demographic_no"),
                 rs.getString("demographic_name"),
-                rs.getString("service_date"),
+                BcBillingDates.reportDay(rs.getString("service_date"), rs.getString("billing_date")),
                 rs.getString("apptProvider_no"),
                 rs.getString("provider_no"),
                 rs.getString("payee_no"),
@@ -813,15 +791,22 @@ public class BillingmasterDAO {
         }
         boolean hasStartDate = startDate != null && !startDate.trim().isEmpty();
         boolean hasEndDate = endDate != null && !endDate.trim().isEmpty();
-        if (hasStartDate || hasEndDate) {
-            // The range alone also matches impossible dates such as 20260230 and partial zero dates.
-            criteriaQry += " and to_days(" + dateField + ") is not null ";
-        }
-        if (hasStartDate) {
-            criteriaQry += reportDateBound(dateField, startDate, true, criteriaParams);
-        }
-        if (hasEndDate) {
-            criteriaQry += reportDateBound(dateField, endDate, false, criteriaParams);
+        if ("service_date".equals(dateField)) {
+            criteriaQry += BcBillingDates.serviceDateCondition(dateField, "b.billing_date", startDate, endDate, true, value -> {
+                criteriaParams.add(value);
+                return "?";
+            });
+        } else {
+            if (hasStartDate || hasEndDate) {
+                // The range alone also matches impossible dates such as 20260230 and partial zero dates.
+                criteriaQry += " and to_days(" + dateField + ") is not null ";
+            }
+            if (hasStartDate) {
+                criteriaQry += reportDateBound(dateField, startDate, true, criteriaParams);
+            }
+            if (hasEndDate) {
+                criteriaQry += reportDateBound(dateField, endDate, false, criteriaParams);
+            }
         }
         //put this crap in a Map and use an 'in' clause instead
         if (excludeWCB) {
@@ -948,7 +933,7 @@ public class BillingmasterDAO {
      */
     @Transactional(propagation = Propagation.REQUIRED, readOnly = true)
     public List<RemittanceRow> findBcRemittance(String payeeNo, String s21Id) {
-        String qry = "SELECT billing_code, provider.first_name, provider.last_name, t_practitionerno, t_s00type, billingmaster.service_date as 't_servicedate', t_payment," + "t_datacenter, billing.demographic_name, billing.demographic_no, teleplanS00.t_paidamt, t_exp1, t_exp2, t_exp3, t_exp4, t_exp5, t_exp6, t_dataseq " + " from teleplanS00, billing, billingmaster, provider " + " where teleplanS00.t_officeno = billingmaster.billingmaster_no "
+        String qry = "SELECT billing_code, provider.first_name, provider.last_name, t_practitionerno, t_s00type, billingmaster.service_date as 't_servicedate', billing.billing_date, t_payment," + "t_datacenter, billing.demographic_name, billing.demographic_no, teleplanS00.t_paidamt, t_exp1, t_exp2, t_exp3, t_exp4, t_exp5, t_exp6, t_dataseq " + " from teleplanS00, billing, billingmaster, provider " + " where teleplanS00.t_officeno = billingmaster.billingmaster_no "
                 + " and (teleplanS00.t_s00type IS NULL or teleplanS00.t_s00type <> 'S00') and teleplanS00.s21_id = ?"
                 + " and billingmaster.billing_no = billing.billing_no " + " and provider.ohip_no= teleplanS00.t_practitionerno " + " and teleplanS00.t_practitionerno NOT LIKE '' and teleplanS00.t_payeeno LIKE ? order by provider.first_name, t_servicedate, billing.demographic_name";
         return readBcRows(qry, new Object[]{s21Id, payeeNo}, rs -> new RemittanceRow(
@@ -957,7 +942,7 @@ public class BillingmasterDAO {
                 rs.getString("last_name"),
                 rs.getString("t_practitionerno"),
                 rs.getString("t_s00type"),
-                rs.getString("t_servicedate"),
+                BcBillingDates.reportDay(rs.getString("t_servicedate"), rs.getString("billing_date")),
                 rs.getString("t_payment"),
                 rs.getString("t_datacenter"),
                 rs.getString("demographic_name"),

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmissionService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 278,
-    "lines": 69.06,
-    "instructions": 71.15,
-    "branches": 54.46,
-    "sourceBlob": "f8730470bfefdf498884d8eca7e821113138f23c"
+    "executableLines": 283,
+    "lines": 75.26501766784452,
+    "instructions": 76.7713004484305,
+    "branches": 59.32203389830509,
+    "sourceBlob": "1763a1155ee33e29d0f9664b27c2d2afa15450a6"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

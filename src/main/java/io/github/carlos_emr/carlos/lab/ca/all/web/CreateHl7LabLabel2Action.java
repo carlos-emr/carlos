@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.lab.service.Hl7LabLabelService;
 import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.RequestNegotiation;
@@ -48,7 +49,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>Enforces {@code _lab} write privilege, POST-only HTTP 405, positive {@code lab_no} validation,
  * {@link LabPatientAccess#requireLab} patient-lock authorization, blank-label short-circuiting,
- * and empty-200 / 500 AJAX responses without ever emitting JSON or logging label text.</p>
+ * and empty-200 / 500 AJAX responses without ever emitting JSON or logging label text. The stored
+ * label is taken off only by {@code removeLabel=true}, never by an empty {@code label}.</p>
  *
  * @since 2026-12-19
  */
@@ -136,9 +138,11 @@ public class CreateHl7LabLabel2Action extends ActionSupport {
         // 5. AJAX detection combining RequestNegotiation and truthy ajaxcall parameter.
         boolean ajax = RequestNegotiation.isAjax(request) || isTruthyAjaxParam(request.getParameter("ajaxcall"));
 
-        // 6. Blank-label short-circuit BEFORE invoking the service or DAO.
+        // 6. Blank-label short-circuit BEFORE invoking the service or DAO. The label box starts empty,
+        // so an empty label is a stray click; taking a label off has a parameter of its own.
         String label = request.getParameter("label");
-        if (label == null || label.trim().isEmpty()) {
+        boolean remove = "true".equals(request.getParameter("removeLabel"));
+        if (!remove && (label == null || label.trim().isEmpty())) {
             if (ajax) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, BLANK_LABEL_ERROR);
                 return NONE;
@@ -147,12 +151,16 @@ public class CreateHl7LabLabel2Action extends ActionSupport {
             return COMPLETE;
         }
 
-        // 7. Persist label without ever logging clinician-entered label text or emitting JSON.
+        // 7. Persist the change without ever logging clinician-entered label text or emitting JSON.
         try {
-            labLabelService.updateLabLabel(labNo, label);
+            if (remove) {
+                labLabelService.removeLabLabel(labNo);
+            } else {
+                labLabelService.updateLabLabel(labNo, label);
+            }
         } catch (RuntimeException e) {
             logger.error("Failed persisting HL7 lab label for lab {}: {}",
-                    labNo, e.getClass().getSimpleName());
+                    LogSafe.sanitizeObject(labNo), e.getClass().getSimpleName());
             if (ajax) {
                 response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, SAVE_FAILED_ERROR);
                 return NONE;

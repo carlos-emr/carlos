@@ -30,9 +30,13 @@ function professionalControls(contactType) {
 async function checkCoverValidation(browser, readerLoaded) {
     const web = path.join(__dirname, '../src/main/webapp');
     const jsp = fs.readFileSync(path.join(web, 'WEB-INF/jsp/fax/CoverPage.jsp'), 'utf8');
-    const submit = jsp.match(/function submitForm\(event\)[\s\S]*?(?=<\/script>)/);
+    const headScript = jsp.match(/function removeRecipient\(element\)[\s\S]*?(?=<\/script>)/);
+    const formTag = jsp.match(/<form id="coverPageForm"[^>]*>/);
     const handlers = jsp.match(/\$\("#additionalRecipient_fax_btn"\)\.click\([\s\S]*?(?=\n    \}\)\s*<\/script>)/);
-    assert.ok(submit && handlers);
+    assert.ok(headScript && formTag && handlers);
+    // The waiting overlay as the page includes it, without its server parts.
+    const overlay = fs.readFileSync(path.join(web, 'WEB-INF/jsp/includes/spinner.jspf'), 'utf8')
+        .replace(/<%--[\s\S]*?--%>/g, '').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<%=[\s\S]*?%>/g, '');
     const page = await browser.newPage();
     const posts = [];
     await page.route('**/*', async route => {
@@ -40,25 +44,37 @@ async function checkCoverValidation(browser, readerLoaded) {
         await route.fulfill({contentType: 'text/html', body: 'Fixture'});
     });
     await page.goto('http://phone.test/cover');
-    await page.setContent(`<div id="carlosPhoneMessages" data-area-code-needed="Include the area code."></div>
-        <form id="coverPageForm" method="post" action="/save" target="receipt" novalidate onsubmit="return submitForm(event)">
+    await page.setContent(`<div id="carlosPhoneMessages" data-area-code-needed="Include the area code."></div>${overlay}
+        ${formTag[0].replace(/action='[^']*'/, 'action="/save" target="receipt"')}
         <input name="recipient" value="Test Clinic" required>
         <input name="recipientFaxNumber" data-carlos-phone="fax" id="primary" required>
         <input name="additionalRecipient_name" id="additionalRecipient_name">
         <input name="additionalRecipient_fax" data-carlos-phone="fax" id="additionalRecipient_fax">
         <button type="button" id="additionalRecipient_fax_btn">Add</button>
-        <div id="fax-additional-recipients"></div><button type="submit" id="btnSend">Send</button>
+        <div id="fax-additional-recipients"></div><button type="submit" id="btnSend" name="method" value="queue">Send</button>
+        <button type="submit" id="btnCancel" name="method" value="cancel" formnovalidate>Cancel</button>
         </form><iframe name="receipt"></iframe>`); // nosemgrep: javascript.playwright.security.audit.playwright-setcontent-injection.playwright-setcontent-injection -- static synthetic controls
-    for (const script of ['library/jquery/jquery-3.7.1.min.js', 'library/jquery/jquery.validate-1.21.0.min.js']) {
+    for (const script of ['library/jquery/jquery-3.7.1.min.js', 'library/jquery/jquery.validate-1.21.0.min.js', 'js/spinner.js']) {
         await page.addScriptTag({path: path.join(web, script)});
     }
     if (readerLoaded) await page.addScriptTag({path: path.join(web, 'share/javascript/carlosPhoneInput.js')});
-    await page.addScriptTag({content: 'function ShowSpin() {return true;}\n' + submit[0] + handlers[0]});
+    await page.addScriptTag({content: headScript[0] + handlers[0]});
     const primary = page.locator('#primary'), copy = page.locator('#additionalRecipient_fax');
     const send = page.locator('#btnSend'), add = page.locator('#additionalRecipient_fax_btn');
+    const waiting = page.locator('#oscar-spinner-screen'), copyName = page.locator('#additionalRecipient_name');
+    async function assertCopyNumberAsked() {
+        assert.equal(await page.locator('label[for="additionalRecipient_fax"]').innerText(), 'Recipient fax number required');
+        assert.equal(posts.length, 0);
+        assert.equal(await waiting.isVisible(), false, 'A fax that is not sent must not be covered by the waiting screen');
+    }
+    // Cancel leaves an unfinished form and does not say that a fax is being sent.
+    await Promise.all([page.waitForResponse(r => r.request().method() === 'POST'), page.locator('#btnCancel').click()]);
+    assert.deepEqual(posts.splice(0).map(post => post.getAll('method')), [['cancel']]);
+    assert.equal(await waiting.isVisible(), false);
     await send.click();
     assert.equal(await page.locator('label[for="primary"]').innerText(), 'Recipient fax number required');
     assert.equal(posts.length, 0);
+    assert.equal(await waiting.isVisible(), false);
     await primary.fill('555-0177');
     if (readerLoaded) {
         async function assertRefused(field) {
@@ -75,10 +91,9 @@ async function checkCoverValidation(browser, readerLoaded) {
         await primary.fill('');
         await primary.pressSequentially('4165550177');
         assert.equal(await primary.inputValue(), '4165550177');
-        await page.locator('#additionalRecipient_name').fill('Test Copy');
+        await copyName.fill('Test Copy');
         await send.click();
-        assert.equal(await page.locator('label[for="additionalRecipient_fax"]').innerText(), 'Recipient fax number required');
-        assert.equal(posts.length, 0);
+        await assertCopyNumberAsked();
         await copy.fill('555-0178');
         await copy.press('Tab');
         await add.click();
@@ -90,9 +105,16 @@ async function checkCoverValidation(browser, readerLoaded) {
         assert.equal(await page.locator('[role=alert]').count(), 0);
         assert.notEqual(await primary.getAttribute('aria-invalid'), 'true');
         assert.notEqual(await copy.getAttribute('aria-invalid'), 'true');
+    } else {
+        await copyName.fill('Test Copy');
+        await send.click();
+        await assertCopyNumberAsked();
+        await copyName.fill('');
     }
     await Promise.all([page.waitForResponse(r => r.request().method() === 'POST'), send.click()]);
     assert.equal(posts.length, 1);
+    assert.deepEqual(posts[0].getAll('method'), ['queue']);
+    assert.equal(await waiting.isVisible(), true);
     assert.equal(posts[0].get('recipientFaxNumber'), readerLoaded ? '416-555-0177' : '555-0177');
     if (readerLoaded) assert.equal(JSON.parse('{' + posts[0].get('copyToRecipients') + '}').fax, '416-555-0178');
     await page.close();

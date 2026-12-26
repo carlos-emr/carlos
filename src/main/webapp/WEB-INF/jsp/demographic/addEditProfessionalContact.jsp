@@ -247,11 +247,18 @@
                         <%-- Determine which specialty value to use for selection: contactRole (from DemographicContact) or pcontact.specialty --%>
                         <c:set var="selectedSpecialty" value="${ not empty requestScope.contactRole ? requestScope.contactRole : pcontact.specialty }"/>
                         <select id="pcontact.specialty" name="pcontact.specialty">
+                            <%-- The role may be text, as the Contacts editor writes it: compare as text and keep a role the list does not hold. --%>
+                            <c:set var="specialtyListed" value="${ empty selectedSpecialty }"/>
                             <c:forEach items="${ specialties }" var="specialtyType">
-                                <option value="${ specialtyType.id }" ${ specialtyType.id == selectedSpecialty ? 'selected' : '' } >
+                                <c:set var="specialtyId" value="${ '' += specialtyType.id }"/>
+                                <c:if test="${ specialtyId eq selectedSpecialty }"><c:set var="specialtyListed" value="${ true }"/></c:if>
+                                <option value="${ specialtyId }" ${ specialtyId eq selectedSpecialty ? 'selected' : '' } >
                                     ${carlos:forHtml(specialtyType.specialty)}
                                 </option>
                             </c:forEach>
+                            <c:if test="${ not specialtyListed }">
+                                <option value="${carlos:forHtmlAttribute(selectedSpecialty)}" selected>${carlos:forHtmlContent(selectedSpecialty)}</option>
+                            </c:if>
                         </select>
                     </oscar:oscarPropertiesCheck>
                     <oscar:oscarPropertiesCheck property="DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM" value="false">

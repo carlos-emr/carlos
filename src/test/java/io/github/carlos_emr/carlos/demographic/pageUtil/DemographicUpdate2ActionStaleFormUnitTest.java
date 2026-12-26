@@ -83,6 +83,7 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -388,6 +389,24 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"05/02/2026", "02-05-2026", "2026-02-31"})
+    void shouldRefuseBeforeAnyWrite_whenTheWaitingListDateIsNotACalendarDate(String date) throws Exception {
+        databaseAfterAnotherSave();
+        var available = mock(WaitingListAvailabilityService.class);
+        registerMock(WaitingListAvailabilityService.class, available);
+        when(available.isSelectable(null, 12)).thenReturn(true);
+        request.setParameter("list_id", "12");
+        request.setParameter("waiting_list_referral_date", date);
+
+        assertThat(new DemographicUpdate2Action().execute()).isEqualTo("validationError");
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute("invalidWaitingListDate")).isEqualTo(true);
+        verify(demographics, never()).save(any(Demographic.class));
+        assertThat(transactions.commits).isZero();
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"fixture", "deleteConsent_fixture", "duplicate"})
     void shouldRejectInvalidConsentBeforeAnyWrite(String field) throws Exception {
         databaseAfterAnotherSave();
@@ -512,6 +531,46 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
                 .extracting(DemographicExtArchive::getKey, DemographicExtArchive::getValue)
                 .containsExactlyInAnyOrder(Tuple.tuple("HasPrimaryCarePhysician", "Yes"),
                         Tuple.tuple("EmploymentStatus", "FAKE-EMPLOYED"));
+    }
+
+    /** The public health unit, which a clinic can hide, and three values only an import or older data fills. */
+    @Test
+    void shouldKeepStoredValues_whenTheFormDoesNotShowThem() throws Exception {
+        Map<String, String> unshown = Map.of("PHU", "2226", "area", "FAKE-AREA", "given_consent", "Y", "primaryEMR", "1");
+        databaseAfterAnotherSave();
+        List<DemographicExt> rows = new ArrayList<>(List.of(
+                new DemographicExt(77, "999998", PATIENT, "demo_cell", "555-0100")));
+        unshown.forEach((key, value) -> rows.add(new DemographicExt(90 + rows.size(), "999998", PATIENT, key, value)));
+        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(rows);
+
+        new DemographicUpdate2Action().execute();
+
+        ArgumentCaptor<DemographicExt> saved = ArgumentCaptor.forClass(DemographicExt.class);
+        verify(extensions, atLeastOnce()).saveEntity(saved.capture());
+        assertThat(saved.getAllValues()).extracting(DemographicExt::getKey).doesNotContainAnyElementsOf(unshown.keySet());
+        ArgumentCaptor<DemographicExtArchive> archived = ArgumentCaptor.forClass(DemographicExtArchive.class);
+        verify(extensionArchives, atLeastOnce()).saveEntity(archived.capture());
+        Map<String, String> history = new HashMap<>();
+        archived.getAllValues().stream().filter(row -> unshown.containsKey(row.getKey()))
+                .forEach(row -> history.put(row.getKey(), row.getValue()));
+        assertThat(history).isEqualTo(unshown);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "2236"})
+    void shouldSaveThePublicHealthUnit_whenItsListIsPosted(String chosen) throws Exception {
+        databaseAfterAnotherSave();
+        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(new ArrayList<>(List.of(
+                new DemographicExt(77, "999998", PATIENT, "demo_cell", "555-0100"),
+                new DemographicExt(90, "999998", PATIENT, "PHU", "2226"))));
+        request.setParameter("PHU", chosen);
+
+        new DemographicUpdate2Action().execute();
+
+        ArgumentCaptor<DemographicExt> saved = ArgumentCaptor.forClass(DemographicExt.class);
+        verify(extensions, atLeastOnce()).saveEntity(saved.capture());
+        assertThat(saved.getAllValues()).filteredOn(row -> "PHU".equals(row.getKey())).singleElement()
+                .extracting(DemographicExt::getId, DemographicExt::getValue).containsExactly(90, chosen);
     }
 
     @Test
@@ -822,6 +881,95 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
                 .singleElement().extracting(DemographicExtArchive::getValue).isEqualTo("FAKE-CYTOLOGY");
     }
 
+    private static final Date ROSTERED = new Date(1_500_000_000_000L);
+    private static final Date ROSTER_ENDED = new Date(1_550_000_000_000L);
+
+    /** The stored patient, with a value behind every control of the clinic status and rostering sections. */
+    private static Demographic storedWithSectionValues() {
+        Demographic patient = storedWithLockableValues();
+        patient.setProviderNo("999000");
+        patient.setRosterStatus("TE");
+        patient.setRosterEnrolledTo("999000");
+        patient.setRosterDate(ROSTERED);
+        patient.setRosterTerminationDate(ROSTER_ENDED);
+        patient.setRosterTerminationReason("24");
+        return patient;
+    }
+
+    private static DemographicCust storedCareTeam() {
+        DemographicCust cust = storedCust();
+        cust.setNurse("999001");
+        cust.setResident("999002");
+        cust.setMidwife("999003");
+        return cust;
+    }
+
+    /**
+     * A clinic can switch off the clinic status and the rostering section of the Master Record
+     * ({@code DEMOGRAPHIC_PATIENT_CLINIC_STATUS}, {@code DEMOGRAPHIC_PATIENT_ROSTERING}); the form
+     * then has none of their controls.
+     */
+    @Test
+    void shouldKeepTheStoredValues_whenTheirSectionIsNotOnTheForm() throws Exception {
+        databaseAfterAnotherSave();
+        when(demographics.getDemographic(String.valueOf(PATIENT))).thenAnswer(inv -> storedWithSectionValues());
+        when(demographics.findForUpdate(PATIENT)).thenAnswer(inv -> storedWithSectionValues());
+        when(customs.find(PATIENT)).thenAnswer(inv -> storedCareTeam());
+
+        new DemographicUpdate2Action().execute();
+
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        Demographic patient = saved.getValue();
+        assertThat(patient.getCity()).isEqualTo("CITY-A");
+        assertThat(patient.getProviderNo()).isEqualTo("999000");
+        assertThat(patient.getFamilyDoctor()).isEqualTo("<rdohip>123456</rdohip><rd>FAKE-REFERRER,Pat</rd>");
+        assertThat(patient.getRosterStatus()).isEqualTo("TE");
+        assertThat(patient.getRosterEnrolledTo()).isEqualTo("999000");
+        assertThat(patient.getRosterDate()).isEqualTo(ROSTERED);
+        assertThat(patient.getRosterTerminationDate()).isEqualTo(ROSTER_ENDED);
+        assertThat(patient.getRosterTerminationReason()).isEqualTo("24");
+
+        ArgumentCaptor<DemographicCust> cust = ArgumentCaptor.forClass(DemographicCust.class);
+        verify(customs).merge(cust.capture());
+        assertThat(cust.getValue().getNurse()).isEqualTo("999001");
+        assertThat(cust.getValue().getResident()).isEqualTo("999002");
+        assertThat(cust.getValue().getMidwife()).isEqualTo("999003");
+    }
+
+    @Test
+    void shouldClearTheStoredValues_whenTheSectionIsShownAndEmptied() throws Exception {
+        databaseAfterAnotherSave();
+        when(demographics.getDemographic(String.valueOf(PATIENT))).thenAnswer(inv -> storedWithSectionValues());
+        when(demographics.findForUpdate(PATIENT)).thenAnswer(inv -> storedWithSectionValues());
+        when(customs.find(PATIENT)).thenAnswer(inv -> storedCareTeam());
+        for (String control : List.of("provider_no", "nurse", "midwife", "resident", "r_doctor", "r_doctor_ohip",
+                "roster_status", "roster_enrolled_to", "roster_termination_reason",
+                "roster_date_year", "roster_date_month", "roster_date_day", "roster_termination_date_year",
+                "roster_termination_date_month", "roster_termination_date_day")) {
+            request.setParameter(control, "");
+        }
+
+        new DemographicUpdate2Action().execute();
+
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        Demographic patient = saved.getValue();
+        assertThat(patient.getProviderNo()).isNullOrEmpty();
+        assertThat(patient.getFamilyDoctor()).isEqualTo("<rdohip></rdohip><rd></rd>");
+        assertThat(patient.getRosterStatus()).isEmpty();
+        assertThat(patient.getRosterEnrolledTo()).isNullOrEmpty();
+        assertThat(patient.getRosterDate()).isNull();
+        assertThat(patient.getRosterTerminationDate()).isNull();
+        assertThat(patient.getRosterTerminationReason()).isNullOrEmpty();
+
+        ArgumentCaptor<DemographicCust> cust = ArgumentCaptor.forClass(DemographicCust.class);
+        verify(customs).merge(cust.capture());
+        assertThat(cust.getValue().getNurse()).isEmpty();
+        assertThat(cust.getValue().getResident()).isEmpty();
+        assertThat(cust.getValue().getMidwife()).isEmpty();
+    }
+
     @Test
     void shouldKeepTheWholeReferralDoctor_whenBothOfItsControlsAreLocked() throws Exception {
         databaseAfterAnotherSave();
@@ -1120,6 +1268,180 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         assertThat(saved.getValue().getHin()).isNull();
         // The entity stores an absent chart number as an empty one.
         assertThat(saved.getValue().getChartNo()).isEmpty();
+    }
+
+    /** Another patient of the clinic, holding {@code hin} with version code {@code ver}. */
+    private static Demographic holder(int demographicNo, String hin, String ver) {
+        Demographic holder = new Demographic(demographicNo);
+        holder.setLastName("FAKE-HOLDER");
+        holder.setHin(hin);
+        holder.setVer(ver);
+        return holder;
+    }
+
+    /** Answers the health number searches over {@code patients} as their queries do: by prefix or by the whole number. */
+    private void healthNumbersOnFile(Demographic... patients) {
+        databaseAfterAnotherSave();
+        when(demographics.searchDemographicByHIN(anyString(), anyInt(), anyInt(), anyString(), anyBoolean()))
+                .thenAnswer(inv -> java.util.Arrays.stream(patients)
+                        .filter(patient -> patient.getHin().startsWith(inv.getArgument(0))).toList());
+        when(demographics.searchByHealthCard(anyString())).thenAnswer(inv -> java.util.Arrays.stream(patients)
+                .filter(patient -> patient.getHin().equals(inv.getArgument(0))).toList());
+        for (Demographic patient : patients) {
+            when(merges.findHead(patient.getDemographicNo())).thenReturn(patient.getDemographicNo());
+        }
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "AB")
+    void shouldRefuseANumberAnotherPatientHolds_withAnyVersionCode(String storedVersion) throws Exception {
+        Demographic holder = holder(456, "FAKE567890", storedVersion);
+        healthNumbersOnFile(holder);
+        request.setParameter("hin", "FAKE567890");
+        request.setParameter("ver", "");
+
+        assertThat(new DemographicUpdate2Action().execute()).isEqualTo("duplicate");
+
+        assertThat(request.getAttribute("hinDuplicateDemo")).isSameAs(holder);
+        verify(demographics, never()).save(any(Demographic.class));
+    }
+
+    @Test
+    void shouldAcceptAHealthNumber_whenOnlyTheVersion66HolderSharesIt() throws Exception {
+        healthNumbersOnFile(holder(PATIENT, "FAKE567890", "AB"), holder(456, "FAKE567890", "66"));
+        request.setParameter("hin", "FAKE567890");
+
+        new DemographicUpdate2Action().execute();
+
+        verify(demographics).save(any(Demographic.class));
+    }
+
+    @Test
+    void shouldAcceptAShorterHealthNumber_whenItOnlyBeginsAnotherPatientsNumber() throws Exception {
+        healthNumbersOnFile(holder(456, "FAKE567890", "AB"));
+        request.setParameter("hin", "FAKE5678");
+
+        new DemographicUpdate2Action().execute();
+
+        verify(demographics).save(any(Demographic.class));
+    }
+
+    @Test
+    void shouldAcceptThePatientsOwnNumber_whenAChartMergedIntoThisOneKeepsIt() throws Exception {
+        Demographic mergedByStatus = holder(457, "FAKE567890", null);
+        mergedByStatus.setPatientStatus("MERGED");
+        healthNumbersOnFile(holder(456, "FAKE567890", null), mergedByStatus);
+        when(demographics.searchDemographicByHIN(anyString(), anyInt(), anyInt(), anyString(), anyBoolean()))
+                .thenReturn(List.of()); // This search leaves merged charts out.
+        when(merges.findHead(456)).thenReturn(PATIENT);
+        request.setParameter("hin", "FAKE567890");
+
+        new DemographicUpdate2Action().execute();
+
+        verify(demographics).save(any(Demographic.class));
+    }
+
+    @Test
+    void shouldKeepTheStoredPcnIndicator_whenTheFormHasNoControlForIt() throws Exception {
+        databaseAfterAnotherSave();
+        when(demographics.findForUpdate(PATIENT)).thenAnswer(inv -> {
+            Demographic patient = stored("555-0187");
+            patient.setPcnIndicator("Y");
+            return patient;
+        });
+
+        new DemographicUpdate2Action().execute();
+        response.setCommitted(false);
+        request.setParameter("pcn_indicator", "");
+        new DemographicUpdate2Action().execute();
+
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics, times(2)).save(saved.capture());
+        assertThat(saved.getAllValues()).extracting(Demographic::getPcnIndicator).containsExactly("Y", "");
+    }
+
+    /** The patient as stored, with values in the two sections a clinic can take off the form, and the care team. */
+    private void storeSectionValuesAndCareTeam() {
+        databaseAfterAnotherSave();
+        when(demographics.findForUpdate(PATIENT)).thenAnswer(inv -> {
+            Demographic patient = storedWithLockableValues();
+            patient.setProviderNo("999004");
+            patient.setRosterStatus("TE");
+            patient.setRosterEnrolledTo("999005");
+            patient.setRosterTerminationReason("44");
+            patient.setRosterDate(new Date(1_600_000_000_000L));
+            patient.setRosterTerminationDate(new Date(1_650_000_000_000L));
+            return patient;
+        });
+        when(customs.find(PATIENT)).thenAnswer(inv -> {
+            DemographicCust cust = storedCust();
+            cust.setNurse("999001");
+            cust.setResident("999002");
+            cust.setMidwife("999003");
+            return cust;
+        });
+    }
+
+    private List<Object> savedSectionValues() {
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        ArgumentCaptor<DemographicCust> cust = ArgumentCaptor.forClass(DemographicCust.class);
+        verify(customs).merge(cust.capture());
+        Demographic patient = saved.getValue();
+        return java.util.Arrays.asList(patient.getRosterStatus(), patient.getRosterEnrolledTo(),
+                patient.getRosterTerminationReason(), patient.getRosterDate(), patient.getRosterTerminationDate(),
+                patient.getProviderNo(), patient.getFamilyDoctor(),
+                cust.getValue().getNurse(), cust.getValue().getResident(), cust.getValue().getMidwife());
+    }
+
+    @Test
+    void shouldKeepTheStoredValues_whenTheClinicTookTheirSectionOffTheForm() throws Exception {
+        storeSectionValuesAndCareTeam();
+
+        new DemographicUpdate2Action().execute();
+
+        assertThat(savedSectionValues()).containsExactly("TE", "999005", "44",
+                new Date(1_600_000_000_000L), new Date(1_650_000_000_000L),
+                "999004", "<rdohip>123456</rdohip><rd>FAKE-REFERRER,Pat</rd>", "999001", "999002", "999003");
+    }
+
+    @Test
+    void shouldClearTheStoredValues_whenTheirSectionIsPostedEmpty() throws Exception {
+        storeSectionValuesAndCareTeam();
+        for (String control : List.of("roster_status", "roster_enrolled_to", "roster_termination_reason",
+                "roster_date_month", "roster_date_day", "roster_termination_date_year", "roster_termination_date_month",
+                "roster_termination_date_day", "provider_no", "r_doctor", "r_doctor_ohip", "nurse", "resident", "midwife")) {
+            request.setParameter(control, "");
+        }
+        request.setParameter("roster_date_year", "2020");
+
+        new DemographicUpdate2Action().execute();
+
+        assertThat(savedSectionValues()).containsExactly("", "", "", null, null, "", "<rdohip></rdohip><rd></rd>", "", "", "");
+    }
+
+    /** The empty entry a list opens on for a patient without a value is no choice of the user's. */
+    @Test
+    void shouldLeaveANeverRecordedValueAlone_whenItsListIsPostedEmpty() throws Exception {
+        databaseAfterAnotherSave();
+        request.setParameter("hc_type", "");
+        request.setParameter("official_lang", "");
+
+        new DemographicUpdate2Action().execute();
+        response.setCommitted(false);
+        when(demographics.findForUpdate(PATIENT)).thenAnswer(inv -> {
+            Demographic patient = stored("555-0187");
+            patient.setHcType("ON");
+            patient.setOfficialLanguage("French");
+            return patient;
+        });
+        new DemographicUpdate2Action().execute();
+
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics, times(2)).save(saved.capture());
+        assertThat(saved.getAllValues()).extracting(Demographic::getHcType).containsExactly(null, "");
+        assertThat(saved.getAllValues()).extracting(Demographic::getOfficialLanguage).containsExactly(null, "");
     }
 
     @ParameterizedTest

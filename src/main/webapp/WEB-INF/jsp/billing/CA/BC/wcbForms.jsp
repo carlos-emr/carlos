@@ -93,6 +93,13 @@
         <%
             BillingmasterDAO billingmasterDAO = (BillingmasterDAO) SpringUtils.getBean(BillingmasterDAO.class);
             List<WCB> l = billingmasterDAO.getWCBForms(demographicNo);
+            if (l.isEmpty()) {
+        %>
+        <tr>
+            <td colspan="7"><fmt:message key="oscar.billing.CA.BC.billingBC.wcb.noForms"/></td>
+        </tr>
+        <%
+            }
             for (WCB wcb : l) {
                 request.setAttribute("wcb", (Object) wcb);
         %>

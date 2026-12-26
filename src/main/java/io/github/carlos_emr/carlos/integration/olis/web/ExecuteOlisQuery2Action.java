@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.integration.olis.web;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.integration.cms.support.OntarioHealthCards;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
@@ -32,22 +34,33 @@ import io.github.carlos_emr.carlos.integration.olis.consent.OlisConsentOverrideC
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
 import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryCriteria;
 import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryResult;
+import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryBuilder;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryProfile;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
+import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7RequestingHic;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisObservationTime;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientIdentity;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisConsentOverrideLog;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
+import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
-import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ConsentWarning;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ObservationRecord;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PractitionerInfo;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisParseException;
+import io.github.carlos_emr.carlos.integration.olis.service.OlisHl7SearchResult;
+import io.github.carlos_emr.carlos.integration.olis.service.OlisHl7SearchResult.Completion;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisQueryGateway;
-import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapResponse;
+import io.github.carlos_emr.carlos.integration.olis.soap.OlisFailureCause;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -55,7 +68,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -66,16 +79,20 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.hl7.fhir.r4.model.Bundle;
 
 /**
- * {@code POST olis/query}: dispatches a clinician OLIS FHIR R4 or HL7 v2.5.1 query via
+ * {@code POST olis/query}: dispatches a clinician OLIS FHIR R4 or HL7 query via
  * {@link OlisQueryGateway}, normalizes results into redacted response DTOs (never exposing
  * {@code rawHl7Message}), binds an opaque server-side {@code resultHandle} in the session for
  * import/PDF, surfaces {@code 320}/{@code 920} consent warnings, and enforces chart HIN binding.
+ * Any transport but FHIR is refused before anything is sent or logged while
+ * {@link OlisFeatureAvailability#isHl7TransportOffered()} says that HL7 is not offered.
  *
  * @since 2026-12-20
  */
@@ -90,8 +107,9 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
     private final transient DemographicDao demographicDao;
     private final transient OlisQueryGateway queryGateway;
     private final transient OlisFhirBundleParser fhirBundleParser;
-    private final transient OlisHl7v251ResponseParser hl7ResponseParser;
     private final transient OlisConsentOverrideCoordinator consentCoordinator;
+    private final transient OlisNomenclatureLoaderService nomenclatureService;
+    private final transient OlisInboxIngestionService ingestionService;
 
     /**
      * Constructs the OLIS query execution action.
@@ -102,8 +120,9 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
      * @param demographicDao      DemographicDao patient chart DAO
      * @param queryGateway        OlisQueryGateway dual-transport OLIS query gateway
      * @param fhirBundleParser    OlisFhirBundleParser FHIR R4 bundle parser
-     * @param hl7ResponseParser   OlisHl7v251ResponseParser HL7 v2.5.1 response parser
      * @param consentCoordinator  OlisConsentOverrideCoordinator PCOI/CMS consent coordinator
+     * @param nomenclatureService OlisNomenclatureLoaderService the clinic's copy of the provincial code lists
+     * @param ingestionService    OlisInboxIngestionService knows the reports that the laboratory sent itself
      */
     public ExecuteOlisQuery2Action(
             SecurityInfoManager securityInfoManager,
@@ -112,20 +131,22 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             DemographicDao demographicDao,
             OlisQueryGateway queryGateway,
             OlisFhirBundleParser fhirBundleParser,
-            OlisHl7v251ResponseParser hl7ResponseParser,
-            OlisConsentOverrideCoordinator consentCoordinator) {
+            OlisConsentOverrideCoordinator consentCoordinator,
+            OlisNomenclatureLoaderService nomenclatureService,
+            OlisInboxIngestionService ingestionService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
         this.demographicDao = Objects.requireNonNull(demographicDao, "demographicDao");
         this.queryGateway = Objects.requireNonNull(queryGateway, "queryGateway");
         this.fhirBundleParser = Objects.requireNonNull(fhirBundleParser, "fhirBundleParser");
-        this.hl7ResponseParser = Objects.requireNonNull(hl7ResponseParser, "hl7ResponseParser");
         this.consentCoordinator = Objects.requireNonNull(consentCoordinator, "consentCoordinator");
+        this.nomenclatureService = Objects.requireNonNull(nomenclatureService, "nomenclatureService");
+        this.ingestionService = Objects.requireNonNull(ingestionService, "ingestionService");
     }
 
     /**
-     * Executes a POST-only OLIS FHIR R4 or HL7 v2.5.1 query and writes a redacted JSON response.
+     * Executes a POST-only OLIS FHIR R4 or HL7 query and writes a redacted JSON response.
      *
      * @return String {@link #NONE}
      * @throws IOException if writing the JSON response fails
@@ -153,9 +174,17 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             return NONE;
         }
 
-        String transport = request.getParameter("transport");
-        boolean useHl7 = transport != null
-                && "HL7_SOAP".equals(transport.trim().toUpperCase(Locale.ROOT));
+        String rawTransport = request.getParameter("transport");
+        String transport = rawTransport == null ? "" : rawTransport.trim().toUpperCase(Locale.ROOT);
+        boolean useHl7 = "HL7_SOAP".equals(transport) && featureAvailability.isHl7TransportOffered();
+        if (!useHl7 && !transport.isEmpty() && !"FHIR_R4".equals(transport)) {
+            Map<String, Object> refused = new LinkedHashMap<>();
+            refused.put("ok", false);
+            refused.put("errorCode", "TRANSPORT_NOT_OFFERED");
+            refused.put("message", LocaleUtils.getMessage(request, "olis.search.transport.notOffered"));
+            OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST, refused);
+            return NONE;
+        }
 
         try {
             if (useHl7) {
@@ -191,8 +220,9 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             throw new OlisValidationException("demographicNo is required for OLIS FHIR query");
         }
         Demographic patient = demographicDao.getDemographicById(demographicNo);
-        String hin = resolveVerifiedHin(patient, request.getParameter("hin"));
-        LocalDate dob = parseDate(firstNonBlank(request.getParameter("birthDate"), formatDemoDob(patient)));
+        String hin = resolveVerifiedHin(request, patient);
+        LocalDate dob = parseDate(
+                firstNonBlank(request.getParameter("birthDate"), OlisPatientIdentity.birthDate(patient)));
         boolean requestedOverride = Boolean.parseBoolean(request.getParameter("consentOverride"));
 
         if (requestedOverride && !consentCoordinator.hasVerifiedActiveOverride(
@@ -266,10 +296,11 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
                 OlisTransactionLog.Transport.FHIR_R4,
                 reports,
                 requestedOverride,
+                result.isTruncated() || !result.isCompleted(),
                 Instant.now());
 
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("ok", result.isCompleted());
+        body.put("ok", result.isCompleted() || result.isTruncated());
         body.put("transport", "FHIR_R4");
         body.put("format", "FHIR");
         body.put("outcome", result.outcome().name());
@@ -287,15 +318,16 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         body.put("pcoiFrameOrigins", consentCoordinator.allowedFrameOrigins());
         body.put("supportRef", result.supportRef());
         body.put("truncated", result.isTruncated());
-        if (!result.isCompleted()) {
+        // The page shows the reports that arrived in every case, so the message has to say when they are not all.
+        if (result.isTruncated()) {
+            body.put("message", LocaleUtils.getMessage(request, "olis.search.results.shortened"));
+        } else if (!result.isCompleted()) {
             body.put("errorCode", result.errorCategory() != null ? result.errorCategory() : result.outcome().name());
-            if (result.isTruncated()) {
-                body.put("message", "OLIS query reached the maximum page/record limit; narrow the date range to retrieve complete results.");
-            } else {
-                body.put("message", "OLIS query did not complete (" + result.outcome().name() + ").");
-            }
+            body.put("message", reports.isEmpty()
+                    ? "OLIS query did not complete (" + result.outcome().name() + ")."
+                    : LocaleUtils.getMessage(request, "olis.search.results.stopped"));
         }
-        body.put("reports", toReportDtos(reports));
+        body.put("reports", toReportDtos(reports, patient));
 
         OlisWebReplies.writeJson(response, HttpServletResponse.SC_OK, body);
     }
@@ -307,74 +339,38 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             Integer demographicNo) throws IOException {
         OlisHl7QueryProfile profile = parseProfile(request.getParameter("profile"));
         Demographic patient = demographicNo != null ? demographicDao.getDemographicById(demographicNo) : null;
-        String hin = resolveVerifiedHin(patient, request.getParameter("hin"));
-
-        OlisHl7QueryRequest.Builder builder = OlisHl7QueryRequest.builder(profile);
-        if (demographicNo != null) {
-            builder.demographicNo(demographicNo);
-        }
-        if (hin != null && !hin.isBlank()) {
-            builder.patientHin(hin);
-        }
-        if (patient != null) {
-            builder.patientName(patient.getLastName(), patient.getFirstName())
-                    .patientSex(patient.getSex());
-            LocalDate dob = parseDate(formatDemoDob(patient));
-            if (dob != null) {
-                builder.patientDob(dob);
+        PcoiConsentCodes.ConsentBasis overrideBasis = Boolean.parseBoolean(request.getParameter("consentOverride"))
+                ? consentBasisOf(request) : null;
+        OlisHl7QueryRequest query;
+        try {
+            query = hl7QueryOf(request, loggedInInfo, demographicNo, patient, profile, overrideBasis);
+        } catch (OlisValidationException incomplete) {
+            if (overrideBasis != null && demographicNo != null) {
+                consentCoordinator.recordHl7Result(
+                        consentCoordinator.recordHl7InlineOverride(loggedInInfo.getLoggedInProviderNo(), demographicNo,
+                                overrideBasis, request.getParameter("consentReason")),
+                        OlisConsentOverrideLog.Hl7Result.HL7_NOT_SENT, null);
             }
-        }
-        String placerGroup = request.getParameter("placerGroupNumber");
-        if (placerGroup != null && !placerGroup.isBlank()) {
-            builder.placerGroupNumber(placerGroup.trim());
-        }
-        Instant start = parseInstantStart(request.getParameter("startDate"));
-        Instant end = parseInstantEnd(request.getParameter("endDate"));
-        if (start != null) {
-            builder.startTimestamp(start);
-        }
-        if (end != null) {
-            builder.endTimestamp(end);
-        }
-        List<String> reqCodes = splitCodes(request.getParameter("requestCodes"));
-        if (!reqCodes.isEmpty()) {
-            builder.requestCodes(reqCodes);
-        }
-        List<String> resCodes = splitCodes(request.getParameter("resultCodes"));
-        if (!resCodes.isEmpty()) {
-            builder.resultCodes(resCodes);
-        }
-        boolean inlineOverride = Boolean.parseBoolean(request.getParameter("consentOverride"));
-        if (inlineOverride) {
-            if (demographicNo == null) {
-                throw new OlisValidationException(
-                        "demographicNo is required when executing an OLIS HL7 query with consent override");
-            }
-            PcoiConsentCodes.ConsentBasis basis = PcoiConsentCodes.ConsentBasis
-                    .fromCode(request.getParameter("consentBasis"))
-                    .orElse(PcoiConsentCodes.ConsentBasis.PATIENT_EXPRESS);
-            String serverLicense = resolveServerPractitionerLicense(loggedInInfo);
-            String serverLicenseType = resolveServerPractitionerLicenseType(loggedInInfo);
-            builder.inlineConsentOverride(
-                    serverLicense,
-                    serverLicenseType,
-                    firstNonBlank(request.getParameter("blockIndicator"), "B"),
-                    basis,
-                    request.getParameter("consentReason"));
+            throw incomplete;
         }
 
-        OlisSoapResponse soapResp = queryGateway.executeHl7ClinicianQuery(loggedInInfo, builder.build());
-        List<OlisNormalizedReport> reports = List.of();
-        List<ConsentWarning> warnings = List.of();
-        if (soapResp.success() && soapResp.hl7ResponsePayload() != null && !soapResp.hl7ResponsePayload().isBlank()) {
-            OlisHl7v251ResponseParser.OlisHl7ParseResult parsed = hl7ResponseParser.parse(soapResp.hl7ResponsePayload());
-            List<OlisNormalizedReport> sanitized = new ArrayList<>(parsed.reports().size());
-            for (OlisNormalizedReport r : parsed.reports()) {
-                sanitized.add(inlineOverride ? r.withOverrideApplied(true) : r.withOverrideApplied(false));
-            }
-            reports = sanitized;
-            warnings = parsed.consentWarnings();
+        OlisHl7SearchResult result;
+        try {
+            result = queryGateway.executeHl7ClinicianQuery(loggedInInfo, query);
+        } catch (OlisTransportException failed) {
+            LOGGER.warn("OLIS query transport error: category={}", failed.getErrorCategory());
+            Map<String, Object> error = new LinkedHashMap<>();
+            error.put("ok", false);
+            error.put("errorCode", failed.getErrorCategory());
+            error.put("message", LocaleUtils.getMessage(request, OlisFailureCause.messageKey(failed.getErrorCategory())));
+            OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_GATEWAY, error);
+            return;
         }
+        boolean truncated = result.completion() == Completion.SHORTENED;
+        boolean stopped = result.completion() == Completion.STOPPED;
+        List<OlisNormalizedReport> reports = result.reports().stream()
+                .map(report -> report.withOverrideApplied(result.overrideAccepted())).toList();
+        List<ConsentWarning> warnings = result.consentWarnings();
 
         boolean blocked920 = false;
         boolean blocked320 = false;
@@ -403,67 +399,172 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
                 demographicNo,
                 OlisTransactionLog.Transport.HL7_SOAP,
                 reports,
-                inlineOverride,
+                result.overrideAccepted(),
+                truncated || stopped,
                 Instant.now());
 
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("ok", soapResp.success());
+        body.put("ok", !stopped);
         body.put("transport", "HL7_SOAP");
         body.put("format", "HL7");
         body.put("profile", profile.name());
-        body.put("transactionLogId", soapResp.transactionLogId());
+        body.put("transactionLogId", result.transactionLogId());
         body.put("resultHandle", resultHandle);
-        body.put("faultCategory", soapResp.faultCategory());
+        body.put("truncated", truncated);
         body.put("blocked320", blocked320);
         body.put("blocked920", blocked920);
         body.put("consentNotices", notices);
         body.put("consentWarnings", warnings);
-        if (!soapResp.success()) {
-            body.put("errorCode", soapResp.faultCategory() != null ? soapResp.faultCategory() : "SOAP_FAULT");
-            body.put("message", "OLIS HL7 query returned a transport or SOAP fault.");
+        List<String> messages = new ArrayList<>();
+        if (truncated) {
+            messages.add(LocaleUtils.getMessage(request, "olis.search.results.shortened"));
+        } else if (stopped) {
+            body.put("errorCode", result.errorCategory());
+            messages.add(reports.isEmpty()
+                    ? causeOf(request, result) : LocaleUtils.getMessage(request, "olis.search.results.stopped"));
         }
-        body.put("reports", toReportDtos(reports));
+        // A search that stopped has said more already.
+        if (!stopped && overrideBasis != null && !result.overrideAccepted()) {
+            messages.add(LocaleUtils.getMessage(request, "olis.search.consent.notApplied"));
+        }
+        if (!messages.isEmpty()) {
+            body.put("message", String.join(" ", messages));
+        }
+        body.put("reports", toReportDtos(reports, patient));
 
         OlisWebReplies.writeJson(response, HttpServletResponse.SC_OK, body);
     }
 
-    private static String resolveServerPractitionerLicense(LoggedInInfo loggedInInfo) {
-        if (loggedInInfo != null && loggedInInfo.getLoggedInProvider() != null) {
-            String pracNo = loggedInInfo.getLoggedInProvider().getPractitionerNo();
-            if (pracNo != null && !pracNo.isBlank()) {
-                return pracNo.trim();
-            }
-            String ohipNo = loggedInInfo.getLoggedInProvider().getOhipNo();
-            if (ohipNo != null && !ohipNo.isBlank()) {
-                return ohipNo.trim();
-            }
+    /** What OLIS itself says about a refusal is shown word for word; it can repeat a value of the query. */
+    private static String causeOf(HttpServletRequest request, OlisHl7SearchResult result) {
+        if (!result.refused()) {
+            return LocaleUtils.getMessage(request, OlisFailureCause.messageKey(result.errorCategory()));
         }
-        return loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : "";
+        if (result.errors().isEmpty()) {
+            return LocaleUtils.getMessage(request, "olis.search.failure.refusedWithoutReason");
+        }
+        String reported = result.errors().stream()
+                .map(error -> error.text().isEmpty() ? error.code() : error.text() + " (" + error.code() + ")")
+                .collect(Collectors.joining("; "));
+        return LocaleUtils.getMessage(request, "olis.search.failure.refused") + " " + reported;
     }
 
-    private static String resolveServerPractitionerLicenseType(LoggedInInfo loggedInInfo) {
-        if (loggedInInfo != null && loggedInInfo.getLoggedInProvider() != null) {
-            String rawType = loggedInInfo.getLoggedInProvider().getPractitionerNoType();
-            if (rawType != null && !rawType.isBlank()) {
-                String upper = rawType.trim().toUpperCase(Locale.ROOT);
-                if ("MDL".equals(upper) || "DDSL".equals(upper) || "RNEC".equals(upper)
-                        || "ML".equals(upper) || "PHARM".equals(upper)) {
-                    return upper;
-                }
-            }
+    private OlisHl7QueryRequest hl7QueryOf(
+            HttpServletRequest request,
+            LoggedInInfo loggedInInfo,
+            Integer demographicNo,
+            Demographic patient,
+            OlisHl7QueryProfile profile,
+            PcoiConsentCodes.ConsentBasis overrideBasis) {
+        OlisHl7QueryRequest.Builder builder = patientQuery(request, profile, demographicNo, patient);
+        String placerGroup = request.getParameter("placerGroupNumber");
+        if (placerGroup != null && !placerGroup.isBlank()) {
+            builder.placerGroupNumber(placerGroup.trim())
+                    .placerGroupAuthority(request.getParameter("placerGroupAuthority"));
         }
-        return "MDL";
+        Instant start = parseInstantStart(request.getParameter("startDate"));
+        Instant end = parseInstantEnd(request.getParameter("endDate"));
+        if (start != null) {
+            builder.startTimestamp(start);
+        }
+        if (end != null) {
+            builder.endTimestamp(end);
+        }
+        List<String> reqCodes = splitCodes(request.getParameter("requestCodes"));
+        if (!reqCodes.isEmpty()) {
+            builder.requestCodes(reqCodes);
+        }
+        List<String> resCodes = splitCodes(request.getParameter("resultCodes"));
+        if (!resCodes.isEmpty()) {
+            builder.resultCodes(resCodes);
+        }
+        if (overrideBasis != null) {
+            if (demographicNo == null) {
+                throw new OlisValidationException(
+                        "demographicNo is required when executing an OLIS HL7 query with consent override");
+            }
+            addInlineOverride(builder, request, loggedInInfo.getLoggedInProvider(), overrideBasis);
+        }
+        return builder.build();
     }
 
-    private static List<Map<String, Object>> toReportDtos(List<OlisNormalizedReport> reports) {
+    /** Starts an HL7 query about the patient of the chart. */
+    static OlisHl7QueryRequest.Builder patientQuery(
+            HttpServletRequest request, OlisHl7QueryProfile profile, Integer demographicNo, Demographic patient) {
+        OlisHl7QueryRequest.Builder builder = OlisHl7QueryRequest.builder(profile)
+                .patientHin(resolveVerifiedHin(request, patient))
+                .patientName(patient.getLastName(), patient.getFirstName())
+                .patientSex(patient.getSex());
+        if (demographicNo != null) {
+            builder.demographicNo(demographicNo);
+        }
+        LocalDate dob = parseDate(OlisPatientIdentity.birthDate(patient));
+        if (dob != null) {
+            builder.patientDob(dob);
+        }
+        return builder;
+    }
+
+    /** A request that names no basis counts as the consent of the patient. */
+    private static PcoiConsentCodes.ConsentBasis consentBasisOf(HttpServletRequest request) {
+        String basis = request.getParameter("consentBasis");
+        if (StringUtils.isBlank(basis)) {
+            return PcoiConsentCodes.ConsentBasis.PATIENT_EXPRESS;
+        }
+        return PcoiConsentCodes.ConsentBasis.fromCode(basis)
+                .orElseThrow(() -> new OlisValidationException("Unsupported consent basis"));
+    }
+
+    /**
+     * Adds the override with what OLIS wants to know about it: the licensed practitioner who overrides, and the
+     * substitute decision maker or the person at risk.
+     */
+    private static void addInlineOverride(OlisHl7QueryRequest.Builder builder, HttpServletRequest request,
+            Provider clinician, PcoiConsentCodes.ConsentBasis basis) {
+        String licence = StringUtils.trimToEmpty(clinician.getPractitionerNo());
+        String licenceType = OlisHl7RequestingHic.publishedLicenceType(clinician.getPractitionerNoType());
+        if (licence.isEmpty() || licenceType.isEmpty()) {
+            throw new OlisValidationException(LocaleUtils.getMessage(request, "olis.search.consent.noLicence"));
+        }
+        String risk = null;
+        if (basis == PcoiConsentCodes.ConsentBasis.SDM_EXPRESS) {
+            String firstName = StringUtils.trimToEmpty(request.getParameter("sdmFirstName"));
+            String lastName = StringUtils.trimToEmpty(request.getParameter("sdmLastName"));
+            if (firstName.isEmpty() || firstName.length() > OlisHl7QueryBuilder.MAX_DECISION_MAKER_FIRST_NAME
+                    || lastName.isEmpty() || lastName.length() > OlisHl7QueryBuilder.MAX_DECISION_MAKER_LAST_NAME) {
+                throw new OlisValidationException(LocaleUtils.getMessage(request, "olis.search.consent.noSdmName"));
+            }
+            builder.substituteDecisionMaker(firstName, lastName);
+        } else if (basis == PcoiConsentCodes.ConsentBasis.EMERGENCY) {
+            risk = switch (StringUtils.trimToEmpty(request.getParameter("emergencyRisk"))) {
+                case "PATIENT" -> "R";
+                case "OTHERS" -> "Q";
+                default -> throw new OlisValidationException(
+                        LocaleUtils.getMessage(request, "olis.search.consent.noRisk"));
+            };
+        }
+        builder.inlineConsentOverride(licence, licenceType, risk, basis, request.getParameter("consentReason"));
+    }
+
+    private List<Map<String, Object>> toReportDtos(List<OlisNormalizedReport> reports, Demographic chart) {
         List<Map<String, Object>> out = new ArrayList<>(reports.size());
+        List<OlisNormalizedReport> ofThisPatient = reports.stream()
+                .filter(report -> OlisPatientIdentity.compare(chart, report.patient()).matched()).toList();
+        List<OlisNormalizedReport> fromLaboratory = ofThisPatient.isEmpty() ? List.of()
+                : ingestionService.findReceivedFromLaboratory(ofThisPatient, chart.getDemographicNo());
         for (OlisNormalizedReport r : reports) {
             Map<String, Object> dto = new LinkedHashMap<>();
+            dto.put("receivedFromLaboratory", fromLaboratory.stream().anyMatch(known -> known == r));
             dto.put("placerGroupNumber", r.placerGroupNumber());
             dto.put("fillerOrderNumber", r.fillerOrderNumber());
             dto.put("accessionNumber", r.accessionNumber());
             dto.put("reportStatus", r.reportStatus().name());
-            dto.put("issuedTimestamp", r.issuedTimestamp());
+            dto.put("issuedTimestamp", OlisObservationTime.storedText(r.issuedTimestamp()));
+            dto.put("patient", toPatientDto(r.patient(), chart));
+            dto.put("orderingProvider", nameOf(r.orderingProvider()));
+            dto.put("attendingProvider", nameOf(r.attendingProvider()));
+            dto.put("admittingProvider", nameOf(r.admittingProvider()));
+            dto.put("copiedToProviders", r.copiedToProviders().stream().map(PractitionerInfo::formattedName).toList());
             dto.put("overrideApplied", r.overrideApplied());
             dto.put("containsBlockedData", r.containsBlockedData());
             if (r.reportingLab() != null) {
@@ -474,18 +575,23 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             } else {
                 dto.put("reportingLab", null);
             }
+            dto.put("reportNotes", r.patient().patientLevelBlocked() && !r.overrideApplied()
+                    ? List.of() : r.patient().patientNotes());
             List<Map<String, Object>> reqDtos = new ArrayList<>(r.testRequests().size());
             for (TestRequestRecord req : r.testRequests()) {
                 boolean parentBlocked = req.testRequestBlocked() || r.patient().patientLevelBlocked();
                 Map<String, Object> reqDto = new LinkedHashMap<>();
                 reqDto.put("requestCode", req.requestCode());
-                reqDto.put("requestName", req.requestName());
-                reqDto.put("specimenCollectedAt", req.specimenCollectedAt());
-                reqDto.put("specimenReceivedAt", req.specimenReceivedAt());
+                reqDto.put("requestName", req.parentResult() == null ? req.requestName() : req.heading());
+                reqDto.put("specimenCollectedAt", OlisObservationTime.storedText(req.specimenCollectedAt()));
+                reqDto.put("specimenReceivedAt", OlisObservationTime.storedText(req.specimenReceivedAt()));
                 reqDto.put("specimenType", req.specimenType());
                 reqDto.put("resultStatus", req.resultStatus());
+                // OLIS does not send the discipline; its code list, which the clinic uploads, has one for each request.
+                reqDto.put("discipline", nomenclatureService.findRequestCategoryByCode(req.requestCode())
+                        .orElse(r.discipline()));
                 reqDto.put("testRequestBlocked", req.testRequestBlocked());
-                reqDto.put("requestNotes", (parentBlocked && !r.overrideApplied()) ? List.of() : req.requestNotes());
+                reqDto.put("requestNotes", (parentBlocked && !r.overrideApplied()) ? List.of() : req.displayNotes());
                 reqDto.put("observations", toObservationDtos(req.observations(), parentBlocked, r.overrideApplied()));
                 reqDtos.add(reqDto);
             }
@@ -494,6 +600,20 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             out.add(dto);
         }
         return out;
+    }
+
+    private static Map<String, Object> toPatientDto(PatientSnapshot reported, Demographic chart) {
+        Map<String, Object> dto = new LinkedHashMap<>();
+        dto.put("name", reported.formattedFullName());
+        dto.put("birthDate", reported.dob());
+        dto.put("sex", reported.sex());
+        dto.put("hin", reported.hin());
+        dto.put("matched", OlisPatientIdentity.compare(chart, reported).matched());
+        return dto;
+    }
+
+    private static String nameOf(PractitionerInfo practitioner) {
+        return practitioner == null ? "" : practitioner.formattedName();
     }
 
     private static List<Map<String, Object>> toObservationDtos(
@@ -541,33 +661,37 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         return out;
     }
 
-    private static String resolveVerifiedHin(Demographic patient, String submittedHin) {
-        if (patient != null && patient.getHin() != null && !patient.getHin().isBlank()) {
-            String chartHin = normalizeHin(patient.getHin());
-            if (submittedHin != null && !submittedHin.isBlank()) {
-                String reqHin = normalizeHin(submittedHin);
-                if (!chartHin.equals(reqHin)) {
-                    throw new OlisValidationException("Submitted health card number does not match the selected patient chart");
-                }
-            }
-            return chartHin;
+    /**
+     * OLIS is only asked for the health number of the chart: the transaction log names the chart and not the number,
+     * so it would not show that somebody else was looked up. A typed number can only confirm the one of the chart.
+     */
+    private static String resolveVerifiedHin(HttpServletRequest request, Demographic patient) {
+        if (patient == null) {
+            throw new OlisValidationException(LocaleUtils.getMessage(request, "olis.search.noChart"));
         }
-        return submittedHin == null ? "" : submittedHin.trim();
+        if (StringUtils.isBlank(patient.getHin())) {
+            throw new OlisValidationException(LocaleUtils.getMessage(request, "olis.search.noHealthNumber"));
+        }
+        // OLIS files these patients under their other number, so its "nothing found" would say nothing about them.
+        if (OntarioHealthCards.isIssuedElsewhere(patient)) {
+            throw new OlisValidationException(LocaleUtils.getMessage(request, "olis.search.notOntarioCard"));
+        }
+        String chartHin = OlisPatientIdentity.healthNumber(patient.getHin());
+        String submittedHin = request.getParameter("hin");
+        if (StringUtils.isNotBlank(submittedHin) && !chartHin.equals(OlisPatientIdentity.healthNumber(submittedHin))) {
+            throw new OlisValidationException("Submitted health card number does not match the selected patient chart");
+        }
+        return chartHin;
     }
 
-    private static String normalizeHin(String raw) {
-        return raw.replaceAll("[\\s-]+", "").trim().toUpperCase(Locale.ROOT);
-    }
-
+    /** Only the queries about one patient: the other ones bring results of other people to the chart. */
     private static OlisHl7QueryProfile parseProfile(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return OlisHl7QueryProfile.Z01;
-        }
-        try {
-            return OlisHl7QueryProfile.valueOf(raw.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            throw new OlisValidationException("Unsupported OLIS HL7 query profile");
-        }
+        return switch (StringUtils.trimToEmpty(raw).toUpperCase(Locale.ROOT)) {
+            case "", "Z01" -> OlisHl7QueryProfile.Z01;
+            case "Z02" -> OlisHl7QueryProfile.Z02;
+            case "Z50" -> OlisHl7QueryProfile.Z50;
+            default -> throw new OlisValidationException("Unsupported OLIS HL7 query profile");
+        };
     }
 
     private static List<String> splitCodes(String raw) {
@@ -591,28 +715,15 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         }
     }
 
+    /** The user types days of the clinic's calendar. Not every Ontario clinic is on Toronto time. */
     private static Instant parseInstantStart(String raw) {
         LocalDate d = parseDate(raw);
-        return d == null ? null : d.atStartOfDay().toInstant(ZoneOffset.UTC);
+        return d == null ? null : d.atStartOfDay(ZoneId.systemDefault()).toInstant();
     }
 
     private static Instant parseInstantEnd(String raw) {
         LocalDate d = parseDate(raw);
-        return d == null ? null : d.atTime(23, 59, 59).toInstant(ZoneOffset.UTC);
-    }
-
-    private static String formatDemoDob(Demographic patient) {
-        if (patient == null || patient.getYearOfBirth() == null
-                || patient.getMonthOfBirth() == null || patient.getDateOfBirth() == null) {
-            return null;
-        }
-        String y = patient.getYearOfBirth().trim();
-        String m = patient.getMonthOfBirth().trim();
-        String d = patient.getDateOfBirth().trim();
-        if (y.length() != 4 || m.isEmpty() || d.isEmpty()) {
-            return null;
-        }
-        return y + "-" + (m.length() == 1 ? "0" + m : m) + "-" + (d.length() == 1 ? "0" + d : d);
+        return d == null ? null : d.atTime(23, 59, 59).atZone(ZoneId.systemDefault()).toInstant();
     }
 
     private static String firstNonBlank(String a, String b) {

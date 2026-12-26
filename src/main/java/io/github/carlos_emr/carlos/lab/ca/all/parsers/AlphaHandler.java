@@ -25,18 +25,21 @@ package io.github.carlos_emr.carlos.lab.ca.all.parsers;
 
 import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Message;
+import ca.uhn.hl7v2.model.Primitive;
 import ca.uhn.hl7v2.model.Segment;
 import ca.uhn.hl7v2.model.Type;
 import ca.uhn.hl7v2.parser.Parser;
 import ca.uhn.hl7v2.parser.PipeParser;
 import ca.uhn.hl7v2.util.Terser;
 import ca.uhn.hl7v2.validation.impl.NoValidation;
-import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.util.ArrayList;
-import java.util.Date;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.logging.log4j.Logger;
 
 /**
@@ -72,7 +75,7 @@ public class AlphaHandler extends DefaultGenericHandler {
      * {@code terser}, {@code segmentNames}, and {@code obrGroups}.
      *
      * @param hl7Body String raw HL7 message text
-     * @throws HL7Exception if HAPI cannot parse the message structure
+     * @throws HL7Exception if HAPI cannot parse the message structure, or it is not one of these two
      */
     @Override
     public void init(String hl7Body) throws HL7Exception {
@@ -80,7 +83,13 @@ public class AlphaHandler extends DefaultGenericHandler {
         msgV23 = null;
         version = "";
 
+        // Alpha writes "&" between the parts of a comment, which the report shows as one space. In v2.2
+        // the comments are the repetitions that follow the reference range in OBX-7.
+        UnaryOperator<String> joinParts = text -> Arrays.stream(text.split("[\\^&]")).map(String::trim)
+                .filter(part -> !part.isEmpty()).collect(Collectors.joining(" "));
         String normalized = normalizeSegments(hl7Body == null ? "" : hl7Body);
+        normalized = rewriteText(normalized, "NTE", 3, 0, joinParts);
+        normalized = rewriteText(normalized, "OBX", 7, 1, joinParts);
         Parser parser = new PipeParser();
         parser.setValidationContext(new NoValidation());
 
@@ -98,7 +107,8 @@ public class AlphaHandler extends DefaultGenericHandler {
         } else if (parsed instanceof ca.uhn.hl7v2.model.v23.message.ORU_R01 v23) {
             this.msgV23 = v23;
         } else {
-            LOG.warn("AlphaHandler received unexpected HL7 structure for version {}", this.version);
+            // Read here, the report would look final and empty. Refused, Factory gives it to the general reader.
+            throw new HL7Exception("The Alpha reader supports ORU_R01 in HL7 2.2 and 2.3 only");
         }
 
         this.obrGroups = buildObrGroups();
@@ -141,7 +151,7 @@ public class AlphaHandler extends DefaultGenericHandler {
 
     /**
      * Returns the number of observations in {@code ORDER_OBSERVATION(i)}, returning {@code 0}
-     * when the sole observation has a null {@code OBX-3.2} text placeholder.
+     * when the sole observation is a placeholder: it has a null {@code OBX-3.2} and nothing to show.
      *
      * @param i int zero-based OBR index
      * @return int effective OBX count
@@ -151,7 +161,8 @@ public class AlphaHandler extends DefaultGenericHandler {
         int rawCount = rawObservationCount(i);
         if (rawCount == 1) {
             Segment single = getOBXSegment(i, 0);
-            if (single == null || getRawField(single, 3, 0, 2, 1) == null) {
+            if (single == null || getRawField(single, 3, 0, 2, 1) == null
+                    && MessageHandler.displayName(this, i, 0, "unnamed").isEmpty()) {
                 return 0;
             }
         }
@@ -208,24 +219,22 @@ public class AlphaHandler extends DefaultGenericHandler {
     }
 
     /**
-     * Collects non-duplicate consecutive observation headers across all OBR groups,
-     * omitting deleted/superseded v2.2 OBR entries where {@code OBR-25.1.2 == "D"}.
+     * Collects the observation headers across all OBR groups, each one once even when its section
+     * comes back after another, omitting deleted/superseded v2.2 OBR entries where {@code OBR-25.1.2 == "D"}.
      *
      * @return ArrayList of observation header labels in encounter order
      */
     @Override
     public ArrayList<String> getHeaders() {
         ArrayList<String> headers = new ArrayList<>();
-        String previous = null;
         int obrCount = getOBRCount();
         for (int i = 0; i < obrCount; i++) {
             if (isV22() && isDeletedV22Obr(i)) {
                 continue;
             }
             String header = getObservationHeader(i, 0);
-            if (!header.equals(previous)) {
+            if (!headers.contains(header)) {
                 headers.add(header);
-                previous = header;
             }
         }
         return headers;
@@ -296,16 +305,18 @@ public class AlphaHandler extends DefaultGenericHandler {
         if (obx == null) {
             return "";
         }
-        if (isV22()) {
-            String valueType = getOBXValueType(i, j);
-            if ("CE".equals(valueType)) {
-                return "";
-            }
-            if (!"FT".equals(valueType) && hasMatchingFormSibling(i, getOBXIdentifier(i, j))) {
-                return "";
-            }
+        return isOBXNameWithheld(i, j) ? "" : getString(getRawField(obx, 3, 0, 2, 1));
+    }
+
+    /** In v2.2 a {@code CE} row, and a result that a {@code FORM} row of the same request repeats, stay out. */
+    @Override
+    public boolean isOBXNameWithheld(int i, int j) {
+        if (!isV22()) {
+            return false;
         }
-        return getString(getRawField(obx, 3, 0, 2, 1));
+        String valueType = getOBXValueType(i, j);
+        return "CE".equals(valueType)
+                || !"FT".equals(valueType) && hasMatchingFormSibling(i, getOBXIdentifier(i, j));
     }
 
     /**
@@ -323,7 +334,7 @@ public class AlphaHandler extends DefaultGenericHandler {
         }
         if (isV22()) {
             String valueType = getOBXValueType(i, j);
-            boolean isFormFt = "FT".equals(valueType) && "FORM".equals(getString(getRawField(obx, 3, 0, 5, 1)));
+            boolean isFormFt = "FT".equals(valueType) && "FORM".equals(getString(getRawField(obx, 3, 0, 6, 1)));
             boolean isUnreplacedRegular = !"CE".equals(valueType)
                     && !"FT".equals(valueType)
                     && !hasMatchingFormSibling(i, getOBXIdentifier(i, j));
@@ -335,7 +346,7 @@ public class AlphaHandler extends DefaultGenericHandler {
     }
 
     /**
-     * Returns {@code OBX-5.1} observation value.
+     * Returns {@code OBX-5.1} observation value, with every line of a text value.
      *
      * @param i int zero-based OBR index
      * @param j int zero-based OBX index
@@ -343,7 +354,15 @@ public class AlphaHandler extends DefaultGenericHandler {
      */
     @Override
     public String getOBXResult(int i, int j) {
-        return getString(getRawField(getOBXSegment(i, j), 5, 0, 1, 1));
+        Segment obx = getOBXSegment(i, j);
+        if (obx == null) {
+            return "";
+        }
+        try {
+            return TextObservationValue.read(obx, this::getString);
+        } catch (HL7Exception | RuntimeException unreadable) {
+            return "";
+        }
     }
 
     /**
@@ -383,19 +402,21 @@ public class AlphaHandler extends DefaultGenericHandler {
     }
 
     /**
-     * Returns {@code OBX-8} repetition 0 abnormal flag.
+     * Returns every populated {@code OBX-8} repetition in wire order, joined by {@code ~}
+     * (e.g., {@code "N~HH"}).
      *
      * @param i int zero-based OBR index
      * @param j int zero-based OBX index
-     * @return String abnormal flag or {@code ""}
+     * @return String abnormal flags or {@code ""}
      */
     @Override
     public String getOBXAbnormalFlag(int i, int j) {
-        return getString(getRawField(getOBXSegment(i, j), 8, 0, 1, 1));
+        return getOBXSegment(i, j) == null ? "" : super.getOBXAbnormalFlag(i, j);
     }
 
     /**
-     * Classifies whether the observation is abnormal via {@link MessageHandler#isAbnormalFlag(String)}.
+     * Classifies whether the observation is abnormal via {@link MessageHandler#isAbnormalFlag(String)};
+     * a normal flag never hides another flag of the same result.
      *
      * @param i int zero-based OBR index
      * @param j int zero-based OBX index
@@ -403,7 +424,7 @@ public class AlphaHandler extends DefaultGenericHandler {
      */
     @Override
     public boolean isOBXAbnormal(int i, int j) {
-        return MessageHandler.isAbnormalFlag(getOBXAbnormalFlag(i, j));
+        return MessageHandler.isAbnormalFlag(MessageHandler.effectiveFlag(getOBXAbnormalFlag(i, j)));
     }
 
     /**
@@ -524,7 +545,8 @@ public class AlphaHandler extends DefaultGenericHandler {
     }
 
     /**
-     * Returns the {@code k}-th comment for observation {@code (i, j)}.
+     * Returns the whole {@code k}-th comment for observation {@code (i, j)}; in v2.3 every
+     * repetition of {@code NTE-3} is a line of its own.
      *
      * @param i int zero-based OBR index
      * @param j int zero-based OBX index
@@ -540,37 +562,34 @@ public class AlphaHandler extends DefaultGenericHandler {
             return getString(getRawField(getOBXSegment(i, j), 7, k + 1, 1, 1));
         }
         if (msgV23 != null) {
-            Segment nte = msgV23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE(k);
-            String part1 = getString(getRawField(nte, 3, 0, 1, 1));
-            String part2 = getString(getRawField(nte, 3, 0, 1, 2));
-            if (part1.isEmpty()) {
-                return part2;
-            }
-            if (part2.isEmpty()) {
-                return part1;
-            }
-            return (part1 + " " + part2).trim();
+            return MessageHandler.commentText(msgV23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j)
+                    .getNTE(k).getComment()).trim();
         }
         return "";
     }
 
     /**
-     * Returns patient-level {@code NTE} comment for v2.3 ({@code ""} for v2.2).
+     * Returns every note about the patient: each {@code NTE} after {@code PID}, and each repetition of
+     * its {@code NTE-3}, is a line of its own, separated by {@code <br />}.
      *
-     * @return String patient NTE comment or {@code ""}
+     * @return String patient notes or {@code ""}
      */
     @Override
     public String getNteForPID() {
-        if (msgV23 == null) {
-            return "";
-        }
         try {
-            var patient = msgV23.getRESPONSE().getPATIENT();
-            if (patient.getNTEReps() == 0) {
+            Stream<Primitive> comments;
+            if (msgV22 != null) {
+                comments = msgV22.getPATIENT_RESULT().getPATIENT().getNTEAll().stream()
+                        .flatMap(note -> Arrays.stream(note.getComment()));
+            } else if (msgV23 != null) {
+                comments = msgV23.getRESPONSE().getPATIENT().getNTEAll().stream()
+                        .flatMap(note -> Arrays.stream(note.getComment()));
+            } else {
                 return "";
             }
-            return getString(getRawField(patient.getNTE(0), 3, 0, 1, 1));
-        } catch (RuntimeException e) {
+            return comments.map(comment -> getString(comment.getValue())).filter(text -> !text.isEmpty())
+                    .collect(Collectors.joining("<br />"));
+        } catch (HL7Exception | RuntimeException e) {
             LOG.debug("Unable to read patient-level NTE segment", e);
             return "";
         }
@@ -630,7 +649,7 @@ public class AlphaHandler extends DefaultGenericHandler {
                 continue;
             }
             if ("FT".equals(getString(getRawField(sibling, 2, 0, 1, 1)))
-                    && "FORM".equals(getString(getRawField(sibling, 3, 0, 5, 1)))) {
+                    && "FORM".equals(getString(getRawField(sibling, 3, 0, 6, 1)))) {
                 String siblingId = getString(getRawField(sibling, 3, 0, 1, 1));
                 if (!siblingId.isEmpty() && identifier.contains(siblingId)) {
                     return true;
@@ -678,33 +697,5 @@ public class AlphaHandler extends DefaultGenericHandler {
         } catch (HL7Exception | RuntimeException e) {
             return null;
         }
-    }
-
-    private String safeFormatDateTime(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return "";
-        }
-        String digits = raw.trim();
-        if (digits.length() > 14) {
-            digits = digits.substring(0, 14);
-        }
-        String pattern;
-        String outputPattern;
-        if (digits.length() >= 14) {
-            pattern = "yyyyMMddHHmmss";
-            outputPattern = "yyyy-MM-dd HH:mm:ss";
-        } else if (digits.length() >= 12) {
-            digits = digits.substring(0, 12);
-            pattern = "yyyyMMddHHmm";
-            outputPattern = "yyyy-MM-dd HH:mm";
-        } else if (digits.length() >= 8) {
-            digits = digits.substring(0, 8);
-            pattern = "yyyyMMdd";
-            outputPattern = "yyyy-MM-dd";
-        } else {
-            return "";
-        }
-        Date parsed = UtilDateUtilities.StringToDate(digits, pattern);
-        return parsed == null ? "" : UtilDateUtilities.DateToString(parsed, outputPattern);
     }
 }

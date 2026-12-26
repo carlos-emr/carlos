@@ -1,5 +1,8 @@
 # Migrating a clinic from OSCAR 19 (experimental)
 
+<!-- Nine lines on carried OAuth credentials, by José Martínez Ríos (#5395), are not under CC BY 4.0.
+They keep the terms they came with: legal/relicensing/outside-authors-2026-12-24.md. -->
+
 `carlos-ctl import-o19` imports an OSCAR 19 clinic backup into a **stock
 initial deploy** of the CARLOS Debian package. The feature is
 **(experimental)**: every migration's output should receive a technical
@@ -35,7 +38,10 @@ literal folder followed by the standard `consult_sig_` prefix, provider
 number and `.png`. The filename may be in a separate variable joined with
 `+` or `concat()`. The renderer also recognizes
 `concat('consult_sig_', provider, '.png')` after a literal directory. The
-provider number comes from the saved form. If a script computes a folder
+provider number comes from the saved form. Write the folder in the
+same string as the image address or as `consult_sig_`, with a plain `/`. A
+folder in a string of its own, or with `%2F`, may not be found. If a script
+computes a folder
 at runtime, check the preview before sending. The renderer cannot infer
 arbitrary JavaScript paths or search other folders for a substitute.
 
@@ -47,7 +53,8 @@ present in the backup. Recover missing or empty files from the original
 source. Keep editor documents such as `.rtl` and HTML files at the top level.
 The subfolder reader requires a filesystem that supports secure directory
 streams, uses up to 32 path components including the filename and does not
-follow symbolic links. This includes provider stamps. A nested stamp that
+follow symbolic links. It refuses a folder or file name that starts with a
+dot. This includes provider stamps. A nested stamp that
 is a symbolic link, a directory or an empty file counts as missing. Restore
 the actual image from the backup at the exact path the form uses.
 
@@ -231,8 +238,8 @@ must provision local credentials first. The assessment also refuses a
 host whose province lacks a profile rehearsed end to end. The package
 supports Ontario and British Columbia and selects the host's configured
 province. The report tells the clinic what migrates, what becomes
-archive-only (OLIS, form modules that were removed, antenatal ONAR forms),
-and what must be decided before cutover.
+archive-only (OLIS preferences and code lists, form modules that were removed,
+antenatal ONAR forms), and what must be decided before cutover.
 
 **A `go` is not a clearance of everything.** Some of the import's P4
 refusals cannot be evaluated from the clinic at all, because they
@@ -500,7 +507,7 @@ Findings that can proceed with the clinic's sign-off name an explicit
 | `access-changes` | the clinic reviewed the visibility changes from disabling Programs and facility filtering and retiring provider-specific consent filtering |
 | `review-consent` | the responsible reviewer approved the consent changes listed in `consent-review.tsv` |
 | `latest-billing-generation` | use the highest ID for a repeated exact filename within one generation table after the clinic confirms it owns the surviving file |
-| `olis-gone` | OLIS was in use; CARLOS has no OLIS module |
+| `olis-gone` | OLIS was in use, and searching OLIS stops at cutover. OLIS laboratory reports already in the charts are carried over and shown. OLIS preferences and code lists are only archived. An Ontario clinic can search OLIS again once it has set up the OLIS module of CARLOS, which is off by default, and holds the access that Ontario Health requires |
 | `no-documents` | import without the documents tree (with `--skip-documents`) |
 | `missing-source-documents` | attach source-unavailable PDF notices where chart files are absent from the source backup |
 | `no-pre-backup` | no pre-import snapshot, or the backup unit failed |
@@ -783,6 +790,15 @@ gate has no override.
    `_site_access_privacy` grant in both provinces, and a single-site clinic
    can also have site records.
 
+   **CDL lab reports from an Open-O or later OSCAR build.** Such a build can
+   have stored CDL reports without a date. The migration that dates them ran
+   on the empty tables before the import. If the clinic has undated CDL
+   reports, run the shipped file once on the EMR database, after the import
+   has been verified and before the backup in step 2:
+   `/usr/share/carlos-emr/schema/migration/common/V1.0.59.120__date_cdl_reports_from_their_message.sql`.
+   It changes only CDL reports without a date, so running it twice does no
+   harm. OSCAR 19 itself stored the date.
+
 2. `carlos-ctl backup full` — the post-import snapshot.
 3. **Technical review before clinical use**: start at
    `/var/lib/carlos-emr/o19-import/import-report.txt` — the validation
@@ -903,12 +919,16 @@ columns. For joins that combine same-named columns or include a derived
 table, qualify the wildcard or list the live columns. See the
 [reporting grant rules](query-by-example-least-privilege.md) for details.
 
-CDS export accepts the nine reviewed preservation fields with their expected
-definitions and reads only native vaccine fields. Other schema differences,
-including additional clinic fields, can still stop export with
-`CDS_EXPORT_SOURCE_SCHEMA_REQUIRES_REVIEW` or
-`CDS_EXPORT_CLINIC_SOURCE_UNREVIEWED`. Review the indicated schema
-before relying on CDS export. Keep the original and archived values intact.
+CDS export accepts every `import_archived_` column that the import adds for a
+stock OSCAR 19 column, on every table, and leaves its values out of the
+export. The accepted tables and columns come from the import manifest
+(`src/main/resources/cds-export/o19-archived-columns.json`). A column that
+only the clinic's own OSCAR had, and any other schema difference, still stops
+every export with `CDS_EXPORT_CLINIC_SOURCE_UNREVIEWED`. The
+`CDS_EXPORT_SOURCE` line on the technical channel (standard error of the
+command, the web application log) names the tables and columns, never their
+values. Have them reviewed before relying on CDS export. Keep the original and
+archived values intact.
 
 **Rollback after a completed import.** A package-only downgrade can expose
 preserved data when an older package refreshes reporting grants. Follow the
@@ -1223,7 +1243,7 @@ stating exactly:
 Archive-only data has no UI even where its table looks familiar:
 deprecated antenatal forms (ONAR/AR), generic intake, OCAN, eyeform, drug
 dispensing records, CAISI beds/rooms, PHR copies, Integrator consents,
-report-runner templates, OLIS preferences. The preflight report enumerates
+report-runner templates, OLIS preferences and code lists. The preflight report enumerates
 exactly which of these hold rows for a given clinic — that list is the
 clinic's sign-off.
 

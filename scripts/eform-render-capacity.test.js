@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/eform-render-capacity.js'), 'utf8');
-function page({ crypto = { getRandomValues(sample) { sample[0] = 1777; return sample; } }, now = 1499 } = {}) {
+function page({ crypto = { getRandomValues(sample) { sample[0] = 1777; return sample; } }, now = 1499, notice } = {}) {
   const timers = [], events = {}, listeners = {}, posts = [];
   const status = {textContent: 'waiting'};
   const proceed = {disabled: false}, cancel = {disabled: false, addEventListener(name, cb) {listeners.cancel = cb;}};
@@ -15,7 +15,8 @@ function page({ crypto = { getRandomValues(sample) { sample[0] = 1777; return sa
     addEventListener(name, cb) {listeners[name] = cb;},
     requestSubmit() {let prevented = false; listeners.submit({preventDefault() {prevented = true;}}); if (!prevented) posts.push(fields.map(pair => [...pair]));}};
   const nodes = {'eform-render-capacity': form, 'eform-render-capacity-status': status,
-    'eform-render-capacity-cancel': cancel, 'eform-render-capacity-continue': proceed};
+    'eform-render-capacity-cancel': cancel, 'eform-render-capacity-continue': proceed,
+    'eform-render-capacity-notice': notice};
   vm.runInNewContext(source, {Date: {now: () => now}, document: {getElementById: id => nodes[id]}, window: {
     crypto,
     setTimeout(fn, delay) {timers.push({fn, delay});return timers.length;},
@@ -93,4 +94,11 @@ test('clock-phase fallback remains cancellable before any continuation is submit
   assert.equal(p.posts.length, 0);
   assert.equal(p.status.textContent, 'cancelled');
   assert(!p.proceed.disabled);
+});
+test('a warning about the saved form is never carried away by the automatic continuation', () => {
+  const p = page({notice: {}});
+  assert.equal(p.timers.length, 0);
+  assert.equal(p.status.textContent, 'cancelled');
+  p.form.requestSubmit();
+  assert.deepEqual(p.posts, [p.fields]);
 });

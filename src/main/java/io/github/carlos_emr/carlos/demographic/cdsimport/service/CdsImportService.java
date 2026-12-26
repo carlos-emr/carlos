@@ -285,6 +285,8 @@ public class CdsImportService {
         requireOperatorOrDelegate(actor, run);
         reviews.cancel(run);
         ledger.cancel(run);
+        // A one-shot process has no dispatcher: open CARLOS again here when the run wrote nothing.
+        if (ledger.cancelledReleaseRequested(run)) execution.releaseCancelled(run);
     }
 
     public void resume(LoggedInInfo viewer, String run) {

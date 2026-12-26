@@ -5,6 +5,7 @@
 package io.github.carlos_emr;
 
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import java.io.StringReader;
 import java.lang.reflect.Constructor;
@@ -18,6 +19,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -31,6 +33,7 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
 @Tag("unit")
 @Tag("create")
 @Isolated
+@ExtendWith(MockInvocationReleaseExtension.class)
 class CarlosPropertiesModernChartPersistenceUnitTest {
     @TempDir
     Path tempDir;

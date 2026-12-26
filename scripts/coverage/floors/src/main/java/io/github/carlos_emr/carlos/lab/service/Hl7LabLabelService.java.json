@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/service/Hl7LabLabelService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 5,
+    "executableLines": 7,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "834d0ede985f37d97148b19908f2c475d2e50b3b"
+    "sourceBlob": "7f899a455be9a6290b56a0c20f98a2dc4a3b442f"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

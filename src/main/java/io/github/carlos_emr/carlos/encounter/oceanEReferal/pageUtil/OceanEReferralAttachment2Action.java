@@ -24,23 +24,31 @@
 package io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil;
 
 import java.io.IOException;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
 import io.github.carlos_emr.carlos.commn.model.EReferAttachment;
@@ -48,8 +56,12 @@ import io.github.carlos_emr.carlos.commn.model.EReferAttachmentData;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
@@ -65,22 +77,49 @@ public class OceanEReferralAttachment2Action extends ActionSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private static final Pattern ATTACHMENT_TOKEN_PATTERN = Pattern.compile("^[A-Za-z]\\d{1,10}$");
+    private static final Logger LOGGER = MiscUtils.getLogger();
+
+    /** A letter for the kind of attachment and its number; a lab may name its source between them: {@code LHL7:45}. */
+    private static final Pattern ATTACHMENT_TOKEN_PATTERN =
+            Pattern.compile("^(?:[A-Za-z]|[Ll]([A-Za-z][A-Za-z0-9]{0,19}):)(\\d{1,10})$");
     private static final Pattern NON_NEGATIVE_INT_PATTERN = Pattern.compile("^\\d{1,10}$");
 
     private static final String METHOD_ATTACH = "attachoceanereferralconsult";
     private static final String METHOD_EDIT = "editoceanereferralconsult";
 
+    /** What a new referral does about batches Ocean has not fetched: answer 409 for them, or remove them. */
+    private static final String WAITING_ASK = "ask";
+    private static final String WAITING_REMOVE = "remove";
+
+    /** The only source of labs that Ocean takes: its queue has no room for the source of a lab. */
+    private static final String OCEAN_LAB_SOURCE = "HL7";
+
+    /** Why Ocean cannot take the kind of attachment; the consultation form shows the same text. */
+    private static final String MSG_KIND_REFUSED =
+            "encounter.oscarConsultationRequest.ConsultationFormRequest.msgOceanAttachmentsFailed";
+
+    /** Why a selected record cannot be used: not this patient's, not readable, or an ambiguous lab number. */
+    private static final String MSG_RECORD_REFUSED =
+            "encounter.oscarConsultationRequest.ConsultationFormRequest.msgOceanAttachmentsRefused";
+
+    /** What the audit log calls the attachments that wait for Ocean. */
+    private static final String AUDIT_CONTENT = "eReferral attachments";
+
+    /**
+     * eForms come first: attaching them locks the patient, and every writer that also locks a
+     * consultation takes the patient first.
+     */
     private static final List<DocumentType> ATTACHABLE_TYPES = List.of(
+            DocumentType.EFORM,
             DocumentType.DOC,
             DocumentType.LAB,
-            DocumentType.EFORM,
             DocumentType.HRM);
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient DocumentAttachmentManager documentAttachmentManager;
     private final transient EReferAttachmentDao eReferAttachmentDao;
     private final transient AttachmentOwnershipService attachmentOwnershipService;
+    private final transient PlatformTransactionManager transactionManager;
 
     /**
      * Constructs the action resolving collaborators from the Spring application context.
@@ -90,7 +129,8 @@ public class OceanEReferralAttachment2Action extends ActionSupport {
                 SpringUtils.getBean(SecurityInfoManager.class),
                 SpringUtils.getBean(DocumentAttachmentManager.class),
                 SpringUtils.getBean(EReferAttachmentDao.class),
-                SpringUtils.getBean(AttachmentOwnershipService.class));
+                SpringUtils.getBean(AttachmentOwnershipService.class),
+                SpringUtils.getBean(PlatformTransactionManager.class));
     }
 
     /**
@@ -100,17 +140,20 @@ public class OceanEReferralAttachment2Action extends ActionSupport {
      * @param documentAttachmentManager DocumentAttachmentManager consultation attachment service
      * @param eReferAttachmentDao EReferAttachmentDao pending Ocean queue repository
      * @param attachmentOwnershipService AttachmentOwnershipService attachment ownership verifier
+     * @param transactionManager PlatformTransactionManager for a batch and its audit row
      */
     @Autowired
     public OceanEReferralAttachment2Action(
             SecurityInfoManager securityInfoManager,
             DocumentAttachmentManager documentAttachmentManager,
             EReferAttachmentDao eReferAttachmentDao,
-            AttachmentOwnershipService attachmentOwnershipService) {
+            AttachmentOwnershipService attachmentOwnershipService,
+            PlatformTransactionManager transactionManager) {
         this.securityInfoManager = securityInfoManager;
         this.documentAttachmentManager = documentAttachmentManager;
         this.eReferAttachmentDao = eReferAttachmentDao;
         this.attachmentOwnershipService = attachmentOwnershipService;
+        this.transactionManager = transactionManager;
     }
 
     /**
@@ -174,24 +217,41 @@ public class OceanEReferralAttachment2Action extends ActionSupport {
 
         enforcePatientConsultWriteAccess(loggedInInfo, demographicNo);
 
-        if (parsedBatch.entries.isEmpty()) {
+        if (parsedBatch.hasLabOfAnotherSource) {
+            refuse(request, response, MSG_KIND_REFUSED);
             return;
         }
 
-        if (!attachmentOwnershipService.allBelongToDemographic(parsedBatch.idsByType, demographicNo)) {
+        // Ocean names only the patient when it fetches the attachments, so a batch left by a referral
+        // that was never finished would go along with this one. Only the user knows which it is.
+        String waitingBatches = request.getParameter("waitingBatches");
+        Date waitingSince = Date.from(Instant.now().minus(1, ChronoUnit.HOURS));
+        if (WAITING_ASK.equals(waitingBatches)
+                && eReferAttachmentDao.getRecentByDemographic(demographicNo, waitingSince) != null) {
+            writeBareStatus(response, HttpServletResponse.SC_CONFLICT);
+            return;
+        }
+
+        if (!parsedBatch.entries.isEmpty()
+                && !attachmentOwnershipService.allBelongToDemographic(parsedBatch.idsByType, demographicNo)) {
             writeBareStatus(response, HttpServletResponse.SC_FORBIDDEN);
             return;
         }
 
-        EReferAttachment queuedBatch = new EReferAttachment(demographicNo);
-        List<EReferAttachmentData> queuedItems = new ArrayList<>(parsedBatch.entries.size());
-        for (ParsedAttachmentEntry entry : parsedBatch.entries) {
-            queuedItems.add(new EReferAttachmentData(queuedBatch, entry.id, entry.type.getType()));
+        // The batches and their audit rows stand or fall together: Ocean may fetch a batch at any time.
+        Integer savedId = new TransactionTemplate(transactionManager).execute(status -> {
+            if (WAITING_REMOVE.equals(waitingBatches)) {
+                int removed = eReferAttachmentDao.archiveWaiting(demographicNo, waitingSince);
+                if (removed > 0) {
+                    LogAction.addLogStrict(loggedInInfo, LogConst.ARCHIVE, AUDIT_CONTENT, null,
+                            String.valueOf(demographicNo), "waiting batches removed: " + removed);
+                }
+            }
+            return parsedBatch.entries.isEmpty() ? null : queueBatch(loggedInInfo, demographicNo, parsedBatch);
+        });
+        if (parsedBatch.entries.isEmpty()) {
+            return;
         }
-        queuedBatch.setAttachments(queuedItems);
-
-        EReferAttachment savedBatch = eReferAttachmentDao.saveEntity(queuedBatch);
-        Integer savedId = savedBatch != null ? savedBatch.getId() : queuedBatch.getId();
 
         response.setStatus(HttpServletResponse.SC_OK);
         response.setContentType("text/plain; charset=UTF-8");
@@ -201,10 +261,27 @@ public class OceanEReferralAttachment2Action extends ActionSupport {
         }
     }
 
+    private Integer queueBatch(LoggedInInfo loggedInInfo, Integer demographicNo, ParsedAttachmentBatch parsedBatch) {
+        EReferAttachment queuedBatch = new EReferAttachment(demographicNo);
+        List<EReferAttachmentData> queuedItems = new ArrayList<>(parsedBatch.entries.size());
+        for (ParsedAttachmentEntry entry : parsedBatch.entries) {
+            queuedItems.add(new EReferAttachmentData(queuedBatch, entry.id, entry.type.getType()));
+        }
+        queuedBatch.setAttachments(queuedItems);
+
+        EReferAttachment savedBatch = eReferAttachmentDao.saveEntity(queuedBatch);
+        Integer savedId = savedBatch != null ? savedBatch.getId() : queuedBatch.getId();
+        LogAction.addLogStrict(loggedInInfo, LogConst.ADD, AUDIT_CONTENT, String.valueOf(savedId),
+                String.valueOf(demographicNo), queuedItems.stream()
+                        .map(item -> item.getLabType() + item.getLabId())
+                        .collect(Collectors.joining(", ", "queued for Ocean: ", "")));
+        return savedId;
+    }
+
     private void handleEdit(
             HttpServletRequest request,
             HttpServletResponse response,
-            LoggedInInfo loggedInInfo) {
+            LoggedInInfo loggedInInfo) throws IOException {
         String rawDemographicNo = request.getParameter("demographicNo");
         String rawRequestId = request.getParameter("requestId");
         String rawDocuments = request.getParameter("documents");
@@ -227,6 +304,11 @@ public class OceanEReferralAttachment2Action extends ActionSupport {
 
         enforcePatientConsultWriteAccess(loggedInInfo, demographicNo);
 
+        if (parsedBatch.hasLabOfAnotherSource) {
+            refuse(request, response, MSG_KIND_REFUSED);
+            return;
+        }
+
         if (!attachmentOwnershipService.consultationRequestBelongsToDemographic(requestId, demographicNo)) {
             writeBareStatus(response, HttpServletResponse.SC_FORBIDDEN);
             return;
@@ -234,34 +316,35 @@ public class OceanEReferralAttachment2Action extends ActionSupport {
 
         Map<DocumentType, String[]> attachmentIdsByType = new EnumMap<>(DocumentType.class);
         for (DocumentType type : ATTACHABLE_TYPES) {
-            List<Integer> typedIds = parsedBatch.idsByType.get(type);
-            String[] stringIds = new String[typedIds == null ? 0 : typedIds.size()];
-            if (typedIds != null) {
-                for (int i = 0; i < typedIds.size(); i++) {
-                    stringIds[i] = String.valueOf(typedIds.get(i));
-                }
-            }
-            attachmentIdsByType.put(type, stringIds);
-        }
-
-        try {
-            documentAttachmentManager.verifyConsultAttachments(
-                    loggedInInfo, requestId, demographicNo, attachmentIdsByType);
-        } catch (SecurityException ex) {
-            writeBareStatus(response, HttpServletResponse.SC_FORBIDDEN);
-            return;
+            attachmentIdsByType.put(type, parsedBatch.entries.stream()
+                    .filter(entry -> entry.type == type)
+                    .map(entry -> entry.selection)
+                    .toArray(String[]::new));
         }
 
         String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
-        for (DocumentType type : ATTACHABLE_TYPES) {
-            documentAttachmentManager.attachToConsult(
-                    loggedInInfo,
-                    type,
-                    attachmentIdsByType.get(type),
-                    providerNo,
-                    requestId,
-                    demographicNo,
-                    Boolean.TRUE);
+        try {
+            documentAttachmentManager.verifyConsultAttachments(
+                    loggedInInfo, requestId, demographicNo, attachmentIdsByType, Boolean.TRUE);
+            // The selection is checked again under the locks of each write. All kinds are saved or none,
+            // or the referral would keep a part of a selection that was refused.
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                for (DocumentType type : ATTACHABLE_TYPES) {
+                    documentAttachmentManager.attachToConsult(
+                            loggedInInfo,
+                            type,
+                            attachmentIdsByType.get(type),
+                            providerNo,
+                            requestId,
+                            demographicNo,
+                            Boolean.TRUE);
+                }
+            });
+        } catch (DocumentAttachmentManager.OceanLabSourceException ex) {
+            refuse(request, response, MSG_KIND_REFUSED);
+        } catch (SecurityException | IllegalArgumentException ex) {
+            LOGGER.warn("Refused a change of an Ocean referral's attachments: {}", ex.getClass().getSimpleName());
+            refuse(request, response, MSG_RECORD_REFUSED);
         }
     }
 
@@ -278,12 +361,14 @@ public class OceanEReferralAttachment2Action extends ActionSupport {
         String[] tokenSegments = rawDocuments.split("\\|", -1);
         List<ParsedAttachmentEntry> entries = new ArrayList<>();
         Map<DocumentType, Set<Integer>> seenIdsByType = new EnumMap<>(DocumentType.class);
+        boolean hasLabOfAnotherSource = false;
 
         for (String segment : tokenSegments) {
             if (segment.isEmpty()) {
                 continue;
             }
-            if (!ATTACHMENT_TOKEN_PATTERN.matcher(segment).matches()) {
+            Matcher token = ATTACHMENT_TOKEN_PATTERN.matcher(segment);
+            if (!token.matches()) {
                 return null;
             }
             String prefix = segment.substring(0, 1).toUpperCase(Locale.ROOT);
@@ -291,15 +376,19 @@ public class OceanEReferralAttachment2Action extends ActionSupport {
             if (type == null) {
                 return null;
             }
-            Integer parsedId = parseNonNegativeInt(segment.substring(1));
+            Integer parsedId = parseNonNegativeInt(token.group(2));
             if (parsedId == null) {
                 return null;
             }
+            String labSource = token.group(1);
+            hasLabOfAnotherSource |= labSource != null && !OCEAN_LAB_SOURCE.equals(labSource);
             if (type == DocumentType.FORM) {
                 continue;
             }
             if (seenIdsByType.computeIfAbsent(type, ignored -> new LinkedHashSet<>()).add(parsedId)) {
-                entries.add(new ParsedAttachmentEntry(type, parsedId));
+                // The same number can belong to labs of several sources, so a named source goes along.
+                entries.add(new ParsedAttachmentEntry(type, parsedId,
+                        labSource == null ? String.valueOf(parsedId) : labSource + ":" + parsedId));
             }
         }
 
@@ -308,7 +397,7 @@ public class OceanEReferralAttachment2Action extends ActionSupport {
             idsByType.put(entry.getKey(), new ArrayList<>(entry.getValue()));
         }
 
-        return new ParsedAttachmentBatch(entries, idsByType);
+        return new ParsedAttachmentBatch(entries, idsByType, hasLabOfAnotherSource);
     }
 
     private static DocumentType mapTokenPrefix(String prefix) {
@@ -357,25 +446,40 @@ public class OceanEReferralAttachment2Action extends ActionSupport {
         response.setContentLength(0);
     }
 
+    /** Turns the whole selection down with a text for the user, which the consultation form shows. */
+    private static void refuse(HttpServletRequest request, HttpServletResponse response, String messageKey)
+            throws IOException {
+        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        response.setContentType("text/plain; charset=UTF-8");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.getWriter().write(LocaleUtils.getMessage(request, messageKey));
+    }
+
     private static final class ParsedAttachmentEntry {
         private final DocumentType type;
         private final Integer id;
+        /** The attachment as the consultation form names it: a number, or {@code HL7:45} for a lab. */
+        private final String selection;
 
-        private ParsedAttachmentEntry(DocumentType type, Integer id) {
+        private ParsedAttachmentEntry(DocumentType type, Integer id, String selection) {
             this.type = type;
             this.id = id;
+            this.selection = selection;
         }
     }
 
     private static final class ParsedAttachmentBatch {
         private final List<ParsedAttachmentEntry> entries;
         private final Map<DocumentType, List<Integer>> idsByType;
+        private final boolean hasLabOfAnotherSource;
 
         private ParsedAttachmentBatch(
                 List<ParsedAttachmentEntry> entries,
-                Map<DocumentType, List<Integer>> idsByType) {
+                Map<DocumentType, List<Integer>> idsByType,
+                boolean hasLabOfAnotherSource) {
             this.entries = entries;
             this.idsByType = idsByType;
+            this.hasLabOfAnotherSource = hasLabOfAnotherSource;
         }
     }
 }

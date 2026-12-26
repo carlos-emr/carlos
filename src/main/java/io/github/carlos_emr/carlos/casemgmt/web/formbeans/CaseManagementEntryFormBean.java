@@ -55,6 +55,10 @@ public class CaseManagementEntryFormBean implements Serializable {
     private CaseManagementNote caseNote;
     private boolean restoredDraftPending;
     private Integer selectedDraftId;
+    private volatile boolean lockPending;
+    private volatile String pageId;
+    private volatile long lastUsed = System.currentTimeMillis();
+    private boolean unsavedText;
     private CaseManagementCPP cpp;
     private String demoNo;
     private String noteId;
@@ -210,6 +214,7 @@ public class CaseManagementEntryFormBean implements Serializable {
         this.caseNote = caseNote;
         restoredDraftPending = false;
         selectedDraftId = null;
+        unsavedText = false;
     }
 
     /** Database identity from restore or a committed autosave, never bound from a request. */
@@ -250,6 +255,40 @@ public class CaseManagementEntryFormBean implements Serializable {
 
     public synchronized void setRestoredDraftPending(boolean restoredDraftPending) {
         this.restoredDraftPending = restoredDraftPending;
+    }
+
+    /** Whether a plain link opened this editor and its note is not locked until it is first changed. */
+    public boolean isLockPending() {
+        return lockPending;
+    }
+
+    public void setLockPending(boolean lockPending) {
+        this.lockPending = lockPending;
+    }
+
+    /** The chart page this editor was rendered on. A page that is loaded again has another one. */
+    public String getPageId() {
+        return pageId;
+    }
+
+    public void setPageId(String pageId) {
+        this.pageId = pageId;
+    }
+
+    /** The window of this editor is still open. */
+    public void touch() {
+        lastUsed = System.currentTimeMillis();
+    }
+
+    /** Whether this form, or a draft it leads to, holds text that is in no saved note. */
+    public synchronized boolean holdsUnsavedWork() {
+        return selectedDraftId != null || restoredDraftPending || unsavedText;
+    }
+
+    /** Whether this is a new note without any of the provider's work, and nobody used it since then. */
+    public synchronized boolean isUnusedNewNote(long since) {
+        return lastUsed < since && !holdsUnsavedWork() && !groupNote
+                && (caseNote == null || caseNote.getId() == null || caseNote.getId() <= 0);
     }
 
     public String getDemoNo() {
@@ -307,6 +346,7 @@ public class CaseManagementEntryFormBean implements Serializable {
     }
 
     public synchronized void setCaseNote_note(String caseNote_note) {
+        unsavedText |= !Objects.equals(StringUtils.trimToEmpty(this.caseNote.getNote()), StringUtils.trimToEmpty(caseNote_note));
         this.caseNote.setNote(caseNote_note);
         this.caseNote_note = caseNote_note;
     }

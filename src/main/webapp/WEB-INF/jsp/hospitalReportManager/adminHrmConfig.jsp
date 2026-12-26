@@ -127,16 +127,24 @@
                                 <c:otherwise><fmt:message key="hrm.admin.config.state.disabled"/></c:otherwise>
                             </c:choose>
                         </span>
-                        <span class="badge ${vault.sshPrivateKeyConfigured() ? 'text-bg-success' : 'text-bg-warning'}">
+                        <span class="badge ${vault.sshPrivateKeyUnreadable() ? 'text-bg-danger' : vault.sshPrivateKeyConfigured() ? 'text-bg-success' : 'text-bg-warning'}">
                             <fmt:message key="hrm.admin.config.vault.sshKey"/>:
                             <c:choose>
+                                <c:when test="${vault.sshPrivateKeyUnreadable()}"><fmt:message key="hrm.admin.config.vault.unreadable"/></c:when>
                                 <c:when test="${vault.sshPrivateKeyConfigured()}"><fmt:message key="hrm.admin.config.vault.configured"/></c:when>
                                 <c:otherwise><fmt:message key="hrm.admin.config.vault.missing"/></c:otherwise>
                             </c:choose>
                         </span>
-                        <span class="badge ${vault.aesDecryptionKeyConfigured() ? 'text-bg-success' : 'text-bg-warning'}">
+                        <c:if test="${vault.sshPassphraseUnreadable()}">
+                            <span class="badge text-bg-danger">
+                                <fmt:message key="hrm.admin.config.label.sshPassphrase"/>:
+                                <fmt:message key="hrm.admin.config.vault.unreadable"/>
+                            </span>
+                        </c:if>
+                        <span class="badge ${vault.aesDecryptionKeyUnreadable() ? 'text-bg-danger' : vault.aesDecryptionKeyConfigured() ? 'text-bg-success' : 'text-bg-warning'}">
                             <fmt:message key="hrm.admin.config.vault.aesKey"/>:
                             <c:choose>
+                                <c:when test="${vault.aesDecryptionKeyUnreadable()}"><fmt:message key="hrm.admin.config.vault.unreadable"/></c:when>
                                 <c:when test="${vault.aesDecryptionKeyConfigured()}"><fmt:message key="hrm.admin.config.vault.configured"/></c:when>
                                 <c:otherwise><fmt:message key="hrm.admin.config.vault.missing"/></c:otherwise>
                             </c:choose>
@@ -157,13 +165,37 @@
                             <carlos:encode value="${vault.lastFailureCategory()}"/>
                         </c:if>
                     </div>
+                    <c:if test="${vault.skippedFileCount() gt 0}">
+                        <div id="hrmSkippedFiles" class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 mb-0">
+                            <span>
+                                <fmt:message key="hrm.admin.config.skippedFiles">
+                                    <fmt:param value="${vault.skippedFileCount()}"/>
+                                </fmt:message>
+                            </span>
+                            <c:if test="${model.canWrite()}">
+                                <form id="hrmRetrySkippedForm" method="post" action="${carlos:forHtmlAttribute(ctx)}/admin/TriggerHrmPoll" class="mb-0">
+                                    <input type="hidden" name="retrySkipped" value="true"/>
+                                    <button type="submit" class="btn btn-sm btn-warning">
+                                        <fmt:message key="hrm.admin.config.retrySkipped"/>
+                                    </button>
+                                </form>
+                            </c:if>
+                        </div>
+                    </c:if>
                 </div>
             </section>
 
             <c:if test="${not empty model.openAlerts()}">
                 <section class="card mb-3 border-danger" aria-labelledby="hrmAlertsHeading">
-                    <div class="card-header bg-danger text-white">
+                    <div class="card-header bg-danger text-white d-flex flex-wrap justify-content-between align-items-center gap-2">
                         <h2 id="hrmAlertsHeading" class="h6 mb-0"><fmt:message key="hrm.admin.config.alertsHeading"/></h2>
+                        <span id="hrmAlertsShown">
+                            <fmt:message key="dhdr.audit.pager.summary">
+                                <fmt:param value="${model.firstAlertShown()}"/>
+                                <fmt:param value="${model.lastAlertShown()}"/>
+                                <fmt:param value="${model.openAlertCount()}"/>
+                            </fmt:message>
+                        </span>
                     </div>
                     <div class="card-body p-0">
                         <div class="table-responsive">
@@ -181,13 +213,14 @@
                                     <c:forEach var="alert" items="${model.openAlerts()}">
                                         <tr>
                                             <td><carlos:encode value="${alert.alertType()}"/></td>
-                                            <td><span class="badge text-bg-danger"><carlos:encode value="${alert.severity()}"/></span></td>
+                                            <td><span class="badge ${alert.severity() eq 'INFO' ? 'text-bg-info' : 'text-bg-danger'}"><carlos:encode value="${alert.severity()}"/></span></td>
                                             <td><carlos:encode value="${alert.summary()}"/></td>
                                             <td><carlos:encode value="${alert.createdAtDisplay()}"/></td>
                                             <td>
                                                 <c:if test="${model.canWrite()}">
                                                     <form method="post" action="${carlos:forHtmlAttribute(ctx)}/admin/AcknowledgeHrmAlert" class="d-inline">
                                                         <input type="hidden" name="alertId" value="${carlos:forHtmlAttribute(alert.id())}"/>
+                                                        <input type="hidden" name="alertsPage" value="${carlos:forHtmlAttribute(model.alertsPage())}"/>
                                                         <button type="submit" class="btn btn-xs btn-sm btn-outline-danger">
                                                             <fmt:message key="hrm.admin.config.alert.acknowledge"/>
                                                         </button>
@@ -200,6 +233,20 @@
                             </table>
                         </div>
                     </div>
+                    <c:if test="${model.openAlertCount() gt model.openAlerts().size()}">
+                        <nav id="hrmAlertsPager" class="card-footer d-flex gap-2" aria-label="<fmt:message key='dhdr.audit.pager.label'/>">
+                            <c:if test="${model.alertsPage() gt 1}">
+                                <a class="btn btn-sm btn-outline-secondary" rel="prev" href="${carlos:forHtmlAttribute(ctx)}/admin/ViewHrmConfig?alertsPage=${carlos:forUriComponent(model.alertsPage() - 1)}">
+                                    <fmt:message key="dhdr.audit.pager.previous"/>
+                                </a>
+                            </c:if>
+                            <c:if test="${model.lastAlertShown() lt model.openAlertCount()}">
+                                <a class="btn btn-sm btn-outline-secondary" rel="next" href="${carlos:forHtmlAttribute(ctx)}/admin/ViewHrmConfig?alertsPage=${carlos:forUriComponent(model.alertsPage() + 1)}">
+                                    <fmt:message key="dhdr.audit.pager.next"/>
+                                </a>
+                            </c:if>
+                        </nav>
+                    </c:if>
                 </section>
             </c:if>
 
@@ -239,7 +286,7 @@
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label" for="hrm-poll-interval"><fmt:message key="hrm.admin.config.label.pollInterval"/></label>
-                                <input id="hrm-poll-interval" name="pollIntervalMinutes" type="number" min="1" max="1440"
+                                <input id="hrm-poll-interval" name="pollIntervalMinutes" type="number" min="30" max="1440"
                                        class="form-control form-control-sm" value="${carlos:forHtmlAttribute(vault.pollIntervalMinutes())}"/>
                             </div>
                             <div class="col-md-4">
@@ -266,8 +313,10 @@
                             <div class="col-md-4 d-flex align-items-end">
                                 <div class="form-check">
                                     <input id="hrm-delete-remote" name="deleteRemoteAfterCommit" value="true" type="checkbox"
-                                           class="form-check-input" ${vault.deleteRemoteAfterCommit() ? 'checked' : ''}/>
+                                           class="form-check-input" aria-describedby="hrm-delete-remote-help"
+                                           ${vault.deleteRemoteAfterCommit() ? 'checked' : ''}/>
                                     <label class="form-check-label" for="hrm-delete-remote"><fmt:message key="hrm.admin.config.label.deleteRemote"/></label>
+                                    <div id="hrm-delete-remote-help" class="form-text"><fmt:message key="hrm.admin.config.help.deleteRemote"/></div>
                                 </div>
                             </div>
                             <div class="col-md-6">

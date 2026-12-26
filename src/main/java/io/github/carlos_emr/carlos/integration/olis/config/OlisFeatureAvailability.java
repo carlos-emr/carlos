@@ -40,6 +40,7 @@ import java.util.function.Supplier;
 public class OlisFeatureAvailability {
 
     private static final String ONTARIO_BILL_REGION = "ON";
+    private static final boolean HL7_TRANSPORT_OFFERED = false;
 
     private final Supplier<String> billRegionSupplier;
 
@@ -76,5 +77,20 @@ public class OlisFeatureAvailability {
      */
     public boolean isOntarioDeployment() {
         return isAvailable();
+    }
+
+    /**
+     * Returns whether this release offers the OLIS HL7/SOAP transport and the polling that runs on it.
+     *
+     * <p>Both are closed: the code follows the OLIS Interface Specification R01.33 that Ontario Health publishes
+     * (HL7 2.3.1 queries and replies inside PKCS#7 signatures), but it was tried only against the printed examples
+     * and a stand-in, never against a system of Ontario Health. This is a constant and not a property, because a
+     * site cannot make up for that with a setting. Every entry point asks this method; clinicians search by hand
+     * over FHIR.</p>
+     *
+     * @return boolean {@code true} only when the HL7/SOAP transport and polling may be used
+     */
+    public boolean isHl7TransportOffered() {
+        return HL7_TRANSPORT_OFFERED;
     }
 }

@@ -28,6 +28,7 @@ import java.util.Properties;
 import java.util.Vector;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.commn.SiteChoice;
@@ -74,6 +75,9 @@ import org.apache.struts2.ServletActionContext;
  *       submit); keys: {@code dateTime}, {@code action}, {@code content},
  *       {@code contentId}, {@code ip}, {@code provider_no},
  *       {@code demographic_no}, {@code data}.</li>
+ *   <li>{@code reportFailed} – {@code Boolean} true when the log or the provider list could
+ *       not be read. {@code vec} is then absent and the status is 500: an empty table would
+ *       say that nobody did anything in the period.</li>
  *   <li>{@code bAll} – {@code Boolean} true when all providers were queried.</li>
  *   <li>{@code providerNo} – the queried provider number.</li>
  *   <li>{@code startDate} – start date string used for the query.</li>
@@ -130,6 +134,7 @@ public class LogReport2Action extends ActionSupport {
         Properties propName = new Properties();
         Vector<Properties> vecProvider = new Vector<>();
         List<ProviderData> providers;
+        boolean providersFailed = false;
 
         try {
             if (isSiteAccessPrivacy) {
@@ -159,6 +164,7 @@ public class LogReport2Action extends ActionSupport {
             providers = List.of();
             propName = new Properties();
             vecProvider = new Vector<>();
+            providersFailed = true;
         }
 
         request.setAttribute("vecProvider", vecProvider);
@@ -190,6 +196,9 @@ public class LogReport2Action extends ActionSupport {
             if (parsedStart == null || parsedEnd == null) {
                 request.setAttribute("dateError", "Invalid date format. Please use YYYY-MM-DD.");
                 return SUCCESS;
+            }
+            if (providersFailed) {
+                return reportFailed(request);
             }
             // Build the allowed provider set for all site-restricted requests so both the
             // all-providers and specific-provider report paths enforce the same privacy boundary.
@@ -237,6 +246,7 @@ public class LogReport2Action extends ActionSupport {
                 }
             } catch (Exception e) {
                 MiscUtils.getLogger().error("Failed to execute log report query", e);
+                return reportFailed(request);
             }
 
             request.setAttribute("vec", vec);
@@ -246,6 +256,12 @@ public class LogReport2Action extends ActionSupport {
             request.setAttribute("endDate", eDate);
         }
 
+        return SUCCESS;
+    }
+
+    private String reportFailed(HttpServletRequest request) {
+        request.setAttribute("reportFailed", Boolean.TRUE);
+        ServletActionContext.getResponse().setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         return SUCCESS;
     }
 

@@ -110,9 +110,10 @@
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
-<jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
+<%@ page import="io.github.carlos_emr.carlos.providers.ProviderNameResolver" %>
 
 <%
+    ProviderNameResolver recordedNames = ProviderNameResolver.forPage(request);
     String strOffset = "0";
     String strLimit = "18";
     String deepColor = "#CCCCFF", weakColor = "#EEEEFF";
@@ -510,8 +511,10 @@
                     <td class="dob"><carlos:encode value='<%= demo.getFormattedDob() == null ? "" : demo.getFormattedDob() %>' context="html"/>
                     </td>
                     <td class="doctor"><%
-                        String providerShortName = Misc.getShortStr(providerBean.getProperty(demo.getProviderNo() == null ? "" : demo.getProviderNo()), "_", 12);
-                        %><carlos:encode value='<%= providerShortName == null ? "" : providerShortName %>' context="html"/>
+                        String doctorName = recordedNames.name(demo.getProviderNo());
+                        String providerShortName = Misc.getShortStr(doctorName.isEmpty() ? null : doctorName, "_", 12)
+                                + recordedNames.inactiveMark(demo.getProviderNo());
+                        %><carlos:encode value='<%= providerShortName %>' context="html"/>
                     </td>
                     <td class="rosterStatus"><carlos:encode value='<%= demo.getRosterStatus() == null || demo.getRosterStatus().equals("") ? " " : demo.getRosterStatus() %>' context="html"/>
                     </td>

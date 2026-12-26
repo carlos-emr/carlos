@@ -198,7 +198,7 @@ class ViewChartSpaceActionIntegrationTest extends CarlosWebTestBase {
 
         Object context = page().chart().context();
         assertThat(context).isInstanceOf(String.class);
-        assertThat((String) context).matches("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]{43}");
+        assertThat((String) context).matches("[0-9]+_[0-9]*_[0-9a-f]{32}_[0-9a-f]{64}");
         assertThat(page().chart().notesUrl()).contains("&chartContext=" + context);
         assertThat(page().chart().legacyUrl()).contains("&chartContext=" + context);
     }

@@ -63,6 +63,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasureme
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctValidationsBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctValidation;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
+import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 /*
@@ -562,6 +563,9 @@ public class FrmForm2Action extends ActionSupport {
             }
             if (!ectValidation.isDate(observationDate)) {
                 addValidationError("errors.invalidDate", inputValueName);
+                valid = false;
+            } else if (ectValidation.isFutureDate(ConversionUtils.fromDateString(observationDate))) {
+                addValidationError("errors.futureDate", inputValueName);
                 valid = false;
             }
         }

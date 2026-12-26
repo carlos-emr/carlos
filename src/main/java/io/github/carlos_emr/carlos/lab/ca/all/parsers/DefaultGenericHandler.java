@@ -46,15 +46,21 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.StringJoiner;
 import java.util.StringTokenizer;
+import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Message;
 import ca.uhn.hl7v2.model.Segment;
 import ca.uhn.hl7v2.model.Structure;
+import ca.uhn.hl7v2.parser.GenericModelClassFactory;
 import ca.uhn.hl7v2.parser.Parser;
 import ca.uhn.hl7v2.parser.PipeParser;
 import ca.uhn.hl7v2.util.Terser;
@@ -64,6 +70,13 @@ import ca.uhn.hl7v2.validation.impl.NoValidation;
  * @author wrighd
  */
 public class DefaultGenericHandler implements MessageHandler {
+
+    /**
+     * A date with or without a time and whatever follows it, or a year or a month with an optional offset. A month
+     * or an hour that cannot be, such as {@code 00} for an unknown month, stays outside the named groups.
+     */
+    private static final Pattern SENT_TIME = Pattern.compile("(?<time>\\d{8}(?:(?:[01]\\d|2[0-4])\\d{0,4})?).*"
+            + "|(?!0000)(?<partOfDate>\\d{4}(?:0[1-9]|1[0-2])?)(?:\\d{2})?(?:[-+]\\d{4})?");
 
     Logger logger = MiscUtils.getLogger();
 
@@ -112,9 +125,86 @@ public class DefaultGenericHandler implements MessageHandler {
         return normalized.toString();
     }
 
+    /**
+     * Rewrites the repetitions, from {@code firstRepetition} on, of one free-text field before the
+     * message is parsed. A laboratory that leaves {@code ^} or {@code &} unescaped splits its own
+     * sentence into components, and HAPI does not keep all of them ({@code a&b^c} loses {@code b}),
+     * so the text has to be made whole while it is still text. A repetition without any text, and a
+     * message with other delimiters, stay as sent.
+     *
+     * @param body            String message with CR between segments, see {@link #normalizeSegments(String)}
+     * @param segment         String segment name
+     * @param field           int HL7 field number
+     * @param firstRepetition int zero-based repetition to start at
+     * @param rewrite         UnaryOperator that returns the text without unescaped delimiters
+     * @return String message to parse
+     */
+    static String rewriteText(String body, String segment, int field, int firstRepetition,
+                              UnaryOperator<String> rewrite) {
+        if (!body.startsWith("MSH|^~\\&")) {
+            return body;
+        }
+        String[] lines = body.split("\r", -1);
+        for (int i = 0; i < lines.length; i++) {
+            String[] fields = lines[i].split("\\|", -1);
+            if (fields.length <= field || !fields[0].equals(segment)) {
+                continue;
+            }
+            String[] repetitions = fields[field].split("~", -1);
+            for (int rep = firstRepetition; rep < repetitions.length; rep++) {
+                if (!repetitions[rep].replaceAll("[\\^&]", "").isBlank()) {
+                    repetitions[rep] = rewrite.apply(repetitions[rep]);
+                }
+            }
+            fields[field] = String.join("~", repetitions);
+            lines[i] = String.join("|", fields);
+        }
+        return String.join("\r", lines);
+    }
+
+    /**
+     * Shows an HL7 time as precisely as it was sent, {@code YYYY[MM[DD[HH[MM[SS]]]]]}, on the clock of the
+     * laboratory that wrote it: an offset and a fraction of a second are left out.
+     *
+     * @return String formatted time, empty when nothing was sent or the text is not an HL7 time
+     */
+    static String safeFormatDateTime(String raw) {
+        Matcher sent = SENT_TIME.matcher(raw == null ? "" : raw.trim());
+        if (!sent.matches()) {
+            return "";
+        }
+        String digits = sent.group("time") != null ? sent.group("time") : sent.group("partOfDate");
+        // Every part after the year has two digits, and one separator in front of it when it is shown.
+        int known = digits.length() / 2 * 2;
+        Date parsed = UtilDateUtilities.StringToDate(digits.substring(0, known), "yyyyMMddHHmmss".substring(0, known));
+        return parsed == null ? "" : UtilDateUtilities.DateToString(parsed,
+                "yyyy-MM-dd HH:mm:ss".substring(0, known + known / 2 - 2));
+    }
+
+    /**
+     * Shows a birth date as far as it was sent, {@code YYYY[-MM[-DD]]}. Text that is no date, or a day that no month
+     * has, is returned as it was sent. If it were left blank, the patient search would not compare it, and the health
+     * number and the sex alone would file the report.
+     *
+     * @return String the birth date, empty when none was sent
+     */
+    static String birthDateAsSent(String raw) {
+        String sent = raw == null ? "" : raw.trim();
+        if (sent.equals("\"\"")) {
+            return ""; // HL7's way to say that a field has no value
+        }
+        // A birth date is a calendar day, so a time of day must not move it.
+        String date = sent.matches("\\d{8}.*") ? sent.substring(0, 8) : sent;
+        String born = safeFormatDateTime(date);
+        boolean dayExists = date.startsWith(born.replace("-", ""));
+        return born.isEmpty() || !dayExists ? sent : born;
+    }
+
     public void init(String hl7Body) throws HL7Exception {
 
-        Parser p = new PipeParser();
+        // Orders and results are looked up by name directly under the message. HAPI puts them into
+        // groups for every HL7 version whose structure classes are installed, and none would be found.
+        Parser p = new PipeParser(new GenericModelClassFactory());
         p.setValidationContext(new NoValidation());
 
         hl7Body = normalizeSegments(hl7Body);
@@ -334,7 +424,11 @@ public class DefaultGenericHandler implements MessageHandler {
     }
 
     public String getOBXResult(int i, int j) {
-        return (getOBXField(i, j, 5, 0, 1));
+        try {
+            return TextObservationValue.read(getOBXSegment(i, j), this::getString);
+        } catch (Exception e) {
+            return ("");
+        }
     }
 
     public String getOBXReferenceRange(int i, int j) {
@@ -494,7 +588,7 @@ public class DefaultGenericHandler implements MessageHandler {
 
     public String getDOB() {
         try {
-            return (formatDateTime(getString(terser.get("/.PID-7-1"))).substring(0, 10));
+            return birthDateAsSent(terser.get("/.PID-7-1"));
         } catch (Exception e) {
             return ("");
         }
@@ -503,13 +597,17 @@ public class DefaultGenericHandler implements MessageHandler {
     public String getAge() {
         String age = "N/A";
         String dob = getDOB();
+        // The parser of dates would read "10-05-1980" as a day in the year 10.
+        if (!dob.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            return age;
+        }
         try {
             // Some examples
             DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
             java.util.Date date = formatter.parse(dob);
             age = UtilDateUtilities.calcAge(date);
         } catch (ParseException e) {
-            logger.error("Could not get age", e);
+            logger.error("Could not get age: {}", LogSafe.exceptionTrace(e));
 
         }
         return age;
@@ -727,6 +825,7 @@ public class DefaultGenericHandler implements MessageHandler {
 
     protected String formatDateTime(String plain) {
         if (plain == null || plain.trim().equals("")) return "";
+        plain = ObservationTime.serverDigits(plain);
 
         String dateFormat = "yyyyMMddHHmmss";
         dateFormat = dateFormat.substring(0, plain.length());

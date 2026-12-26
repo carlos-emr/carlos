@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/EpsilonHandler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 235,
-    "lines": 43.4,
-    "instructions": 50.6,
-    "branches": 60.87,
-    "sourceBlob": "2a8e84c4e3f0c2fcea9ff3d9f6aa5c64e833f689"
+    "executableLines": 5,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "a13efb6201c2932c372fecfbe00aa86ba3c94c8b"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

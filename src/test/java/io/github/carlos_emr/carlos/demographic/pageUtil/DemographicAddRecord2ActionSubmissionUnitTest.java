@@ -227,6 +227,34 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldBringTheFormBackWithItsClaim_whenTheHealthNumberIsAlreadyUsed() {
+        when(demographics.searchByHealthCard("9876543225")).thenReturn(List.of(new Demographic(77)));
+        String token = rendering();
+        fields.put("hin", "9876543225");
+        assertThat(submit(token, "FAKE")).isEqualTo("duplicate");
+        assertShowsTheFormAgain();
+        fields.put("hin", "");
+        assertThat(submit(token, "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("phoneMessagesByInput")).isNull();
+    }
+
+    @Test
+    void shouldBringTheFormBackWithItsClaim_whenAFieldIsTooLong() {
+        String token = rendering();
+        fields.put("address", "F".repeat(500));
+        assertThat(submit(token, "FAKE")).isEqualTo("validationError");
+        assertShowsTheFormAgain();
+        fields.put("address", "1 FAKE Street");
+        assertThat(submit(token, "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+    }
+
+    /** What makes DemographicAdd2Action restore the entries, as after a refused phone number. */
+    private void assertShowsTheFormAgain() {
+        assertThat(request.getAttribute("phoneMessagesByInput")).isEqualTo(Map.of());
+        verify(demographics, never()).save(any(Demographic.class));
+    }
+
+    @Test
     void shouldWriteNoContactField_whenNoneWasChanged() {
         fields.put("phone", "905-");
         fields.put("hPhoneExt", "");
@@ -295,7 +323,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
             assertThat(submit(token, "FAKE-CONSENT")).isEqualTo("validationError");
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(request.getAttribute("invalidConsent")).isEqualTo(Boolean.TRUE);
-            verify(demographics, never()).save(any(Demographic.class));
+            assertShowsTheFormAgain();
             assertThat(transactions.commits).isZero();
 
             consentChoice = "1";

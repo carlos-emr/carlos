@@ -150,7 +150,7 @@
                                     </td>
                                 </tr>
                             </c:forEach>
-                            <c:if test="${empty mohFilesViewModel.files}">
+                            <c:if test="${mohFilesViewModel.listed and empty mohFilesViewModel.files}">
                                 <tr>
                                     <td colspan="4" class="text-muted text-center py-3">No files found in this folder.</td>
                                 </tr>
@@ -195,7 +195,7 @@
                                 </c:if>
                             </tr>
                         </c:forEach>
-                        <c:if test="${empty mohFilesViewModel.files}">
+                        <c:if test="${mohFilesViewModel.listed and empty mohFilesViewModel.files}">
                             <tr>
                                 <td colspan="${mohFilesViewModel.directAccessPermitted ? 3 : 2}"
                                     class="text-muted text-center py-3">No files found in this folder.</td>

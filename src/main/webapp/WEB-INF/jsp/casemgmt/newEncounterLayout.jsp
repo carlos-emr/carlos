@@ -164,15 +164,15 @@
         <!-- language for the calendar -->
         <fmt:message key="global.javascript.calendar" var="calendarFile"/>
         <c:choose>
-            <c:when test="${calendarFile == 'calendar-fr.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-fr.js" integrity="sha384-GQFC2lg7VL1QKfqU5vuMoGZ3VugwElt9cE2+/deYH2qrv5rU85wWvBlh6qNnTDw/"></script></c:when>
-            <c:when test="${calendarFile == 'calendar-es.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-es.js" integrity="sha384-DM80hdyQFm4JnybjrjqTU9ZWFEhtw8ARqx3eT4/Ay9iJ2XV7aaA6iiiPr742gALz"></script></c:when>
-            <c:when test="${calendarFile == 'calendar-pl.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-pl.js" integrity="sha384-4lKzv+LeRBgS4TIWQBu0dgd+gy1Us3PoDZ6oGbhGkhaWYoMvqfqbeUUrFlFIGubE"></script></c:when>
-            <c:when test="${calendarFile == 'calendar-pt.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-pt.js" integrity="sha384-v3VVvbY485ChtvnF05Lugicws+BOzJiMy1H/KwaByruND5UxJ0J5+CfZ4XVk8NSJ"></script></c:when>
-            <c:otherwise><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-en.js" integrity="sha384-nOCT6utFAEnINxHmISBT4v0cJvw4ZCfNTRpLaZt4jBdlkDbMvG/BeKF4zM7iXHvG"></script></c:otherwise>
+            <c:when test="${calendarFile == 'calendar-fr.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-fr.js" integrity="sha384-w8yxb5jKiW5cpB5PKhC+pNjfemTa/iLv6ZXp1DqlGDF8usbHjjUQxDSyzN2DyZFF"></script></c:when>
+            <c:when test="${calendarFile == 'calendar-es.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-es.js" integrity="sha384-Q5yhphU5jQ2k6/O/qvRbv0GXOFhPQhp3yzgevUe6BLrpxYli8cGumF/5k5uJziKp"></script></c:when>
+            <c:when test="${calendarFile == 'calendar-pl.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-pl.js" integrity="sha384-tgzXAlL96Wy5GO6j33cq7gQAV6ksflUK0N/5x0IVZMx+/OK8x5QG7CsF0G4cJSiQ"></script></c:when>
+            <c:when test="${calendarFile == 'calendar-pt.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-pt.js" integrity="sha384-IhWr1yWG/V+IuSmS6h4ePwN0kXrRq7PS5udg3nRHF32v0DtK+8s47NKqzEG8UcQC"></script></c:when>
+            <c:otherwise><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-en.js" integrity="sha384-etVtB4GL8CxWuVQoK4MbGN9dcqBnOZMVgyEMuCNbOd9hoQXQmxKBpFuq15+sasyh"></script></c:otherwise>
         </c:choose>
 
         <!-- the following script defines the Calendar.setup helper function, which makes adding a calendar a matter of 1 or 2 lines of code. -->
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar-setup.js" integrity="sha384-w+BNKTwnJXzI5dy9kycGxSQIj6N/IQhzrSVS7SSCXjzjqSt6lOugDCRKE9SAv/VV"></script>
+        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar-setup.js" integrity="sha384-1ObtjUSnD0nJSuDtx1YOdu37sSG7ACvb1guxoDrQOQenJPd01c0SH45fisZKFD8y"></script>
 
         <!-- js window size utility funcs -->
         <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/javascript/screen.js" integrity="sha384-ZNq08LPxRsneB3oQ8xpDmltLc8ZustkDo0WM62SSi4pRyD71nbGOjaFsAl90EAaR"></script>
@@ -236,7 +236,7 @@
             pageContext.setAttribute("oceanHost", CarlosProperties.getInstance().getProperty("ocean_host"));
             int randomNo = new Random().nextInt();%>
         <script id="mainScript"
-                src="${ pageContext.request.contextPath }/js/custom/ocean/cme.js?no-cache=<%=randomNo%>&autoRefresh=true" integrity="sha384-H6meQM+31UV5J0xqpdtbHGZ6E1oz4Q8oDEf8NoAh3BHjxFRcAKwkFWk7mw23TYg5"
+                src="${ pageContext.request.contextPath }/js/custom/ocean/cme.js?no-cache=<%=randomNo%>&autoRefresh=true" integrity="sha384-iSSpAOMlXt8kxfsOO4xNvgXg0oL+WVFYbLz5axm7zzVRDyBE29JShc/8C4DpyjOD"
                 ocean-host="${carlos:forUriComponent(oceanHost)}"></script>
         <% } %>
 
@@ -285,7 +285,7 @@
         <fmt:message key="encounter.cppSaveError.msg" var="cppSaveErrorText"/>
         <fmt:message key="encounter.chartLoadError.msg" var="chartLoadErrorText"/>
         <fmt:message key="encounter.issueSidebarRefreshError.msg" var="issueSidebarRefreshErrorText"/>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterLayout.js" integrity="sha384-dLkjR0UobXQcNjShpn0R0u7P8q80I1qF+F0VRJaoelwUlxf39HwkxQG9q6txxKqH"
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterLayout.js" integrity="sha384-dm4N0JFLh3kWjqmyIL5N4uApY0FacHmHABObSyGhB4FV4snbW0UODF5nzggfUQyr"
                 data-context-path="${carlos:forHtmlAttribute(ctx)}"
                 data-demographic="${carlos:forHtmlAttribute(demographicNo)}"
                 data-provider="${carlos:forHtmlAttribute(providerNo)}"
@@ -364,8 +364,8 @@
                 data-unresolved-issues-display="${carlos:forHtmlAttribute(cppPreferences.unresolvedIssuesDisplay)}"
                 data-resolved-issues-display="${carlos:forHtmlAttribute(cppPreferences.resolvedIssuesDisplay)}"
                 data-episodes-display="${carlos:forHtmlAttribute(cppPreferences.episodesDisplay)}"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterControls.js" integrity="sha384-YcVNUIil03dQHCW7t3WDp7yP5lJwDohyu5a9ZZFK8xEAlV9wYZpgxRdE+nd3AazA"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-eG8P3zoALCgylxR5yiY4Dc1XUiSl3Vm1MRvXrIv5P3lYGhXr2tDI/LKSndrkcWUr"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterControls.js" integrity="sha384-VVF76ugPVnyytVPx8AJDJzlK/z4pw2N8NL9bP0psaXzJlIm0T4zCC5Se34M6UHZa"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-00kOjZbwH8TqU0i97qEpYBx35LMPkjVIboBWJDOJjyjtv+96G1dg9DjAJQgOMVuA"></script>
         <% if (chartSpaceNotesOnly) { %>
         <style>
             .chartspace-notes #header, .chartspace-notes #leftNavBar, .chartspace-notes #rightNavBar,
@@ -516,25 +516,27 @@
             <div class="control-panel">
                 <input type="hidden" id="startTag" value='<fmt:message key="encounter.Index.startTime"/>'>
                 <input type="hidden" id="endTag" value='<fmt:message key="encounter.Index.endTime"/>'>
-                <br> <span style="float: right; margin-right: 10px;">
-				<input
-                        type="image"
-                        src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/copy.png"
-                        title='<fmt:message key="encounter.Index.btnCopy"/>' alt='<fmt:message key="encounter.Index.btnCopy"/>'
-                        data-encounter-action="copy"> <input type="image"
-                                                                   src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/edit-cut.png"
-                                                                   title='<fmt:message key="encounter.Index.btnArchive"/>' alt='<fmt:message key="encounter.Index.btnArchive"/>'
-                                                                   data-encounter-action="archive"
-                                                                   style="padding-right: 10px;">
-				<input type="image"
-                       src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/note-save.png"
-                       title='<fmt:message key="encounter.Index.btnSignSave"/>' alt='<fmt:message key="encounter.Index.btnSignSave"/>'
-                       data-encounter-action="save" style="padding-right: 10px;">
-				<input type="image"
-                       src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/system-log-out.png"
-                       title='<fmt:message key="global.btnExit"/>' alt='<fmt:message key="global.btnExit"/>'
-                       data-encounter-action="cancel">
-			</span>
+                <br>
+                <%-- Enter in a one-line field of this form presses the form's first submit control, so Save is
+                     first in the page. The order styles show the pictures as Copy, Archive, Save, Exit. --%>
+                <span style="float: right; margin-right: 10px; display: flex; gap: 4px;">
+                    <input type="image"
+                           src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/note-save.png"
+                           title='<fmt:message key="encounter.Index.btnSignSave"/>' alt='<fmt:message key="encounter.Index.btnSignSave"/>'
+                           data-encounter-action="save" style="order: 3; padding-right: 10px;">
+                    <input type="image"
+                           src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/copy.png"
+                           title='<fmt:message key="encounter.Index.btnCopy"/>' alt='<fmt:message key="encounter.Index.btnCopy"/>'
+                           data-encounter-action="copy" style="order: 1;">
+                    <input type="image"
+                           src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/edit-cut.png"
+                           title='<fmt:message key="encounter.Index.btnArchive"/>' alt='<fmt:message key="encounter.Index.btnArchive"/>'
+                           data-encounter-action="archive" style="order: 2; padding-right: 10px;">
+                    <input type="image"
+                           src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/system-log-out.png"
+                           title='<fmt:message key="global.btnExit"/>' alt='<fmt:message key="global.btnExit"/>'
+                           data-encounter-action="cancel" style="order: 4;">
+                </span>
                 <label for="position">
                     <fmt:message key="encounter.Index.btnPosition"/>
                 </label>

@@ -53,11 +53,14 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.lab.ca.all.util.HL7VersionFixer;
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Message;
 import ca.uhn.hl7v2.model.Segment;
 import ca.uhn.hl7v2.model.Structure;
+import ca.uhn.hl7v2.parser.EncodingCharacters;
+import ca.uhn.hl7v2.parser.Escape;
 import ca.uhn.hl7v2.parser.PipeParser;
 import ca.uhn.hl7v2.util.Terser;
 import ca.uhn.hl7v2.validation.impl.NoValidation;
@@ -338,7 +341,12 @@ public class MDSHandler implements MessageHandler {
     }
 
     public String getOBXAbnormalFlag(int i, int j) {
-        return (getOBXField("8-1", i, j));
+        try {
+            return MessageHandler.abnormalFlags(getOBXSegment(i, j));
+        } catch (Exception e) {
+            logger.debug("Error retrieving the abnormal flags for OBR=" + i + ", OBX=" + j, e);
+            return ("");
+        }
     }
 
     public String getObservationHeader(int i, int j) {
@@ -379,7 +387,11 @@ public class MDSHandler implements MessageHandler {
     }
 
     public String getOBXResult(int i, int j) {
-        return (getOBXField("5-1", i, j));
+        try {
+            return TextObservationValue.read(getOBXSegment(i, j), this::getString);
+        } catch (Exception e) {
+            return ("");
+        }
     }
 
     public String getOBXReferenceRange(int i, int j) {
@@ -767,7 +779,7 @@ public class MDSHandler implements MessageHandler {
 
     public String getDOB() {
         try {
-            return (formatDateTime(getString(terser.get("/.PID-7-1"))).substring(0, 10));
+            return DefaultGenericHandler.birthDateAsSent(terser.get("/.PID-7-1"));
         } catch (Exception e) {
             logger.error("Error retrieving date of birth: {}", LogSafe.exceptionTrace(e));
             return ("");
@@ -777,6 +789,10 @@ public class MDSHandler implements MessageHandler {
     public String getAge() {
         String age = "N/A";
         String dob = getDOB();
+        // The parser of dates would read "10-05-1980" as a day in the year 10.
+        if (!dob.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            return age;
+        }
         try {
             // Some examples
             DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
@@ -1118,7 +1134,8 @@ public class MDSHandler implements MessageHandler {
                 if (line.startsWith("ZMN|")) {
                     String[] fields = line.split("\\|", -1);
                     if (fields.length > 10) {
-                        String zmnLoinc = fields[8];  // LOINC code
+                        // The raw line still holds HL7 escape sequences; the terser's OBX-4 does not.
+                        String zmnLoinc = Escape.unescape(fields[8], EncodingCharacters.defaultInstance());  // LOINC code
                         String groupNum = fields[10]; // Group number
 
                         if (zmnLoinc.equals(obxNum)) {
@@ -1172,6 +1189,7 @@ public class MDSHandler implements MessageHandler {
 
     private String formatDateTime(String plain) {
         if (plain == null || plain.trim().equals("")) return "";
+        plain = ObservationTime.serverDigits(plain);
 
         String dateFormat = "yyyyMMddHHmmss";
         dateFormat = dateFormat.substring(0, plain.length());

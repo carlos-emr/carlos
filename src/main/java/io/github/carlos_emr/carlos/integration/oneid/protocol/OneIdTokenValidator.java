@@ -29,6 +29,7 @@ import com.nimbusds.jose.crypto.RSADecrypter;
 import com.nimbusds.jose.crypto.RSASSAVerifier;
 import com.nimbusds.jwt.SignedJWT;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdAccessTokenReplayMode;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdJweMode;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdUpstreamIdpPolicy;
@@ -50,6 +51,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -108,11 +110,9 @@ public class OneIdTokenValidator {
      */
     /** What the access token of a token pair may say about the gateway as an audience. */
     public enum GatewayAudience {
-        /** The gateway is off: an access token that names the gateway is refused. */
-        REFUSED,
         /**
-         * The gateway is on and the request asked for identity only: the access token may name
-         * the gateway and need not.
+         * The request asked for identity only: the access token may name the gateway and need
+         * not, whether or not this clinic uses the gateway.
          */
         PERMITTED,
         /** The request asked for the gateway's token: the access token must name the gateway. */
@@ -138,9 +138,9 @@ public class OneIdTokenValidator {
      * @param exchangeResult      OneIdTokenExchangeClient.TokenExchangeResult broker token response
      * @param expectedNonce       String single-use attempt nonce
      * @param authorizationCode   String authorization code used in exchange (for optional {@code c_hash})
-     * @param gatewayEnabled      boolean {@code true} when the request asked for the gateway's
-     *                            token ({@link GatewayAudience#REQUIRED}); {@code false} when the
-     *                            gateway is off ({@link GatewayAudience#REFUSED})
+     * @param gatewayToken        boolean {@code true} when the request asked for the gateway's
+     *                            token ({@link GatewayAudience#REQUIRED}); {@code false} when it
+     *                            asked for identity only ({@link GatewayAudience#PERMITTED})
      * @param decryptionKeysByKid Map&lt;String, RSAPrivateKey&gt; decryption keys when {@code jweMode == REQUIRED}
      * @param overrideSsl         SSLContext optional OIDC mTLS SSL context for JWKS fetch
      * @return OneIdVerifiedTokens verified immutable token claims
@@ -151,10 +151,10 @@ public class OneIdTokenValidator {
             OneIdTokenExchangeClient.TokenExchangeResult exchangeResult,
             String expectedNonce,
             String authorizationCode,
-            boolean gatewayEnabled,
+            boolean gatewayToken,
             Map<String, RSAPrivateKey> decryptionKeysByKid,
             SSLContext overrideSsl) {
-        GatewayAudience gatewayAudience = gatewayEnabled ? GatewayAudience.REQUIRED : GatewayAudience.REFUSED;
+        GatewayAudience gatewayAudience = gatewayToken ? GatewayAudience.REQUIRED : GatewayAudience.PERMITTED;
         return validateTokenPair(profile, profileGeneration, exchangeResult, expectedNonce, authorizationCode,
                 gatewayAudience, decryptionKeysByKid, overrideSsl);
     }
@@ -702,8 +702,7 @@ public class OneIdTokenValidator {
                     OneIdTokenValidationException.Reason.CLAIM_AUDIENCE_INVALID,
                     "Token aud claim does not include registered clientId");
         }
-        Set<String> allowed = new LinkedHashSet<>(profile.getAllowedCoAudiences());
-        allowed.add(profile.getClientId());
+        Set<String> allowed = trustedAudiences(profile);
         for (String aud : audiences) {
             if (!allowed.contains(aud)) {
                 throw new OneIdTokenValidationException(
@@ -717,38 +716,41 @@ public class OneIdTokenValidator {
      * Checks the audiences of an access token.
      *
      * <p>Every audience must be the client or a registered co-audience. The gateway is treated
-     * by {@code gatewayAudience}: refused while the gateway is off, required on a token that
-     * was asked for as the gateway's, and permitted, but not required, on the token of a request
-     * that asked for identity only while the gateway is on. CARLOS sends no {@code aud}
-     * parameter and Ontario Health's specification names the gateway as the default audience,
-     * so an identity-only token may well name it; that token is never kept.</p>
+     * by {@code gatewayAudience}: required on a token that was asked for as the gateway's, and
+     * permitted, but not required, on the token of a request that asked for identity only.
+     * CARLOS sends no {@code aud} parameter and Ontario Health's specification names the gateway
+     * as the default audience, so an identity-only token may well name it, also at a clinic that
+     * does not use the gateway. That token is never kept for use at the gateway.</p>
      */
     private static void validateAccessTokenAudience(
             JsonNode claims, OneIdRegistrationProfile profile, GatewayAudience gatewayAudience) {
         List<String> audiences = extractAudiences(claims);
-        Set<String> allowed = new LinkedHashSet<>(profile.getAllowedCoAudiences());
-        allowed.add(profile.getClientId());
-        if (gatewayAudience == GatewayAudience.REFUSED
-                && profile.getGatewayBaseOrigin() != null && !profile.getGatewayBaseOrigin().isBlank()) {
-            allowed.remove(profile.getGatewayBaseOrigin());
-        }
+        Set<String> allowed = trustedAudiences(profile);
         for (String aud : audiences) {
             if (!allowed.contains(aud)) {
                 throw new OneIdTokenValidationException(
                         OneIdTokenValidationException.Reason.CLAIM_AUDIENCE_INVALID,
-                        "access_token aud contains an untrusted or disabled-gateway audience");
+                        "access_token aud contains an audience outside clientId and allowedCoAudiences");
             }
         }
-        if (gatewayAudience == GatewayAudience.REQUIRED) {
-            String gwOrigin = profile.getGatewayBaseOrigin();
-            if (gwOrigin == null || gwOrigin.isBlank()
-                    || !profile.getAllowedCoAudiences().contains(gwOrigin)
-                    || !audiences.contains(gwOrigin)) {
-                throw new OneIdTokenValidationException(
-                        OneIdTokenValidationException.Reason.CLAIM_AUDIENCE_INVALID,
-                        "a gateway token requires access_token aud to contain registered gatewayBaseOrigin");
-            }
+        if (gatewayAudience == GatewayAudience.REQUIRED
+                && Collections.disjoint(audiences, OneIdEnvironment.gatewayNames(profile.getGatewayBaseOrigin()))) {
+            throw new OneIdTokenValidationException(
+                    OneIdTokenValidationException.Reason.CLAIM_AUDIENCE_INVALID,
+                    "a gateway token requires access_token aud to contain registered gatewayBaseOrigin");
         }
+    }
+
+    /**
+     * The client, the registered co-audiences and the gateway of the profile. The gateway's names are
+     * taken from its address, not from the co-audiences: an address changed or written differently
+     * there would otherwise make every token of that gateway look like a stranger's.
+     */
+    private static Set<String> trustedAudiences(OneIdRegistrationProfile profile) {
+        Set<String> trusted = new LinkedHashSet<>(profile.getAllowedCoAudiences());
+        trusted.add(profile.getClientId());
+        trusted.addAll(OneIdEnvironment.gatewayNames(profile.getGatewayBaseOrigin()));
+        return trusted;
     }
 
     private static List<String> extractAudiences(JsonNode claims) {

@@ -1,4 +1,5 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -33,7 +34,7 @@ const I18N = {
 
 test('every list block is registered in the browser, each loading its own id', async () => {
   assert.deepEqual(rows.LIST_BLOCKS,
-    ['documents', 'labs', 'ticklers', 'measurements', 'consultations', 'forms', 'eforms',
+    ['documents', 'labs', 'ticklers', 'measurements', 'consultations', 'econsults', 'forms', 'eforms',
       'socialHistory', 'medicalHistory', 'concerns', 'reminders', 'familyHistory', 'otherMeds', 'riskFactors',
       'familyDoctor', 'messenger', 'hrm', 'diseaseRegistry', 'unresolvedIssues', 'resolvedIssues', 'dsAlerts', 'careTeam']);
   // Under Node the module exports itself; in the browser it registers every list block.

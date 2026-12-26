@@ -84,6 +84,8 @@ jobs:
             sudo apt-get "${apt_sources[@]}" update
             sudo apt-get "${apt_sources[@]}" install -y --no-install-recommends poppler-utils
           fi
+      - name: Install Chromium for the script regressions and browser fixtures
+        run: npx --no-install playwright install --with-deps chromium
       - name: Run all script regressions
         run: node scripts/run-node-release-tests.js --output target/node-ci-results.json
       - name: Verify the CARLOS EMR 2026.08 Node case inventory
@@ -110,8 +112,6 @@ jobs:
         run: python3 -m unittest discover -s scripts/coverage -p 'test_*.py'
       - name: Validate all configured Struts action classes
         run: bash scripts/validate_struts_actions.sh
-      - name: Install Chromium for isolated browser fixtures
-        run: npx --no-install playwright install --with-deps chromium
       - name: Check chart geometry and dashed grids in Chromium
         env:
           CHART_SCREENSHOT_DIR: target/chart-fixtures
@@ -180,3 +180,7 @@ jobs:
         run: node --test scripts/admin-jobs-save-browser-checks.js
       - name: Check shared phone entry and submission in Chromium
         run: node scripts/phone-input-browser-check.js
+      - name: Check classic inbox loading and retry in Chromium
+        run: node --test scripts/inbox-classic-list-browser-checks.js
+      - name: Check keyboard use of the document split page in Chromium
+        run: node --test scripts/document-split-keyboard-browser-checks.js

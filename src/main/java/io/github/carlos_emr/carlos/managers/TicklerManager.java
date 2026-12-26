@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.managers;
 
 import java.util.Date;
 import java.util.List;
+import java.util.function.Predicate;
 
 import io.github.carlos_emr.carlos.commn.model.CustomFilter;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
@@ -244,6 +245,19 @@ public interface TicklerManager {
 
     public void resolveTicklers(LoggedInInfo loggedInInfo, String providerNo, List<String> cdmPatientNos,
                                 String remString);
+
+    /**
+     * Marks Deleted the active ticklers of these patients whose text contains {@code remString}, except those that
+     * {@code keep} accepts.
+     *
+     * @param loggedInInfo LoggedInInfo the acting user
+     * @param providerNo String the provider recording the status changes
+     * @param demographicNos List of String the patients
+     * @param remString String a part of the text of the ticklers in question
+     * @param keep Predicate the ticklers to leave alone
+     */
+    void resolveTicklersExcept(LoggedInInfo loggedInInfo, String providerNo, List<String> demographicNos,
+                               String remString, Predicate<Tickler> keep);
 
     public List<Tickler> listTicklers(LoggedInInfo loggedInInfo, Integer demographicNo, Date beginDate, Date endDate);
 

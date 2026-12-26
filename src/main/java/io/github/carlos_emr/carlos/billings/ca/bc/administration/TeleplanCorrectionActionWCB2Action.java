@@ -29,7 +29,6 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.administration;
 
-import io.github.carlos_emr.Misc;
 import io.github.carlos_emr.carlos.billings.ca.bc.WcbContactPhone;
 
 import java.io.IOException;
@@ -46,6 +45,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import io.github.carlos_emr.Misc;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.WcbDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
@@ -162,6 +162,18 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         if (icd9.length() > 5) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Check the five-character WorkSafeBC ICD-9 code.");
             return NONE;
+        }
+        // WorkSafeBC asks for these two answers only after a Yes. A settled claim is not sent again.
+        if (!SUBMIT_SETTLE.equals(request.getParameter("submit"))) {
+            if ("Y".equals(getW_rphysician()) && answer(getW_duration()) == null) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST,
+                        "Choose a duration, or answer No for the regular physician.");
+                return NONE;
+            }
+            if ("Y".equals(getW_rehab()) && answer(getW_rehabtype()) == null) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Choose a rehabilitation type, or answer No for rehab.");
+                return NONE;
+            }
         }
         // Older clients can omit a field. A posted blank must not clear a claim's fee.
         String fee = postedFee("w_feeitem", getW_feeitem());
@@ -317,35 +329,41 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         w.setWcbNo(this.getW_wcbno());
         w.setOpAddress(this.getW_opaddress());
         w.setOpCity(this.getW_opcity());
-        w.setrPhysician(this.getW_rphysician());
-        w.setDuration(Integer.parseInt(this.getW_duration()));
+        w.setrPhysician(answer(this.getW_rphysician()));
+        String duration = answer(this.getW_duration());
+        w.setDuration(duration == null ? null : Integer.valueOf(duration));
         w.setProblem(this.getW_problem());
         if (serviceDate != null) w.setServiceDate(java.sql.Date.valueOf(serviceDate));
         w.setDiagnosis(this.getW_diagnosis());
         if (!icd9.isEmpty()) w.setIcd9(icd9);
         if (getW_bp() != null) w.setBp(getW_bp());
-        w.setSide(this.getW_side());
+        w.setSide(answer(this.getW_side()));
         if (getW_noi() != null) w.setNoi(getW_noi());
-        w.setWork(this.getW_work());
+        w.setWork(answer(this.getW_work()));
         w.setWorkDate(ConversionUtils.fromDateString(this.getW_workdate()));
         w.setClinicInfo(this.getW_clinicinfo());
-        w.setCapability(this.getW_capability());
+        w.setCapability(answer(this.getW_capability()));
         w.setCapReason(this.getW_capreason());
-        w.setEstimate(this.getW_estimate());
-        w.setRehab(this.getW_rehab());
-        w.setRehabType(this.getW_rehabtype());
-        w.setWcbAdbvisor(this.getW_wcbadvisor());
+        w.setEstimate(answer(this.getW_estimate()));
+        w.setRehab(answer(this.getW_rehab()));
+        w.setRehabType("Y".equals(this.getW_rehab()) ? answer(this.getW_rehabtype()) : null);
+        w.setWcbAdbvisor(answer(this.getW_wcbadvisor()));
         w.setfTreatment(this.getW_ftreatment());
         if (getW_estimatedate() != null) w.setEstimateDate(ConversionUtils.fromDateString(getW_estimatedate()));
-        w.setToFollow(this.getW_tofollow());
+        w.setToFollow(answer(this.getW_tofollow()));
         w.setDoi(ConversionUtils.fromDateString(this.getW_doi()));
-        w.setServiceLocation(this.getServiceLocation());
+        w.setServiceLocation(answer(this.getServiceLocation()));
         if (!submittedProvider.isEmpty()) {
             w.setProviderNo(submittedProvider);
             w.setPayeeNo(!payeeNo.isEmpty() ? provider.getBilling_no() : (!pracNo.isEmpty() ? pracNo : provider.getBilling_no()));
             w.setPracNo(provider.getOhip_no());
         }
         wcbDao.merge(w);
+    }
+
+    /** The answer of a list box, or null for the blank choice: the columns hold null for "not answered". */
+    private static String answer(String posted) {
+        return posted == null || posted.isBlank() ? null : posted;
     }
 
     private static boolean exceedsWidth(String value, int width) {

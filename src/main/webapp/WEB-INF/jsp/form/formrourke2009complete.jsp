@@ -72,6 +72,7 @@
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/forms/completed-age.js"></script>
 
     <title><%= SafeEncode.forHtmlContent("Rourke2009 Record for " + props.getProperty("c_pName", "") + " DOB: " + props.getProperty("c_birthDate", ""))%>
     </title>
@@ -419,23 +420,10 @@
                 curUnit = 0;
             }
 
-            var birthDateStr = document.getElementById("c_birthDate").value;
+            var completed = completedAge(document.getElementById("c_birthDate").value, new Date());
 
-            if (birthDateStr != "") {
-                var birthDateArr = birthDateStr.split("/");
-                var birthDate = new Date(birthDateArr[2], birthDateArr[1] - 1, birthDateArr[0], 0, 0, 0, 0);
-
-                if (ageUnits[curUnit] == "days") {
-                    age = calcAgeInDays(birthDate);
-                } else if (ageUnits[curUnit] == "weeks") {
-                    age = calcAgeInWeeks(birthDate);
-                } else if (ageUnits[curUnit] == "months") {
-                    age = calcAgeInMths(birthDate);
-                } else if (ageUnits[curUnit] == "years") {
-                    age = calcAgeInYears(birthDate);
-                }
-
-                age = age + " " + ageUnits[curUnit];
+            if (completed) {
+                age = completed[ageUnits[curUnit]] + " " + ageUnits[curUnit];
                 ++curUnit;
             } else {
                 age = "N/A";
@@ -444,53 +432,6 @@
             for (var idx = 0; idx < ageElements.length; ++idx) {
                 document.getElementById(ageElements[idx]).value = age;
             }
-        }
-
-        function calcAgeInDays(birthDate) {
-            var now = new Date();
-            var numDays = Math.floor((now.getTime() - birthDate.getTime()) / 1000 / 60 / 60 / 24);
-
-            return numDays;
-
-        }
-
-        function calcAgeInWeeks(birthDate) {
-            var now = new Date();
-            var numDays = Math.floor((now.getTime() - birthDate.getTime()) / 1000 / 60 / 60 / 24 / 7);
-
-            return numDays;
-
-        }
-
-        function calcAgeInMths(birthDate) {
-            var mths = new Array(31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31);
-            var numDays = calcAgeInDays(birthDate);
-            var numMths = 0;
-            var mth = 0;
-
-            while (numDays > 0) {
-                numDays -= mths[mth];
-
-                if (numDays > 0) {
-                    ++numMths;
-                }
-
-                if (mth == 11) {
-                    mth = 0;
-                } else {
-                    ++mth;
-                }
-
-            }
-
-            return numMths;
-        }
-
-        function calcAgeInYears(birthDate) {
-            var now = new Date();
-            var numYrs = now.getFullYear() - birthDate.getFullYear();
-
-            return numYrs;
         }
 
         //set as default "not discussed" for all radio buttons if no value is set for a group

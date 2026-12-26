@@ -52,6 +52,7 @@
 
 <%@page buffer="1024kb" %>
 <% response.setBufferSize(1024 * 1024); %>
+<%@page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
@@ -242,69 +243,18 @@
                data-print-date="<carlos:encode value='<%=dToday.toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()%>' context="htmlAttribute"/>">
         <input type="hidden" id="resetFilter" name="resetFilter" value="false">
 
-        <div id="filteredresults">
-            <c:if test="${not empty caseManagementViewForm.filter_providers}">
-                <fieldset class="filterresult">
-                    <legend><fmt:message key="encounter.providers.title"/></legend>
-                    <c:forEach var="filter_provider" items="${caseManagementViewForm.filter_providers}" varStatus="status">
-                        <c:choose>
-                            <c:when test="${filter_provider == 'a'}">All</c:when>
-                            <c:otherwise>
-                                <c:forEach var="provider" items="${providers}">
-                                    <c:if test="${filter_provider == provider.providerNo}">
-                                        ${provider.formattedName}<br>
-                                    </c:if>
-                                </c:forEach>
-                            </c:otherwise>
-                        </c:choose>
-                    </c:forEach>
-                </fieldset>
+        <%-- Names the filter in use, so that a shortened list of notes is not read as the whole record.
+             notesTakeAppliedFilter() in newCaseManagementView.js.jsp fills it from the panel below. --%>
+        <div id="filteredresults" role="status" hidden
+             style="margin:0 0 5px;padding:4px 8px;border:1px solid #b8860b;background:#fff8dc;color:#000;">
+            <strong data-filter-notice hidden><fmt:message key="encounter.filterInUse.msg"/></strong>
+            <span data-filter="filter_providers" hidden><strong><fmt:message key="encounter.providers.title"/>:</strong> <span data-filter-values></span></span>
+            <c:if test="${not empty roles}">
+            <span data-filter="filter_roles" hidden><strong><fmt:message key="encounter.roles.title"/>:</strong> <span data-filter-values></span></span>
             </c:if>
-        
-            <c:if test="${not empty caseManagementViewForm.filter_roles}">
-                <fieldset class="filterresult">
-                    <legend><fmt:message key="encounter.roles.title"/></legend>
-                    <c:forEach var="filter_role" items="${caseManagementViewForm.filter_roles}" varStatus="status">
-                        <c:choose>
-                            <c:when test="${filter_role == 'a'}">All</c:when>
-                            <c:otherwise>
-                                <c:forEach var="role" items="${roles}">
-                                    <c:if test="${filter_role == role.id}">
-                                        ${role.name}<br>
-                                    </c:if>
-                                </c:forEach>
-                            </c:otherwise>
-                        </c:choose>
-                    </c:forEach>
-                </fieldset>
-            </c:if>
-        
-            <c:if test="${not empty caseManagementViewForm.note_sort}">
-                <fieldset class="filterresult">
-                    <legend><fmt:message key="encounter.sort.title"/></legend>
-                    ${caseManagementViewForm.note_sort}<br>
-                </fieldset>
-            </c:if>
-        
-            <c:if test="${not empty caseManagementViewForm.issues}">
-                <fieldset class="filterresult">
-                    <legend><fmt:message key="encounter.issues.title"/></legend>
-                    <c:forEach var="filter_issue" items="${caseManagementViewForm.issues}" varStatus="status">
-                        <c:choose>
-                            <c:when test="${filter_issue == 'a'}">All</c:when>
-                            <c:when test="${filter_issue == 'n'}">None</c:when>
-                            <c:otherwise>
-                                <c:forEach var="issue" items="${cme_issues}">
-                                    <c:if test="${filter_issue == issue.issue.id}">
-                                        ${issue.issueDisplay.description}<br>
-                                    </c:if>
-                                </c:forEach>
-                            </c:otherwise>
-                        </c:choose>
-                    </c:forEach>
-                </fieldset>
-            </c:if>
-        </div>        
+            <span data-filter="issues" hidden><strong><fmt:message key="encounter.issues.title"/>:</strong> <span data-filter-values></span></span>
+            <span data-filter="note_sort" hidden><strong><fmt:message key="encounter.sort.title"/>:</strong> <span data-filter-values></span></span>
+        </div>
         <button type="button" id="quickChart" data-note-action="quick"><fmt:message key="encounter.fullChart.msg"/></button>
         <button type="button" id="notesFilterToggle" aria-controls="filter" aria-expanded="false"
                 data-note-action="showFilter"><fmt:message key="encounter.Filter.title"/></button>
@@ -341,7 +291,8 @@
              notes below start at the same place for every patient. --%>
         <source:cdsChartSourceLinks demographicNo="<%= demographicNo %>"/>
         <div id="filter" style="display:none;margin-top: 5px; margin-left: 5px;margin-right: 5px;">
-            <input type="button" value="Hide" data-note-action="hideFilter"/>
+            <input type="button" value="<fmt:message key="encounter.applyFilter.title"/>"
+                   data-note-action="hideFilter"/>
             <input type="button" value="<fmt:message key="encounter.resetFilter.title"/>"
                    data-note-action="filter"/>
 
@@ -350,9 +301,12 @@
                     <th>
                         <fmt:message key="encounter.providers.title"/>
                     </th>
+                    <%-- No roles are published while programs are off: notes then carry no role to filter by. --%>
+                    <c:if test="${not empty roles}">
                     <th>
                         Role
                     </th>
+                    </c:if>
                     <th>
                         <fmt:message key="encounter.sort.title"/>
                     </th>
@@ -391,6 +345,7 @@
                             </ul>
                         </div>
                     </td>
+                    <c:if test="${not empty roles}">
                     <td style="border-left:solid #ddddff 3px">
                         <div style="height:150px;overflow:auto">
                             <ul style="padding:0;margin:0;list-style:none inside none">
@@ -416,6 +371,7 @@
                             </ul>
                         </div>
                     </td>
+                    </c:if>
                     <td style="border-left:solid #ddddff 3px">
                         <div style="height:150px;overflow:auto">
                             <ul style="padding:0;margin:0;list-style:none inside none">
@@ -531,6 +487,8 @@
     </form>
 </div>
 
+<c:set var="outdatedDraftDiscard" value="true"/>
+<%@ include file="/WEB-INF/jsp/casemgmt/outdatedDraft.jspf" %>
 
 <%-- Insert smart note templates here --%>
 <div style="display:none;" id="templateContainer">
@@ -591,6 +549,14 @@
     <input type="hidden" name="caseNote.program_no" value="<%=pId%>">
     <input type="hidden" name="noteId" value="0">
     <input type="hidden" name="encounterDraftId" value="${carlos:forHtmlAttribute(encounterDraftId)}">
+    <%-- The server knows this page's editor by this name: which draft it stored last, and which form
+         to release when the window closes. --%>
+    <input type="hidden" name="encounterDraftEditor"
+           value="<carlos:encode value='<%= cform == null || cform.getPageId() == null ? java.util.UUID.randomUUID().toString() : cform.getPageId() %>' context="htmlAttribute"/>">
+    <input type="hidden" name="releaseEditor" value="false">
+    <%-- A second click on Sign & Save is answered like the first one, which has stored the note. --%>
+    <input type="hidden" name="carlosFormSubmission"
+           value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.CHART_NOTE_EXIT, demographicNo) %>' context="htmlAttribute"/>">
     <input type="hidden" name="note_edit" value="">
     <input type="hidden" name="sign" value="off">
     <input type="hidden" name="verify" value="off">
@@ -718,7 +684,7 @@
 
 </form>
 
-<script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-eG8P3zoALCgylxR5yiY4Dc1XUiSl3Vm1MRvXrIv5P3lYGhXr2tDI/LKSndrkcWUr"></script>
+<script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-00kOjZbwH8TqU0i97qEpYBx35LMPkjVIboBWJDOJjyjtv+96G1dg9DjAJQgOMVuA"></script>
 
 <%
     } catch (Exception e) {

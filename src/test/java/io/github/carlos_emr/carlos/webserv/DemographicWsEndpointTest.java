@@ -147,6 +147,27 @@ class DemographicWsEndpointTest extends CarlosSoapTestBase {
     }
 
     @Test
+    void shouldReturnOnlyPatientsWhoAgreed_whenOthersRefused() {
+        when(visibility.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"),
+                org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
+        when(visibility.getReadableDemographicIds(any(LoggedInInfo.class), org.mockito.ArgumentMatchers.anyCollection()))
+                .thenAnswer(call -> new java.util.LinkedHashSet<>(call.<java.util.Collection<Integer>>getArgument(1)));
+        var type = new io.github.carlos_emr.carlos.commn.model.ConsentType();
+        when(patientConsentManager.getProviderSpecificConsent(any(LoggedInInfo.class))).thenReturn(type);
+        var refused = new io.github.carlos_emr.carlos.commn.model.Consent();
+        refused.setDemographicNo(101);
+        refused.setOptout(true);
+        var agreed = new io.github.carlos_emr.carlos.commn.model.Consent();
+        agreed.setDemographicNo(202);
+        when(patientConsentManager.getConsentsByTypeAndEditDate(any(), eq(type), any()))
+                .thenReturn(List.of(refused, agreed));
+        DemographicWs proxy = createClient(DemographicWs.class);
+
+        assertThat(proxy.getConsentedDemographicIdsAfter(new java.util.GregorianCalendar(2026, 0, 2)))
+                .containsExactly(202);
+    }
+
+    @Test
     void shouldPreserveConsentedPatientSelection_whenTheProviderHasAConsentType() {
         when(visibility.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"),
                 org.mockito.ArgumentMatchers.isNull())).thenReturn(true);

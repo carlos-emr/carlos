@@ -115,6 +115,13 @@ public class Startup implements ServletContextListener {
                 }
             } catch (java.io.FileNotFoundException ex) {
                 logger.info("Configuration file not found");
+            } catch (IOException | IllegalArgumentException ex) {
+                // It may hold the encryption key of the stored data. Going on without it would let
+                // the block below write a new key into another file.
+                throw new IllegalStateException("Configuration file " + LogSafe.sanitize(propFileName)
+                        + " in the home folder of the server account exists but could not be read ("
+                        + ex.getClass().getSimpleName() + "); correct its permissions or content, or move it away "
+                        + "after copying its settings and encryption key; refusing to start", ex);
             }
             // Bundled defaults are mandatory and already loaded by CarlosProperties.
             // The old p.isEmpty()/WEB-INF branch was unreachable; /WEB-INF is not
@@ -148,7 +155,7 @@ public class Startup implements ServletContextListener {
 				try {
 					secretKey = p.getOrCreateEncryptionKey();
 					p.setProperty(EncryptionUtils.SECRET_KEY_ENV_VAR, secretKey);
-					logger.info("Secret Key initialized in persisted configuration {}; include this file in backups.",
+					logger.warn("Secret Key initialized in persisted configuration {}; include this file in backups.",
 							LogSafe.sanitize(p.getConfigurationSource()));
 				} catch (IOException | NoSuchAlgorithmException e) {
 					/*
@@ -161,6 +168,10 @@ public class Startup implements ServletContextListener {
 				}
 			} else {
 				logger.info("Using existing Secret Key...");
+				if (p.containsKey(CarlosProperties.ACKNOWLEDGE_KEY_LOSS)) {
+					logger.warn("{} is no longer needed; remove it, or the next loss of the key is accepted unseen.",
+							CarlosProperties.ACKNOWLEDGE_KEY_LOSS);
+				}
 			}
 
 			/*
@@ -175,7 +186,7 @@ public class Startup implements ServletContextListener {
 				EncryptionUtils.prepareSecretKeySpec();
 			} catch (IllegalArgumentException e) {
 				throw new IllegalStateException("Configured encryption key is invalid (" + e.getMessage()
-						+ "); refusing to start. Restore the correct encryption key, or remove it to have a new one generated.", e);
+						+ "); refusing to start. Restore the correct encryption key.", e);
 			}
 
             // Modern saves no longer mirror to eChart. A rollback binary must keep reading

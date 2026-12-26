@@ -177,8 +177,8 @@ async function workflow(s) {
   await s.step('E-Chart HRM Documents opens the list (ViewDocList) with exactly the owned reports', async () => {
     const chart = await s.chart();
     list = await s.popup(chart, chart.locator('#leftNavBar a[onclick*="/hospitalReportManager/ViewDocList"]').first(), 'hrm-list');
-    const ids = await list.locator('#tblHRM a[onclick*="/hospitalReportManager/Display?id="]').evaluateAll(links =>
-      links.map(link => new URL(link.getAttribute('onclick').match(/'([^']*Display\?id=[^']*)'/)[1], location.href).searchParams.get('id')));
+    const ids = await list.locator('#tblHRM a[href*="/hospitalReportManager/Display?id="]').evaluateAll(links =>
+      links.map(link => new URL(link.href).searchParams.get('id')));
     h.assert(JSON.stringify(ids.sort()) === JSON.stringify([textReport.id, pdfReport.id, richText.id].sort()),
       'The HRM list does not show exactly the patient\'s owned reports');
   });
@@ -204,7 +204,7 @@ async function workflow(s) {
 
   await s.step('The attachment link (HRMDownloadFile) downloads the embedded PDF byte-for-byte', async () => {
     const viewer = await openReport(pdfReport, 'hrm-pdf-report');
-    const link = viewer.locator(`a[href$="/hospitalReportManager/HRMDownloadFile?hash=${pdfReport.hash}"]`);
+    const link = viewer.locator(`a[href$="/hospitalReportManager/HRMDownloadFile?hrmDocumentId=${pdfReport.id}&hash=${pdfReport.hash}"]`);
     const bytes = await download(viewer, link, 'hrm-download', s, path.join(scratch, 'attachment.pdf'));
     h.assert(bytes.equals(pdfReport.pdf), 'The downloaded attachment differs from the embedded report PDF');
     await viewer.close();
@@ -221,8 +221,13 @@ async function workflow(s) {
     h.assert(contents.includes(textReport.text) && contents.includes(`${marker} HRM attachment`),
       'The printed packet omitted a report');
     const incomplete = await print(richText.id);
-    h.assert(incomplete.status() === 500 && !(incomplete.headers()['content-type'] || '').includes('application/pdf'),
+    h.assert(incomplete.status() === 422 && !(incomplete.headers()['content-type'] || '').includes('application/pdf'),
       'Print offered an incomplete clinical packet');
+    h.assert((await incomplete.text()).includes('cannot print this attachment'),
+      'The refused print does not say that the attachment has to be downloaded');
+    const richTextPage = await (await s.context.request.get(`${base}Display?id=${richText.id}`)).text();
+    h.assert(richTextPage.includes('cannot print this attachment') && !richTextPage.includes('PrintHRMReport"'),
+      'The page of an attachment that cannot be printed still offers Print');
     const original = await s.context.request.get(`${base}HRMDownloadFile?hash=${richText.hash}`);
     h.assert(original.ok() && (await original.body()).equals(richText.pdf), 'The original attachment could not be downloaded');
   });

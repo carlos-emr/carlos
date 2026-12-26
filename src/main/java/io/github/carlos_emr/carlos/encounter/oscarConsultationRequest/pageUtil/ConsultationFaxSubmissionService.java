@@ -282,6 +282,13 @@ public class ConsultationFaxSubmissionService {
             return RESULT_ERROR;
         }
 
+        String noteRefusal = input.coverpage() ? FaxCoverForm.noteRefusal(request, input.effectiveCoverNote()) : null;
+        if (noteRefusal != null) {
+            return enterCorrectionWorkflow(
+                    loggedInInfo, request, verifiedReqIdStr, verifiedDemoStr, input,
+                    activeAccounts, parsedCopies, noteRefusal);
+        }
+
         request.setAttribute(ConsultationLetterDataAssembler.FAX_TRANSMISSION_ATTRIBUTE, Boolean.TRUE);
         request.setAttribute(ConsultationLetterDataAssembler.FAX_COPY_TO_ATTRIBUTE, parsedCopies);
 
@@ -318,7 +325,9 @@ public class ConsultationFaxSubmissionService {
         } catch (PDFGenerationException | FilePromotionException e) {
             logger.error("Consultation fax rendering or promotion failed ({})", e.getClass().getSimpleName());
             deleteValidatedAttemptFiles(attemptFiles, Set.of());
-            request.setAttribute("errorMessage", "Unable to prepare consultation fax document.");
+            String unsupportedImage = UnsupportedImageFormatException.describe(e, request);
+            request.setAttribute("errorMessage",
+                    unsupportedImage != null ? unsupportedImage : "Unable to prepare consultation fax document.");
             return RESULT_ERROR;
         } catch (IOException | RuntimeException e) {
             logger.error("Consultation fax batch preparation failed ({})", e.getClass().getSimpleName());

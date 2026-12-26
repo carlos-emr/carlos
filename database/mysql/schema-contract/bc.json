@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "6734b41f89ca407ede635bd0b220fb329829c3c6d1e91175ff103eafdb5ba351",
+ "migration_sha256": "e6dfc41825fe6600f6948e328ca3af0b6f0a7fbe4cd929a9a1b1f1c4276ea335",
  "province": "bc",
  "schema": {
   "checks": [
@@ -3676,6 +3676,18 @@
     null,
     null,
     1
+   ],
+   [
+    "HRMDocument",
+    "independent",
+    "tinyint(1)",
+    "NO",
+    "0",
+    "INVISIBLE",
+    null,
+    null,
+    null,
+    26
    ],
    [
     "HRMDocument",
@@ -9812,7 +9824,7 @@
    [
     "billing_history",
     "amount_received",
-    "varchar(7)",
+    "varchar(10)",
     "NO",
     "''",
     "",
@@ -26276,7 +26288,7 @@
    [
     "eform_values",
     "var_name",
-    "varchar(30)",
+    "varchar(255)",
     "NO",
     "''",
     "",

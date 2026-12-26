@@ -7,8 +7,8 @@
 //      below what is already there;
 //   2. Concurrent Problems ▸ Import ▸ Medical History brings an edited note's latest text only, and
 //      Ongoing Concerns leaves out an archived note;
-//   3. Current Medications ▸ Import ▸ Long Term Medications lists the long-term drug and not the
-//      short-term one;
+//   3. Current Medications ▸ Import ▸ Long Term Medications lists the long-term drug, whose renewal
+//      is overdue, and not the short-term one;
 //   4. Allergies ▸ Import Allergies fills in the patient's allergy and its reaction (the import
 //      capitalises each word, like the medication imports, so text is compared case-insensitively).
 // Each import is a POST to oscarConsultationRequest/consultationClinicalData. The form is never
@@ -17,7 +17,7 @@
 // chart-history items or Long Term Medications.
 // Fixtures: the owned FAKE- patient; one CPP note per history (seeded by SQL like
 // gap-clinical-chart-print-scope), a second revision of the Medical History note and an archived
-// Ongoing Concerns note; a long-term and a short-term current drug; one allergy. Cleanup deletes the patient's
+// Ongoing Concerns note; a long-term drug that ended last week and a short-term current drug; one allergy. Cleanup deletes the patient's
 // notes, issues, drugs and any referral, and asserts none remain. If the install auto-imports
 // histories into a new request (CONSULTATION_AUTO_INCLUDE_*), the check clears the box first.
 const h = require('./lib/playwright-harness');
@@ -81,9 +81,9 @@ async function workflow(s) {
   file('Concerns', note(archivedConcern, { archived: 1 }));
   const longTerm = `${marker} fake longterm 10 mg once daily`;
   const shortTerm = `${marker} fake shortterm 250 mg three times daily`;
-  for (const [special, flag] of [[longTerm, 1], [shortTerm, 0]]) {
+  for (const [special, flag, daysLeft] of [[longTerm, 1, -7], [shortTerm, 0, 30]]) {
     h.insertId(sql, `INSERT INTO drugs(provider_no,demographic_no,rx_date,end_date,written_date,BN,customName,special,long_term,
-      position,dispenseInternal,create_date,lastUpdateDate) VALUES(${q(provider)},${patient},CURDATE(),DATE_ADD(CURDATE(),INTERVAL 30 DAY),
+      position,dispenseInternal,create_date,lastUpdateDate) VALUES(${q(provider)},${patient},CURDATE(),DATE_ADD(CURDATE(),INTERVAL ${daysLeft} DAY),
       CURDATE(),${q(marker)},${q(marker)},${q(special)},${flag},0,0,NOW(),NOW())`, flag ? 'long-term drug' : 'short-term drug');
   }
   const allergen = `${marker} FAKE ALLERGEN`;

@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
 import io.github.carlos_emr.carlos.commn.model.Episode;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.io.IOException;
 import java.time.LocalDate;
@@ -50,7 +51,8 @@ import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 /**
- * Lists and edits episodes using patient-specific demographic read/write rights.
+ * Lists and edits episodes, which are coded diagnoses, for users with read/write rights on both
+ * the patient ({@code _demographic}) and the chart ({@code _eChart}).
  * Stored patient ownership is immutable; validation precedes managed-entity changes.
  */
 public class Episode2Action extends ActionSupport {
@@ -75,14 +77,12 @@ public class Episode2Action extends ActionSupport {
         return this.list();
     }
 
-    /** Lists episodes only after validating the patient ID and demographic read access. */
+    /** Lists episodes only after validating the patient ID and the patient and chart read rights. */
     public String list() throws IOException {
         Integer demographicNo = positiveInteger(request.getParameter(DEMOGRAPHIC_NO));
         if (demographicNo == null) return reject(400, INVALID_PATIENT_IDENTIFIER);
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "r", demographicNo)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
+        requirePatientAccess(demographicNo, "r");
 
         List<Episode> episodes = episodeDao.findAll(demographicNo);
         request.setAttribute("episodes", episodes);
@@ -110,7 +110,9 @@ public class Episode2Action extends ActionSupport {
             // stored patient before exposing the record through those links.
             if (demographicNo == null) {
                 demographicNo = stored.getDemographicNo();
-                if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "r", demographicNo)) {
+                try {
+                    requirePatientAccess(demographicNo, "r");
+                } catch (SecurityException hidden) {
                     return reject(404, "Episode not found");
                 }
             }
@@ -181,9 +183,12 @@ public class Episode2Action extends ActionSupport {
     }
 
     private void requirePatientAccess(int demographicNo, String right) {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", right, demographicNo)) {
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!securityInfoManager.hasPrivilege(login, "_demographic", right, demographicNo)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
+        // Reception staff hold _demographic for the patient's record; a diagnosis belongs to the chart.
+        PatientRecordAccess.require(securityInfoManager, login, String.valueOf(demographicNo), "_eChart", right);
     }
 
     private static Integer positiveInteger(String value) {

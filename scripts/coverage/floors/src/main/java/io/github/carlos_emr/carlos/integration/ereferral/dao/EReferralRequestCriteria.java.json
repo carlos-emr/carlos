@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/dao/EReferralRequestCriteria.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 16,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 88.0952380952381,
+    "sourceBlob": "94fa5a631d3243e51b0098918868d18bff89e3eb"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

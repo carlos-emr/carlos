@@ -32,8 +32,8 @@
  *      archive row, is deleted, header and line: what is left on it is no money received;
  *   6. last, a claim not yet submitted (O) is deleted when posted as the link posts it: its header
  *      and its line become D.
- * And, on the way, the BC billing report pages: the Billed report (Report ▸ billing report ▸ Billed)
- * and the Unsettled report (reachable by its address only) print the claim's patient name
+ * And, on the way, the BC billing report pages: the Billed and Unsettled reports (Report ▸ billing
+ * report ▸ "Billed, needs action" or "Unsettled") print the claim's patient name
  * literally, markup-like characters included (they printed it unencoded); the Unsettled report
  * lists a submitted claim made without an appointment (it failed with HTTP 500 on its missing
  * appointment doctor); and the Unsettled, OB and flu reports answer a request without dates with
@@ -143,7 +143,7 @@ async function workflow(s) {
     let nobody;
     do nobody = `9${randomInt(10000000, 100000000)}`;
     while (s.sql.value(`SELECT COUNT(*) FROM billing WHERE provider_no=${h.sqlString(nobody)} OR creator=${h.sqlString(nobody)}`) !== '0');
-    for (const [reportAction, empty] of [['unsettled', 'No unbill items'], ['billob', 'No unbill items'],
+    for (const [reportAction, empty] of [['unsettled', 'No results found'], ['billob', 'No unbill items'],
       ['flu', 'No flu billing items']]) {
       const response = await report({ reportAction, providerview: nobody });
       h.assert(response.status() === 200 && (await response.text()).includes(empty),

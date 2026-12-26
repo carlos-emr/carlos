@@ -560,7 +560,7 @@ public class ConsultationManagerImpl implements ConsultationManager {
             throw new SecurityException("Missing consultation write access");
         }
         EReferAttachment eReferAttachment = consume
-                ? eReferAttachmentDao.lockRecentByDemographic(demographicNo, calendar.getTime())
+                ? eReferAttachmentDao.lockOldestByDemographic(demographicNo, calendar.getTime())
                 : eReferAttachmentDao.getRecentByDemographic(demographicNo, calendar.getTime());
         if (eReferAttachment == null) {
             return Collections.emptyList();
@@ -692,6 +692,7 @@ public class ConsultationManagerImpl implements ConsultationManager {
 
 
         result.setAppointmentDate(joinDateAndTime(consultRequest.getAppointmentDate(), consultRequest.getAppointmentTime()));
+        result.setAppointmentTimeSet(result.getAppointmentDate() != null && consultRequest.getAppointmentTime() != null);
         result.setConsultantSnapshot(io.github.carlos_emr.carlos.webserv.rest.conversion.EmbeddedRecordSnapshots.professionalSpecialist(loggedInInfo, professionalSpecialist));
         result.setDemographicSnapshot(io.github.carlos_emr.carlos.webserv.rest.conversion.EmbeddedRecordSnapshots.demographic(loggedInInfo, demographic));
         result.setId(consultRequest.getId());
@@ -727,6 +728,7 @@ public class ConsultationManagerImpl implements ConsultationManager {
 
 
         result.setAppointmentDate(joinDateAndTime(consultResponse.getAppointmentDate(), consultResponse.getAppointmentTime()));
+        result.setAppointmentTimeSet(result.getAppointmentDate() != null && consultResponse.getAppointmentTime() != null);
         result.setReferringDoctorSnapshot(io.github.carlos_emr.carlos.webserv.rest.conversion.EmbeddedRecordSnapshots.professionalSpecialist(loggedInInfo, professionalSpecialist));
         result.setDemographicSnapshot(io.github.carlos_emr.carlos.webserv.rest.conversion.EmbeddedRecordSnapshots.demographic(loggedInInfo, demographic));
         result.setId(consultResponse.getId());
@@ -746,19 +748,23 @@ public class ConsultationManagerImpl implements ConsultationManager {
 
     /**
      * Merges date-only and time-only Date values into a single Date. The legacy schema
-     * stores appointment date and time in separate columns; this combines them.
+     * stores appointment date and time in separate columns; this combines them. An appointment
+     * whose time is not known yet keeps its date.
      *
      * @param date Date the date component (year, month, day)
-     * @param time Date the time component (hour, minute, second)
-     * @return Date the combined date-time, or null if either input is null
+     * @param time Date the time component (hour, minute, second), or null
+     * @return Date the combined date-time, the date alone without a time, or null without a date
      */
     private Date joinDateAndTime(Date date, Date time) {
 
-        if (date == null || time == null) {
+        if (date == null) {
             return null;
         }
         Calendar cal = Calendar.getInstance();
         cal.setTime(date);
+        if (time == null) {
+            return cal.getTime();
+        }
 
         Calendar timeCal = Calendar.getInstance();
         timeCal.setTime(time);

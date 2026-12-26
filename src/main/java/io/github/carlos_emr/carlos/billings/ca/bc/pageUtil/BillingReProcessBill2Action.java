@@ -33,7 +33,9 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.regex.Pattern;
@@ -49,6 +51,7 @@ import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -56,8 +59,11 @@ import io.github.carlos_emr.Misc;
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPBillingNote;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanClaimFields;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingDates;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingNote;
@@ -99,6 +105,9 @@ public class BillingReProcessBill2Action extends ActionSupport {
 
     /** Bill Status mass edit: one value per checked bill. */
     private static final String BILL_CHECK_PARAM = "billCheck";
+
+    /** Bill Status mass edit: invoice number to message key of each checked bill that was not saved. */
+    static final String NOT_SAVED = "billsNotSaved";
 
     // The adjust bill page's buttons post these fixed values; only their text is translated.
     static final String SUBMIT_REPROCESS = "Reprocess Bill";
@@ -169,14 +178,20 @@ public class BillingReProcessBill2Action extends ActionSupport {
             billingReProcessBillFormList.add(submittedForm());
         }
 
+        Map<String, String> notSaved = new LinkedHashMap<>();
+        request.setAttribute(NOT_SAVED, notSaved);
         for (BillingReProcessBill2Form frm : billingReProcessBillFormList) {
-            int result = saveLine(frm);
-            if (result == HttpServletResponse.SC_NOT_FOUND) {
-                response.sendError(result);
+            Refusal refusal = saveLine(frm);
+            if (refusal != null && refusal.messageKey == null) {
+                response.sendError(refusal.status, refusal.message);
                 return NONE;
             }
-            if (result == HttpServletResponse.SC_BAD_REQUEST) {
-                response.sendError(result, "Select a physician with billing and practitioner numbers.");
+            if (refusal != null && massEdit) {
+                notSaved.put(frm.getBillNumber(), refusal.messageKey);
+                continue;
+            }
+            if (refusal != null) {
+                RefusalNotice.send(request, response, refusal.status, refusal.messageKey, refusal.message);
                 return NONE;
             }
             request.setAttribute("billingmaster_no", frm.getBillingmasterNo());
@@ -187,38 +202,108 @@ public class BillingReProcessBill2Action extends ActionSupport {
         return massEdit ? "save" : "success";
     }
 
-    /** Commit the locked claim, invoice and history together, one line at a time. */
-    private int saveLine(BillingReProcessBill2Form form) {
+    /** Why a line was not saved. The message key names the text for the user, where there is one. */
+    private enum Refusal {
+        NO_SUCH_BILL(HttpServletResponse.SC_NOT_FOUND, null, null),
+        SERVICE_DATE(HttpServletResponse.SC_BAD_REQUEST, "billing.billingCorrection.alert.validServiceDate",
+                "Enter the billing date as year, month and day."),
+        HEALTH_NUMBER(HttpServletResponse.SC_BAD_REQUEST, "error.refusal.healthNumberMissing",
+                "The chart names another insurer but has no health number."),
+        WORK_SAFE_FORM(HttpServletResponse.SC_BAD_REQUEST, "billing.billingCorrection.alert.wcbForm",
+                "The WorkSafeBC claim needs one form of the same patient with the same service code."),
+        WORK_SAFE_NUMBER(HttpServletResponse.SC_BAD_REQUEST, "billing.billingCorrection.alert.wcbHealthNumber",
+                "The WorkSafeBC claim needs a valid BC health number in the chart and dependent number 00."),
+        PHYSICIAN(HttpServletResponse.SC_BAD_REQUEST, null, "Select a physician with billing and practitioner numbers.");
+
+        private final int status;
+        private final String messageKey;
+        private final String message;
+
+        Refusal(int status, String messageKey, String message) {
+            this.status = status;
+            this.messageKey = messageKey;
+            this.message = message;
+        }
+    }
+
+    /**
+     * Commit the locked claim, invoice and history together, one line at a time.
+     *
+     * @return why nothing was saved, or {@code null} after a save
+     */
+    private Refusal saveLine(BillingReProcessBill2Form form) {
         return new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).execute(transaction -> {
             StoredBill stored = storedBill(form.getBillingmasterNo());
             if (stored == null) {
-                return HttpServletResponse.SC_NOT_FOUND;
+                return Refusal.NO_SUCH_BILL;
             }
             Billingmaster claim = stored.billingmaster();
             Billing invoice = stored.bill();
             LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
             Demographic patient = new DemographicData().getDemographic(user, stored.demographicNo());
+            LineStatus change = requestedStatus(form);
+            boolean sent = isSentNext(change, claim);
+            String serviceDate = serviceDate(form.getServiceDate(), claim.getServiceDate());
+            if (serviceDate == null || (sent && BcBillingDates.compactOrNull(serviceDate) == null)) {
+                return Refusal.SERVICE_DATE;
+            }
+            Coverage coverage = coverage(patient, form.getInsurerCode(), claim);
+            if (sent && !coverage.namesPatient()) {
+                return Refusal.HEALTH_NUMBER;
+            }
+            form.setServiceDate(serviceDate);
             if (!applyPhysician(form.getProviderNo(), invoice, claim)) {
-                return HttpServletResponse.SC_BAD_REQUEST;
+                return Refusal.PHYSICIAN;
             }
 
-            LineStatus change = requestedStatus(form, invoice.getBillingtype());
-            applyPatient(patient, form.getInsurerCode(), claim);
+            applyPatient(patient, coverage, claim);
             applyService(form, claim);
             applyFee(form, change.claim(), claim);
-            invoice.setBillingDate(MyDateFormat.getSysDate(form.getServiceDate()));
+            if (BcBillingDates.compactOrNull(serviceDate) != null) {
+                invoice.setBillingDate(MyDateFormat.getSysDate(serviceDate));
+            }
 
             // The legacy DAO updates commit independently. Keep all writes on the locked entities.
             if (!StringUtils.isNullOrEmpty(change.claim())) {
+                String type = invoice.getBillingtype();
+                boolean staysWithInsurer = (MSPReconcile.BILLTYPE_ICBC.equals(type) || MSPReconcile.BILLTYPE_WCB.equals(type))
+                        && MSPReconcile.NOTSUBMITTED.equals(change.claim())
+                        && !MSPReconcile.NOTSUBMITTED.equals(form.getStatus());
                 msp.updateBillingStatus(invoice, change.claim(), claim);
+                if (staysWithInsurer) {
+                    // The status of a waiting MSP claim makes the invoice an MSP one. A waiting ICBC or WorkSafeBC
+                    // claim shares that status, so only a user who picks "Bill MSP" changes the type.
+                    invoice.setBillingtype(type);
+                }
+            }
+            if (sent && MSPReconcile.BILLTYPE_WCB.equals(invoice.getBillingtype())) {
+                Refusal refusal = openWorkSafeForm(claim, patient);
+                if (refusal != null) {
+                    // The edits above are on managed rows. A plain return would store them.
+                    transaction.setRollbackOnly();
+                    return refusal;
+                }
             }
             archiveLine(form, claim);
             if (change.invoice() != null) {
                 invoice.setStatus(change.invoice());
             }
             saveNotes(form, user);
-            return HttpServletResponse.SC_OK;
+            return null;
         });
+    }
+
+    /**
+     * The service date to store. Teleplan and the date filters of the bill list and the reports need yyyyMMdd.
+     * An old bill can hold a text that names no certain day. While nobody changes it, the other corrections of
+     * that bill still save, and the text stays as it is. Only a claim that is sent needs the day.
+     *
+     * @return the date, or {@code null} when the typed text has to be corrected first
+     */
+    private static String serviceDate(String typed, String stored) {
+        return typed == null || typed.equals(stored)
+                ? Objects.toString(BcBillingDates.storedOrNull(stored), stored)
+                : BcBillingDates.typedOrNull(typed);
     }
 
     /** Retain the original payee and practitioner unless a different physician was selected. */
@@ -242,18 +327,56 @@ public class BillingReProcessBill2Action extends ActionSupport {
     /** A null invoice status leaves the header unchanged. */
     private record LineStatus(String claim, String invoice) { }
 
-    private static LineStatus requestedStatus(BillingReProcessBill2Form form, String type) {
-        String status = form.getStatus();
-        if (StringUtils.isNullOrEmpty(status) && MSPReconcile.BILLTYPE_ICBC.equals(type)) {
-            status = "I";
+    /** Whether the next Teleplan file takes the claim: BillingmasterDAO#lockTeleplanClaims reads these statuses. */
+    private static boolean isSentNext(LineStatus change, Billingmaster claim) {
+        return isOpen(StringUtils.isNullOrEmpty(change.claim()) ? claim.getBillingstatus().trim() : change.claim());
+    }
+
+    /** The two statuses of a claim that waits for the next file. An open WorkSafeBC form has them too. */
+    private static boolean isOpen(String status) {
+        return MSPReconcile.NOTSUBMITTED.equals(status) || MSPReconcile.WCB.equals(status);
+    }
+
+    /**
+     * Opens the form of a WorkSafeBC claim again, as the Teleplan correction page does. The file needs one open form
+     * with the claim's service code, no other waiting claim on the invoice, and the health number of the chart. One
+     * claim without them stops the whole file.
+     *
+     * @return why the next file cannot take the claim with its form, or {@code null} when it can
+     */
+    private Refusal openWorkSafeForm(Billingmaster claim, Demographic patient) {
+        boolean anotherWaits = billingmasterDAO.lockClaimLines(claim.getBillingNo()).stream()
+                .anyMatch(line -> line.getBillingmasterNo() != claim.getBillingmasterNo() && isOpen(line.getBillingstatus()));
+        Integer formId = billingmasterDAO.lockWcbCorrectionFormId(claim.getBillingmasterNo());
+        WCB form = formId == null ? null : billingmasterDAO.lockTeleplanForm(claim.getBillingNo(), formId);
+        if (anotherWaits || form == null || !TeleplanClaimFields.isForServiceCode(form, claim)) {
+            return Refusal.WORK_SAFE_FORM;
         }
+        // The chart can hold a corrected number since the form was written. The writer sends that number and stops at
+        // another one on the form or the claim, where the version code of the chart would make it another one too.
+        String number = Objects.toString(patient.getHin(), "").trim();
+        form.setW_phn(number);
+        if (claim.getPhn().startsWith(number)) {
+            claim.setPhn(number);
+        }
+        if (!TeleplanClaimFields.namesWorker(patient, claim, form)) {
+            return Refusal.WORK_SAFE_NUMBER;
+        }
+        if (!isOpen(form.getStatus())) {
+            form.setStatus(MSPReconcile.NOTSUBMITTED);
+        }
+        return null;
+    }
+
+    private static LineStatus requestedStatus(BillingReProcessBill2Form form) {
+        String status = form.getStatus();
         String button = form.getSubmit();
         if (SUBMIT_RESUBMIT.equals(button) || SUBMIT_REPROCESS_AND_RESUBMIT.equals(button)
-                || MSPReconcile.NOTSUBMITTED.equals(status)) {
-            if (!MSPReconcile.WCB.equals(status) && !"I".equals(status)) {
+                || MSPReconcile.NOTSUBMITTED.equals(status) || MSPReconcile.ICBCUNSENT.equals(status)) {
+            if (!MSPReconcile.WCB.equals(status)) {
                 status = MSPReconcile.NOTSUBMITTED;
             }
-            return new LineStatus(status, "I".equals(status) ? MSPReconcile.NOTSUBMITTED : status);
+            return new LineStatus(status, status);
         }
         if (SUBMIT_SETTLE.equals(button)) {
             return new LineStatus(MSPReconcile.SETTLED, null);
@@ -264,22 +387,49 @@ public class BillingReProcessBill2Action extends ActionSupport {
         return new LineStatus(status, null);
     }
 
-    private static void applyPatient(Demographic patient, String insurer, Billingmaster claim) {
+    /** The insurer of a claim (P100) and the number that names the patient there (P102, blank on a BC claim). */
+    private record Coverage(boolean local, String insurer, String registration) {
+        boolean namesPatient() {
+            return local || TeleplanClaimFields.holdsNumber(registration);
+        }
+    }
+
+    private static Coverage coverage(Demographic patient, String selected, Billingmaster claim) {
+        String bcInsurer = TeleplanClaimFields.insurerForBcPatient(selected);
+        String cardType = bcInsurer.isEmpty()
+                ? TeleplanClaimFields.billedCardType(patient.getHcType(), patient.getHin(), claim)
+                : Objects.toString(patient.getHcType(), "");
+        return TeleplanClaimFields.namesOtherInsurer(cardType, CarlosProperties.getInstance().getProperty("billregion"))
+                ? new Coverage(false, cardType, otherInsurerRegistration(patient, cardType, claim))
+                : new Coverage(true, bcInsurer, "");
+    }
+
+    /** Keep the number the claim was billed with when the chart names the same insurer but has lost the number. */
+    private static String otherInsurerRegistration(Demographic patient, String cardType, Billingmaster claim) {
+        if (TeleplanClaimFields.holdsNumber(patient.getHin())) {
+            return patient.getHin() + Objects.toString(patient.getVer(), "");
+        }
+        return cardType.equals(claim.getOinInsurerCode()) ? claim.getOinRegistrationNo() : "";
+    }
+
+    private static void applyPatient(Demographic patient, Coverage coverage, Billingmaster claim) {
         String dob = DemographicData.getDob(patient);
         claim.setBirthDate(dob);
-        boolean local = patient.getHcType().equals(CarlosProperties.getInstance().getProperty("billregion"));
+        if (!coverage.namesPatient()) {
+            // This claim is not sent. Its own insurer and number say more than the chart does.
+            return;
+        }
+        boolean local = coverage.local();
         if (local) {
             String hin = patient.getHin();
             claim.setPhn(hin == null ? "" : hin.trim() + Objects.toString(patient.getVer(), "").trim());
-            String first = Objects.toString(patient.getFirstName(), "") + " ";
-            String last = Objects.toString(patient.getLastName(), "") + "  ";
-            claim.setNameVerify(first.substring(0, 1) + " " + last.substring(0, 2));
+            claim.setNameVerify(patient.getFirstName(), patient.getLastName());
         } else {
             claim.setPhn("000000000");
             claim.setNameVerify("0000");
         }
-        claim.setOinInsurerCode(local ? insurer : patient.getHcType());
-        claim.setOinRegistrationNo(local ? "" : Objects.toString(patient.getHin(), "") + Objects.toString(patient.getVer(), ""));
+        claim.setOinRegistrationNo(coverage.registration());
+        claim.setOinInsurerCode(coverage.insurer());
         claim.setOinBirthdate(local ? "" : dob);
         claim.setOinFirstName(local ? "" : patient.getFirstName());
         claim.setOinSecondName("");
@@ -302,7 +452,7 @@ public class BillingReProcessBill2Action extends ActionSupport {
         claim.setAfterHour(form.getAfterHours());
         claim.setNewProgram(form.getNewProgram());
         claim.setPaymentMode(form.getPaymentMode());
-        claim.setServiceDate(convertDate8Char(form.getServiceDate()));
+        claim.setServiceDate(form.getServiceDate());
         claim.setServiceToDay(form.getServiceToDay());
         claim.setSubmissionCode(form.getSubmissionCode());
         claim.setExtendedSubmissionCode("");
@@ -311,9 +461,9 @@ public class BillingReProcessBill2Action extends ActionSupport {
         claim.setDxCode3(form.getDx3());
         claim.setDxExpansion("");
         claim.setServiceLocation(form.getServiceLocation());
-        claim.setReferralFlag1(form.getReferalPracCD1());
+        claim.setReferralFlag1(TeleplanClaimFields.referralType(form.getReferalPracCD1(), form.getReferalPrac1()));
         claim.setReferralNo1(form.getReferalPrac1());
-        claim.setReferralFlag2(form.getReferalPracCD2());
+        claim.setReferralFlag2(TeleplanClaimFields.referralType(form.getReferalPracCD2(), form.getReferalPrac2()));
         claim.setReferralNo2(form.getReferalPrac2());
         claim.setTimeCall(form.getTimeCallRec());
         claim.setServiceStartTime(form.getStartTime());
@@ -323,6 +473,10 @@ public class BillingReProcessBill2Action extends ActionSupport {
         claim.setOriginalClaim(originalClaim(form, centre));
         claim.setFacilityNo(form.getFacilityNum());
         claim.setFacilitySubNo(form.getFacilitySubNum());
+        // Teleplan takes Y or N here. Anything else leaves the stored code.
+        if ("Y".equals(form.getMvaClaim()) || "N".equals(form.getMvaClaim())) {
+            claim.setMvaClaimCode(form.getMvaClaim());
+        }
         claim.setIcbcClaimNo(form.getIcbcClaim());
 
         String wcbId = request.getParameter("WCBid");
@@ -559,44 +713,6 @@ public class BillingReProcessBill2Action extends ActionSupport {
     private String getPrivateCodePrice(String billingServiceCode) {
         return LegacyReadResult.orNull(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class)
                 .findFirstPrice("A" + billingServiceCode));
-    }
-
-    /**
-     * @param s String
-     * @return String
-     * @todo THis belongs in a utility class
-     */
-    public String convertDate8Char(String s) {
-        String sdate = "00000000", syear = "", smonth = "", sday = "";
-        logger.debug("s={}", LogSafe.sanitize(s));
-        if (s != null) {
-
-            if (s.indexOf("-") != -1) {
-
-                syear = s.substring(0, s.indexOf("-"));
-                s = s.substring(s.indexOf("-") + 1);
-                smonth = s.substring(0, s.indexOf("-"));
-                if (smonth.length() == 1) {
-                    smonth = "0" + smonth;
-                }
-                s = s.substring(s.indexOf("-") + 1);
-                sday = s;
-                if (sday.length() == 1) {
-                    sday = "0" + sday;
-                }
-
-                logger.debug("Year{} Month{} Day{}", LogSafe.sanitize(syear), LogSafe.sanitize(smonth), LogSafe.sanitize(sday));
-                sdate = syear + smonth + sday;
-
-            } else {
-                sdate = s;
-            }
-            logger.debug("sdate:{}", LogSafe.sanitize(sdate));
-        } else {
-            sdate = "00000000";
-
-        }
-        return sdate;
     }
 
     public String constructOriginalMSPNumber(String dataCenterNum, String seqNum,

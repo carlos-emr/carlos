@@ -13,7 +13,7 @@
         "intent": "order",
         "extension": [
           {
-            "url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-olis-ext-test-request-level-block",
+            "url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-record-block",
             "valueBoolean": true
           }
         ]

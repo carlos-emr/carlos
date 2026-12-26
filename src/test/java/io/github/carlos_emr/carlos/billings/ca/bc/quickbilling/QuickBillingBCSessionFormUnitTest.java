@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
+import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -59,6 +60,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -104,6 +109,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
     private ProviderDataDao providerDao;
     private QuickBillingBCInvoicePersister invoicePersister;
     private DemographicManager demographicManager;
+    private String unreadablePriceCode;
     private final List<ProviderData> activeProviders = new ArrayList<>();
     private final List<BillingVisit> visitTypes = new ArrayList<>();
 
@@ -134,7 +140,12 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
                 (formData, context) -> when(formData.getVisitType(QuickBillingBCHandler.BILLING_PROV)).thenReturn(visitTypes));
         billingManagerConstruction = mockConstruction(BillingBillingManager.class, (manager, context) -> {
             when(manager.getDups2(any(), anyString(), anyString(), anyString(), anyString(), anyString(), anyString()))
-                    .thenAnswer(invocation -> new ArrayList<>(List.of(line)));
+                    .thenAnswer(invocation -> {
+                        if (unreadablePriceCode != null) {
+                            throw new BillingBillingManager.UnreadablePriceException(unreadablePriceCode, null);
+                        }
+                        return new ArrayList<>(List.of(line));
+                    });
             when(manager.getGrandTotal(any())).thenReturn("33.70");
         });
 
@@ -258,6 +269,19 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseAddNamingTheCode_whenItsPriceIsNotAnAmount() throws Exception {
+        openOrPost(null, null);
+        add("1", PROVIDER_NO);
+        unreadablePriceCode = "FAKE1";
+
+        assertThat(add("2", PROVIDER_NO)).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute(QuickBillingBC2Action.CODE_WITHOUT_PRICE)).isEqualTo("FAKE1");
+        assertThat(request.getAttribute(QuickBillingBC2Action.PATIENT_NOT_FOUND)).isNull();
+        assertThat(form().getBillingData()).extracting("patientNo").containsExactly("1");
+    }
+
+    @Test
     @DisplayName("should show the page's patient-not-found message, encoded, only when the add flagged it")
     void shouldShowPatientNotFoundMessage_onlyWhenFlagged() throws IOException {
         String page = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/quickBillingBC.jsp"),
@@ -359,6 +383,66 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         verify(invoicePersister, times(1)).saveInvoice(any(Billing.class), any(), anyString(), anyString());
     }
 
+
+    /** One patient without a card type, or with an empty one, is billed as a BC patient, like an ordinary bill. */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " ", "BC"})
+    void shouldKeepHealthNumber_whenCardTypeNamesNoOtherProvince(String cardType) throws Exception {
+        Billingmaster claim = savedClaim(cardType);
+
+        assertThat(claim.getPhn()).isEqualTo("9876543210");
+        assertThat(claim.getBirthDate()).isEqualTo("19800102");
+        assertThat(claim.getOinInsurerCode()).isBlank();
+        assertThat(claim.getOinRegistrationNo()).isBlank();
+    }
+
+    @Test
+    void shouldNameOtherInsurer_whenCardTypeIsAnotherProvince() throws Exception {
+        Billingmaster claim = savedClaim("AB");
+
+        assertThat(claim.getOinInsurerCode()).isEqualTo("AB");
+        assertThat(claim.getOinRegistrationNo()).isEqualTo("9876543210");
+        assertThat(claim.getPhn()).isEqualTo("0000000000");
+        assertThat(claim.getBirthDate()).isEqualTo("00000000");
+    }
+
+    private Billingmaster savedClaim(String cardType) throws Exception {
+        Demographic patient = patient("1");
+        patient.setHcType(cardType);
+        when(demographicManager.getDemographic(any(LoggedInInfo.class), eq("1"))).thenReturn(patient);
+        add("1", PROVIDER_NO);
+
+        assertThat(save()).isEqualTo(1);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Billingmaster>> lines = ArgumentCaptor.forClass(List.class);
+        verify(invoicePersister).saveInvoice(any(Billing.class), lines.capture(), anyString(), anyString());
+        assertThat(lines.getValue()).hasSize(1);
+        return lines.getValue().get(0);
+    }
+
+    @Test
+    void shouldSaveTheOtherBillsAndNameTheFailedOne_whenOneBillFails() throws Exception {
+        add("1", PROVIDER_NO);
+        add("2", PROVIDER_NO);
+        add("3", PROVIDER_NO);
+        doAnswer(invocation -> {
+            if (invocation.getArgument(0, Billing.class).getDemographicNo() == 2) {
+                throw new IllegalStateException("Invoice rejected");
+            }
+            return null;
+        }).when(invoicePersister).saveInvoice(any(Billing.class), any(), anyString(), anyString());
+        request = new MockHttpServletRequest("POST", "/saveQuickBillingBC");
+        request.setSession(session);
+
+        assertThat(new QuickBillingBCSave2Action().execute()).isEqualTo("error");
+
+        assertThat(form().getBillingData()).extracting("patientNo").containsExactly("2");
+        assertThat(request.getAttribute("saveFailed")).isEqualTo(Boolean.TRUE);
+        assertThat(request.getAttribute("unsavedBills")).isEqualTo("FAKE-Patient2, Quick");
+        verify(invoicePersister, times(3)).saveInvoice(any(Billing.class), any(), anyString(), anyString());
+    }
 
     @Test
     void shouldRetainBillsAndHeader_whenPersistenceFails() throws Exception {

@@ -31,13 +31,19 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunic
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralStoredRequest;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.Communication;
+import org.hl7.fhir.r4.model.MessageHeader;
 import org.hl7.fhir.r4.model.ServiceRequest;
 import org.hl7.fhir.r4.model.Task;
 
@@ -55,7 +61,8 @@ import org.hl7.fhir.r4.model.Task;
         justification = "ASCII FHIR TaskStatus code normalization using Locale.ROOT")
 public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWorkerService.RetryDeliveryHandler {
 
-    private static final String DEFAULT_PARTNER_CREDENTIAL_KEY = "ereferral.partner.bearer";
+    private static final String PROCESS_MESSAGE = "/$process-message";
+    private static final SmartOriginValidator ORIGINS = new SmartOriginValidator();
 
     private final EReferralOutboundTransport outboundTransport;
     private final SmartPlatformConfigDao configDao;
@@ -91,7 +98,9 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
             return new EReferralRetryWorkerService.RetryAttemptOutcome(false, 503, "DIRECT_MESSAGING_DISABLED");
         }
         SmartPlatformConfig config = configOpt.get();
-        String targetUrl = resolveDirectPartnerEndpoint(config);
+        // Only an address the administrator entered receives messages and the partner credential; the launch origins
+        // (allowed_partner_origins) are never used instead.
+        String targetUrl = config.findPartnerMessagingUrl();
         if (targetUrl == null) {
             return new EReferralRetryWorkerService.RetryAttemptOutcome(false, 503, "PARTNER_ENDPOINT_UNCONFIGURED");
         }
@@ -100,6 +109,11 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
             return new EReferralRetryWorkerService.RetryAttemptOutcome(false, 422, "UNSUPPORTED_EVENT_CODE");
         }
         EReferralEventCode eventCode = eventOpt.get();
+        if (eventCode == EReferralEventCode.REVOKE_SERVICE_REQUEST && !entry.isForPartnerAt(targetUrl)) {
+            // Another partner must not learn of the referral. An administrator decides on a notice without an address.
+            return new EReferralRetryWorkerService.RetryAttemptOutcome(false, 409,
+                    entry.getSourceEndpoint().isEmpty() ? "PARTNER_ADDRESS_UNKNOWN" : "PARTNER_ADDRESS_CHANGED");
+        }
 
         Optional<EReferralRequest> reqOpt = requestDao.findByFhirServiceRequestId(entry.getServiceRequestRef());
         if (reqOpt.isEmpty()) {
@@ -120,7 +134,7 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
 
         EReferralOutboundTransport.DeliveryResult result = outboundTransport.redeliverViaDirectPartnerWithoutLogging(
                 targetUrl,
-                DEFAULT_PARTNER_CREDENTIAL_KEY,
+                EReferralPartnerCredentialService.CREDENTIAL_KEY,
                 bundle,
                 entry.getCorrelationId());
         return new EReferralRetryWorkerService.RetryAttemptOutcome(
@@ -150,7 +164,7 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
         if (eventCode.getBundleFamily() == EReferralEventCode.BundleFamily.SERVICE_REQUEST) {
             if (req.getPayloadJson() != null && !req.getPayloadJson().isBlank()
                     && eventCode != EReferralEventCode.REVOKE_SERVICE_REQUEST) {
-                return EReferralMessageBundleBuilder.parseBundle(req.getPayloadJson());
+                return readdressStoredMessage(req, eventCode, headerId, sourceEndpoint, targetUrl);
             }
             ServiceRequest srStub = new ServiceRequest();
             srStub.setId(req.getFhirServiceRequestId());
@@ -161,6 +175,22 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
             return EReferralMessageBundleBuilder.buildServiceRequestBundle(
                     eventCode, headerId, sourceEndpoint, targetUrl, srStub, null, null);
         }
+        if (headerId != null && headerId.startsWith(EReferralMessageLog.CONVERSION_HEADER_PREFIX)) {
+            // The consult has been answered, and the answer is that the patient must be seen.
+            Bundle answered = EReferralMessageBundleBuilder.buildTaskBundle(
+                    eventCode,
+                    headerId,
+                    null,
+                    sourceEndpoint,
+                    targetUrl,
+                    req.getFhirServiceRequestId(),
+                    Task.TaskStatus.COMPLETED,
+                    EReferralRequest.WORKFLOW_ECONSULT,
+                    "The patient needs to be seen in person",
+                    true);
+            addReferral(answered, req, targetUrl);
+            return answered;
+        }
         Task.TaskStatus taskStatus = Task.TaskStatus.REQUESTED;
         if (req.getTaskStatus() != null && !req.getTaskStatus().isBlank()) {
             try {
@@ -169,7 +199,7 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
                 taskStatus = Task.TaskStatus.REQUESTED;
             }
         }
-        return EReferralMessageBundleBuilder.buildTaskBundle(
+        Bundle status = EReferralMessageBundleBuilder.buildTaskBundle(
                 eventCode,
                 headerId,
                 null,
@@ -180,6 +210,73 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
                 req.getWorkflowKind(),
                 "Outbound status delivery",
                 false);
+        addReferral(status, req, targetUrl);
+        return status;
+    }
+
+    /**
+     * Puts the referral, its patient and the people it names into a status message, but only for the partner that sent
+     * the referral. Anybody else at the address learns no more than the id of the referral.
+     */
+    private static void addReferral(Bundle taskMessage, EReferralRequest req, String targetUrl) {
+        EReferralStoredRequest stored = EReferralStoredRequest.read(req);
+        if (isSentBy(targetUrl, stored.message())) {
+            EReferralMessageBundleBuilder.addReferral(taskMessage, stored.request(), stored.message());
+        }
+    }
+
+    /**
+     * Whether a received message names the address of the partner, or one below it, as its sender. The path counts too,
+     * because one server can hold the systems of several clinics.
+     */
+    private static boolean isSentBy(String partnerAddress, Bundle received) {
+        if (!(received.getEntryFirstRep().getResource() instanceof MessageHeader header)) {
+            return false;
+        }
+        String partner = serverAndPath(partnerAddress);
+        String sender = serverAndPath(header.getSource().getEndpoint());
+        return partner != null && sender != null && sender.startsWith(partner);
+    }
+
+    /**
+     * An address in one form, whether it is given with {@code $process-message} or without, or {@code null} when it is
+     * not the address of a server. The samples of the guide have {@code http}, so the scheme does not count.
+     */
+    private static String serverAndPath(String address) {
+        try {
+            URI uri = new URI(address == null ? "" : address.trim());
+            if (uri.getHost() == null) {
+                return null;
+            }
+            String path = uri.getPath();
+            String folder = path.endsWith(PROCESS_MESSAGE)
+                    ? path.substring(0, path.length() - PROCESS_MESSAGE.length()) : path;
+            return ORIGINS.canonicalOrigin(uri) + (folder.endsWith("/") ? folder : folder + "/");
+        } catch (URISyntaxException notAnAddress) {
+            return null;
+        }
+    }
+
+    /**
+     * The stored message came from the partner. Sent back as it is, it would carry the partner's own message id and
+     * sender address, so its content goes out under a header of this clinic.
+     */
+    private static Bundle readdressStoredMessage(
+            EReferralRequest req,
+            EReferralEventCode eventCode,
+            String headerId,
+            String sourceEndpoint,
+            String targetUrl) {
+        ServiceRequest referral = new ServiceRequest();
+        referral.setId(req.getFhirServiceRequestId());
+        Bundle own = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                eventCode, headerId, sourceEndpoint, targetUrl, referral, null, null);
+        Bundle message = EReferralMessageBundleBuilder.parseBundle(req.getPayloadJson());
+        message.setId(own.getIdElement().getIdPart());
+        message.setTimestamp(own.getTimestamp());
+        message.getEntry().removeIf(entry -> entry.getResource() instanceof MessageHeader);
+        message.getEntry().addFirst(own.getEntryFirstRep());
+        return message;
     }
 
     private EReferralCommunication resolveOutboundCommunication(String headerId, Long requestId) {
@@ -206,16 +303,6 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
                     && EReferralMessageLog.DIRECTION_OUTBOUND.equals(candidate.getDirection())) {
                 return candidate;
             }
-        }
-        return null;
-    }
-
-    private static String resolveDirectPartnerEndpoint(SmartPlatformConfig config) {
-        // Only route server-to-server PHI + partner bearer credentials to an explicitly configured
-        // HTTPS messaging endpoint; never fall back to browser launch allowed_partner_origins.
-        String pccg = config.getPccgEndpointUrl();
-        if (pccg != null && pccg.trim().startsWith("https://")) {
-            return pccg.trim();
         }
         return null;
     }

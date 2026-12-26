@@ -24,12 +24,14 @@ import io.github.carlos_emr.carlos.commn.dao.OscarCommLocationsDao;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.commn.model.OscarCommLocations;
 import io.github.carlos_emr.carlos.managers.MessengerGroupManager;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 
 import java.nio.charset.StandardCharsets;
@@ -54,6 +56,7 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("fast")
 @DisplayName("MsgMessageData unit tests")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class MsgMessageDataUnitTest extends CarlosUnitTestBase {
 
     private static final int MAX = MessageTbl.PDF_ATTACHMENT_MAX_BYTES;

@@ -70,9 +70,11 @@ Depends:
  tzdata,
  nginx (>= 1.25.1),
  libnginx-mod-http-modsecurity,
-# Ubuntu 26.04's 3.0.14 cannot satisfy the two multipart fixes in #7178.
-# The release ships a native backport until Ubuntu supplies a fixed version.
- libmodsecurity3t64 (>= 3.0.17),
+# No version floor on libmodsecurity3t64, which the connector above pulls in.
+# 2026.08.0~beta11 required 3.0.17, which Ubuntu 26.04 does not have, so apt
+# refused every upgrade that did not name the release's two extra files, and
+# would also have refused a fix Ubuntu backports to 3.0.14. The WAF is defence
+# in depth: a missing engine fix must not keep a clinic on an older CARLOS.
  modsecurity-crs,
  openssl,
  ca-certificates,

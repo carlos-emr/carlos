@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditSer
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdAuthorityMode;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdJweMode;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdProfileStatus;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
@@ -33,6 +34,7 @@ import io.github.carlos_emr.carlos.integration.oneid.config.OneIdResponseMode;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdUaoSelectionSource;
 import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdCryptoContext;
 import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdEnvelopeCipher;
+import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdEnvelopeException;
 import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdKeyring;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAuthAttemptDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
@@ -44,6 +46,7 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdBrowserGrant;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdUaoAuthority;
+import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeyFileFixture;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAccess;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenExchangeClient;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
@@ -51,22 +54,28 @@ import io.github.carlos_emr.carlos.integration.oneid.session.OneIdAssuranceCooki
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdCorrelationCookie;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdLoginPageBootstrap;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.URLDecoder;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -79,6 +88,7 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -139,7 +149,11 @@ class OneIdAuthorizationAndSessionFlowsUnitTest extends CarlosUnitTestBase {
         when(auditService.record(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn("ONEID-0123456789ABCDEF");
 
-        flowService = new OneIdAuthorizationFlowService(
+        flowService = newFlowService();
+    }
+
+    private OneIdAuthorizationFlowService newFlowService() {
+        return new OneIdAuthorizationFlowService(
                 profileLoader,
                 authAttemptDao,
                 rateLimiter,
@@ -545,19 +559,15 @@ class OneIdAuthorizationAndSessionFlowsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should permit the gateway audience on an identity-only token while the gateway is on")
-    void shouldPermitGatewayAudience_whenGatewayOnAndRequestAskedForIdentityOnly() {
-        OneIdProfileConfig on = activeConfig(true, true, true);
-        OneIdProfileConfig off = activeConfig(true, true, false);
-
+    @DisplayName("should permit the gateway audience on an identity-only token and require it on the gateway's")
+    void shouldPermitGatewayAudience_whenRequestAskedForIdentityOnly() {
         // CARLOS sends no aud and the specification makes the gateway the default audience, so
-        // the token of a sign-in or of a connect's first trip may name it.
-        assertThat(OneIdAuthorizationFlowService.gatewayAudience(on, false))
+        // the token of a sign-in or of a connect's first trip may name it. That does not depend
+        // on whether this clinic uses the gateway.
+        assertThat(OneIdAuthorizationFlowService.gatewayAudience(false))
                 .isEqualTo(OneIdTokenValidator.GatewayAudience.PERMITTED);
-        assertThat(OneIdAuthorizationFlowService.gatewayAudience(on, true))
+        assertThat(OneIdAuthorizationFlowService.gatewayAudience(true))
                 .isEqualTo(OneIdTokenValidator.GatewayAudience.REQUIRED);
-        assertThat(OneIdAuthorizationFlowService.gatewayAudience(off, false))
-                .isEqualTo(OneIdTokenValidator.GatewayAudience.REFUSED);
     }
 
     private static final String ORGANISATION = "2.16.840.1.113883.3.239.9:100000000002";
@@ -671,7 +681,8 @@ class OneIdAuthorizationAndSessionFlowsUnitTest extends CarlosUnitTestBase {
         req.addHeader("Sec-Fetch-Dest", "document");
         req.setContentType("application/x-www-form-urlencoded");
         req.setContent(("code=authcode99&state=" + state
-                + "&iss=https%3A%2F%2Flogin.pst.oneidfederation.ehealthontario.ca&client_id=carlos-pst-client")
+                + "&iss=https%3A%2F%2Flogin.pst.oneidfederation.ehealthontario.ca"
+                + "%2Fsso%2Foauth2%2Frealms%2Froot%2Frealms%2Fidaaspstoidc&client_id=carlos-pst-client")
                 .getBytes(StandardCharsets.UTF_8));
         req.setCookies(new Cookie(OneIdCorrelationCookie.cookieName(DEPLOY_ID, attemptHex8), corrVal));
 
@@ -684,6 +695,127 @@ class OneIdAuthorizationAndSessionFlowsUnitTest extends CarlosUnitTestBase {
         verify(authAttemptDao).merge(attempt);
         assertThat(attempt.getEncryptedStagedPayload()).startsWith("{ONEID1}");
         verifyNoInteractions(tokenExchangeClient);
+    }
+
+    @Test
+    @DisplayName("should erase a staged link from the locked row, which another person may be confirming")
+    void shouldEraseTheStagedLink_fromTheLockedRow() {
+        OneIdAuthAttempt attempt = new OneIdAuthAttempt();
+        attempt.setId(43L);
+        attempt.setStatus(OneIdAuthorizationFlowService.STATUS_PENDING_LINK_CONFIRM);
+        attempt.setEncryptedStagedPayload("{ONEID1}FAKE");
+        when(authAttemptDao.findForUpdate(43L)).thenReturn(Optional.of(attempt));
+
+        flowService.eraseStagedLinkAttempt(43L, false);
+
+        verify(authAttemptDao).merge(attempt);
+        assertThat(attempt.getStatus()).isEqualTo(OneIdAuthorizationFlowService.STATUS_FAILED);
+        assertThat(attempt.getEncryptedStagedPayload()).isNull();
+    }
+
+    @Test
+    @DisplayName("should answer with the failure page, a reference and an audit row, and log the cause, when the key file cannot be opened")
+    void shouldAnswerWithTheFailurePage_whenTheKeyFileCannotBeOpened() {
+        when(profileLoader.decryptSecrets(any())).thenReturn(OneIdProfileRuntimeLoader.ProfileSecrets.EMPTY);
+        when(keystoreAccess.loadValidatedRsaKey(any(), any(), any(), any())).thenThrow(new IllegalStateException(
+                "Key alias 'fake-alias' is unusable", new IOException("fake-path.p12: keystore password was incorrect")));
+
+        try (LogCapture log = LogCapture.forLogger(OneIdAuthorizationFlowService.class)) {
+            assertRefusedReturnFromOneId("KEY_FILE_UNUSABLE", "configured key file could not be opened: signing keystore");
+
+            assertThat(log.messages()).singleElement().asString()
+                    .contains("signing keystore", "IllegalStateException", "IOException")
+                    .doesNotContain("fake-alias", "fake-path");
+        }
+    }
+
+    @Test
+    @DisplayName("should tell unreadable saved passphrases from a key file that cannot be opened")
+    void shouldNameTheSavedPassphrases_whenTheyCannotBeDecrypted() {
+        when(profileLoader.decryptSecrets(any())).thenThrow(new OneIdEnvelopeException(
+                OneIdEnvelopeException.Reason.AUTHENTICATION_FAILED, "ONE ID envelope failed AES-GCM authentication"));
+
+        try (LogCapture log = LogCapture.forLogger(OneIdAuthorizationFlowService.class)) {
+            assertRefusedReturnFromOneId("KEY_PASSPHRASES_UNREADABLE", "saved key file passphrases could not be decrypted");
+
+            assertThat(log.messages()).singleElement().asString()
+                    .contains("passphrases", "OneIdEnvelopeException", "AUTHENTICATION_FAILED");
+        }
+        verifyNoInteractions(keystoreAccess);
+    }
+
+    @Test
+    @DisplayName("should go on to the token exchange when only an earlier decryption key has an expired certificate")
+    void shouldExchangeTheCode_whenAnEarlierDecryptionKeyHasExpired(@TempDir Path keyFolder) throws Exception {
+        OneIdKeyFileFixture.addKey(keyFolder.resolve("keys.p12"), "new", "-validity", "30");
+        OneIdKeyFileFixture.addExpiredKey(keyFolder.resolve("keys.p12"), "old");
+        String password = OneIdKeyFileFixture.STORE_PASSWORD;
+        when(profileLoader.decryptSecrets(any())).thenReturn(new OneIdProfileRuntimeLoader.ProfileSecrets(
+                password, null, password, null, null, null, null));
+        when(tokenExchangeClient.exchangeCode(any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenThrow(new IllegalStateException("FAKE: the exchange was reached"));
+        OneIdRegistrationProfile profile = sampleProfile(OneIdResponseMode.QUERY);
+        profile.setSigningKeystorePath("keys.p12");
+        profile.setActiveSigningKeyAlias("new");
+        profile.setJweMode(OneIdJweMode.REQUIRED);
+        profile.setDecryptionKeystorePath("keys.p12");
+        profile.setActiveDecryptionKeyAlias("new");
+        profile.setPreviousDecryptionKeyAliases(List.of("old"));
+        keystoreAccess = new OneIdKeystoreAccess(new OneIdDeploymentTrustRoots(DEPLOY_ID, null, null, keyFolder,
+                null, null, "https://emr.example/carlos", true), Clock.systemUTC());
+
+        OneIdAuthorizationFlowService.CallbackOutcome outcome = returnFromOneId(newFlowService(), profile);
+
+        assertThat(outcome.reasonCode()).isEqualTo("UNKNOWN_REMOTE_OUTCOME");
+        verify(tokenExchangeClient).exchangeCode(any(), any(), eq("authcode77"), any(), any(), anyBoolean(), any());
+    }
+
+    /** Sends a user to ONE ID and back, and expects the failure page with a reference and one audit row. */
+    private void assertRefusedReturnFromOneId(String reasonCode, String auditDetail) {
+        OneIdAuthorizationFlowService.CallbackOutcome outcome =
+                returnFromOneId(flowService, sampleProfile(OneIdResponseMode.QUERY));
+
+        assertThat(outcome.success()).isFalse();
+        assertThat(outcome.reasonCode()).isEqualTo(reasonCode);
+        assertThat(outcome.redirectPath()).startsWith("/carlos/oneId/status?")
+                .contains("=" + reasonCode).contains("ref=ONEID-");
+        assertThat(persistedAttempt().getStatus()).isEqualTo(OneIdAuthorizationFlowService.STATUS_FAILED);
+        verify(auditService).record(eq(DEPLOY_ID), eq("ONEID_CALLBACK_REJECTED"), eq("DENIED"),
+                eq(reasonCode), any(), any(), any(), eq("127.0.0.1"), any(), eq(auditDetail));
+        verifyNoInteractions(tokenExchangeClient);
+    }
+
+    /** Sends a user to ONE ID and back with a code. */
+    private OneIdAuthorizationFlowService.CallbackOutcome returnFromOneId(
+            OneIdAuthorizationFlowService flowService, OneIdRegistrationProfile profile) {
+        when(profileLoader.loadActiveProfile()).thenReturn(Optional.of(
+                new OneIdProfileRuntimeLoader.LoadedProfile(activeConfig(true, true, false), profile)));
+        MockHttpServletRequest launch = new MockHttpServletRequest("GET", "/carlos/oneId/login/start");
+        launch.setContextPath("/carlos");
+        MockHttpServletResponse launched = new MockHttpServletResponse();
+        OneIdAuthorizationFlowService.LaunchOutcome sentToOneId = flowService.launchAuthorization(
+                launch, launched, OneIdAuthorizationFlowService.FLOW_DIRECT_LOGIN, null, null,
+                OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT, null, "127.0.0.1");
+        assertThat(sentToOneId.launched()).as("launch reason %s", sentToOneId.reasonCode()).isTrue();
+        OneIdAuthAttempt attempt = persistedAttempt();
+        attempt.setId(77L);
+        when(authAttemptDao.findByStateSha256(attempt.getStateSha256())).thenReturn(Optional.of(attempt));
+        when(authAttemptDao.claimAtomically(eq(77L), any(), eq("CLAIMED"), any())).thenReturn(1);
+
+        MockHttpServletRequest back = new MockHttpServletRequest("GET", "/carlos/oneId/callback");
+        back.setContextPath("/carlos");
+        back.setQueryString("code=authcode77&" + parameter(sentToOneId.authorizeRedirectUrl(), "state")
+                + "&iss=" + URLEncoder.encode(profile.getIssuer(), StandardCharsets.UTF_8));
+        String[] cookie = launched.getHeader("Set-Cookie").split(";", 2)[0].split("=", 2);
+        back.setCookies(new Cookie(cookie[0], cookie[1]));
+
+        return flowService.handleCallback(back, new MockHttpServletResponse(), "127.0.0.1");
+    }
+
+    /** One {@code name=value} pair of an address, still encoded. */
+    private static String parameter(String address, String name) {
+        return Arrays.stream(address.substring(address.indexOf('?') + 1).split("&"))
+                .filter(pair -> pair.startsWith(name + "=")).findFirst().orElseThrow();
     }
 
     @Test

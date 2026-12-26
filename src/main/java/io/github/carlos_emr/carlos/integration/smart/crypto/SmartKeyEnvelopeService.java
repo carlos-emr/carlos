@@ -65,6 +65,12 @@ public class SmartKeyEnvelopeService {
     private static final int GCM_TAG_BITS = 128;
     private static final SecureRandom RANDOM = new SecureRandom();
 
+    /** Signature type of a new key: the one that every SMART server must be able to sign identity tokens with. */
+    public static final String DEFAULT_SIGNING_ALGORITHM = "RS256";
+
+    /** Signature types an administrator can choose for a new key. */
+    public static final List<String> SIGNING_ALGORITHMS = List.of(DEFAULT_SIGNING_ALGORITHM, "RS384", "ES384");
+
     private final SecretKey overrideKey;
 
     /** Default production constructor backed by CARLOS {@link EncryptionUtils}. */
@@ -135,17 +141,17 @@ public class SmartKeyEnvelopeService {
     }
 
     /**
-     * Generates a new P-384 ({@code ES384}) or RSA-3072 ({@code RS384}) signing key entity with
-     * public JWK metadata and encrypted private JWK material.
+     * Generates a new P-384 ({@code ES384}) or RSA-3072 ({@code RS256}, {@code RS384}) signing key
+     * entity with public JWK metadata and encrypted private JWK material.
      *
-     * @param algorithm  String {@code ES384} or {@code RS384}
+     * @param algorithm  String one of {@link #SIGNING_ALGORITHMS}, or null for the default
      * @param actorUser  String acting administrator provider number
      * @param now        Instant creation timestamp
      * @return SmartSigningKey ready to persist
      */
     public SmartSigningKey generateSigningKey(String algorithm, String actorUser, Instant now) {
         Objects.requireNonNull(now, "now");
-        String alg = algorithm == null ? "ES384" : algorithm.trim();
+        String alg = algorithm == null ? DEFAULT_SIGNING_ALGORITHM : algorithm.trim();
         String kid = "smart-" + SmartSecretHasher.generateOpaqueToken().substring(0, 16);
         JWK jwk;
         try {
@@ -155,11 +161,11 @@ public class SmartKeyEnvelopeService {
                         .keyUse(KeyUse.SIGNATURE)
                         .algorithm(JWSAlgorithm.ES384)
                         .generate();
-            } else if ("RS384".equals(alg)) {
+            } else if (SIGNING_ALGORITHMS.contains(alg)) {
                 jwk = new RSAKeyGenerator(3072)
                         .keyID(kid)
                         .keyUse(KeyUse.SIGNATURE)
-                        .algorithm(JWSAlgorithm.RS384)
+                        .algorithm(JWSAlgorithm.parse(alg))
                         .generate();
             } else {
                 throw new IllegalArgumentException("Unsupported SMART signing algorithm: " + alg);

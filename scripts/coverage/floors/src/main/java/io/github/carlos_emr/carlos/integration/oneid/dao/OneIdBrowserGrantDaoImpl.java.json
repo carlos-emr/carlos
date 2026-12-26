@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/dao/OneIdBrowserGrantDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 127,
-    "lines": 43.9,
-    "instructions": 40.13,
-    "branches": 23.33,
-    "sourceBlob": "6c0795d7c0150037790b49eba0588567dafc21ee"
+    "executableLines": 148,
+    "lines": 77.02702702702703,
+    "instructions": 82.5925925925926,
+    "branches": 47.22222222222222,
+    "sourceBlob": "ee79582dd98db3040dbc3e83a46260834cabeaaf"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

@@ -25,7 +25,12 @@ import io.github.carlos_emr.carlos.billing.CA.BC.dao.*;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.*;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.PathnetLabTest;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3.OBR;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3.OBX;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3.ORC;
@@ -34,12 +39,14 @@ import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3.PIDContainer;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -57,11 +64,16 @@ class PathnetImportIntegrationTest extends CarlosTestBase {
     @Autowired private Hl7LinkDao links;
     @Autowired private DemographicDao demographics;
     @Autowired private PatientLabRoutingDao routing;
+    @Autowired private ProviderLabRoutingDao providerRouting;
+    @Autowired private ProviderDao providers;
     @PersistenceContext private EntityManager em;
     private Object previousPatientRoutingDao;
 
     @BeforeEach
     void bindCommonLabResultDataDao() {
+        // The routing lock has no entity, so the generated schema lacks it. Created before a test
+        // writes anything, because H2 commits at a table creation.
+        em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)").executeUpdate();
         // Production caches this DAO when the class loads. A unit test in the
         // same Surefire fork can initialize it under a mocked Spring context.
         previousPatientRoutingDao = ReflectionTestUtils.getField(CommonLabResultData.class, "patientLabRoutingDao");
@@ -94,11 +106,15 @@ class PathnetImportIntegrationTest extends CarlosTestBase {
     }
 
     private Hl7Pid upload(String phn, String dob, String filler) throws Exception {
-        String[] obr = new String[26];
+        return upload(phn, dob, filler, "", "");
+    }
+
+    private Hl7Pid upload(String phn, String dob, String filler, String orderedBy, String copiedTo) throws Exception {
+        String[] obr = new String[29];
         java.util.Arrays.fill(obr, "");
         obr[0] = "OBR"; obr[1] = "1"; obr[3] = filler; obr[4] = "GLU^Glucose";
         for (int field : new int[]{6, 7, 14, 22}) obr[field] = "20261023090000";
-        obr[24] = "CH"; obr[25] = "F";
+        obr[24] = "CH"; obr[25] = "F"; obr[16] = orderedBy; obr[28] = copiedTo;
         Message message = new Message("now");
         message.Parse("MSH|^~\\&|FAKE|PATHNET|CARLOS|TEST|20261023090000||ORU^R01|FAKE5052|P|2.3\n"
                 + "PID|1|" + phn + "|||O'BRIEN^NAME||" + dob + "|F\n"
@@ -187,6 +203,100 @@ class PathnetImportIntegrationTest extends CarlosTestBase {
         assertThat(links.find(unrelated.getId()).getDemographicNo()).isZero();
         assertThat(routing.findByLabNoAndLabType(unrelated.getMessageId(), "BCP")).singleElement()
                 .satisfies(route -> assertThat(route.getDemographicNo()).isZero());
+    }
+
+    private void provider(String providerNo, String lastName, String ministryNo, String status) {
+        Provider provider = new Provider(providerNo, lastName, "doctor", "F", "01", "FAKE-PATHNET");
+        provider.setOhipNo(ministryNo);
+        provider.setStatus(status);
+        providers.saveProvider(provider);
+        hibernateTemplate.flush();
+    }
+
+    private List<String> recipients(Hl7Pid pid) {
+        em.flush();
+        return providerRouting.findAllLabRoutingByIdandType(pid.getMessageId(), "BCP").stream()
+                .map(ProviderLabRoutingModel::getProviderNo).toList();
+    }
+
+    @Test
+    void shouldStoreUnclaimedLab_whenOrderingProviderIsNotInCarlos() throws Exception {
+        assertThat(recipients(upload("5052999904", "19800115", "FAKE5052", "77123^FAKE OUTSIDE", "")))
+                .containsExactly("0");
+    }
+
+    @Test
+    void shouldRouteToKnownProvider_whenCopiedToProviderIsNotInCarlos() throws Exception {
+        provider("fp5051", "FAKE-ONE", "76501", "1");
+        assertThat(recipients(upload("5052999905", "19800115", "FAKE5052", "76501^FAKE ONE", "77123^FAKE OUTSIDE")))
+                .containsExactly("fp5051");
+    }
+
+    @Test
+    void shouldRouteToCurrentAccount_whenRetiredAccountSharesTheMinistryNumber() throws Exception {
+        provider("fp5052", "FAKE-AAA", "76502", "0");
+        provider("fp5053", "FAKE-ZZZ", "76502", "1");
+        assertThat(recipients(upload("5052999906", "19800115", "FAKE5052", "76502^FAKE", "")))
+                .containsExactly("fp5053");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"FAKE5052,FAKE5052", "FAKE5052-1-1,FAKE5052", "'',''"})
+    void shouldFillTheLabPage_whenReportIsOpened(String filler, String accession) throws Exception {
+        upload("5052999907", "19700301", "OTHER-1-1");
+        Hl7Pid pid = upload("5052999908", "19800115", filler, "76501^FAKE^ONE", "76502^FAKE^TWO");
+
+        PathnetLabTest lab = new PathnetLabTest();
+        lab.populateLab(Integer.toString(pid.getMessageId()));
+
+        assertThat(lab.isReportFound()).isTrue();
+        assertThat(lab.pName).isEqualTo("O'BRIEN NAME");
+        assertThat(lab.pHealthNum).isEqualTo("5052999908");
+        assertThat(lab.pDOB).isEqualTo("1980-01-15");
+        assertThat(lab.getAge()).isEqualTo(UtilDateUtilities.calcAge(java.sql.Date.valueOf("1980-01-15")));
+        assertThat(lab.patientLocation).isEqualTo("PATHNET");
+        assertThat(lab.accessionNum).isEqualTo(accession);
+        assertThat(lab.status).isEqualTo("F");
+        assertThat(lab.docNum).isEqualTo("76501");
+        assertThat(lab.docName).isEqualTo("FAKE ONE");
+        assertThat(lab.ccedDocs).isEqualTo("FAKE TWO");
+        assertThat(lab.getResults(lab.pid)).singleElement().satisfies(group -> {
+            assertThat(group.groupName).isEqualTo("CH");
+            assertThat(group.getLabResults()).singleElement().satisfies(result -> {
+                assertThat(result.testName).isEqualTo("Glucose");
+                assertThat(result.result).isEqualTo("5.2");
+            });
+        });
+        assertThat(lab.isLoadFailed()).isFalse();
+    }
+
+    @Test
+    void shouldShowReportAsPartial_whenOnlySomeOrdersAreFinal() throws Exception {
+        Hl7Pid pid = upload("5052999909", "19800115");
+        Hl7Obr pending = obrs.findByPid(pid.getId()).get(0);
+        pending.setResultStatus("P");
+        em.flush();
+        em.clear();
+        Hl7Obr last = obrs.findByPid(pid.getId()).get(0);
+        em.detach(last);
+        last.setId(null);
+        last.setResultStatus("F");
+        obrs.persist(last);
+        em.flush();
+
+        PathnetLabTest lab = new PathnetLabTest();
+        lab.populateLab(Integer.toString(pid.getMessageId()));
+
+        assertThat(lab.status).isEqualTo("P");
+    }
+
+    @Test
+    void shouldSayReportWasNotFound_whenLabHasNoPatientRecord() {
+        PathnetLabTest lab = new PathnetLabTest();
+        lab.populateLab("505299");
+
+        assertThat(lab.isReportFound()).isFalse();
+        assertThat(lab.getResults(lab.pid)).isEmpty();
     }
 
     @ParameterizedTest

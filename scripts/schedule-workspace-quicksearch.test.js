@@ -10,6 +10,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const quickSearch = require('../src/main/webapp/js/schedule-workspace/workspace-quicksearch');
 const workspaceApi = require('../src/main/webapp/js/schedule-workspace/workspace-api');
 
@@ -26,14 +28,30 @@ function restoreGlobals() {
   }
 }
 
+/** The legacy page's own rule, taken out of its source. */
+function legacyRule() {
+  const page = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp'), 'utf8');
+  const source = page.match(/^ {8}function detectSearchType\(query\) \{$[\s\S]*?^ {8}\}$/m);
+  assert.ok(source, 'the legacy page has the rule');
+  return new Function(`${source[0]} return detectSearchType;`)();
+}
+
 test('detectSearchType infers the search the legacy page infers', () => {
   const cases = {
+    // Ten digits are a health number or a phone number, however the card's groups, province and version are typed.
+    '6500000015': 'hinOrPhone', '6500 000 015': 'hinOrPhone', '6500-000-015': 'hinOrPhone', '905-555-0144': 'hinOrPhone',
+    '6500000015ZZ': 'hinOrPhone', '6500000015 ZZ': 'hinOrPhone', '6500-000-015-Z': 'hinOrPhone', '6500 000 015 zz': 'hinOrPhone',
+    'ON6500000015': 'hinOrPhone', 'on 6500 000 015 ZZ': 'hinOrPhone', 'BC6500000015': 'hinOrPhone',
+    '650000001': 'phone', '16500000015': 'phone', '+1 905 555 0144': 'phone', 'FAKE12345678': 'hin',
+    'ABC6500000015': 'hin', '6500000015 ZZZ': 'address', '6500000015 Fake Street': 'address',
     'FAKE, ALEX': 'name', 'fake': 'name', '19800101': 'dob', '1980010': 'phone', '(555) 010-0000': 'phone',
-    '555-0100': 'phone', 'ON1234567890': 'hin', 'AB1234': 'hin', 'ABCDE1234': 'name', '12 Fake Street': 'address',
+    '555-0100': 'phone', 'ON123456789': 'hin', 'AB1234': 'hin', 'ABCDE1234': 'name', '12 Fake Street': 'address',
     'fake 12': 'name'
   };
+  const legacy = legacyRule();
   for (const [query, type] of Object.entries(cases)) {
     assert.equal(quickSearch.detectSearchType(query), type, query);
+    assert.equal(legacy(query), type, `${query} on the legacy page`);
   }
 });
 

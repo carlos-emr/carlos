@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.olis.web;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException;
+import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureImportResult;
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -48,7 +49,7 @@ import org.apache.struts2.dispatcher.multipart.UploadedFile;
 
 /**
  * {@code POST admin/olis/nomenclature/upload}: accepts an operator-uploaded Ontario Health OLIS
- * Test Request ({@code TR*}) or Test Result ({@code LOINC}) TSV/CSV file (&le; 10 MiB) via
+ * Test Request ({@code TR*}) or Test Result ({@code LOINC}) TSV/CSV file (&le; 20 MiB) via
  * Struts 7 {@link UploadedFilesAware} (with {@code PathValidationUtils.validateUpload} validation)
  * or {@code nomenclatureContent} fallback, imports it idempotently via
  * {@link OlisNomenclatureLoaderService}, and redirects via PRG ({@code 303}).
@@ -111,7 +112,7 @@ public class UploadOlisNomenclature2Action extends ActionSupport implements Uplo
     }
 
     /**
-     * Validates {@code _admin.olis w}, POST method, Ontario region, enforces the 10 MiB ceiling,
+     * Validates {@code _admin.olis w}, POST method, Ontario region, enforces the 20 MiB ceiling,
      * imports the uploaded nomenclature table, and redirects via PRG.
      *
      * @return String {@link #NONE}
@@ -141,18 +142,20 @@ public class UploadOlisNomenclature2Action extends ActionSupport implements Uplo
         String version = request.getParameter("nomenclatureVersion");
         try {
             byte[] payload = readBoundedPayload(request);
+            OlisNomenclatureImportResult imported;
             if ("RESULT".equals(tableType)) {
-                nomenclatureService.importResultNomenclature(loggedInInfo, payload, version);
+                imported = nomenclatureService.importResultNomenclature(loggedInInfo, payload, version);
             } else if ("REQUEST".equals(tableType)) {
-                nomenclatureService.importRequestNomenclature(loggedInInfo, payload, version);
+                imported = nomenclatureService.importRequestNomenclature(loggedInInfo, payload, version);
             } else {
                 throw new OlisValidationException("tableType must be REQUEST or RESULT");
             }
             OlisWebReplies.sendValidatedPrgRedirect(
-                    request, response, "/admin/olis/settings?outcome=NOMENCLATURE_UPLOADED");
+                    request, response, "/admin/olis/settings?outcome=NOMENCLATURE_UPLOADED&loaded="
+                            + imported.rowsUpserted() + "&skipped=" + imported.rowsSkipped());
         } catch (OlisValidationException invalid) {
             LOGGER.warn("OLIS nomenclature upload rejected: {}", invalid.getClass().getSimpleName());
-            OlisWebReplies.sendValidatedPrgRedirect(request, response, "/admin/olis/settings?outcome=INVALID");
+            OlisWebReplies.sendValidatedPrgRedirect(request, response, "/admin/olis/settings?outcome=NOMENCLATURE_ERROR");
         } catch (RuntimeException failure) {
             LOGGER.warn("OLIS nomenclature loader failed: {}", failure.getClass().getSimpleName());
             OlisWebReplies.sendValidatedPrgRedirect(request, response, "/admin/olis/settings?outcome=NOMENCLATURE_ERROR");
@@ -169,7 +172,7 @@ public class UploadOlisNomenclature2Action extends ActionSupport implements Uplo
                     throw new OlisValidationException("Uploaded nomenclature file is empty");
                 }
                 if (data.length > OlisNomenclatureLoaderService.MAX_UPLOAD_BYTES) {
-                    throw new OlisValidationException("Nomenclature upload exceeds 10 MiB limit");
+                    throw new OlisValidationException("Nomenclature upload exceeds 20 MiB limit");
                 }
                 return data;
             }
@@ -180,7 +183,7 @@ public class UploadOlisNomenclature2Action extends ActionSupport implements Uplo
         }
         byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
         if (bytes.length > OlisNomenclatureLoaderService.MAX_UPLOAD_BYTES) {
-            throw new OlisValidationException("Nomenclature upload exceeds 10 MiB limit");
+            throw new OlisValidationException("Nomenclature upload exceeds 20 MiB limit");
         }
         return bytes;
     }

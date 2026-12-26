@@ -26,6 +26,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartClientEntryException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
@@ -33,7 +34,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -48,6 +51,8 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
 public class SaveSmartClient2Action extends ActionSupport {
 
     private static final long serialVersionUID = 1L;
+
+    private static final String INVALID = "invalid";
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
@@ -136,12 +141,33 @@ public class SaveSmartClient2Action extends ActionSupport {
                         .filter(s -> !s.isEmpty())
                         .toList();
 
-        adminService.registerClient(
-                loggedInInfo, clientId, displayName, authMethod, clientSecret,
-                jwksUri, jwksJson, uris, allowedScopes);
+        try {
+            adminService.registerClient(
+                    loggedInInfo, clientId, displayName, authMethod, clientSecret,
+                    jwksUri, jwksJson, uris, allowedScopes);
+        } catch (SmartClientEntryException refused) {
+            return showAgain(request, response, loggedInInfo, refused);
+        }
 
         redirectToClients(request, response);
         return NONE;
+    }
+
+    /** Shows the form again with the entries, except the secret and the key set, and the reason for the refusal. */
+    private String showAgain(HttpServletRequest request, HttpServletResponse response,
+            LoggedInInfo loggedInInfo, SmartClientEntryException refused) {
+        ViewSmartClients2Action.fillPage(request, adminService, loggedInInfo, true);
+        Map<String, String> entries = new HashMap<>();
+        entries.put("clientId", clientId);
+        entries.put("displayName", displayName);
+        entries.put("authMethod", authMethod);
+        entries.put("jwksUri", jwksUri);
+        entries.put("redirectUris", redirectUris);
+        entries.put("allowedScopes", allowedScopes);
+        request.setAttribute("smartClientEntries", entries);
+        request.setAttribute("smartClientErrors", Map.of(refused.getField(), refused.getMessageKey()));
+        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        return INVALID;
     }
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",

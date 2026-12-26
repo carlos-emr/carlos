@@ -213,12 +213,17 @@ public class TeleplanFileWriter {
                 String billing_no = invoice.getId().toString();
                 String demoName = invoice.getDemographicName();
                 Claims c = null;
-                if (billType.equals("MSP") || billType.equals("ICBC")) {
-                    log.debug("Billing # :" + billing_no + " Data Center :" + dataCenterId + " ICBC / MSP BILL");
-                    c = createMSPICBCLines(billing_no, dataCenterId, demoName, mspPractitioners, testRun);
-                } else if (billType.equals("WCB")) {
-                    log.debug("Billing # :" + billing_no + " Data Center :" + dataCenterId + " WCB BILL");
-                    c = createWCB2(loggedInInfo, billing_no, mspPractitioners, testRun);
+                try {
+                    if (billType.equals("MSP") || billType.equals("ICBC")) {
+                        log.debug("Billing # :" + billing_no + " Data Center :" + dataCenterId + " ICBC / MSP BILL");
+                        c = createMSPICBCLines(billing_no, dataCenterId, demoName, mspPractitioners, testRun);
+                    } else if (billType.equals("WCB")) {
+                        log.debug("Billing # :" + billing_no + " Data Center :" + dataCenterId + " WCB BILL");
+                        c = createWCB2(loggedInInfo, billing_no, demoName, mspPractitioners, testRun);
+                    }
+                } catch (IllegalArgumentException invalid) {
+                    // One claim stops the whole batch, so the operator has to know which invoice to correct.
+                    throw new TeleplanExportErrors.InvoiceFailure(billing_no, invalid);
                 }
 
                 if (moreInvoices) {
@@ -271,8 +276,21 @@ public class TeleplanFileWriter {
                 .toList();
     }
 
-    private Claims createWCB2(LoggedInInfo loggedInInfo, String billing_no, Set<String> contributingPractitioners,
-                              boolean preview) {
+    /**
+     * The text of the simulation's row for a claim that cannot be written. That row stands under the claim before it,
+     * where the errors of that claim stand too, so it names its own claim and patient. The patient's name is added
+     * here because the messages of {@link TeleplanExportErrors} also go to the log.
+     */
+    private static String omittedClaim(String invoiceNo, Billingmaster claim, String patient,
+                                       IllegalArgumentException invalid) {
+        String localId = Misc.forwardZero(String.valueOf(claim.getBillingmasterNo()), 7);
+        return TeleplanExportErrors.forInvoice(invoiceNo, "Local ID " + localId + " — "
+                + StringUtils.defaultIfBlank(patient, "patient name missing") + " — not in the file: "
+                + TeleplanExportErrors.describe(invalid).message());
+    }
+
+    private Claims createWCB2(LoggedInInfo loggedInInfo, String billing_no, String demoName,
+                              Set<String> contributingPractitioners, boolean preview) {
         List<Billingmaster> openLines = openClaimLines(billing_no, preview);
         if (openLines.isEmpty()) {
             return new Claims();
@@ -299,8 +317,7 @@ public class TeleplanFileWriter {
                     || (wcbForm.getBilling_no() != 0 && wcbForm.getBilling_no() != bm.getBillingNo())) {
                 throw new IllegalArgumentException("A WCB invoice must have one open form and one eligible claim");
             }
-            if (StringUtils.isBlank(bm.getBillingCode()) || (!bm.getBillingCode().equals(wcbForm.getW_feeitem())
-                    && !bm.getBillingCode().equals(wcbForm.getW_extrafeeitem()))) {
+            if (!TeleplanClaimFields.isForServiceCode(wcbForm, bm)) {
                 throw new IllegalArgumentException("WCB form and claim fee codes do not match");
             }
             if (wcbForm.getDemographic_no() != bm.getDemographicNo()) {
@@ -319,9 +336,8 @@ public class TeleplanFileWriter {
                 throw new IllegalArgumentException(TeleplanExportErrors.INCOMPLETE_WCB_REPORT);
             }
             // Clinical information is MEDIUMTEXT in upgraded installations. Each of the two
-            // fixed-width notes consumes at most 400 Java characters before ASCII conversion,
-            // and they carry one blank for each line break.
-            if (includeNotes && Misc.stripLineBreaks(wcbForm.getW_clinicinfo()).length() > 800) {
+            // fixed-width notes consumes at most 400 characters of the text as it is sent.
+            if (includeNotes && WCBTeleplanSubmission.noteText(wcbForm.getW_clinicinfo()).length() > 800) {
                 throw new IllegalArgumentException(TeleplanExportErrors.WCB_CLINICAL_LIMIT);
             }
             var worker = demographicManager.getDemographic(loggedInInfo, String.valueOf(bm.getDemographicNo()));
@@ -339,7 +355,7 @@ public class TeleplanFileWriter {
         } catch (IllegalArgumentException invalid) {
             if (!preview) throw invalid;
             appendToHTML(HtmlTeleplanHelper.wcbCorrectionErrorRow(String.valueOf(bm.getBillingmasterNo()),
-                    "Invoice " + billing_no + " — " + TeleplanExportErrors.describe(invalid).message()));
+                    omittedClaim(billing_no, bm, demoName, invalid)));
             return new Claims();
         }
 
@@ -384,7 +400,7 @@ public class TeleplanFileWriter {
                     throw invalid;
                 }
                 appendToHTML(checkData.printErrorMsg(String.valueOf(bm.getBillingmasterNo()),
-                        TeleplanExportErrors.describe(invalid).message()));
+                        omittedClaim(billing_no, bm, demoName, invalid)));
                 continue;
             }
 
@@ -465,10 +481,8 @@ public class TeleplanFileWriter {
         dLine.append(Misc.backwardSpace(bm.getDxCode3(), 5));                       //p38   5
         dLine.append(Misc.space(15));                                               //p39  15
         dLine.append(Misc.forwardSpace(bm.getServiceLocation(), 1));                //p40   1
-        dLine.append(Misc.forwardZero(bm.getReferralFlag1(), 1));                   //p41   1
-        dLine.append(Misc.forwardZero(bm.getReferralNo1(), 5));                      //p42   5
-        dLine.append(Misc.forwardZero(bm.getReferralFlag2(), 1));                    //p44   1
-        dLine.append(Misc.forwardZero(bm.getReferralNo2(), 5));                      //p46   5
+        dLine.append(TeleplanClaimFields.referralFields(bm.getReferralFlag1(), bm.getReferralNo1())); // P41–P42
+        dLine.append(TeleplanClaimFields.referralFields(bm.getReferralFlag2(), bm.getReferralNo2())); // P44–P46
         dLine.append(Misc.forwardZero(bm.getTimeCall(), 4));                         //p47   4
         dLine.append(Misc.forwardZero(bm.getServiceStartTime(), 4));                 //p48   4
         dLine.append(Misc.forwardZero(bm.getServiceEndTime(), 4));                   //p50   4

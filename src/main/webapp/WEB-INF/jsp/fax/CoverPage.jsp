@@ -122,20 +122,6 @@
         function removeRecipient(element) {
             $(element).closest('.row').remove();
         }
-
-        // Show loading screen after submiting and validating the form.
-        function submitForm(event) {
-            const submit = event.submitter;
-            if (submit && submit.id === 'btnCancel') {
-                return true;
-            }
-
-            const coverPageForm = document.getElementById('coverPageForm');
-            if (coverPageForm.checkValidity()) {
-                return ShowSpin(true);
-            }
-            return false;
-        }
     </script>
 
     <%--
@@ -279,7 +265,7 @@
                 <fmt:message key="encounter.oscarConsultationRequest.ConfirmConsultationRequest.signatureNotApplied" var="signatureNotAppliedWarning"/>
                 <div id="signatureNotAppliedWarning" class="alert alert-warning" role="alert"><carlos:encode value="${signatureNotAppliedWarning}"/></div>
             </c:if>
-            <form id="coverPageForm" class="d-flex flex-wrap align-items-center gap-2" action='${ formAction }' onsubmit="return submitForm(event)" method="post" novalidate>
+            <form id="coverPageForm" class="d-flex flex-wrap align-items-center gap-2" action='${ formAction }' method="post" novalidate>
 			
 				<input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
                 <input type="hidden" name="requestId" value="<carlos:encode value='${ reqId }' context="htmlAttribute"/>" />
@@ -840,7 +826,12 @@
                 recipient: "Recipient name required"
             },
             errorClass: 'invalid',
-            validClass: 'valid'
+            validClass: 'valid',
+            // Called once every check has passed, so the waiting screen never covers a refused fax.
+            // Cancel skips the checks and comes here too, but sends nothing to wait for.
+            submitHandler: function (form, event) {
+                return event.originalEvent?.submitter?.id === 'btnCancel' || ShowSpin(true);
+            }
 
         })
 

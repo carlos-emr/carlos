@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.lab.ca.all.upload.handlers;
 
 import java.util.ArrayList;
 
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
@@ -80,7 +81,7 @@ public class CLSHandler implements MessageHandler {
             logger.info("Parsed OK");
         } catch (Exception e) {
             MessageUploader.clean(fileId);
-            logger.error("Could not upload message", e);
+            logger.error("Could not upload message: {}", LogSafe.exceptionTrace(e));
             return null;
         }
         return ("success");

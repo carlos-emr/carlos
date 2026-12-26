@@ -25,9 +25,8 @@ package io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import java.util.Date;
 
@@ -39,6 +38,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -65,16 +66,22 @@ class OceanEReferralAttachmentUtilUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should look up only the consultation patient's Ocean queue row and leave another patient's alone")
-    void shouldScopeQueueLookupToPatient_whenDetaching() {
-        when(dataDao.getRecentByDocumentId(eq(555), eq("D"), eq(123), any(Date.class))).thenReturn(null);
-
+    @DisplayName("should clear only the consultation patient's Ocean batches and leave another patient's alone")
+    void shouldScopeQueueRemovalToPatient_whenDetaching() {
         OceanEReferralAttachmentUtil.detachOceanEReferralConsult("555", 123, "D");
 
-        verify(dataDao).getRecentByDocumentId(eq(555), eq("D"), eq(123), any(Date.class));
-        verify(dataDao, never()).remove((Object) any());
-        verify(attachmentDao, never()).remove((Object) any());
+        verify(dataDao).removeRecentByDocumentId(eq(555), eq("D"), eq(123), any(Date.class));
+        verifyNoMoreInteractions(dataDao, attachmentDao);
     }
+
+    @ParameterizedTest
+    @CsvSource({"0, 123", "555, 0", "555,"})
+    void shouldLeaveTheQueueAlone_whenTheRecordNeverWaitedForOcean(String docId, Integer demographicNo) {
+        OceanEReferralAttachmentUtil.detachOceanEReferralConsult(docId, demographicNo, "D");
+
+        verifyNoMoreInteractions(dataDao, attachmentDao);
+    }
+
     @Test
     void shouldAppendUnderTheParentLock_whenQueuingADocument() {
         OceanEReferralAttachmentUtil.attachOceanEReferralConsult("555", 123, "D");

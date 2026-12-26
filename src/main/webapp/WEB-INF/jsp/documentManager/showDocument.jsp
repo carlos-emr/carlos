@@ -78,7 +78,7 @@
 
     Parameters:
         @param segmentID   String the document ID to display
-        @param demoName    String optional patient name hint (overridden from DB if linked)
+        @param demoName    String optional patient name hint (overridden from DB if linked, ignored if not)
         @param inQueue     String optional queue indicator flag
         @param inWindow    String if "true", renders full HTML page wrapper (html/head/body)
 
@@ -135,6 +135,7 @@
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.TicklerManager" %>
 <%@ page import="io.github.carlos_emr.carlos.mds.data.*" %>
+<%@ page import="io.github.carlos_emr.carlos.providers.ProviderNameResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
@@ -202,6 +203,10 @@
     String creator = (String) session.getAttribute("user");
     ArrayList doctypes = EDocUtil.getActiveDocTypes("demographic");
     EDoc curdoc = EDocUtil.getDoc(documentNo);
+    if (StringUtils.isNotBlank(curdoc.getType()) && !doctypes.contains(curdoc.getType())) {
+        // The save posts the selected type, so a type that is no longer offered must stay selectable here.
+        doctypes.add(curdoc.getType());
+    }
 
     String demographicID = curdoc.getModuleId();
     String mrpProviderName = "";
@@ -214,7 +219,7 @@
             mrpProviderName = " (MRP: " + mrpProviderName + ")";
         }
     } else {
-      demoName = EDocUtil.getProviderName(providerNo);
+        demoName = "";
     }
     LogAction.addLog((String) session.getAttribute("user"), LogConst.READ, LogConst.CON_DOCUMENT, documentNo, request.getRemoteAddr(),demographicID);
     String docId = curdoc.getDocId();
@@ -522,7 +527,7 @@
                                                             for (Hashtable ht : queues) {
                                                                 int id = (Integer) ht.get("id");
 
-                                                                if (EDocUtil.isDocumentAlreadyRefiledInQueue(curdoc.getFileName(), id)) {
+                                                                if (EDocUtil.isDocumentAlreadyRefiledInQueue(docId, curdoc.getFileName(), id)) {
                                                                     docFiledQueues.add(id);
                                                                 }
                                                             }
@@ -596,7 +601,7 @@
             <td class="pdfAssignmentToolsColumn" style="vertical-align: top;">
                 <fieldset>
                     <legend><fmt:message key="inboxmanager.document.PatientMsg"/><span
-                            id="assignedPId_<%=docId%>"><carlos:encode value='${demoName}' context="html"/></span></legend>
+                            id="assignedPId_<%=docId%>"><% if (isLinkedToDemographic) { %><carlos:encode value='${demoName}' context="html"/><% } else { %><fmt:message key="inboxmanager.document.PatientNotAssigned"/><% } %></span></legend>
                     <table>
                         <tr>
                             <td><fmt:message key="inboxmanager.document.DocumentUploaded"/></td>
@@ -682,7 +687,7 @@
                                             for (int j = 0; j < doctypes.size(); j++) {
                                                 String doctype = (String) doctypes.get(j);
                                         %>
-                                        <option value="<carlos:encode value='<%= doctype %>' context="htmlAttribute"/>" <%=(curdoc.getType().equals(doctype)) ? " selected" : ""%>><carlos:encode value='<%= doctype %>' context="html"/>
+                                        <option value="<carlos:encode value='<%= doctype %>' context="htmlAttribute"/>" <%=(doctype.equals(curdoc.getType())) ? " selected" : ""%>><carlos:encode value='<%= doctype %>' context="html"/>
                                         </option>
                                         <%}%>
                                     </select>
@@ -792,9 +797,8 @@
                                 <td colspan="2">
                                     <fmt:message key="inboxmanager.document.LinkedProvidersMsg"/>
                                     <%
-                                        // Filled by the schedule. Without it the list shows provider numbers.
-                                        Object providerNames = session.getAttribute("providerBean");
-                                        Properties p = providerNames instanceof Properties ? (Properties) providerNames : new Properties();
+                                        // Not the session's list of names: only the schedule fills it.
+                                        ProviderNameResolver providerNames = ProviderNameResolver.forPage(request);
                                         List<ProviderInboxItem> routeList = Collections.emptyList();
                                         if (docId != null) {
                                             routeList = providerInboxRoutingDao.getProvidersWithRoutingForDocument("DOC", Integer.parseInt(docId));
@@ -803,7 +807,7 @@
                                     <ul>
                                         <%
                                             for (ProviderInboxItem pItem : routeList) {
-                                                String s = p.getProperty(pItem.getProviderNo(), pItem.getProviderNo());
+                                                String s = providerNames.label(pItem.getProviderNo());
 
                                                 if (!s.equals("0") && !s.equals("null") && !pItem.getStatus().equals("X")) {
                                         %>

@@ -1101,6 +1101,22 @@ class EFormBrowserPdfServiceUnitTest {
     }
 
     @Test
+    @DisplayName("should still block a failed stored signature when another signature loaded")
+    void shouldStillBlock_whenAnotherStoredSignatureLoaded() {
+        // Every stored signature has the same address but for its number, and a signature that failed is
+        // missing from the document whatever else loaded.
+        String signature = "http://127.0.0.1:8080/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=";
+        EFormBrowserPdfService.NetworkGateScan scan = EFormBrowserPdfService.scanNetworkEvents(List.of(
+                responseReceivedJson("Document", MAIN_DOC_URL, 200),
+                responseReceivedJson("Image", signature + "77", 200),
+                responseReceivedJson("Image", signature + "78", 404)),
+                EFormBrowserPdfService.originOf(GATE_BASE_URL));
+
+        assertThat(scan.failedCriticalSubresources()).isEqualTo(1);
+        assertThat(scan.failedSubresources()).isZero();
+    }
+
+    @Test
     @DisplayName("should not let a redirect license the downgrade of a failed reference")
     void shouldNotDowngrade_whenSameNameOnlyRedirected() {
         // A 302 is not a load, so it cannot license downgrading a failure for the same filename.
@@ -1439,6 +1455,44 @@ class EFormBrowserPdfServiceUnitTest {
     }
 
     @Test
+    @DisplayName("should count a picture shown broken once, unless it comes from outside CARLOS")
+    void shouldCountBrokenPictureOnce_whenNetworkScanCountedItToo() throws PDFGenerationException {
+        String served = GATE_BASE_URL + "/EFormImageViewForPdfGenerationServlet?imagefile=scan.png";
+        RenderBrowser driver = driverWithConsole(browserConsole());
+        when(driver.executeAsyncScript(EFormBrowserPdfService.FIND_BROKEN_PICTURES_ASYNC_JS)).thenReturn(List.of(
+                GATE_BASE_URL + "/images/scan.png",
+                GATE_BASE_URL + "/images/never-uploaded.png",
+                "data:image/png;base64,AAAA",
+                "https://licence.example.invalid/badge.png"));
+        List<LogEntry> entries = List.of(
+                perfEntry(responseReceivedJson("Document", MAIN_DOC_URL, 200)),
+                perfEntry(responseReceivedJson("Image", served, 200)),
+                perfEntry(responseReceivedJson("Image", GATE_BASE_URL + "/images/scan.png", 404)),
+                perfEntry(responseReceivedJson("Image", GATE_BASE_URL + "/images/never-uploaded.png", 404)));
+
+        EFormRenderCompletenessReport report = new EFormBrowserPdfService().enforceRenderGates(
+                driver, entries, 200, GATE_BASE_URL, 42, new java.util.ArrayList<>());
+
+        assertThat(report.failedContentResources())
+                .as("the replaced picture, the missing file and the damaged embedded picture").isEqualTo(3);
+        assertThat(report.isComplete()).isFalse();
+    }
+
+    @Test
+    @DisplayName("should fail the render when the page does not answer which pictures are broken")
+    void shouldFailRender_whenBrokenPicturesCannotBeListed() {
+        RenderBrowser driver = driverWithConsole(browserConsole());
+        when(driver.executeAsyncScript(EFormBrowserPdfService.FIND_BROKEN_PICTURES_ASYNC_JS))
+                .thenReturn("TypeError: FAKE");
+        List<LogEntry> entries = List.of(perfEntry(responseReceivedJson("Document", MAIN_DOC_URL, 200)));
+
+        assertThatThrownBy(() -> new EFormBrowserPdfService().enforceRenderGates(
+                driver, entries, 200, GATE_BASE_URL, 42, new java.util.ArrayList<>()))
+                .isInstanceOf(PDFGenerationException.class)
+                .hasMessageContaining("pictures");
+    }
+
+    @Test
     @DisplayName("should fail closed on live egress independently of content approval")
     void shouldFailOnLiveEgress_independentlyOfContentApproval() {
         // Exact incomplete-content approval never overrides a live egress security failure.
@@ -1732,6 +1786,7 @@ class EFormBrowserPdfServiceUnitTest {
     private static RenderBrowser driverWithConsole(List<LogEntry> console) {
         RenderBrowser driver = mock(RenderBrowser.class, RETURNS_DEEP_STUBS);
         when(driver.logs("browser")).thenReturn(console);
+        when(driver.executeAsyncScript(EFormBrowserPdfService.FIND_BROKEN_PICTURES_ASYNC_JS)).thenReturn(List.of());
         return driver;
     }
 
@@ -1918,6 +1973,7 @@ class EFormBrowserPdfServiceUnitTest {
         // rendered PDFs and looking at them — no gate could see it, because nothing was missing.
         assertThat(EFormBrowserPdfService.PREPARE_PRINT_JS)
                 .contains("#carlos-eform-timer-compat-error")
+                .contains("#carlos-lab-ds-unavailable")
                 .contains("#carlos-render-advisory");
     }
 

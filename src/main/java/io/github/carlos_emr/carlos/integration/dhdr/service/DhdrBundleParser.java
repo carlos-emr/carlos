@@ -47,6 +47,7 @@ import org.hl7.fhir.r4.model.BaseDateTimeType;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.CodeableConcept;
 import org.hl7.fhir.r4.model.Coding;
+import org.hl7.fhir.r4.model.Composition;
 import org.hl7.fhir.r4.model.ContactPoint;
 import org.hl7.fhir.r4.model.DomainResource;
 import org.hl7.fhir.r4.model.Dosage;
@@ -68,6 +69,7 @@ import org.hl7.fhir.r4.model.Ratio;
 import org.hl7.fhir.r4.model.Reference;
 import org.hl7.fhir.r4.model.Resource;
 import org.hl7.fhir.r4.model.StringType;
+import org.hl7.fhir.r4.model.Substance;
 import org.hl7.fhir.r4.model.Timing;
 import org.hl7.fhir.r4.model.Type;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -85,7 +87,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -103,6 +107,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * <p>The parser is lenient about what it cannot use: an unknown element, an invalid code or a
  * malformed date costs that one item, not the page, because real data is not always valid FHIR.
+ * An entry that should have given an event and gave none is counted, so the user can be told.
  * A body that is not JSON, or not a Bundle or an OperationOutcome, is reported as unreadable.
  * Nothing read here is ever logged.</p>
  *
@@ -122,6 +127,10 @@ public class DhdrBundleParser {
 
     /** The most dosage instructions, reasons or identifiers kept for one event. */
     static final int MAX_REPEATS = 10;
+
+    /** What an older search returns beside its dispenses. None of these holds an event of its own. */
+    private static final Set<String> SUPPORTING_TYPES = Set.of("Medication", "MedicationRequest", "Patient",
+            "Practitioner", "PractitionerRole", "Organization", "Location");
 
     private final DhdrOperationOutcomeParser outcomeParser;
     private final ZoneId zone;
@@ -172,7 +181,7 @@ public class DhdrBundleParser {
         }
         if (resource instanceof OperationOutcome outcome) {
             return new DhdrBundlePage(true, null, List.of(), List.of(), List.of(),
-                    outcomeParser.parse(outcome), null);
+                    outcomeParser.parse(outcome), null, 0);
         }
         if (!(resource instanceof Bundle bundle)) {
             return DhdrBundlePage.UNREADABLE;
@@ -182,26 +191,43 @@ public class DhdrBundleParser {
         List<String> dispenseRefs = new ArrayList<>();
         List<DhdrDispenseEvent> events = new ArrayList<>();
         List<DhdrOutcomeIssue> issues = new ArrayList<>();
+        int unreadEntries = 0;
         Index outer = Index.of(bundle);
 
         for (Bundle.BundleEntryComponent entry : bundle.getEntry()) {
             Resource entryResource = entry.getResource();
             if (entryResource instanceof Bundle document) {
                 documentIds.add(describeDocument(document, entry.getFullUrl()));
-                readDocument(document, outer, events, dispenseRefs, issues);
+                if (!readDocument(document, outer, events, dispenseRefs, issues)) {
+                    unreadEntries++;
+                }
             } else if (entryResource instanceof MedicationDispense dispense) {
-                DhdrDispenseEvent event = readDispense(dispense, entry.getFullUrl(), null, outer, null);
+                DhdrDispenseEvent event = readDispense(dispense, entry.getFullUrl(), null, outer, null, false);
                 events.add(event);
                 addReference(dispenseRefs, event);
             } else if (entryResource instanceof OperationOutcome outcome) {
                 issues.addAll(outcomeParser.parse(outcome));
+            } else if (shouldHoldEvent(entry)) {
+                unreadEntries++;
             }
         }
         return new DhdrBundlePage(true, text(bundle.getIdElement().getIdPart()), documentIds, dispenseRefs,
-                events, issues, nextLink(bundle));
+                events, issues, nextLink(bundle), unreadEntries);
     }
 
-    private void readDocument(
+    /** Whether an entry that is no document, dispense or message was sent as a record of its own. */
+    private static boolean shouldHoldEvent(Bundle.BundleEntryComponent entry) {
+        Bundle.SearchEntryMode mode = entry.getSearch().getMode();
+        if (mode == Bundle.SearchEntryMode.INCLUDE || mode == Bundle.SearchEntryMode.OUTCOME) {
+            return false;
+        }
+        return entry.getResource() == null || !SUPPORTING_TYPES.contains(entry.getResource().fhirType());
+    }
+
+    /**
+     * @return boolean whether the document held a dispense or a message
+     */
+    private boolean readDocument(
             Bundle document,
             Index outer,
             List<DhdrDispenseEvent> events,
@@ -209,22 +235,30 @@ public class DhdrBundleParser {
             List<DhdrOutcomeIssue> issues) {
         Index inner = Index.of(document);
         Patient documentPatient = null;
+        boolean documentInError = false;
         for (Bundle.BundleEntryComponent entry : document.getEntry()) {
-            if (entry.getResource() instanceof Patient patient) {
+            if (entry.getResource() instanceof Patient patient && documentPatient == null) {
                 documentPatient = patient;
-                break;
+            } else if (entry.getResource() instanceof Composition composition
+                    && composition.getStatus() == Composition.CompositionStatus.ENTEREDINERROR) {
+                documentInError = true;
             }
         }
+        boolean read = false;
         for (Bundle.BundleEntryComponent entry : document.getEntry()) {
             Resource resource = entry.getResource();
             if (resource instanceof MedicationDispense dispense) {
-                DhdrDispenseEvent event = readDispense(dispense, entry.getFullUrl(), inner, outer, documentPatient);
+                read = true;
+                DhdrDispenseEvent event = readDispense(dispense, entry.getFullUrl(), inner, outer, documentPatient,
+                        documentInError);
                 events.add(event);
                 addReference(dispenseRefs, event);
             } else if (resource instanceof OperationOutcome outcome) {
+                read = true;
                 issues.addAll(outcomeParser.parse(outcome));
             }
         }
+        return read;
     }
 
     /**
@@ -238,7 +272,8 @@ public class DhdrBundleParser {
     }
 
     private DhdrDispenseEvent readDispense(
-            MedicationDispense dispense, String entryAddress, Index inner, Index outer, Patient documentPatient) {
+            MedicationDispense dispense, String entryAddress, Index inner, Index outer, Patient documentPatient,
+            boolean documentInError) {
         References references = new References(dispense, inner, outer);
         DhdrDispenseEvent.Builder event = DhdrDispenseEvent.builder();
 
@@ -248,6 +283,7 @@ public class DhdrBundleParser {
 
         DispenseCategory category = category(dispense);
         event.category(category.code()).pharmacyService(category.service());
+        event.status(status(dispense, documentInError));
 
         event.dispensed(eventDate(dispense.getWhenPreparedElement()));
         event.pickedUp(eventDate(dispense.getWhenHandedOverElement()));
@@ -257,7 +293,8 @@ public class DhdrBundleParser {
                 : null;
         CodeableConcept drugCode = drugCode(dispense, medication);
         DrugCodes codes = drugCodes(drugCode);
-        event.genericName(codes.genericName());
+        event.genericName(codes.genericName()).productName(codes.productName());
+        event.ingredients(medication == null ? List.of() : ingredients(medication, references));
         if (codes.din() != null) {
             event.drugIdentifier(codes.din(), DhdrDispenseEvent.DrugIdentifierType.DIN);
         } else if (codes.pin() != null) {
@@ -265,7 +302,7 @@ public class DhdrBundleParser {
         }
 
         String strength = medication == null ? null : strength(medication);
-        String dosageForm = medication == null ? null : dosageForm(medication);
+        String dosageForm = medication == null ? null : conceptText(medication.getForm());
         // Ontario Health's published example carries neither strength nor form, only a product
         // description that includes both. It is shown whole and never taken apart.
         boolean strengthIsDescription = strength == null && dosageForm == null && codes.productDescription() != null;
@@ -308,7 +345,8 @@ public class DhdrBundleParser {
     }
 
     /** The drug's names and product numbers, each the first its coding of that kind carries. */
-    private record DrugCodes(String genericName, String productDescription, String din, String pin, Coding pinCoding) {
+    private record DrugCodes(String genericName, String productName, String productDescription, String din, String pin,
+            Coding pinCoding) {
     }
 
     /** A pharmacy service's type code and description. */
@@ -339,6 +377,27 @@ public class DhdrBundleParser {
         return new DispenseCategory(category, service);
     }
 
+    /**
+     * What became of the dispense. Ontario Health sends "completed" for a dispense that occurred and
+     * "entered-in-error" for one the pharmacy reversed, and gives the document of a deleted record the
+     * status "entered-in-error" too, whatever its dispense says. The other FHIR codes are not
+     * published DHDR usage, but none of them means that the patient received the item.
+     *
+     * @return DispenseStatus the status, or {@code null} for "unknown" and for one that cannot be read
+     */
+    private static DhdrDispenseEvent.DispenseStatus status(MedicationDispense dispense, boolean documentInError) {
+        if (documentInError) {
+            return DhdrDispenseEvent.DispenseStatus.REVERSED;
+        }
+        return switch (dispense.getStatus()) {
+            case null -> null;
+            case UNKNOWN, NULL -> null;
+            case COMPLETED -> DhdrDispenseEvent.DispenseStatus.COMPLETED;
+            case ENTEREDINERROR -> DhdrDispenseEvent.DispenseStatus.REVERSED;
+            default -> DhdrDispenseEvent.DispenseStatus.NOT_COMPLETED;
+        };
+    }
+
     /** The drug's code: the referenced Medication's, or the one written on the dispense itself. */
     private static CodeableConcept drugCode(MedicationDispense dispense, Medication medication) {
         if (dispense.hasMedicationReference()) {
@@ -349,9 +408,12 @@ public class DhdrBundleParser {
 
     private static DrugCodes drugCodes(CodeableConcept drugCode) {
         if (drugCode == null) {
-            return new DrugCodes(null, null, null, null, null);
+            return new DrugCodes(null, null, null, null, null, null);
         }
         String genericName = null;
+        String dinName = null;
+        String pinName = null;
+        String olderName = null;
         String productDescription = null;
         String din = null;
         String pin = null;
@@ -365,29 +427,76 @@ public class DhdrBundleParser {
                 productDescription = text(coding.getDisplay());
             } else if (din == null && DhdrFhirSystems.isDin(system)) {
                 din = text(coding.getCode());
+                dinName = text(coding.getDisplay());
             } else if (pin == null && DhdrFhirSystems.isPin(system)) {
                 pin = text(coding.getCode());
+                pinName = text(coding.getDisplay());
                 pinCoding = coding;
+            } else if (olderName == null
+                    && DhdrFhirSystems.endsWith(system, DhdrFhirSystems.PRODUCT_DESCRIPTION_LEGACY_SUFFIX)) {
+                olderName = text(coding.getDisplay());
             }
         }
         if (genericName == null) {
             genericName = text(drugCode.getText());
         }
-        return new DrugCodes(genericName, productDescription, din, pin, pinCoding);
+        // The profile makes the brand name mandatory and the generic name optional. The brand name is
+        // kept as an item of its own: as a generic name it would split one drug over two groups.
+        String productName = Stream.of(dinName, pinName, productDescription, olderName)
+                .filter(Objects::nonNull).findFirst().orElse(null);
+        return new DrugCodes(genericName, productName, productDescription, din, pin, pinCoding);
     }
 
-    /** The form's text, or else the first of its codings that has a display. */
-    private static String dosageForm(Medication medication) {
-        String dosageForm = text(medication.getForm().getText());
-        if (dosageForm == null) {
-            for (Coding coding : medication.getForm().getCoding()) {
-                dosageForm = text(coding.getDisplay());
-                if (dosageForm != null) {
+    /** A concept's text, or else the first of its codings that has a display. */
+    private static String conceptText(CodeableConcept concept) {
+        String conceptText = text(concept.getText());
+        if (conceptText == null) {
+            for (Coding coding : concept.getCoding()) {
+                conceptText = text(coding.getDisplay());
+                if (conceptText != null) {
                     break;
                 }
             }
         }
-        return dosageForm;
+        return conceptText;
+    }
+
+    /**
+     * What a compound is made of: each ingredient DHDR names, with its strength. A list too long to
+     * keep ends in an ellipsis, so it never reads as complete.
+     */
+    private static List<String> ingredients(Medication medication, References references) {
+        List<String> ingredients = new ArrayList<>();
+        for (Medication.MedicationIngredientComponent ingredient : medication.getIngredient()) {
+            String name = ingredientName(ingredient.getItem(), references);
+            if (name == null) {
+                continue;
+            }
+            if (ingredients.size() == MAX_REPEATS) {
+                ingredients.add("\u2026");
+                break;
+            }
+            String strength = ingredient.hasStrength() ? ratio(ingredient.getStrength()) : null;
+            ingredients.add(strength == null ? name : cut(name + " " + strength));
+        }
+        return ingredients;
+    }
+
+    private static String ingredientName(Type item, References references) {
+        if (item instanceof CodeableConcept concept) {
+            return conceptText(concept);
+        }
+        if (item instanceof Reference reference) {
+            Resource named = references.find(reference, Resource.class);
+            String name = null;
+            if (named instanceof Substance substance) {
+                name = conceptText(substance.getCode());
+            } else if (named instanceof Medication medication) {
+                name = conceptText(medication.getCode());
+            }
+            return name != null ? name : text(reference.getDisplay());
+        }
+        return null;
     }
 
     /** The refills and the quantity remaining, each read from its current or its legacy extension. */
@@ -558,21 +667,53 @@ public class DhdrBundleParser {
         List<DhdrDosage> dosages = new ArrayList<>();
         for (Dosage dosage : dispense.getDosageInstruction()) {
             String dose = null;
+            DhdrDosage.DoseLimit limit = null;
             for (Dosage.DosageDoseAndRateComponent doseAndRate : dosage.getDoseAndRate()) {
                 if (doseAndRate.hasDose()) {
                     dose = typeText(doseAndRate.getDose());
                     if (dose != null) {
+                        limit = doseLimit(doseAndRate.getDose());
                         break;
                     }
                 }
             }
+            String maximumDose = dosage.hasMaxDosePerPeriod() ? ratio(dosage.getMaxDosePerPeriod()) : null;
             DhdrFrequency frequency = dosage.hasTiming() ? frequency(dosage.getTiming()) : null;
             String instructions = text(dosage.getText());
-            if ((dose != null || frequency != null || instructions != null) && dosages.size() < MAX_REPEATS) {
-                dosages.add(new DhdrDosage(dose, frequency, instructions));
+            List<String> additional = dosage.getAdditionalInstruction().stream()
+                    .map(DhdrBundleParser::conceptText).filter(Objects::nonNull).limit(MAX_REPEATS).toList();
+            // The profile allows only the boolean; in FHIR a reason instead of it means "as needed" too.
+            boolean asNeeded = dosage.hasAsNeededBooleanType() ? dosage.getAsNeededBooleanType().booleanValue()
+                    : dosage.hasAsNeededCodeableConcept();
+            String route = route(dosage.getRoute());
+            String patientInstruction = text(dosage.getPatientInstruction());
+            boolean empty = dose == null && maximumDose == null && frequency == null && instructions == null
+                    && additional.isEmpty() && !asNeeded && route == null && patientInstruction == null;
+            if (!empty && dosages.size() < MAX_REPEATS) {
+                dosages.add(new DhdrDosage(dose, limit, maximumDose, frequency, asNeeded, route, instructions,
+                        additional, patientInstruction));
             }
         }
         return dosages;
+    }
+
+    /** The route's words, or else its code, which is an abbreviation prescribers use ("PO"). */
+    private static String route(CodeableConcept route) {
+        String words = conceptText(route);
+        return words != null ? words : text(route.getCodingFirstRep().getCode());
+    }
+
+    /** Which end of a range the dose is, when the other end was not sent: "4 tablet" alone would read as the dose. */
+    private static DhdrDosage.DoseLimit doseLimit(Type dose) {
+        if (!(dose instanceof Range range)) {
+            return null;
+        }
+        boolean low = range.hasLow() && amount(range.getLow()) != null;
+        boolean high = range.hasHigh() && amount(range.getHigh()) != null;
+        if (low == high) {
+            return null;
+        }
+        return low ? DhdrDosage.DoseLimit.AT_LEAST : DhdrDosage.DoseLimit.UP_TO;
     }
 
     private static DhdrFrequency frequency(Timing timing) {
@@ -847,9 +988,16 @@ public class DhdrBundleParser {
         boolean plainOne = denominator != null && denominator.unit() == null && denominator.value() != null
                 && denominator.value().compareTo(BigDecimal.ONE) == 0;
         if (denominator == null || plainOne) {
-            return text(numerator.display());
+            return text(comparator(ratio.getNumerator()) + numerator.display());
         }
-        return text(numerator.display() + " / " + denominator.display());
+        return text(comparator(ratio.getNumerator()) + numerator.display() + " / "
+                + comparator(ratio.getDenominator()) + denominator.display());
+    }
+
+    /** "<= " and the like. Only a ratio's quantities may carry one: "<= 8 tablet" is a limit, not an amount. */
+    private static String comparator(Quantity quantity) {
+        String comparator = text(quantity.getComparatorElement().getValueAsString());
+        return comparator == null ? "" : comparator + " ";
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

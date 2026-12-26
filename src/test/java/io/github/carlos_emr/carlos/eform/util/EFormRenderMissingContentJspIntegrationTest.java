@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.eform.util;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.EformContentUnavailableException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -43,6 +45,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 @Tag("integration")
 @Tag("eform")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class EFormRenderMissingContentJspIntegrationTest {
     private static final String PAGE = "/WEB-INF/jsp/eform/EFormRenderMissingContent.jsp";
     private static final int FDID = 42;
@@ -136,6 +139,18 @@ class EFormRenderMissingContentJspIntegrationTest {
         Element back = html.selectFirst("div.card-body a.btn-secondary");
         assertThat(back.attr("href")).isEqualTo(JspRenderServer.CONTEXT_PATH
                 + "/eform/efmpatientformlist?demographic_no=" + PATIENT + "&parentAjaxId=eforms");
+    }
+
+    @Test
+    void shouldShowTheWarningOfTheSave_aboveTheApproval() throws Exception {
+        Document html = server.render(PAGE, request -> {
+            refuseAddToDocuments(request, REPORT);
+            request.setAttribute("warningMessage", "FAKE no tickler <b>created</b>");
+        }).assertOk().document();
+
+        assertThat(html.select("div.card-body > [role=alert]").text()).isEqualTo("FAKE no tickler <b>created</b>");
+        assertThat(server.render(PAGE, request -> refuseAddToDocuments(request, REPORT)).assertOk().document()
+                .select("[role=alert]")).isEmpty();
     }
 
     /**

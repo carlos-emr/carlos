@@ -26,6 +26,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
+import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSDemographicAccess;
@@ -55,6 +56,8 @@ import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.StringUtils;
@@ -142,6 +145,55 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
         }
         for (String value : new String[]{"139/89", "140/90", "140/80", "120/90", "120/", "/80", "", null}) {
             assertThat(indicationFor(sheet, value)).as(value).isNull();
+        }
+    }
+
+    @Test
+    void shouldColourTheWorstBloodPressures_onTheShippedCdmIndicatorsFlowsheet() throws Exception {
+        createAndRegisterMock(DemographicCustDao.class);
+        var sheet = parse(readShippedFlowsheet("diabetesQueensFlowsheet.xml"));
+
+        assertThat(sheet.getIndicatorColour(indicationFor(sheet, "135/75"))).as("135/75").isEqualTo("#800517");
+        assertThat(sheet.getIndicatorColour(indicationFor(sheet, "165/100"))).as("165/100").isEqualTo("#E00000");
+        assertThat(indicationFor(sheet, "125/75")).as("125/75").isNull();
+    }
+
+    @Test
+    void shouldMarkTheWorstBloodPressures_onAStoredCopyWithoutTheirColour() {
+        createAndRegisterMock(DemographicCustDao.class);
+        var copy = parseStored("<flowsheet name='copied'><indicator key='HIGH' colour='#800517'/>"
+                + "<item measurement_type='BP' ds_rules='diab-BP.drl'/></flowsheet>");
+
+        assertThat(copy.getIndicatorColour(indicationFor(copy, "165/100"))).isEqualTo("#800517");
+        assertThat(copy.getIndicatorColour("LOW")).as("a strength of another kind").isNull();
+        assertThat(copy.getIndicatorColour(null)).isNull();
+    }
+
+    /** A strength without a colour leaves the value unmarked, as if it were in range. */
+    @ParameterizedTest
+    @MethodSource("shippedFlowsheets")
+    void shouldDeclareAColour_forEveryStrengthTheRulesOfAShippedFlowsheetSet(String file) throws Exception {
+        XmlElement root = XmlUtils.createSecureXmlTreeParser()
+                .parse(new StringReader(readShippedFlowsheet(file))).getRootElement();
+        List<String> declared = root.getChildren("indicator").stream()
+                .map(indicator -> indicator.getAttributeValue("key")).toList();
+
+        for (XmlElement item : root.getDescendants("item", XmlNamespace.NONE)) {
+            List<String> strengths = new ArrayList<>();
+            item.getDescendants("rule", XmlNamespace.NONE)
+                    .forEach(rule -> strengths.add(rule.getAttributeValue("indicationColor")));
+            String rulesFile = item.getAttributeValue("ds_rules");
+            if (StringUtils.isNotBlank(rulesFile)) {
+                Matcher set = Pattern.compile("setIndicationColor\\(\"([^\"]+)\"\\)")
+                        .matcher(readShippedFlowsheet("decisionSupport/" + rulesFile));
+                int before = strengths.size();
+                while (set.find()) {
+                    strengths.add(set.group(1));
+                }
+                assertThat(strengths).as("strengths set by %s", rulesFile).hasSizeGreaterThan(before);
+            }
+            assertThat(declared).as("%s of %s", item.getAttributeValue("measurement_type"), file)
+                    .containsAll(strengths);
         }
     }
 
@@ -527,8 +579,8 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
         MeasurementFlowSheet flowsheet = parse("<flowsheet name='issue5187'" + rulesAttribute + ">"
                 + "<item measurement_type='WT' display_name='Weight'/></flowsheet>");
         MeasurementInfo messages = new MeasurementInfo("1");
-        messages.getWarnings().add("Existing warning");
-        messages.getRecommendations().add("Existing recommendation");
+        messages.addWarning("WT", "Existing warning");
+        messages.addRecommendation("WT", "Existing recommendation");
 
         assertThat(flowsheet.getMessages(messages)).isSameAs(messages);
         assertThat(configuration.makeNewFlowsheet(flowsheet).getMessages(messages)).isSameAs(messages);
@@ -633,6 +685,25 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should mark by an update's own targets, and by the item's rules file again after an update without any")
+    void shouldMarkByTheRulesFile_unlessTheLastUpdateHasTargets() throws Exception {
+        createAndRegisterMock(DemographicCustDao.class);
+        MeasurementFlowSheet base = parse("<flowsheet name='marks'><item measurement_type='BP' ds_rules='diab-BP.drl'/></flowsheet>");
+        MeasurementTemplateFlowSheetConfig spied = spy(configuration);
+        doReturn(base).when(spied).getFlowSheet("marks");
+        var withTarget = change(FlowSheetCustomization.UPDATE, "BP", "<item measurement_type='BP'><ruleset>"
+                + "<rule indicationColor='LOW'><condition type='getNumberFromSplit' value='&gt;160/'/></rule></ruleset></item>");
+        var withoutTarget = change(FlowSheetCustomization.UPDATE, "BP", "<item measurement_type='BP'><ruleset/></item>");
+
+        assertThat(indicationFor(base, "165/100")).isEqualTo("HIGH 1");
+        assertThat(indicationFor(spied.getFlowSheet("marks", List.of(withTarget)), "165/100")).isEqualTo("LOW");
+        MeasurementFlowSheet updatedAgain = spied.getFlowSheet("marks", List.of(withTarget, withoutTarget));
+        assertThat(indicationFor(updatedAgain, "165/100")).isEqualTo("HIGH 1");
+        assertThat(indicationFor(configuration.makeNewFlowsheet(updatedAgain), "165/100"))
+                .as("a copy of the updated flowsheet").isEqualTo("HIGH 1");
+    }
+
+    @Test
     void shouldKeepValidRecommendations_whenOneStoredCustomizationRuleIsInvalid() throws Exception {
         MeasurementFlowSheet base = parse("<flowsheet name='customized'><item measurement_type='WT'/></flowsheet>");
         MeasurementTemplateFlowSheetConfig spied = spy(configuration);
@@ -703,6 +774,7 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
         when(customizations.getFlowSheetCustomizations("issue4433", "999998", 1))
                 .thenReturn(List.of(change(FlowSheetCustomization.DELETE, "BP")));
         registerMock(FlowSheetCustomizationDao.class, customizations);
+        registerMock(FlowSheetUserCreatedDao.class, mock(FlowSheetUserCreatedDao.class));
         MeasurementTemplateFlowSheetConfig previousInstance = MeasurementTemplateFlowSheetConfig.measurementTemplateFlowSheetConfig;
         MeasurementTemplateFlowSheetConfig.measurementTemplateFlowSheetConfig = spied;
 
@@ -863,6 +935,7 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     }
 
     private MeasurementFlowSheet parseStored(String xml) {
+        createAndRegisterMock(FlowsheetDao.class); // no record: the flowsheet is switched on
         var dao = createAndRegisterMock(FlowSheetUserCreatedDao.class);
         var stored = mock(FlowSheetUserCreated.class);
         when(stored.getId()).thenReturn(42);

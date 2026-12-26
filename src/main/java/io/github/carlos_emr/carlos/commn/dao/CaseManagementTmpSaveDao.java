@@ -32,11 +32,13 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.Date;
+import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave;
 
 public interface CaseManagementTmpSaveDao extends AbstractDao<CaseManagementTmpSave> {
-    void remove(String providerNo, Integer demographicNo, Integer programId);
+    /** All drafts of this provider for this patient in this program, in the order they were stored. */
+    List<CaseManagementTmpSave> findInProgram(String providerNo, Integer demographicNo, Integer programId);
 
     /**
      * Removes only the captured persisted draft; a concurrent replacement is retained.
@@ -52,6 +54,9 @@ public interface CaseManagementTmpSaveDao extends AbstractDao<CaseManagementTmpS
 
     /** Finds the current clinic draft, falling back to this provider's latest legacy draft. */
     CaseManagementTmpSave findClinicDraft(String providerNo, Integer demographicNo, Date since);
+
+    /** All drafts of this provider for this patient in any program, ranked as {@link #findClinicDraft} ranks them. */
+    List<CaseManagementTmpSave> findClinicDrafts(String providerNo, Integer demographicNo);
 
     int removeOwnedDraft(int id, String provider, int patient, Integer program);
 

@@ -196,6 +196,44 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
                 Arguments.of("NULL", null, null));
     }
 
+    /** A form printed for the mail shows BC, whichever way the chart's province list stored it. */
+    @ParameterizedTest(name = "a patient whose province is stored as {0} lives in {1}")
+    @org.junit.jupiter.params.provider.CsvSource({"CA-BC,BC", "BC,BC", "US-WA,US-WA"})
+    void shouldFillTheProvinceSymbol_inEveryTagWithAPatientAddress(String stored, String filled) throws Exception {
+        List<DatabaseAP> addressTags = catalog().stream().filter(ap -> ap.getApOutput() != null
+                && ap.getApOutput().contains("${province}")).toList();
+        assertThat(addressTags).extracting(DatabaseAP::getApName).contains("label", "address", "addressline",
+                "province", "NameAddress", "guardian_label", "guardian_label2");
+        try (var connection = DriverManager.getConnection("jdbc:h2:mem:patient_address;MODE=MySQL");
+             var statement = connection.createStatement()) {
+            statement.execute("create table demographic (demographic_no int, last_name varchar(30), first_name varchar(30), "
+                    + "address varchar(60), city varchar(50), province varchar(20), postal varchar(9), phone varchar(20), "
+                    + "phone2 varchar(20), date_of_birth char(2), month_of_birth char(2), year_of_birth char(4), sex char(1), "
+                    + "hin varchar(20), ver char(3))");
+            statement.execute("create table relationships (demographic_no int, relation_demographic_no int)");
+            statement.execute("create table DemographicContact (demographicNo int, contactId varchar(100), sdm varchar(25))");
+            statement.execute("insert into demographic (demographic_no, last_name, first_name, address, city, province, postal) "
+                    + "values (7, 'FAKE-Doe', 'FAKE-Ann', '1 FAKE Street', 'Victoria', '" + stored + "', 'V8V 1A1')");
+            statement.execute("insert into relationships values (7, 7)");
+            statement.execute("insert into DemographicContact values (7, '7', 'true')");
+            for (DatabaseAP ap : addressTags) {
+                EForm form = new EForm();
+                form.setDemographicNo("7");
+                ParameterizedSql query = form.parameterizeAllFields(ap.getApSQL());
+                try (var prepared = connection.prepareStatement(query.getSql())) {
+                    for (int i = 0; i < query.getParams().size(); i++) prepared.setObject(i + 1, query.getParams().get(i));
+                    try (var rows = prepared.executeQuery()) {
+                        assertThat(rows.next()).as(ap.getApName()).isTrue();
+                        assertThat(rows.getString("province")).as(ap.getApName()).isEqualTo(filled);
+                        if (ap.getApOutput().contains("${postal}")) {
+                            assertThat(rows.getString("postal")).as(ap.getApName()).isEqualTo("V8V 1A1");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     void shouldPreserveLiteralCrossAliasData_inBothBatchCallersAndThePdfCache() throws Exception {
         DatabaseAP ap = new DatabaseAP("literal_output", "SELECT ${demographic}", "${first}|${second}|${first}");
@@ -304,6 +342,98 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
                     }
                 }
             }
+        }
+    }
+
+    @ParameterizedTest(name = "a patient-independent eForm reads {0} from every copy marked as independent")
+    @MethodSource("earlierValueTags")
+    void shouldReadOnlyCopiesMarkedIndependent_whenFormIsPatientIndependent(String name, String tag, String expected,
+            String expectedForPatient) throws Exception {
+        assertThat(filledEarlierValue(name, tag, "-1", true)).isEqualTo(expected);
+        // Opened from a chart it shows the same: the values belong to the clinic, not to that chart.
+        assertThat(filledEarlierValue(name, tag, "7", true)).isEqualTo(expected);
+    }
+
+    @ParameterizedTest(name = "a patient's eForm reads {0} from that patient's earlier copies")
+    @MethodSource("earlierValueTags")
+    void shouldReadOnlyThatPatientsForms_whenFormBelongsToPatient(String name, String tag, String expectedWithoutPatient,
+            String expected) throws Exception {
+        assertThat(filledEarlierValue(name, tag, "7", false)).isEqualTo(expected);
+    }
+
+    /** Each query behind the {@code e$} tags, a field that asks for it, and what an independent and a patient's form find. */
+    private static Stream<Arguments> earlierValueTags() {
+        return Stream.of(
+                Arguments.of("_eform_values_first", "oscarDB=\"e$first#lot\"", "A", "FAKE-FIRST"),
+                Arguments.of("_eform_values_last", "oscarDB=\"e$last#lot\"", "B", "FAKE-LAST"),
+                Arguments.of("_eform_values_first_all_json", "oscarDB=\"e$first#*\"",
+                        savedCopy("A", "north"), savedCopy("FAKE-FIRST", "north")),
+                Arguments.of("_eform_values_last_all_json", "oscarDB=\"e$last#*\"",
+                        savedCopy("B", "north"), savedCopy("FAKE-LAST", "")),
+                Arguments.of("_eform_values_count", "oscarDB=\"e$count#lot\" var$value=\"A\"", "3", "1"),
+                Arguments.of("_eform_values_countname", "oscarDB=\"e$count#lot\"", "4", "3"),
+                Arguments.of("_eform_values_count_ref",
+                        "oscarDB=\"e$count#lot\" var$value=\"A\" ref$fridge=\"north\"", "1", "0"),
+                Arguments.of("_eform_values_countname_ref", "oscarDB=\"e$count#lot\" ref$fridge=\"north\"", "2", "1"),
+                Arguments.of("_eform_values_count_refname",
+                        "oscarDB=\"e$count#lot\" var$value=\"A\" ref$fridge", "2", "1"),
+                Arguments.of("_eform_values_countname_refname", "oscarDB=\"e$count#lot\" ref$fridge", "3", "2"));
+    }
+
+    private static String savedCopy(String lot, String fridge) {
+        return "[{\"fieldname\":\"lot\",\"fieldvalue\":\"" + lot + "\"},{\"fieldname\":\"fridge\",\"fieldvalue\":\""
+                + fridge + "\"}]";
+    }
+
+    /** What a new copy of form 5 shows in a field with this tag; the shipped query runs as it is. */
+    private String filledEarlierValue(String name, String tag, String demographicNo, boolean patientIndependent)
+            throws Exception {
+        DatabaseAP ap = definition(name);
+        try (var connection = DriverManager.getConnection("jdbc:h2:mem:;MODE=MySQL");
+             var schema = connection.createStatement();
+             var loader = mockStatic(EFormLoader.class)) {
+            schema.execute("CREATE TABLE eform_data (fdid INT, fid INT, demographic_no INT, `status` TINYINT, "
+                    + "patient_independent TINYINT)");
+            schema.execute("CREATE TABLE eform_values (fdid INT, var_name VARCHAR(30), var_value VARCHAR(255))");
+            // fdid, form, patient, status, marked independent, lot, fridge. A copy of an independent form that was
+            // opened from a chart carries that chart's patient number: here 5 (chart 9) and 8 (chart 8, the latest).
+            // Copies of a patient's form, copies with no patient number that are not marked as independent, deleted
+            // copies and those of another form lie before, between and after the ones an independent form may read.
+            for (String copy : List.of("1|5|7|1|0|FAKE-FIRST|north", "2|5|0|1|0|FAKE-NO-NUMBER|north",
+                    "3|5|-1|1|1|A|north", "4|5|7|1|0|A|south", "5|5|9|1|1|A|south", "6|5|-1|1|1|A|",
+                    "7|5|-1|1|1||north", "8|5|8|1|1|B|north", "9|5|-1|0|1|FAKE-DELETED|north",
+                    "10|6|-1|1|1|FAKE-OTHER-FORM|north", "11|5|7|1|0|FAKE-LAST|", "12|5|8|1|0|A|north",
+                    "13|5|0|1|0|FAKE-NO-NUMBER|north")) {
+                String[] column = copy.split("\\|", -1);
+                schema.execute("INSERT INTO eform_data VALUES (" + String.join(", ", List.of(column).subList(0, 5)) + ")");
+                schema.execute("INSERT INTO eform_values VALUES (" + column[0] + ", 'lot', '" + column[5] + "')");
+                schema.execute("INSERT INTO eform_values VALUES (" + column[0] + ", 'fridge', '" + column[6] + "')");
+            }
+            loader.when(EFormLoader::getMarker).thenReturn("oscarDB");
+            loader.when(() -> EFormLoader.getAP(name)).thenReturn(ap);
+            when(values.findDatabaseApValues(any(ParameterizedSql.class), anyList())).thenAnswer(invocation -> {
+                ParameterizedSql query = invocation.getArgument(0);
+                List<String> columns = invocation.getArgument(1);
+                List<ClinicalDataRow> found = new ArrayList<>();
+                try (var lookup = connection.prepareStatement(query.getSql())) {
+                    for (int i = 0; i < query.getParams().size(); i++) lookup.setObject(i + 1, query.getParams().get(i));
+                    try (var rows = lookup.executeQuery()) {
+                        while (rows.next()) {
+                            Map<String, String> row = new LinkedHashMap<>();
+                            for (String column : columns) row.put(column, rows.getString(column));
+                            found.add(new ClinicalDataRow(row));
+                        }
+                    }
+                }
+                return found;
+            });
+            EForm form = new EForm();
+            form.setFid("5");
+            form.setDemographicNo(demographicNo);
+            form.setPatientIndependent(patientIndependent);
+            form.setFormHtml("<form><input type=\"text\" name=\"earlier\" " + tag + "></form>");
+            form.setDatabaseAPs();
+            return Jsoup.parse(form.getFormHtml()).selectFirst("[name=earlier]").val();
         }
     }
 

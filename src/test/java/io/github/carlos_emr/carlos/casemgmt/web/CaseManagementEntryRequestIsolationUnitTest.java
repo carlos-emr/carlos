@@ -217,6 +217,27 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(b.patientFirstName).isEqualTo("Bob");
     }
 
+    @Test
+    void shouldSendTheAppointmentsStartTimeToBilling_whenTheEditorBelongsToAnAppointment() throws Exception {
+        registerAppointment(9001, 101, "2026-10-15");
+        appointments.find(9001).setStartTime(java.sql.Time.valueOf("14:05:00"));
+
+        assertThat(billingParameters(edit("101", true, null).request()))
+                .containsEntry("appointment_no", "9001").containsEntry("start_time", "14:05");
+    }
+
+    @Test
+    void shouldSendTheTimeOfDayOnA24HourClockToBilling_whenThereIsNoAppointment() throws Exception {
+        EncounterPatientContext.rememberEncounter(request("101"), metadata("101", "Alice", "Adams", "0", "telephone"));
+        var clock = java.time.format.DateTimeFormatter.ofPattern("HH:mm");
+        String before = java.time.LocalTime.now().format(clock);
+        Map<String, String> billing = billingParameters(edit("101", true, null).request());
+        String after = java.time.LocalTime.now().format(clock);
+
+        assertThat(billing).containsEntry("appointment_no", "0");
+        assertThat(billing.get("start_time")).isIn(before, after);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"save", "submitChangeDiagnosis"})
     void shouldPrepareRequestOwnedBillingAfterSaveOrDiagnosisDispatchReturnsView(String method) throws Exception {
@@ -341,6 +362,91 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(remaining.appointmentNo).isEqualTo("9002");
     }
 
+    private static final String PAGE = "6f0c7e1a-1111-4222-8333-00000000000a";
+
+    /** The editor a chart page rendered, after the page moved it on to its second note. */
+    private CaseManagementEntryFormBean chartWindow(String patient) throws Exception {
+        var request = request(patient);
+        request.setParameter("encounterDraftEditor", PAGE + ".1");
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(request).edit()).isEqualTo("view");
+        }
+        var form = (CaseManagementEntryFormBean) forms.get("caseManagementEntryForm" + patient);
+        session.setAttribute("caseManagementEntryForm" + patient, form);
+        return form;
+    }
+
+    private void closeWindow(String patient, String editor) {
+        var request = request(patient);
+        request.setParameter("encounterDraftEditor", editor);
+        assertThat(action(request).cleanup()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        // The other windows of this login may still show the chart.
+        assertThat(EncounterPatientContext.findEncounter(request, patient)).isNotNull();
+    }
+
+    /** A window's farewell can arrive after the same window has loaded its chart again. */
+    @ParameterizedTest
+    @CsvSource({PAGE + ",true", PAGE + ".1,true", PAGE + ".7,true",
+            "6f0c7e1a-1111-4222-8333-00000000000b,false", "6f0c7e1a,false", "'',false"})
+    void shouldReleaseOnlyTheClosedPagesOwnEditor_whenItsWindowCloses(String editor, boolean released) throws Exception {
+        var form = chartWindow("101");
+
+        closeWindow("101", editor);
+
+        assertThat(session.getAttribute("caseManagementEntryForm101")).isSameAs(released ? null : form);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"draft", "restored draft", "text of a refused save"})
+    void shouldKeepTheEditor_whenItsWindowClosesWithUnsavedWork(String work) throws Exception {
+        var form = chartWindow("101");
+        switch (work) {
+            case "draft" -> form.trackDraft(41);
+            case "restored draft" -> form.setRestoredDraftPending(true);
+            default -> form.retainFailedSaveText(form.getCaseNote(), null, "FAKE words that were not saved");
+        }
+
+        closeWindow("101", PAGE + ".1");
+
+        assertThat(session.getAttribute("caseManagementEntryForm101")).isSameAs(form);
+    }
+
+    @Test
+    void shouldNameEachRenderedPageAnew_whenTheChartIsLoadedAgain() throws Exception {
+        edit("101", false, null);
+        String first = ((CaseManagementEntryFormBean) forms.get("caseManagementEntryForm101")).getPageId();
+        edit("101", false, null);
+        String second = ((CaseManagementEntryFormBean) forms.get("caseManagementEntryForm101")).getPageId();
+
+        assertThat(first).matches("[0-9a-f-]{36}");
+        assertThat(second).matches("[0-9a-f-]{36}").isNotEqualTo(first);
+        assertThat(chartWindow("101").getPageId()).as("another note in the same page").isEqualTo(PAGE);
+    }
+
+    /** A crashed browser says no farewell. Only an editor that never held anything can be let go of then. */
+    @Test
+    void shouldForgetLongUnusedEditorsWithNothingInThem_whenAnotherChartIsOpened() throws Exception {
+        session.setMaxInactiveInterval(7200);
+        long idle = System.currentTimeMillis() - 7_260_000L;
+        List<String> names = List.of("Idle", "Used", "SavedNote", "Draft", "Text", "Group");
+        for (String name : names) {
+            var form = new CaseManagementEntryFormBean();
+            ReflectionTestUtils.setField(form, "lastUsed", "Used".equals(name) ? idle + 120_000 : idle);
+            if ("SavedNote".equals(name)) form.getCaseNote().setId(501L);
+            if ("Draft".equals(name)) form.trackDraft(41);
+            if ("Text".equals(name)) form.setCaseNote_note("FAKE words that were not saved");
+            if ("Group".equals(name)) form.setGroupNote(true);
+            session.setAttribute("caseManagementEntryForm303." + name, form);
+        }
+
+        edit("101", false, null);
+
+        assertThat(names).filteredOn(name -> session.getAttribute("caseManagementEntryForm303." + name) != null)
+                .containsExactly("Used", "SavedNote", "Draft", "Text", "Group");
+    }
+
     @Test
     void shouldReleaseNeitherPatientsSession_whenCleanupNamesConflictingPatients() {
         Object formA = new Object();
@@ -438,6 +544,27 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         if ("discarded".equals(state)) assertThat(form.selectedDraftId()).isNull();
         else assertThat(form.selectedDraftId()).isEqualTo("replaced".equals(state) ? 43 : 42);
         assertThat(form.isRestoredDraftPending()).isEqualTo(!"discarded".equals(state));
+    }
+
+    /** Leaving an editor removes the draft it stored last, also when the page never heard of that draft. */
+    @ParameterizedTest
+    @CsvSource({"'',0,0", "'',43,43", "42,43,43", "42,0,42"})
+    void shouldRemoveOnlyTheDraftOfItsOwnEditor_whenCancelling(String posted, int stored, int removed) {
+        var request = request("101");
+        ChartProgramContext.remember(request, "0");
+        request.setParameter(ChartProgramContext.PARAMETER, ChartProgramContext.token(request));
+        request.setParameter("encounterDraftId", posted);
+        request.setParameter("encounterDraftEditor", "6f0c7e1a-1111-4222-8333-000000000001");
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        if (stored > 0) EncounterEditorDraft.of(request, "101").replace("", _ -> stored);
+        var entry = action(request);
+        entry.setDemographicNo("101");
+
+        assertThat(entry.cancel()).isEqualTo("windowClose");
+
+        if (removed > 0) verify(manager).discardTmpSave("999998", "101", "0", removed);
+        else verify(manager, never()).discardTmpSave(any(), any(), any(), anyInt());
+        verify(manager, never()).deleteTmpSave(any(), any(), any());
     }
 
     @Test
@@ -884,6 +1011,98 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
             assertThat(cached.getNoteId()).isEqualTo(501L);
             assertThat(session.getAttribute(marker)).isNull();
         }
+    }
+
+    /** The classic editor's "Edit" is a link: reading a note there must not keep colleagues out of it. */
+    @ParameterizedTest
+    @CsvSource({"GET,free", "GET,idle", "GET,otherWindow", "POST,free", "GET,own"})
+    void shouldOnlyLookAtTheLock_whenASavedNoteIsOpenedByLink(String verb, String state) throws Exception {
+        MockHttpServletRequest request = request("101");
+        request.setMethod(verb);
+        ChartProgramContext.remember(request, "11");
+        request.setParameter("noteId", "501");
+        CaseManagementNote original = new CaseManagementNote();
+        original.setId(501L);
+        original.setDemographic_no("101");
+        original.setProgram_no("11");
+        original.setNote("Text saved before histories were kept");
+        when(manager.getNote("501")).thenReturn(original);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_casemgmt.notes", "r", "101")).thenReturn(true);
+        when(manager.filterNotes(login, "999998", List.of(original), "11")).thenReturn(List.of(original));
+        var stored = new io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock();
+        stored.setId(55L);
+        stored.setNoteId(501L);
+        stored.setProviderNo("idle".equals(state) ? "888888" : "999998");
+        stored.setSessionId("own".equals(state) ? session.getId() : "another-session");
+        stored.setLockAcquired(new java.util.Date(System.currentTimeMillis() - ("idle".equals(state) ? 3_600_000L : 0L)));
+        if (!"free".equals(state)) when(locks.findByNoteDemo(101, 501L)).thenReturn(stored);
+        var otherEditorsLock = new io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock();
+        session.setAttribute("casemgmtNoteLock101", otherEditorsLock);
+
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(request).edit()).isEqualTo("view");
+        }
+
+        boolean link = "GET".equals(verb);
+        CaseManagementEntryFormBean rendered = (CaseManagementEntryFormBean) forms.get(
+                ChartProgramContext.formKey(request, "101"));
+        assertThat(rendered.getCaseNote().getId()).isEqualTo(501L);
+        // The first save still carries the original text into the note's history.
+        assertThat(rendered.getCaseNote().getHistory()).isEqualTo("Text saved before histories were kept");
+        verify(manager, times(link ? 0 : 1)).saveNoteSimple(any());
+        verify(manager, times(link ? 0 : 1)).addNewNoteLink(501L);
+        verify(locks, times(link ? 0 : 1)).persist(any());
+        verify(locks, never()).claimIdle(any(), any(), any(), any(), any(), any(), any(), any());
+        verify(locks, never()).renewForSession(any(), any(), any(), any());
+        assertThat(rendered.isLockPending()).isEqualTo(link && !"own".equals(state));
+        Object cached = session.getAttribute("casemgmtNoteLock101");
+        if ("own".equals(state)) assertThat(cached).isSameAs(stored);
+        else if (link) assertThat(cached).as("another window's lock stays the one its saves use").isSameAs(otherEditorsLock);
+        assertThat(session.getAttribute(ChartSessionKeys.noteLockedElsewhere("101"))).isNull();
+    }
+
+    @Test
+    void shouldOpenANewNoteInstead_whenTheNoteOpenedByLinkIsBeingEditedElsewhere() throws Exception {
+        MockHttpServletRequest request = request("101");
+        request.setMethod("GET");
+        ChartProgramContext.remember(request, "11");
+        request.setParameter("noteId", "501");
+        CaseManagementNote original = new CaseManagementNote();
+        original.setId(501L);
+        original.setDemographic_no("101");
+        original.setProgram_no("11");
+        original.setNote("Existing unsigned clinical note");
+        original.setHistory("Existing history");
+        when(manager.getNote("501")).thenReturn(original);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_casemgmt.notes", "r", "101")).thenReturn(true);
+        when(manager.filterNotes(login, "999998", List.of(original), "11")).thenReturn(List.of(original));
+        var otherLock = new io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock();
+        otherLock.setId(55L);
+        otherLock.setNoteId(501L);
+        otherLock.setProviderNo("888888");
+        otherLock.setSessionId("another-session");
+        otherLock.setLockAcquired(new java.util.Date());
+        when(locks.findByNoteDemo(101, 501L)).thenReturn(otherLock);
+
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(request).edit()).isEqualTo("view");
+        }
+
+        CaseManagementEntryFormBean rendered = (CaseManagementEntryFormBean) forms.get(
+                ChartProgramContext.formKey(request, "101"));
+        assertThat(rendered.getCaseNote().getId()).isNull();
+        assertThat(rendered.isLockPending()).isFalse();
+        assertThat(session.getAttribute(ChartSessionKeys.noteLockedElsewhere("101"))).isEqualTo(Boolean.TRUE);
+        assertThat(((io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock) session.getAttribute("casemgmtNoteLock101"))
+                .getNoteId()).isZero();
     }
 
     @ParameterizedTest

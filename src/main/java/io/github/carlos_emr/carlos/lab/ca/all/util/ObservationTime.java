@@ -3,10 +3,18 @@ package io.github.carlos_emr.carlos.lab.ca.all.util;
 
 import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
+import java.time.DateTimeException;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.format.ResolverStyle;
 import java.util.Date;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * Parses the observation times HL7 message handlers hand back.
+ * Reads the times in HL7 messages, and parses the observation times HL7 message handlers hand back.
  *
  * <p>Kept free of Spring and DAO dependencies so display code (grids, comparators) can read a
  * handler time without loading the legacy result readers.
@@ -14,7 +22,58 @@ import java.util.Date;
  * @since 2026-11-10
  */
 public final class ObservationTime {
+    /** HL7 v2.3.1 TS: YYYY[MM[DD[HH[MM[SS[.S[S[S[S]]]]]]]]][+/-ZZZZ]. */
+    private static final Pattern HL7_TIME =
+            Pattern.compile("(\\d{4}(?:\\d{2}){0,5})(?:(?<=\\d{14})\\.\\d{1,4})?([+-]\\d{4})?");
+    private static final DateTimeFormatter HL7_DIGITS =
+            DateTimeFormatter.ofPattern("uuuuMMddHHmmss").withResolverStyle(ResolverStyle.STRICT);
+    private static final DateTimeFormatter DISPLAYED = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss");
+
     private ObservationTime() { }
+
+    /**
+     * Shows an HL7 time in the time zone of this server, as precisely as it was sent but without
+     * fractions of a second.
+     *
+     * @return empty when nothing was sent or when the text is not an HL7 time, so that a caller can
+     *         turn to the next best time and never shows a date that the laboratory did not send
+     */
+    public static String display(String hl7Time) {
+        Matcher time = HL7_TIME.matcher(hl7Time == null ? "" : hl7Time.trim());
+        if (!time.matches()) return "";
+        String digits = time.group(1);
+        String offset = time.group(2);
+        try {
+            // Some systems write the midnight that ends a day as 24:00 of that day.
+            boolean endOfDay = digits.matches("\\d{8}24(?:00){0,2}");
+            String known = endOfDay ? digits.substring(0, 8) : digits;
+            // What was not sent is filled in to read the value and cut off again when it is shown.
+            LocalDateTime sent = LocalDateTime.parse(known + "00000101000000".substring(known.length()), HL7_DIGITS)
+                    .plusDays(endOfDay ? 1 : 0);
+            ZoneId here = ZoneId.systemDefault();
+            // The offset tells the moment of a time of day. A date on its own stays the date that was sent.
+            var moment = offset == null || digits.length() <= 8
+                    ? sent.atZone(here) : sent.atOffset(ZoneOffset.of(offset)).atZoneSameInstant(here);
+            // One separator is shown before every field after the year.
+            return DISPLAYED.format(moment).substring(0, digits.length() + digits.length() / 2 - 2);
+        } catch (DateTimeException notATime) {
+            return "";
+        }
+    }
+
+    /**
+     * The digits of an HL7 time that carries a fraction of a second or an offset, in the time zone of
+     * this server, for the message parsers that read a time only as {@code YYYYMMDD[HH[MM[SS]]]}.
+     *
+     * @return the value as it was sent when it is digits alone, is less than a date or is not an HL7 time
+     */
+    public static String serverDigits(String hl7Time) {
+        return isQualifiedDate(hl7Time) ? display(hl7Time).replaceAll("\\D", "") : hl7Time;
+    }
+
+    private static boolean isQualifiedDate(String hl7Time) {
+        return hl7Time != null && !hl7Time.matches("\\d*") && display(hl7Time).length() >= "yyyy-MM-dd".length();
+    }
 
     /**
      * Observation-time layouts the HL7 message parsers hand back. HL7 OBR-7 may carry 14 digits (with

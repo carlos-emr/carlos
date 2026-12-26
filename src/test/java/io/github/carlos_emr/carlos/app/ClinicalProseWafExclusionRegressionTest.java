@@ -75,8 +75,12 @@ class ClinicalProseWafExclusionRegressionTest {
     private static final List<String> PER_ROW_PROSE_ROUTES = List.of(
             "encounter/Measurements", "oscarMDS/SubmitLab", "demographic/Contact",
             "waitinglist/SetupDisplayWaitingList", "documentManager/SaveAnnotatedDocument");
-    /** The rules that may drop CRS 921110 from the raw body: the two editor uploads, the prose routes, and FHIR $process-message. */
-    private static final Set<String> BODY_SMUGGLING_EXCLUSION_IDS = Set.of("1050", "1085", "1099", "1315");
+    /**
+     * The rules that may drop CRS 921110 from the raw body: the two editor uploads, the prose routes, FHIR
+     * $process-message, and the two settings forms with keys and certificates.
+     */
+    private static final Set<String> BODY_SMUGGLING_EXCLUSION_IDS =
+            Set.of("1050", "1085", "1099", "1315", "1320", "1321");
     /**
      * The five per-row/indexed prose fields whose names carry a numeric index. They cannot be
      * literal ctl targets, so they are config-time regex exclusions in the AFTER-CRS file; each
@@ -93,6 +97,22 @@ class ClinicalProseWafExclusionRegressionTest {
             "^(?-i:drugName_[0-9]+)\\z", "^(?-i:instructions_[0-9]+)\\z", "^(?-i:rxComment_[0-9]+)\\z");
     private static final String[] RX_CARD_ATTACK_TAGS = {
             "attack-lfi", "attack-rfi", "attack-rce", "attack-injection-php"};
+    /**
+     * The fields of an eReferral message in which people write sentences, by the name the JSON body
+     * processor gives them. The target is written in single quotes, because the pattern holds a "|".
+     */
+    private static final String FHIR_MESSAGE_PROSE_PATTERN =
+            "^(?-i:json[.]entry[.]array_[0-9]+[.]resource[.](?:(?:section[.]array_[0-9]+[.])*text[.]div"
+                    + "|(?:note|reasonCode|orderDetail|dosage|provision[.]action)[.]array_[0-9]+[.]text"
+                    + "|(?:code|reason|statusReason|businessStatus|cancelationReason)[.]text"
+                    + "|comment|description|extraDetails|patientInstruction"
+                    + "|reaction[.]array_[0-9]+[.](?:description|substance[.]text"
+                    + "|(?:note|manifestation)[.]array_[0-9]+[.]text)"
+                    + "|evidence[.]array_[0-9]+[.]code[.]array_[0-9]+[.]text|stage[.]array_[0-9]+[.]summary[.]text"
+                    + "|payload[.]array_[0-9]+[.]content(?:String|Attachment[.]title)"
+                    + "|content[.]array_[0-9]+[.]attachment[.]title|supportingInfo[.]array_[0-9]+[.]display"
+                    + "|extension[.]array_[0-9]+[.](?:valueMarkdown|extension[.]array_[0-9]+[.]valueString)"
+                    + "|(?:(?:item|answer)[.]array_[0-9]+[.])+(?:text|valueString|valueCoding[.]display)))\\z";
     /**
      * The only non-prose exclusion the AFTER-CRS file may carry: the session cookie. The CSRF token
      * is no longer exempted here, where a configuration-time exclusion would cover any value on any
@@ -182,8 +202,12 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1142", "/carlos/admin/ProviderTemplate", "POST", List.of("value")),
                 // The DHDR consent override reason (#3983).
                 Arguments.of("1187", "/carlos/dhdr/consentDecision", "POST", List.of("reason")),
-                // OntarioMD OLIS v4.4 consent override reason.
+                // OntarioMD OLIS v4.4 consent override reason: Refuse, then Continue over FHIR and over HL7.
                 Arguments.of("1188", "/carlos/olis/consentDecision", "POST", List.of("reason")),
+                Arguments.of("1184", "/carlos/olis/consentContext", "POST", List.of("reason")),
+                Arguments.of("1185", "/carlos/olis/query", "POST", List.of("consentReason")),
+                // The message box of the eReferral page.
+                Arguments.of("1186", "/carlos/ereferral/sendMessage", "POST", List.of("messageText")),
                 Arguments.of("1143", "/carlos/casemgmt/ViewForward", "GET", List.of("reason")),
                 Arguments.of("1144", "/carlos/CaseManagementEntry", "GET", List.of("reason")),
                 // 2026.08.0 second-pass sweep: the clinical pages, then (1169 on) the
@@ -278,6 +302,8 @@ class ClinicalProseWafExclusionRegressionTest {
         Stream.of(rule.split("\n"))
                 .map(String::trim)
                 .filter(line -> line.startsWith("ctl:"))
+                // A password is no prose: no rule reads it at all (CredentialFormWafExclusionRegressionTest).
+                .filter(line -> !line.startsWith("ctl:ruleRemoveTargetByTag=OWASP_CRS;ARGS:emailPDFPassword\""))
                 .forEach(line -> {
                     // A target is one literal argument name (the hand-written rules also carry the
                     // bracketed search[value]); the class is exact, so the match cannot backtrack.
@@ -757,11 +783,15 @@ class ClinicalProseWafExclusionRegressionTest {
                     .as("Rx card field %s exempts only its four observed families", pattern)
                     .containsExactlyInAnyOrder(RX_CARD_ATTACK_TAGS);
         }
+        assertThat(tagsByTarget.get("!ARGS:'/" + FHIR_MESSAGE_PROSE_PATTERN + "/'"))
+                .as("the prose of an eReferral message is exempted from exactly the six content-attack tags")
+                .containsExactlyInAnyOrder(CONTENT_ATTACK_TAGS);
         Set<String> allowedTargets = new HashSet<>(AFTER_CRS_INFRASTRUCTURE_TARGETS);
+        allowedTargets.add("!ARGS:'/" + FHIR_MESSAGE_PROSE_PATTERN + "/'");
         PER_ROW_PROSE_PATTERNS.forEach(pattern -> allowedTargets.add("!ARGS:/" + pattern + "/"));
         RX_CARD_PROSE_PATTERNS.forEach(pattern -> allowedTargets.add("!ARGS:/" + pattern + "/"));
         assertThat(tagsByTarget.keySet())
-                .as("exactly the session cookie, four per-row fields and three Rx card fields")
+                .as("exactly the session cookie, five per-row fields, three Rx card fields and eReferral prose")
                 .isEqualTo(allowedTargets);
         assertThat(after)
                 .doesNotContain("\"!ARGS\"")
@@ -792,6 +822,39 @@ class ClinicalProseWafExclusionRegressionTest {
     }
 
     @Test
+    @DisplayName("the eReferral pattern should name the prose fields of a message's resources and nothing else")
+    void shouldLimitFhirPattern_toProseFieldsOfMessageResources() {
+        // Caseless like libmodsecurity's selectors, so a dropped (?-i:...) shows here.
+        Pattern pattern = Pattern.compile(FHIR_MESSAGE_PROSE_PATTERN, Pattern.CASE_INSENSITIVE);
+        String resource = "json.entry.array_12.resource.";
+        for (String field : List.of("text.div", "section.array_1.section.array_0.text.div",
+                "note.array_0.text", "reasonCode.array_1.text", "orderDetail.array_0.text", "dosage.array_0.text",
+                "provision.action.array_0.text", "code.text", "reason.text", "statusReason.text",
+                "businessStatus.text", "cancelationReason.text", "comment", "description", "extraDetails",
+                "patientInstruction", "reaction.array_0.description", "reaction.array_0.substance.text",
+                "reaction.array_0.note.array_0.text", "reaction.array_0.manifestation.array_0.text",
+                "evidence.array_0.code.array_0.text", "stage.array_0.summary.text",
+                "payload.array_0.contentString", "payload.array_0.contentAttachment.title",
+                "content.array_0.attachment.title", "supportingInfo.array_0.display", "extension.array_0.valueMarkdown",
+                "extension.array_0.extension.array_2.valueString", "item.array_3.text",
+                "item.array_0.answer.array_0.valueString", "item.array_0.answer.array_1.valueCoding.display",
+                "item.array_0.item.array_10.answer.array_0.item.array_2.answer.array_0.valueString")) {
+            assertThat(pattern.matcher(resource + field).find()).as("prose field %s", field).isTrue();
+        }
+        for (String name : List.of("json.note.array_0.text", "json.entry.array_0.note.array_0.text",
+                "xjson.entry.array_0.resource.comment", "json.entry.array_0.resource.comment\n",
+                resource + "COMMENT", resource + "comments", resource + "id", resource + "name.array_0.family",
+                resource + "contained.array_0.note.array_0.text", resource + "text.status",
+                resource + "extension.array_0.valueString", resource + "valueString",
+                resource + "content.array_0.attachment.data", resource + "content.array_0.attachment.url",
+                resource + "supportingInfo.array_0.reference", resource + "subject.display",
+                resource + "code.coding.array_0.display", resource + "reaction.array_0.severity",
+                resource + "section.array_0.title")) {
+            assertThat(pattern.matcher(name).find()).as("other name %s stays inspected", name).isFalse();
+        }
+    }
+
+    @Test
     @DisplayName("growth-form and legacy Rx comment names should not inherit global exclusions")
     void shouldKeepGrowthFormCommentNamesOutsideGlobalExclusions() throws IOException {
         for (String form : List.of("formGrowth0_36.jsp", "formGrowthChart.jsp")) {
@@ -807,7 +870,8 @@ class ClinicalProseWafExclusionRegressionTest {
                 "^SecRuleUpdateTargetByTag\\s+\"[^\"]+\"\\s+\"!ARGS:([^\"]+)\"", Pattern.MULTILINE)
                 .matcher(Files.readString(AFTER_CRS_EXCLUSIONS, StandardCharsets.UTF_8));
         while (targets.find()) {
-            String target = targets.group(1);
+            // A pattern that holds a "|" is written in single quotes, which are not part of it.
+            String target = targets.group(1).replaceAll("^'(.*)'$", "$1");
             // PCRE accepts [[] and []] as literal bracket classes; Java needs
             // escaped brackets. Translate those two existing policy constructs.
             Pattern pattern = target.startsWith("/") && target.endsWith("/")

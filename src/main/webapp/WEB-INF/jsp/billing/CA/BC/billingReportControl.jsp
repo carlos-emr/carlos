@@ -171,16 +171,16 @@
         <tr>
             <td width="30%" align="right"><font size="2" color="#333333"
                                                 face="Verdana, Arial, Helvetica, sans-serif"> <input
-                    type="radio" name="reportAction" value="unbilled"
-                <%=reportAction.equals("unbilled")?"checked":""%>> Unbilled <input
-                    type="radio" name="reportAction" value="billed"
-                <%=reportAction.equals("billed")?"checked":""%>> Billed
-                <!--<input type="radio" name="reportAction" value="unsettled"  <%=reportAction.equals("unsettled")?"checked":""%>>
-        Unsettled
-        <input type="radio" name="reportAction" value="billob"  <%=reportAction.equals("billob")?"checked":""%>>
+                    type="radio" name="reportAction" id="reportUnbilled" value="unbilled"
+                <%=reportAction.equals("unbilled")?"checked":""%>> <label for="reportUnbilled">Unbilled</label> <input
+                    type="radio" name="reportAction" id="reportBilled" value="billed"
+                <%=reportAction.equals("billed")?"checked":""%>> <label for="reportBilled"><fmt:message key="billing.bc.report.billed"/></label> <input
+                    type="radio" name="reportAction" id="reportUnsettled" value="unsettled"
+                <%=reportAction.equals("unsettled")?"checked":""%>> <label for="reportUnsettled"><fmt:message key="billing.bc.report.unsettled"/></label></font>
+                <!--<input type="radio" name="reportAction" value="billob"  <%=reportAction.equals("billob")?"checked":""%>>
         OB
           <input type="radio" name="reportAction" value="flu" <%=reportAction.equals("flu")?"checked":""%>>
-        FLU</font>--></td>
+        FLU--></td>
             <td width="50%">
                 <div align="right"></div>
                 <div align="center"><font

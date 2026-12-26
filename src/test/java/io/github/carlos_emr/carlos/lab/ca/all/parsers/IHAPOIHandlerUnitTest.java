@@ -291,4 +291,29 @@ class IHAPOIHandlerUnitTest {
         assertThat(isUnstructured).isEqualTo(
                 !IHAPOIHandler.STRUCTURED.LAB.name().equalsIgnoreCase(handler.getDiagnosticServiceId()));
     }
+
+    /** Interior Health sends its own code first and the LOINC code fourth; either can stand for a missing name. */
+    @ParameterizedTest
+    @CsvSource({"L1.1^FAKE test^1^1742-6, FAKE test", "L1.1^^1^1742-6, 1742-6", "L1.1, L1.1", "'', unnamed"})
+    @DisplayName("should show the code of a result that came without a name")
+    void shouldShowTheCode_whenTheNameIsMissing(String identifier, String shown) throws HL7Exception {
+        IHAPOIHandler handler = createHandler("MSH|^~\\&|LAB|FAKELAB|CARLOS|CLINIC|20261001101500||ORU^R01|FAKE7|P|2.3\r"
+                + "PID|1||9999999999|FAKE-ACC-7|FAKE^PATIENT^||19800102|F\r"
+                + "OBR|1|PL|FAKE-ACC-7|CHEM^Chemistry|R|20261001100000|20261001100000|||||||||||||||||LAB|F\r"
+                + "OBX|1|NM|" + identifier + "||88.8|U/L|0-20|H|||F\r");
+
+        assertThat(MessageHandler.displayName(handler, 0, 0, "unnamed")).isEqualTo(shown);
+    }
+
+    @ParameterizedTest
+    @MethodSource("hl7MessageProvider")
+    @DisplayName("should leave the narrative lines of the sample reports without a name")
+    void shouldLeaveNarrativeLinesUnnamed_inEverySampleReport(String hl7Body) throws HL7Exception {
+        IHAPOIHandler handler = createHandler(hl7Body);
+        for (int i = 0; i < handler.getOBRCount(); i++) {
+            for (int j = 0; j < handler.getOBXCount(i); j++) {
+                assertThat(MessageHandler.displayName(handler, i, j, "unnamed")).isEqualTo(handler.getOBXName(i, j));
+            }
+        }
+    }
 }

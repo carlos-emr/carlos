@@ -24,6 +24,7 @@
 package io.github.carlos_emr.carlos.hospitalReportManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -46,6 +47,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentCommentD
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmFacilitySubClassRuleRepository;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmReportSubClassAssignmentRepository;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMCategory;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
@@ -53,11 +55,13 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentCommen
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentSubClass;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HrmFacilitySubClassRule;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationService;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModify2Action;
 import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
@@ -71,6 +75,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -78,6 +84,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.apache.logging.log4j.core.LogEvent;
 
 /**
  * Clean-room unit tests covering all 11 operations of {@link HrmReportModify2Action} and
@@ -100,6 +107,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
     private HRMDocumentCommentDao hrmDocumentCommentDao;
     private HRMCategoryDao hrmCategoryDao;
     private HrmReportSubClassAssignmentRepository subClassAssignmentRepository;
+    private HrmFacilitySubClassRuleRepository facilitySubClassRuleRepository;
     private DemographicDao demographicDao;
     private ProviderDao providerDao;
     private HrmProviderRoutingService hrmProviderRoutingService;
@@ -112,6 +120,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse response;
     private MockedStatic<ServletActionContext> servletActionContextMock;
     private LoggedInInfo loggedInInfo;
+    private String answer;
 
     @BeforeEach
     void setUp() {
@@ -122,6 +131,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         hrmDocumentCommentDao = mock(HRMDocumentCommentDao.class);
         hrmCategoryDao = mock(HRMCategoryDao.class);
         subClassAssignmentRepository = mock(HrmReportSubClassAssignmentRepository.class);
+        facilitySubClassRuleRepository = mock(HrmFacilitySubClassRuleRepository.class);
         demographicDao = mock(DemographicDao.class);
         providerDao = mock(ProviderDao.class);
         hrmProviderRoutingService = mock(HrmProviderRoutingService.class);
@@ -142,6 +152,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
                 hrmDocumentCommentDao,
                 hrmCategoryDao,
                 subClassAssignmentRepository,
+                facilitySubClassRuleRepository,
                 demographicDao,
                 providerDao,
                 hrmProviderRoutingService,
@@ -207,6 +218,55 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("an unknown recipient is dismissed by POST, with write access, once a provider holds the report")
+    void shouldDismissTheUnknownRecipient_whenAProviderHoldsTheReport() throws Exception {
+        for (String refused : List.of("GET", "HEAD")) {
+            request.setMethod(refused);
+            assertThat(dismissUnknownRecipients()).isEqualTo(405);
+        }
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.WRITE, null))
+                .thenReturn(false, true);
+        assertThatThrownBy(this::dismissUnknownRecipients)
+                .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_hrm)");
+        verify(hrmProviderRoutingService, never()).dismissUnknownRecipients(anyInt());
+
+        stubOpenDocument(77);
+        when(hrmProviderRoutingService.dismissUnknownRecipients(77)).thenReturn(false, true);
+        assertThat(dismissUnknownRecipients()).as("no provider holds the report").isEqualTo(400);
+
+        assertThat(dismissUnknownRecipients()).isEqualTo(200);
+        assertThat(JSON.readTree(answer).get("unknownRecipients").asBoolean(true)).isFalse();
+    }
+
+    /** Sends the request, leaves a new one behind and returns the status. */
+    private int dismissUnknownRecipients() throws Exception {
+        request.setParameter("method", "dismissUnknownRecipients");
+        request.setParameter("reportId", "77");
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        int status = response.getStatus();
+        answer = response.getContentAsString();
+        resetHttp();
+        return status;
+    }
+
+    @Test
+    @DisplayName("signOff of an update records the review of that version only")
+    void shouldSignOnlyTheReviewedVersion_whenAnUpdateIsSignedOff() throws Exception {
+        HRMDocument update = stubOpenDocument(78);
+        update.setParentReport(77);
+        when(hrmProviderRoutingService.setSignedOff(eq(78), eq("999998"), eq(1), any(Date.class))).thenReturn(1);
+        request.setParameter("method", "signOff");
+        request.setParameter("reportId", "78");
+        request.setParameter("signedOff", "1");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        verify(hrmProviderRoutingService).setSignedOff(eq(78), eq("999998"), eq(1), any(Date.class));
+        verify(hrmProviderRoutingService, never()).setSignedOff(eq(77), any(), anyInt(), any());
+        assertThat(JSON.readTree(response.getContentAsString()).get("clearedCount").asInt()).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("assignProvider validates ProviderDao existence and delegates under findForUpdate lock")
     void shouldValidateProviderBeforeAssigning() throws Exception {
         stubOpenDocument(77);
@@ -217,7 +277,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
-        verify(hrmProviderRoutingService, never()).assignProvider(anyInt(), anyString());
+        verify(hrmProviderRoutingService, never()).assignProvider(anyInt(), anyString(), any());
 
         resetHttp();
         Provider targetProv = new Provider();
@@ -232,7 +292,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         JsonNode body = JSON.readTree(response.getContentAsString());
         assertThat(body.get("success").asBoolean()).isTrue();
         assertThat(body.get("message").asText()).isEqualTo("Success");
-        verify(hrmProviderRoutingService).assignProvider(77, "999999");
+        verify(hrmProviderRoutingService).assignProvider(77, "999999", "999998");
         assertThat(observedIsolations).containsOnly(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
@@ -281,10 +341,15 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
 
         // Failure in deleteByHrmDocumentId must NOT be swallowed
         resetHttp();
-        doThrow(new IllegalStateException("db failure")).when(hrmDocumentToDemographicDao).deleteByHrmDocumentId(77);
+        doThrow(new IllegalStateException("FAKE clinical text")).when(hrmDocumentToDemographicDao).deleteByHrmDocumentId(77);
         request.setParameter("method", "removeDemographic");
         request.setParameter("reportId", "77");
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        try (LogCapture log = LogCapture.forLogger(HrmReportMutationService.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(log.messages()).singleElement().asString()
+                    .contains("java.lang.IllegalStateException").doesNotContain("FAKE clinical text");
+            assertThat(log.events()).extracting(LogEvent::getThrown).containsOnlyNulls();
+        }
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(JSON.readTree(response.getContentAsString()).get("success").asBoolean()).isFalse();
     }
@@ -325,6 +390,51 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         assertThat(ownedSubClass.isActive()).isTrue();
     }
 
+    @ParameterizedTest(name = "stored category {0}")
+    @CsvSource(nullValues = "none", value = {"41, 42", "7, 7", "none, none"})
+    @DisplayName("a mapped category follows the active sub-class; one that a person chose stays")
+    void shouldFollowTheMappedCategory_whenAnotherSubClassIsMadeActive(Integer stored, Integer expected)
+            throws Exception {
+        HRMDocument report = stubOpenDocument(77);
+        report.setClassName("Diagnostic Imaging Report");
+        report.setSourceFacility("FAKE");
+        report.setHrmCategoryId(stored);
+        HRMDocumentSubClass former = subClass(900, "CT1", true);
+        HRMDocumentSubClass chosen = subClass(901, "US1", false);
+        when(subClassAssignmentRepository.find(901)).thenReturn(chosen);
+        when(subClassAssignmentRepository.findActiveByDocumentId(77)).thenReturn(List.of(former));
+        mapCategory("CT1", 41);
+        mapCategory("US1", 42);
+        request.setParameter("method", "makeActiveSubClass");
+        request.setParameter("reportId", "77");
+        request.setParameter("subClassId", "901");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(chosen.isActive()).isTrue();
+        assertThat(report.getHrmCategoryId()).isEqualTo(expected);
+    }
+
+    private static HRMDocumentSubClass subClass(int id, String name, boolean active) {
+        HRMDocumentSubClass subClass = new HRMDocumentSubClass();
+        subClass.setId(id);
+        subClass.setHrmDocumentId(77);
+        subClass.setSubClass(name);
+        subClass.setSubClassMnemonic("OBR-" + name);
+        subClass.setActive(active);
+        return subClass;
+    }
+
+    private void mapCategory(String subClass, int categoryId) {
+        HRMCategory category = new HRMCategory();
+        category.setId(categoryId);
+        HrmFacilitySubClassRule rule = new HrmFacilitySubClassRule();
+        rule.setHrmCategory(category);
+        when(facilitySubClassRuleRepository.findApplicable(
+                "Diagnostic Imaging Report", subClass, "FAKE", "OBR-" + subClass)).thenReturn(rule);
+    }
+
     @Test
     @DisplayName("makeIndependent detaches child and promotes a remaining child when detaching a root or self-parent")
     void shouldDetachChildAndPromoteNewRoot_inMakeIndependent() throws Exception {
@@ -349,6 +459,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         assertThat(root.getParentReport()).isNull();
         assertThat(child1.getParentReport()).isNull();
         assertThat(child2.getParentReport()).isEqualTo(81);
+        assertThat(List.of(root, child1, child2)).extracting(HRMDocument::isIndependent).containsExactly(true, false, false);
         verify(hrmDocumentDao).merge(root);
         verify(hrmDocumentDao).merge(child1);
         verify(hrmDocumentDao).merge(child2);

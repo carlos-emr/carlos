@@ -285,6 +285,70 @@ class AddEForm2ActionTemplateWriteUnitTest extends CarlosUnitTestBase {
         assertThat(values.getValue().get(names.getValue().indexOf("many"))).isEqualTo("a");
     }
 
+    /**
+     * The page reports which boxes and lists it showed empty, since a browser posts nothing for them.
+     * The report shapes the stored form only: it is no field, so it gets no value row.
+     */
+    @Test
+    void shouldStoreBoxesAndListsAsShown_fromThePagesReport() throws Exception {
+        eFormUtilMock.close();
+        eFormUtilMock = mockStatic(EFormUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        eFormUtilMock.when(() -> EFormUtil.addEFormValues(any(), any(), anyInt(), anyInt(), anyInt()))
+                .then(invocation -> null);
+        eFormUtilMock.when(() -> EFormUtil.writeEformTemplate(any(), any(), any(), any(), anyString(), anyString(), anyString()))
+                .then(invocation -> null);
+        HashMap<String, Object> template = new HashMap<>();
+        template.put("formName", "Boxes");
+        template.put("formHtml", "<html><body><form>"
+                + "<input type='checkbox' id='cleared' name='cleared' checked>"
+                + "<input type='checkbox' id='offByScript' name='offByScript' checked>"
+                + "<input type='checkbox' id='first' name='shared'><input type='checkbox' id='second' name='shared'>"
+                + "<select name='many' multiple><option selected>a</option></select>"
+                + "</form></body></html>");
+        template.put("formSubject", "");
+        template.put("formDate", "");
+        template.put("formFileName", "boxes.html");
+        template.put("formCreator", "doc1");
+        eFormUtilMock.when(() -> EFormUtil.loadEForm(anyString())).thenReturn(template);
+        mockRequest.setParameter("shared", "on");
+        mockRequest.setParameter("carlos-choice-state", choiceState(
+                "{\"boxes\":{\"cleared\":\"0\",\"shared\":\"01\"},\"emptyLists\":[\"many\"]}"));
+        mockRequest.setParameter("saveAsEdoc", "true");
+        doThrow(new io.github.carlos_emr.carlos.utility.PDFGenerationException("synthetic render failure"))
+                .when(mockDocumentAttachmentManager).saveEFormAsEDoc(any(), any());
+        AddEForm2Action action = spy(new AddEForm2Action());
+        doReturn("Synthetic post-save failure").when(action).getText(anyString());
+
+        action.execute();
+
+        var savedForm = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.eform.data.EForm.class);
+        verify(mockEformDataManager).saveEformData(any(LoggedInInfo.class), savedForm.capture());
+        org.jsoup.nodes.Document html = org.jsoup.Jsoup.parse(savedForm.getValue().getFormHtml());
+        assertThat(html.select("input[checked]").eachAttr("id")).containsExactly("offByScript", "second");
+        assertThat(html.select("option[selected]")).isEmpty();
+        var names = org.mockito.ArgumentCaptor.forClass(java.util.ArrayList.class);
+        eFormUtilMock.verify(() -> EFormUtil.addEFormValues(names.capture(), any(), eq(42), eq(1), eq(123)));
+        assertThat(names.getValue()).contains("shared").doesNotContain("carlos-choice-state", "cleared", "many");
+    }
+
+    @Test
+    void shouldRefuseSave_whenTheReportOfBoxesCannotBeRead() {
+        mockRequest.setParameter("carlos-choice-state", choiceState("{\"boxes\":{\"FAKE-field\":\"maybe\"},\"emptyLists\":[]}"));
+        AddEForm2Action action = spy(new AddEForm2Action());
+        doReturn("FAKE refusal").when(action).getText("eform.submitProseRefused");
+
+        assertThat(action.execute()).isEqualTo("none");
+
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        verify(mockEformDataManager, never()).saveEformData(any(), any());
+        verifyTemplateWritten(false);
+    }
+
+    private static String choiceState(String json) {
+        return java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
     @Test
     void shouldWriteChartTemplateOnlyOnce_whenSubmissionIsReplayed() throws Exception {
         mockRequest.setParameter("saveAsEdoc", "true");

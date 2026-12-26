@@ -22,8 +22,14 @@
  */
 package io.github.carlos_emr.carlos.integration.smart.service;
 
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdSettingException;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforcementService;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.time.Instant;
+import java.util.Objects;
+import org.apache.logging.log4j.Logger;
+import org.springframework.beans.BeansException;
+import org.springframework.beans.factory.ObjectFactory;
 
 /**
  * Verifies live Direct ONE ID grants for SMART-on-FHIR token issuance and bearer resource access,
@@ -51,15 +57,22 @@ public class SmartDirectOneIdVerifier {
         }
     }
 
-    private final OneIdGrantEnforcementService enforcementService;
+    private static final Logger logger = MiscUtils.getLogger();
+    private static final String UNAVAILABLE = "ONEID_ENFORCEMENT_UNAVAILABLE";
+
+    private final ObjectFactory<OneIdGrantEnforcementService> enforcementService;
 
     /**
      * Constructs the verifier backed by {@link OneIdGrantEnforcementService}.
      *
-     * @param enforcementService OneIdGrantEnforcementService optional enforcement bean (fails closed if null)
+     * <p>The service is looked up when a grant is checked. The web filters of the SMART addresses
+     * need this verifier at start-up in every province, and a wrong ONE ID setting must not keep
+     * them, and with them CARLOS, from starting.</p>
+     *
+     * @param enforcementService ObjectFactory&lt;OneIdGrantEnforcementService&gt; looks the service up
      */
-    public SmartDirectOneIdVerifier(OneIdGrantEnforcementService enforcementService) {
-        this.enforcementService = enforcementService;
+    public SmartDirectOneIdVerifier(ObjectFactory<OneIdGrantEnforcementService> enforcementService) {
+        this.enforcementService = Objects.requireNonNull(enforcementService, "enforcementService");
     }
 
     /**
@@ -69,11 +82,19 @@ public class SmartDirectOneIdVerifier {
      * @return VerificationResult live verdict and upper-bound lifetime cap
      */
     public VerificationResult verify(Long oneIdBrowserGrantId) {
-        if (oneIdBrowserGrantId == null || enforcementService == null) {
-            return VerificationResult.denied("ONEID_ENFORCEMENT_UNAVAILABLE");
+        if (oneIdBrowserGrantId == null) {
+            return VerificationResult.denied(UNAVAILABLE);
+        }
+        OneIdGrantEnforcementService enforcement;
+        try {
+            enforcement = enforcementService.getObject();
+        } catch (BeansException e) {
+            logger.error("A SMART connection made with ONE ID is refused because ONE ID is unavailable: {}",
+                    OneIdSettingException.describe(e));
+            return VerificationResult.denied(UNAVAILABLE);
         }
         OneIdGrantEnforcementService.DirectGrantCheckResult check =
-                enforcementService.validateDirectGrantById(oneIdBrowserGrantId);
+                enforcement.validateDirectGrantById(oneIdBrowserGrantId);
         if (check == null || !check.valid()) {
             return VerificationResult.denied(check == null ? "ONEID_GRANT_INVALID" : check.refusalReason());
         }

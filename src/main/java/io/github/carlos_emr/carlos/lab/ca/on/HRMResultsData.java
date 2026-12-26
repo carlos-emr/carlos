@@ -23,11 +23,15 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.on;
 
+import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.DateSearchType;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionOrdering;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmReportDate;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
@@ -36,9 +40,12 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProvid
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
+import io.github.carlos_emr.carlos.integration.hrm.service.HrmReportStatusBanner;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -47,22 +54,28 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Predicate;
+import org.apache.logging.log4j.Logger;
 
 /**
  * Assembles Hospital Report Manager (HRM) {@link LabResultData} inbox rows with
- * pre-load patient-access filtering, document deduplication, cross-patient version
- * grouping, strictly transitive version-recency ordering, {@code accessionNumber = null},
+ * pre-load patient-access filtering, document deduplication, version choice before paging,
+ * strictly transitive version-recency ordering, {@code accessionNumber = null},
  * and cancelled-report status mapping (#7307 P1 / #6928 W2B-D10-07).
  *
  * @since 2026-12-19
  */
 public class HRMResultsData {
 
+    private static final Logger logger = MiscUtils.getLogger();
+
     private static final String DATE_TIME_PATTERN = "yyyy-MM-dd HH:mm:ss";
     private static final String ANY_PROVIDER = "%";
     private static final String UNASSIGNED_PROVIDER = "-1";
+
+    private boolean pageOccupied;
 
     /**
      * Default constructor resolving Spring collaborators lazily per call.
@@ -182,6 +195,8 @@ public class HRMResultsData {
         HRMDocumentDao documentDao = SpringUtils.getBean(HRMDocumentDao.class);
         SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+        HrmVersionService.InboxVersions versions =
+                inboxVersions(SpringUtils.getBean(HrmVersionService.class), providerNo, status);
         List<HRMDocumentToProvider> routingRows = toProviderDao.findForInbox(
                 normalizedProvider,
                 demographicNumbers,
@@ -193,11 +208,16 @@ public class HRMResultsData {
                 isPaged,
                 page,
                 pageSize,
-                signedOffSince);
+                signedOffSince,
+                versions.superseded());
 
+        pageOccupied = routingRows != null && !routingRows.isEmpty();
         if (routingRows == null || routingRows.isEmpty()) {
             return Collections.emptyList();
         }
+
+        boolean datedByReceipt = SpringUtils.getBean(InboxDateSearchTypeResolver.class).resolve()
+                == DateSearchType.RECEIVED_CREATED;
 
         // Obtain read-only access filter ONCE before iterating provider routes.
         Predicate<Collection<HRMDocumentToDemographic>> accessFilter =
@@ -230,29 +250,38 @@ public class HRMResultsData {
             }
             HRMReport report = HRMReportParser.parseReport(loggedInInfo, doc.getReportFile());
             if (report == null) {
-                continue;
+                logger.warn("HRM report {} is on file but could not be read", LogSafe.sanitize(String.valueOf(docId)));
             }
 
             Demographic linkedPatient = loadFirstLinkedPatient(loggedInInfo, demographicManager, links);
-            LabResultData mappedRow = mapToLabResultData(doc, route, report, linkedPatient);
+            LabResultData mappedRow = mapToLabResultData(
+                    doc, route, report, linkedPatient, datedByReceipt, loggedInInfo.getLocale());
+            if (report == null) {
+                // The row stays, or nobody would learn that a report is waiting.
+                mappedRow.label = HRMUtil.unreadableName(doc, mappedRow.label, loggedInInfo.getLocale());
+            }
             HrmVersionService.ReportGroup group =
-                    HrmVersionService.ReportGroup.forLinks(report, links, docId.intValue());
+                    HrmVersionService.ReportGroup.forLinks(report, links, doc);
 
             grouped.computeIfAbsent(group, ignored -> new ArrayList<>())
                     .add(new CandidateInboxEntry(docId, report, mappedRow));
         }
 
         List<LabResultData> finalResults = new ArrayList<>(grouped.size());
-        for (List<CandidateInboxEntry> groupEntries : grouped.values()) {
-            groupEntries.sort((a, b) -> HrmVersionOrdering.NEWEST_FIRST.compare(
-                    HrmVersionOrdering.VersionKey.of(a.docId(), a.report()),
-                    HrmVersionOrdering.VersionKey.of(b.docId(), b.report())));
+        for (List<CandidateInboxEntry> versionsOfReport : grouped.values()) {
+            List<CandidateInboxEntry> groupEntries = HrmVersionOrdering.newestFirst(versionsOfReport,
+                    entry -> HrmVersionOrdering.VersionKey.of(entry.docId(), entry.report()));
 
             CandidateInboxEntry winner = groupEntries.get(0);
             LabResultData winnerRow = winner.row();
+            if (versions.cancellationUndecided().contains(winner.docId())) {
+                winnerRow.label = HRMUtil.versionCancelledName(winnerRow.label, loggedInInfo.getLocale());
+            }
+            winnerRow.getDuplicateLabIds().addAll(versions.earlierVersionsOf(winner.docId()));
             for (int i = 1; i < groupEntries.size(); i++) {
                 Integer earlierId = groupEntries.get(i).docId();
-                if (earlierId != null && !earlierId.equals(winner.docId())) {
+                if (earlierId != null && !earlierId.equals(winner.docId())
+                        && !winnerRow.getDuplicateLabIds().contains(earlierId)) {
                     winnerRow.getDuplicateLabIds().add(earlierId);
                 }
             }
@@ -260,6 +289,52 @@ public class HRMResultsData {
         }
 
         return finalResults;
+    }
+
+    /**
+     * Counts the unsigned reports of one provider's inbox that the user may see: the rows
+     * {@link #populateHRMdocumentsResultsData} lists over all pages, without reading the report files.
+     *
+     * @param loggedInInfo LoggedInInfo authenticated session context
+     * @param providerNo   String provider number, {@code "0"} (unassigned), or null/empty (any provider)
+     * @return int number of reports, each counted once
+     */
+    public static int countUnsigned(LoggedInInfo loggedInInfo, String providerNo) {
+        HRMDocumentToDemographicDao toDemoDao = SpringUtils.getBean(HRMDocumentToDemographicDao.class);
+        Predicate<Collection<HRMDocumentToDemographic>> accessFilter =
+                HRMReportAccess.listFilter(SpringUtils.getBean(SecurityInfoManager.class), loggedInInfo, false);
+        return (int) SpringUtils.getBean(HRMDocumentToProviderDao.class).findForInbox(
+                        normalizeProviderNo(providerNo), List.of(), null, null, null, 2, 0, false, null, null, null,
+                        inboxVersions(SpringUtils.getBean(HrmVersionService.class), providerNo, "N").superseded())
+                .stream()
+                .map(HRMDocumentToProvider::getHrmDocumentId)
+                .distinct()
+                .filter(report -> accessFilter.test(toDemoDao.findByHrmDocumentId(report)))
+                .count();
+    }
+
+    /**
+     * Whether the page read last held any report, those the user may not see included. An empty list
+     * from an occupied page is not the end of the inbox: the next page can hold reports they may see.
+     *
+     * @return boolean true when the last {@code populateHRMdocumentsResultsData} call found stored reports
+     */
+    public boolean isPageOccupied() {
+        return pageOccupied;
+    }
+
+    /**
+     * Chooses the report versions one inbox view offers. The sidebar counts call this too, so that they
+     * agree with the rows.
+     *
+     * @param versions   HrmVersionService version service
+     * @param providerNo String provider number, {@code "0"} (unclaimed), or null/empty (any provider)
+     * @param status     String status code of the view
+     * @return HrmVersionService.InboxVersions the newest versions and the earlier ones they replace
+     */
+    public static HrmVersionService.InboxVersions inboxVersions(
+            HrmVersionService versions, String providerNo, String status) {
+        return versions.inboxVersions(normalizeProviderNo(providerNo), Integer.valueOf(normalizeSignedOffFilter(status)));
     }
 
     /**
@@ -300,7 +375,8 @@ public class HRMResultsData {
     }
 
     private static LabResultData mapToLabResultData(
-            HRMDocument doc, HRMDocumentToProvider route, HRMReport report, Demographic patient) {
+            HRMDocument doc, HRMDocumentToProvider route, HRMReport report, Demographic patient,
+            boolean datedByReceipt, Locale locale) {
         LabResultData row = new LabResultData(LabResultData.HRM);
         row.labType = LabResultData.HRM;
         row.discipline = "HRM";
@@ -309,16 +385,26 @@ public class HRMResultsData {
         // never collapse distinct patients' HRM reports across facilities.
         row.accessionNumber = null;
 
-        Date received = doc.getTimeReceived();
-        row.setDateObj(received);
-        row.dateTime = received == null ? "" : new SimpleDateFormat(DATE_TIME_PATTERN).format(received);
+        // The date the inbox searches by, so that a row never seems to lie outside the dates asked for.
+        // The other one stands in when it is missing: every row needs a date to sort by. The reader sees only
+        // what the hospital gave, or the time of receipt when the inbox goes by that.
+        Date reported = HrmReportDate.order(doc, report);
+        Date searched = datedByReceipt ? doc.getTimeReceived() : reported;
+        Date other = datedByReceipt ? reported : doc.getTimeReceived();
+        Date order = searched == null ? other : searched;
+        row.setDateObj(order);
+        SimpleDateFormat dateFormat = new SimpleDateFormat(DATE_TIME_PATTERN);
+        row.setDateTimeOrder(order == null ? "" : dateFormat.format(order));
+        row.dateTime = datedByReceipt && searched != null
+                ? row.getDateTimeOrder() : HrmReportDate.textOrUnknown(doc, report, dateFormat, locale);
 
-        String normalizedStatus = normalizeStatus(report.getResultStatus(), doc.getReportStatus());
+        String normalizedStatus = normalizeStatus(
+                report == null ? null : report.getResultStatus(), doc.getReportStatus());
         row.reportStatus = normalizedStatus;
         row.resultStatus = normalizedStatus;
         row.finalRes = "S".equalsIgnoreCase(normalizedStatus);
         // Spec-Authorized Fix #7307 P1: cancelled HRM reports must never appear as Final.
-        row.cancelledReport = "C".equalsIgnoreCase(normalizedStatus);
+        row.cancelledReport = HrmReportStatusBanner.isCancelled(normalizedStatus);
 
         boolean signedOff = route.getSignedOff() != null && route.getSignedOff().intValue() == 1;
         row.acknowledgedStatus = signedOff ? "A" : "N";
@@ -331,6 +417,12 @@ public class HRMResultsData {
             row.sex = patient.getSex();
             // Null-safe: preserves null when the linked patient has no HIN.
             row.healthNumber = patient.getHin();
+        } else if (report == null) {
+            row.isMatchedToPatient = Boolean.FALSE;
+            row.setLabPatientId("-1");
+            // The inbox's own placeholder; without a name the row would have no link to open.
+            row.patientName = "Not, Assigned";
+            row.sex = "";
         } else {
             row.isMatchedToPatient = Boolean.FALSE;
             row.setLabPatientId("-1");
@@ -340,7 +432,7 @@ public class HRMResultsData {
             row.healthNumber = (reportHcn == null || reportHcn.isBlank()) ? null : reportHcn;
         }
 
-        row.requestingClient = report.getSendingAuthor();
+        row.requestingClient = report == null ? "" : report.getSendingAuthor();
         row.priority = "";
         row.description = doc.getDescription() == null ? "" : doc.getDescription();
         row.label = resolveInboxLabel(doc, report);
@@ -350,6 +442,9 @@ public class HRMResultsData {
     private static String resolveInboxLabel(HRMDocument doc, HRMReport report) {
         if (doc.getDescription() != null && !doc.getDescription().isBlank()) {
             return doc.getDescription().trim();
+        }
+        if (report == null) {
+            return doc.getReportType() == null ? "" : doc.getReportType().trim();
         }
         String subClass = report.getFirstReportSubClass();
         if (subClass != null && !subClass.isBlank()) {

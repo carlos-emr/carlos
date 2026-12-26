@@ -89,6 +89,7 @@
         </select></td>
     </tr>
 
+    <c:if test="${not empty roles}">
     <tr>
         <td bgcolor="#EEEEFF">Role:</td>
         <td bgcolor="#EEEEFF"><select name="searchRoleId" id="searchRoleId">
@@ -100,6 +101,7 @@
             </c:forEach>
         </select></td>
     </tr>
+    </c:if>
 
     <tr>
         <td bgcolor="#EEEEFF" colspan="2"><input type="submit" name="submit" value="Submit" onclick="this.form.method.value='search'"/></td>

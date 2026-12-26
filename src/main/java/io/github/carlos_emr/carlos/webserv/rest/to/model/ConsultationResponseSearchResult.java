@@ -47,6 +47,7 @@ public class ConsultationResponseSearchResult {
     private EmbeddedProviderTo1 provider;
     @JsonFormat(shape = JsonFormat.Shape.NUMBER)
     private Date appointmentDate;
+    private boolean appointmentTimeSet;
     private Date lastFollowUp;
     private Date referralDate;
     private Date responseDate;
@@ -96,6 +97,16 @@ public class ConsultationResponseSearchResult {
 
     public void setAppointmentDate(Date appointmentDate) {
         this.appointmentDate = appointmentDate;
+    }
+
+    /** False when the appointment has only a date: {@link #getAppointmentDate()} is then midnight. JSON only. */
+    @jakarta.xml.bind.annotation.XmlTransient
+    public boolean isAppointmentTimeSet() {
+        return appointmentTimeSet;
+    }
+
+    public void setAppointmentTimeSet(boolean appointmentTimeSet) {
+        this.appointmentTimeSet = appointmentTimeSet;
     }
 
     public Date getLastFollowUp() {

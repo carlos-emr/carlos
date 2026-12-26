@@ -26,21 +26,48 @@
     'use strict';
 
     /**
-     * Navigates to the BC private billing preview route with URLSearchParams-encoded
-     * statement selection references and the clinic-billing toggle.
+     * Opens the print preview with a POST. The list has no paging and offers Select All, and the
+     * server refuses an address over 16 KB, so the selection is sent in the body.
+     *
+     * @param {string} previewUrl base Struts preview endpoint URL
+     * @param {string} billIds JSON array of statement references
+     * @param {boolean} billToClinic whether to override payee with clinic info
+     * @param {string} providerId provider whose bills are printed, '%' for all
+     */
+    function postStatementPreview(previewUrl, billIds, billToClinic, providerId) {
+        // share/javascript/carlosCsrfForm.js: adds the session's CSRF token, or tells the user why not.
+        window.carlosPostForm(previewUrl, {
+            billIds: billIds,
+            billToClinic: String(Boolean(billToClinic)),
+            providerId: providerId
+        });
+    }
+
+    /**
+     * Opens the statement list for one provider.
+     *
+     * @param {string} listUrl base Struts list endpoint URL
+     * @param {string} providerId provider number, '%' for all
+     */
+    function openStatementList(listUrl, providerId) {
+        const params = new URLSearchParams();
+        params.set('providerId', providerId || '%');
+        window.location.assign(listUrl + '?' + params.toString());
+    }
+
+    /**
+     * Opens the print preview for the selected statements.
      *
      * @param {string} previewUrl base Struts preview endpoint URL
      * @param {Array<{demographicNumber: number, recipientId: string}>} selections selected statements
      * @param {boolean} billToClinic whether to override payee with clinic info
+     * @param {string} providerId provider whose bills are printed, '%' for all
      */
-    function openStatementPreview(previewUrl, selections, billToClinic) {
+    function openStatementPreview(previewUrl, selections, billToClinic, providerId) {
         if (!previewUrl || !selections || selections.length === 0) {
             return;
         }
-        const params = new URLSearchParams();
-        params.set('billIds', JSON.stringify(selections));
-        params.set('billToClinic', String(Boolean(billToClinic)));
-        window.location.assign(previewUrl + '?' + params.toString());
+        postStatementPreview(previewUrl, JSON.stringify(selections), billToClinic, providerId);
     }
 
     /**
@@ -75,6 +102,9 @@
 
         const listUrl = container.dataset.listUrl || '';
         const previewUrl = container.dataset.previewUrl || '';
+        // The provider the rows are for. The select can differ: a browser that returns to this page puts back the
+        // choice that led away from it.
+        const listedProviderId = container.dataset.providerId || '%';
         const providerFilter = document.getElementById('carlos-bc-provider-filter');
         const billToClinicToggle = document.getElementById('carlos-bc-bill-to-clinic');
         const printSelectedBtn = document.getElementById('carlos-bc-print-selected');
@@ -103,9 +133,7 @@
                 if (!listUrl) {
                     return;
                 }
-                const params = new URLSearchParams();
-                params.set('providerId', providerFilter.value || '%');
-                window.location.assign(listUrl + '?' + params.toString());
+                openStatementList(listUrl, providerFilter.value);
             });
         }
 
@@ -132,7 +160,8 @@
                 openStatementPreview(
                     previewUrl,
                     selectedRefs,
-                    Boolean(billToClinicToggle && billToClinicToggle.checked)
+                    Boolean(billToClinicToggle && billToClinicToggle.checked),
+                    listedProviderId
                 );
             });
         }
@@ -144,7 +173,8 @@
                     openStatementPreview(
                         previewUrl,
                         [ref],
-                        Boolean(billToClinicToggle && billToClinicToggle.checked)
+                        Boolean(billToClinicToggle && billToClinicToggle.checked),
+                        listedProviderId
                     );
                 }
             });
@@ -165,6 +195,7 @@
         const listUrl = toolbar.dataset.listUrl || '';
         const previewUrl = toolbar.dataset.previewUrl || '';
         const billIds = toolbar.dataset.billIds || '';
+        const providerId = toolbar.dataset.providerId || '%';
         const printBtn = document.getElementById('btnPrintStatements');
         const backBtn = document.getElementById('btnBackToStatements');
         const billToClinicToggle = document.getElementById('cbPreviewBillToClinic');
@@ -178,7 +209,7 @@
         if (backBtn) {
             backBtn.addEventListener('click', function () {
                 if (listUrl) {
-                    window.location.assign(listUrl);
+                    openStatementList(listUrl, providerId);
                 }
             });
         }
@@ -188,10 +219,7 @@
                 if (!previewUrl || !billIds) {
                     return;
                 }
-                const params = new URLSearchParams();
-                params.set('billIds', billIds);
-                params.set('billToClinic', String(Boolean(billToClinicToggle.checked)));
-                window.location.assign(previewUrl + '?' + params.toString());
+                postStatementPreview(previewUrl, billIds, billToClinicToggle.checked, providerId);
             });
         }
     }

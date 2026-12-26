@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.hl7.fhir.r4.model.Attachment;
 import org.hl7.fhir.r4.model.BooleanType;
 import org.hl7.fhir.r4.model.Coding;
 import org.hl7.fhir.r4.model.DateTimeType;
@@ -77,18 +78,29 @@ public class SdcQuestionnaireService {
 
     private static final FhirContext FHIR_R4 = EReferralMessageBundleBuilder.FHIR_R4;
     private static final int MAX_NESTING_DEPTH = 16;
+    private static final String UCUM_SYSTEM = "http://unitsofmeasure.org";
+    /** UCUM writes "no unit" as 1; a remark in braces, such as {score}, has no meaning as a unit. */
+    private static final Pattern UCUM_NO_UNIT = Pattern.compile("1?(?:\\{[^{}]*\\})?");
     private static final Pattern ISO_DATE_PATTERN = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}$");
+    /**
+     * Partners send this text, up to many megabytes in one answer, so the search must take time in proportion to its
+     * length. Hence the spaces after {@code <} are never given back, a tag is read only from its last {@code <}, and
+     * {@code (?=on)} stands before each {@code \b}: to answer {@code \b}, Java walks back over all combining marks.
+     */
     private static final Pattern UNSAFE_CONTENT_PATTERN = Pattern.compile(
-            "(?i)<\\s*/?\\s*(?:script|iframe|object|embed|svg|math|form|style)\\b"
+            "(?i)<\\s*+(?:/\\s*+)?(?:script|iframe|object|embed|svg|math|form|style)\\b"
                     + "|javascript\\s*:|vbscript\\s*:|data\\s*:\\s*text/html"
-                    + "|<[^>]*\\bon[a-z]{2,24}\\s*="
-                    + "|\\bon(?:error|load|click|mouseover|mouseout|mouseenter|mouseleave|focus|blur"
+                    + "|<[^<>]*(?=on)\\bon[a-z]{2,24}\\s*="
+                    + "|(?=on)\\bon(?:error|load|click|mouseover|mouseout|mouseenter|mouseleave|focus|blur"
                     + "|input|change|submit|keydown|keyup|keypress|animationstart|toggle|pointerenter)\\s*=");
 
     /**
      * Structured extracted answer row suitable for referral summaries and PDF rendering.
+     *
+     * @param incomplete whether the sender also gave a file or other content that {@code answers} cannot
+     *                   hold; whoever shows the row says so
      */
-    public record ExtractedAnswer(String linkId, String questionText, List<String> answers) {
+    public record ExtractedAnswer(String linkId, String questionText, List<String> answers, boolean incomplete) {
         public ExtractedAnswer {
             answers = answers == null ? List.of() : List.copyOf(answers);
         }
@@ -355,20 +367,25 @@ public class SdcQuestionnaireService {
         }
         for (QuestionnaireResponse.QuestionnaireResponseItemComponent item : items) {
             List<String> values = new ArrayList<>();
+            boolean incomplete = false;
             List<QuestionnaireResponse.QuestionnaireResponseItemComponent> nestedAnswerItems = new ArrayList<>();
             for (QuestionnaireResponse.QuestionnaireResponseItemAnswerComponent ans : item.getAnswer()) {
                 String formatted = formatAnswerValue(ans.getValue());
-                if (formatted != null && !formatted.isBlank()) {
+                boolean isText = formatted != null && !formatted.isBlank();
+                if (isText) {
                     assertSafeRespondentText(formatted);
                     values.add(formatted);
                 }
+                // The title of a file is among the values, the file itself is not. A number may lack its unit.
+                incomplete |= ans.hasValue() && (!isText || ans.getValue() instanceof Attachment
+                        || ans.getValue() instanceof Quantity q && unitOf(q) == null);
                 if (!ans.getItem().isEmpty()) {
                     nestedAnswerItems.addAll(ans.getItem());
                 }
             }
-            if (!values.isEmpty()) {
+            if (!values.isEmpty() || incomplete) {
                 String label = item.getText() != null ? item.getText() : Objects.toString(item.getLinkId(), "");
-                out.add(new ExtractedAnswer(item.getLinkId(), label, values));
+                out.add(new ExtractedAnswer(item.getLinkId(), label, values, incomplete));
             }
             if (!nestedAnswerItems.isEmpty()) {
                 collectExtracted(nestedAnswerItems, out, depth + 1);
@@ -465,13 +482,38 @@ public class SdcQuestionnaireService {
             return c.getDisplay() != null && !c.getDisplay().isBlank() ? c.getDisplay() : c.getCode();
         }
         if (value instanceof Quantity q) {
-            String unit = q.getUnit() != null ? " " + q.getUnit() : "";
-            return q.getValue() != null ? q.getValue().toPlainString() + unit : null;
+            // The comparator changes what the number means: "< 15" is not "15".
+            String comparator = q.getComparator() != null ? q.getComparator().toCode() + " " : "";
+            String unit = Objects.toString(unitOf(q), "");
+            return q.getValue() != null
+                    ? comparator + q.getValue().toPlainString() + (unit.isEmpty() ? "" : " " + unit) : null;
         }
         if (value instanceof Reference r) {
             return r.getDisplay() != null && !r.getDisplay().isBlank() ? r.getDisplay() : r.getReference();
         }
+        if (value instanceof Attachment a) {
+            // Only a name: one that looks like markup is left out and must not stop the whole referral.
+            String title = Objects.toString(a.getTitle(), "");
+            return UNSAFE_CONTENT_PATTERN.matcher(title).find() ? null : title;
+        }
         return value.primitiveValue();
+    }
+
+    /**
+     * The unit to write behind a number: the text of the sender or, without one, a UCUM code. It is empty when the
+     * number has no unit, because "3 1" would be read as another number, and {@code null} when the unit has only a
+     * code that CARLOS cannot read.
+     */
+    private static String unitOf(Quantity q) {
+        String text = Objects.toString(q.getUnit(), "").trim();
+        if (!text.isEmpty() && !"1".equals(text)) {
+            return text;
+        }
+        String code = Objects.toString(q.getCode(), "");
+        if (UCUM_NO_UNIT.matcher(code).matches()) {
+            return "";
+        }
+        return UCUM_SYSTEM.equals(q.getSystem()) ? code : null;
     }
 
     private static String normalizeLanguage(Locale locale) {

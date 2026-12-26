@@ -170,8 +170,8 @@
                 class="io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAddRecord2Action">
             <result name="phoneError" type="chain">demographic/DemographicAdd</result>
             <result name="success">/WEB-INF/jsp/demographic/demographicaddarecord.jsp</result>
-            <result name="duplicate">/WEB-INF/jsp/demographic/demographicaddarecord.jsp</result>
-            <result name="validationError">/WEB-INF/jsp/demographic/demographicaddarecord.jsp</result>
+            <result name="duplicate" type="chain">demographic/DemographicAdd</result>
+            <result name="validationError" type="chain">demographic/DemographicAdd</result>
             <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
             <result name="methodNotAllowed" type="httpheader">
                 <param name="status">405</param>

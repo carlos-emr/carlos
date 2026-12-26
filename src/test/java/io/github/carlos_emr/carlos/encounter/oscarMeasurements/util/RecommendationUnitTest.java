@@ -21,18 +21,28 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.util;
 
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import io.github.carlos_emr.carlos.drools.RuleBaseFactory;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 /**
  * Unit tests for {@link Recommendation}, which generates clinical measurement
@@ -86,6 +96,33 @@ class RecommendationUnitTest {
     @BeforeEach
     void setUp() {
         RuleBaseFactory.flushAllCached();
+    }
+
+    /** The page's own check of a value reads the same cases, in scripts/flowsheet-rule-value.test.js. */
+    @ParameterizedTest(name = "{0} {1} \"{2}\"")
+    @MethodSource("ruleValueCases")
+    void shouldDecideAsTheEditorPage_forEveryRuleValue(String expected, String type, String value) {
+        RecommendationCondition condition = new RecommendationCondition();
+        condition.setType(type);
+        condition.setValue(value);
+        Recommendation recommendation = new Recommendation();
+        recommendation.setStrength("warning");
+        recommendation.setText("FAKE");
+        recommendation.setRecommendationCondition(new ArrayList<>(List.of(condition)));
+
+        var validation = assertThatCode(() -> FlowsheetRuleValidator.validate(recommendation, "WT"));
+
+        if ("refused".equals(expected)) {
+            validation.isInstanceOf(InvalidRuleDefinitionException.class);
+        } else {
+            validation.doesNotThrowAnyException();
+        }
+    }
+
+    static Stream<Arguments> ruleValueCases() throws IOException {
+        JsonNode cases = new ObjectMapper().readTree(Path.of("scripts/fixtures/flowsheet/rule-value-cases.json").toFile());
+        return Stream.of("accepted", "refused", "refusedOnlyByThePage").flatMap(expected -> cases.required(expected).properties().stream()
+                .flatMap(type -> type.getValue().valueStream().map(value -> Arguments.of(expected, type.getKey(), value.asText()))));
     }
 
     /**

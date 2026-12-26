@@ -74,7 +74,7 @@ async function main({cancellation}={}) {
     // STEP 2 + 3: file the document to the patient and route it to the provider.
     const r1 = await postForm(p, c.base + '/documentManager/ManageDocument', {
       method: 'documentUpdateAjax', documentId: doc, docType: 'Received Fax',
-      documentDescription: 'E2E inbound fax', observationDate: '', demog: demo, flagproviders: provider,
+      documentDescription: 'E2E inbound fax', observationDate: '2026-01-20', demog: demo, flagproviders: provider,
     });
     cancellation?.throwIfCancelled();
     must(r1.status === 200, `documentUpdateAjax returned HTTP ${r1.status} (expected 200)`);

@@ -31,6 +31,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -98,5 +99,55 @@ class MDSNativeQueryTypesUnitTest extends CarlosUnitTestBase {
         assertThat(result.finalRes).isFalse();
         assertThat(result.priority).isEqualTo("Stat/Urgent");
         assertThat(result.discipline).isEqualTo("Microbiology");
+    }
+
+    /** A row of the by-patient query; a link without a stored message has nothing but its lab number. */
+    private static Object[] patientRow(int lab, String messageId, Timestamp received, String timing) {
+        return new Object[]{lab, messageId, messageId == null ? null : "FAKE^PATIENT", null, null, null, received,
+                timing, null, messageId == null ? null : "1", null};
+    }
+
+    @Test
+    void shouldListTheOlderReports_whenALinkHasNoStoredMessage() {
+        Timestamp received = Timestamp.valueOf(RECEIVED);
+        when(dao.findMdsResultResultDataByDemoId("42")).thenReturn(Arrays.asList(
+                patientRow(105, "9-105-2", received, "R"), patientRow(103, null, null, null),
+                patientRow(102, "9-102-1", received, "R")));
+
+        var results = new MDSResultsData().populateMDSResultsData2("", "42", "", "", "", "U", null);
+
+        assertThat(results).extracting("segmentID").containsExactly("105", "103", "102");
+        assertThat(results).extracting("attachmentUnavailable").containsExactly(false, true, false);
+        assertThat(results.get(1).getLabel()).isEqualTo("Lab report unavailable");
+        assertThat(results.get(1).getDateObj()).isNull();
+        assertThat(results.get(1).getAttachmentKey()).as("the row still names its report").isEqualTo("MDS:103");
+        assertThat(results).extracting("finalResultsCount").containsExactly(102, 0, 101);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"102,102", "null,null"}, nullValues = "null")
+    void shouldListTheReport_whenItsAccessionNumberHasNoVersion(String messageId, String accession) {
+        when(dao.findMdsResultResultDataByDemoId("42")).thenReturn(Collections.singletonList(new Object[]{
+                102, messageId, "FAKE^PATIENT", null, null, null, Timestamp.valueOf(RECEIVED), "R", null, "1", null}));
+
+        assertThat(new MDSResultsData().populateMDSResultsData2("", "42", "", "", "", "U", null))
+                .singleElement().satisfies(report -> {
+                    assertThat(report.isAttachmentUnavailable()).isFalse();
+                    assertThat(report.accessionNumber).isEqualTo(accession);
+                    assertThat(report.finalResultsCount).as("no final results counted").isEqualTo(100);
+                    assertThat(report.dateTime).isEqualTo("2026-03-04 12:34:56");
+                });
+    }
+
+    @Test
+    void shouldListTheReportAsUnavailable_whenItsRowCannotBeRead() {
+        Timestamp received = Timestamp.valueOf(RECEIVED);
+        when(dao.findMdsResultResultDataByDemoId("42")).thenReturn(Arrays.asList(
+                patientRow(105, "9-105-X", received, "R"), patientRow(102, "9-102-1", received, "R")));
+
+        var results = new MDSResultsData().populateMDSResultsData2("", "42", "", "", "", "U", null);
+
+        assertThat(results).extracting("segmentID").containsExactly("105", "102");
+        assertThat(results).extracting("attachmentUnavailable").containsExactly(true, false);
     }
 }

@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Properties;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -46,6 +48,15 @@ class BuildInfoUnitTest {
         if (date != null) properties.setProperty(BuildInfo.DATE_KEY, date);
         if (job != null) properties.setProperty(BuildInfo.JOB_KEY, job);
         if (number != null) properties.setProperty(BuildInfo.NUMBER_KEY, number);
+        return new BuildInfo(properties);
+    }
+
+    /** A build of {@code version} at {@code date} whose scripts and styles have the checksum {@code assets}. */
+    private static BuildInfo built(String version, String date, String assets) {
+        Properties properties = new Properties();
+        properties.setProperty(BuildInfo.VERSION_KEY, version);
+        properties.setProperty(BuildInfo.DATE_KEY, date);
+        if (assets != null) properties.setProperty(BuildInfo.ASSETS_KEY, assets);
         return new BuildInfo(properties);
     }
 
@@ -88,8 +99,8 @@ class BuildInfoUnitTest {
     @Test
     @DisplayName("should own only the exact address it gives its static files")
     void shouldOwnAssetQuery_forItsOwnTokenOnly() {
-        BuildInfo info = of("2026.08.0", "2026-09-01 10:15:07 AM", "", "");
-        BuildInfo next = of("2026.08.0", "2026-09-01 10:15:08 AM", "", "");
+        BuildInfo info = built("2026.08.0", "2026-09-01 10:15:07 AM", "FAKE-checksum-1");
+        BuildInfo next = built("2026.08.0", "2026-09-01 10:15:07 AM", "FAKE-checksum-2");
         String own = "v=" + info.getAssetVersion();
 
         assertThat(info.isAssetQuery(own)).isTrue();
@@ -101,12 +112,12 @@ class BuildInfoUnitTest {
     }
 
     @Test
-    @DisplayName("should own no address without a build date, which every build of the version would share")
-    void shouldOwnNoAssetQuery_whenDateMissing() {
-        for (String date : new String[]{null, "", "${build.dateTime}"}) {
-            BuildInfo info = of("2026.08.0", date, "", "");
+    @DisplayName("should own no address without a checksum of its files, which other builds may share")
+    void shouldOwnNoAssetQuery_whenChecksumMissing() {
+        for (String checksum : new String[]{null, "", "${build.assetChecksum}"}) {
+            BuildInfo info = built("2026.08.0", "2026-09-01 10:15:07 AM", checksum);
 
-            assertThat(info.isAssetQuery("v=" + info.getAssetVersion())).isFalse();
+            assertThat(info.isAssetQuery("v=" + info.getAssetVersion())).as("checksum %s", checksum).isFalse();
         }
     }
 
@@ -132,9 +143,19 @@ class BuildInfoUnitTest {
         BuildInfo info = BuildInfo.fromClasspath();
 
         assertThat(info.getVersion()).isNotEmpty().doesNotContain("${");
-        // To the second: the asset token is made of it, and two builds of one version must not share that.
         assertThat(info.getBuildDate()).matches("\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d .+");
+        // Written by the checksum step of pom.xml. Without it no browser may keep this build's scripts and styles.
+        assertThat(info.isAssetQuery("v=" + info.getAssetVersion())).as("the stamp has the checksum of the static files").isTrue();
         assertThat(info.getBuildTag()).isNotEqualTo("unknown").doesNotContain("${").startsWith(info.getVersion());
+    }
+
+    @Test
+    @DisplayName("should checksum every script and style sheet of the application in the build")
+    void shouldChecksumAllScriptsAndStyles_inTheBuildStep() throws Exception {
+        // A file that the step leaves out could change without a new address.
+        assertThat(Files.readString(Path.of(System.getProperty("basedir", "."), "pom.xml"))).containsPattern(
+                "<checksum [^>]*totalproperty=\"build\\.assetChecksum\\.value\"[^>]*>\\s*"
+                        + "<fileset dir=\"src/main/webapp\" includes=\"\\*\\*/\\*\\.js,\\*\\*/\\*\\.css\"/>");
     }
 
     @Test
@@ -156,25 +177,34 @@ class BuildInfoUnitTest {
     }
 
     @Test
-    @DisplayName("should derive a stable ten-character lowercase hex asset version from build tag and date")
-    void shouldDeriveAssetVersion_fromBuildIdentity() {
-        BuildInfo first = of("2026.08.0", "2026-09-01 10:15 AM", "carlos-emr-deb", "42");
-        BuildInfo same = of("2026.08.0", "2026-09-01 10:15 AM", "carlos-emr-deb", "42");
-        BuildInfo differentDate = of("2026.08.0", "2026-09-02 10:15 AM", "carlos-emr-deb", "42");
-        BuildInfo oneSecond = of("2026.08.0", "2026-09-01 10:15:42 AM", "", "");
-        BuildInfo nextSecond = of("2026.08.0", "2026-09-01 10:15:43 AM", "", "");
-        BuildInfo differentNumber = of("2026.08.0", "2026-09-01 10:15 AM", "carlos-emr-deb", "43");
-        BuildInfo differentVersion = of("2026.08.1", "2026-09-01 10:15 AM", "carlos-emr-deb", "42");
+    @DisplayName("should give changed files a new address when both builds carry the same version and date")
+    void shouldDeriveAssetVersion_fromTheContentOfTheFiles() {
+        // dpkg-buildpackage fixes the build date to the changelog entry, so these two builds differ only in their files.
+        BuildInfo first = built("2026.08.0", "2026-09-01 10:15:42 AM", "FAKE-checksum-1");
+        BuildInfo changedFiles = built("2026.08.0", "2026-09-01 10:15:42 AM", "FAKE-checksum-2");
+        BuildInfo sameFiles = built("2026.08.1", "2026-09-02 11:16:43 AM", "FAKE-checksum-1");
 
         assertThat(first.getAssetVersion()).matches("[0-9a-f]{10}");
-        assertThat(first.getAssetVersion()).isEqualTo(same.getAssetVersion());
-        assertThat(first.getAssetVersion()).isNotEqualTo(differentDate.getAssetVersion());
-        assertThat(first.getAssetVersion()).isNotEqualTo(differentNumber.getAssetVersion());
-        assertThat(first.getAssetVersion()).isNotEqualTo(differentVersion.getAssetVersion());
-        assertThat(oneSecond.getAssetVersion()).isNotEqualTo(nextSecond.getAssetVersion());
+        assertThat(changedFiles.getAssetVersion()).matches("[0-9a-f]{10}").isNotEqualTo(first.getAssetVersion());
+        assertThat(sameFiles.getAssetVersion()).as("the same files keep their address").isEqualTo(first.getAssetVersion());
         assertThat(BuildInfo.assetVersion())
                 .matches("[0-9a-f]{10}")
                 .isEqualTo(BuildInfo.getInstance().getAssetVersion());
+    }
+
+    @Test
+    @DisplayName("should derive the asset version from build tag and date when the build has no checksum")
+    void shouldDeriveAssetVersion_withoutChecksum() {
+        BuildInfo first = of("2026.08.0", "2026-09-01 10:15:42 AM", "carlos-emr-deb", "42");
+        BuildInfo same = of("2026.08.0", "2026-09-01 10:15:42 AM", "carlos-emr-deb", "42");
+        BuildInfo nextSecond = of("2026.08.0", "2026-09-01 10:15:43 AM", "carlos-emr-deb", "42");
+        BuildInfo differentNumber = of("2026.08.0", "2026-09-01 10:15:42 AM", "carlos-emr-deb", "43");
+        BuildInfo differentVersion = of("2026.08.1", "2026-09-01 10:15:42 AM", "carlos-emr-deb", "42");
+
+        assertThat(first.getAssetVersion()).matches("[0-9a-f]{10}").isEqualTo(same.getAssetVersion());
+        assertThat(first.getAssetVersion()).isNotEqualTo(nextSecond.getAssetVersion());
+        assertThat(first.getAssetVersion()).isNotEqualTo(differentNumber.getAssetVersion());
+        assertThat(first.getAssetVersion()).isNotEqualTo(differentVersion.getAssetVersion());
     }
 
     @Test

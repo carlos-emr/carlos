@@ -27,6 +27,9 @@ const newFormMarkup = {
   // Submits newForm by name only: the server adds no fallback input, only the form default.
   named: '<input type="hidden" id="namedNewForm" name="newForm" value="False">',
 };
+const OLD_PROTOTYPE = `<script>${fs.readFileSync(path.join(__dirname, 'fixtures/eform/old-prototype-imitation.js'), 'utf8')}</script>`;
+const WITHOUT_ITERATOR_TO_ARRAY = '<script>if (window.Iterator) delete window.Iterator.prototype.toArray;</script>';
+let formLibrary = ''; // a script of the form's own, in the head as forms load them
 const fixture = (owned = false, withList = false, newFormVariant = '', subjectVariant = '') => `<!doctype html><html><head>
 <script src="/library/jquery/jquery-3.7.1.min.js"></script>
 <script src="/share/javascript/carlosPhoneInput.js"></script>
@@ -34,6 +37,7 @@ const fixture = (owned = false, withList = false, newFormVariant = '', subjectVa
 <script src="/library/eforms/faxControl.js"></script>
 <script src="/library/eforms/faxControl.js"></script>
 <script src="/js/faxRecipientAutocomplete.js"></script>
+${formLibrary}
 <link rel="stylesheet" href="/eform/eformFloatingToolbar/bootstrap-eform-scoped.min.css">
 <link rel="stylesheet" href="/eform/eformFloatingToolbar/eform_floating_toolbar_custom.css">
 </head><body><form name="saveEForm" action="/eform/addEForm" method="post"${newFormVariant === 'named' ? ' data-carlos-newform-default="true"' : ''}>
@@ -147,6 +151,32 @@ const server = http.createServer((req, res) => {
         return png;
       }, {jsignature: JSIGNATURE, svg: SVG, writeOnSubmit});
     }
+    // Boxes and lists as a clinician leaves them: a default-ticked box and list cleared, the third and
+    // fourth of four boxes that share a name ticked, and one box switched off by the form's script. A
+    // browser posts nothing for the cleared ones and only "on", twice, for the shared name.
+    async function leaveBoxesAndLists() {
+      await page.evaluate(() => {
+        document.forms[0].insertAdjacentHTML('afterbegin', `<div id="choices">
+          <input type="checkbox" name="consent" id="consent" checked><input type="checkbox" name="offByScript" id="offByScript" checked>
+          <input type="checkbox" name="kept" checked>${'<input type="checkbox" name="standing">'.repeat(4)}
+          <select name="areas" id="areas" multiple><option selected>North</option><option selected>South</option></select>
+          <select name="keptAreas" multiple><option selected>East</option></select></div>`);
+        document.getElementById('offByScript').disabled = true;
+      });
+      await page.locator('#consent').uncheck();
+      await page.locator('input[name=standing]').nth(2).check();
+      await page.locator('input[name=standing]').nth(3).check();
+      await page.locator('#areas').selectOption([]);
+    }
+    function assertBoxesAndListsReported(request, label) {
+      const reports = request.getAll('carlos-choice-state');
+      assert.equal(reports.length, 1, `${label}: one report`);
+      assert.match(reports[0], /^[A-Za-z0-9_-]+$/, `${label}: base64url`);
+      assert.deepEqual(JSON.parse(Buffer.from(reports[0], 'base64url').toString('utf8')),
+        {boxes: {consent: '0', standing: '0011'}, emptyLists: ['areas']}, label);
+      assert.deepEqual(request.getAll('standing'), ['on', 'on'], label);
+      for (const name of ['consent', 'offByScript', 'areas']) assert.equal(request.has(name), false, `${label}: ${name}`);
+    }
     function assertCarriedProse(request, reference, expected, label) {
       const nonces = request.getAll('carlos-eform-prose-nonce');
       assert.equal(nonces.length, 1, label);
@@ -173,6 +203,22 @@ const server = http.createServer((req, res) => {
         if (name === 'carlos-data-uri' || name === 'carlos-image-link') continue;
         assert.ok(!/^data:image\/(?:png|jpeg|gif|webp|jsignature);/.test(value), `${label}: ${name} still posts a data URI`);
       }
+    }
+    // A form whose library replaced built-in methods and Element still saves its text, signatures, boxes and lists.
+    async function saveWithOldPrototype(label, library) {
+      formLibrary = library;
+      await open();
+      formLibrary = '';
+      const png = await addSignaturePads();
+      await leaveBoxesAndLists();
+      assert.equal(await page.evaluate(() => Array.from([1], () => 2)[0] === 1 && JSON.stringify([]) === '"[]"'
+        && !(document.body instanceof Element)), true, `${label}: the form's library is in effect`);
+      await page.locator('#remoteSubmitButton').click();
+      await page.waitForURL('**/eform/addEForm');
+      assert.equal(requests.length, 1, label);
+      assertCarriedSignatures(requests[0], png, label);
+      assertBoxesAndListsReported(requests[0], label);
+      assert.ok(requests[0].getAll('carlos-image-link').some(value => JSON.parse(value).value === png), label);
     }
     for (const owned of [false,true]) {
       await open(owned);
@@ -821,6 +867,107 @@ const server = http.createServer((req, res) => {
     assert.equal(await page.evaluate(() => document.activeElement.id), 'remote_eform_subject');
     assert.equal(page.url(), textUrl);
     assert.equal(requests.length, 0);
+    // A browser has nowhere to show its message at a field that is not displayed. Save opens a closed
+    // section for it, and otherwise names the field; it never refuses without a word.
+    async function addNumberField(before, after) {
+      await page.evaluate(([start, end]) => { // nosemgrep: javascript.playwright.security.audit.playwright-evaluate-arg-injection.playwright-evaluate-arg-injection -- the page function is a literal and its arguments are this file's constants
+        document.forms[0].insertAdjacentHTML('afterbegin', `${start}<label for="weight">Weight
+          (kg)</label><input type="number" name="weight" id="weight">${end}`);
+        document.getElementById('weight').value = '72.5';
+      }, [before, after]);
+    }
+    const said = [];
+    const hear = dialog => { said.push(dialog.message()); return dialog.accept(); };
+    page.on('dialog', hear);
+    const refusal = () => page.evaluate(() => ({focus: document.activeElement.id,
+      reason: document.getElementById('weight')?.validationMessage,
+      spinner: document.getElementById('oscar-spinner-screen').classList.contains('active-oscar-spinner'),
+      flags: document.querySelectorAll('[data-carlos-workflow-flag]').length}));
+    for (const library of ['', OLD_PROTOTYPE]) {
+      for (const button of ['remoteSubmitButton', 'remoteDownloadButton', 'remoteFaxButton', 'remotePrintButton']) {
+        const label = `hidden field, ${button}${library && ', old Prototype'}`;
+        said.length = 0;
+        formLibrary = library;
+        await open();
+        formLibrary = '';
+        await addNumberField('<div id="vitals" style="display:none">', '</div>');
+        await page.evaluate(() => { window.print = () => { window.printed = true; }; });
+        await page.locator(`#${button}`).click();
+        const state = await refusal();
+        assert.equal(said.length, 1, label);
+        assert.ok(state.reason && said[0].includes('"Weight (kg)"') && said[0].includes(state.reason), `${label}: ${said[0]}`);
+        assert.equal(state.spinner, false, label);
+        assert.equal(state.flags, 0, label);
+        assert.equal(await page.evaluate(() => window.printed), undefined, label);
+        assert.equal(requests.length, 0, label);
+      }
+    }
+    // Shown and corrected, the same form saves, once and without a second message.
+    await page.evaluate(() => { document.getElementById('vitals').style.display = ''; });
+    await page.locator('#weight').fill('72');
+    await page.locator('#remoteSubmitButton').click();
+    await page.waitForURL('**/eform/addEForm');
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].get('weight'), '72');
+    assert.equal(said.length, 1);
+    // Closed sections, one inside the other, are opened: the browser then shows its message there.
+    said.length = 0;
+    await open();
+    await addNumberField('<details id="outer"><summary>History</summary><details id="inner"><summary>Vitals</summary>', '</details></details>');
+    await page.locator('#remoteSubmitButton').click();
+    assert.equal((await refusal()).focus, 'weight');
+    assert.equal(await page.locator('#weight').isVisible(), true);
+    assert.deepEqual(said, []);
+    assert.equal(requests.length, 0);
+    // With a displayed field to correct as well, the browser shows that one first, as before.
+    await open();
+    await addNumberField('<div style="display:none">', '</div>');
+    await page.evaluate(() => { document.getElementById('lastField').required = true; });
+    await page.locator('#lastField').fill('');
+    await page.locator('#remoteSubmitButton').click();
+    assert.equal((await refusal()).focus, 'lastField');
+    assert.deepEqual(said, []);
+    assert.equal(requests.length, 0);
+    // A box drawn by the form's own style has a label that wraps it; a field without a label has its name.
+    // The text is the server's, in the clinician's language, when the toolbar has it.
+    for (const [markup, name, text] of [
+      ['<label><input type="checkbox" id="weight" name="agree" required style="display:none"> <b>Consent</b> given</label>', 'Consent given'],
+      ['<select id="weight" name="side" required style="visibility:hidden"><option value="">Choose</option></select>', 'side', 'Pole "{0}": {1}'],
+    ]) {
+      said.length = 0;
+      await open();
+      if (text) await page.locator('#eform_floating_toolbar').evaluate((el, value) => el.setAttribute('data-invalid-field-hidden', value), text);
+      await page.evaluate(html => document.forms[0].insertAdjacentHTML('afterbegin', html), markup); // nosemgrep: javascript.playwright.security.audit.playwright-evaluate-arg-injection.playwright-evaluate-arg-injection -- literal page function; the argument is this file's constant
+      await page.locator('#remoteSubmitButton').click();
+      assert.equal(said.length, 1, name);
+      assert.ok(said[0].includes(`"${name}"`), `${name}: ${said[0]}`);
+      if (text) assert.equal(said[0], `Pole "side": ${(await refusal()).reason}`);
+      assert.equal(requests.length, 0, name);
+    }
+    // A form's own Sign & Save can be pressed while the toolbar is hidden. The toolbar comes back when
+    // the field to correct is the toolbar's.
+    for (const [field, value] of [['remote_eform_subject', ''], ['remoteFaxNumber', '416-555']]) {
+      said.length = 0;
+      await open();
+      await page.evaluate(() => {
+        const form = document.forms[0];
+        form.querySelector('input[name=SubmitButton]').remove();
+        form.insertAdjacentHTML('beforeend', '<button type="button" id="SubmitButton">Sign &amp; Save</button>');
+        document.getElementById('SubmitButton').addEventListener('click', () => form.submit());
+        hideElements();
+        document.getElementById('remoteFaxOptions').open = true;
+      });
+      await page.locator(`#${field}`).fill(value);
+      await page.locator('#closeToolbarButton').click();
+      assert.equal(await page.locator(`#${field}`).isVisible(), false, field);
+      await page.locator('#SubmitButton').click();
+      assert.equal(await page.locator(`#${field}`).isVisible(), true, `${field}: shown again`);
+      assert.equal((await refusal()).focus, field);
+      assert.equal(await page.locator('#openToolbarButton').isVisible(), false, field);
+      assert.deepEqual(said, [], field);
+      assert.equal(requests.length, 0, field);
+    }
+    page.off('dialog', hear);
     // A template subject without the constraint still saves with an empty subject.
     await open();
     await page.evaluate(() => { document.getElementById('subject').required = false; });
@@ -881,6 +1028,37 @@ const server = http.createServer((req, res) => {
         assert.ok(requests[0].getAll('carlos-image-link').some(value => JSON.parse(value).value === png));
       }
     }
+    for (const path of ['toolbar', 'native', 'form.submit', 'requestSubmit']) {
+      await open();
+      await leaveBoxesAndLists();
+      if (path === 'toolbar') await page.locator('#remoteSubmitButton').click();
+      else if (path === 'form.submit') await page.evaluate(() => document.forms[0].submit());
+      else if (path === 'requestSubmit') await page.evaluate(() => document.forms[0].requestSubmit());
+      else await page.evaluate(() => document.querySelector('input[name=SubmitButton]').click());
+      await page.waitForURL('**/eform/addEForm');
+      assert.equal(requests.length, 1, `boxes ${path}`);
+      assertBoxesAndListsReported(requests[0], `boxes via ${path}`);
+    }
+    await saveWithOldPrototype('old Prototype', OLD_PROTOTYPE);
+    await saveWithOldPrototype('old Prototype, older browser', OLD_PROTOTYPE + WITHOUT_ITERATOR_TO_ARRAY);
+    // A template's own script-only save button posts jQuery's serialize(), as the Rourke form's Sign &
+    // Save does: no formdata event is fired, and the report still goes with it, once.
+    await open();
+    await page.evaluate(() => {
+      const form = document.forms[0];
+      form.querySelector('input[name=SubmitButton]').remove();
+      form.insertAdjacentHTML('beforeend', '<button type="button" id="SubmitButton">Sign &amp; Save</button>');
+      document.getElementById('SubmitButton').addEventListener('click', () => {
+        jQuery.post(form.getAttribute('action'), jQuery(form).serialize()).done(() => { window.signed = true; });
+      });
+      hideElements();
+    });
+    await leaveBoxesAndLists();
+    await page.locator('#SubmitButton').click();
+    await page.waitForFunction(() => window.signed === true);
+    assert.equal(requests.length, 1, 'boxes serialize()');
+    assertBoxesAndListsReported(requests[0], 'boxes via serialize()');
+    assert.equal(await page.locator('input[name="carlos-choice-state"]').count(), 0);
     // A submit button that posts elsewhere keeps the raw values: that destination cannot restore
     // references. A template handler that cancels it and calls form.submit() saves normally.
     await open();
@@ -888,10 +1066,12 @@ const server = http.createServer((req, res) => {
     const elsewherePng = await addSignaturePads();
     await page.evaluate(() => document.forms[0].insertAdjacentHTML('beforeend',
       '<button id="elsewhereButton" type="submit" formaction="/eform/otherRoute">Elsewhere</button>'));
+    await leaveBoxesAndLists();
     await page.locator('#elsewhereButton').click();
     await page.waitForURL('**/eform/otherRoute');
     assert.equal(requests.length, 0);
     assert.equal(otherRequests.length, 1);
+    assert.equal(otherRequests[0].has('carlos-choice-state'), false, 'formaction elsewhere: no report');
     assert.equal(otherRequests[0].get('SignatureBox'), elsewherePng, 'formaction elsewhere: raw signature');
     assert.equal(otherRequests[0].has('carlos-data-uri'), false);
     await open();
@@ -930,6 +1110,7 @@ const server = http.createServer((req, res) => {
     const legacyCases = [
       ['toolbar', ['true']],
       ['button', ['False']],
+      ['button', ['False'], OLD_PROTOTYPE],
       ['external', ['False']],
       ['onsubmit-disables', ['true']],
       ['cancelled-then-toolbar', ['true']],
@@ -938,8 +1119,10 @@ const server = http.createServer((req, res) => {
       // onsubmit disables the button's fieldset: it submits nothing though .disabled stays false.
       ['fieldset-onsubmit-disables', ['true']],
     ];
-    for (const [legacyCase, expected] of legacyCases) {
+    for (const [legacyCase, expected, library = ''] of legacyCases) {
+      formLibrary = library;
       await open(false, false, true);
+      formLibrary = '';
       assert.equal(await page.evaluate(() => typeof window.FormDataEvent), 'undefined');
       assert.equal(await page.evaluate(() => document.getElementById('newForm').disabled), false);
       await page.evaluate((kind) => {
@@ -991,7 +1174,7 @@ const server = http.createServer((req, res) => {
       }
       await page.waitForURL('**/eform/addEForm');
       assert.equal(requests.length, 1, legacyCase);
-      assert.deepEqual(requests[0].getAll('newForm'), expected, `legacy ${legacyCase}`);
+      assert.deepEqual(requests[0].getAll('newForm'), expected, `legacy ${legacyCase}${library && ', old Prototype'}`);
     }
     // Without formdata, a name-only template's form default is supplied by a temporary input: its
     // own value posts alone, and when its script disables the control newForm=true posts, once,
@@ -1044,6 +1227,17 @@ const server = http.createServer((req, res) => {
       assert.equal(requests.length, 1, `legacy signature ${path}`);
       assertCarriedSignatures(requests[0], png, `legacy signature via ${path}`);
     }
+    for (const path of ['toolbar', 'native', 'form.submit']) {
+      await open();
+      await leaveBoxesAndLists();
+      if (path === 'toolbar') await page.locator('#remoteSubmitButton').click();
+      else if (path === 'form.submit') await page.evaluate(() => document.forms[0].submit());
+      else await page.evaluate(() => document.querySelector('input[name=SubmitButton]').click());
+      await page.waitForURL('**/eform/addEForm');
+      assert.equal(requests.length, 1, `legacy boxes ${path}`);
+      assertBoxesAndListsReported(requests[0], `legacy boxes via ${path}`);
+    }
+    await saveWithOldPrototype('old Prototype without the formdata event', OLD_PROTOTYPE);
     // A repeated name keeps its value order: the stand-in sits where the signature field was.
     await open();
     const sharedPng = await addSignaturePads();
@@ -1054,24 +1248,32 @@ const server = http.createServer((req, res) => {
     assert.equal(requests.length, 1);
     assert.match(requests[0].getAll('SharedPad')[0], /^carlos-data-uri:[0-9a-f]{32}:0$/, 'legacy repeated name: signature first');
     assertCarriedProse(requests[0], requests[0].getAll('SharedPad')[1], 'typed second', 'legacy repeated name: typed value second');
-    await open();
-    otherRequests = [];
-    const legacyElsewherePng = await addSignaturePads();
-    await page.evaluate(() => document.forms[0].insertAdjacentHTML('beforeend',
-      '<button id="elsewhereButton" type="submit" formaction="/eform/otherRoute">Elsewhere</button>'));
-    await page.locator('#elsewhereButton').click();
-    await page.waitForURL('**/eform/otherRoute');
-    assert.equal(otherRequests.length, 1);
-    assert.equal(otherRequests[0].get('SignatureBox'), legacyElsewherePng, 'legacy formaction elsewhere: raw signature');
-    assert.equal(otherRequests[0].has('carlos-data-uri'), false);
+    for (const library of ['', OLD_PROTOTYPE]) {
+      formLibrary = library;
+      await open();
+      formLibrary = '';
+      otherRequests = [];
+      const legacyElsewherePng = await addSignaturePads();
+      await leaveBoxesAndLists();
+      await page.evaluate(() => document.forms[0].insertAdjacentHTML('beforeend',
+        '<button id="elsewhereButton" type="submit" formaction="/eform/otherRoute">Elsewhere</button>'));
+      await page.locator('#elsewhereButton').click();
+      await page.waitForURL('**/eform/otherRoute');
+      const label = `legacy formaction elsewhere${library && ', old Prototype'}`;
+      assert.equal(otherRequests.length, 1, label);
+      assert.equal(otherRequests[0].get('SignatureBox'), legacyElsewherePng, `${label}: raw signature`);
+      assert.equal(otherRequests[0].has('carlos-choice-state'), false, `${label}: no report`);
+      assert.equal(otherRequests[0].has('carlos-data-uri'), false, label);
+    }
     await open();
     const cancelledPng = await addSignaturePads();
     await page.evaluate(() => {
+      document.forms[0].insertAdjacentHTML('beforeend', '<input type="checkbox" name="unticked">');
       window.addEventListener('submit', event => { event.preventDefault(); window.lateCancel = true; });
       document.querySelector('input[name=SubmitButton]').click();
     });
     await page.waitForFunction(() => window.lateCancel === true);
-    await page.waitForFunction(() => document.querySelectorAll('input[name^="carlos-data-uri"]').length === 0
+    await page.waitForFunction(() => document.querySelectorAll('input[name^="carlos-data-uri"], input[name="carlos-choice-state"]').length === 0
       && !document.getElementById('SignatureBox').disabled);
     assert.equal(requests.length, 0);
     assert.equal(await page.locator('#SignatureBox').inputValue(), cancelledPng);
@@ -1079,6 +1281,6 @@ const server = http.createServer((req, res) => {
     assert.equal(await page.locator('#StoreSignature1').inputValue(), JSIGNATURE);
     await page.emulateMedia({media:'print'});
     assert.deepEqual(errors,[]);
-    console.log('PASS toolbar layout, print CSS, hidden subject, early fax initialization, existing input, directory selection, manual recipient POST and carried signature data URIs');
+    console.log('PASS toolbar layout, print CSS, hidden subject, early fax initialization, existing input, directory selection, manual recipient POST, carried signature data URIs and reported boxes and lists');
   } finally {await browser.close(); server.close();}
 })().catch(error => { console.error(error); server.close(); process.exitCode=1; });

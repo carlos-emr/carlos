@@ -27,6 +27,8 @@ import static io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExpor
 import io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport.Plan;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsCategory;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.*;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7Converter;
 import java.nio.charset.StandardCharsets;
 import java.time.ZoneId;
 import java.util.*;
@@ -285,6 +287,102 @@ class CdsExportNativeLaboratoryMapperUnitTest {
         assertThat(mapper.map(source(text + "ZPD|1||N\r"), ZoneId.of("America/Toronto")))
                 .extracting(CdsExportNativeLaboratoryMapper.Value::blocked)
                 .containsOnly(false);
+    }
+
+    @Test
+    void shouldMarkTheResultsThePatientBlocked_inAReportAsOlisSentIt() throws Exception {
+        // ZBR-1 "Y" blocks one test request; ZPD-3 "Y" blocks every result of the patient.
+        assertThat(blockedByValue(olis("hl7-published-request-mark.hl7"))).containsExactly(false, true);
+        String twoPatients = olis("hl7-published-patient-mark.hl7");
+        String first = twoPatients.substring(0, twoPatients.indexOf("PID|2|"));
+        assertThat(first).contains("ZPD|||Y|");
+        assertThat(blockedByValue(first)).containsExactly(true);
+        assertThat(blockedByValue(first.replace("ZPD|||Y|", "ZPD|||N|"))).containsExactly(false);
+    }
+
+    @Test
+    void shouldMarkOnlyBlockedResults_inTheCopyOfAFhirOlisReport() throws Exception {
+        for (boolean override : new boolean[] {false, true}) {
+            var report = new OlisFhirBundleParser()
+                    .parseJson(olis("fhir-request-block-two-requests.json"), override).reports().getFirst();
+            String copy = new OlisFhirToHl7Converter().toHl7v251OruR01(report);
+            assertThat(blockedByValue(copy)).as("override " + override).containsExactly(false, true);
+            // The patient's block of everything, and an override used on a report without a block.
+            assertThat(blockedByValue(withoutBlocks(copy).replace("PV1|", "ZPD|||Y|\rPV1|").replace("\rORC|", "\rZCO|1|Y|N\rORC|")))
+                    .containsExactly(true, true);
+            assertThat(blockedByValue(withoutBlocks(copy).replace("\rORC|", "\rZCO|1|N|Y\rORC|")))
+                    .containsExactly(false, false);
+        }
+    }
+
+    @Test
+    void shouldMarkOnlyBlockedResults_inACopyStoredByAnEarlierBuild() throws Exception {
+        // There ZPD-2 is the patient's block and ZPD-3 the override, and ZBX-3 the block of a result.
+        String overridden = olis("hl7-stored-copy-override.hl7");
+        assertThat(blockedByValue(olis("hl7-stored-copy-blocked.hl7"))).containsExactly(false, true);
+        assertThat(blockedByValue(overridden)).containsExactly(false, true);
+        String unblocked = overridden.replace("|Y|Y", "|N|Y");
+        assertThat(blockedByValue(unblocked)).containsExactly(false, false);
+        assertThat(blockedByValue(unblocked.replace("ZPD|1|N|Y", "ZPD|1|Y|N"))).containsExactly(true, true);
+        // Another laboratory's message of the same HL7 version keeps the published position.
+        assertThat(blockedByValue(unblocked.replace("|OLIS|", "|LABAPP|"))).containsExactly(true, true);
+    }
+
+    @Test
+    void shouldSayInTheNotesThatADocumentIsBlocked_becauseReportsHaveNoBlockedElement() throws Exception {
+        // OLIS can send a result as a document (OBX-2 ED); it leaves as a report, not as a result.
+        String pdf = java.util.Base64.getEncoder()
+                .encodeToString("%PDF-1.4\n% FAKE\n".getBytes(StandardCharsets.US_ASCII));
+        String report = olis("hl7-published-request-mark.hl7")
+                .replaceAll("OBX\\|1\\|NM\\|([^|]*)\\|\\|[^|]*\\|", "OBX|1|ED|$1||^TEXT^PDF^Base64^" + pdf + "|");
+        String unblocked = report.replace("ZBR|Y|", "ZBR||");
+        List<String> ordinary = documentNotes(unblocked);
+        assertThat(ordinary).hasSize(2)
+                .allSatisfy(notes -> assertThat(notes).doesNotContainIgnoringCase("blocked"));
+        List<String> marked = documentNotes(report);
+        assertThat(marked.getFirst()).isEqualTo(ordinary.getFirst());
+        assertBlocked(marked.getLast());
+        assertThat(documentNotes(unblocked.replace("PV1|", "ZPD|||Y|\rPV1|")))
+                .hasSize(2).allSatisfy(CdsExportNativeLaboratoryMapperUnitTest::assertBlocked);
+        // The mark some laboratories put on one result (OBX-13).
+        assertThat(documentNotes(unblocked.replace("|N|||F", "|N|||F||BLOCKED")))
+                .hasSize(2).allSatisfy(CdsExportNativeLaboratoryMapperUnitTest::assertBlocked);
+    }
+
+    private static void assertBlocked(String notes) {
+        assertThat(notes)
+                .startsWith("[CARLOS embedded laboratory document]\n"
+                        + "Blocked: the patient or the laboratory restricted access to this result.\n")
+                .contains("\"blocked\":true");
+    }
+
+    private static List<String> documentNotes(String message) throws Exception {
+        var source = source(message);
+        var notes = new ArrayList<String>();
+        for (int i = 0; i < source.parsed().documents().size(); i++)
+            notes.add(new CdsExportLaboratoryDocumentMapper()
+                    .notes(source, i, CdsExportLaboratoryDocumentMapper.described(source, i),
+                            CdsExportInboxReviewMapper.Reviews.NONE)
+                    .notes());
+        return notes;
+    }
+
+    private static String withoutBlocks(String copy) {
+        return java.util.Arrays.stream(copy.split("\r")).filter(line -> !line.startsWith("ZCO|"))
+                .map(line -> line.startsWith("ZBR|Y|") ? "ZBR||" + line.substring(6) : line)
+                .collect(java.util.stream.Collectors.joining("\r", "", "\r"));
+    }
+
+    private static List<Boolean> blockedByValue(String message) throws Exception {
+        return new CdsExportNativeLaboratoryMapper().map(source(message), ZoneId.of("America/Toronto")).stream()
+                .map(CdsExportNativeLaboratoryMapper.Value::blocked).toList();
+    }
+
+    private static String olis(String fixture) throws Exception {
+        try (var in = CdsExportNativeLaboratoryMapperUnitTest.class
+                .getResourceAsStream("/olis/conformance/" + fixture)) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
     }
 
     @Test

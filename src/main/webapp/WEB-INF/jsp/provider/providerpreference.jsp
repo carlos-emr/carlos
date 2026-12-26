@@ -744,7 +744,9 @@
                 </div>
             </div>
 
-            <%-- Quick links shown on the appointment screen --%>
+            <%-- Quick links shown on the appointment screen. The inputs have no maxlength: a browser
+                 clips a pasted address to it without a word. addQuickLink() and the server refuse a
+                 name or an address that is too long. --%>
             <div class="pref-row align-top">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.quickLinks"/></div>
                 <fmt:message key="provider.providerpreference.quickLinks.remove" var="_qlRemoveLabel"/>
@@ -766,13 +768,15 @@
                     %></div>
                     <table class="ql-table">
                         <tr>
-                            <td style="width:50px"><fmt:message key="provider.providerpreference.quickLinks.name"/></td>
-                            <td><input type="text" name="quickLinkName" class="pref-input" style="max-width:200px"></td>
+                            <td style="width:50px"><label for="quickLinkName"><fmt:message key="provider.providerpreference.quickLinks.name"/></label></td>
+                            <td><input type="text" name="quickLinkName" id="quickLinkName" class="pref-input" style="max-width:200px"
+                                       data-longest="<carlos:encode value='<%= String.valueOf(ProviderPreference.QuickLink.NAME_MAX_LENGTH) %>' context="htmlAttribute"/>"></td>
                         </tr>
                         <tr>
-                            <td><fmt:message key="provider.providerpreference.quickLinks.url"/></td>
+                            <td><label for="quickLinkUrl"><fmt:message key="provider.providerpreference.quickLinks.url"/></label></td>
                             <td>
-                                <input type="text" name="quickLinkUrl" class="pref-input" style="max-width:200px">
+                                <input type="text" name="quickLinkUrl" id="quickLinkUrl" class="pref-input" style="max-width:200px"
+                                       data-longest="<carlos:encode value='<%= String.valueOf(ProviderPreference.QuickLink.URL_MAX_LENGTH) %>' context="htmlAttribute"/>">
                                 <span class="hint">(tokens: &#36;{contextPath} &#36;{demographicId} &#36;{appointmentId} &#36;{providerId} &#36;{providerOhip} &#36;{demographicHin} &#36;{demographicVer})</span>
                             </td>
                         </tr>
@@ -967,17 +971,20 @@
                     </select>
                 </div>
             </div>
+            <%-- Only the Ontario bill form reads this default. maxlength: ProviderPreference.DEFAULT_DX_CODE_MAX_LENGTH. --%>
+            <% if (!CarlosProperties.getInstance().isBritishColumbiaBillingRegion()) { %>
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.defaultBillingDxCode"/></div>
                 <div class="pref-value" style="display:flex; align-items:center; gap:8px;">
                     <input type="text" name="dxCode" id="dxCode"
                            value="<carlos:encode value='<%= providerPreference.getDefaultDxCode() != null ? providerPreference.getDefaultDxCode() : "" %>' context="htmlAttribute"/>"
-                           class="pref-input input-xs" maxlength="5">
+                           class="pref-input input-xs" maxlength="4">
                     <button type="button" class="pref-link" data-bs-toggle="modal" data-bs-target="#dxSearchModal">
                         <i class="fas fa-search"></i> <fmt:message key="provider.providerpreference.btn.search"/>
                     </button>
                 </div>
             </div>
+            <% } %>
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.cppSingleLine"/></div>
                 <div class="pref-value">
@@ -1675,10 +1682,11 @@
 <fmt:message key="provider.providerpreference.js.periodInvalid" var="_jsPeriodInvalid"/>
 <fmt:message key="provider.providerpreference.js.periodMax120" var="_jsPeriodMax120"/>
 <fmt:message key="provider.providerpreference.js.quickLinkRequired" var="_jsQuickLinkRequired"/>
+<fmt:message key="provider.providerpreference.js.quickLinkTooLong" var="_jsQuickLinkTooLong"/>
 <fmt:message key="provider.providerpreference.js.quickLinkNavigate" var="_jsQuickLinkNavigate"/>
 <fmt:message key="provider.providerpreference.js.rxWarnSaveFailed.session" var="_jsRxWarnSession"/>
 <fmt:message key="provider.providerpreference.js.rxWarnSaveFailed.retry" var="_jsRxWarnRetry"/>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerPreferences.js" integrity="sha384-7i7cdd5fDqU4gA1QrboMrVI7AVss+nKsqJ5z2NzpxMH29yGQDT0Dz7nP3GziZrWJ"
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerPreferences.js" integrity="sha384-pgeZ52mJqg50HcBi+5u0I6kvRq8yLLcZ+jS3r23XmXoeH1e0uWQQYfa7iy5vLovy"
         data-base="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
         data-sched-invalid-numbers="${carlos:forHtmlAttribute(_jsSchedInvalidNumbers)}"
         data-end-hour-range="${carlos:forHtmlAttribute(_jsEndHourRange)}"
@@ -1686,6 +1694,7 @@
         data-period-invalid="${carlos:forHtmlAttribute(_jsPeriodInvalid)}"
         data-period-max120="${carlos:forHtmlAttribute(_jsPeriodMax120)}"
         data-quick-link-required="${carlos:forHtmlAttribute(_jsQuickLinkRequired)}"
+        data-quick-link-too-long="${carlos:forHtmlAttribute(_jsQuickLinkTooLong)}"
         data-quick-link-navigate="${carlos:forHtmlAttribute(_jsQuickLinkNavigate)}"
         data-rx-warn-session="${carlos:forHtmlAttribute(_jsRxWarnSession)}"
         data-rx-warn-retry="${carlos:forHtmlAttribute(_jsRxWarnRetry)}"></script>

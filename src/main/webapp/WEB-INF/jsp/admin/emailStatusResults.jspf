@@ -52,7 +52,7 @@
                 <td>
                 <c:choose>
                     <c:when test="${emailStatusResult.isEncrypted}">
-                        <i class="fa-solid fa-lock"></i> Encrypted with password <b>${carlos:forHtml(emailStatusResult.password)}</b>
+                        <i class="fa-solid fa-lock"></i> Encrypted
                     </c:when>
                     <c:otherwise>
                         <i class="fa-solid fa-unlock"></i> Unencrypted
@@ -67,7 +67,7 @@
                 <td class="status-and-date">
                     <div class="status-tag status-tag-${fn:toLowerCase(emailStatusResult.status)}" id="emailStatus${emailStatusResult.logId}" 
                         ${ empty emailStatusResult.errorMessage ? '' : "data-bs-toggle='popover'" } data-bs-trigger='hover click' data-bs-content="${carlos:forHtmlAttribute(emailStatusResult.errorMessage)}">
-                        ${carlos:forHtml(emailStatusResult.status)}
+                        <fmt:message key="admin.manageEmails.status.${emailStatusResult.status}"/>
                     </div>
                     <div class="date-time text-muted">
                         ${carlos:forHtml(emailStatusResult.createdDate)} &#x2022; ${carlos:forHtml(emailStatusResult.createdTime)} 
@@ -77,17 +77,16 @@
                     </div>
                 </td>
                 <td class="action-menu">
-                    <c:if test="${emailStatusResult.status eq 'FAILED'}">
+                    <c:if test="${emailStatusResult.status eq 'FAILED' or (emailStatusResult.status eq 'UNCONFIRMED' and not emailStatusResult.stillSending)}">
                         <button type="button" class="btn btn-outline-secondary btnResolve" id="btnResolve${emailStatusResult.logId}" onclick="resolve('${emailStatusResult.logId}')"><i class="fa-solid fa-circle-check"></i> Resolve</button>
                     </c:if>
-                    <c:choose>
-                        <c:when test="${emailStatusResult.status eq 'UNCONFIRMED'}">
-                            <p class="mb-0 text-muted"><fmt:message key="admin.manageEmails.deliveryUnconfirmed"/></p>
-                        </c:when>
-                        <c:otherwise>
-                            <button type="button" class="btn btn-success btnResend" id="btnResend${emailStatusResult.logId}" onclick="resend('${emailStatusResult.logId}')"><i class="fa-solid fa-envelope"></i> Copy and Open as New Email to Patient</button>
-                        </c:otherwise>
-                    </c:choose>
+                    <c:if test="${not emailStatusResult.stillSending}">
+                        <button type="button" class="btn btn-success btnResend" id="btnResend${emailStatusResult.logId}" onclick="resend('${emailStatusResult.logId}')"><i class="fa-solid fa-envelope"></i> Copy and Open as New Email to Patient</button>
+                    </c:if>
+                    <c:if test="${emailStatusResult.status eq 'UNCONFIRMED'}">
+                        <p class="mb-0 text-muted" id="deliveryNote${emailStatusResult.logId}"><fmt:message key="admin.manageEmails.deliveryUnconfirmed"/>
+                            <c:if test="${emailStatusResult.stillSending}"><fmt:message key="admin.manageEmails.waitForOutcome"/></c:if></p>
+                    </c:if>
                 </td>
             </tr>
         </table>

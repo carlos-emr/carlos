@@ -72,6 +72,7 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="admin.securityupdate.msgMaximumCharacters" var="waitingListNoteLimitMessage"/>
+<fmt:message key="oscarwaitinglist.displayWaitingList.confirmOtherRows" var="waitingListOtherRowsMessage"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
@@ -121,12 +122,25 @@
           onload='window.resizeTo(900,400)'>
     <!--  -->
     <form action="${pageContext.request.contextPath}/waitinglist/SetupDisplayWaitingList?update=Y" method="post">
-        <%-- #6141: a note longer than the column holds is refused, and nothing on the list changes. --%>
+        <%-- #6141: a note longer than the column holds is refused, and so is a date that cannot be read;
+             nothing on the list changes. --%>
         <c:if test="${not empty waitingListNoteErrors}">
             <div role="alert" data-carlos-waiting-list-note-error="true" style="color: #b00020; font-weight: bold; margin: 4px;">
                 <c:forEach var="noteError" items="${waitingListNoteErrors}">
                     <carlos:encode value="${noteError}"/><br/>
                 </c:forEach>
+            </div>
+        </c:if>
+
+        <%-- The posted row's patient was taken off the list since the page was drawn. Nothing was saved, and no
+             row is left to hold the typed note, so the message shows it. --%>
+        <c:if test="${waitingListEntryGone}">
+            <div role="alert" data-carlos-waiting-list-entry-gone="true" style="color: #b00020; font-weight: bold; margin: 4px;">
+                <fmt:message key="oscarwaitinglist.displayWaitingList.entryGone"/>
+                <c:if test="${not empty waitingListSubmittedNote}">
+                    <fmt:message key="oscarwaitinglist.displayWaitingList.typedNote"/>
+                    <div style="color: #000000; font-weight: normal; white-space: pre-wrap;"><carlos:encode value="${waitingListSubmittedNote}"/></div>
+                </c:if>
             </div>
         </c:if>
 
@@ -240,7 +254,7 @@
                                                  waitingListSubmittedNote request attribute, encoded for the text-area body), not
                                                  the saved note, so a refusal does not cost them what they typed. Any other row,
                                                  or a row whose patient no longer matches, shows its saved note as before. --%>
-                                            <textarea cols="45" name="waitingListBean[${ctr.index}].note" id="waitingListNote_${ctr.index}" aria-label="${carlos:forHtmlAttribute(waitingListNoteLabel)}"<c:if test="${noteRefusedHere}"> aria-invalid="true" aria-describedby="waitingListNoteError_${ctr.index}"</c:if> class="data3" onblur="setParameters(this);">
+                                            <textarea cols="45" name="waitingListBean[${ctr.index}].note" id="waitingListNote_${ctr.index}" aria-label="${carlos:forHtmlAttribute(waitingListNoteLabel)}"<c:if test="${noteRefusedHere}"> aria-invalid="true" aria-describedby="waitingListNoteError_${ctr.index}"</c:if> class="data3">
 ${noteRefusedHere ? carlos:forHtmlContent(waitingListSubmittedNote) : carlos:forHtmlContent(waitingListBean.note)}</textarea>
                                             <c:if test="${noteRefusedHere}">
                                                 <div role="alert" id="waitingListNoteError_${ctr.index}" data-carlos-waiting-list-note-row-error="true" style="color: #b00020; font-weight: bold;">
@@ -252,7 +266,7 @@ ${noteRefusedHere ? carlos:forHtmlContent(waitingListSubmittedNote) : carlos:for
                                         </td>
                                         <td class="${styleClass}">
                                             <fmt:message key="oscarwaitinglist.displayWaitingList.dateOfRequest" var="waitingListDateLabel"/>
-                                            <input type="text" name="waitingListBean[${ctr.index}].onListSince" value="${carlos:forHtmlAttribute(noteRefusedHere ? waitingListSubmittedDate : waitingListBean.onListSince)}" id="waitingListOnListSince_${ctr.index}" aria-label="${carlos:forHtmlAttribute(waitingListDateLabel)}" class="data3" onblur="setParameters(this);" onchange="setParameters(this);"/>
+                                            <input type="text" name="waitingListBean[${ctr.index}].onListSince" value="${carlos:forHtmlAttribute(noteRefusedHere ? waitingListSubmittedDate : waitingListBean.onListSince)}" id="waitingListOnListSince_${ctr.index}" aria-label="${carlos:forHtmlAttribute(waitingListDateLabel)}"<c:if test="${noteRefusedHere and waitingListDateRefused}"> aria-invalid="true" aria-describedby="waitingListNoteError_${ctr.index}"</c:if> class="data3"/>
                                             <img src="<%= request.getContextPath() %>/images/cal.gif" id="referral_date_cal_${ctr.index}">
                                             <script type="text/javascript">
                                                 Calendar.setup({
@@ -376,7 +390,7 @@ ${noteRefusedHere ? carlos:forHtmlContent(waitingListSubmittedNote) : carlos:for
         // #6141: the note boxes keep the waiting-list note's limit, counted as the server counts it:
         // Unicode code points, each line break as the CR LF the browser submits (as the Master
         // Record note does). The row's update button submits by script, which skips the browser's
-        // own check, so updateWaitingList() checks the selected note itself.
+        // own check, so updateWaitingList() checks the row's note itself.
         var WAITING_LIST_NOTE_MAX = <%= io.github.carlos_emr.carlos.commn.model.WaitingList.NOTE_MAX_LENGTH %>;
         var WAITING_LIST_NOTE_MESSAGE = '${carlos:forJavaScript(waitingListNoteLimitMessage)}'.replace('{0}', WAITING_LIST_NOTE_MAX);
 
@@ -397,12 +411,36 @@ ${noteRefusedHere ? carlos:forHtmlContent(waitingListSubmittedNote) : carlos:for
             }
         });
 
+        // Whether the row of this note box holds a change the list does not have yet. A refused note (#6139)
+        // is one, although the page shows it as the box's own value.
+        function waitingListRowChanged(note) {
+            var date = document.getElementById(note.id.replace('waitingListNote_', 'waitingListOnListSince_'));
+            return note.value !== note.defaultValue || date.value !== date.defaultValue
+                || note.getAttribute('aria-invalid') === 'true';
+        }
+
+        // Saves the row whose button was pressed, and only that row: the page then reloads with the saved
+        // list. For an unchanged row no row is named, which only puts the list in order; naming it would
+        // add an entry to its history.
         function updateWaitingList(waitingListId, ctr) {
-            var selectedNote = document.forms[0].wlNoteSelected.value
-                ? document.querySelector('textarea[name="' + document.forms[0].wlNoteSelected.value + '"]') : null;
-            if (selectedNote && !waitingListNoteFits(selectedNote)) {
+            var selectedNote = document.getElementById('waitingListNote_' + ctr);
+            var changed = waitingListRowChanged(selectedNote);
+            if (changed && !waitingListNoteFits(selectedNote)) {
                 selectedNote.reportValidity();
                 return;
+            }
+            var notes = document.querySelectorAll('textarea[id^="waitingListNote_"]');
+            var otherChanged = Array.from(notes).some(function (note) {
+                return note !== selectedNote && waitingListRowChanged(note);
+            });
+            if (otherChanged && !confirm('${carlos:forJavaScript(waitingListOtherRowsMessage)}')) {
+                return;
+            }
+            document.forms[0].demographicNumSelected.value = '';
+            document.forms[0].wlNoteSelected.value = '';
+            document.forms[0].onListSinceSelected.value = '';
+            if (changed) {
+                setParameters(selectedNote);
             }
             document.forms[0].waitingListId.value = waitingListId;
             document.forms[0].update.value = "Y";

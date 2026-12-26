@@ -52,7 +52,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -235,7 +234,7 @@ public class DhdrSearchService {
         while (true) {
             DhdrGatewayExchange exchange = gatewayService.search(
                     request, connection, endpoint, query, command.demographicNo(), followingPage);
-            PageReading reading = read(exchange);
+            PageReading reading = read(exchange, followingPage);
             DhdrTransactionLogPersister.Receipt receipt = logPersister.record(attempt.record(
                     reading.outcome(), exchange, reading.page(), reading.emrMessage()));
             boolean ended = attempt.take(followingPage, reading, exchange, receipt);
@@ -286,7 +285,7 @@ public class DhdrSearchService {
      * Classifies one call (plan sections 5.4 and 12). The HTTP status is read for every reply
      * that has one, and an error reply's OperationOutcome is read so its issues can be shown.
      */
-    private PageReading read(DhdrGatewayExchange exchange) {
+    private PageReading read(DhdrGatewayExchange exchange, boolean followingPage) {
         return switch (exchange.kind()) {
             case SUCCESS -> {
                 DhdrBundlePage page = bundleParser.parse(exchange.body());
@@ -299,12 +298,21 @@ public class DhdrSearchService {
                 if (page.events().isEmpty() && page.hasErrorIssue()) {
                     yield new PageReading(DhdrSearchOutcome.SERVICE_REPORTED_ERROR, page, null);
                 }
+                if (page.events().isEmpty() && page.unreadEntries() > 0) {
+                    // Records were returned, so "no records" would be untrue.
+                    yield new PageReading(DhdrSearchOutcome.UNREADABLE_RESPONSE, page, "UNREADABLE_RESPONSE");
+                }
                 yield new PageReading(
                         page.events().isEmpty() ? DhdrSearchOutcome.NO_RECORDS : DhdrSearchOutcome.RESULTS, page, null);
             }
             case HTTP_ERROR -> {
                 DhdrBundlePage page = exchange.body() == null ? null : bundleParser.parse(exchange.body());
-                yield new PageReading(httpOutcome(exchange.httpStatus()),
+                // A 404 is also the gateway's answer for a resource it does not support, so only DHDR's
+                // own not-found error means an unknown patient. On a later page it is about the page.
+                boolean patientNotFound = !followingPage && Integer.valueOf(404).equals(exchange.httpStatus())
+                        && page != null && page.hasNotFoundError();
+                yield new PageReading(
+                        patientNotFound ? DhdrSearchOutcome.PATIENT_NOT_FOUND : httpOutcome(exchange.httpStatus()),
                         page != null && page.readable() ? page : null, null);
             }
             case TIMEOUT, TRANSPORT_ERROR -> new PageReading(DhdrSearchOutcome.NOT_RESPONDING, null, exchange.reasonCode());
@@ -320,7 +328,7 @@ public class DhdrSearchService {
 
     /**
      * @param status Integer an HTTP status that was not a success
-     * @return DhdrSearchOutcome its meaning to the user
+     * @return DhdrSearchOutcome its meaning to the user when the reply's body does not say more
      */
     static DhdrSearchOutcome httpOutcome(Integer status) {
         if (status == null) {
@@ -339,27 +347,6 @@ public class DhdrSearchService {
             return DhdrSearchOutcome.SERVICE_ERROR;
         }
         return DhdrSearchOutcome.UNEXPECTED_STATUS;
-    }
-
-    /**
-     * Whether two documents describe the same person: the same health card number, date of
-     * birth, family name, given names and gender, letter case and surrounding spaces aside.
-     */
-    static boolean samePerson(DhdrPatientIdentity a, DhdrPatientIdentity b) {
-        return Objects.equals(hcn(a.healthCardNumber()), hcn(b.healthCardNumber()))
-                && Objects.equals(a.birthDate(), b.birthDate())
-                && Objects.equals(folded(a.familyName()), folded(b.familyName()))
-                && Objects.equals(folded(a.givenNamesJoined()), folded(b.givenNamesJoined()))
-                && Objects.equals(folded(a.gender()), folded(b.gender()));
-    }
-
-    private static String hcn(String value) {
-        String digits = DhdrPatientIdentity.ontarioHealthCardDigits(value);
-        return digits != null ? digits : value;
-    }
-
-    private static String folded(String value) {
-        return value == null ? null : value.trim().toLowerCase(Locale.ROOT);
     }
 
     /** The state of one search while its pages are read. */
@@ -382,6 +369,7 @@ public class DhdrSearchService {
         private String supportRef;
         private String reasonCode;
         private Long transactionId;
+        private int unreadEntries;
 
         private Attempt(String providerNo, DhdrSearchCommand command, DhdrSettings settings, Instant startedAt) {
             this.providerNo = providerNo;
@@ -436,17 +424,28 @@ public class DhdrSearchService {
             if (reading.page() != null) {
                 issues.addAll(reading.page().issues());
             }
-            boolean answered = outcome == DhdrSearchOutcome.RESULTS || outcome == DhdrSearchOutcome.NO_RECORDS;
-            if (!followingPage || !answered) {
-                // The first call decides the outcome; a later call does only when it ends the search.
+            // A consent block withholds some records or all of them, so the page that reports it may
+            // hold events and lead to more. Its first report is the row a decision is recorded for.
+            boolean firstBlock = outcome == DhdrSearchOutcome.CONSENT_BLOCKED && decided == null;
+            // A page whose records could not be read is still an answer: another page may hold events.
+            boolean answered = outcome == DhdrSearchOutcome.RESULTS || outcome == DhdrSearchOutcome.NO_RECORDS
+                    || outcome == DhdrSearchOutcome.CONSENT_BLOCKED
+                    || (outcome == DhdrSearchOutcome.UNREADABLE_RESPONSE && reading.page().readable());
+            if (!followingPage || !answered || firstBlock) {
+                // The first call decides the outcome; a later call does only when it ends the search
+                // or reports the consent block.
                 httpStatus = exchange.httpStatus();
                 supportRef = receipt.supportRef();
-                reasonCode = reading.emrMessage();
-                if (!followingPage || outcome == DhdrSearchOutcome.CONSENT_BLOCKED) {
+                reasonCode = answered ? null : reading.emrMessage();
+                if (!followingPage || firstBlock) {
                     transactionId = receipt.transactionId();
                 }
             }
+            if (firstBlock) {
+                decided = outcome;
+            }
             if (answered) {
+                unreadEntries += reading.page().unreadEntries();
                 events.addAll(reading.page().events());
                 if (events.size() > settings.maxEvents()) {
                     events.subList(settings.maxEvents(), events.size()).clear();
@@ -455,11 +454,8 @@ public class DhdrSearchService {
                 }
                 return false;
             }
-            if (outcome == DhdrSearchOutcome.CONSENT_BLOCKED || !followingPage) {
+            if (!followingPage) {
                 decided = outcome;
-                if (outcome == DhdrSearchOutcome.CONSENT_BLOCKED) {
-                    events.addAll(reading.page().events());
-                }
                 return true;
             }
             // A later page failed: what the earlier pages returned is shown, labelled partial.
@@ -476,9 +472,14 @@ public class DhdrSearchService {
 
         private DhdrSearchResult finish() {
             if (decided == null) {
-                decided = events.isEmpty()
-                        ? (pageFailure != null ? pageFailure : DhdrSearchOutcome.NO_RECORDS)
-                        : DhdrSearchOutcome.RESULTS;
+                if (!events.isEmpty()) {
+                    decided = DhdrSearchOutcome.RESULTS;
+                } else if (pageFailure != null) {
+                    decided = pageFailure;
+                } else {
+                    decided = unreadEntries > 0
+                            ? DhdrSearchOutcome.UNREADABLE_RESPONSE : DhdrSearchOutcome.NO_RECORDS;
+                }
             }
             // Most recent first; an event without a dispensed date last. The sort is stable, so
             // events with the same date keep the order the repository returned them in.
@@ -491,18 +492,8 @@ public class DhdrSearchService {
         }
 
         private DhdrSearchResult result(List<String> missingSetup) {
-            DhdrPatientIdentity dhdrPatient = null;
-            boolean patientsDiffer = false;
-            for (DhdrDispenseEvent event : events) {
-                if (event.patient() == null) {
-                    continue;
-                }
-                if (dhdrPatient == null) {
-                    dhdrPatient = event.patient();
-                } else if (!samePerson(dhdrPatient, event.patient())) {
-                    patientsDiffer = true;
-                }
-            }
+            DhdrPatientIdentity dhdrPatient = events.stream().map(DhdrDispenseEvent::patient)
+                    .filter(Objects::nonNull).findFirst().orElse(null);
             DhdrSearchPeriod period = command.period();
             return new DhdrSearchResult(
                     decided,
@@ -511,7 +502,6 @@ public class DhdrSearchService {
                     to,
                     events,
                     dhdrPatient,
-                    patientsDiffer,
                     issues,
                     truncation,
                     missingPatientItems,
@@ -526,7 +516,8 @@ public class DhdrSearchService {
                     connection == null ? null : connection.context().uaoName(),
                     clock.instant(),
                     null,
-                    settings.queryProfile() == null || settings.queryProfile().asksNewestFirst());
+                    settings.queryProfile() == null || settings.queryProfile().asksNewestFirst(),
+                    unreadEntries);
         }
     }
 }

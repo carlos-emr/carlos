@@ -74,10 +74,18 @@ function submitQuickLinkAction(action, name, url) {
  * Quick links appear on the appointment screen for fast access to URLs.
  */
 function addQuickLink() {
-    var name = document.UPDATEPRE.quickLinkName.value.trim();
-    var url = document.UPDATEPRE.quickLinkUrl.value.trim();
+    var nameInput = document.UPDATEPRE.quickLinkName;
+    var urlInput = document.UPDATEPRE.quickLinkUrl;
+    var name = nameInput.value.trim();
+    var url = urlInput.value.trim();
     if (!name || !url) {
         alert(_i18n.quickLinkRequired);
+        return;
+    }
+    // Counted in characters, as the database does. The server refuses the same lengths.
+    if (Array.from(name).length > Number(nameInput.dataset.longest)
+            || Array.from(url).length > Number(urlInput.dataset.longest)) {
+        alert(_i18n.quickLinkTooLong);
         return;
     }
     if (!confirm(_i18n.quickLinkNavigate)) {

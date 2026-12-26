@@ -32,6 +32,10 @@ package io.github.carlos_emr.carlos.integration.dhdr.viewmodel;
  * @param groupKey            String the key the summary views group by (DHDR04.02, DHDR07.02)
  * @param service             boolean whether this is a pharmacy service
  * @param category            String the category, shown only when it is not "drug" or "service"
+ * @param status              String how the event is marked when DHDR does not say that it took place,
+ *                            such as "Reversed (entered in error)"; empty for a completed one
+ * @param notCompleted        boolean whether DHDR says the event was reversed or not completed: it is
+ *                            shown struck out, is not counted and does not stand for its group
  * @param dispensedDate       String a: the dispensed date
  * @param dispensedDay        String the dispensed day, {@code yyyy-MM-dd}, for the date filter
  * @param dispensedSort       long the dispensed date for ordering; {@link Long#MIN_VALUE} when absent
@@ -39,6 +43,9 @@ package io.github.carlos_emr.carlos.integration.dhdr.viewmodel;
  * @param genericName         String c: the generic name
  * @param genericSort         String the name to sort and filter by: the generic name, else for a
  *                            service its description, in lower case
+ * @param productName         String the product's own name, usually its brand name, shown beside the generic
+ *                            name and in its place when DHDR sent none
+ * @param ingredients         String the ingredients of a compound, each with its strength
  * @param strength            String d: the strength, or the product description when the event
  *                            carries only that
  * @param strengthIsProductDescription boolean whether {@code strength} is a product description
@@ -46,6 +53,9 @@ package io.github.carlos_emr.carlos.integration.dhdr.viewmodel;
  * @param dose                String f: the dose
  * @param frequency           String g: the frequency, worded
  * @param instructions        String the pharmacy's own wording of the instructions
+ * @param route               String the route of administration
+ * @param patientInstruction  String the instruction meant for the patient, when it says something else
+ *                            than {@code instructions}
  * @param daysSupply          String h: the days' supply
  * @param quantity            String i: the quantity
  * @param refillsRemaining    String j: the refills remaining
@@ -67,6 +77,8 @@ package io.github.carlos_emr.carlos.integration.dhdr.viewmodel;
  * @param pharmacyPhone       String detail h: the pharmacy's phone number
  * @param serviceType         String service c: the service type code
  * @param serviceDescription  String service d: the service description
+ * @param patient             DhdrEventPatient what is wrong with the event's patient, or {@code null}
+ *                            when DHDR sent it for the patient of the chart
  * @since 2026-12-08
  */
 public record DhdrEventRow(
@@ -74,18 +86,24 @@ public record DhdrEventRow(
         String groupKey,
         boolean service,
         String category,
+        String status,
+        boolean notCompleted,
         String dispensedDate,
         String dispensedDay,
         long dispensedSort,
         String pickupDate,
         String genericName,
         String genericSort,
+        String productName,
+        String ingredients,
         String strength,
         boolean strengthIsProductDescription,
         String dosageForm,
         String dose,
         String frequency,
         String instructions,
+        String route,
+        String patientInstruction,
         String daysSupply,
         String quantity,
         String refillsRemaining,
@@ -106,5 +124,6 @@ public record DhdrEventRow(
         String pharmacist,
         String pharmacyPhone,
         String serviceType,
-        String serviceDescription) {
+        String serviceDescription,
+        DhdrEventPatient patient) {
 }

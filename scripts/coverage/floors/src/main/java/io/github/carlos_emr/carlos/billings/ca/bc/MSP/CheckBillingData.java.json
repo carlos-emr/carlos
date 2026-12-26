@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/CheckBillingData.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 186,
+    "executableLines": 46,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "722de07c4cfaef4019886ee56267bb0e86d0aa80"
+    "sourceBlob": "647be2fcce5c2df4544e021b6547d960c13a8b4e"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

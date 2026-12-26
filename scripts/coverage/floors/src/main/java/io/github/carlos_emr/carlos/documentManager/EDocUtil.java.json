@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/EDocUtil.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 787,
+    "executableLines": 39,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "c23792c0021302c338a68fbc709b87531ef3917e"
+    "sourceBlob": "1d6fcab74c3a2fcbb5b9f84adf018128d5052453"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

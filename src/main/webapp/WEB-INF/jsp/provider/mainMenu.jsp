@@ -72,7 +72,6 @@
     String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
     boolean isMobileOptimized = session.getAttribute("mobileOptimized") != null;
     Properties oscarVariables = CarlosProperties.getInstance();
-    String prov = (oscarVariables.getProperty("billregion", "")).trim().toUpperCase();
     String resourcebaseurl = oscarVariables.getProperty("resource_base_url");
     UserProperty savedHelpUrl = userPropertyDao.getProp("resource_baseurl");
     if (savedHelpUrl != null && savedHelpUrl.getValue() != null && !savedHelpUrl.getValue().isBlank()) {
@@ -105,7 +104,6 @@
     boolean documentTabActive = NavPath.requestPathMatches(request, "/documentManager/") && !inboxTabActive;
     boolean reportTabActive = NavPath.requestPathMatches(request, "/report/", "/oscarReport/");
     boolean adminTabActive = NavPath.requestPathMatches(request, "/administration", "/admin/");
-    boolean econsultTabActive = NavPath.requestPathMatches(request, "/econsult");
 
     // Build menu destinations once so same-tab navigation and popup fallbacks cannot drift apart.
     String messengerUrl = request.getContextPath() + "/messenger/DisplayMessages?providerNo=" + curUser_no + "&userName=" + encodedUserName;
@@ -115,7 +113,6 @@
     String ticklerUrl = request.getContextPath() + "/tickler/ViewTicklerMain";
     String administrationUrl = request.getContextPath() + "/administration";
     String searchUrl = request.getContextPath() + "/demographic/ViewSearch";
-    String econsultUrl = request.getContextPath() + "/econsult";
     String inboxUrl = request.getContextPath() + "/web/inboxhub/Inboxhub?method=displayInboxForm";
     String unclaimedLabUrl = inboxUrl + "&unclaimed=1";
     String referralsUrl = request.getContextPath() + "/admin/ManageBillingReferral";
@@ -248,19 +245,6 @@
                                         <span id="oscar_aged_consults"><fmt:message key="global.con"/></span></a>
                                 </li>
                             </security:oscarSec>
-
-                        <%
-                            boolean hide_eConsult = CarlosProperties.getInstance().isPropertyActive("hide_eConsult_link");
-                            if ("on".equalsIgnoreCase(prov) && !hide_eConsult) {
-                        %>
-                        <li id="econ" class="<%= econsultTabActive ? "nav-active" : "" %>">
-                            <a href="#" data-menu-url="<%=SafeEncode.forHtmlAttribute(econsultUrl)%>"
-                               data-menu-popup="rx" data-menu-size="625x1024"
-                               title="eConsult">
-                                <span><fmt:message key="provider.mainMenu.eConsult"/></span></a>
-                        </li>
-                        <% } %>
-
 
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_edoc" rights="r">
                                 <li class="<%= documentTabActive ? "nav-active" : "" %>">

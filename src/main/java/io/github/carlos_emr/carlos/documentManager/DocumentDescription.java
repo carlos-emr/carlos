@@ -95,10 +95,11 @@ public final class DocumentDescription {
     }
 
     /**
-     * The stored form of a description that is encoded before it is stored (the OTN eConsult import
-     * stores it HTML-encoded): the encoding of the longest leading part of {@code raw} whose
-     * encoding fits the column. Shortening the text before encoding never leaves part of an escape
-     * (such as {@code &am}) at the end, as cutting the encoded value would.
+     * The stored form of a description that is encoded before it is stored: the encoding of the
+     * longest leading part of {@code raw} whose encoding fits the column. Shortening the text
+     * before encoding never leaves part of an escape (such as {@code &am}) at the end, as cutting
+     * the encoded value would. The document pages encode what they show, so a description that is
+     * shown there is stored as written, with {@link #fit(String)}.
      *
      * @param raw     the description before encoding, or {@code null}
      * @param encoder the encoding applied before storage; a longer input never encodes shorter

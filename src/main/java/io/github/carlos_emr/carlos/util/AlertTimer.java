@@ -84,14 +84,15 @@ public class AlertTimer {
             // LoggedInInfo loggedInInfo=LoggedInInfo.getLoggedInInfoAsCurrentClassAndMethod();
             // work around for the sec object.
             String providerNo = "-1";
-            ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-            LoggedInInfo loggedInInfo = new LoggedInInfo();
-            Security security = new Security();
-            security.setSecurityNo(0);
-            Provider provider = providerDao.getProvider(providerNo);
-            loggedInInfo.setLoggedInSecurity(security);
-            loggedInInfo.setLoggedInProvider(provider);
+            // Everything that can fail belongs inside the try: java.util.Timer ends for good when a task throws.
             try {
+                ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
+                LoggedInInfo loggedInInfo = new LoggedInInfo();
+                Security security = new Security();
+                security.setSecurityNo(0);
+                Provider provider = providerDao.getProvider(providerNo);
+                loggedInInfo.setLoggedInSecurity(security);
+                loggedInInfo.setLoggedInProvider(provider);
                 hlp.manageCDMTicklers(loggedInInfo, providerNo, alertCodes);
             } catch (ShutdownException e) {
                 logger.debug("AlertTimer noticed shutdown signaled.");

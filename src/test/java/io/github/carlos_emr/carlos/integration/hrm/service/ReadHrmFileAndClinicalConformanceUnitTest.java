@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -56,6 +57,7 @@ import io.github.carlos_emr.carlos.integration.hrm.service.HrmENotificationClass
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmENotificationClassifier.HrmENotificationMetadata;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmReportStatusBanner.StatusKind;
 import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.File;
@@ -71,6 +73,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.InOrder;
+import org.mockito.MockedStatic;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -222,16 +225,31 @@ class ReadHrmFileAndClinicalConformanceUnitTest {
 
     @Test
     void shouldClassifyResultStatusBanners_forCancelledAmendedPreliminaryAndFinal() {
+        // OntarioMD HRM 4.3, data element 77: S is signed, C is cancelled (null and void).
+        assertThat(HrmReportStatusBanner.classify("C").kind()).isEqualTo(StatusKind.CANCELLED);
+        assertThat(HrmReportStatusBanner.classify("C").bannerRequired()).isTrue();
+        assertThat(HrmReportStatusBanner.classify(" c ").kind()).isEqualTo(StatusKind.CANCELLED);
         assertThat(HrmReportStatusBanner.classify("X").kind()).isEqualTo(StatusKind.CANCELLED);
         assertThat(HrmReportStatusBanner.classify("X").bannerRequired()).isTrue();
-        assertThat(HrmReportStatusBanner.classify("D").kind()).isEqualTo(StatusKind.CANCELLED);
-        assertThat(HrmReportStatusBanner.classify("C").kind()).isEqualTo(StatusKind.AMENDED);
-        assertThat(HrmReportStatusBanner.classify("C").bannerRequired()).isTrue();
+        assertThat(HrmReportStatusBanner.classify("AMENDED").kind()).isEqualTo(StatusKind.AMENDED);
         assertThat(HrmReportStatusBanner.classify("P").kind()).isEqualTo(StatusKind.PRELIMINARY);
         assertThat(HrmReportStatusBanner.classify("F").kind()).isEqualTo(StatusKind.FINAL);
         assertThat(HrmReportStatusBanner.classify("F").bannerRequired()).isFalse();
         assertThat(HrmReportStatusBanner.classify("S").kind()).isEqualTo(StatusKind.FINAL);
         assertThat(HrmReportStatusBanner.classify("S").bannerRequired()).isFalse();
+    }
+
+    @Test
+    void shouldAskToCheckWithSender_forStatusTheSpecificationDoesNotDefine() {
+        HrmReportStatusBanner.Banner undefined = HrmReportStatusBanner.classify("D");
+        assertThat(undefined.kind()).isEqualTo(StatusKind.UNDEFINED);
+        assertThat(undefined.rawCode()).isEqualTo("D");
+        assertThat(undefined.bannerRequired()).isTrue();
+        assertThat(undefined.messageKey()).isEqualTo("hrm.status.banner.undefined");
+
+        // A report that states no status at all has nothing to explain.
+        assertThat(HrmReportStatusBanner.classify(null).kind()).isEqualTo(StatusKind.UNKNOWN);
+        assertThat(HrmReportStatusBanner.classify(" ").bannerRequired()).isFalse();
     }
 
     @Test
@@ -252,8 +270,10 @@ class ReadHrmFileAndClinicalConformanceUnitTest {
         Provider npProvider = new Provider();
         npProvider.setProviderNo("999080");
         npProvider.setPractitionerNoType("CNO");
-        when(providerDao.getProviderByPractitionerNo(eq(new String[] {"CNO", "NPL"}), eq("87654321")))
-                .thenReturn(npProvider);
+        Provider physician = new Provider();
+        physician.setProviderNo("999079");
+        physician.setPractitionerNoType("CPSO");
+        when(providerDao.getProvidersByPractitionerNo("87654321")).thenReturn(List.of(physician, npProvider));
 
         // Ambiguous OHIP match across two providers must NOT route
         Provider md1 = new Provider();
@@ -348,11 +368,13 @@ class ReadHrmFileAndClinicalConformanceUnitTest {
         when(toDemoDao.findByHrmDocumentId(501)).thenReturn(List.of(oldLink));
 
         HrmReportMutationService mutationService = new HrmReportMutationService(
-                sec, docDao, toDemoDao, toProvDao, commentDao, catDao, subRepo,
+                sec, docDao, toDemoDao, toProvDao, commentDao, catDao, subRepo, null,
                 demoDao, provDao, provRouting, mrpRouting, txMgr);
 
-        HrmReportMutationOutcome outcome = mutationService.assignDemographic(actor, "501", "222");
-        assertThat(outcome.success()).isTrue();
+        try (MockedStatic<LogAction> ignored = mockStatic(LogAction.class)) {
+            HrmReportMutationOutcome outcome = mutationService.assignDemographic(actor, "501", "222");
+            assertThat(outcome.success()).isTrue();
+        }
 
         // Verify atomic replacement order: old chart links deleted BEFORE new link inserted
         InOrder order = inOrder(toDemoDao);

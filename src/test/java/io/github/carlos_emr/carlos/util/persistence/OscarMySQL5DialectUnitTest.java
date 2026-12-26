@@ -96,4 +96,42 @@ class OscarMySQL5DialectUnitTest {
             transaction.rollback();
         }
     }
+
+    @Test
+    @DisplayName("should name an inner select's columns inside it, because MariaDB before 11.7 knows no column list")
+    void shouldNameColumnsInsideTheInnerSelect_whenAQueryReadsFromOne() {
+        List<String> statements = new ArrayList<>();
+        var configuration = new Configuration().addAnnotatedClass(ProviderLabRoutingModel.class)
+                .setProperty("hibernate.connection.driver_class", "org.h2.Driver")
+                .setProperty("hibernate.connection.url", "jdbc:h2:mem:dialect-derived-" + java.util.UUID.randomUUID() + ";MODE=MySQL")
+                .setProperty("hibernate.dialect", OscarMySQL5Dialect.class.getName())
+                .setProperty("hibernate.hbm2ddl.auto", "create-drop")
+                .setProperty("hibernate.show_sql", "false");
+        configuration.setStatementInspector((StatementInspector) sql -> { statements.add(sql); return sql; });
+        try (var factory = configuration.buildSessionFactory(); var session = factory.openSession()) {
+            var transaction = session.beginTransaction();
+            for (String provider : List.of("1", "2")) {
+                var row = new ProviderLabRoutingModel();
+                row.setLabNo(170);
+                row.setLabType("HL7");
+                row.setProviderNo(provider);
+                row.setStatus("A");
+                session.persist(row);
+            }
+            session.flush();
+            statements.clear();
+            var latest = session.createQuery("""
+                    select p.providerNo from ProviderLabRoutingModel p where p.id in (
+                        select ranked.routingId from (
+                            select r.id as routingId,
+                                   cast(row_number() over (partition by r.labNo order by r.id desc) as Long) as position
+                              from ProviderLabRoutingModel r
+                        ) ranked where ranked.position = 1)
+                    """, String.class).getResultList();
+            assertThat(latest).containsExactly("2");
+            assertThat(statements).singleElement().asString()
+                    .contains("row_number()").doesNotContainPattern("\\)\\s*(as\\s+)?\\w+\\s*\\((\\w+,)*\\w+\\)");
+            transaction.rollback();
+        }
+    }
 }

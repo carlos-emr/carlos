@@ -43,6 +43,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import jakarta.xml.soap.SOAPFault;
+import jakarta.xml.ws.WebServiceException;
 import jakarta.xml.ws.soap.SOAPFaultException;
 
 import org.apache.cxf.endpoint.Client;
@@ -92,20 +93,24 @@ public class OnlineHCValidator implements HCValidator {
             request.getFeeServiceCodes().add(serviceCode);
         }
         requests.getHcvRequest().add(request);
-        HcvResults results = null;
-        HCValidationResult result = null;
+        // Without a response code: the card was not checked. A fault is about the connection or the clinic's login,
+        // and code 05 would say that the number of the card is wrong.
+        HCValidationResult notChecked = new HCValidationResult();
         try {
-            results = validate(requests, "en");
-            if (results != null) {
-                result = HCValidator.createSingleResult(results, 0);
+            HcvResults results = validate(requests, "en");
+            if (results != null && !results.getResults().isEmpty()) {
+                return HCValidator.createSingleResult(results, 0);
             }
+            logger.error("The health card validation service answered without a result");
         } catch (Faultexception e) {
-            result = new HCValidationResult();
-            result.setEbsFault(e.getFaultInfo());
-            result.setResponseCode(NOT_VALID_RESPONSE_CODE);
+            notChecked.setEbsFault(e.getFaultInfo());
+            logger.error("The health card validation service answered with a fault: {} {}",
+                    LogSafe.sanitize(notChecked.getEbsFaultCode()), LogSafe.sanitize(notChecked.getEbsFaultDescription()));
+        } catch (WebServiceException e) {
+            // A plain HTTP error carries no fault.
+            logger.error("The health card validation service gave no answer: {}", LogSafe.exceptionTrace(e));
         }
-
-        return result;
+        return notChecked;
     }
 
     @Override

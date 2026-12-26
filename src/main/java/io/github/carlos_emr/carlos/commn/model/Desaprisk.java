@@ -30,6 +30,8 @@
 
 package io.github.carlos_emr.carlos.commn.model;
 
+import io.github.carlos_emr.carlos.utility.TimeOfDay;
+
 import java.util.Date;
 
 import jakarta.persistence.Column;
@@ -94,7 +96,7 @@ public class Desaprisk extends AbstractModel<Integer> {
     }
 
     public void setDesapriskTime(Date desapriskTime) {
-        this.desapriskTime = desapriskTime;
+        this.desapriskTime = TimeOfDay.of(desapriskTime);
     }
 
     public int getDemographicNo() {

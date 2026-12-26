@@ -30,6 +30,8 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -84,5 +86,25 @@ class WCBTeleplanSubmissionHtmlUnitTest {
         bm.setDxCode1("250");
 
         assertThat(submission.validate(wcb, bm)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"T,'',T,'',000000000000", "T,61235,T,'',T61235000000", "B,61235,T,61236,B61235T61236"})
+    void shouldSendNoReferralIndicator_forWcbClaimsWithoutAPractitionerNumber(String flag1, String number1,
+            String flag2, String number2, String wire) {
+        WCB wcb = new WCB();
+        wcb.setW_doi(new java.util.Date(0));
+        Billingmaster bm = new Billingmaster();
+        bm.setBillingmasterNo(42);
+        bm.setBillAmount("10.00");
+        bm.setBillingCode("19950");
+        bm.setBillingUnit("1");
+        bm.setServiceDate("20260612");
+        bm.setReferralFlag1(flag1);
+        bm.setReferralNo1(number1);
+        bm.setReferralFlag2(flag2);
+        bm.setReferralNo2(number2);
+
+        assertThat(submission.Line9("1", bm, wcb).substring(107, 119)).isEqualTo(wire);
     }
 }

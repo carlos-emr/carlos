@@ -241,9 +241,16 @@
                                 document.getElementById('edit' + rowId).style.display = '';
                                 document.getElementById('working' + rowId).style.display = 'none';
                             },
-                            onFailure: function () {
+                            onFailure: function (transport) {
                                 restoreSaveButton();
-                                alert('Unable to save billing code. Please verify the values and try again.');
+                                // A refused price is answered with its reason; any other failure has none to show.
+                                var reason;
+                                try {
+                                    reason = JSON.parse(transport.responseText).error;
+                                } catch (e) {
+                                    reason = null;
+                                }
+                                alert(reason || 'Unable to save billing code. Please verify the values and try again.');
                             }
                         });
 

@@ -49,8 +49,8 @@ import java.util.List;
  * @param drugFilters      DhdrFilterOptions the filter values of the drug dispenses
  * @param serviceFilters   DhdrFilterOptions the filter values of the pharmacy services
  * @param emrMedications   List&lt;EmrMedicationRow&gt; the patient's CARLOS prescriptions, most recent first
- * @param drugTotal        int the number of drug dispenses returned
- * @param serviceTotal     int the number of pharmacy services returned
+ * @param drugTotal        int the number of drug dispenses, without the reversed or uncompleted ones
+ * @param serviceTotal     int the number of pharmacy services, without the reversed or uncompleted ones
  * @param partial          boolean whether the result is incomplete
  * @param consentBlocked   boolean whether the patient has blocked access
  * @param connectRequired  boolean whether ONE ID must be connected before the search can run

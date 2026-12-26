@@ -297,7 +297,7 @@ public class DocumentPreview2Action extends ActionSupport {
             Path docPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.DOC, eDocId);
             generateResponse(response, docPDFPath);
         } catch (PDFGenerationException e) {
-            logger.error("Error occurred while rendering eDoc. " + e.getMessage(), e);
+            logger.error("Error occurred while rendering eDoc {}: {}", LogSafe.sanitizeObject(eDocId), LogSafe.exceptionTrace(e));
             generateResponse(response, PreviewError.EDOC_RENDER_FAILED);
         }
     }
@@ -361,7 +361,9 @@ public class DocumentPreview2Action extends ActionSupport {
                 generateRenderBusyResponse(retryApproval);
                 return;
             }
-            logger.error("Error occurred while rendering eForm. " + e.getMessage(), e);
+            // The renderer writes this message for the administrator, without patient data.
+            logger.error("Error occurred while rendering eForm {}. {} {}", LogSafe.sanitizeObject(eFormId),
+                    LogSafe.sanitize(e.getMessage(), 500), LogSafe.exceptionTrace(e));
             generateResponse(response, PreviewError.EFORM_RENDER_FAILED);
         }
     }
@@ -383,7 +385,7 @@ public class DocumentPreview2Action extends ActionSupport {
         try {
             response.getWriter().write(json.toString());
         } catch (IOException e) {
-            logger.warn("Could not write eForm render capacity response", e);
+            logger.warn("Could not write eForm render capacity response: {}", LogSafe.exceptionTrace(e));
         }
     }
 
@@ -417,7 +419,7 @@ public class DocumentPreview2Action extends ActionSupport {
             Path hrmPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.HRM, hrmId);
             generateResponse(response, hrmPDFPath);
         } catch (PDFGenerationException e) {
-            logger.error("Error occurred while rendering HRM. " + e.getMessage(), e);
+            logger.error("Error occurred while rendering HRM report {}: {}", LogSafe.sanitizeObject(hrmId), LogSafe.exceptionTrace(e));
             generateResponse(response, PreviewError.HRM_RENDER_FAILED);
         }
     }
@@ -462,7 +464,7 @@ public class DocumentPreview2Action extends ActionSupport {
             Path labPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.LAB, segmentId);
             generateResponse(response, labPDFPath);
         } catch (PDFGenerationException e) {
-            logger.error("Error occurred while rendering Lab. " + e.getMessage(), e);
+            logger.error("Error occurred while rendering Lab {}: {}", LogSafe.sanitizeObject(segmentId), LogSafe.exceptionTrace(e));
             generateResponse(response, PreviewError.LAB_RENDER_FAILED);
         }
     }
@@ -502,7 +504,7 @@ public class DocumentPreview2Action extends ActionSupport {
             Path formPDFPath = documentAttachmentManager.renderDocument(request, response, DocumentType.FORM);
             generateResponse(response, formPDFPath);
         } catch (PDFGenerationException e) {
-            logger.error("Error occurred while rendering Form. " + e.getMessage(), e);
+            logger.error("Error occurred while rendering Form {}: {}", LogSafe.sanitizeObject(formId), LogSafe.exceptionTrace(e));
             generateResponse(response, PreviewError.FORM_RENDER_FAILED);
         }
     }
@@ -537,7 +539,7 @@ public class DocumentPreview2Action extends ActionSupport {
                 outs.flush();
             }
         } catch (IOException e) {
-            logger.error("Error processing authorized PDF preview", e);
+            logger.error("Error processing authorized PDF preview: {}", LogSafe.exceptionTrace(e));
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
     }
@@ -736,7 +738,7 @@ public class DocumentPreview2Action extends ActionSupport {
         try {
             response.getWriter().write(json.toString());
         } catch (IOException e) {
-            logger.error("An error occurred while writing JSON response to the output stream", e);
+            logger.error("An error occurred while writing JSON response to the output stream: {}", LogSafe.exceptionTrace(e));
         }
     }
 
@@ -781,7 +783,7 @@ public class DocumentPreview2Action extends ActionSupport {
         try {
             response.getWriter().write(json.toString());
         } catch (IOException e) {
-            logger.error("An error occurred while writing JSON response to the output stream", e);
+            logger.error("An error occurred while writing JSON response to the output stream: {}", LogSafe.exceptionTrace(e));
         }
     }
 
@@ -945,7 +947,7 @@ public class DocumentPreview2Action extends ActionSupport {
         try {
             return Integer.parseInt(value);
         } catch (NumberFormatException e) {
-            logger.warn("Invalid {} received: {}. Falling back to {}.", parameterName, LogSafe.sanitize(value), defaultValue, e);
+            logger.warn("Invalid {} received: {}. Falling back to {}.", parameterName, LogSafe.sanitize(value), defaultValue);
             return defaultValue;
         }
     }
@@ -954,7 +956,7 @@ public class DocumentPreview2Action extends ActionSupport {
         try {
             return Integer.parseInt(value);
         } catch (NumberFormatException e) {
-            logger.warn("Invalid {} received: {}", parameterName, LogSafe.sanitize(value), e);
+            logger.warn("Invalid {} received: {}", parameterName, LogSafe.sanitize(value));
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             generateResponse(response, PreviewError.INVALID_REQUEST);
             return null;

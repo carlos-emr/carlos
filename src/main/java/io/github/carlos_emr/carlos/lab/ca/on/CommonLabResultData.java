@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
 
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
+import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
 import io.github.carlos_emr.carlos.utility.*;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
@@ -51,6 +52,8 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemogr
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportAudit;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.labs.LabIdAndType;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -237,7 +240,8 @@ public class CommonLabResultData {
     /**
      * As above, additionally keeping only labs whose routing row changed at or after
      * {@code acknowledgedSince}; see {@link Hl7TextInfoDao#findLabAndDocsViaMagic}. Only the paged
-     * HL7 path takes the bound, which is the only path the Inbox Hub pages through.
+     * path, which the inbox pages use, takes this bound, the dates and {@code isAbnormal}. A page
+     * holds up to {@code pageSize} reports of each lab type the clinic has turned on.
      *
      * @param acknowledgedSince inclusive lower bound on the routing row's timestamp, or null for none
      */
@@ -281,7 +285,47 @@ public class CommonLabResultData {
             }
 
         }
+
+        List<LegacyLabInboxDao.Source> legacySources = isPaged ? LegacyLabInboxDao.Source.listed() : List.of();
+        if (!legacySources.isEmpty()) {
+            boolean patientSearch = !StringUtils.isAllEmpty(patientFirstName, patientLastName, patientHealthNumber);
+            boolean providerSearch = !StringUtils.isEmpty(providerNo) && !"-1".equals(providerNo);
+            String abnormalStatus = isAbnormal == null ? "all" : isAbnormal ? "abnormalOnly" : "normalOnly";
+            var filter = new InboxCategoryDao.Filter(patientLastName, patientFirstName, patientHealthNumber, patientSearch,
+                    providerSearch, providerNo, "U".equals(status) ? "" : status, abnormalStatus,
+                    ConversionUtils.toDateString(startDate), ConversionUtils.toDateString(endDate),
+                    SpringUtils.getBean(InboxDateSearchTypeResolver.class).resolve());
+            // As for HL7 labs: a search for one patient, or for labs of no provider, names no status.
+            boolean showStatus = demographicNo == null && !NOT_ASSIGNED_PROVIDER_NO.equals(providerNo);
+            LegacyLabInboxDao legacyLabs = SpringUtils.getBean(LegacyLabInboxDao.class);
+            for (LegacyLabInboxDao.Source source : legacySources) {
+                for (LegacyLabInboxDao.Row row : legacyLabs.findPage(source, filter, demographicNo, acknowledgedSince,
+                        page == null ? 0 : page, pageSize == null ? 20 : pageSize)) {
+                    LabResultData lab = readInboxLab(source.labType(), row);
+                    lab.acknowledgedStatus = showStatus ? row.status() : "U";
+                    labs.add(lab);
+                }
+            }
+        }
         return labs;
+    }
+
+    /** Reads the details of one inbox row; a report that cannot be read keeps its place in the list. */
+    private LabResultData readInboxLab(String labType, LegacyLabInboxDao.Row row) {
+        LabResultData lab = getLab(new LabIdAndType(row.labNo(), labType));
+        if (lab == null) {
+            lab = LabResultData.unavailable(labType);
+            lab.segmentID = String.valueOf(row.labNo());
+        }
+        lab.abn = row.abnormal();
+        if (row.abnormal()) {
+            // The value of an abnormal HL7 lab, which the lists show; these types have no such value.
+            lab.resultStatus = "A";
+        }
+        if (row.received() != null) {
+            lab.dateTime = ConversionUtils.toTimestampString(row.received());
+        }
+        return lab;
     }
 
     public ArrayList<LabResultData> populateLabResultsData(LoggedInInfo loggedInInfo, String providerNo, String demographicNo, String patientFirstName, String patientLastName, String patientHealthNumber, String ackStatus, String docScanStatus, boolean isPaged, Integer page, Integer pageSize, boolean mixLabsAndDocs, Boolean isAbnormal) {
@@ -1087,7 +1131,17 @@ public class CommonLabResultData {
             HRMReportAccess.requireFiledTo(SpringUtils.getBean(HRMDocumentToDemographicDao.class), report, filedTo);
         }
         HrmProviderRoutingService routing = SpringUtils.getBean(HrmProviderRoutingService.class);
-        for (String provider : providers) routing.assignProvider(report, provider);
+        HrmReportAudit audit = hrmReportAudit();
+        String assignedBy = actor == null ? null : actor.getLoggedInProviderNo();
+        for (String provider : providers) {
+            audit.recordRouting(actor, LogConst.UPDATE, report, "provider " + provider + " assigned",
+                    () -> routing.assignProvider(report, provider, assignedBy));
+        }
+    }
+
+    private static HrmReportAudit hrmReportAudit() {
+        return new HrmReportAudit(SpringUtils.getBean(HRMDocumentToDemographicDao.class),
+                SpringUtils.getBean(HRMDocumentToProviderDao.class), SpringUtils.getBean(HRMDocumentDao.class));
     }
 
     public static boolean fileLabs(ArrayList<String[]> flaggedLabs, LoggedInInfo loggedInInfo) {
@@ -1324,7 +1378,8 @@ public class CommonLabResultData {
                     throw new IllegalArgumentException("HRM report does not exist");
                 }
                 requireHrmWriteAccess(info, report);
-                SpringUtils.getBean(HrmProviderRoutingService.class).setSignedOff(report, provider, 1, new Date());
+                hrmReportAudit().recordRouting(info, LogConst.REVIEWED, report, "signed off", () ->
+                        SpringUtils.getBean(HrmProviderRoutingService.class).setSignedOff(report, provider, 1, new Date()));
             });
         } catch (RuntimeException failure) {
             // Refused or rolled back is safe to report as not filed; an unknown commit outcome is not.

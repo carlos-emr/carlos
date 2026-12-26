@@ -36,7 +36,7 @@ import java.util.Objects;
 /**
  * Immutable canonical normalized OLIS laboratory report model produced uniformly from either
  * Transport A (Ontario Health OLIS FHIR R4 {@code Bundle}) or Transport B (Ontario Health OLIS
- * HL7 v2.5.1 {@code R01.32} {@code RSP^K11}/{@code ORU^R01}).
+ * HL7 v2.3.1 {@code ERP^Znn}, or the {@code ORU^R01} copy that CARLOS stores).
  *
  * @param placerGroupNumber     String Placer Group Number ({@code ORC-4} / {@code DiagnosticReport.identifier})
  * @param fillerOrderNumber     String Filler Order Number ({@code OBR-3})
@@ -61,6 +61,8 @@ import java.util.Objects;
  * @param containsBlockedData   boolean {@code true} if patient, test-request, or observation data is blocked
  * @param overrideApplied       boolean {@code true} if an audited consent override authorized access
  * @param rawHl7Message         String optional canonical HL7 v2.5.1 ER7 message text (nullable, never JSON-serialized)
+ * @param placerGroupAssigner   String organization that assigned the placer group number, which is unique only there:
+ *                              its universal ID as in {@code ORC-4.3}, empty when the source does not say (nullable)
  * @since 2026-12-20
  */
 public record OlisNormalizedReport(
@@ -86,20 +88,29 @@ public record OlisNormalizedReport(
         List<ConsentWarning> consentWarnings,
         boolean containsBlockedData,
         boolean overrideApplied,
-        @JsonIgnore String rawHl7Message) {
+        @JsonIgnore String rawHl7Message,
+        String placerGroupAssigner) {
 
     /** Standard placeholder displayed for observations blocked by patient consent without override. */
     public static final String BLOCKED_RESULT_PLACEHOLDER = "[BLOCKED - Patient Consent Required]";
+
+    /**
+     * Note shown with a readable result that the patient has blocked in OLIS. OLIS releases such a
+     * result to the practitioners named on the order, so it is marked and not withheld.
+     */
+    public static final String CONSENT_BLOCK_MARK =
+            "SENSITIVE: the patient has blocked access to this information in OLIS. "
+                    + "Do not disclose it without the patient's explicit consent.";
 
     /** Originating OLIS transport channel. */
     public enum SourceTransport {
         /** Transport A: Ontario Health OLIS FHIR R4 Provider Query. */
         FHIR_R4,
-        /** Transport B: Ontario Health OLIS HL7 v2.5.1 SOAP / WS-Security. */
+        /** Transport B: Ontario Health OLIS HL7 v2.3.1 over SOAP, signed with PKCS#7. */
         HL7_SOAP
     }
 
-    /** Canonical laboratory report lifecycle status across FHIR R4 and HL7 v2.5.1. */
+    /** Canonical laboratory report lifecycle status across FHIR R4 and HL7 v2. */
     public enum ReportStatus {
         /** Registered / order received without results. */
         REGISTERED("I", false, false),
@@ -127,7 +138,7 @@ public record OlisNormalizedReport(
         }
 
         /**
-         * Returns the HL7 v2.5.1 single-letter status code ({@code F}, {@code P}, {@code C}, {@code X}, {@code I}).
+         * Returns the HL7 v2 single-letter status code ({@code F}, {@code P}, {@code C}, {@code X}, {@code I}).
          *
          * @return String HL7 status code
          */
@@ -177,7 +188,7 @@ public record OlisNormalizedReport(
         }
 
         /**
-         * Maps an HL7 v2.5.1 {@code OBR-25} or {@code OBX-11} status code to {@link ReportStatus}.
+         * Maps an HL7 v2 {@code OBR-25} or {@code OBX-11} status code to {@link ReportStatus}.
          *
          * @param code String HL7 status code (nullable)
          * @return ReportStatus canonical status
@@ -188,7 +199,9 @@ public record OlisNormalizedReport(
             }
             return switch (code.trim().toUpperCase(Locale.ROOT)) {
                 case "F" -> FINAL;
-                case "C", "A" -> CORRECTED;
+                case "C" -> CORRECTED;
+                // Some, but not all, results available
+                case "A" -> PARTIAL;
                 case "X", "D", "W" -> CANCELLED;
                 case "P", "S", "R" -> PRELIMINARY;
                 case "I", "O" -> REGISTERED;
@@ -211,6 +224,8 @@ public record OlisNormalizedReport(
      * @param sex                   String sex code ({@code M}, {@code F}, {@code O}, {@code U})
      * @param patientLevelBlocked   boolean {@code true} if patient-level OLIS consent block ({@code 920}/{@code ZPD}) applies
      * @param patientNotes          List&lt;String&gt; patient-level {@code NTE} comments
+     * @param hinProvince           String two-letter code of the province that issued the health number, empty when
+     *                              the source does not say (nullable)
      */
     public record PatientSnapshot(
             String hin,
@@ -223,7 +238,8 @@ public record OlisNormalizedReport(
             String dob,
             String sex,
             boolean patientLevelBlocked,
-            List<String> patientNotes) {
+            List<String> patientNotes,
+            String hinProvince) {
 
         /** Empty fallback patient snapshot. */
         public static final PatientSnapshot EMPTY =
@@ -241,6 +257,24 @@ public record OlisNormalizedReport(
             dob = nonNull(dob);
             sex = nonNull(sex);
             patientNotes = patientNotes == null ? List.of() : List.copyOf(patientNotes);
+            hinProvince = nonNull(hinProvince);
+        }
+
+        /** A patient whose health number came without the province that issued it. */
+        public PatientSnapshot(
+                String hin,
+                String hinVersion,
+                String mrn,
+                String mrnAssigningAuthority,
+                String lastName,
+                String firstName,
+                String middleName,
+                String dob,
+                String sex,
+                boolean patientLevelBlocked,
+                List<String> patientNotes) {
+            this(hin, hinVersion, mrn, mrnAssigningAuthority, lastName, firstName, middleName, dob, sex,
+                    patientLevelBlocked, patientNotes, "");
         }
 
         /**
@@ -278,7 +312,8 @@ public record OlisNormalizedReport(
      * Normalized practitioner metadata (ordering, attending, admitting, or copied-to provider).
      *
      * @param identifier     String licence / CPSO / billing / practitioner identifier
-     * @param identifierType String identifier type code (e.g. {@code MDL}, {@code ON}, {@code OHIP})
+     * @param identifierType String licence type as OLIS names it (e.g. {@code MDL} for a physician, {@code NPL} for
+     *                       a nurse practitioner), or what the source says instead; empty when it says nothing
      * @param lastName       String family name
      * @param firstName      String given name
      * @param middleName     String middle name or initial
@@ -286,6 +321,7 @@ public record OlisNormalizedReport(
      * @param suffix         String name suffix
      * @param degree         String academic/professional degree
      * @param displayName    String optional pre-formatted display name
+     * @param jurisdiction   String province or state of the licence, for example {@code ON}; empty when not stated
      */
     public record PractitionerInfo(
             String identifier,
@@ -296,7 +332,8 @@ public record OlisNormalizedReport(
             String prefix,
             String suffix,
             String degree,
-            String displayName) {
+            String displayName,
+            String jurisdiction) {
 
         /** Compact constructor enforcing non-null fields. */
         public PractitionerInfo {
@@ -309,6 +346,7 @@ public record OlisNormalizedReport(
             suffix = nonNull(suffix);
             degree = nonNull(degree);
             displayName = nonNull(displayName);
+            jurisdiction = nonNull(jurisdiction);
         }
 
         /**
@@ -474,6 +512,16 @@ public record OlisNormalizedReport(
         }
 
         /**
+         * Tells whether the value is a coded term. OLIS wants every microorganism as one, so a result in
+         * plain text, for example a colony count, does not name the organism of a sensitivity panel.
+         *
+         * @return boolean {@code true} for a coded term
+         */
+        boolean hasCodedValue() {
+            return "CE".equals(valueType) || "CWE".equals(valueType);
+        }
+
+        /**
          * Returns the display-safe result text, redacting raw values when blocked without override.
          *
          * @return String visible result text
@@ -502,6 +550,97 @@ public record OlisNormalizedReport(
     }
 
     /**
+     * Labels the collector's comment ({@code OBR-39}, FHIR {@code Specimen.note}) for the request comments.
+     *
+     * @param comment String comment text (nullable)
+     * @return List the labelled comment, empty when there is none
+     */
+    static List<String> collectorComment(String comment) {
+        return labelled("Collector's comment: ", comment);
+    }
+
+    /**
+     * Labels the observation method ({@code OBX-17}, FHIR {@code Observation.method}) for the result comments.
+     *
+     * @param method String method text (nullable)
+     * @return List the labelled method, empty when there is none
+     */
+    static List<String> observationMethod(String method) {
+        return labelled("Method: ", method);
+    }
+
+    /**
+     * Labels the conclusion of a whole report (FHIR {@code DiagnosticReport.conclusion}) for the comments of a
+     * test request. OLIS uses it to say whether a COVID-19 result is positive or negative.
+     *
+     * @param text String conclusion text (nullable)
+     * @return List the labelled conclusion, empty when there is none
+     */
+    static List<String> conclusion(String text) {
+        return labelled("Conclusion of the report: ", text);
+    }
+
+    private static List<String> labelled(String label, String text) {
+        return text == null || text.isBlank() ? List.of() : List.of(label + text.trim());
+    }
+
+    /**
+     * The result of another request that a test request was ordered on ({@code OBR-26} and
+     * {@code OBR-29}, FHIR {@code ServiceRequest.reasonReference}): for a sensitivity panel, the
+     * organism its culture found.
+     *
+     * @param placerOrderNumber String placer order number of the request the result belongs to
+     * @param fillerOrderNumber String filler order number of the request the result belongs to
+     * @param resultCode        String observation code of the result
+     * @param resultCodeName    String name of that code
+     * @param resultCodeSystem  String coding system of that code
+     * @param resultSubId       String sub-identifier of the result; several results can share a code
+     * @param value             String the organism, blank when the link does not lead to one; only the
+     *                          placeholder is kept when it is blocked without override
+     * @param blocked           boolean {@code true} if the result is blocked by patient consent directive
+     * @param sensitiveOverride boolean {@code true} if released via audited consent override
+     */
+    public record ParentResult(
+            String placerOrderNumber,
+            String fillerOrderNumber,
+            String resultCode,
+            String resultCodeName,
+            String resultCodeSystem,
+            String resultSubId,
+            String value,
+            boolean blocked,
+            boolean sensitiveOverride) {
+
+        /** Compact constructor enforcing consent, non-null fields and a value that fits on one heading line. */
+        public ParentResult {
+            placerOrderNumber = nonNull(placerOrderNumber);
+            fillerOrderNumber = nonNull(fillerOrderNumber);
+            resultCode = nonNull(resultCode);
+            resultCodeName = nonNull(resultCodeName);
+            resultCodeSystem = nonNull(resultCodeSystem);
+            resultSubId = nonNull(resultSubId);
+            value = blocked && !sensitiveOverride ? BLOCKED_RESULT_PLACEHOLDER
+                    : nonNull(value).replaceAll("(?i)<br\\s*/?>|\\s+", " ").trim();
+        }
+
+        private ParentResult withOverride(boolean applied) {
+            return new ParentResult(placerOrderNumber, fillerOrderNumber, resultCode, resultCodeName,
+                    resultCodeSystem, resultSubId, value, blocked, blocked && applied);
+        }
+
+        /**
+         * Returns a PHI-redacted summary safe for accidental logging or debugging.
+         *
+         * @return String non-PHI diagnostic representation
+         */
+        @Override
+        public String toString() {
+            return "ParentResult[code=" + resultCode + ", subId=" + resultSubId
+                    + ", blocked=" + blocked + ", value=REDACTED]";
+        }
+    }
+
+    /**
      * Normalized ordered test request ({@code OBR} / FHIR {@code ServiceRequest}) and specimen metadata.
      *
      * @param requestCode        String OLIS {@code TR*} or LOINC test request code
@@ -513,13 +652,16 @@ public record OlisNormalizedReport(
      * @param specimenReceivedAt  String specimen received timestamp ({@code OBR-14})
      * @param specimenType       String specimen type description
      * @param specimenSourceSite String anatomical collection site
-     * @param resultStatus       String HL7 {@code OBR-25} status code
+     * @param resultStatus       String HL7 {@code OBR-25} status code ({@code A} = some results, more expected)
      * @param priority           String HL7 priority code
      * @param testRequestBlocked boolean {@code true} if test-request-level block ({@code 320}) applies
      * @param performingLabName  String performing laboratory name for this request
      * @param collectingLabName  String collecting laboratory name for this request
      * @param observations       List&lt;ObservationRecord&gt; top-level observations under this request
      * @param requestNotes       List&lt;String&gt; request-level {@code NTE} comments
+     * @param sensitivityMarked  boolean {@code true} if the patient blocked this request in OLIS and
+     *                           OLIS released it all the same: readable, but to be shown as blocked
+     * @param parentResult       ParentResult the result this request was ordered on, {@code null} if none
      */
     public record TestRequestRecord(
             String requestCode,
@@ -537,7 +679,12 @@ public record OlisNormalizedReport(
             String performingLabName,
             String collectingLabName,
             List<ObservationRecord> observations,
-            List<String> requestNotes) {
+            List<String> requestNotes,
+            boolean sensitivityMarked,
+            ParentResult parentResult) {
+
+        private static final String UNKNOWN_ORGANISM =
+                " (organism unknown: the report does not link this test to a named organism)";
 
         /** Compact constructor enforcing non-null fields and immutable lists. */
         public TestRequestRecord {
@@ -557,6 +704,98 @@ public record OlisNormalizedReport(
             observations = observations == null ? List.of() : List.copyOf(observations);
             requestNotes = requestNotes == null ? List.of() : List.copyOf(requestNotes);
         }
+
+        /** Creates a request that carries no consent mark and no link to another result. */
+        public TestRequestRecord(
+                String requestCode, String requestName, String codingSystem,
+                String fillerOrderNumber, String placerOrderNumber,
+                String specimenCollectedAt, String specimenReceivedAt,
+                String specimenType, String specimenSourceSite,
+                String resultStatus, String priority, boolean testRequestBlocked,
+                String performingLabName, String collectingLabName,
+                List<ObservationRecord> observations, List<String> requestNotes) {
+            this(requestCode, requestName, codingSystem, fillerOrderNumber, placerOrderNumber,
+                    specimenCollectedAt, specimenReceivedAt, specimenType, specimenSourceSite,
+                    resultStatus, priority, testRequestBlocked, performingLabName, collectingLabName,
+                    observations, requestNotes, false, null);
+        }
+
+        /**
+         * Returns this request linked to the result it was ordered on.
+         *
+         * @param parent ParentResult the linked result
+         * @return TestRequestRecord updated request copy
+         */
+        public TestRequestRecord withParentResult(ParentResult parent) {
+            return new TestRequestRecord(requestCode, requestName, codingSystem, fillerOrderNumber,
+                    placerOrderNumber, specimenCollectedAt, specimenReceivedAt, specimenType,
+                    specimenSourceSite, resultStatus, priority, testRequestBlocked, performingLabName,
+                    collectingLabName, observations, requestNotes, sensitivityMarked, parent);
+        }
+
+        /**
+         * Returns this request with notes about the whole report before its own.
+         *
+         * @param reportNotes List&lt;String&gt; the notes to put first
+         * @return TestRequestRecord a copy of this request
+         */
+        TestRequestRecord withReportNotes(List<String> reportNotes) {
+            List<String> notes = new ArrayList<>(reportNotes);
+            notes.addAll(requestNotes);
+            return new TestRequestRecord(requestCode, requestName, codingSystem, fillerOrderNumber,
+                    placerOrderNumber, specimenCollectedAt, specimenReceivedAt, specimenType,
+                    specimenSourceSite, resultStatus, priority, testRequestBlocked, performingLabName,
+                    collectingLabName, observations, notes, sensitivityMarked, parentResult);
+        }
+
+        /**
+         * Returns this request as a stored copy gives it. Every copy has {@code P} for a request with only some
+         * of its results, so {@code A} is stored and compared as {@code P}: a report is found again whichever
+         * build stored it.
+         *
+         * @return TestRequestRecord this request, or a copy of it with the stored status
+         */
+        TestRequestRecord asStored() {
+            if (!"A".equals(resultStatus)) {
+                return this;
+            }
+            return new TestRequestRecord(requestCode, requestName, codingSystem, fillerOrderNumber,
+                    placerOrderNumber, specimenCollectedAt, specimenReceivedAt, specimenType,
+                    specimenSourceSite, ReportStatus.PARTIAL.toHl7Code(), priority, testRequestBlocked,
+                    performingLabName, collectingLabName, observations, requestNotes, sensitivityMarked, parentResult);
+        }
+
+        /**
+         * Returns the heading of this request: its name or else its code, and for a sensitivity panel
+         * the organism it was done on. A link that leads nowhere is said to, because two panels with
+         * the same name would otherwise look alike.
+         *
+         * @return String heading, never {@code null}
+         */
+        public String heading() {
+            String name = requestName.isEmpty() ? requestCode : requestName;
+            if (parentResult == null) {
+                return name;
+            }
+            String organism = parentResult.value();
+            return organism.isEmpty() ? name + UNKNOWN_ORGANISM : name + " - " + organism;
+        }
+
+        /**
+         * Returns the comments to show with this request, headed by {@link #CONSENT_BLOCK_MARK} when
+         * the patient has blocked it in OLIS.
+         *
+         * @return List&lt;String&gt; comments in display order
+         */
+        public List<String> displayNotes() {
+            if (!sensitivityMarked) {
+                return requestNotes;
+            }
+            List<String> notes = new ArrayList<>(requestNotes.size() + 1);
+            notes.add(CONSENT_BLOCK_MARK);
+            notes.addAll(requestNotes);
+            return List.copyOf(notes);
+        }
     }
 
     /** Compact constructor enforcing defensive copies and non-null defaults. */
@@ -574,6 +813,39 @@ public record OlisNormalizedReport(
         testRequests = testRequests == null ? List.of() : List.copyOf(testRequests);
         consentWarnings = consentWarnings == null ? List.of() : List.copyOf(consentWarnings);
         rawHl7Message = rawHl7Message == null ? "" : rawHl7Message;
+        placerGroupAssigner = nonNull(placerGroupAssigner);
+    }
+
+    /** A report whose placer group number came without the organization that assigned it. */
+    public OlisNormalizedReport(
+            String placerGroupNumber,
+            String fillerOrderNumber,
+            String accessionNumber,
+            ReportStatus reportStatus,
+            String issuedTimestamp,
+            String lastUpdatedTimestamp,
+            SourceTransport sourceTransport,
+            String discipline,
+            PatientSnapshot patient,
+            PractitionerInfo orderingProvider,
+            PractitionerInfo attendingProvider,
+            PractitionerInfo admittingProvider,
+            List<PractitionerInfo> copiedToProviders,
+            OrganizationInfo reportingLab,
+            OrganizationInfo performingLab,
+            OrganizationInfo collectingLab,
+            OrganizationInfo destinationLab,
+            OrganizationInfo orderingFacility,
+            List<TestRequestRecord> testRequests,
+            List<ConsentWarning> consentWarnings,
+            boolean containsBlockedData,
+            boolean overrideApplied,
+            String rawHl7Message) {
+        this(placerGroupNumber, fillerOrderNumber, accessionNumber, reportStatus, issuedTimestamp,
+                lastUpdatedTimestamp, sourceTransport, discipline, patient, orderingProvider, attendingProvider,
+                admittingProvider, copiedToProviders, reportingLab, performingLab, collectingLab, destinationLab,
+                orderingFacility, testRequests, consentWarnings, containsBlockedData, overrideApplied, rawHl7Message,
+                "");
     }
 
     /**
@@ -597,7 +869,8 @@ public record OlisNormalizedReport(
                     req.resultStatus(), req.priority(), req.testRequestBlocked(),
                     req.performingLabName(), req.collectingLabName(),
                     markObservationsOverride(req.observations(), reqOrPatientBlocked, applied),
-                    req.requestNotes()));
+                    req.requestNotes(), req.sensitivityMarked(),
+                    req.parentResult() == null ? null : req.parentResult().withOverride(applied)));
         }
         String safeRawHl7 = (!applied && containsBlockedData) ? "" : rawHl7Message;
         return new OlisNormalizedReport(
@@ -606,7 +879,7 @@ public record OlisNormalizedReport(
                 patient, orderingProvider, attendingProvider, admittingProvider,
                 copiedToProviders, reportingLab, performingLab, collectingLab,
                 destinationLab, orderingFacility, updatedRequests, consentWarnings,
-                containsBlockedData, applied, safeRawHl7);
+                containsBlockedData, applied, safeRawHl7, placerGroupAssigner);
     }
 
     /**
@@ -622,7 +895,7 @@ public record OlisNormalizedReport(
                 patient, orderingProvider, attendingProvider, admittingProvider,
                 copiedToProviders, reportingLab, performingLab, collectingLab,
                 destinationLab, orderingFacility, testRequests, consentWarnings,
-                containsBlockedData, overrideApplied, er7 == null ? "" : er7);
+                containsBlockedData, overrideApplied, er7 == null ? "" : er7, placerGroupAssigner);
     }
 
     /**
@@ -653,6 +926,23 @@ public record OlisNormalizedReport(
             }
         }
         return false;
+    }
+
+    /**
+     * Whether this report has results and every one of them, nested ones included, was cancelled or
+     * entered in error. A report can say so and still be partial, while other requests wait.
+     *
+     * @return boolean {@code true} when no result of this report stands
+     */
+    public boolean hasOnlyCancelledResults() {
+        boolean anyResult = false;
+        for (TestRequestRecord request : testRequests) {
+            anyResult = anyResult || !request.observations().isEmpty();
+            if (hasStandingResult(request.observations())) {
+                return false;
+            }
+        }
+        return anyResult;
     }
 
     /**
@@ -692,8 +982,15 @@ public record OlisNormalizedReport(
                     .append(req.requestCode()).append('|')
                     .append(req.fillerOrderNumber()).append('|')
                     .append(req.specimenCollectedAt()).append('|')
-                    .append(req.resultStatus()).append('|')
+                    .append(req.asStored().resultStatus()).append('|')
                     .append(req.testRequestBlocked()).append('\n');
+            // Written only when set, so that other reports keep the fingerprint they were stored with.
+            if (req.sensitivityMarked()) {
+                canonical.append("MARK\n");
+            }
+            if (req.parentResult() != null) {
+                canonical.append("PARENT|").append(req.parentResult().value()).append('\n');
+            }
             appendObservationsFingerprint(canonical, req.observations());
             for (String note : req.requestNotes()) {
                 canonical.append("RNTE|").append(note).append('\n');
@@ -840,6 +1137,15 @@ public record OlisNormalizedReport(
                 return true;
             }
             if (hasCriticalInList(obs.childObservations())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasStandingResult(List<ObservationRecord> obsList) {
+        for (ObservationRecord obs : obsList) {
+            if (!obs.isCancelled() || hasStandingResult(obs.childObservations())) {
                 return true;
             }
         }

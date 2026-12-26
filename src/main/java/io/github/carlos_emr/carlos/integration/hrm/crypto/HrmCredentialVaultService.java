@@ -25,8 +25,10 @@ package io.github.carlos_emr.carlos.integration.hrm.crypto;
 import com.jcraft.jsch.JSch;
 import com.jcraft.jsch.JSchException;
 import com.jcraft.jsch.KeyPair;
+import io.github.carlos_emr.carlos.integration.hrm.dao.HrmPollItemDao;
 import io.github.carlos_emr.carlos.integration.hrm.dao.HrmSftpConfigDao;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmSftpConfig;
+import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmHostKeyFingerprint;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmRemoteFilenameValidator;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -37,8 +39,10 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,12 +63,12 @@ public class HrmCredentialVaultService {
     private static final String ENCRYPTED_PREFIX = "{ENC}";
     private static final int MIN_PORT = 1;
     private static final int MAX_PORT = 65535;
-    private static final int MIN_POLL_INTERVAL_MINUTES = 1;
     private static final int MAX_POLL_INTERVAL_MINUTES = 1440;
     private static final int MIN_OUTAGE_THRESHOLD = 1;
     private static final int MAX_OUTAGE_THRESHOLD = 100;
 
     private final HrmSftpConfigDao configDao;
+    private final HrmPollItemDao pollItemDao;
     private final SecurityInfoManager securityInfoManager;
     private final Clock clock;
 
@@ -72,14 +76,17 @@ public class HrmCredentialVaultService {
      * Constructs the credential vault service with its persistence, authorization, and clock collaborators.
      *
      * @param configDao           HrmSftpConfigDao singleton config DAO
+     * @param pollItemDao         HrmPollItemDao poll item audit DAO, which knows the skipped files
      * @param securityInfoManager SecurityInfoManager RBAC privilege evaluator
      * @param clock               Clock UTC clock
      */
     public HrmCredentialVaultService(
             HrmSftpConfigDao configDao,
+            HrmPollItemDao pollItemDao,
             SecurityInfoManager securityInfoManager,
             Clock clock) {
         this.configDao = Objects.requireNonNull(configDao, "configDao must not be null");
+        this.pollItemDao = Objects.requireNonNull(pollItemDao, "pollItemDao must not be null");
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
@@ -164,13 +171,14 @@ public class HrmCredentialVaultService {
         config.setSftpUsername(trimToNull(request.getSftpUsername()));
         config.setRemoteDirectory(HrmRemoteFilenameValidator.normalizeRemoteDirectory(request.getRemoteDirectory()));
         config.setPollIntervalMinutes(request.getPollIntervalMinutes());
+        boolean largerFilesAllowed = request.getMaxFileSizeBytes() > config.getMaxFileSizeBytes();
         config.setMaxFileSizeBytes(request.getMaxFileSizeBytes());
         if (request.isClearKnownHosts()) {
             config.setKnownHostsEntry(null);
         } else if (hasText(request.getKnownHostsEntry())) {
             config.setKnownHostsEntry(request.getKnownHostsEntry().trim());
         }
-        config.setHostKeyFingerprint(trimToNull(request.getHostKeyFingerprint()));
+        config.setHostKeyFingerprint(canonicalFingerprint(request.getHostKeyFingerprint()));
         config.setDeleteRemoteAfterCommit(request.isDeleteRemoteAfterCommit());
         config.setOutageAlertThreshold(request.getOutageAlertThreshold());
         config.setDemoMatchingMode(normalizeDemoMatchingMode(request.getDemoMatchingMode()));
@@ -212,12 +220,20 @@ public class HrmCredentialVaultService {
 
         if (request.isEnabled()) {
             validateReadyToEnable(config);
+            validateStoredSecretsReadable(config);
         }
         config.setEnabled(request.isEnabled());
         config.setLastUpdateUser(trimToNull(actor));
         config.setLastUpdateDate(now);
 
         HrmSftpConfig persisted = configDao.saveOrUpdate(config);
+        if (hasText(request.getAesDecryptionKeyHex())) {
+            // The skipped files may have failed only because of the key. All are released, not just those that
+            // failed to decrypt: a wrong key now and then yields garbage that fails validation instead.
+            pollItemDao.releaseQuarantinedFiles(trimToNull(actor), now);
+        } else if (largerFilesAllowed) {
+            pollItemDao.releaseFilesRefusedForSize(trimToNull(actor), now);
+        }
         return toVaultStatus(persisted);
     }
 
@@ -286,9 +302,9 @@ public class HrmCredentialVaultService {
         if (request.getSftpPort() < MIN_PORT || request.getSftpPort() > MAX_PORT) {
             throw new HrmCredentialVaultException("SFTP port must be between 1 and 65535");
         }
-        if (request.getPollIntervalMinutes() < MIN_POLL_INTERVAL_MINUTES
+        if (request.getPollIntervalMinutes() < HrmSftpConfig.MIN_POLL_INTERVAL_MINUTES
                 || request.getPollIntervalMinutes() > MAX_POLL_INTERVAL_MINUTES) {
-            throw new HrmCredentialVaultException("Poll interval must be between 1 and 1440 minutes");
+            throw new HrmCredentialVaultException("Poll interval must be between 30 and 1440 minutes");
         }
         if (request.getMaxFileSizeBytes() < HrmPayloadDecryptor.MIN_MAX_PAYLOAD_BYTES
                 || request.getMaxFileSizeBytes() > HrmPayloadDecryptor.MAX_MAX_PAYLOAD_BYTES) {
@@ -306,20 +322,22 @@ public class HrmCredentialVaultService {
         if (user != null && (user.length() > 128 || containsControlOrWhitespace(user))) {
             throw new HrmCredentialVaultException("SFTP username contains invalid characters");
         }
-        String fingerprint = trimToNull(request.getHostKeyFingerprint());
-        if (fingerprint != null) {
-            if (fingerprint.length() > 128 || containsControlOrWhitespace(fingerprint)
-                    || !fingerprint.matches("^(?:SHA256:[A-Za-z0-9+/=_-]{6,120}|(?:[0-9a-fA-F]{2}:){15,31}[0-9a-fA-F]{2})$")) {
-                throw new HrmCredentialVaultException(
-                        "SFTP host-key fingerprint must be a valid SHA256 or colon-hex fingerprint (<= 128 chars)");
-            }
-        }
+        canonicalFingerprint(request.getHostKeyFingerprint());
         try {
             HrmRemoteFilenameValidator.normalizeRemoteDirectory(request.getRemoteDirectory());
         } catch (IllegalArgumentException e) {
             throw new HrmCredentialVaultException("Invalid SFTP remote directory", e);
         }
         normalizeDemoMatchingMode(request.getDemoMatchingMode());
+    }
+
+    private static String canonicalFingerprint(String entered) {
+        if (!hasText(entered)) {
+            return null;
+        }
+        return HrmHostKeyFingerprint.canonical(entered).orElseThrow(() -> new HrmCredentialVaultException(
+                "The host key fingerprint must be a complete SHA-256 fingerprint: SHA256: followed by 43 characters, "
+                        + "or 64 hexadecimal digits. MD5 fingerprints are not accepted"));
     }
 
     private static void validateReadyToEnable(HrmSftpConfig config) {
@@ -338,6 +356,47 @@ public class HrmCredentialVaultService {
         }
         if (!hasText(config.getEncryptedAesDecryptionKey())) {
             throw new HrmCredentialVaultException("AES-128 decryption key is required before enabling HRM polling");
+        }
+    }
+
+    /** A secret sealed with an application key that has since been replaced is there, but opens no connection. */
+    private static void validateStoredSecretsReadable(HrmSftpConfig config) {
+        List<String> unreadable = new ArrayList<>();
+        if (isUnreadable(config.getEncryptedSshPrivateKey(), "SSH private key")) {
+            unreadable.add("SSH private key");
+        }
+        if (isUnreadable(config.getEncryptedSshPassphrase(), "SSH passphrase")) {
+            unreadable.add("SSH passphrase");
+        }
+        if (isAesKeyUnreadable(config.getEncryptedAesDecryptionKey())) {
+            unreadable.add("AES decryption key");
+        }
+        if (!unreadable.isEmpty()) {
+            throw new HrmCredentialVaultException("CARLOS can no longer read these stored secrets: "
+                    + String.join(", ", unreadable) + ". Enter them again before enabling HRM polling");
+        }
+    }
+
+    private static boolean isUnreadable(String ciphertext, String label) {
+        if (!hasText(ciphertext)) {
+            return false;
+        }
+        try {
+            decryptRequiredEncryptedSecret(ciphertext, label);
+            return false;
+        } catch (HrmCredentialVaultException e) {
+            return true;
+        }
+    }
+
+    private static boolean isAesKeyUnreadable(String ciphertext) {
+        if (!hasText(ciphertext)) {
+            return false;
+        }
+        try {
+            return !HrmPayloadDecryptor.isValidHexKey(decryptRequiredEncryptedSecret(ciphertext, "AES decryption key"));
+        } catch (HrmCredentialVaultException e) {
+            return true;
         }
     }
 
@@ -428,7 +487,11 @@ public class HrmCredentialVaultService {
                 sshKeyConfigured ? computeNonSecretSshKeyFingerprint(config) : null,
                 sshPassConfigured,
                 aesKeyConfigured,
-                aesKeyConfigured ? computeNonSecretAesKeyPrefix(config.getEncryptedAesDecryptionKey()) : null);
+                aesKeyConfigured ? computeNonSecretAesKeyPrefix(config.getEncryptedAesDecryptionKey()) : null,
+                pollItemDao.findQuarantinedFiles().size(),
+                isUnreadable(config.getEncryptedSshPrivateKey(), "SSH private key"),
+                isUnreadable(config.getEncryptedSshPassphrase(), "SSH passphrase"),
+                isAesKeyUnreadable(config.getEncryptedAesDecryptionKey()));
     }
 
     private static String computeNonSecretSshKeyFingerprint(HrmSftpConfig config) {

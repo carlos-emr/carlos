@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.olis.web;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultService;
@@ -31,13 +32,20 @@ import io.github.carlos_emr.carlos.integration.olis.dao.OlisPollRunDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisProviderPollStateDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisRequestNomenclatureDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisResultNomenclatureDao;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
@@ -46,6 +54,8 @@ import org.apache.struts2.ServletActionContext;
  * ({@code /WEB-INF/jsp/admin/olis/settings.jsp}) displaying endpoints, non-secret
  * {@link OlisVaultStatus} credential badges (never raw secrets or passphrases), provider/clinic
  * polling targets, active outage alerts, recent poll runs, and nomenclature table counts.
+ * While {@link OlisFeatureAvailability#isHl7TransportOffered()} says that the HL7 connection and
+ * polling are not offered, the page leaves both out and the polling tables are not read.
  *
  * <p>Requires {@code _admin.olis r} and Ontario region ({@code 404} outside Ontario); answers even
  * while OLIS is disabled so administrators can configure and enable the integration.</p>
@@ -57,8 +67,12 @@ public class ViewOlisSettings2Action extends ActionSupport {
     private static final long serialVersionUID = 1L;
     private static final int MAX_RECENT_RUNS = 20;
     private static final int MAX_ACTIVE_ALERTS = 25;
+    private static final DateTimeFormatter CLINIC_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final Set<String> VALID_OUTCOMES = Set.of(
-            "SAVED", "POLLED", "NOMENCLATURE_UPLOADED", "INVALID", "ERROR");
+            "SAVED", "POLLED", "POLLED_WITH_GAPS", "POLL_NO_TARGET", "POLL_NOT_OFFERED", "ALERT_ACKNOWLEDGED",
+            "NOMENCLATURE_UPLOADED", "NOMENCLATURE_ERROR", "INVALID", "ERROR",
+            "TARGET_INCOMPLETE", "TARGET_LICENSE_TYPE", "TARGET_FACILITY_NUMBER", "TARGET_PROVIDER_REQUIRED",
+            "TARGET_PROVIDER_UNKNOWN", "TARGET_START_MISSING", "TARGET_START_INVALID");
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;
@@ -68,6 +82,7 @@ public class ViewOlisSettings2Action extends ActionSupport {
     private final transient OlisAlertEventDao alertEventDao;
     private final transient OlisRequestNomenclatureDao requestNomenclatureDao;
     private final transient OlisResultNomenclatureDao resultNomenclatureDao;
+    private final transient ProviderDao providerDao;
 
     /**
      * Constructs the OLIS admin settings view action.
@@ -80,6 +95,7 @@ public class ViewOlisSettings2Action extends ActionSupport {
      * @param alertEventDao          OlisAlertEventDao alert event DAO
      * @param requestNomenclatureDao OlisRequestNomenclatureDao request nomenclature DAO
      * @param resultNomenclatureDao  OlisResultNomenclatureDao result nomenclature DAO
+     * @param providerDao            ProviderDao the providers whom a polling target can name
      */
     public ViewOlisSettings2Action(
             SecurityInfoManager securityInfoManager,
@@ -89,7 +105,8 @@ public class ViewOlisSettings2Action extends ActionSupport {
             OlisPollRunDao pollRunDao,
             OlisAlertEventDao alertEventDao,
             OlisRequestNomenclatureDao requestNomenclatureDao,
-            OlisResultNomenclatureDao resultNomenclatureDao) {
+            OlisResultNomenclatureDao resultNomenclatureDao,
+            ProviderDao providerDao) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.vaultService = Objects.requireNonNull(vaultService, "vaultService");
@@ -98,6 +115,7 @@ public class ViewOlisSettings2Action extends ActionSupport {
         this.alertEventDao = Objects.requireNonNull(alertEventDao, "alertEventDao");
         this.requestNomenclatureDao = Objects.requireNonNull(requestNomenclatureDao, "requestNomenclatureDao");
         this.resultNomenclatureDao = Objects.requireNonNull(resultNomenclatureDao, "resultNomenclatureDao");
+        this.providerDao = Objects.requireNonNull(providerDao, "providerDao");
     }
 
     /**
@@ -134,11 +152,41 @@ public class ViewOlisSettings2Action extends ActionSupport {
         request.setAttribute("olisStatus", status);
         request.setAttribute("olisCanWrite", canWrite);
         request.setAttribute("olisOutcome", outcome);
-        request.setAttribute("olisPollTargets", pollStateDao.findAllTargets());
-        request.setAttribute("olisRecentRuns", pollRunDao.findRecent(MAX_RECENT_RUNS));
-        request.setAttribute("olisActiveAlerts", alertEventDao.findUnacknowledged(MAX_ACTIVE_ALERTS));
+        request.setAttribute("olisCodesLoaded", countParameter(request, "loaded"));
+        request.setAttribute("olisRowsSkipped", countParameter(request, "skipped"));
+        boolean hl7Offered = featureAvailability.isHl7TransportOffered();
+        request.setAttribute("olisHl7Offered", hl7Offered);
+        if (hl7Offered) {
+            List<OlisProviderPollState> targets = pollStateDao.findAllTargets();
+            request.setAttribute("olisPollTargets", targets);
+            request.setAttribute("olisTargetStarts", clinicTimes(targets));
+            if (canWrite) {
+                Integer editId = OlisWebReplies.parsePositiveInt(request.getParameter("pollTarget"));
+                request.setAttribute("olisEditTarget", targets.stream()
+                        .filter(target -> editId != null && target.getId() == editId.longValue())
+                        .findFirst().orElse(null));
+            }
+            request.setAttribute("olisActiveProviders", providerDao.getActiveProviders());
+            request.setAttribute("olisRecentRuns", pollRunDao.findRecent(MAX_RECENT_RUNS));
+            request.setAttribute("olisActiveAlerts", alertEventDao.findUnacknowledged(MAX_ACTIVE_ALERTS));
+        }
         request.setAttribute("olisRequestNomenclatureCount", requestNomenclatureDao.countAll());
         request.setAttribute("olisResultNomenclatureCount", resultNomenclatureDao.countAll());
+        // Reports reach a clinician by licence number and type; a number without a type counts as a physician's.
+        request.setAttribute("olisUntypedProviders", providerDao.getActiveProviders().stream()
+                .filter(provider -> StringUtils.isNotBlank(provider.getPractitionerNo())
+                        && StringUtils.isBlank(provider.getPractitionerNoType())).toList());
         return SUCCESS;
+    }
+
+    /** The start of the next query of each target, in the time in which the page asks for it. */
+    private static Map<Long, String> clinicTimes(List<OlisProviderPollState> targets) {
+        return targets.stream().filter(target -> target.getLastPollTimestamp() != null).collect(Collectors.toMap(
+                OlisProviderPollState::getId,
+                target -> CLINIC_TIME.format(target.getLastPollTimestamp().atZone(ZoneId.systemDefault()))));
+    }
+
+    private static int countParameter(HttpServletRequest request, String name) {
+        return Objects.requireNonNullElse(OlisWebReplies.parsePositiveInt(request.getParameter(name)), 0);
     }
 }

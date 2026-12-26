@@ -61,6 +61,8 @@ class ChartSpaceJspIntegrationTest {
             assertThat(html.select("#cs-edit-bar")).isEmpty();
             assertThat(html.select("#cs-config").attr("data-can-write")).isEqualTo("true");
             assertThat(html.select("script:not([src]), script:not([integrity^=sha384-])")).isEmpty();
+            assertThat(html.select("#cs-config [data-label=oceanUnavailable]").text()).startsWith("The Ocean toolbar");
+            assertThat(html.select("#cs-config [data-label=oceanAddressRefused]").text()).contains("ocean_host");
             assertThat(rendered.body()).contains("chartspace-widgets.js?v=abc", "chartspace-init.js?v=abc");
 
             var editor = server.render(JSP, request -> request.setAttribute(ChartSpaceViewModel.ATTRIBUTE, sample))

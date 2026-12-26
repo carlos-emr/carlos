@@ -41,6 +41,10 @@
  *   firstDay    → locale.firstDayOfWeek (falls back to Calendar._FD)
  *   range       → minDate / maxDate
  *
+ * Text typed into the box that is no date in its format stays as typed, is
+ * marked, and stops the form from being saved (see Calendar._refuseUnreadableText).
+ * A page whose server accepts a year or a year and month passes partialDates: true.
+ *
  * @see https://github.com/carlos-emr/carlos/issues/1355
  * @since 2026-04-08
  */
@@ -112,6 +116,256 @@ Calendar._formatDate = function (date, fmt) {
         .replace(/%A/g, (Calendar._DN[dow]  || ""))
         .replace(/%b/g, (Calendar._SMN[mo]  || ""))
         .replace(/%B/g, (Calendar._MN[mo]   || ""));
+};
+
+/* ── Typed text ─────────────────────────────────────────────────────────── */
+
+/**
+ * Build the reader of the text typed into a date box.
+ *
+ * Flatpickr's own parser starts from 1 January of this year and applies whatever
+ * pieces of the format it finds in the text, so "19800512" was read as 1984-03-02
+ * and "2026-02-31" as 3 March. This one reads real dates in the box's format and
+ * nothing else. As before, "-", "/", "." and a space separate parts alike, a
+ * leading zero may be missing, and a box with a time accepts the date alone.
+ *
+ * @param {string}  format   the Flatpickr format of the box
+ * @param {Object}  l10n     the Flatpickr locale, for the names of months and AM/PM
+ * @param {boolean} partial  whether a year, or a year and month, stands for its first day
+ * @returns {function(string): (Date|undefined)|null} the reader, or null for a format
+ *     with tokens it does not know, which stays with Flatpickr's parser
+ * @private
+ */
+Calendar._dateReader = function (format, l10n, partial) {
+    var numbers = { Y: "(\\d{4})", y: "(\\d{2})", i: "(\\d{2})", S: "(\\d{2})" };
+    var names = { M: l10n.months.shorthand, F: l10n.months.longhand, K: l10n.amPM, D: null, l: null };
+    var tokens = [], groups = 0, separator = "", pattern = "", timed = false;
+    for (var at = 0; at < format.length; at++) {
+        var token = format.charAt(at);
+        if (/[-\/. ]/.test(token)) {
+            separator += "[-/. ]";
+        } else if (/[^A-Za-z\\]/.test(token)) {
+            separator += token.replace(/[$()*+?[\]^{|}]/, "\\$&");
+        } else {
+            if (!/[YyMFmdjHhiSKDl]/.test(token) || tokens.indexOf(token) !== -1) return null;
+            // The time may be left out after a date, and the seconds at the end of a time.
+            var optional = (/[HhiSK]/.test(token) && !timed && tokens.length > 0)
+                || (token === "S" && at === format.length - 1);
+            timed = timed || /[HhiSK]/.test(token);
+            if (optional) { pattern += "(?:"; groups++; }
+            // Without a separator beside it only two digits tell where a number ends.
+            var packed = /[A-Za-z]/.test(format.charAt(at - 1) + format.charAt(at + 1));
+            pattern += separator + (token in names ? "([^\\s\\d,/:-]+)" : numbers[token] || (packed ? "(\\d{2})" : "(\\d{1,2})"));
+            separator = "";
+            tokens.push(token);
+        }
+    }
+    var whole = new RegExp("^" + pattern + separator + new Array(groups + 1).join(")?") + "$");
+    var nameIndex = function (list, text) {
+        for (var n = 0; n < list.length; n++) {
+            if (list[n].toLowerCase().replace(/\.$/, "") === text.toLowerCase().replace(/\.$/, "")) return n;
+        }
+        return -1;
+    };
+    return function (text) {
+        text = text.trim();
+        var part = partial && /^(\d{4})(?:[-/. ](\d{1,2}))?$/.exec(text);
+        var match = part ? null : whole.exec(text);
+        if (!part && !match) return undefined;
+        var year = part ? +part[1] : new Date().getFullYear();
+        var month = part && part[2] ? +part[2] : 1;
+        var day = 1, hour = 0, minute = 0, second = 0, half = -1;
+        for (var t = 0; match && t < tokens.length; t++) {
+            var found = match[t + 1];
+            if (found === undefined) continue;
+            switch (tokens[t]) {
+                case "Y": year = +found; break;
+                case "y": year = 2000 + +found; break;
+                case "m": month = +found; break;
+                case "M": case "F": month = nameIndex(names[tokens[t]], found) + 1; break;
+                case "d": case "j": day = +found; break;
+                case "H": case "h": hour = +found; break;
+                case "i": minute = +found; break;
+                case "S": second = +found; break;
+                case "K": half = nameIndex(names.K, found); if (half === -1) return undefined; break;
+            }
+        }
+        if (half !== -1) {
+            if (hour < 1 || hour > 12) return undefined;
+            hour = hour % 12 + half * 12;
+        }
+        if (year < 1 || month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59) return undefined;
+        var date = new Date(2000, 0, 1, hour, minute, second);
+        date.setFullYear(year, month - 1, day);
+        return date.getMonth() === month - 1 && date.getDate() === day ? date : undefined;
+    };
+};
+
+/** The date boxes that hold text no date could be read from. */
+Calendar._unreadable = [];
+
+/**
+ * Keep typed text that is no date, instead of the date Flatpickr makes of it.
+ *
+ * Flatpickr hands the text to its own setDate when the box loses the focus, on
+ * Enter and on a press outside an open calendar, and writes the result into the
+ * box. Text the reader refuses does not get that far: it stays in the box, a
+ * message says how to write the date, and the form is not saved until the text
+ * is corrected or removed. Text other than what the user last typed is the page's
+ * (a stored value, an eForm's own spelling): it is neither changed nor refused.
+ *
+ * @param {Object}      fp       the flatpickr instance
+ * @param {HTMLElement} inputEl  its text box
+ * @param {Object}      params   the Calendar.setup configuration
+ * @returns {function(): void} the close hook, which puts back text that Flatpickr
+ *     replaced while closing
+ * @private
+ */
+Calendar._refuseUnreadableText = function (fp, inputEl, params) {
+    var read = Calendar._dateReader(fp.config.dateFormat, fp.l10n, params.partialDates === true);
+    if (!read) return function () {};
+    var example = fp.formatDate(new Date(2026, 11, 31, 14, 30), fp.config.dateFormat);
+    var message = ((Calendar._TT && Calendar._TT["INVALID_DATE"])
+        || "This date cannot be read. Write it like {0}, or pick it from the calendar.").replace("{0}", example);
+    var note = null, outline = "", typed = "", kept = null, told = false;
+
+    /** The date of the text, unless it lies outside the years the page allows. */
+    var dateOf = function (text) {
+        var date = read(text);
+        return date && fp.isEnabled(date, false) ? date : undefined;
+    };
+    /** Whether the box holds what the user typed, and that is no date. */
+    var refused = function () {
+        var text = inputEl.value.trim();
+        return text !== "" && text === typed && !dateOf(text);
+    };
+    var visible = function () { return inputEl.getClientRects().length > 0; };
+    // The browser cannot point at a box that is out of sight, so its own message never appears.
+    var tell = function () {
+        if (told || visible()) return;
+        told = true;
+        setTimeout(function () { told = false; }, 0);
+        window.alert('"' + inputEl.value + '": ' + message);
+    };
+    var box = {
+        input: inputEl,
+        /** Take the mark away once the user's unreadable text is gone, whoever replaced it. */
+        recheck: function () {
+            if (!note || refused()) return;
+            Calendar._unreadable.splice(Calendar._unreadable.indexOf(box), 1);
+            inputEl.setCustomValidity("");
+            inputEl.removeAttribute("aria-invalid");
+            inputEl.style.outline = outline;
+            var described = (inputEl.getAttribute("aria-describedby") || "").split(/\s+/)
+                .filter(function (id) { return id && id !== note.id; }).join(" ");
+            if (described) inputEl.setAttribute("aria-describedby", described);
+            else inputEl.removeAttribute("aria-describedby");
+            if (note.parentNode) note.parentNode.removeChild(note);
+            note = null;
+        },
+        /** Hide the message while it lies over the control in use; the outline stays. */
+        uncover: function (control) {
+            var over = note.getBoundingClientRect(), used = control.getBoundingClientRect();
+            var covers = control !== inputEl && used.left < over.right && used.right > over.left
+                && used.top < over.bottom && used.bottom > over.top;
+            note.style.visibility = covers ? "hidden" : "";
+        },
+        report: function () {
+            inputEl.setCustomValidity(message);
+            if (visible()) inputEl.reportValidity();
+            else tell();
+        }
+    };
+    var mark = function () {
+        inputEl.setCustomValidity(message);
+        if (note) return;
+        Calendar._unreadable.push(box);
+        Calendar._stopUnreadableSaves();
+        inputEl.setAttribute("aria-invalid", "true");
+        outline = inputEl.style.outline;
+        inputEl.style.outline = "2px solid #b02a37";
+        note = document.createElement("div");
+        note.id = "calendarDateError" + (Calendar._notes = (Calendar._notes || 0) + 1);
+        // eForms and forms print as they are shown; these classes keep the message off the paper.
+        note.className = "DoNotPrint d-print-none";
+        note.setAttribute("role", "alert");
+        // Placed below the box without moving anything, since forms and eForms have fixed layouts, and
+        // without taking the clicks meant for what lies under it.
+        note.style.cssText = "position:absolute;left:0;top:0;z-index:1000;pointer-events:none;max-width:24em;padding:2px 6px;"
+            + "border:1px solid #b02a37;background:#fff;color:#b02a37;font:12px/1.4 sans-serif;text-align:left;white-space:normal";
+        note.textContent = message;
+        inputEl.setAttribute("aria-describedby", ((inputEl.getAttribute("aria-describedby") || "") + " " + note.id).trim());
+        inputEl.parentNode.insertBefore(note, inputEl.nextSibling);
+        var under = inputEl.getBoundingClientRect(), from = note.getBoundingClientRect();
+        note.style.left = (under.left - from.left) + "px";
+        note.style.top = (under.bottom - from.top) + "px";
+    };
+
+    var setDate = fp.setDate;
+    fp.setDate = function (date, triggerChange, format) {
+        // Only the box's own text; "today" is a word Flatpickr knows.
+        if (typeof date !== "string" || date !== inputEl.value || date.trim() === "" || date.trim() === "today"
+            || (format && format !== fp.config.dateFormat)) {
+            return setDate.apply(fp, arguments);
+        }
+        var parsed = dateOf(date);
+        if (parsed) return setDate.call(fp, parsed, triggerChange, format);
+        // A press outside an open calendar with a time writes the box once more, then closes it.
+        if (!triggerChange) {
+            kept = date;
+            setTimeout(function () { kept = null; }, 0);
+        }
+        if (refused()) mark();
+    };
+    // Captured, to see the user's text before a handler of the page rewrites it.
+    inputEl.addEventListener("input", function (event) {
+        // Flatpickr and page scripts send this event too, untrusted, for text they wrote.
+        if (event.isTrusted) typed = inputEl.value.trim();
+        box.recheck();
+    }, true);
+    inputEl.addEventListener("invalid", function () { if (note) tell(); });
+    return function () {
+        if (kept !== null) inputEl.value = kept;
+        kept = null;
+    };
+};
+
+/**
+ * Stop the save of a form with an unreadable date. The browser does that itself
+ * for a submit button; most legacy pages call form.submit(), which skips its
+ * checks, and some forms turn them off. Installed with the first such text.
+ * @private
+ */
+Calendar._stopUnreadableSaves = function () {
+    if (Calendar._stoppingSaves) return;
+    Calendar._stoppingSaves = true;
+    var recheck = function () {
+        Calendar._unreadable.slice().forEach(function (box) { box.recheck(); });
+    };
+    var stops = function (form) {
+        recheck();
+        var boxes = Calendar._unreadable.filter(function (box) { return box.input.form === form && !box.input.disabled; });
+        if (boxes.length) boxes[0].report();
+        return boxes.length > 0;
+    };
+    // The page may have put a date in the box itself (a "Today" link, Reset). Look before and after
+    // each click, so that the browser does not refuse the form for text that is gone.
+    document.addEventListener("click", function () {
+        recheck();
+        setTimeout(recheck, 0);
+    }, true);
+    document.addEventListener("focusin", function (event) {
+        Calendar._unreadable.forEach(function (box) { box.uncover(event.target); });
+    });
+    window.addEventListener("submit", function (event) {
+        if ((event.submitter && event.submitter.formNoValidate) || !stops(event.target)) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    }, true);
+    var submit = HTMLFormElement.prototype.submit;
+    HTMLFormElement.prototype.submit = function () {
+        if (!stops(this)) return submit.apply(this, arguments);
+    };
 };
 
 /* ── Calendar.setup() — public entry point ──────────────────────────────── */
@@ -200,8 +454,9 @@ Calendar._doSetup = function (params) {
 
     /* Year range */
     if (params.range && params.range.length === 2) {
-        fpOpts.minDate = String(params.range[0]) + "-01-01";
-        fpOpts.maxDate = String(params.range[1]) + "-12-31";
+        // As dates: Flatpickr would read text in the format of the box.
+        fpOpts.minDate = new Date(+params.range[0], 0, 1);
+        fpOpts.maxDate = new Date(+params.range[1], 11, 31, 23, 59);
     }
 
     /* Multiple date selection (used by billingShortcutPg1.jsp) */
@@ -316,8 +571,16 @@ Calendar._doSetup = function (params) {
     if (!params.multiple && /^\d{4}-\d{2}-\d{2}$/.test(initialValue || "")) {
         fpOpts.defaultDate = flatpickr.parseDate(initialValue, "Y-m-d");
     }
+    // Flatpickr copies its hooks when it starts, so this one looks up its work when it runs.
+    var keepTypedText = null;
+    closeHooks.unshift(function () { if (keepTypedText) keepTypedText(); });
     var fp = flatpickr(target, fpOpts);
-    if (inputEl && !params.multiple) inputEl.value = initialValue;
+    if (inputEl && !params.multiple) {
+        inputEl.value = initialValue;
+        if (fp && inputEl === fp.input && /^input$/i.test(inputEl.tagName)) {
+            keepTypedText = Calendar._refuseUnreadableText(fp, inputEl, params);
+        }
+    }
 
     /* ── Button trigger ──────────────────────────────────────────────── */
     // returnFocusTo is the trigger only when the calendar was opened from it with

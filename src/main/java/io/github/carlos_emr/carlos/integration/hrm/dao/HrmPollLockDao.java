@@ -37,6 +37,9 @@ import java.util.Optional;
  */
 public class HrmPollLockDao extends AbstractDaoImpl<HrmPollLock> {
 
+    /** Leaves room for a small correction of the database clock while a poll is running. */
+    private static final Duration CLOCK_CORRECTION = Duration.ofMinutes(1);
+
     /**
      * Constructs the DAO bound to {@link HrmPollLock}.
      */
@@ -61,13 +64,15 @@ public class HrmPollLockDao extends AbstractDaoImpl<HrmPollLock> {
      * Atomically attempts to acquire a time-bounded lease lock for {@code ownerNode}.
      *
      * <p>Succeeds strictly when the lock row does not exist yet (creating it), when {@code owner_node}
-     * is null/blank, or when the prior lease has expired ({@code expires_at <= now}). Active
-     * non-expired leases are always rejected, even from the same node, so concurrent scheduled
+     * is null/blank, when the prior lease has expired ({@code expires_at <= now}), or when it ends
+     * further ahead than any lease can: that time was written by a clock that was wrong. Other
+     * leases are always rejected, even from the same node, so concurrent scheduled
      * and manual polls on the same node cannot overlap.</p>
+     *
+     * <p>The time is that of the database, which is the same for every server.</p>
      *
      * @param lockName      String lock name (e.g. {@link HrmPollLock#DEFAULT_LOCK_NAME})
      * @param ownerNode     String per-run lease token ({@code ownerNodeId:UUID}) acquiring the lease
-     * @param now           Instant current UTC timestamp
      * @param leaseDuration Duration positive lease TTL
      * @param auditUser     String audit user identifier (e.g. provider number or {@code "SYSTEM"})
      * @return boolean {@code true} if the lease was acquired by {@code ownerNode}
@@ -75,17 +80,17 @@ public class HrmPollLockDao extends AbstractDaoImpl<HrmPollLock> {
     public boolean tryAcquireLease(
             String lockName,
             String ownerNode,
-            Instant now,
             Duration leaseDuration,
             String auditUser) {
         if (lockName == null || lockName.isBlank()
                 || ownerNode == null || ownerNode.isBlank()
-                || now == null
                 || leaseDuration == null || leaseDuration.isZero() || leaseDuration.isNegative()) {
             return false;
         }
-        Instant expiresAt = now.plus(leaseDuration);
         HrmPollLock lock = entityManager.find(HrmPollLock.class, lockName, LockModeType.PESSIMISTIC_WRITE);
+        // Read after waiting for the row, so that a lease taken meanwhile cannot seem to come from the future.
+        Instant now = databaseNow();
+        Instant expiresAt = now.plus(leaseDuration);
         if (lock == null) {
             HrmPollLock created = new HrmPollLock();
             created.setLockName(lockName);
@@ -101,7 +106,8 @@ public class HrmPollLockDao extends AbstractDaoImpl<HrmPollLock> {
 
         boolean unowned = lock.getOwnerNode() == null || lock.getOwnerNode().isBlank();
         boolean expired = lock.getExpiresAt() == null || !lock.getExpiresAt().isAfter(now);
-        if (!unowned && !expired) {
+        boolean fromTheFuture = !expired && lock.getExpiresAt().isAfter(expiresAt.plus(CLOCK_CORRECTION));
+        if (!unowned && !expired && !fromTheFuture) {
             return false;
         }
 
@@ -120,23 +126,21 @@ public class HrmPollLockDao extends AbstractDaoImpl<HrmPollLock> {
      *
      * @param lockName      String lock name
      * @param ownerNode     String owning lease token
-     * @param now           Instant current UTC timestamp
-     * @param leaseDuration Duration new lease extension from {@code now}
+     * @param leaseDuration Duration new lease extension from the time of the database
      * @param auditUser     String audit user identifier
      * @return boolean {@code true} if the lease was still owned by {@code ownerNode} and renewed
      */
     public boolean renewLease(
             String lockName,
             String ownerNode,
-            Instant now,
             Duration leaseDuration,
             String auditUser) {
         if (lockName == null || lockName.isBlank()
                 || ownerNode == null || ownerNode.isBlank()
-                || now == null
                 || leaseDuration == null || leaseDuration.isZero() || leaseDuration.isNegative()) {
             return false;
         }
+        Instant now = databaseNow();
         Instant newExpiresAt = now.plus(leaseDuration);
         Query query = entityManager.createQuery(
                 "UPDATE HrmPollLock l "
@@ -175,5 +179,10 @@ public class HrmPollLockDao extends AbstractDaoImpl<HrmPollLock> {
         query.setParameter("lockName", lockName);
         query.setParameter("ownerNode", ownerNode);
         return query.executeUpdate() > 0;
+    }
+
+    private Instant databaseNow() {
+        Number seconds = (Number) entityManager.createNativeQuery("SELECT UNIX_TIMESTAMP()").getSingleResult();
+        return Instant.ofEpochSecond(seconds.longValue());
     }
 }

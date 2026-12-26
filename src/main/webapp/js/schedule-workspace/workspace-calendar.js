@@ -33,8 +33,11 @@
     timeline: 'resourceTimelineDay'
   };
 
+  /** The warning that names a right the login lacks, not a source that could not be read. */
+  var RIGHT_MISSING = 'preventionsHidden';
+
   /** Notices that clear themselves, after these milliseconds; the others stay until dismissed or replaced. */
-  var TRANSIENT = {moved: 4000, rangeLoading: 4000};
+  var TRANSIENT = {moved: 8000, notMoved: 8000, rangeLoading: 4000};
 
   /**
    * The narrowest a provider's day or a day of the week may be, in pixels: the name and the links of
@@ -48,6 +51,12 @@
 
   /** The room a scroll bar may take at the calendar's right edge, in pixels. */
   var SCROLLBAR = 17;
+
+  /** What the last line of a visit may be cut by without losing anything that is read, in pixels. */
+  var UNDER_LETTERS = 3;
+
+  /** The edge around a visit that is shown whole (schedule-workspace.css, .sw-appt-open), in pixels. */
+  var EDGE = 4;
 
   /** The top menu's counts are not read again within this many milliseconds, whatever loads. */
   var ALERTS_PAUSE = 15000;
@@ -197,6 +206,8 @@
     // How the page is to be opened again (leaveFor), and the notice of a failed change to be read first.
     var leaving = null;
     var unread = null;
+    // Reading again does not give the login a right, so closing that notice settles it for this page.
+    var rightsNoticeClosed = false;
 
     // ---------------------------------------------------------------- notices
 
@@ -361,13 +372,19 @@
       }
     }
 
+    /**
+     * Leaves for the sign-out page, as the legacy schedule's refresh does: it signs out the other windows
+     * too, and ends a session the server still holds past its inactivity limit. Staying would leave the
+     * patients readable where somebody has walked away. The notice is said until that page is here.
+     */
     function sessionEnded() {
       stopped = true;
-      // The page stays and says so: a change the session was too old for was not saved.
       leaving = null;
       stopPolling();
       endWait();
-      notice('sessionExpired', {actions: [{label: label('signIn', 'Sign in again'), href: ctx + '/'}]});
+      var signOut = ctx + '/logoutPage';
+      notice('sessionExpired', {actions: [{label: label('signIn', 'Sign in again'), href: signOut}]});
+      root.location.href = signOut;
     }
 
     /** Turns a failed request into the notice that says what happened. */
@@ -598,8 +615,24 @@
       })[0] || null;
     }
 
-    // Those waiting for the server, so that a double click opens one window.
+    // Those waiting for the server, so that a double click opens one window: by visit and link, the window
+    // that every visit's link of that kind opens in, or null for a tab of its own. Only the latest click for
+    // a window opens there: an answer that came late would put its patient over the one chosen since.
     var openingVisit = {};
+    var latestInWindow = {};
+
+    function isOpening(key) {
+      return key in openingVisit && (openingVisit[key] === null || latestInWindow[openingVisit[key]] === key);
+    }
+
+    /** Says on the links of the visits given, or of all on the calendar, which of them are on their way. */
+    function markOpening(visits) {
+      Array.prototype.forEach.call(visits || host.querySelectorAll('[data-sw-appointment]'), function (visit) {
+        render.showOpening(doc, visit, label('opening', 'Opening'), function (kind) {
+          return isOpening(visit.getAttribute('data-sw-appointment') + ' ' + kind);
+        });
+      });
+    }
 
     /**
      * Opens a chart, master record or prescription page once the server has stored which visit it is
@@ -608,13 +641,21 @@
      * the same patient was opened for before. So a failure opens nothing, and its notice says why.
      *
      * @param {function(Object)} open opens the link it is given, and answers the window or null
+     * @param {?string} windowName the window it opens in, or null for a tab of its own
      */
-    function openForVisit(link, appointment, open) {
+    function openForVisit(link, appointment, open, windowName) {
       var key = appointment.id + ' ' + link.kind;
-      if (openingVisit[key]) {
+      var waits = key in openingVisit;
+      if (!waits) {
+        openingVisit[key] = windowName;
+      }
+      if (openingVisit[key] !== null) {
+        latestInWindow[openingVisit[key]] = key;
+      }
+      markOpening();
+      if (waits) {
         return;
       }
-      openingVisit[key] = true;
       clearNotice('windowBlocked');
       function show() {
         clearNotice('windowBlocked');
@@ -630,17 +671,26 @@
             if (storedVisit === appointment.appointmentNo) {
               show();
             } else {
-              openForVisit(link, appointment, open);
+              openForVisit(link, appointment, open, windowName);
             }
           }}]});
         }
       }
+      /** Ends the wait. Returns whether the chart is still wanted. */
+      function answered() {
+        var wanted = isOpening(key);
+        delete openingVisit[key];
+        markOpening();
+        return wanted;
+      }
       storeVisit(appointment).then(function () {
-        delete openingVisit[key];
-        show();
+        if (answered()) {
+          show();
+        }
       }).catch(function (failure) {
-        delete openingVisit[key];
-        report(failure, 'link');
+        if (answered() || failure && failure.kind === 'session') {
+          report(failure, 'link');
+        }
       });
     }
 
@@ -706,7 +756,7 @@
       if (middle) {
         openForVisit(link, appointment, function (now) {
           return sync.openTab(now.url);
-        });
+        }, null);
       } else {
         storeVisit(appointment).catch(function (failure) {
           report(failure, 'link');
@@ -754,12 +804,13 @@
         }
         return;
       }
+      var windowName = link.window || (link.width ? 'apptProvider' : 'apptProviderSearch');
       function open(now) {
         return link.kind === 'encounter' && sync.mode() === 'tab' ? sync.openTab(now.url)
-          : sync.openWindow(height, width, now.url, link.window || (link.width ? 'apptProvider' : 'apptProviderSearch'));
+          : sync.openWindow(height, width, now.url, windowName);
       }
       if (appointment && VISIT_LINKS.indexOf(link.kind) >= 0) {
-        openForVisit(link, appointment, open);
+        openForVisit(link, appointment, open, sync.mode() === 'tab' ? null : windowName);
         return;
       }
       open(link);
@@ -1160,13 +1211,48 @@
       }).join('\n\n');
     }
 
-    /** Asks about one move, naming the visit and the time it would go to. */
-    function askAbout(appointment, begins, question) {
-      return root.confirm(render.fullName(appointment) + ' \u2014 ' + render.isoDate(begins) + ' '
-        + render.hhmm(begins) + '\n\n' + question);
+    /** Where a move puts a visit, in words: a drop on the wrong column looks right at a glance. */
+    function placeName(resourceId, begins, ends) {
+      var provider = resourceById(resourceId);
+      return (provider ? provider.title + ', ' : '') + render.isoDate(begins) + ' ' + render.hhmm(begins)
+        + '\u2013' + render.hhmm(ends);
+    }
+
+    /** Asks about one move, naming the visit and the place it would go to. */
+    function askAbout(appointment, place, question) {
+      return root.confirm(render.fullName(appointment) + ' \u2014 ' + place + '\n\n' + question);
+    }
+
+    // The drag under way or the last one, and whether FullCalendar has reported it as a move.
+    var lastDrag = {};
+
+    /** Whether the pointer was let go on the visit itself, which is where it was held or put back. */
+    function onItself(appointment, event) {
+      var point = event.changedTouches ? event.changedTouches[0] : event;
+      return drawnVisit(appointment.id).some(function (visit) {
+        var box = visit.getBoundingClientRect();
+        return point.clientX >= box.left && point.clientX <= box.right && point.clientY >= box.top && point.clientY <= box.bottom;
+      });
+    }
+
+    /**
+     * Says that a visit let go elsewhere was not moved: FullCalendar puts it back without a word when
+     * the pointer is not over a time, or when the visit takes no change now (eventAllow).
+     */
+    function sayNotMoved(appointment, event) {
+      if (onItself(appointment, event)) {
+        return;
+      }
+      if (waitsForServer(appointment)) {
+        sayHeld(appointment);
+      } else {
+        notice('notMoved', {level: 'info', text: label('notMoved',
+          'The appointment was not moved. Let it go over a time on the schedule.')});
+      }
     }
 
     function move(info) {
+      lastDrag.moved = true;
       var event = info.event;
       var appointment = event.extendedProps.sw;
       var target = info.newResource ? info.newResource.id : appointment.resourceId;
@@ -1193,14 +1279,15 @@
         // Drawn where it is asked to go, not where it was let go, whatever the next read does.
         event.setDates(begins, ends);
       }
+      var place = placeName(target, begins, ends);
       if (config.confirmRiskyDrag) {
         if (appointment.billed
-            && !askAbout(appointment, begins, label('confirmMoveBilled', 'This appointment is billed. Move it anyway?'))) {
+            && !askAbout(appointment, place, label('confirmMoveBilled', 'This appointment is billed. Move it anyway?'))) {
           info.revert();
           return;
         }
         if (target !== appointment.resourceId
-            && !askAbout(appointment, begins, label('confirmMoveProvider', 'Move this appointment to another provider?'))) {
+            && !askAbout(appointment, place, label('confirmMoveProvider', 'Move this appointment to another provider?'))) {
           info.revert();
           return;
         }
@@ -1304,7 +1391,7 @@
           });
           // The pointer that let it go may have opened the tooltip before this answer, with the old time.
           hideTooltip();
-          notice('moved', {level: 'success'});
+          notice('moved', {level: 'success', text: label('moved', 'Appointment moved: $0').split('$0').join(place)});
           if (!leaveIfDue()) {
             load();
           }
@@ -1314,7 +1401,7 @@
           }) : [];
           if (asked.length) {
             whenStill(function () {
-              if (askAbout(appointment, begins, confirmText(asked))) {
+              if (askAbout(appointment, place, confirmText(asked))) {
                 send(acknowledged.concat(asked));
                 return;
               }
@@ -1550,10 +1637,19 @@
       (control || part).focus({preventScroll: true});
     }
 
-    // Marks each visit whose one line has no room for all of it: "…" at its end offers the rest.
+    /**
+     * Whether a visit has no room for all of it: a visit of one line at the line's end, one of several
+     * lines below them as well. The last line may lose the few pixels under its letters.
+     */
+    function cutOff(cell) {
+      return cell.scrollWidth > cell.clientWidth
+        || (!!cell.closest('.sw-event-lines') && cell.scrollHeight - cell.clientHeight > UNDER_LETTERS);
+    }
+
+    // Marks each visit that is cut off: "…" at its end offers the rest.
     var lineSizes = new root.ResizeObserver(function (entries) {
       entries.forEach(function (entry) {
-        entry.target.classList.toggle('sw-appt-cut', entry.target.scrollWidth > entry.target.clientWidth);
+        entry.target.classList.toggle('sw-appt-cut', cutOff(entry.target));
       });
     });
     // The lines measured, by the key of the part of the visit they are in (partKey).
@@ -1594,15 +1690,24 @@
       });
     }
 
-    /** Shows a visit's whole line, over what is beside it. */
+    /** Shows the whole of a visit, over what is beside and below it. */
     function openLine(cell) {
+      if (cell.classList.contains('sw-appt-open')) {
+        // The keyboard goes from one control of the visit to the next: it stays where it was opened.
+        return;
+      }
+      var visit = cell.getBoundingClientRect();
       cell.classList.add('sw-appt-open');
+      var room = host.getBoundingClientRect();
+      var whole = cell.firstChild.getBoundingClientRect();
       // The last column has no room to its right.
-      cell.classList.toggle('sw-appt-open-back',
-        cell.firstChild.getBoundingClientRect().right > host.getBoundingClientRect().right - SCROLLBAR);
+      cell.classList.toggle('sw-appt-open-back', whole.right > room.right - SCROLLBAR);
+      // Nor have the last times below: there it goes up instead, to the visit's own end at most.
+      var up = whole.bottom + EDGE - Math.max(room.bottom, visit.bottom);
+      cell.firstChild.style.top = up > 0 ? -up + 'px' : '';
     }
 
-    /** A visit's content on the calendar: its line is measured, and its "…" opens it. */
+    /** A visit's content on the calendar: it is measured, and its "…" opens it. */
     function lineNodes(dto, key) {
       var nodes = visitNodes(dto);
       var more = nodes[0].querySelectorAll('[data-sw-more]')[0];
@@ -1668,6 +1773,32 @@
       });
     }
 
+    // How many visits of a column the hours shown leave out, by its provider and date (outsideHours).
+    var outside = {};
+
+    /**
+     * Counts the visits of each column that lie wholly outside the hours shown, which are the viewer's own
+     * preference: the grid draws none of them. A cancelled one is not missed.
+     */
+    function outsideHours() {
+      var counts = {};
+      if (!range || state.mode === 'month') {
+        return counts;
+      }
+      range.appointments.forEach(function (appointment) {
+        var date = String(appointment.start).slice(0, 10);
+        // One that starts at the end of the hours or later, or ends at their start or earlier, on its own day.
+        var after = String(appointment.start) >= date + 'T' + range.slotMaxTime;
+        if (appointment.cancelled || !(after || String(appointment.end) <= date + 'T' + range.slotMinTime)) {
+          return;
+        }
+        var key = appointment.resourceId + ' ' + date;
+        counts[key] = counts[key] || {before: 0, after: 0};
+        counts[key][after ? 'after' : 'before']++;
+      });
+      return counts;
+    }
+
     /** Puts the current range on the calendar in one batch. */
     function apply(force) {
       // The cell a tooltip belongs to is about to be replaced.
@@ -1675,7 +1806,9 @@
       var held = focusHeld();
       var own = ownSlots();
       var slot = range ? [range.axisMinutes, range.slotMinTime, range.slotMaxTime, snapMinutes(), own].join('|') : '';
-      var nextResources = JSON.stringify(range ? range.resources : []);
+      outside = outsideHours();
+      // The headings are drawn again when what they say has changed.
+      var nextResources = JSON.stringify([range ? range.resources : [], outside]);
       calendar.batchRendering(function () {
         if (range && slot !== slotKey) {
           slotKey = slot;
@@ -1720,10 +1853,19 @@
       });
       warnings.forEach(function (token) {
         var kind = 'warning.' + token;
-        if (!shownNotices[kind]) {
-          notice(kind, {level: 'warning', text: label(kind, label('warning.other', 'Some schedule details could not be loaded.')),
-            actions: [{label: label('retry', 'Retry'), run: load}]});
+        if (shownNotices[kind] || rightsNoticeClosed && token === RIGHT_MISSING) {
+          return;
         }
+        var options = {level: 'warning',
+          text: label(kind, label('warning.other', 'Some schedule details could not be loaded.'))};
+        if (token === RIGHT_MISSING) {
+          options.closed = function () {
+            rightsNoticeClosed = true;
+          };
+        } else {
+          options.actions = [{label: label('retry', 'Retry'), run: load}];
+        }
+        notice(kind, options);
       });
       renderToolbar();
     }
@@ -1922,7 +2064,7 @@
     function load(poll) {
       if (stopped) {
         if (!poll) {
-          // Closed, the message would leave an unread day looking like a free one.
+          // Still here: an unread day must not look like a free one.
           sessionEnded();
         }
         return Promise.resolve();
@@ -2702,7 +2844,7 @@
 
     /** A visit's content, on the calendar and on a timeline's paper. */
     function visitNodes(dto) {
-      return render.appointmentNodes(doc, dto, {
+      var nodes = render.appointmentNodes(doc, dto, {
         contextPath: ctx,
         base: root.location.href,
         canEdit: !!config.canEdit,
@@ -2719,6 +2861,8 @@
         },
         changeStatus: changeStatus
       });
+      markOpening(nodes);
+      return nodes;
     }
 
     function headingNodes(provider, date) {
@@ -2726,20 +2870,41 @@
         Object.assign({}, headerOptions, {zoomed: !!state.zoomProvider}));
     }
 
+    /** Adds what the hours shown leave out to the heading of a column: how many visits, before and after them. */
+    function addOutside(holder, resourceId, date) {
+      var count = outside[resourceId + ' ' + render.isoDate(date)];
+      if (!range || !count) {
+        return;
+      }
+      function line(visits, text, time) {
+        if (visits) {
+          holder.appendChild(render.el(doc, 'span', 'sw-outside-hours',
+            text.replace('{0}', String(visits)).replace('{1}', String(time).slice(0, 5))));
+        }
+      }
+      line(count.before, count.before === 1 ? label('visitBefore', '{0} visit before {1}')
+        : label('visitsBefore', '{0} visits before {1}'), range.slotMinTime);
+      line(count.after, count.after === 1 ? label('visitAfter', '{0} visit after {1}')
+        : label('visitsAfter', '{0} visits after {1}'), range.slotMaxTime);
+    }
+
     function headerNodes(resource, date) {
       var dto = resource.extendedProps.sw;
-      var nodes = headingNodes(dto, date || parseDay(state.date));
+      var day = date || parseDay(state.date);
+      var nodes = headingNodes(dto, day);
+      addOutside(nodes[0], dto.id, day);
       drawn['h' + dto.id] = nodes[0];
       return {domNodes: nodes};
     }
 
-    /** The heading of one day of a week: its name, how many visits it has, and whether it is worked. */
+    /** The heading of one day of a week: its name, how many visits it has, and whether and at which site it is worked. */
     function weekHeading(date, name) {
       var holder = render.el(doc, 'div', 'sw-week-day');
       holder.appendChild(name);
       var day = dayOf(resourceById(state.weekProvider), date);
       if (day) {
         holder.appendChild(render.el(doc, 'span', 'sw-week-count', '(' + day.count + ')'));
+        render.addDaySite(doc, holder, day);
         if (!day.scheduled) {
           holder.appendChild(render.el(doc, 'span', 'sw-not-scheduled', '[' + label('notOnSchedule', 'not on Schedule') + ']'));
         }
@@ -2915,7 +3080,34 @@
       return day !== null && !day.scheduled;
     }
 
+    /**
+     * Has a dragged visit go to the column or row under the pointer. FullCalendar takes the one under the
+     * middle of the visit's box instead: held by the name at its left, a visit went to the next provider or
+     * day before the pointer had left its own. That middle is taken within the place a component answers
+     * for the pointer (queryHit), so the place is given as narrow as the pointer, across the columns or the
+     * rows. Along the time it keeps its size: a drag still goes to the next slot half a slot away.
+     */
+    var pointerTarget = {
+      name: 'carlos-pointer-target',
+      componentInteractions: [function (settings) {
+        var queryHit = settings.component.queryHit;
+        settings.component.queryHit = function (isRtl, left, top) {
+          var hit = queryHit.apply(this, arguments);
+          if (hit && state.mode === 'timeline') {
+            hit.rect.top = top - 0.5;
+            hit.rect.bottom = top + 0.5;
+          } else if (hit) {
+            hit.rect.left = left - 0.5;
+            hit.rect.right = left + 0.5;
+          }
+          return hit;
+        };
+        this.destroy = function () {};
+      }]
+    };
+
     var calendar = new root.FullCalendar.Calendar(host, {
+      plugins: [pointerTarget],
       schedulerLicenseKey: config.licenseKey,
       initialView: VIEWS[state.mode],
       initialDate: state.date,
@@ -2997,8 +3189,9 @@
         var dto = arg.event.extendedProps.sw;
         var classes = ['sw-event', 'sw-event-' + kind];
         if (kind === 'appointment') {
-          if (arg.isShort && state.mode !== 'timeline') {
-            classes.push('sw-event-line');
+          // A row of the timeline is as high as its visits need: nothing is cut off there.
+          if (state.mode !== 'timeline') {
+            classes.push(arg.isShort ? 'sw-event-line' : 'sw-event-lines');
           }
           if (dto.cancelled) {
             classes.push('Cancelled');
@@ -3105,6 +3298,7 @@
           navigateTo(render.isoDate(arg.date), 'day');
         });
         var holder = weekHeading(arg.date, button);
+        addOutside(holder, state.weekProvider, arg.date);
         drawn['d' + render.isoDate(arg.date)] = holder;
         return {domNodes: [holder]};
       },
@@ -3210,11 +3404,19 @@
       // load that the Stop let through can answer (answers are handled later, never inside it).
       eventDragStart: function () {
         activeDrags++;
+        lastDrag = {};
         hideTooltip();
+        clearNotice('notMoved');
       },
-      eventDragStop: function () {
+      eventDragStop: function (info) {
         activeDrags = Math.max(0, activeDrags - 1);
         flushReload();
+        var drag = lastDrag;
+        held.unshift(function () {
+          if (!drag.moved) {
+            sayNotMoved(info.event.extendedProps.sw, info.jsEvent);
+          }
+        });
         release();
       },
       eventResizeStart: function () {

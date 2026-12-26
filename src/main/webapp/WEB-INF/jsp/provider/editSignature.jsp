@@ -34,7 +34,9 @@
     Features: Escapes stored text, supports an existing NULL signature, and submits
     explicit saves through the POST-only EnterSignature action.
     Parameters: The session user identifies the provider; signature is the form
-    value. CSRFGuard supplies the token for the protected POST request.
+    value. The request attribute refusedSignature holds a signature that the save
+    refused as too long; the form then shows it with the reason. CSRFGuard supplies
+    the token for the protected POST request.
     @since 2026-09-17
 --%>
 
@@ -50,6 +52,7 @@
 <%@ page import="io.github.carlos_emr.carlos.providers.data.*" %>
 
 <%@ page import="io.github.carlos_emr.carlos.providers.data.ProSignatureData" %>
+<%@ page import="io.github.carlos_emr.carlos.providers.pageUtil.ProEditSignature2Action" %>
 
 <%
     if (session.getAttribute("user") == null)
@@ -58,6 +61,7 @@
     curUser_no = (String) session.getAttribute("user");
 
     ProSignatureData sig = new ProSignatureData();
+    String refusedSignature = (String) request.getAttribute(ProEditSignature2Action.REFUSED_SIGNATURE);
 %>
 <html>
     <head>
@@ -92,31 +96,25 @@
         <tr>
             <td class="MainTableLeftColumn">&nbsp;</td>
             <td class="MainTableRightColumn"><form action="${pageContext.request.contextPath}/EnterSignature" method="post">
-                <%
-                    if (sig.hasSignature(curUser_no)) {
-                %>
-                <label for="signature"><fmt:message key="provider.editSignature.msgEdit"/></label>
+                <% if (refusedSignature != null) { %>
+                <p role="alert"><fmt:message key="provider.editSignature.msgTooLong"/></p>
+                <% } %>
+                <%-- No maxlength: a browser clips a pasted text to it without a word. --%>
+                <% boolean replaces = sig.hasSignature(curUser_no); %>
+                <label for="signature"><% if (replaces) { %><fmt:message key="provider.editSignature.msgEdit"/><% } else { %><fmt:message key="provider.editSignature.msgNew"/><% } %></label>
                 <br>
-                <input type="text" name="signature" id="signature" size="40" value="<carlos:encode value='<%= sig.getSignature(curUser_no) %>' context="htmlAttribute"/>" />
+                <input type="text" name="signature" id="signature" size="40" value="<carlos:encode value='<%= refusedSignature == null && replaces ? sig.getSignature(curUser_no) : refusedSignature %>' context="htmlAttribute"/>" />
                 <br>
-
                 <!-- add by caisi -->
 
                 <!-- add by caisi end-->
-
+                <% if (replaces) { %>
                 <input type="submit"
                        value="<fmt:message key="provider.editSignature.btnUpdate"/>"/>
-                <% } else {%>
-                <label for="signature"><fmt:message key="provider.editSignature.msgNew"/></label>
-                <br>
-                <input type="text" name="signature" id="signature" size="40" />
-                <br>
-                <!-- add by caisi -->
-
-                <!-- add by caisi end-->
+                <% } else { %>
                 <input type="submit"
                        value="<fmt:message key="provider.editSignature.btnSubmit"/>"/>
-                <%}%>
+                <% } %>
             </form></td>
         </tr>
         <tr>

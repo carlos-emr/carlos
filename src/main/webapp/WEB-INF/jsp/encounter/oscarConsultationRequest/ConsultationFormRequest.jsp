@@ -92,7 +92,6 @@
 <%@ page import="io.github.carlos_emr.carlos.fax.provider.FaxDestination" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.DemographicManager" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.DemographicContactDao" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.data.EctFormData" %>
 
@@ -111,6 +110,7 @@
 <%@ page import="io.github.carlos_emr.carlos.managers.ConsultationSignatureService" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.*" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHealthCareTeamViewModel" %>
 
@@ -242,12 +242,26 @@
 
         if (!isProviderActive && consultUtil.providerNo != null) {
             Provider inactiveProvider = rx.getProvider(consultUtil.providerNo);
-            if (inactiveProvider != null) {
+            if (inactiveProvider != null && inactiveProvider.getProviderNo() != null) {
                 prList.add(inactiveProvider);
+            } else {
+                // A blank or unknown number: shown and saved as for a request that names no practitioner.
+                consultUtil.providerNo = null;
             }
         }
 
         UserPropertyDAO userPropertyDAO = SpringUtils.getBean(UserPropertyDAO.class);
+
+        // The provider of the saved letterhead likewise: without that option, the next Update would put
+        // the clinic on the letter. The name can also be the clinic's or a program's, which is no provider.
+        if (!StringUtils.isNullOrEmpty(consultUtil.letterheadName) && prList.stream()
+                .noneMatch(listed -> consultUtil.letterheadName.equalsIgnoreCase(listed.getProviderNo()))) {
+            Provider letterheadProvider = rx.getProvider(consultUtil.letterheadName);
+            if (letterheadProvider != null && letterheadProvider.getProviderNo() != null) {
+                prList.add(letterheadProvider);
+            }
+        }
+
         if (demo != null) {
             demoData = new DemographicData();
             demographic = demoData.getDemographic(loggedInInfo, demo);
@@ -305,7 +319,6 @@
         if (editSnapshot != null) {
             List<EDoc> attachedDocuments = editSnapshot.documents();
             List<LabResultData> attachedLabs = editSnapshot.labs();
-            List<ConsultDocs> storedForms = editSnapshot.storedForms();
             List<ConsultDocs> storedHRMDocuments = editSnapshot.storedHrms();
             List<EctFormData.PatientForm> attachedForms = editSnapshot.forms();
             List<EFormData> attachedEForms = editSnapshot.eForms();
@@ -326,13 +339,15 @@
             pageContext.setAttribute("unavailableHrmSelection", editSnapshot.unavailableHrmSelection());
 
             pageContext.setAttribute("attachedDocuments", attachedDocuments);
+            pageContext.setAttribute("unavailableDocuments", editSnapshot.unavailableDocuments());
+            pageContext.setAttribute("unavailableEForms", editSnapshot.unavailableEForms());
             pageContext.setAttribute("attachedLabs", attachedLabs);
             pageContext.setAttribute("attachedForms", attachedForms);
             pageContext.setAttribute("attachedEForms", attachedEForms);
             pageContext.setAttribute("attachedHRMDocuments", attachedHRMDocuments);
             request.setAttribute(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationAttachmentsNotIncluded.REQUEST_ATTRIBUTE,
                 io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationAttachmentsNotIncluded.describe(
-                    storedForms, storedHRMDocuments, attachedForms, attachedHRMDocuments,
+                    editSnapshot.stored(), attachedDocuments, attachedEForms, attachedForms, attachedHRMDocuments,
                     io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request)));
 
         }
@@ -355,7 +370,6 @@
         // A null demo varialbe means that this iteration is a postback. This script need not be run on postback.
         if (demo != null && "true".equals(props.getProperty("ENABLE_HEALTH_CARE_TEAM_IN_CONSULTATION_REQUESTS"))) {
 
-            ContactSpecialtyDao contactSpecialtyDao = SpringUtils.getBean(ContactSpecialtyDao.class);
             List<DemographicContact> demographicContacts = demographicManager.getHealthCareTeam(loggedInInfo, Integer.parseInt(demo));
             DemographicContactDao demographicContactDao = SpringUtils.getBean(DemographicContactDao.class);
 
@@ -391,21 +405,8 @@
             } else if (currentSpecialistIdInt < 0) {
 
                 // this ProfessionalSpecialist needs to have a DemographicContact created.
-                String service = consultUtil.getService();
-
-                ContactSpecialty contactSpecialty = contactSpecialtyDao.findBySpecialty(service);
-
-                if (contactSpecialty == null) {
-                    contactSpecialty = contactSpecialtyDao.findBySpecialty("other");
-                }
-
-                service = contactSpecialty.getId() + "";
-
-                if (service == null) {
-                    service = "";
-                }
-
-                DemographicContact demographicContact = addDemographicContact(loggedInInfo, demo, (currentSpecialistIdInt * -1), service);
+                DemographicContact demographicContact = addDemographicContact(loggedInInfo, demo,
+                        (currentSpecialistIdInt * -1), consultUtil.getHealthCareTeamRole());
 
                 demographicContactDao.persist(demographicContact);
                 demographicContacts = demographicManager.getHealthCareTeam(loggedInInfo, Integer.parseInt(demo));
@@ -570,6 +571,7 @@
         <!-- Instead of importing conreq.js using the CME tag (as done in Oscar19/OscarPro), we are opting to directly import conreq.js without utilizing the CME tag. -->
         <% if ("ocean".equals(props.get("cme_js"))) {
             int randomNo = new Random().nextInt();%>
+        <script src="${ pageContext.request.contextPath }/js/custom/ocean/global.js"></script>
         <script id="mainScript"
                 src="${ pageContext.request.contextPath }/js/custom/ocean/conreq.js?no-cache=<%=randomNo%>&autoRefresh=true"
                 ocean-host="<carlos:encode value='<%= props.getProperty("ocean_host") %>' context="htmlAttribute"/>"></script>
@@ -1000,7 +1002,8 @@
 
         function loadAllSpecialistsData(callback) {
             jQuery.ajax({
-                url: ctx + '/encounter/ConsultationLookup2Action?method=getAllSpecialists',
+                <%-- A saved request can be for a service that is no longer in use. Its consultants stay in the list. --%>
+                url: ctx + '/encounter/ConsultationLookup2Action?method=getAllSpecialists<% if (requestId != null && consultUtil.getService() != null && !consultUtil.getService().isBlank()) { %>&savedServiceId=<carlos:encode value='<%= consultUtil.getService() %>' context="uriComponent"/><% } %>',
                 method: 'GET',
                 dataType: 'json',
                 success: function(data) {
@@ -1014,7 +1017,12 @@
             });
         }
 
+        // Ocean's toolbar puts a jQuery of its own in place of the page's once it has loaded. That copy
+        // knows nothing about the two lists below, so their code keeps the copy the page came with.
+        const pageJQuery = jQuery;
+
         function initServiceAutocomplete() {
+            const jQuery = pageJQuery;
             jQuery('#serviceInput').autocomplete({
                 minLength: 0,
                 source: function(request, response) {
@@ -1068,6 +1076,7 @@
         }
 
         function initSpecialistAutocomplete() {
+            const jQuery = pageJQuery;
             var acWidget = jQuery('#specialistInput').autocomplete({
                 minLength: 0,
                 source: function(request, response) {
@@ -1947,7 +1956,7 @@
             var hasApptTime = document.EctConsultationFormRequest2Form.appointmentHour.value !== '' &&
                 document.EctConsultationFormRequest2Form.appointmentMinute.value !== '';
 
-            if (apptDate.length > 0 && !hasApptTime) {
+            if (apptDate.length > 0 && !hasApptTime && apptDate !== dateStoredWithoutTime) {
                 alert('Please enter appointment time. You cannot choose appointment date only.');
                 HideSpin();
                 return false;
@@ -2013,7 +2022,7 @@
         * set and select the default referring provider.
         * It is possible for this value to be different than the letterhead provider.
         * 1). or NULL:   use logged in provider
-        * 2). use MRP on patient file.
+        * 2). use MRP on patient file, or logged in provider when the file names no active one.
         */
         // providerNo is the logged in provider
         String referringProviderDefault = providerNo;
@@ -2024,7 +2033,14 @@
                 defaultValue = defaultReferringPractitioner.getValue();
             }
             if("2".equals(defaultValue)) {
-                referringProviderDefault = providerNoFromChart;
+                // Only a provider the list offers: with no option selected, the browser would pick
+                // and save whoever comes first.
+                for (Provider listed : prList) {
+                    if (!"-1".equals(listed.getProviderNo()) && listed.getProviderNo().equalsIgnoreCase(providerNoFromChart)) {
+                        referringProviderDefault = providerNoFromChart;
+                        break;
+                    }
+                }
             }
 
         }
@@ -2051,19 +2067,25 @@
 
         let addr, ph, fx;
 
-        <% if (consultUtil.letterheadAddress != null) { %>
+        <%
+            // The saved address, phone and fax belong to the letterhead they were saved with. For any
+            // other letterhead, choosing the clinic must bring the clinic's own.
+            boolean clinicLetterheadSaved = consultUtil.letterheadName != null
+                    && consultUtil.letterheadName.equalsIgnoreCase(clinic.getClinicName());
+        %>
+        <% if (clinicLetterheadSaved && consultUtil.letterheadAddress != null) { %>
         addr = '<carlos:encode value='<%= consultUtil.letterheadAddress.replaceAll("\\n", " ") %>' context="javaScriptBlock"/>';
         <%} else {%>
         addr = '<%=SafeEncode.forJavaScript(clinic.getClinicAddress()) + " " + SafeEncode.forJavaScript(clinic.getClinicCity()) + " " + SafeEncode.forJavaScript(clinic.getClinicProvince()) + " " + SafeEncode.forJavaScript(clinic.getClinicPostal()) %>';
         <%}%>
 
-        <% if(consultUtil.letterheadPhone != null) { %>
+        <% if (clinicLetterheadSaved && consultUtil.letterheadPhone != null) { %>
         ph = '<carlos:encode value='<%= consultUtil.letterheadPhone.replaceAll("\\n", " ") %>' context="javaScriptBlock"/>';
         <%} else { %>
         ph = '<carlos:encode value='<%= clinic.getClinicPhone() %>' context="javaScriptBlock"/>';
         <% }%>
 
-        <%if(consultUtil.letterheadFax != null) { %>
+        <% if (clinicLetterheadSaved && consultUtil.letterheadFax != null) { %>
         fx = '<carlos:encode value='<%= consultUtil.letterheadFax %>' context="javaScriptBlock"/>';
         <% } else {%>
         fx = '<carlos:encode value='<%= clinic.getClinicFax() %>' context="javaScriptBlock"/>';
@@ -2073,7 +2095,7 @@
         providerData['<carlos:encode value='<%= clinic.getClinicName() %>' context="javaScriptBlock"/>'].phone = ph;
         providerData['<carlos:encode value='<%= clinic.getClinicName() %>' context="javaScriptBlock"/>'].fax = fx;
         providerData['<carlos:encode value='<%= clinic.getClinicName() %>' context="javaScriptBlock"/>'].faxAccount =
-            '<carlos:encode value='<%= letterheadFaxAccount %>' context="javaScriptBlock"/>';
+            '<carlos:encode value='<%= clinicLetterheadSaved ? letterheadFaxAccount : clinicFaxAccount %>' context="javaScriptBlock"/>';
 
 
         <%
@@ -2094,10 +2116,19 @@ for (Provider providerItem: prList) {
 }
 
 ProgramDao programDao = (ProgramDao) SpringUtils.getBean(ProgramDao.class);
-List<Program> programList = programDao.getAllActivePrograms();
-
+List<Program> programList = new ArrayList<>();
 if (CarlosProperties.getInstance().getBooleanProperty("consultation_program_letterhead_enabled", "true")) {
-	if (programList != null) {
+	programList.addAll(programDao.getAllActivePrograms());
+}
+// A saved request keeps the letterhead of a program that is closed or no longer offered.
+if (consultUtil.letterheadName != null && consultUtil.letterheadName.matches("prog_[1-9][0-9]{0,8}")) {
+	Integer savedProgramId = Integer.valueOf(consultUtil.letterheadName.substring("prog_".length()));
+	Program savedProgram = programDao.getProgram(savedProgramId);
+	if (savedProgram != null && programList.stream().noneMatch(program -> savedProgramId.equals(program.getId()))) {
+		programList.add(savedProgram);
+	}
+}
+
 		for (Program program : programList) {
 			String progNo = "prog_" + program.getId();
             String programFax = program.getFax() == null || program.getFax().isBlank() ? clinic.getClinicFax() : program.getFax();
@@ -2110,8 +2141,7 @@ if (CarlosProperties.getInstance().getBooleanProperty("consultation_program_lett
             '<carlos:encode value='<%= FaxDestination.selectContactSender(faxConfigs, faxAccountNumbers, programFax) %>' context="javaScriptBlock"/>';
         <%
 		}
-	}
-} %>
+        %>
 
         /**
          * Switches the displayed consultation letterhead for provider numbers, stored letterhead keys, and clinic fallback values.
@@ -2484,6 +2514,9 @@ if (userAgent != null) {
             document.getElementById('appointmentPm').value = pm;
         }
 
+        // An imported request can hold an appointment date and no time. Saving it must keep that date.
+        var dateStoredWithoutTime = null;
+
         function initAppointmentTimeDisplay() {
             var hour = document.getElementById('appointmentHour').value;
             var minute = document.getElementById('appointmentMinute').value;
@@ -2495,6 +2528,8 @@ if (userAgent != null) {
                 else if (pm === 'AM' && h === 12) h = 0;
                 var timeStr = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
                 document.getElementById('appointmentTimeDisplay').value = timeStr;
+            } else {
+                dateStoredWithoutTime = document.getElementById('appointmentDate').defaultValue;
             }
         }
     </script>
@@ -2597,12 +2632,17 @@ if (userAgent != null) {
             }
         %>
 
-        <% if (!canFaxConsult || !CarlosProperties.getInstance().isPropertyActive("consultation_dynamic_labelling_enabled")) { %>
+        <%-- Without the practitioner list only a new request takes the signed-in user. A saved request
+             posts no number, and the update then keeps its stored referring practitioner. --%>
+        <% if (requestId == null && (!canFaxConsult || !CarlosProperties.getInstance().isPropertyActive("consultation_dynamic_labelling_enabled"))) { %>
         <input type="hidden" name="providerNo" value="<%=providerNo%>">
         <% } %>
         <input type="hidden" name="demographicNo" id="demographicNo" value="<carlos:encode value='<%= demo %>' context="htmlAttribute"/>">
         <% if (requestId != null) { %>
         <input type="hidden" name="consultationVersion" value="<carlos:encode value='<%= request.getAttribute("consultationSubmittedValues") == null ? consultUtil.editVersion : request.getParameter("consultationVersion") %>' context="htmlAttribute"/>">
+        <% } else { %>
+        <%-- One save per rendering, and a new token for a refused form shown again. --%>
+        <input type="hidden" name="carlosFormSubmission" value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.CONSULTATION_CREATE, demo) %>' context="htmlAttribute"/>">
         <% } %>
         <input type="hidden" name="requestId" id="requestId" value="<carlos:encode value='<%= requestId %>' context="htmlAttribute"/>">
         <input type="hidden" name="ext_appNo" value="<carlos:encode value='<%= appNo %>' context="htmlAttribute"/>">
@@ -2622,7 +2662,9 @@ if (userAgent != null) {
                     <carlos:encode value='<%= thisForm.getPatientName() %>' context="html"/> &mdash; <carlos:encode value='<%= thisForm.getPatientSex() %>' context="html"/> <carlos:encode value='<%= thisForm.getPatientAge() %>' context="html"/>
                 </span>
                 <% if ("ocean".equals(props.get("cme_js"))) { %>
-                    <span id="ocean" style="display:none"></span>
+                    <fmt:message var="oceanAttachmentsFailed" key="encounter.oscarConsultationRequest.ConsultationFormRequest.msgOceanAttachmentsFailed"/>
+                    <fmt:message var="oceanAttachmentsWaiting" key="encounter.oscarConsultationRequest.ConsultationFormRequest.msgOceanAttachmentsWaiting"/>
+                    <span id="ocean" style="display:none" data-attachments-failed="${carlos:forHtmlAttribute(oceanAttachmentsFailed)}" data-attachments-waiting="${carlos:forHtmlAttribute(oceanAttachmentsWaiting)}"></span>
                     <% if (requestId == null) { %>
                     <span id="oceanReferButton" class="oceanRefer"></span>
                     <% } %>
@@ -2730,6 +2772,9 @@ if (userAgent != null) {
                                                         </td>
                                                     </tr>
                                                 </c:forEach>
+                                                <c:set var="unavailableField" value="eFormNo"/>
+                                                <c:set var="unavailableRecords" value="${unavailableEForms}"/>
+                                                <%@ include file="/WEB-INF/jsp/encounter/oscarConsultationRequest/unavailableAttachmentRows.jspf" %>
                                             </table>
                                         </td>
                                     </tr>
@@ -2750,6 +2795,9 @@ if (userAgent != null) {
                                                         </td>
                                                     </tr>
                                                 </c:forEach>
+                                                <c:set var="unavailableField" value="docNo"/>
+                                                <c:set var="unavailableRecords" value="${unavailableDocuments}"/>
+                                                <%@ include file="/WEB-INF/jsp/encounter/oscarConsultationRequest/unavailableAttachmentRows.jspf" %>
                                             </table>
                                         </td>
                                     </tr>
@@ -2998,10 +3046,13 @@ if (userAgent != null) {
 
                                             <td class="consult-form-value">
                                                 <%
-                                                    String refDateFormattedLocked = year + "-" + (mon.length() == 1 ? "0" + mon : mon) + "-" + (day.length() == 1 ? "0" + day : day);
+                                                    // Locked means the day the referral was made: a saved request keeps its own.
+                                                    String refDateFormattedLocked = requestId != null
+                                                            ? (thisForm.getReferalDate() != null ? thisForm.getReferalDate().replace("/", "-") : "")
+                                                            : year + "-" + (mon.length() == 1 ? "0" + mon : mon) + "-" + (day.length() == 1 ? "0" + day : day);
                                                 %>
                                                 <input type="date" class="form-control form-control-sm" id="referalDate" name="referalDate" readonly
-                                                           value="<%=refDateFormattedLocked%>"/>
+                                                           value="<carlos:encode value='<%= refDateFormattedLocked %>' context="htmlAttribute"/>"/>
                                             </td>
 
                                         </oscar:oscarPropertiesCheck>
@@ -3140,7 +3191,8 @@ if (userAgent != null) {
                                         <td class="consult-form-label">
                                             <fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.formFax"/>
                                             <c:if test="${ not empty consultUtil.specialistFaxLog.status }">
-                                                <span style="font-size:80%;color:red;">Status: ${carlos:forHtml(consultUtil.specialistFaxLog.status)}</span>
+                                                <span style="font-size:80%;color:red;">Status: ${carlos:forHtml(consultUtil.specialistFaxLog.status)}
+                                                    <fmt:formatDate value="${consultUtil.specialistFaxLog.sent}" pattern="yyyy-MM-dd HH:mm"/></span>
                                             </c:if>
                                         </td>
                                         <td class="consult-form-value">
@@ -3170,13 +3222,22 @@ if (userAgent != null) {
                                                     <option value=""></option>
                                                     <c:forEach items="${ appointmentInstructionList.items }"
                                                                var="appointmentInstruction">
-                                                        <%-- Ensure that only active items are shown --%>
-                                                        <c:if test="${ appointmentInstruction.active }">
+                                                        <%-- Only active items are offered, and the one this request already has:
+                                                             without it, the next Update would clear the instruction. --%>
+                                                        <c:if test="${ EctConsultationFormRequest2Form.appointmentInstructions eq appointmentInstruction.value }">
+                                                            <c:set var="appointmentInstructionListed" value="${ true }"/>
+                                                        </c:if>
+                                                        <c:if test="${ appointmentInstruction.active or EctConsultationFormRequest2Form.appointmentInstructions eq appointmentInstruction.value }">
                                                             <option value="${ appointmentInstruction.value }" ${ EctConsultationFormRequest2Form.appointmentInstructions eq appointmentInstruction.value ? 'selected' : '' }>
                                                                 ${carlos:forHtml(appointmentInstruction.label)}
                                                             </option>
                                                         </c:if>
                                                     </c:forEach>
+                                                    <c:if test="${ not appointmentInstructionListed and not empty EctConsultationFormRequest2Form.appointmentInstructions }">
+                                                        <option value="${ carlos:forHtmlAttribute(EctConsultationFormRequest2Form.appointmentInstructions) }" selected>
+                                                            ${ carlos:forHtml(EctConsultationFormRequest2Form.appointmentInstructions) }
+                                                        </option>
+                                                    </c:if>
                                                 </select>
                                             </td>
                                         </tr>
@@ -3189,11 +3250,12 @@ if (userAgent != null) {
                                                 <%-- The checked state must come from the stored record: an unchecked box posts
                                                      nothing, so a box that rendered blank for an already-booked referral reads
                                                      back as "unchecked" -- clearing pwb in the preview here, and in the database
-                                                     on save (EctConsultationFormRequest2Action defaults pWillBook to false).
+                                                     on save.
                                                      The marker below is the other half of that contract: this row is only
                                                      rendered when CONSULTATION_PATIENT_WILL_BOOK is on (it is off by default),
-                                                     and the marker is what lets the print preview tell "the clinician unchecked
-                                                     it" from "this deployment never showed it". See ConsultationPreviewOverlay. --%>
+                                                     and the marker is what lets the print preview and the update tell "the clinician
+                                                     unchecked it" from "this deployment never showed it". See ConsultationPreviewOverlay
+                                                     and EctConsultationFormRequest2Action. --%>
                                                 <input type="hidden" name="patientWillBookRendered" value="1" /></td>
                                         </tr>
                                     </oscar:oscarPropertiesCheck>
@@ -3275,6 +3337,12 @@ if (userAgent != null) {
                                         <td class="consult-form-value"><select name="sendTo" id="sendTo" class="form-select form-select-sm">
                                             <option value="-1" <%="-1".equals(thisForm.getSendTo()) ? "selected" : ""%>>---- <fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.msgTeams"/> ----</option>
                                             <%
+                                                // A saved request keeps a team no active provider is on any more: without its
+                                                // option, the next Update would clear the team.
+                                                String savedTeam = requestId == null ? "" : thisForm.getSendTo();
+                                                if (!savedTeam.isEmpty() && !"-1".equals(savedTeam) && !consultUtil.teamVec.contains(savedTeam)) {
+                                                    consultUtil.teamVec.add(savedTeam);
+                                                }
                                                 for (int i = 0; i < consultUtil.teamVec.size(); i++) {
                                                     String te = (String) consultUtil.teamVec.elementAt(i);
                                                     String selectedTeam = (te.equals(thisForm.getSendTo())) ? "selected" : "";
@@ -3359,14 +3427,12 @@ if (userAgent != null) {
                                                 <% }
                                                 }
 
-                                                    if (CarlosProperties.getInstance().getBooleanProperty("consultation_program_letterhead_enabled", "true")) {
                                                         for (Program p : programList) {
                                                 %>
                                                 <option value="prog_<%=p.getId() %>" <%=(thisForm.getLetterheadName() != null && thisForm.getLetterheadName().equalsIgnoreCase("prog_" + p.getId()) ? "selected" : "") %>>
                                                     <carlos:encode value='<%= p.getName() %>' context="html"/>
                                                 </option>
-                                                <% }
-                                                }%>
+                                                <% }%>
                                             </select>
                                             <%if (canFaxConsult) {%>
                                             <div>
@@ -3688,7 +3754,7 @@ if (userAgent != null) {
                                         // Existing consultations are restored from their saved IDs immediately below.
                                         var restoredService = '<carlos:encode value='<%= thisForm.getService() %>' context="javaScriptBlock"/>';
                                         if (!restoredService || restoredService === 'null' || restoredService === '-1') {
-                                            jQuery('#serviceInput').trigger('input');
+                                            pageJQuery('#serviceInput').trigger('input');
                                         }
                                         var restoredServiceName = '<carlos:encode value='<%= consultUtil.getServiceName(thisForm.getService()) %>' context="javaScriptBlock"/>';
                                         <% if (request.getAttribute("consultationEditConflict") != null) { %>

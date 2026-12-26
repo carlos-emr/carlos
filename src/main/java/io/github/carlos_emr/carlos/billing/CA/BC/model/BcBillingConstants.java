@@ -34,6 +34,11 @@ public final class BcBillingConstants {
     public static final String BILLPATIENT = "P";
     public static final String COLLECTION = "T";
     public static final String PAIDPRIVATE = "A";
+    /**
+     * An ICBC claim that an older version set aside when it was corrected. No Teleplan file takes this status, so
+     * nothing stores it any more. A stored one waits for the user, because the claim can have been paid meanwhile.
+     */
+    public static final String ICBCUNSENT = "I";
     public static final String BILLTYPE_PRI = "Pri";
     public static final String BILLTYPE_MSP = "MSP";
     public static final String BILLTYPE_ICBC = "ICBC";

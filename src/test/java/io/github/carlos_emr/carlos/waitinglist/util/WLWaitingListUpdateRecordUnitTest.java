@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import java.util.Date;
 import java.util.List;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -19,6 +20,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.model.WaitingList;
@@ -45,6 +47,11 @@ class WLWaitingListUpdateRecordUnitTest extends CarlosUnitTestBase {
 
     /** 4 May 2020: when the fixture patient joined the list. */
     private static final Date JOINED = new Date(1_588_550_400_000L);
+
+    @BeforeEach
+    void registerTransactions() {
+        createAndRegisterMock(PlatformTransactionManager.class);
+    }
 
     @Test
     void shouldKeepTheVoidReturnType_forPreviouslyCompiledCallers() throws NoSuchMethodException {

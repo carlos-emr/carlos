@@ -68,7 +68,8 @@
             providerList = providerDao.getActiveProviders();
             demographicDao = SpringUtils.getBean(DemographicDao.class);
             demographic = demographicDao.getClientByDemographicNo(Integer.parseInt(demographicNoString));
-            demographicContacts = Contact2Action.getDemographicContacts(demographic);
+            // Family and other personal contacts are kept in Manage Contacts, not in the team.
+            demographicContacts = Contact2Action.getDemographicContacts(demographic, DemographicContact.CATEGORY_PROFESSIONAL);
             contactSpecialtyDao = SpringUtils.getBean(ContactSpecialtyDao.class);
             specialty = contactSpecialtyDao.findAll();
         }
@@ -106,7 +107,7 @@
     <%-- END DETACHED VIEW ENABLED  --%>
 
     <fmt:message key="demographic.manageHealthCareTeam.searchPlaceholder" var="teamSearchPlaceholder"/>
-    <script src="${pageContext.request.contextPath}/js/demographic/team-editor.js" integrity="sha384-eeiH8Mfp9oHPAYeLJIkY1A+GPAnMnIi1vGj9GVveuYdzIdG37IDi06FeHjZOSdT9"
+    <script src="${pageContext.request.contextPath}/js/demographic/team-editor.js" integrity="sha384-uyWbHd6eeeAHxB+d89GJ1uVATyIv9jBpOk4LPhNhC+EYLXpoPxwylyqo5ZLSRdwl"
                 data-placeholder="${carlos:forHtmlAttribute(teamSearchPlaceholder)}"
                 data-patient="${carlos:forHtmlAttribute(demographicNoString)}"
                 data-context-path="${pageContext.request.contextPath}"></script>

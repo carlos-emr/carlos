@@ -216,15 +216,23 @@ public final class SmartScopeParser {
      */
     public static List<ParsedScope> validateAgainstAllowlist(String requestedRaw, String clientAllowedRaw) {
         List<ParsedScope> requested = parse(requestedRaw);
-        List<ParsedScope> allowed = parse(clientAllowedRaw);
-        for (ParsedScope req : requested) {
-            boolean covered = allowed.stream().anyMatch(req::isSubsumedBy);
-            if (!covered) {
-                throw new SmartProtocolException(
-                        400, "invalid_scope", "Requested scope exceeds client allowlist");
-            }
+        if (!covers(clientAllowedRaw, requestedRaw)) {
+            throw new SmartProtocolException(
+                    400, "invalid_scope", "Requested scope exceeds client allowlist");
         }
         return requested;
+    }
+
+    /**
+     * Tells whether one list of scopes permits everything that another one asks for.
+     *
+     * @param allowedRaw   String space-delimited scopes that are permitted
+     * @param requestedRaw String space-delimited scopes to check
+     * @return boolean {@code true} when every requested scope lies within one of the permitted scopes
+     */
+    public static boolean covers(String allowedRaw, String requestedRaw) {
+        List<ParsedScope> allowed = parse(allowedRaw);
+        return parse(requestedRaw).stream().allMatch(scope -> allowed.stream().anyMatch(scope::isSubsumedBy));
     }
 
     /**

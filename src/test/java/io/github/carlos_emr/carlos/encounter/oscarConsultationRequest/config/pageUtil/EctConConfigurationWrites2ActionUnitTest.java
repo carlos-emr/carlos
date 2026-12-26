@@ -323,6 +323,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
         private EctConAddSpecialist2Action newForm() {
             var form = new EctConAddSpecialist2Action();
             form.setWhichType(1);
+            form.setLastName("FAKE-Last");
             form.setInstitution("0");
             form.setDepartment("0");
             form.setHideFromView(false);
@@ -357,6 +358,132 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             org.mockito.Mockito.verifyNoInteractions(manager, dao);
         }
 
+        /** The widths are those of the professionalSpecialists columns. */
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource({"referralNo,6,Billing No. (OHIP/MSP)", "firstName,32,First Name",
+                "lastName,32,Last Name", "proLetters,20,Professional Letters", "address,255,Address",
+                "website,128,Website", "email,128,Email"})
+        void shouldRefuseAndKeepTheEntries_whenAValueIsLongerThanItsColumn(String field, int width, String label)
+                throws Exception {
+            var dao = createAndRegisterMock(ProfessionalSpecialistDao.class);
+            var manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
+            when(dao.find(Integer.valueOf(7))).thenReturn(new ProfessionalSpecialist());
+            for (int whichType : new int[]{1, 2}) {
+                var action = newForm();
+                action.setWhichType(whichType);
+                action.setSpecId(whichType == 2 ? "7" : "");
+                action.setFirstName("FAKE-First");
+                action.setLastName("FAKE-Last");
+                var entry = new org.springframework.beans.BeanWrapperImpl(action);
+                entry.setPropertyValue(field, "1".repeat(width + 1));
+
+                assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+                assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of(label + " exceeds the maximum length of " + width
+                        + " characters. Your entries have been kept; shorten the field and save again."));
+                assertThat(request.getAttribute("Added")).isNull();
+                org.mockito.Mockito.verifyNoInteractions(manager);
+                // AddSpecialist.jsp fills its two name boxes from these, everything else from the action itself.
+                assertThat(request.getAttribute("fName")).isEqualTo(entry.getPropertyValue("firstName"));
+                assertThat(request.getAttribute("lName")).isEqualTo(entry.getPropertyValue("lastName"));
+                assertThat(entry.getPropertyValue(field)).isEqualTo("1".repeat(width + 1));
+            }
+        }
+
+        /** The page fills its two name boxes from these request attributes and would otherwise post them back empty. */
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource({"1,12-34,refnoinvalid", "2,12-34,refnoinvalid",
+                "1,123456,refnoinuse", "2,123456,refnoinuse"})
+        void shouldKeepTheNames_whenTheReferralNumberIsRefused(int whichType, String referralNo, String reason)
+                throws Exception {
+            var otherSpecialist = new ProfessionalSpecialist();
+            org.springframework.test.util.ReflectionTestUtils.setField(otherSpecialist, "id", 8);
+            var dao = createAndRegisterMock(ProfessionalSpecialistDao.class);
+            var manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
+            when(dao.find(Integer.valueOf(7))).thenReturn(new ProfessionalSpecialist());
+            when(dao.getByReferralNo("123456")).thenReturn(otherSpecialist);
+            var action = newForm();
+            action.setWhichType(whichType);
+            action.setSpecId(whichType == 2 ? "7" : "");
+            action.setFirstName("FAKE-First");
+            action.setReferralNo(referralNo);
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+            assertThat(request.getAttribute(reason)).isEqualTo(true);
+            assertThat(request.getAttribute("fName")).isEqualTo("FAKE-First");
+            assertThat(request.getAttribute("lName")).isEqualTo("FAKE-Last");
+            assertThat(action.getSpecId()).isEqualTo(whichType == 2 ? "7" : "");
+            org.mockito.Mockito.verifyNoInteractions(manager);
+        }
+
+        /** The lists show a specialist by the last name, so one without it cannot be found or opened again. */
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource(value = {"1,NULL", "1,''", "1,'  '", "2,NULL", "2,''", "2,'  '"},
+                nullValues = "NULL")
+        void shouldRefuseAndKeepTheEntries_whenTheLastNameIsBlank(int whichType, String lastName) throws Exception {
+            var stored = new ProfessionalSpecialist();
+            stored.setLastName("FAKE-Stored");
+            var dao = createAndRegisterMock(ProfessionalSpecialistDao.class);
+            var manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
+            when(dao.find(Integer.valueOf(7))).thenReturn(stored);
+            var action = newForm();
+            action.setWhichType(whichType);
+            action.setSpecId(whichType == 2 ? "7" : "");
+            action.setFirstName("FAKE-First");
+            action.setLastName(lastName);
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+            assertThat(request.getAttribute("actionErrors"))
+                    .isEqualTo(List.of("Please enter a last name. Nothing was saved."));
+            assertThat(request.getAttribute("fName")).isEqualTo("FAKE-First");
+            assertThat(request.getAttribute("Added")).isNull();
+            org.mockito.Mockito.verifyNoInteractions(manager);
+        }
+
+        /** A list that has no option for the stored value posts nothing at all. */
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource({",,3,5", "3,,3,5", "4,0,4,0", "0,0,0,0", "3,6,3,6"})
+        void shouldKeepTheStoredInstitutionAndDepartment_whenTheListsPostNone(String institution, String department,
+                Integer savedInstitution, Integer savedDepartment) throws Exception {
+            var stored = new ProfessionalSpecialist();
+            stored.setInstitutionId(3);
+            stored.setDepartmentId(5);
+            var dao = createAndRegisterMock(ProfessionalSpecialistDao.class);
+            var manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
+            when(dao.find(Integer.valueOf(7))).thenReturn(stored);
+            var action = newForm();
+            action.setWhichType(2);
+            action.setSpecId("7");
+            action.setInstitution(institution);
+            action.setDepartment(department);
+
+            assertThat(action.execute()).isEqualTo("edited");
+
+            var saved = ArgumentCaptor.forClass(ProfessionalSpecialist.class);
+            verify(manager).saveProfessionalSpecialist(any(), saved.capture());
+            assertThat(saved.getValue().getInstitutionId()).isEqualTo(savedInstitution);
+            assertThat(saved.getValue().getDepartmentId()).isEqualTo(savedDepartment);
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource({"referralNo,6", "firstName,32", "lastName,32", "proLetters,20",
+                "address,255", "website,128", "email,128"})
+        void shouldSaveAndSayNothingElse_whenAValueJustFitsItsColumn(String field, int width) throws Exception {
+            createAndRegisterMock(ProfessionalSpecialistDao.class);
+            var manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
+            var action = newForm();
+            // Blanks around a value are not stored.
+            new org.springframework.beans.BeanWrapperImpl(action)
+                    .setPropertyValue(field, "referralNo".equals(field) ? "1".repeat(width) : " " + "1".repeat(width) + " ");
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+            assertThat(action.getActionErrors()).isEmpty();
+            verify(manager).saveProfessionalSpecialist(any(), any());
+        }
+
         @Test
         void shouldWriteNoContactField_whenNoneWasChanged() throws Exception {
             var dao = createAndRegisterMock(ProfessionalSpecialistDao.class);
@@ -370,7 +497,8 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             action.setPhone("legacy");
             action.setWhichType(2);
             action.setSpecId("7");
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo("edited");
+            assertThat(request.getAttribute("Added")).isEqualTo("FAKE-Last");
             assertThat(existing.getFaxNumber()).isNull();
             verify(existing, never()).setPhoneNumber(any());
             verify(existing, never()).setFaxNumber(any());
@@ -407,7 +535,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             ProfessionalSpecialist consultant = new ProfessionalSpecialist();
             when(specialists.find(7)).thenReturn(consultant);
             EctConEditSpecialists2Action action = new EctConEditSpecialists2Action();
-            action.setDelete("Delete Specialist");
+            action.setDelete("Delete");
             action.setSpecialists(new String[] {"7"});
 
             assertThat(executeWithoutFileWrites(action)).isEqualTo("delete");
@@ -437,7 +565,8 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             // AddSpecialist.jsp always posts these selects; the action unboxes hideFromView.
             action.setHideFromView(Boolean.FALSE);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            // An emptied form that no longer names the consultant would fail on the next Update.
+            assertThat(action.execute()).isEqualTo("edited");
 
             verify(specialists).find(Integer.valueOf(7));
             verify(specialists).detach(consultant);
@@ -475,7 +604,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
         void shouldRemoveCheckedInstitutions_withoutAnyServiceLookup() throws Exception {
             InstitutionDao institutions = createAndRegisterMock(InstitutionDao.class);
             EctConEditInstitutions2Action action = new EctConEditInstitutions2Action();
-            action.setDelete("Delete Institution");
+            action.setDelete("Delete");
             action.setInstitutions(new String[] {"12"});
 
             assertThat(executeWithoutFileWrites(action)).isEqualTo("delete");
@@ -508,7 +637,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             DepartmentDao departments = createAndRegisterMock(DepartmentDao.class);
             EctConEditDepartments2Action action = new EctConEditDepartments2Action();
             // The department editor's delete button reuses the consultant editor's label (EditDepartments.jsp).
-            action.setDelete("Delete Specialist");
+            action.setDelete("Delete");
             action.setSpecialists(new String[] {"4"});
 
             assertThat(executeWithoutFileWrites(action)).isEqualTo("delete");

@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.documentManager.htmlpdf.dto.HtmlPdfRenderSour
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.engine.BundledFontSet;
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.support.PrintMessages;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
@@ -38,6 +39,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
@@ -71,6 +73,7 @@ import static org.mockito.Mockito.verify;
 @Tag("unit")
 @Tag("htmlpdf")
 @DisplayName("HtmlPdfRenderService Unit Tests")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class HtmlPdfRenderServiceUnitTest {
 
     @TempDir

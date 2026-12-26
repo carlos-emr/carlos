@@ -8,27 +8,30 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { launchTestChromium } = require('./lib/test-chromium');
 
-function openResolve() {
+function openResolve(status = 'FAILED') {
   const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/admin/manageEmails.jsp'), 'utf8');
   const start = source.indexOf('        function resolve(emailLogId) {');
   const end = source.indexOf('        function resend(emailLogId)', start);
   assert.ok(start >= 0 && end > start, 'The production resolve function is unavailable');
-  const state = {status: 'FAILED', removed: false, alerts: [], busy: false, confirmed: true, mutations: []};
+  const tag = status.toLowerCase();
+  const state = {status, removed: false, noteRemoved: false, alerts: [], busy: false, confirmed: true, classes: {
+    '#emailStatus7003': ['status-tag', `status-tag-${tag}`],
+    '#cardBody7003': ['vertical-status-divider', `vertical-status-divider-${tag}`],
+  }};
   let request;
   const $ = selector => ({
     attr(name) { assert.equal(selector, '#emailSearchForm'); assert.equal(name, 'action'); return '/carlos/admin/ManageEmails'; },
     removeClass(value) {
-      assert.equal(value, selector === '#emailStatus7003' ? 'status-tag-failed' : 'vertical-status-divider-failed');
-      assert.ok(['#emailStatus7003', '#cardBody7003'].includes(selector));
-      state.mutations.push([selector, 'removeClass', value]); return this;
+      const names = value.split(' ');
+      state.classes[selector] = state.classes[selector].filter(name => !names.includes(name)); return this;
     },
-    addClass(value) {
-      assert.equal(value, selector === '#emailStatus7003' ? 'status-tag-resolved' : 'vertical-status-divider-resolved');
-      assert.ok(['#emailStatus7003', '#cardBody7003'].includes(selector));
-      state.mutations.push([selector, 'addClass', value]); return this;
+    addClass(value) { state.classes[selector].push(value); return this; },
+    remove() {
+      assert.ok(['#btnResolve7003', '#deliveryNote7003'].includes(selector));
+      if (selector === '#btnResolve7003') state.removed = true; else state.noteRemoved = true;
     },
-    remove() { assert.equal(selector, '#btnResolve7003'); state.removed = true; },
     text(value) { assert.equal(selector, '#emailStatus7003'); state.status = value; },
   });
   $.ajax = options => { request = options; };
@@ -49,6 +52,11 @@ function openResolve() {
   };
 }
 
+const classesOf = tag => ({
+  '#emailStatus7003': ['status-tag', `status-tag-${tag}`],
+  '#cardBody7003': ['vertical-status-divider', `vertical-status-divider-${tag}`],
+});
+
 for (const [label, body] of [
   ['a followed sign-in page', '<html><form id="loginForm"></form></html>'],
   ['an empty response', ''],
@@ -60,7 +68,7 @@ for (const [label, body] of [
   page.receive(body);
   assert.equal(page.state.status, 'FAILED');
   assert.equal(page.state.removed, false);
-  assert.deepEqual(page.state.mutations, []);
+  assert.deepEqual(page.state.classes, classesOf('failed'));
   assert.equal(page.state.busy, false);
   assert.deepEqual(page.state.alerts, ['Resolution failed']);
 });
@@ -73,14 +81,19 @@ test('Resolve updates the card only after the requested row is acknowledged', ()
   page.receive({resolvedLogId: '7003'});
   assert.equal(page.state.status, 'RESOLVED');
   assert.equal(page.state.removed, true);
-  assert.deepEqual(page.state.mutations, [
-    ['#emailStatus7003', 'removeClass', 'status-tag-failed'],
-    ['#emailStatus7003', 'addClass', 'status-tag-resolved'],
-    ['#cardBody7003', 'removeClass', 'vertical-status-divider-failed'],
-    ['#cardBody7003', 'addClass', 'vertical-status-divider-resolved'],
-  ]);
+  assert.deepEqual(page.state.classes, classesOf('resolved'));
   assert.equal(page.state.busy, false);
   assert.deepEqual(page.state.alerts, []);
+});
+
+test('Resolve turns an unconfirmed card into a resolved one and removes the request to check', () => {
+  const page = openResolve('UNCONFIRMED');
+  page.click();
+  page.receive({resolvedLogId: '7003'});
+  assert.equal(page.state.status, 'RESOLVED');
+  assert.equal(page.state.removed, true);
+  assert.equal(page.state.noteRemoved, true);
+  assert.deepEqual(page.state.classes, classesOf('resolved'));
 });
 
 test('Resolve keeps the unresolved card after a transport refusal', () => {
@@ -89,7 +102,7 @@ test('Resolve keeps the unresolved card after a transport refusal', () => {
   page.request().error({status: 403}, 'error', 'Forbidden');
   assert.equal(page.state.status, 'FAILED');
   assert.equal(page.state.removed, false);
-  assert.deepEqual(page.state.mutations, []);
+  assert.deepEqual(page.state.classes, classesOf('failed'));
   assert.equal(page.state.busy, false);
   assert.deepEqual(page.state.alerts, ['Resolution failed']);
 });
@@ -101,6 +114,34 @@ test('cancelling Resolve sends no request and leaves the card intact', () => {
   assert.equal(page.request(), undefined);
   assert.equal(page.state.status, 'FAILED');
   assert.equal(page.state.removed, false);
-  assert.deepEqual(page.state.mutations, []);
+  assert.deepEqual(page.state.classes, classesOf('failed'));
   assert.equal(page.state.busy, false);
+});
+
+test('Reset forgets the patient of the last search', async () => {
+  const webapp = path.join(__dirname, '../src/main/webapp');
+  const source = fs.readFileSync(path.join(webapp, 'WEB-INF/jsp/admin/manageEmails.jsp'), 'utf8');
+  const start = source.indexOf('        function resetForm() {');
+  const reset = source.slice(start, source.indexOf('    </script>', start));
+  const patient = source.match(/<input[^>]*id="demographic_no"[^>]*>/);
+  assert.ok(start >= 0 && patient, 'The production reset function or patient field is unavailable');
+  const browser = await launchTestChromium();
+  try {
+    const page = await browser.newPage();
+    // A real browser: a form reset leaves a hidden field as it is, which a stand-in would not show.
+    await page.setContent(`<form id="emailSearchForm"><input name="dateBegin"><input id="autocompletedemo">
+      ${patient[0]}</form><div id="results">FAKE result</div>`);
+    await page.addScriptTag({ path: path.join(webapp, 'library/jquery/jquery-3.7.1.min.js') });
+    await page.addScriptTag({ content: reset });
+    const search = await page.evaluate(() => {
+      $('#autocompletedemo').val('FAKE-Patient, Ann');
+      $('#demographic_no').val('1');
+      $('[name=dateBegin]').val('2026-12-01');
+      resetForm();
+      return { sent: $('#emailSearchForm').serialize(), name: $('#autocompletedemo').val(), results: $('#results').text() };
+    });
+    assert.deepEqual(search, { sent: 'dateBegin=&demographic_no=', name: '', results: '' });
+  } finally {
+    await browser.close();
+  }
 });

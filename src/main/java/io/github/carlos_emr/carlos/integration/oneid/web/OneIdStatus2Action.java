@@ -23,7 +23,10 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdErrorCatalog;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
@@ -35,7 +38,7 @@ import java.util.regex.Pattern;
  * {@code GET /oneId/status} — Localized read-only failure and recovery view (mapped with
  * {@code carlosBasicStack} in {@code struts-integration.xml}, zero third-party subresources).
  *
- * <p>Never reflects arbitrary query text: {@code code} is mapped strictly against CARLOS's closed
+ * <p>Never reflects arbitrary query text: {@code reason} is mapped strictly against CARLOS's closed
  * internal/Ontario allowlist to an i18n message key, and {@code ref} is accepted only when
  * matching {@code ^ONEID-[0-9A-F]{16}$}.</p>
  *
@@ -63,39 +66,47 @@ public final class OneIdStatus2Action extends OneIdActionSupport {
             Map.entry("CONCURRENT_GRANT_TRANSITION", "oneid.status.unknownRemoteOutcome"),
             Map.entry("PROOF_ATTEMPTS_EXCEEDED", "oneid.status.proofLocked"),
             Map.entry("ACCOUNT_OR_IP_LOCKED", "oneid.status.accountLocked"),
+            Map.entry("SIGN_IN_BUSY", "login.errorSignInBusy"),
             Map.entry("ACCOUNT_EXPIRED", "oneid.status.accountExpired"),
             Map.entry("PROVIDER_INACTIVE", "oneid.status.accountInactive"),
             Map.entry("MFA_ENROLLMENT_REQUIRED", "oneid.status.mfaEnrollmentRequired"),
             Map.entry("MFA_ENROLLMENT_FAILED", "oneid.status.mfaEnrollmentRequired"),
+            Map.entry("MFA_SECRET_UNREADABLE", "oneid.status.mfaSecretUnreadable"),
             Map.entry("REAUTH_REQUIRED", "oneid.status.reauthRequired"),
             // A forced password reset was saved during Direct ONE ID sign-in, which then ends.
             Map.entry("PASSWORD_UPDATED", "login.passwordUpdatedLoginAgain"),
             Map.entry("LINK_CONFLICT", "oneid.status.linkConflict"),
             Map.entry("LINK_STAGE_EXPIRED", "oneid.status.linkExpired"),
+            Map.entry("RECENT_LOCAL_REAUTH_REQUIRED", "oneid.status.linkExpired"),
+            Map.entry("AMBIENT_SSO_VERIFICATION_REQUIRED", "oneid.status.linkNeedsOperator"),
+            Map.entry("VERIFIED_CONTACT_REQUIRED", "oneid.status.linkNeedsOperator"),
+            Map.entry("SECURITY_ACCOUNT_INELIGIBLE", "oneid.status.linkNotPossible"),
             Map.entry("RATE_LIMITED", "oneid.status.rateLimited"),
             Map.entry("ALREADY_AUTHENTICATED", "oneid.status.alreadyAuthenticated"),
             Map.entry("SESSION_NOT_READY", "oneid.status.sessionNotReady")
     );
 
     private final transient OneIdFeatureAvailability availability;
+    private final transient SecurityInfoManager securityInfoManager;
 
-    private String code;
+    private String reason;
     private String ref;
 
     /**
      * Default Struts constructor.
      */
     public OneIdStatus2Action() {
-        this(null);
+        this(null, null);
     }
 
-    OneIdStatus2Action(OneIdFeatureAvailability availability) {
+    OneIdStatus2Action(OneIdFeatureAvailability availability, SecurityInfoManager securityInfoManager) {
         this.availability = availability;
+        this.securityInfoManager = securityInfoManager;
     }
 
     @StrutsParameter
-    public void setCode(String code) {
-        this.code = code;
+    public void setReason(String reason) {
+        this.reason = reason;
     }
 
     @StrutsParameter
@@ -119,7 +130,7 @@ public final class OneIdStatus2Action extends OneIdActionSupport {
         }
         applySensitiveHeaders(resp);
 
-        String effectiveCode = (code != null && !code.isBlank()) ? code.trim() : req.getParameter("code");
+        String effectiveCode = (reason != null && !reason.isBlank()) ? reason.trim() : req.getParameter("reason");
         String effectiveRef = (ref != null && !ref.isBlank()) ? ref.trim() : req.getParameter("ref");
 
         String messageKey = resolveMessageKey(effectiveCode);
@@ -128,6 +139,14 @@ public final class OneIdStatus2Action extends OneIdActionSupport {
 
         req.setAttribute("oneIdStatusMessageKey", messageKey);
         req.setAttribute("oneIdSupportRef", validatedRef);
+
+        // A refused link or connection leaves the CARLOS session open. The page has to say so: a
+        // way to the sign-in form alone looks as if the user had been signed out.
+        LoggedInInfo signedIn = LoggedInInfo.getLoggedInInfoFromSession(req);
+        req.setAttribute("oneIdSessionOpen", signedIn != null);
+        req.setAttribute("oneIdAccountPageAllowed", signedIn != null
+                && resolveBean(securityInfoManager, SecurityInfoManager.class)
+                        .hasPrivilege(signedIn, OneIdPrivileges.USE, "r", null));
         return SUCCESS;
     }
 

@@ -32,8 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
  * Separate Spring-managed {@code REQUIRES_NEW} transaction boundary for security-critical
  * OAuth2 replay revocations and single-use {@code private_key_jwt} {@code jti} recording.
  *
- * <p>Because {@link SmartAuthorizationService#exchangeToken} runs inside an outer
- * {@code @Transactional} boundary and throws unchecked {@code SmartProtocolException} on
+ * <p>Because {@link SmartAuthorizationService#exchangeToken} handles the grant inside an outer
+ * transaction and throws unchecked {@code SmartProtocolException} on
  * protocol errors (replay detection, bad PKCE verifier, expired code, etc.), executing replay
  * revocations and {@code jti} consumption in {@link Propagation#REQUIRES_NEW} ensures those
  * persistent security state transitions commit independently and are never rolled back.</p>
@@ -123,22 +123,5 @@ public class SmartReplayProtectionService {
             return 0;
         }
         return authorizationDao.consumeCodeAtomically(authorizationId, now);
-    }
-
-    /**
-     * Atomically consumes an active refresh token for rotation in an independent
-     * {@code REQUIRES_NEW} transaction so the outer token-exchange transaction never holds a row
-     * lock on {@code fhir_smart_authorization} if {@link #revokeGrantAndFamily} must run on reuse.
-     *
-     * @param authorizationId Long SMART authorization row primary key
-     * @param now             Instant current UTC timestamp
-     * @return int {@code 1} if consumed for rotation, {@code 0} if already rotated, revoked, or expired
-     */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public int consumeRefreshAtomically(Long authorizationId, Instant now) {
-        if (authorizationDao == null || authorizationId == null) {
-            return 0;
-        }
-        return authorizationDao.consumeRefreshAtomically(authorizationId, now);
     }
 }

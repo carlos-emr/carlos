@@ -163,6 +163,48 @@ class CreateHl7LabLabel2ActionUnitTest {
     }
 
     @Test
+    void shouldRemoveTheLabel_whenAskedWithItsOwnParameter() throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/lab/CA/ALL/createLabLabel");
+        req.setParameter("lab_no", "42");
+        req.setParameter("removeLabel", "true");
+        req.setParameter("ajaxcall", "true");
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+
+        assertThat(invoke(req, resp)).isEqualTo(ActionSupport.NONE);
+        assertThat(resp.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        verify(hl7TextInfoDao).createUpdateLabelByLabNumber("", 42);
+    }
+
+    @Test
+    void shouldKeepTheLabel_whenRemovalIsNotConfirmedByItsValue() throws Exception {
+        for (String value : new String[] {"", "false", "no"}) {
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/lab/CA/ALL/createLabLabel");
+            req.setParameter("lab_no", "42");
+            req.setParameter("label", "");
+            req.setParameter("removeLabel", value);
+            req.setParameter("ajaxcall", "true");
+            MockHttpServletResponse resp = new MockHttpServletResponse();
+
+            assertThat(invoke(req, resp)).isEqualTo(ActionSupport.NONE);
+            assertThat(resp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        }
+        verify(hl7TextInfoDao, never()).createUpdateLabelByLabNumber(anyString(), anyInt());
+    }
+
+    @Test
+    void shouldCheckTheOwningPatient_beforeRemovingALabel() {
+        PatientLabRouting owner = new PatientLabRouting(42, "HL7", 555);
+        when(patientLabRoutingDao.findByLabNoAndLabType(42, "HL7")).thenReturn(List.of(owner));
+        when(security.isAllowedAccessToPatientRecord(loggedInInfo, 555)).thenReturn(false);
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/lab/CA/ALL/createLabLabel");
+        req.setParameter("lab_no", "42");
+        req.setParameter("removeLabel", "true");
+
+        assertThatThrownBy(() -> invoke(req, new MockHttpServletResponse())).isInstanceOf(SecurityException.class);
+        verify(hl7TextInfoDao, never()).createUpdateLabelByLabNumber(anyString(), anyInt());
+    }
+
+    @Test
     void shouldReturnEmpty200ForAjaxAndCompleteForForm_whenLabelSavedSuccessfully() throws Exception {
         MockHttpServletRequest ajaxReq = new MockHttpServletRequest("POST", "/lab/CA/ALL/createLabLabel");
         ajaxReq.setParameter("lab_no", "42");

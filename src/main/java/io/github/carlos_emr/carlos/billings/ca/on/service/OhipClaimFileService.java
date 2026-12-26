@@ -394,11 +394,49 @@ public class OhipClaimFileService {
     private static final String LEFT_OUT_PROVINCE_NOT_TWO_LETTERS =
             " has a health card type that is not a two-letter province code, so it cannot be sent as a reciprocal (RMB) claim. It was left out of this file. Correct the patient's health card type or the claim's pay program.";
 
+    private static final String LEFT_OUT_PROVINCE_OTHER =
+            " has the health card type Other, which names no province, so it cannot be sent as a reciprocal (RMB) claim. It was left out of this file. Correct the patient's health card type or the claim's pay program.";
+
+    private static final String LEFT_OUT_PROVINCE_QUEBEC =
+            " is for a patient with a Quebec health card. Quebec claims cannot be sent as reciprocal (RMB) claims. It was left out of this file. Bill the patient directly.";
+
+    private static final String LEFT_OUT_PROVINCE_ONTARIO =
+            " is a reciprocal (RMB) claim, but the patient's health card is from Ontario. It was left out of this file. Change the claim's pay program or correct the patient's health card type.";
+
+    private static final String LEFT_OUT_PROVINCE_NOT_RECIPROCAL =
+            " has a health card type that does not take part in reciprocal (RMB) billing. It was left out of this file. Bill the patient directly, or correct the patient's health card type.";
+
+    /** The ministry's codes for the provinces and territories whose residents can be billed by a reciprocal (RMB) claim. */
+    private static final Set<String> RECIPROCAL_PROVINCES =
+            Set.of("AB", "BC", "MB", "NB", "NL", "NS", "NT", "NU", "PE", "SK", "YT");
+
+    /**
+     * Why the ministry would refuse a reciprocal claim for this health-card type (R03, R05), or null when it takes the
+     * claim. A type that is not two letters would also write a Header 2 of the wrong length, which is fatal for the
+     * whole provider file.
+     */
+    private static String reasonNotReciprocal(String province) {
+        if (province == null || !province.matches("[A-Za-z]{2}")) {
+            return LEFT_OUT_PROVINCE_NOT_TWO_LETTERS;
+        }
+        if (RECIPROCAL_PROVINCES.contains(province)) {
+            return null;
+        }
+        return switch (province) {
+            case "OT" -> LEFT_OUT_PROVINCE_OTHER;
+            // "PQ" is the ministry's own code for Quebec and "QC" the one CARLOS stores.
+            case "QC", "PQ" -> LEFT_OUT_PROVINCE_QUEBEC;
+            case "ON" -> LEFT_OUT_PROVINCE_ONTARIO;
+            default -> LEFT_OUT_PROVINCE_NOT_RECIPROCAL;
+        };
+    }
+
     /**
      * Refreshes the claim's patient fields from the chart, then decides whether the claim can be
-     * sent. A WCB claim for an out-of-province card would otherwise go out as RMB, and an RMB
-     * claim whose health-card type is not two letters would write a Header 2 of the wrong length,
-     * which is fatal for the whole provider file. Such a claim is left out instead.
+     * sent. A WCB claim for an out-of-province card would otherwise go out as RMB, and the
+     * ministry takes RMB claims only for the provinces that take part. The check is made here, not
+     * where an HCP claim becomes RMB, because bill entry already stores RMB for such a card. A
+     * claim that cannot be sent is left out instead.
      *
      * @return null when the claim can be written, otherwise the reason it is left out
      */
@@ -412,8 +450,9 @@ public class OhipClaimFileService {
         if ("WCB".equals(currentClaimHeader.payProgram()) && isOtherProvince(province)) {
             return LEFT_OUT_WCB_OUT_OF_PROVINCE;
         }
-        if (isRMB() && (province == null || !province.matches("[A-Za-z]{2}"))) {
-            return LEFT_OUT_PROVINCE_NOT_TWO_LETTERS;
+        String notReciprocal = isRMB() ? reasonNotReciprocal(province) : null;
+        if (notReciprocal != null) {
+            return notReciprocal;
         }
         if (isRMB() && !"1".equals(currentClaimHeader.getSex()) && !"2".equals(currentClaimHeader.getSex())) {
             return " has no supported sex code for reciprocal billing. It was left out of this file. Check the patient chart.";
@@ -581,26 +620,14 @@ public class OhipClaimFileService {
             htmlContent += "\n<tr><td colspan='11' class='myIvory'>&nbsp;</td></tr><tr><td colspan='7' class='myIvory'>OHIP No: " + currentBatchHeader.getProviderRegNum() + ": " + pCount + " RECORDS PROCESSED</td><td colspan='4' class='myIvory'>TOTAL: " + BigTotal.toString() + "\n</td></tr>" + "\n</table>";
         }
 
-        String checkSummary = "";
-
-        // Error is 0 if there is no error, otherwise 1 for a normal error, 2 for a fatal error, 3 for both.
-        int error = 0 | (errorMsg.equals("") ? 0 : 1) | (errorFatalMsg.equals("") ? 0 : 2);
-        String totalError = errorMsg + (error == 3 ? "<br>" : "") + errorFatalMsg;
-        String errorMsgHtml = "";
-        int errorCount = totalError.split("<br>").length;
-        if (error > 0) {
-            if (errorCount > 3) {
-                int remainingErrors = totalError.indexOf("<br>", totalError.indexOf("<br>", totalError.indexOf("<br>") + 4) + 4);
-                errorMsgHtml = "<tr><td colspan='12'><font color='black'>" + totalError.substring(0, remainingErrors) + "</font></td></tr>";
-                errorMsgHtml += "<tr><td colspan='12'><font color='black'>" + "<button onclick='jQuery(this).next().show();jQuery(this).hide();return false;'>Click here to see remaining " + (errorCount - 3) + " results.</button>" + "<div style='display:none;'>" + totalError.substring(remainingErrors + 4) + "</div>" + "</font></td></tr>";
-            } else {
-                errorMsgHtml = "<tr><td colspan='12'><font color='black'>" + totalError + "</font></td></tr>";
-            }
-        }
-        if (error == 0) {
-            checkSummary = simulation ? "\n<tr><td colspan='12'><table border='0' width='100%' bgcolor='green'><tr><td>Pass</td></tr></table></td></tr>" : "\n<table border='0' width='100%' bgcolor='green'><tr><td>Pass</td></tr></table>";
+        String checkSummary;
+        boolean pass = errorMsg.isEmpty() && errorFatalMsg.isEmpty();
+        if (simulation) {
+            checkSummary = "\n<tr><td colspan='12'" + (pass ? "" : " style='padding:2px;'") + ">" + buildVerdictTable() + "</td></tr>";
+        } else if (pass) {
+            checkSummary = "\n<table border='0' width='100%' bgcolor='green'><tr><td>Pass</td></tr></table>";
         } else {
-            checkSummary = simulation ? "\n<tr><td colspan='12' style='padding:2px;'><table border='0' width='100%' style='border: 1px dashed red'><tr style='background-color: #CCCCCC;'><td>FAIL - Please correct the errors and run this simulation again!</td></tr>" + errorMsgHtml + "</table></td></tr>" : "\n<table border='0' width='100%' bgcolor='orange'><tr><td>Please correct the errors and run this simulation again!</td></tr></table>";
+            checkSummary = "\n<table border='0' width='100%' bgcolor='orange'><tr><td>Please correct the errors and run this simulation again!</td></tr></table>";
         }
 
         htmlValue += htmlContent + checkSummary;
@@ -615,11 +642,33 @@ public class OhipClaimFileService {
 
     }
 
+    /**
+     * The verdict both simulation reports show: Pass only when neither list holds an error, otherwise every error,
+     * with those after the third behind a button.
+     */
+    private String buildVerdictTable() {
+        // Error is 0 if there is no error, otherwise 1 for a normal error, 2 for a fatal error, 3 for both.
+        int error = 0 | (errorMsg.equals("") ? 0 : 1) | (errorFatalMsg.equals("") ? 0 : 2);
+        if (error == 0) {
+            return "<table border='0' width='100%' bgcolor='green'><tr><td>Pass</td></tr></table>";
+        }
+        String totalError = errorMsg + (error == 3 ? "<br>" : "") + errorFatalMsg;
+        String errorMsgHtml;
+        int errorCount = totalError.split("<br>").length;
+        if (errorCount > 3) {
+            int remainingErrors = totalError.indexOf("<br>", totalError.indexOf("<br>", totalError.indexOf("<br>") + 4) + 4);
+            errorMsgHtml = "<tr><td colspan='12'><font color='black'>" + totalError.substring(0, remainingErrors) + "</font></td></tr>";
+            errorMsgHtml += "<tr><td colspan='12'><font color='black'>" + "<button onclick='jQuery(this).next().show();jQuery(this).hide();return false;'>Click here to see remaining " + (errorCount - 3) + " results.</button>" + "<div style='display:none;'>" + totalError.substring(remainingErrors + 4) + "</div>" + "</font></td></tr>";
+        } else {
+            errorMsgHtml = "<tr><td colspan='12'><font color='black'>" + totalError + "</font></td></tr>";
+        }
+        return "<table border='0' width='100%' style='border: 1px dashed red'><tr style='background-color: #CCCCCC;'><td>FAIL - Please correct the errors and run this simulation again!</td></tr>" + errorMsgHtml + "</table>";
+    }
+
     private String buildSiteHTMLContentTrailer() {
         htmlContent += "\n<tr><td colspan='9' class='myIvory'>&nbsp;</td></tr><tr><td colspan='4' class='myIvory'>OHIP No: " + currentBatchHeader.getProviderRegNum() + ": " + pCount + " RECORDS PROCESSED</td><td colspan='5' class='myIvory'>TOTAL: " + BigTotal.toString() + "\n</td></tr>" + "\n</table>";
         // writeFile(value);
-        String checkSummary = errorMsg.equals("") ? "\n<table border='0' width='100%' bgcolor='green'><tr><td>Pass</td></tr></table>" : "\n<table border='0' width='100%' bgcolor='orange'><tr><td>Please correct the errors and run this simulation again!</td></tr></table>";
-        htmlValue += htmlContent + checkSummary;
+        htmlValue += htmlContent + "\n" + buildVerdictTable();
         htmlHeader = "<html><body><style type='text/css'><!-- .myGreen{  font-family: Arial, Helvetica, sans-serif;  font-size: 12px; font-style: normal;  line-height: normal;  font-weight: normal;  font-variant: normal;  text-transform: none;  color: #003366;  text-decoration: none; --></style>";
         htmlFooter = "</body></html>";
         htmlCode = htmlHeader + htmlValue + htmlFooter;
@@ -685,6 +734,14 @@ public class OhipClaimFileService {
         }
     }
 
+
+    /** Reports a service that must name where it was given (the service location indicator) on a claim without one. */
+    private void checkSliCode() {
+        if (currentClaimHeader.getLocation().trim().length() != 3
+                && billingServiceDao.codeRequiresSLI(currentItem.serviceCode())) {
+            errorPartMsg = "Service code '" + html(currentItem.serviceCode()) + "' requires an SLI code. <br>";
+        }
+    }
 
     private void checkItem() {
         if (currentItem.serviceCode().trim().length() != 5) errorPartMsg = "Item: Service Code wrong!<br>";
@@ -944,19 +1001,13 @@ public class OhipClaimFileService {
                 // build billing detail
                 invCount = 0;
 
-                boolean hasSliCode = currentClaimHeader.getLocation().trim().length() == 3;
                 for (BillingONItem boi : claimItems) {
                     currentItem = buildClaimItemDto(boi);
                     recordCount++;
                     diagcode = currentItem.getDx();
                     fee = boi.getFee();
 
-                    if (!hasSliCode) {
-                        if (billingServiceDao.codeRequiresSLI(currentItem.serviceCode())) {
-                            errorPartMsg = "Service code '" + currentItem.serviceCode() + "' requires an SLI code. <br/>";
-                        }
-                    }
-
+                    checkSliCode();
                     bdFee = BillingMoney.amount(fee);
                     proTotal = proTotal.add(bdFee);
                     BigTotal = BigTotal.add(bdFee);
@@ -1126,6 +1177,7 @@ public class OhipClaimFileService {
                     recordCount++;
                     diagcode = currentItem.getDx();
                     fee = i.getFee();
+                    checkSliCode();
                     bdFee = BillingMoney.amount(fee);
                     BigTotal = BigTotal.add(bdFee);
                     _logger.debug("createBillingFileStr(BigTotal = {})", BigTotal);
@@ -1361,7 +1413,9 @@ public class OhipClaimFileService {
             currentClaimHeader = currentClaimHeader.withHin(demoFields.get(3));
             currentClaimHeader = currentClaimHeader.withVer(demoFields.get(4));
             String province = demoFields.get(5);
-            currentClaimHeader = currentClaimHeader.withProvince(province == null ? null : upperAscii(province.trim()));
+            province = province == null ? null : upperAscii(province.trim());
+            // Older charts can hold "NF", the former code for Newfoundland and Labrador; the ministry's code is "NL".
+            currentClaimHeader = currentClaimHeader.withProvince("NF".equals(province) ? "NL" : province);
             currentClaimHeader = currentClaimHeader.withSex(demoFields.get(6));
         }
 

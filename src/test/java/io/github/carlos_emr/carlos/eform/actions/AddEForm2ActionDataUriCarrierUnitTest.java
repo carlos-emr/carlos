@@ -254,6 +254,64 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
         assertThat(storedValue("signatureValue")).isEqualTo(url);
     }
 
+    /** A browser that pastes a picture of the letter writes its address in full, with the server. */
+    private void postFrom(String scheme, String host, int port) {
+        mockRequest.setScheme(scheme);
+        mockRequest.setServerName(host);
+        mockRequest.setServerPort(port);
+        mockRequest.setContextPath("/carlos");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.CsvSource({
+            "https, clinic.example, 443, https://clinic.example",
+            "https, clinic.example, 443, https://CLINIC.example:443",
+            "http, localhost, 8080, http://localhost:8080",
+            "https, '[fd00::1]', 8443, https://[fd00::1]:8443"})
+    void shouldStoreRelativeAddress_forPicturesPastedInTheLetter(String scheme, String host, int port, String origin) {
+        postFrom(scheme, host, port);
+        mockRequest.setParameter("Letter", "&lt;p&gt;Dear &amp;quot;FAKE&amp;quot; colleague&lt;/p&gt;"
+                + "&lt;img src=&quot;" + origin
+                + "/carlos/imageRenderingServlet?source=signature_stored&amp;amp;digitalSignatureId=7&quot;&gt;"
+                + "&lt;img width=&quot;90&quot; src=&#39;" + origin + "/carlos/eform/displayImage?imagefile=stamp.png&#39;&gt;"
+                + "&lt;img src=&quot;" + origin + "/carlos/eform/displayImage.do?imagefile=logo.png&quot;&gt;");
+
+        new AddEForm2Action().execute();
+
+        assertThat(storedValue("Letter")).isEqualTo("&lt;p&gt;Dear &amp;quot;FAKE&amp;quot; colleague&lt;/p&gt;"
+                + "&lt;img src=&quot;/carlos/imageRenderingServlet?source=signature_stored&amp;amp;digitalSignatureId=7&quot;&gt;"
+                + "&lt;img width=&quot;90&quot; src=&#39;/carlos/eform/displayImage?imagefile=stamp.png&#39;&gt;"
+                + "&lt;img src=&quot;/carlos/eform/displayImage.do?imagefile=logo.png&quot;&gt;");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "&lt;img src=&quot;https://other.example/carlos/imageRenderingServlet?digitalSignatureId=7&quot;&gt;",
+            "&lt;img src=&quot;https://clinic.example:8443/carlos/imageRenderingServlet?digitalSignatureId=7&quot;&gt;",
+            "&lt;img src=&quot;https://clinic.example/training/imageRenderingServlet?digitalSignatureId=7&quot;&gt;",
+            "&lt;img src=&quot;https://clinicXexample/carlos/imageRenderingServlet?digitalSignatureId=7&quot;&gt;",
+            "&lt;img src=&quot;https://clinic.example/carlos/images/logo.png&quot;&gt;",
+            "&lt;p&gt;See https://clinic.example/carlos/eform/displayImage?imagefile=stamp.png&lt;/p&gt;"})
+    void shouldStoreLetterAsWritten_whenAddressIsNotAnOwnPicture(String letter) {
+        postFrom("https", "clinic.example", 443);
+        mockRequest.setParameter("Letter", letter);
+
+        new AddEForm2Action().execute();
+
+        assertThat(storedValue("Letter")).isEqualTo(letter);
+    }
+
+    @Test
+    void shouldLeaveOtherFieldsAlone_whenTheyHoldAPictureAddress() {
+        postFrom("https", "clinic.example", 443);
+        String text = "src=\"https://clinic.example/carlos/eform/displayImage?imagefile=stamp.png\"";
+        mockRequest.setParameter("clinicalNote", text);
+
+        new AddEForm2Action().execute();
+
+        assertThat(storedValue("clinicalNote")).isEqualTo(text);
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {
             "/carlos/imageRenderingServlet?source=signature_stored&digitalSignatureId=7&r=1",

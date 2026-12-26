@@ -244,21 +244,29 @@
                 msgEl.textContent = MSG_ONLY_PDF;
                 continue;
             }
-            queuedFiles.push({ file: f, statusText: "", uploaded: false });
+            queuedFiles.push({ file: f, statusText: "", uploaded: false, tried: false });
         }
         renderFileList();
     }
 
-    function uploadSequential(index) {
-        while (index < queuedFiles.length && queuedFiles[index] && queuedFiles[index].uploaded) {
-            index++;
-        }
-        if (index >= queuedFiles.length) {
+    function isDone(entry) {
+        return entry.uploaded || entry.tried;
+    }
+
+    function showUploadProgress() {
+        setProgress(queuedFiles.length ? (queuedFiles.filter(isDone).length / queuedFiles.length) * 100 : 0);
+    }
+
+    // Rows can be removed or added while a file is being sent, so the next file is looked up in the list as it
+    // is now. A position in the list would skip a waiting file as soon as a row before it is removed.
+    function uploadNext() {
+        var entry = queuedFiles.find(function (candidate) { return !isDone(candidate); });
+        if (!entry) {
             btnUpload.disabled = false;
-            setProgress(100);
+            showUploadProgress();
             return;
         }
-        var entry = queuedFiles[index];
+        entry.tried = true;
         var formData = new FormData();
         formData.append("filedata", entry.file);
         formData.append("destination", destinationInput.value);
@@ -272,34 +280,28 @@
             if (xhr.readyState !== 4) {
                 return;
             }
-            if (xhr.status >= 200 && xhr.status < 300) {
-                try {
-                    var parsed = JSON.parse(xhr.responseText);
-                    if (Array.isArray(parsed) && parsed.length === 1 && parsed[0]) {
-                        var item = parsed[0];
-                        if (item.error) {
-                            entry.statusText = MSG_FILE_ERROR + ": " + String(item.error);
-                            msgEl.textContent = String(item.error);
-                        } else {
-                            entry.uploaded = true;
-                            entry.statusText = "Uploaded (" + String(item.name || entry.file.name) + ")";
-                            msgUEl.textContent = String(item.name || entry.file.name);
-                        }
-                    } else {
-                        entry.statusText = MSG_UPLOAD_FAILED;
-                        msgEl.textContent = MSG_UPLOAD_FAILED;
-                    }
-                } catch (_err) {
-                    entry.statusText = MSG_UPLOAD_FAILED;
-                    msgEl.textContent = MSG_UPLOAD_FAILED;
-                }
+            var item = null;
+            try {
+                var parsed = JSON.parse(xhr.responseText);
+                item = Array.isArray(parsed) && parsed.length === 1 ? parsed[0] : null;
+            } catch (_err) {
+                // Not an answer of the upload, such as an error page: reported as a failed upload below.
+            }
+            if (item && item.error) {
+                // A refusal gives its reason in the same form with any status, such as 403 for a queue without access.
+                entry.statusText = MSG_FILE_ERROR + ": " + String(item.error);
+                msgEl.textContent = String(item.error);
+            } else if (item && xhr.status >= 200 && xhr.status < 300) {
+                entry.uploaded = true;
+                entry.statusText = "Uploaded (" + String(item.name || entry.file.name) + ")";
+                msgUEl.textContent = String(item.name || entry.file.name);
             } else {
                 entry.statusText = MSG_UPLOAD_FAILED;
                 msgEl.textContent = MSG_UPLOAD_FAILED;
             }
-            setProgress(((index + 1) / queuedFiles.length) * 100);
+            showUploadProgress();
             renderFileList();
-            uploadSequential(index + 1);
+            uploadNext();
         };
         xhr.send(formData);
     }
@@ -358,7 +360,8 @@
         msgUEl.textContent = "";
         btnUpload.disabled = true;
         setProgress(0);
-        uploadSequential(0);
+        queuedFiles.forEach(function (entry) { entry.tried = false; });
+        uploadNext();
     });
 
     btnReset.addEventListener("click", function () {

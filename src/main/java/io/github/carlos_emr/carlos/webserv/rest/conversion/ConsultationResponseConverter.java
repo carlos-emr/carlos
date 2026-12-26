@@ -55,7 +55,7 @@ public class ConsultationResponseConverter extends AbstractConverter<Consultatio
                 || (d.getId() != null && !patient.equals(d.getDemographicNo()))) {
             throw new IllegalArgumentException("Invalid consultation response patient");
         }
-        if (t.getReferringDoctor() == null) {
+        if (t.getReferringDoctor() == null || t.getReferringDoctor().getId() == null) {
             throw new IllegalArgumentException("Consultation response requires a referring doctor");
         }
         d.setResponseDate(t.getResponseDate());

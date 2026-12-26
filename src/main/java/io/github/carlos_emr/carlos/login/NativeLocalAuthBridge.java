@@ -60,6 +60,7 @@ public final class NativeLocalAuthBridge {
 
     /**
      * Checks whether the client IP or username is currently blocked by CARLOS's native lockout list.
+     * Only failures that have been counted block: a request whose own attempt is still reserved may ask.
      *
      * @param remoteIp String remote client IP address
      * @param userName String CARLOS {@code security.user_name}
@@ -69,20 +70,7 @@ public final class NativeLocalAuthBridge {
         if (remoteIp == null || remoteIp.isBlank()) {
             return false;
         }
-        return new LoginCheckLogin().isBlock(remoteIp, userName != null ? userName : "");
-    }
-
-    /**
-     * Records a failed local proof attempt against CARLOS's native IP/account lockout tracker.
-     *
-     * @param remoteIp String remote client IP address
-     * @param userName String CARLOS {@code security.user_name}
-     */
-    public static void recordFailedAttempt(String remoteIp, String userName) {
-        if (remoteIp == null || remoteIp.isBlank()) {
-            return;
-        }
-        new LoginCheckLogin().updateLoginList(remoteIp, userName != null ? userName : "");
+        return new LoginCheckLogin().isLockedOut(remoteIp, userName != null ? userName : "");
     }
 
     /**
@@ -197,6 +185,25 @@ public final class NativeLocalAuthBridge {
             String base32Secret,
             String submittedOtp,
             Instant now) {
+        return verifyTotpWithReplayGuard(securityDao, security, base32Secret, submittedOtp, now, false);
+    }
+
+    /**
+     * As {@link #verifyTotpWithReplayGuard(SecurityDao, Security, String, String, Instant)}, for a
+     * challenge that asks for the code and for a forced password reset together.
+     *
+     * @param beforeForcedReset boolean {@code true} only when the caller has just checked the current
+     *                          password and saves the new one after the code is accepted; the pending
+     *                          reset then does not refuse the code
+     * @return SecurityDao.MfaAttempt ACCEPTED, INVALID, or BLOCKED
+     */
+    public static SecurityDao.MfaAttempt verifyTotpWithReplayGuard(
+            SecurityDao securityDao,
+            Security security,
+            String base32Secret,
+            String submittedOtp,
+            Instant now,
+            boolean beforeForcedReset) {
         if (securityDao == null || security == null || security.getId() == null
                 || base32Secret == null || base32Secret.isBlank()) {
             return SecurityDao.MfaAttempt.BLOCKED;
@@ -231,7 +238,9 @@ public final class NativeLocalAuthBridge {
                 return SecurityDao.MfaAttempt.BLOCKED;
             }
         }
-        SecurityDao.MfaAttempt attempt = securityDao.recordMfaAttempt(security, matchedStep);
+        SecurityDao.MfaAttempt attempt = beforeForcedReset
+                ? securityDao.recordMfaAttemptBeforeForcedReset(security, matchedStep)
+                : securityDao.recordMfaAttempt(security, matchedStep);
         return attempt != null ? attempt : SecurityDao.MfaAttempt.BLOCKED;
     }
 

@@ -6,7 +6,7 @@
  * Specialists ▸ tick a row ▸ Delete (confirm).
  *
  * encounter/EditInstitutions, encounter/EditDepartments and encounter/EditSpecialists
- * delete (hard, hard, soft) on `delete=<button label>&<checkbox>=<id>` without any POST
+ * delete (hard, hard, soft) on `delete=Delete&<checkbox>=<id>` without any POST
  * check, and their names start with "Edit", which HttpMethodGuardFilter deliberately does
  * not treat as a mutator; none is in MutatorActionGetRejectionContractUnitTest. For each,
  * the check deletes owned row A through the page (capturing the exact POST), then replays
@@ -69,7 +69,7 @@ async function workflow(s) {
       await box.check();
       const dialogs = await h.withExpectedDialogs(page, async () => {
         captured = await captureRequest(page, url => url.pathname.endsWith(def.route),
-          () => clickAndAwaitReload(page, page.locator('input[name="delete"]').first()));
+          () => clickAndAwaitReload(page, page.locator('button[name="delete"]').first()));
       });
       h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', `${def.table} delete did not confirm once`);
       h.assert(captured.params.get('delete') && captured.params.getAll(def.checkbox).includes(idA),

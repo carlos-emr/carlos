@@ -30,6 +30,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.*;
 
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -220,6 +222,56 @@ class SearchDemographicAutoComplete2ActionTest extends CarlosWebTestBase {
 
             assertThat(results).hasSize(1);
             verify(mockDemographicDao).searchDemographicByPhone(eq("416-555"), anyInt(), anyInt(), anyString(), anyBoolean());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"6500000015", "6500 000 015", "6500-000-015", "6500000015ZZ", "6500000015 ZZ", "ON6500000015",
+                "on 6500 000 015 zz"})
+        @DisplayName("Should find a patient by health number, however a ten-digit entry is typed")
+        void shouldSearchTheTenDigitsAsAHealthNumber_whenSearchTypeHinOrPhone(String term) throws Exception {
+            addRequestParameter("term", term);
+            addRequestParameter("searchType", "hinOrPhone");
+            Demographic demo = createDemographic(1, "FAKE-Smith", "John");
+            when(mockDemographicDao.searchDemographicByHIN(eq("6500000015"), anyInt(), anyInt(), anyString(), anyBoolean()))
+                    .thenReturn(List.of(demo));
+
+            assertThat(executeAndParseJsonArray()).extracting(row -> row.get("demographicNo")).containsExactly("1");
+        }
+
+        @Test
+        @DisplayName("Should join the health number's patients and the phone number's, each once")
+        void shouldJoinBothAnswers_whenSearchTypeHinOrPhone() throws Exception {
+            addRequestParameter("term", "905-555-0144");
+            addRequestParameter("searchType", "hinOrPhone");
+            Demographic both = createDemographic(1, "FAKE-Both", "Ann");
+            Demographic phone = createDemographic(2, "FAKE-Phone", "Bob");
+            // What is stored as it was typed is still found as before.
+            Demographic asTyped = createDemographic(3, "FAKE-Typed", "Cid");
+            when(mockDemographicDao.searchDemographicByHIN(eq("9055550144"), anyInt(), anyInt(), anyString(), anyBoolean()))
+                    .thenReturn(List.of(both));
+            when(mockDemographicDao.searchDemographicByHIN(eq("905-555-0144"), anyInt(), anyInt(), anyString(), anyBoolean()))
+                    .thenReturn(List.of(asTyped));
+            when(mockDemographicDao.searchDemographicByPhone(eq("905-555-0144"), anyInt(), anyInt(), anyString(), anyBoolean()))
+                    .thenReturn(List.of(both, phone, phone));
+
+            assertThat(executeAndParseJsonArray()).extracting(row -> row.get("demographicNo")).containsExactly("1", "3", "2");
+            verify(mockDemographicDao, never()).searchDemographicByName(any(), anyInt(), anyInt(), any(), anyBoolean());
+        }
+
+        @Test
+        @DisplayName("Should leave out inactive patients of both searches when only active ones are asked for")
+        void shouldLeaveOutInactivePatients_whenSearchTypeHinOrPhone() throws Exception {
+            addRequestParameter("term", "6500000015");
+            addRequestParameter("searchType", "hinOrPhone");
+            addRequestParameter("activeOnly", "true");
+            when(mockDemographicDao.searchDemographicByHINAndNotStatus(eq("6500000015"), anyList(), anyInt(), anyInt(), anyString(), anyBoolean()))
+                    .thenReturn(List.of(createDemographic(1, "FAKE-Hin", "Ann")));
+            when(mockDemographicDao.searchDemographicByPhoneAndNotStatus(eq("6500000015"), anyList(), anyInt(), anyInt(), anyString(), anyBoolean()))
+                    .thenReturn(List.of(createDemographic(2, "FAKE-Phone", "Bob")));
+
+            assertThat(executeAndParseJsonArray()).extracting(row -> row.get("demographicNo")).containsExactly("1", "2");
+            verify(mockDemographicDao, never()).searchDemographicByHIN(any(), anyInt(), anyInt(), any(), anyBoolean());
+            verify(mockDemographicDao, never()).searchDemographicByPhone(any(), anyInt(), anyInt(), any(), anyBoolean());
         }
 
         @Test

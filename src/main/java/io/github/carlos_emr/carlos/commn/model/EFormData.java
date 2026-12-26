@@ -27,6 +27,8 @@
 
 package io.github.carlos_emr.carlos.commn.model;
 
+import io.github.carlos_emr.carlos.utility.TimeOfDay;
+
 import java.io.Serializable;
 import java.util.Comparator;
 import java.util.Date;
@@ -46,31 +48,22 @@ import jakarta.persistence.TemporalType;
 public class EFormData extends AbstractModel<Integer> implements Serializable {
 
     /**
-     * This comparator sorts EFormData ascending based on the formDate
+     * This comparator sorts EFormData ascending based on the formDate; a form without one comes first
      */
-    public static final Comparator<EFormData> FORM_DATE_COMPARATOR = new Comparator<EFormData>() {
-        public int compare(EFormData o1, EFormData o2) {
-            return (o1.formDate.compareTo(o2.formDate));
-        }
-    };
+    public static final Comparator<EFormData> FORM_DATE_COMPARATOR =
+            Comparator.comparing(EFormData::getFormDate, Comparator.nullsFirst(Comparator.naturalOrder()));
 
     /**
-     * This comparator sorts EFormData ascending based on the formName
+     * This comparator sorts EFormData ascending based on the formName; a form without one comes first
      */
-    public static final Comparator<EFormData> FORM_NAME_COMPARATOR = new Comparator<EFormData>() {
-        public int compare(EFormData o1, EFormData o2) {
-            return (o1.formName.compareTo(o2.formName));
-        }
-    };
+    public static final Comparator<EFormData> FORM_NAME_COMPARATOR =
+            Comparator.comparing(EFormData::getFormName, Comparator.nullsFirst(Comparator.naturalOrder()));
 
     /**
-     * This comparator sorts EFormData ascending based on the formName
+     * This comparator sorts EFormData ascending based on the subject; a form without one comes first
      */
-    public static final Comparator<EFormData> FORM_SUBJECT_COMPARATOR = new Comparator<EFormData>() {
-        public int compare(EFormData o1, EFormData o2) {
-            return (o1.subject.compareTo(o2.subject));
-        }
-    };
+    public static final Comparator<EFormData> FORM_SUBJECT_COMPARATOR =
+            Comparator.comparing(EFormData::getSubject, Comparator.nullsFirst(Comparator.naturalOrder()));
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -101,7 +94,7 @@ public class EFormData extends AbstractModel<Integer> implements Serializable {
 
     @Column(name = "form_time")
     @Temporal(TemporalType.TIME)
-    private Date formTime = formDate;
+    private Date formTime = TimeOfDay.of(formDate);
 
     @Column(name = "form_provider")
     private String providerNo;
@@ -190,7 +183,7 @@ public class EFormData extends AbstractModel<Integer> implements Serializable {
     }
 
     public void setFormTime(Date formTime) {
-        this.formTime = formTime;
+        this.formTime = TimeOfDay.of(formTime);
     }
 
     public String getProviderNo() {

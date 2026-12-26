@@ -93,6 +93,7 @@ document.addEventListener('click', function (event) {
             if (data.noteAction === 'bill') form.toBill.value = 'true';
             return savePage('saveAndExit', '');
         case 'close': return closeEnc(event);
+        case 'discardDraft': return discardOutdatedDraft(control);
         case 'printSetup': return printSetup(event);
         case 'browser':
             return popupPage(500, 200, 'noteBrowser' + data.patient,

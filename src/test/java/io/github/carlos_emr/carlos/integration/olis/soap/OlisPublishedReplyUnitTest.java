@@ -1,0 +1,414 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.integration.olis.soap;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
+import io.github.carlos_emr.carlos.integration.olis.consent.OlisConsentOverrideCoordinator;
+import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultService;
+import io.github.carlos_emr.carlos.integration.olis.crypto.OlisDecryptedSoapCredentials;
+import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
+import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryClient;
+import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryBuilder;
+import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryProfile;
+import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
+import io.github.carlos_emr.carlos.integration.olis.service.OlisAuditLogService;
+import io.github.carlos_emr.carlos.integration.olis.service.OlisHl7SearchResult;
+import io.github.carlos_emr.carlos.integration.olis.service.OlisQueryGateway;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Base64;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.BinaryOperator;
+import javax.xml.XMLConstants;
+import javax.xml.transform.stream.StreamSource;
+import javax.xml.validation.SchemaFactory;
+import org.bouncycastle.cert.jcajce.JcaCertStore;
+import org.bouncycastle.cms.CMSProcessableByteArray;
+import org.bouncycastle.cms.CMSSignedData;
+import org.bouncycastle.cms.CMSSignedDataGenerator;
+import org.bouncycastle.cms.jcajce.JcaSignerInfoGeneratorBuilder;
+import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
+import org.bouncycastle.operator.jcajce.JcaDigestCalculatorProviderBuilder;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.w3c.dom.Document;
+
+/**
+ * What CARLOS makes of an answer over HL7. A stand-in for OLIS on this computer answers as the OLIS Interface
+ * Specification R01.33 prints it: signed in PKCS#7, with SHA-1 as in the printed sample.
+ */
+@Tag("unit")
+@DisplayName("OLIS HL7 answers in the published format")
+class OlisPublishedReplyUnitTest {
+
+    private static final String TRANSACTION = "TAG000022";
+    private static final OlisSoapRequest QUERY =
+            new OlisSoapRequest(TRANSACTION, "MSH|^~\\&|FAKE||||||SPQ^Z04^SPQ_Q08|TAG000022|P|2.3.1\r");
+    private static final Instant NOW = Instant.now();
+    private static final String ERROR = "<Error><Number>10009</Number><Severity>Error</Severity>"
+            + "<Message>Virus detected.</Message><Details><string>FAKE-SECRET</string></Details></Error>";
+    private static final String ERRORS = "<Errors xmlns=\"\">" + ERROR + "</Errors>";
+
+    private static OlisTestCertificates authority;
+    private static OlisTestCertificates server;
+    private static OlisTestCertificates client;
+    private static OlisTestCertificates olisSigner;
+
+    @BeforeAll
+    static void issueCertificates() {
+        authority = OlisTestCertificates.authority("FAKE authority");
+        server = authority.issue("FAKE OLIS", OlisHttpsStandIn.HOST);
+        client = authority.issue("FAKE client", null);
+        olisSigner = authority.issue("FAKE OLIS signer", null);
+    }
+
+    @Test
+    void shouldHandOverTheReport_fromASignedAnswer() throws Exception {
+        String message = printed("reply-z04.hl7");
+        SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI)
+                .newSchema(getClass().getResource("/olis/published/olis-response.xsd")).newValidator()
+                .validate(new StreamSource(new ByteArrayInputStream(content(message).getBytes(StandardCharsets.UTF_8))));
+
+        OlisSoapResponse response = ask(signed(content(message), olisSigner));
+
+        assertThat(response.success()).isTrue();
+        assertThat(response.httpStatus()).isEqualTo(200);
+        assertThat(response.hl7ResponsePayload()).isEqualTo(message);
+        assertThat(response.toString()).doesNotContain("FAKE-TSUKINO");
+        OlisHl7v251ResponseParser.OlisHl7ParseResult read =
+                new OlisHl7v251ResponseParser().parse(response.hl7ResponsePayload());
+        assertThat(read.reports()).singleElement()
+                .satisfies(report -> assertThat(report.patient().lastName()).isEqualTo("FAKE-TSUKINO"))
+                .satisfies(report -> assertThat(report.patient().firstName()).isEqualTo("FAKE-LIN\u00c9"));
+    }
+
+    @Test
+    void shouldHandOverTheConsentWarning_whenOlisHoldsResultsBack() throws Exception {
+        OlisSoapResponse response = ask(signed(content(printed("reply-z01-blocked.hl7")), olisSigner));
+
+        assertThat(response.success()).isTrue();
+        assertThat(new OlisHl7v251ResponseParser().parse(response.hl7ResponsePayload()).errorCodes())
+                .containsExactly("320");
+    }
+
+    @Test
+    void shouldHandOverThePatientList_forTheIdentityQuery() throws Exception {
+        OlisSoapResponse response = ask(signed(content(printed("reply-z50.hl7")), olisSigner));
+
+        assertThat(response.success()).isTrue();
+        assertThat(response.hl7ResponsePayload()).contains("\rRDT|0000000002|JHN|ON|");
+        assertThat(new OlisHl7v251ResponseParser().parse(response.hl7ResponsePayload()).reports()).isEmpty();
+    }
+
+    /** Printed samples name UTF-16 in the XML declaration, break the Base64 into lines and put the signature first. */
+    @Test
+    void shouldReadTheAnswer_inEveryPrintedSpelling() throws Exception {
+        String message = printed("reply-z04.hl7");
+        String declared = "<?xml version=\"1.0\" encoding=\"utf-16\"?>" + content(message);
+        for (Charset charset : List.of(
+                StandardCharsets.UTF_8, StandardCharsets.UTF_16, StandardCharsets.UTF_16LE)) {
+            String data = Base64.getMimeEncoder().encodeToString(sign(declared.getBytes(charset), olisSigner));
+
+            OlisSoapResponse response = ask(soap("<h:HIALResponse xmlns:h=\"http://www.ssha.ca/2005/HIAL\">"
+                    + "<SignedResponse><SignedData>\n" + data + "\n</SignedData></SignedResponse><ClientTransactionID>"
+                    + TRANSACTION + "</ClientTransactionID></h:HIALResponse>"));
+
+            assertThat(response.hl7ResponsePayload()).as(charset.name()).isEqualTo(message);
+        }
+    }
+
+    @Test
+    void shouldReportTheError_thatOlisPutsInTheSignedMessage() throws Exception {
+        for (String errors : List.of(ERRORS, ERRORS.replace(" xmlns=\"\"", ""))) {
+            String message = "<Response xmlns=\"http://www.ssha.ca/2005/HIAL\"><Content>" + printed("reply-z04.hl7")
+                    .replace("&", "&amp;") + "</Content>" + errors + "</Response>";
+
+            assertRefused(signed(message, olisSigner), "OLIS_ERROR", "OLIS_10009");
+        }
+    }
+
+    /** The error list knows the severities Error and Warning; only an error means that there is no usable answer. */
+    @Test
+    void shouldHandOverTheReport_whenOlisOnlyWarns() throws Exception {
+        String report = printed("reply-z04.hl7");
+        String warning = "<Error><Number>10050</Number><Severity>Warning</Severity>"
+                + "<Message>FAKE-SECRET</Message></Error>";
+
+        try (LogCapture log = LogCapture.forLogger(OlisSoapEnvelopeCodec.class)) {
+            OlisSoapResponse response = ask(signed(withErrors(report, warning), olisSigner));
+
+            assertThat(response.success()).isTrue();
+            assertThat(response.hl7ResponsePayload()).isEqualTo(report);
+            assertThat(log.messages()).singleElement().asString().contains("OLIS_10050").doesNotContain("FAKE");
+        }
+        assertRefused(signed(withErrors(report, warning + ERROR), olisSigner), "OLIS_ERROR", "OLIS_10009");
+        assertRefused(signed(withErrors(report, warning.replace("<Severity>Warning</Severity>", "")), olisSigner),
+                "OLIS_ERROR", "OLIS_10050");
+        assertRefused(signed(withErrors("", warning), olisSigner), "OLIS_ERROR", "OLIS_10050");
+    }
+
+    private static String withErrors(String message, String errors) {
+        return content(message).replace("</Response>", "<Errors xmlns=\"\">" + errors + "</Errors></Response>");
+    }
+
+    @Test
+    void shouldRefuseAnAnswer_withoutASignature() throws Exception {
+        assertRefused(hial(TRANSACTION, "<Payload>MSH|FAKE-SECRET</Payload>"),
+                "REPLY_NOT_SIGNED", "SIGNED_DATA_MISSING");
+        String bare = Base64.getEncoder().encodeToString(
+                content(printed("reply-z04.hl7")).getBytes(StandardCharsets.UTF_8));
+
+        assertRefused(hial(TRANSACTION, "<SignedResponse><SignedData>" + bare + "</SignedData></SignedResponse>"),
+                "REPLY_NOT_SIGNED", "SIGNED_DATA_UNREADABLE");
+        assertRefused(hial(TRANSACTION, "<SignedResponse/>"), "REPLY_NOT_SIGNED", "SIGNED_DATA_MISSING");
+        String noSigner = Base64.getEncoder().encodeToString(new CMSSignedDataGenerator().generate(
+                new CMSProcessableByteArray(content(printed("reply-z04.hl7")).getBytes(StandardCharsets.UTF_8)), true)
+                .getEncoded());
+        assertRefused(hial(TRANSACTION, "<SignedResponse><SignedData>" + noSigner + "</SignedData></SignedResponse>"),
+                "REPLY_NOT_SIGNED", "SIGNER_MISSING");
+    }
+
+    @Test
+    void shouldRefuseAnAnswer_thatWasChangedAfterSigning() throws Exception {
+        byte[] original = sign(content(printed("reply-z04.hl7")).getBytes(StandardCharsets.UTF_8), olisSigner);
+        String text = new String(original, StandardCharsets.ISO_8859_1).replace("Ferritin", "Ferritix");
+
+        assertRefused(hial(TRANSACTION, "<SignedResponse><SignedData>" + Base64.getEncoder()
+                .encodeToString(text.getBytes(StandardCharsets.ISO_8859_1)) + "</SignedData></SignedResponse>"),
+                "REPLY_ALTERED", "SIGNATURE_DOES_NOT_MATCH");
+    }
+
+    @Test
+    void shouldNeverHandOverAnotherText_whereverTheSignedDataIsDamaged() {
+        byte[] message = "<Response>FAKE</Response>".getBytes(StandardCharsets.UTF_8);
+        byte[] original = sign(message, olisSigner);
+        Set<String> categories = new TreeSet<>();
+        for (int position = 0; position < original.length; position++) {
+            byte[] damaged = original.clone();
+            damaged[position] ^= 0x41;
+            try {
+                // Some bytes, such as the list of digest names, are neither signed nor used.
+                assertThat(OlisSignedMessage.open(Base64.getEncoder().encodeToString(damaged),
+                        List.of(authority.certificate()), NOW)).as("byte %d", position).isEqualTo(message);
+            } catch (OlisTransportException refused) {
+                categories.add(refused.getErrorCategory());
+            }
+        }
+        assertThat(categories).contains("REPLY_ALTERED", "REPLY_NOT_SIGNED")
+                .isSubsetOf("REPLY_ALTERED", "REPLY_NOT_SIGNED", "REPLY_SIGNER_UNKNOWN", "REPLY_SIGNER_EXPIRED");
+    }
+
+    @Test
+    void shouldRefuseAnAnswer_ofAnUnknownSigner() throws Exception {
+        String message = content(printed("reply-z04.hl7"));
+
+        assertRefused(signed(message, OlisTestCertificates.authority("FAKE stranger").issue("FAKE OLIS signer", null)),
+                "REPLY_SIGNER_UNKNOWN", "SIGNER_CERTIFICATE_REFUSED");
+        // The name of a known authority does not help; its key does.
+        assertRefused(signed(message, OlisTestCertificates.authority("FAKE authority").issue("FAKE OLIS signer", null)),
+                "REPLY_SIGNER_UNKNOWN", "SIGNER_CERTIFICATE_REFUSED");
+    }
+
+    @Test
+    void shouldRefuseAnAnswer_ofAnExpiredSigner() throws Exception {
+        assertRefused(signed(content(printed("reply-z04.hl7")), authority.issue("FAKE OLIS signer", null,
+                NOW.minus(Duration.ofDays(60)), NOW.minus(Duration.ofDays(1)))),
+                "REPLY_SIGNER_EXPIRED", "SIGNER_CERTIFICATE_NOT_VALID_TODAY");
+    }
+
+    @Test
+    void shouldRefuseAnAnswer_toAnotherQuery() throws Exception {
+        String message = printed("reply-z04.hl7");
+        String data = "<SignedResponse><SignedData>" + Base64.getEncoder().encodeToString(
+                sign(content(message).getBytes(StandardCharsets.UTF_8), olisSigner)) + "</SignedData></SignedResponse>";
+
+        assertRefused(hial("TAG000099", data), "REPLY_TRANSACTION_MISMATCH", "CLIENT_TRANSACTION_ID");
+        // The transaction ID stands outside the signature, so the acknowledged message inside it has to fit, too.
+        assertRefused(signed(content(message.replace("MSA|AA|TAG000022", "MSA|AA|TAG000099")), olisSigner),
+                "REPLY_TRANSACTION_MISMATCH", "MESSAGE_CONTROL_ID");
+    }
+
+    @Test
+    void shouldRefuseAnAnswer_withoutAnHl7Message() throws Exception {
+        assertRefused(signed("<Response xmlns=\"http://www.ssha.ca/2005/HIAL\"/>", olisSigner),
+                "SOAP_MISSING_PAYLOAD", "MISSING_PAYLOAD");
+        assertRefused(signed("FAKE-SECRET", olisSigner), "SOAP_XML_PARSE_ERROR", "XML_PARSE_ERROR");
+        assertRefused(soap("<other/>"), "SOAP_MISSING_PAYLOAD", "MISSING_PAYLOAD");
+    }
+
+    /** From the search of a clinician to the parsed report, with every part of CARLOS except the database. */
+    @Test
+    void shouldAskAndRead_throughTheWholeExchange() throws Exception {
+        OlisAuditLogService audit = mock(OlisAuditLogService.class);
+        OlisHl7SearchResult answered = search(audit, (id, message) -> signed(id,
+                content(message.replace(TRANSACTION, id)), olisSigner));
+
+        assertThat(answered.completion()).isEqualTo(OlisHl7SearchResult.Completion.COMPLETE);
+        assertThat(answered.reports()).hasSize(1);
+        verifyLogged(audit, OlisTransactionLog.Outcome.SUCCESS, null, null);
+    }
+
+    @Test
+    void shouldLogTheRefusalWithItsCategory_forAnAnswerOfAStranger() throws Exception {
+        OlisAuditLogService audit = mock(OlisAuditLogService.class);
+        OlisHl7SearchResult answered = search(audit, (id, message) -> signed(id,
+                content(message.replace(TRANSACTION, id)), OlisTestCertificates.authority("FAKE stranger")));
+
+        assertThat(answered.completion()).isEqualTo(OlisHl7SearchResult.Completion.STOPPED);
+        assertThat(answered.errorCategory()).isEqualTo("REPLY_SIGNER_UNKNOWN");
+        assertThat(answered.reports()).isEmpty();
+        verifyLogged(audit, OlisTransactionLog.Outcome.SERVER_ERROR,
+                "REPLY_SIGNER_UNKNOWN", "SIGNER_CERTIFICATE_REFUSED");
+    }
+
+    private static void verifyLogged(OlisAuditLogService audit, OlisTransactionLog.Outcome outcome, String category,
+            String code) {
+        verify(audit).recordTransaction(eq("101"), eq("101"), eq(7), eq(OlisTransactionLog.Transport.HL7_SOAP),
+                eq("Z01"), eq(outcome), eq(200), anyString(), any(), any(), any(), any(), eq(false), anyInt(),
+                anyLong(), eq(category), eq(code));
+    }
+
+    /** Asks as a clinician. The answer is made from the transaction ID and the printed message. */
+    private static OlisHl7SearchResult search(OlisAuditLogService audit, BinaryOperator<String> answer)
+            throws Exception {
+        OlisFeatureAvailability availability = mock(OlisFeatureAvailability.class);
+        when(availability.isAvailable()).thenReturn(true);
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(true);
+        when(rights.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
+        Provider doctor = new Provider();
+        doctor.setProviderNo("101");
+        doctor.setLastName("FAKE-LAST");
+        doctor.setFirstName("FAKE-FIRST");
+        doctor.setPractitionerNo("900001");
+        doctor.setPractitionerNoType("CPSO");
+        LoggedInInfo login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn("101");
+        when(login.getLoggedInProvider()).thenReturn(doctor);
+        String message = printed("reply-z04.hl7");
+        try (OlisHttpsStandIn olis = new OlisHttpsStandIn(server, authority,
+                body -> OlisHttpsStandIn.Answer.xml(200, answer.apply(transactionId(body), message)))) {
+            OlisCredentialVaultService vault = mock(OlisCredentialVaultService.class);
+            when(vault.loadDecryptedSoapCredentials()).thenReturn(new OlisDecryptedSoapCredentials(olis.url(),
+                    "2.16.840.1.113883.3.239.14:AZ123", "FAKE_PRODUCT", null, null,
+                    OlisHttpsStandIn.PATIENT_SECONDS, OlisHttpsStandIn.PATIENT_SECONDS, 262144,
+                    client.keystoreBytes(), OlisTestCertificates.PASSWORD.toCharArray(), client.keystoreBytes(),
+                    OlisTestCertificates.PASSWORD.toCharArray(), authority.pem()));
+            return new OlisQueryGateway(availability, mock(OlisConfigDao.class), vault, mock(OlisFhirQueryClient.class),
+                    new OlisHl7QueryBuilder(), OlisHttpsStandIn.client(Clock.systemUTC()), audit,
+                    mock(OlisConsentOverrideCoordinator.class), rights, mock(ProviderDao.class),
+                    new OlisHl7v251ResponseParser(), Clock.systemUTC())
+                    .executeHl7ClinicianQuery(login, OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z01)
+                            .demographicNo(7).patientHin("0000000003").patientDob(LocalDate.of(1951, 11, 14))
+                            .patientSex("F").startTimestamp(NOW.minus(Duration.ofDays(30))).endTimestamp(NOW).build());
+        }
+    }
+
+    private static String transactionId(byte[] request) {
+        try {
+            Document document = OlisSoapEnvelopeCodec.newHardenedDocumentBuilder()
+                    .parse(new ByteArrayInputStream(request));
+            return document.getElementsByTagName("ClientTransactionID").item(0).getTextContent();
+        } catch (Exception ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    private static void assertRefused(String body, String category, String code) throws Exception {
+        try (LogCapture log = LogCapture.forLogger(CxfOlisSoapClient.class)) {
+            OlisSoapResponse response = ask(body);
+
+            assertThat(response.success()).isFalse();
+            assertThat(response.faultCategory() + "/" + response.faultCode()).isEqualTo(category + "/" + code);
+            assertThat(response.hl7ResponsePayload()).isNull();
+            assertThat(String.join("\n", log.messages())).contains(category)
+                    .doesNotContain("FAKE-SECRET", "FAKE-TSUKINO", "TAG0000");
+        }
+    }
+
+    private static OlisSoapResponse ask(String body) throws Exception {
+        try (OlisHttpsStandIn olis = new OlisHttpsStandIn(server, authority,
+                request -> OlisHttpsStandIn.Answer.xml(200, body));
+                OlisDecryptedSoapCredentials credentials =
+                        OlisHttpsStandIn.credentials(olis.url(), client, client, authority)) {
+            return OlisHttpsStandIn.client(Clock.systemUTC()).send(QUERY, credentials);
+        }
+    }
+
+    private static String content(String message) {
+        return "<Response xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" xmlns=\"http://www.ssha.ca/2005/HIAL\">\n"
+                + "<Content><![CDATA[" + message + "]]>\n</Content>\n</Response>";
+    }
+
+    private static String signed(String responseXml, OlisTestCertificates signer) {
+        return signed(TRANSACTION, responseXml, signer);
+    }
+
+    private static String signed(String transactionId, String responseXml, OlisTestCertificates signer) {
+        return hial(transactionId, "<SignedResponse><SignedData>" + Base64.getEncoder().encodeToString(
+                sign(responseXml.getBytes(StandardCharsets.UTF_8), signer)) + "</SignedData></SignedResponse>");
+    }
+
+    private static String hial(String transactionId, String rest) {
+        return soap("<o:OLISRequestResponse xmlns:o=\"http://www.ssha.ca/2005/HIAL/\"><h:HIALResponse"
+                + " xmlns:h=\"http://www.ssha.ca/2005/HIAL\"><ClientTransactionID>" + transactionId
+                + "</ClientTransactionID>" + rest + "</h:HIALResponse></o:OLISRequestResponse>");
+    }
+
+    private static String soap(String body) {
+        return "<?xml version=\"1.0\" encoding=\"utf-8\"?><soap:Envelope"
+                + " xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body>" + body
+                + "</soap:Body></soap:Envelope>";
+    }
+
+    private static byte[] sign(byte[] content, OlisTestCertificates signer) {
+        try {
+            CMSSignedDataGenerator generator = new CMSSignedDataGenerator();
+            generator.addSignerInfoGenerator(new JcaSignerInfoGeneratorBuilder(
+                    new JcaDigestCalculatorProviderBuilder().build())
+                    .build(new JcaContentSignerBuilder("SHA1withRSA").build(signer.key()), signer.certificate()));
+            generator.addCertificates(new JcaCertStore(List.of(signer.certificate())));
+            CMSSignedData signed = generator.generate(new CMSProcessableByteArray(content), true);
+            return signed.getEncoded();
+        } catch (Exception ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    /** A printed example with the segment ends that HL7 uses. */
+    private static String printed(String file) throws Exception {
+        try (InputStream in = OlisPublishedReplyUnitTest.class.getResourceAsStream("/olis/published/" + file)) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8).replace('\n', '\r');
+        }
+    }
+}

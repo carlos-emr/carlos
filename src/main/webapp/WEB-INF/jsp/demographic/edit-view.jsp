@@ -93,6 +93,7 @@
 
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.service.ProgramManager" %>
+<%@ page import="io.github.carlos_emr.carlos.providers.ProviderNameResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setLocale value="<%= LocaleUtils.resolveBundleLocale(request) %>"/>
@@ -237,9 +238,8 @@
     String birthDate = (String) request.getAttribute("birthDate");
     DemographicCust demographicCust = (DemographicCust) request.getAttribute("demographicCust");
 
-    // providerBean is session-scoped, populated during login
+    ProviderNameResolver recordedNames = ProviderNameResolver.forPage(request);
 %>
-<jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
 <jsp:useBean id="apptMainBean" class="io.github.carlos_emr.AppointmentMainBean" scope="session"/>
 
 <%-- === Original content begins here === --%>
@@ -310,7 +310,7 @@
                                                                         <span class="info">${carlos:forHtml(requestScope.selectedCountry.countryName)}</span>
                                                                     </li>
                                                                     </c:if>
-                                                                    <% String sp_lang = demographic.getSpokenLanguage();
+                                                                    <% String sp_lang = Util.spokenLangProperties.correctSpelling(demographic.getSpokenLanguage());
                                                                         if (sp_lang != null && sp_lang.length() > 0) { %>
                                                                     <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.msgSpokenLang"/>:</span>
                                                                         <span class="info"><carlos:encode value='<%= sp_lang %>' context="html"/></span>
@@ -635,12 +635,12 @@
                                                                                             <c:choose>
                                                                                                 <c:when test="${ patientConsent.optout }">
                                                                                                     <span class="info"
-                                                                                                          style="color:red;"> Opted Out:${carlos:forHtml(patientConsent.optoutDate)}</span>
+                                                                                                          style="color:red;"><fmt:message key="demographic.demographiceditdemographic.consentStatusOptedOut"><fmt:param value="${carlos:forHtml(patientConsent.optoutDate)}"/></fmt:message></span>
                                                                                                 </c:when>
 
                                                                                                 <c:otherwise>
                                                                                                     <span class="info"
-                                                                                                          style="color:green;">Consented:${carlos:forHtml(patientConsent.consentDate)}</span>
+                                                                                                          style="color:green;"><fmt:message key="demographic.demographiceditdemographic.consentStatusConsented"><fmt:param value="${carlos:forHtml(patientConsent.consentDate)}"/></fmt:message></span>
                                                                                                 </c:otherwise>
                                                                                             </c:choose>
 
@@ -851,17 +851,17 @@
                                                                                     provMap.get("doctor").put("prov_no", new HashMap<String, String>());
                                                                                     provMap.get("doctor").get("prov_no").put("no", demographic.getProviderNo());
                                                                                 }
-                                                                                if (StringUtils.isNotEmpty(providerBean.getProperty(resident, ""))) {
+                                                                                if (recordedNames.isActive(resident)) {
                                                                                     provMap.put("prov1", new TreeMap<>());
                                                                                     provMap.get("prov1").put("prov_no", new HashMap<String, String>());
                                                                                     provMap.get("prov1").get("prov_no").put("no", resident);
                                                                                 }
-                                                                                if (StringUtils.isNotEmpty(providerBean.getProperty(midwife, ""))) {
+                                                                                if (recordedNames.isActive(midwife)) {
                                                                                     provMap.put("prov2", new TreeMap<>());
                                                                                     provMap.get("prov2").put("prov_no", new HashMap<String, String>());
                                                                                     provMap.get("prov2").get("prov_no").put("no", midwife);
                                                                                 }
-                                                                                if (StringUtils.isNotEmpty(providerBean.getProperty(nurse, ""))) {
+                                                                                if (recordedNames.isActive(nurse)) {
                                                                                     provMap.put("prov3", new TreeMap<>());
                                                                                     provMap.get("prov3").put("prov_no", new HashMap<String, String>());
                                                                                     provMap.get("prov3").get("prov_no").put("no", nurse);
@@ -914,28 +914,28 @@
                                                                                 } else { %>
                                                                                 <fmt:message key="demographic.demographiceditdemographic.formDoctor"/>
                                                                                 <% } %>:
-                                                                                <b><%=SafeEncode.forHtmlContent(providerBean.getProperty(demographic.getProviderNo(), ""))%>
+                                                                                <b><%=SafeEncode.forHtmlContent(recordedNames.label(demographic.getProviderNo()))%>
                                                                                 </b>
                                                                                 <record:appointmentDays providerRole="doctor" days='<%= provMap.get("doctor") %>'/>
                                                                                 </li>
                                                                             <% }
-                                                                                if (StringUtils.isNotEmpty(providerBean.getProperty(resident, ""))) { %>
+                                                                                if (StringUtils.isNotBlank(resident)) { %>
                                                                             <li>Alt. Provider 1:
-                                                                                <b><%=SafeEncode.forHtmlContent(providerBean.getProperty(resident, ""))%>
+                                                                                <b><%=SafeEncode.forHtmlContent(recordedNames.label(resident))%>
                                                                                 </b>
                                                                                 <record:appointmentDays providerRole="prov1" days='<%= provMap.get("prov1") %>'/>
                                                                                 </li>
                                                                             <% }
-                                                                                if (StringUtils.isNotEmpty(providerBean.getProperty(midwife, ""))) { %>
+                                                                                if (StringUtils.isNotBlank(midwife)) { %>
                                                                             <li>Alt. Provider 2:
-                                                                                <b><%=SafeEncode.forHtmlContent(providerBean.getProperty(midwife, ""))%>
+                                                                                <b><%=SafeEncode.forHtmlContent(recordedNames.label(midwife))%>
                                                                                 </b>
                                                                                 <record:appointmentDays providerRole="prov2" days='<%= provMap.get("prov2") %>'/>
                                                                                 </li>
                                                                             <% }
-                                                                                if (StringUtils.isNotEmpty(providerBean.getProperty(nurse, ""))) { %>
+                                                                                if (StringUtils.isNotBlank(nurse)) { %>
                                                                             <li>Alt. Provider 3:
-                                                                                <b><%=SafeEncode.forHtmlContent(providerBean.getProperty(nurse, ""))%>
+                                                                                <b><%=SafeEncode.forHtmlContent(recordedNames.label(nurse))%>
                                                                                 </b>
                                                                                 <record:appointmentDays providerRole="prov3" days='<%= provMap.get("prov3") %>'/>
                                                                                 </li>
@@ -973,18 +973,18 @@
 							<fmt:message key="demographic.demographiceditdemographic.formMRP"/>
                                                     <% } %>:</span><span class="info">
                                                     <%if (demographic != null && demographic.getProviderNo() != null) {%>
-                                                           <%=SafeEncode.forHtmlContent(providerBean.getProperty(demographic.getProviderNo(), ""))%>
+                                                           <%=SafeEncode.forHtmlContent(recordedNames.label(demographic.getProviderNo()))%>
                                                     <%}%>
                                                     </span>
                                                                         </li>
                                                                         <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formNurse"/>:</span><span
-                                                                                class="info"><%=SafeEncode.forHtmlContent(providerBean.getProperty(nurse == null ? "" : nurse, ""))%></span>
+                                                                                class="info"><%=SafeEncode.forHtmlContent(recordedNames.label(nurse))%></span>
                                                                         </li>
                                                                         <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formMidwife"/>:</span><span
-                                                                                class="info"><%=SafeEncode.forHtmlContent(providerBean.getProperty(midwife == null ? "" : midwife, ""))%></span>
+                                                                                class="info"><%=SafeEncode.forHtmlContent(recordedNames.label(midwife))%></span>
                                                                         </li>
                                                                         <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formResident"/>:</span>
-                                                                            <span class="info"><%=SafeEncode.forHtmlContent(providerBean.getProperty(resident == null ? "" : resident, ""))%></span>
+                                                                            <span class="info"><%=SafeEncode.forHtmlContent(recordedNames.label(resident))%></span>
                                                                         </li>
                                                                         <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formRefDoc"/>:</span><span
                                                                                 class="info"><carlos:encode value='<%= rd %>' context="html"/></span>

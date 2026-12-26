@@ -243,12 +243,18 @@ Used by flowsheet-level DRL files and programmatic rules (from `Recommendation` 
 
 | Method | Returns | Description |
 |--------|---------|-------------|
-| `getLastDateRecordedInMonths(String type)` | `int` | Months since the last recording of measurement type |
+| `getLastDateRecordedInMonths(String type)` | `int` | Months since the last recording of measurement type; for a prevention item, since its last dose or test given |
 | `getLastValueAsInt(String type)` | `int` | Last recorded numeric value for measurement type |
 | `addRecommendation(String type, String msg)` | `void` | Adds yellow recommendation indicator |
 | `addWarning(String type, String msg)` | `void` | Adds red warning indicator |
 | `getGender()` | `String` | Patient gender ("M" or "F") |
 | `getAge()` | `int` | Patient age in years |
+
+A prevention item (`prevention_type`) is answered from the patient's prevention record once the caller has
+run `getPreventions(LoggedInInfo, MeasurementFlowSheet)`, as the flowsheet pages, the Health Tracker and
+`DSDemographicAccess.flowsheetUptoDateAny()` do. Refused, ineligible and "never" entries do not count as
+given. A date recorded without a day or month counts from its earliest possible day, so the reminder comes
+early rather than late.
 
 ### MeasurementDSHelper (Per-Item Decision Support)
 
@@ -350,7 +356,11 @@ What customized copies do, and what they cannot do:
 
 - A customization's rules cannot switch off a `ds_rules` rule. When both cover the same measurement, the Recommendations list shows both messages; the item's own tooltip shows the customization's message, because those rules fire after the file's.
 - Hiding an item (a DELETE customization) hides its column, not its decision support. `TemplateFlowSheetPage.jspf` and `TemplateFlowSheetPrint.jsp` load readings for every item, hidden ones included, as `HealthTrackerPage.jspf` and `DSDemographicAccess.flowsheetUptoDateAny()` already did. Without those readings, a rule about a hidden item that is up to date would report it as never recorded.
+- An UPDATE customization keeps the item's own `ds_rules` file, which marks single readings (for example a high blood pressure on Diabetes). Update Flowsheet does not store the file name; `customizeFlowSheet()` takes the file from the flowsheet being customized each time. Targets set in the update replace the file, and the editor says so.
+- A rule of strength `hidden` hides an item for one patient (by sex or age). `MeasurementFlowSheet.getDisplayedMeasurementList(MeasurementInfo)`, called after `getMessages()` has run the rules, leaves such an item out of the flowsheet page and its print; `MeasurementInfo` leaves its reminders out of the lists. The displayed list also leaves out an item whose measurement type the clinic does not have.
 - `DSDemographicAccess.flowsheetUptoDateAny()` evaluates the customized copy. A guideline that tests whether a flowsheet is up to date therefore now sees the `ds_rules` warnings for customized patients; before #4433 it counted those patients as up to date.
+
+**Custom flowsheets** (`FlowSheetUserCreated` rows, made in Administration) are whole definitions, not customizations. A row for the whole clinic is registered with the built-in flowsheets. A row for one patient or one provider is not: `getScopedFlowsheets()` lists it and `getFlowSheet(name, providerNo, demographicNo)` opens it, only in the charts it was made for. Every page or action that opens a flowsheet for a patient must use the lookup with the provider and the patient. A row made from a template also replaces that template in the same charts, the narrowest scope first; a row that is switched off in Manage Flowsheets, or has no readable definition, replaces nothing, and the next scope or the built-in flowsheet opens. A list of links passes `getScopedFlowsheets()` only the names it really offers: enabled, and readable for the user. The one row that opens under such a name is then left out, and every other row that is not switched off keeps a link of its own.
 
 `FlowsheetCopyRuleRetentionUnitTest` exports every shipped flowsheet and checks that each item's recommendations and colour rules compile to the same DRL as the shipped definition.
 
@@ -364,6 +374,10 @@ These rules evaluate individual measurement VALUES against clinical thresholds a
 - **"HIGH"**: Above target, needs attention (amber/yellow indicator)
 - **"HIGH 1"**: Significantly above target, urgent (red indicator)
 - **"LOW"**: Below expected range (blue indicator)
+
+Each flowsheet names the colour of a strength in an `<indicator key="..." colour="..."/>` element. A sheet must declare
+every strength its rules can set (`FlowsheetCopyRuleRetentionUnitTest` checks the shipped ones). A stored copy that
+declares `HIGH` but not `HIGH 1` shows a `HIGH 1` value in the colour of `HIGH`.
 
 **Referenced by**: `<item ds_rules="...">` attribute on individual measurement items in XML configs.
 

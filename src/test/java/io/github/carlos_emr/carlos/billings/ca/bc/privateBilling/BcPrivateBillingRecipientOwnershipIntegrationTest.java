@@ -5,10 +5,14 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.privateBilling;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
@@ -20,6 +24,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -38,7 +44,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * Runs the BC private billing statement queries against a real, test-owned H2 database to pin
- * that a statement only ever names a third-party recipient taken from the patient's own bills.
+ * that a statement only ever names a third-party recipient taken from the patient's own bills, and
+ * that it asks for the listed provider's money, to be paid to that provider's payee.
  *
  * <p>The statement preview takes {@code recipientId} from the request. A recipient row belongs to
  * a bill ({@code bill_recipients.billingNo = billing.billing_no}) and so to that bill's patient.
@@ -51,21 +58,24 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  */
 @Tag("integration")
 @Tag("billing")
-@DisplayName("BC private billing statements name only the patient's own recipients")
+@DisplayName("BC private billing statements name only the patient's own recipients and the right payee")
 class BcPrivateBillingRecipientOwnershipIntegrationTest {
 
     private static final int PATIENT = 101;
     private static final int OTHER_PATIENT = 202;
+    private static final int INTERNAL_ADJUSTMENT = 10;
     private static final String OWN_RECIPIENT = "7";
     private static final String OTHER_PATIENTS_RECIPIENT = "8";
 
     private Connection keeper;
+    private JdbcTemplate jdbc;
     private NativeDaoTestDatabase nativeDatabase;
     private BcPrivateBillingStatementRepository repository;
     private MockedStatic<ServletActionContext> servletContext;
     private MockedStatic<CarlosProperties> properties;
     private MockHttpServletRequest request;
     private BcPrivateBillingStatement2Action action;
+    private final BcPayeeAndClinicDisplayResolver payees = mock(BcPayeeAndClinicDisplayResolver.class);
 
     @BeforeEach
     void createOwnedDatabase() throws SQLException {
@@ -73,8 +83,9 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
                 + ";MODE=MySQL;DATABASE_TO_UPPER=false", "sa", "");
         // Closing the last connection destroys this test's database, including on failure.
         keeper = source.getConnection();
-        createSchema(new JdbcTemplate(source));
-        insertFakeBills(new JdbcTemplate(source));
+        jdbc = new JdbcTemplate(source);
+        createSchema(jdbc);
+        insertFakeBills(jdbc);
         nativeDatabase = new NativeDaoTestDatabase(source);
         repository = nativeDatabase.dao(BcPrivateBillingStatementRepository.class);
 
@@ -102,7 +113,7 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
                 mock(ProviderDao.class),
                 demographics,
                 mock(BillingPreferencesDAO.class),
-                mock(BcPayeeAndClinicDisplayResolver.class)) {
+                payees) {
             @Override
             protected ClinicData createClinicData() {
                 return clinicData;
@@ -162,8 +173,8 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
 
     @Test
     void shouldListNoLineItems_whenRecipientIdBelongsToAnotherPatientsBill() {
-        assertThat(repository.findUnpaidLineItems(PATIENT, OTHER_PATIENTS_RECIPIENT)).isEmpty();
-        assertThat(repository.findUnpaidLineItems(OTHER_PATIENT, OTHER_PATIENTS_RECIPIENT))
+        assertThat(repository.findUnpaidLineItems(PATIENT, OTHER_PATIENTS_RECIPIENT, "%")).isEmpty();
+        assertThat(repository.findUnpaidLineItems(OTHER_PATIENT, OTHER_PATIENTS_RECIPIENT, "%"))
                 .extracting(BcPrivateBillingLineItem::billingNo)
                 .containsExactly(5002);
     }
@@ -180,14 +191,217 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
         assertThat(listed).extracting(BcPrivateBillingSummary::demographicNo).containsOnly(PATIENT);
     }
 
+    @Test
+    void shouldPrintEveryListedBill_whenSomeBillsHaveNoRecipientRowAndOneIsBlank() throws Exception {
+        insertBill(jdbc, 5004, PATIENT, "FAKE-PATIENT,FAKE-PAT", "2026-12-04", 6004, "42.00");
+        insertBill(jdbc, 5005, PATIENT, "FAKE-PATIENT,FAKE-PAT", "2026-12-05", 6005, "20.00");
+        insertBill(jdbc, 5006, PATIENT, "FAKE-PATIENT,FAKE-PAT", "2026-12-06", 6006, "63.00");
+        insertBlankRecipient(10, 5006);
+
+        BcPrivateBillingSummary withoutRecipient = listedRow(PATIENT, "");
+        assertThat(withoutRecipient.itemCount()).isEqualTo(3);
+        assertThat(withoutRecipient.balance()).isEqualByComparingTo("125.00");
+
+        BcPrivateBillingPreview statement = preview(PATIENT, withoutRecipient.recipientId());
+
+        assertThat(statement.items()).extracting(BcPrivateBillingLineItem::billingNo)
+                .containsExactly(5006, 5005, 5004);
+        assertThat(statement.totals().balance()).isEqualByComparingTo("125.00");
+        assertThat(statement.recipient().name()).isEqualTo("FAKE-Pat FAKE-Patient");
+        assertThat(statement.recipient().address()).isEqualTo("100 Test St");
+    }
+
+    @Test
+    void shouldAddressStatementToPatient_whenRequestedRecipientIsBlank() throws Exception {
+        insertBill(jdbc, 5004, PATIENT, "FAKE-PATIENT,FAKE-PAT", "2026-12-04", 6004, "42.00");
+        insertBill(jdbc, 5006, PATIENT, "FAKE-PATIENT,FAKE-PAT", "2026-12-06", 6006, "63.00");
+        insertBlankRecipient(10, 5006);
+
+        // A list that was opened before the clerk cleared the Bill To fields still sends this id.
+        BcPrivateBillingPreview statement = preview(PATIENT, "10");
+
+        assertThat(statement.recipient().name()).isEqualTo("FAKE-Pat FAKE-Patient");
+        assertThat(statement.items()).extracting(BcPrivateBillingLineItem::billingNo).containsExactly(5006, 5004);
+    }
+
+    @Test
+    void shouldCountBillOnce_whenItsRecipientIsStoredTwice() throws Exception {
+        insertBill(jdbc, 5007, PATIENT, "FAKE-PATIENT,FAKE-PAT", "2026-12-07", 6007, "88.00");
+        insertRecipient(jdbc, 11, "FAKE Insurer C", "600 Fir St", "Kelowna", "V1Y1A1", 5007);
+        insertRecipient(jdbc, 12, "FAKE Insurer C", "600 Fir St", "Kelowna", "V1Y1A1", 5007);
+
+        BcPrivateBillingSummary listed = listedRow(PATIENT, "FAKE Insurer C");
+        assertThat(listed.itemCount()).isEqualTo(1);
+        assertThat(listed.balance()).isEqualByComparingTo("88.00");
+
+        BcPrivateBillingPreview statement = preview(PATIENT, listed.recipientId());
+
+        assertThat(statement.items()).extracting(BcPrivateBillingLineItem::billingNo).containsExactly(5007);
+        assertThat(statement.totals().balance()).isEqualByComparingTo("88.00");
+    }
+
+    @Test
+    void shouldUseNewestRecipient_whenBillHasTwoDifferentOnes() throws Exception {
+        insertBill(jdbc, 5007, PATIENT, "FAKE-PATIENT,FAKE-PAT", "2026-12-07", 6007, "88.00");
+        insertRecipient(jdbc, 11, "FAKE Insurer A", "200 Oak St", "Vancouver", "V6B2B2", 5007);
+        insertRecipient(jdbc, 12, "FAKE Insurer C", "600 Fir St", "Kelowna", "V1Y1A1", 5007);
+
+        assertThat(repository.findUnpaidSummaries("999998"))
+                .filteredOn(row -> row.demographicNo() == PATIENT)
+                .extracting(BcPrivateBillingSummary::recipientName, BcPrivateBillingSummary::itemCount)
+                .containsExactlyInAnyOrder(
+                        tuple("FAKE Insurer A", 1), tuple("FAKE Insurer B", 1), tuple("FAKE Insurer C", 1));
+
+        assertThat(preview(PATIENT, OWN_RECIPIENT).items())
+                .extracting(BcPrivateBillingLineItem::billingNo).containsExactly(5001);
+        assertThat(preview(PATIENT, "12").items())
+                .extracting(BcPrivateBillingLineItem::billingNo).containsExactly(5007);
+    }
+
+    @Test
+    void shouldKeepOneStatement_whenAPayersProvinceIsStoredInBothForms() throws Exception {
+        insertBill(jdbc, 5008, PATIENT, "FAKE-PATIENT,FAKE-PAT", "2026-12-08", 6008, "10.00");
+        insertRecipient(jdbc, 13, "FAKE Insurer A", "200 Oak St", "Vancouver", "V6B2B2", 5008);
+        // Bill 5001 has the same payer with BC. The province lists of the patient's chart store CA-BC.
+        jdbc.update("UPDATE bill_recipients SET province = 'CA-BC' WHERE id = 13");
+
+        assertThat(listedRow(PATIENT, "FAKE Insurer A").itemCount()).isEqualTo(2);
+        BcPrivateBillingPreview statement = preview(PATIENT, "13");
+        assertThat(statement.recipient().province()).isEqualTo("BC");
+        assertThat(statement.items()).extracting(BcPrivateBillingLineItem::billingNo).containsExactlyInAnyOrder(5001, 5008);
+    }
+
+    /** Money received and what the clinic adjusted itself both change what is owed, but only one is a payment. */
+    @Test
+    void shouldNotCallAWriteOffAPayment_whenABillIsPartlyWrittenOff() throws Exception {
+        insertHistory(6001, "30.00", 1);
+        insertHistory(6001, "20.00", INTERNAL_ADJUSTMENT);
+
+        assertThat(listedRow(PATIENT, "FAKE Insurer A").balance()).isEqualByComparingTo("55.00");
+        BcPrivateBillingPreview statement = preview(PATIENT, OWN_RECIPIENT);
+
+        assertThat(statement.items()).extracting(BcPrivateBillingLineItem::received)
+                .containsExactly(new BigDecimal("30.00"));
+        assertThat(statement.totals().totalPayments()).isEqualByComparingTo("30.00");
+        assertThat(statement.totals().balance()).isEqualByComparingTo("55.00");
+        assertThat(statement.totals()).hasFieldOrPropertyWithValue("adjustments", new BigDecimal("20.00"));
+    }
+
+    @Test
+    void shouldAskForMore_whenTheAdjustmentIsADebit() throws Exception {
+        insertBill(jdbc, 5004, PATIENT, "FAKE-PATIENT,FAKE-PAT", "2026-12-04", 6004, "42.00");
+        insertHistory(6004, "-8.00", INTERNAL_ADJUSTMENT);
+
+        BcPrivateBillingPreview statement = preview(PATIENT, "");
+
+        assertThat(statement.totals().totalPayments()).isEqualByComparingTo("0.00");
+        assertThat(statement.totals().balance()).isEqualByComparingTo("50.00");
+    }
+
+    private void insertHistory(int billingmasterNo, String amount, int paymentType) {
+        jdbc.update("INSERT INTO billing_history (billingmaster_no, amount_received, payment_type_id) VALUES (?, ?, ?)",
+                billingmasterNo, amount, paymentType);
+    }
+
+    /**
+     * The list was filtered to one provider, so the printed statement holds that provider's bills and payee, also when
+     * another provider's bill to the same recipient is newer.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "FAKE Insurer C"})
+    void shouldPrintOnlyTheListedProvidersBills_whenTheListWasFilteredToOneProvider(String recipientName)
+            throws Exception {
+        owedToTwoProviders(recipientName);
+        BcPrivateBillingSummary listed = listedRow(PATIENT, recipientName, "V1");
+        assertThat(listed.balance()).isEqualByComparingTo("15.00");
+
+        request.setParameter("providerId", " V1 ");
+        BcPrivateBillingPreview statement = preview(PATIENT, listed.recipientId());
+
+        assertThat(statement.items()).extracting(BcPrivateBillingLineItem::billingNo).containsExactly(5010);
+        assertThat(statement.totals().balance()).isEqualByComparingTo("15.00");
+        assertThat(statement.payeeInfo()).isEqualTo("Dr. FAKE One");
+        assertThat(request.getAttribute("providerId")).isEqualTo("V1");
+    }
+
+    /** Without a filter each payee gets a statement of its own; providers who are paid through one payee share it. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "%"})
+    void shouldPrintOneStatementForEachPayee_whenTheListShowedEveryProvider(String providerId) throws Exception {
+        owedToTwoProviders("");
+        insertBill(jdbc, 5012, PATIENT, "V3", "FAKE-PATIENT,FAKE-PAT", "2026-12-12", 6012, "7.00");
+        when(payees.resolvePayeeInfo(any(), eq("V3"), eq(true))).thenReturn("Dr. FAKE One");
+        BcPrivateBillingSummary listed = listedRow(PATIENT, "");
+
+        request.setParameter("providerId", providerId);
+        List<BcPrivateBillingPreview> statements = previews(PATIENT, listed.recipientId());
+
+        assertThat(statements).extracting(BcPrivateBillingPreview::payeeInfo)
+                .containsExactly("Dr. FAKE One", "Dr. FAKE Two");
+        assertThat(statements.get(0).items()).extracting(BcPrivateBillingLineItem::billingNo).containsExactly(5012, 5010);
+        assertThat(statements.get(0).totals().balance()).isEqualByComparingTo("22.00");
+        assertThat(statements.get(1).items()).extracting(BcPrivateBillingLineItem::billingNo).containsExactly(5011);
+        assertThat(statements.get(1).totals().balance()).isEqualByComparingTo("60.00");
+        assertThat(listed.balance()).isEqualByComparingTo("82.00");
+        assertThat(request.getAttribute("providerId")).isEqualTo("%");
+    }
+
+    /** Billed to the clinic, every item is payable to the clinic, so one statement holds them all. */
+    @Test
+    void shouldPrintOneStatement_whenTheClinicIsThePayee() throws Exception {
+        owedToTwoProviders("");
+        request.setParameter("billToClinic", "true");
+
+        BcPrivateBillingPreview statement = preview(PATIENT, "");
+
+        assertThat(statement.items()).extracting(BcPrivateBillingLineItem::billingNo).containsExactly(5011, 5010);
+        assertThat(statement.totals().balance()).isEqualByComparingTo("75.00");
+        assertThat(statement.payeeInfo()).isEmpty();
+        assertThat(statement.displayClinicInfo()).isTrue();
+    }
+
+    /** The older bill is owed to provider V1, the newer one to V2, each its own payee. */
+    private void owedToTwoProviders(String recipientName) {
+        when(payees.resolvePayeeInfo(any(), eq("V1"), eq(true))).thenReturn("Dr. FAKE One");
+        when(payees.resolvePayeeInfo(any(), eq("V2"), eq(true))).thenReturn("Dr. FAKE Two");
+        insertBill(jdbc, 5010, PATIENT, "V1", "FAKE-PATIENT,FAKE-PAT", "2026-12-10", 6010, "15.00");
+        insertBill(jdbc, 5011, PATIENT, "V2", "FAKE-PATIENT,FAKE-PAT", "2026-12-11", 6011, "60.00");
+        if (!recipientName.isEmpty()) {
+            insertRecipient(jdbc, 20, recipientName, "600 Fir St", "Kelowna", "V1Y1A1", 5010);
+            insertRecipient(jdbc, 21, recipientName, "600 Fir St", "Kelowna", "V1Y1A1", 5011);
+        }
+    }
+
+    private BcPrivateBillingSummary listedRow(int patient, String recipientName) {
+        return listedRow(patient, recipientName, "%");
+    }
+
+    private BcPrivateBillingSummary listedRow(int patient, String recipientName, String providerId) {
+        List<BcPrivateBillingSummary> rows = repository.findUnpaidSummaries(providerId).stream()
+                .filter(row -> row.demographicNo() == patient && recipientName.equals(row.recipientName()))
+                .toList();
+        assertThat(rows).hasSize(1);
+        return rows.get(0);
+    }
+
+    private void insertBlankRecipient(int id, int billingNo) {
+        jdbc.update("INSERT INTO bill_recipients (id, name, address, city, province, postal, billingNo) "
+                + "VALUES (?, '', ' ', NULL, '', '', ?)", id, billingNo);
+    }
+
     private BcPrivateBillingPreview preview(int patient, String recipientId) throws Exception {
+        List<BcPrivateBillingPreview> statements = previews(patient, recipientId);
+        assertThat(statements).hasSize(1);
+        return statements.get(0);
+    }
+
+    private List<BcPrivateBillingPreview> previews(int patient, String recipientId) throws Exception {
         request.setParameter("billIds",
                 "[{\"demographicNumber\":" + patient + ",\"recipientId\":\"" + recipientId + "\"}]");
         assertThat(action.preview()).isEqualTo(BcPrivateBillingStatement2Action.RESULT_PREVIEW);
         @SuppressWarnings("unchecked")
         List<BcPrivateBillingPreview> statements = (List<BcPrivateBillingPreview>) request.getAttribute("patientBills");
-        assertThat(statements).hasSize(1);
-        return statements.get(0);
+        return statements;
     }
 
     private static Demographic fakePatient() {
@@ -197,7 +411,7 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
         patient.setLastName("FAKE-Patient");
         patient.setAddress("100 Test St");
         patient.setCity("Victoria");
-        patient.setProvince("BC");
+        patient.setProvince("CA-BC");
         patient.setPostal("V8W 1A1");
         return patient;
     }
@@ -213,7 +427,8 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
         jdbc.execute("CREATE TABLE bill_recipients (id INT PRIMARY KEY, name VARCHAR(100), address VARCHAR(100), "
                 + "city VARCHAR(100), province VARCHAR(100), postal VARCHAR(6), billingNo INT NOT NULL DEFAULT 0)");
         jdbc.execute("CREATE TABLE billing_history (id INT AUTO_INCREMENT PRIMARY KEY, "
-                + "billingmaster_no INT NOT NULL DEFAULT 0, amount_received VARCHAR(7) NOT NULL DEFAULT '')");
+                + "billingmaster_no INT NOT NULL DEFAULT 0, amount_received VARCHAR(7) NOT NULL DEFAULT '', "
+                + "payment_type_id INT DEFAULT NULL)");
         jdbc.execute("CREATE TABLE billingservice (billingservice_no INT AUTO_INCREMENT PRIMARY KEY, "
                 + "service_code VARCHAR(10), description TEXT)");
     }
@@ -233,9 +448,14 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
 
     private static void insertBill(JdbcTemplate jdbc, int billingNo, int patient, String patientName,
                                    String billingDate, int billingmasterNo, String amount) {
+        insertBill(jdbc, billingNo, patient, "999998", patientName, billingDate, billingmasterNo, amount);
+    }
+
+    private static void insertBill(JdbcTemplate jdbc, int billingNo, int patient, String providerNo,
+                                   String patientName, String billingDate, int billingmasterNo, String amount) {
         jdbc.update("INSERT INTO billing (billing_no, demographic_no, provider_no, demographic_name, billing_date, "
-                        + "status, billingtype) VALUES (?, ?, '999998', ?, ?, 'O', 'Pri')",
-                billingNo, patient, patientName, java.sql.Date.valueOf(billingDate));
+                        + "status, billingtype) VALUES (?, ?, ?, ?, ?, 'O', 'Pri')",
+                billingNo, patient, providerNo, patientName, java.sql.Date.valueOf(billingDate));
         jdbc.update("INSERT INTO billingmaster (billingmaster_no, billing_no, billingstatus, billing_code, bill_amount) "
                 + "VALUES (?, ?, 'P', '00100', ?)", billingmasterNo, billingNo, amount);
     }

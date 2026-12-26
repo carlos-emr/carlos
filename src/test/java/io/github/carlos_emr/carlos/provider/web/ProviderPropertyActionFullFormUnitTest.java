@@ -39,11 +39,13 @@ import io.github.carlos_emr.carlos.commn.dao.ChartSpaceStoredLayoutDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferencePersister;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import jakarta.persistence.PersistenceException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -74,6 +76,7 @@ import static org.mockito.Mockito.when;
  */
 @Tag("unit")
 @DisplayName("ProviderPropertyAction full Preferences form")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class ProviderPropertyActionFullFormUnitTest {
 
     private UserPropertyDAO dao;
@@ -148,6 +151,32 @@ class ProviderPropertyActionFullFormUnitTest {
         verify(dao).saveProp("999998", UserProperty.CPP_SINGLE_LINE, "no");
         verify(dao).saveProp("999998", UserProperty.SCHEDULE_WEEK_VIEW_WEEKENDS, "false");
         verify(dao).saveProp("999998", UserProperty.PREVENTION_SSO_WARNING, "false");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"encounterWindowWidth", "encounterWindowHeight", "quickChartSize"})
+    @DisplayName("the full form clears a window or chart size whose box was emptied")
+    void shouldClearSize_whenFullFormPostsItEmpty(String size) {
+        request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter(size, " ");
+
+        save();
+
+        // Blank is "not set" to the chart, which then opens at its normal size.
+        verify(dao).saveProp("999998", size, "");
+    }
+
+    @Test
+    @DisplayName("the full form still saves a size, and leaves one it does not post")
+    void shouldSavePostedSizeOnly_whenFullFormPosts() {
+        request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter("encounterWindowWidth", " 900 ");
+
+        save();
+
+        verify(dao).saveProp("999998", "encounterWindowWidth", "900");
+        verify(dao, never()).saveProp(eq("999998"), eq("encounterWindowHeight"), anyString());
+        verify(dao, never()).saveProp(eq("999998"), eq("quickChartSize"), anyString());
     }
 
     @Test

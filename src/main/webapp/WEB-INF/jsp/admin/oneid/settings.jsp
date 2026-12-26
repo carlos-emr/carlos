@@ -26,6 +26,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <!DOCTYPE html>
@@ -49,10 +50,14 @@
         </div>
     </c:if>
     <c:if test="${not empty oneIdErrors}">
-        <div class="alert alert-danger" role="alert">
+        <%-- After a successful save this list says what is still to be done. --%>
+        <div class="alert ${oneIdActionSuccess eq true ? 'alert-warning' : 'alert-danger'}" role="alert">
             <ul class="mb-0">
                 <c:forEach var="err" items="${oneIdErrors}">
-                    <li><carlos:encode value="${err}" context="html"/></li>
+                    <li><c:choose>
+                        <c:when test="${fn:startsWith(err, 'oneid.admin.settings.')}"><fmt:message key="${err}"/></c:when>
+                        <c:otherwise><carlos:encode value="${err}" context="html"/></c:otherwise>
+                    </c:choose></li>
                 </c:forEach>
             </ul>
         </div>
@@ -70,6 +75,37 @@
             </p>
         </div>
     </div>
+
+    <c:if test="${not empty oneIdKeys}">
+        <div class="card mb-3">
+            <div class="card-header"><fmt:message key="oneid.admin.settings.keysHeading"/></div>
+            <div class="card-body">
+                <p class="form-text mt-0"><fmt:message key="oneid.admin.settings.keysHelp"/></p>
+                <table id="oneIdKeys" class="table table-sm mb-0">
+                    <thead>
+                    <tr>
+                        <th scope="col"><fmt:message key="oneid.admin.settings.keyUse"/></th>
+                        <th scope="col"><fmt:message key="oneid.admin.settings.keyAlias"/></th>
+                        <th scope="col"><fmt:message key="oneid.admin.settings.keyDaysLeft"/></th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <c:forEach var="key" items="${oneIdKeys}">
+                        <tr class="${key.daysLeft eq null or key.daysLeft lt 30 ? 'table-warning' : ''}">
+                            <td><fmt:message key="${key.useLabel}"/><c:if test="${key.earlier}"> (<fmt:message key="oneid.admin.settings.keyEarlier"/>)</c:if></td>
+                            <td><carlos:encode value="${key.alias}" context="html"/></td>
+                            <td><c:choose>
+                                <c:when test="${key.daysLeft eq null}"><fmt:message key="oneid.admin.settings.keyUnreadable"/></c:when>
+                                <c:when test="${key.daysLeft lt 0}"><fmt:message key="oneid.admin.settings.keyExpired"/></c:when>
+                                <c:otherwise><carlos:encode value="${key.daysLeft}" context="html"/></c:otherwise>
+                            </c:choose></td>
+                        </tr>
+                    </c:forEach>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </c:if>
 
     <div class="card mb-3">
         <div class="card-header"><fmt:message key="oneid.admin.settings.draftHeading"/></div>
@@ -89,6 +125,12 @@
                         <label class="form-label" for="clientId"><fmt:message key="oneid.admin.settings.clientId"/></label>
                         <input id="clientId" name="clientId" type="text" class="form-control"
                                value="<carlos:encode value='${oneIdDraft.clientId}' context='htmlAttribute'/>"/>
+                    </div>
+                    <div class="col-md-12">
+                        <label class="form-label" for="issuer"><fmt:message key="oneid.admin.settings.issuer"/></label>
+                        <input id="issuer" name="issuer" type="url" class="form-control" aria-describedby="issuerHelp"
+                               value="<carlos:encode value='${oneIdDraft.issuer}' context='htmlAttribute'/>"/>
+                        <div id="issuerHelp" class="form-text"><fmt:message key="oneid.admin.settings.issuerHelp"/></div>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="callbackUri"><fmt:message key="oneid.admin.settings.callbackUri"/></label>
@@ -123,7 +165,15 @@
                     <div class="col-md-6">
                         <label class="form-label" for="gatewayClientSecret"><fmt:message key="oneid.admin.settings.gatewayClientCredential"/></label>
                         <input id="gatewayClientSecret" name="gatewayClientSecret" type="password" class="form-control"
-                               placeholder="<carlos:encode value='${oneIdSecretSentinel}' context='htmlAttribute'/>"/>
+                               aria-describedby="gatewayClientSecretHelp"
+                               placeholder="<c:if test="${oneIdGatewayClientSecretStored}"><carlos:encode value='${oneIdSecretSentinel}' context='htmlAttribute'/></c:if>"/>
+                        <div id="gatewayClientSecretHelp" class="form-text"><fmt:message key="oneid.admin.settings.gatewayClientCredentialHelp"/></div>
+                        <c:if test="${oneIdGatewayClientSecretStored}">
+                            <div class="form-check mt-1">
+                                <input id="removeGatewayClientSecret" name="removeGatewayClientSecret" value="true" type="checkbox" class="form-check-input"/>
+                                <label class="form-check-label" for="removeGatewayClientSecret"><fmt:message key="oneid.admin.settings.removeGatewayClientCredential"/></label>
+                            </div>
+                        </c:if>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="gatewayMtlsKeystorePath"><fmt:message key="oneid.admin.settings.gatewayMtlsKeystore"/></label>
@@ -167,6 +217,98 @@
                         <textarea id="gatewaySubscribedProductVersions" name="gatewaySubscribedProductVersions" class="form-control font-monospace" rows="3"
                                   spellcheck="false" aria-describedby="gatewaySubscribedProductVersionsHelp"><c:forEach var="product" items="${oneIdDraft.gatewaySubscribedProductVersions}" varStatus="productStatus"><carlos:encode value="${product.key}" context="html"/>=<carlos:encode value="${product.value}" context="html"/><c:if test="${not productStatus.last}">&#10;</c:if></c:forEach></textarea>
                         <div id="gatewaySubscribedProductVersionsHelp" class="form-text"><fmt:message key="oneid.admin.settings.subscribedProductsHelp"/></div>
+                    </div>
+                    <div class="col-md-12">
+                        <h2 class="h6 mt-2 mb-0"><fmt:message key="oneid.admin.settings.keyChangeHeading"/></h2>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="previousPublicKeyAliases"><fmt:message key="oneid.admin.settings.previousPublicKeyAliases"/></label>
+                        <textarea id="previousPublicKeyAliases" name="previousPublicKeyAliases" class="form-control font-monospace" rows="2"
+                                  spellcheck="false" aria-describedby="previousPublicKeyAliasesHelp"><c:forEach var="earlierAlias" items="${oneIdDraft.previousPublicKeyAliases}" varStatus="earlierStatus"><carlos:encode value="${earlierAlias}" context="html"/><c:if test="${not earlierStatus.last}">&#10;</c:if></c:forEach></textarea>
+                        <div id="previousPublicKeyAliasesHelp" class="form-text"><fmt:message key="oneid.admin.settings.previousPublicKeyAliasesHelp"/></div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="previousDecryptionKeyAliases"><fmt:message key="oneid.admin.settings.previousDecryptionKeyAliases"/></label>
+                        <textarea id="previousDecryptionKeyAliases" name="previousDecryptionKeyAliases" class="form-control font-monospace" rows="2"
+                                  spellcheck="false" aria-describedby="previousDecryptionKeyAliasesHelp"><c:forEach var="earlierAlias" items="${oneIdDraft.previousDecryptionKeyAliases}" varStatus="earlierStatus"><carlos:encode value="${earlierAlias}" context="html"/><c:if test="${not earlierStatus.last}">&#10;</c:if></c:forEach></textarea>
+                        <div id="previousDecryptionKeyAliasesHelp" class="form-text"><fmt:message key="oneid.admin.settings.previousDecryptionKeyAliasesHelp"/></div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="jweMode"><fmt:message key="oneid.admin.settings.jweMode"/></label>
+                        <select id="jweMode" name="jweMode" class="form-select" aria-describedby="jweModeHelp">
+                            <option value="NONE" ${oneIdDraft.jweMode eq 'NONE' ? 'selected' : ''}><fmt:message key="oneid.admin.settings.jweModeNone"/></option>
+                            <option value="REQUIRED" ${oneIdDraft.jweMode eq 'REQUIRED' ? 'selected' : ''}><fmt:message key="oneid.admin.settings.jweModeRequired"/></option>
+                        </select>
+                        <div id="jweModeHelp" class="form-text"><fmt:message key="oneid.admin.settings.jweModeHelp"/></div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="decryptionKeystorePath"><fmt:message key="oneid.admin.settings.decryptionKeystorePath"/></label>
+                        <input id="decryptionKeystorePath" name="decryptionKeystorePath" type="text" class="form-control"
+                               value="<carlos:encode value='${oneIdDraft.decryptionKeystorePath}' context='htmlAttribute'/>"/>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="activeDecryptionKeyAlias"><fmt:message key="oneid.admin.settings.decryptionKeyAlias"/></label>
+                        <input id="activeDecryptionKeyAlias" name="activeDecryptionKeyAlias" type="text" class="form-control"
+                               value="<carlos:encode value='${oneIdDraft.activeDecryptionKeyAlias}' context='htmlAttribute'/>"/>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="decryptionKeystorePassword"><fmt:message key="oneid.admin.settings.decryptionStoreUnlockLabel"/></label>
+                        <input id="decryptionKeystorePassword" name="decryptionKeystorePassword" type="password" class="form-control"
+                               placeholder="<carlos:encode value='${oneIdSecretSentinel}' context='htmlAttribute'/>"/>
+                    </div>
+                    <div class="col-md-12">
+                        <h2 class="h6 mt-2 mb-0"><fmt:message key="oneid.admin.settings.connectionHeading"/></h2>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="maxIdleSeconds"><fmt:message key="oneid.admin.settings.maxIdleSeconds"/></label>
+                        <input id="maxIdleSeconds" name="maxIdleSeconds" type="number" min="60" step="1" class="form-control"
+                               aria-describedby="connectionLimitsHelp"
+                               value="<carlos:encode value='${oneIdDraft.maxIdleSeconds}' context='htmlAttribute'/>"/>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="maxGrantLifetimeSeconds"><fmt:message key="oneid.admin.settings.maxGrantLifetimeSeconds"/></label>
+                        <input id="maxGrantLifetimeSeconds" name="maxGrantLifetimeSeconds" type="number" min="300" step="1" class="form-control"
+                               aria-describedby="connectionLimitsHelp"
+                               value="<carlos:encode value='${oneIdDraft.maxGrantLifetimeSeconds}' context='htmlAttribute'/>"/>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="gatewayReadTimeoutSeconds"><fmt:message key="oneid.admin.settings.gatewayReadTimeoutSeconds"/></label>
+                        <input id="gatewayReadTimeoutSeconds" name="gatewayReadTimeoutSeconds" type="number" min="5" max="65" step="1" class="form-control"
+                               value="<carlos:encode value='${oneIdDraft.gatewayReadTimeoutSeconds}' context='htmlAttribute'/>"/>
+                    </div>
+                    <div id="connectionLimitsHelp" class="col-md-12 form-text"><fmt:message key="oneid.admin.settings.connectionLimitsHelp"/></div>
+                    <div class="col-md-6">
+                        <%-- A browser sends nothing for an empty box, so the hidden field says that the box was shown. --%>
+                        <input type="hidden" name="inboundBackchannelLogoutSubmitted" value="true"/>
+                        <div class="form-check">
+                            <input id="inboundBackchannelLogoutEnabled" name="inboundBackchannelLogoutEnabled" value="true" type="checkbox" class="form-check-input"
+                                   aria-describedby="inboundBackchannelLogoutHelp" ${oneIdDraft.inboundBackchannelLogoutEnabled ? 'checked' : ''}/>
+                            <label class="form-check-label" for="inboundBackchannelLogoutEnabled"><fmt:message key="oneid.admin.settings.inboundBackchannelLogout"/></label>
+                        </div>
+                        <div id="inboundBackchannelLogoutHelp" class="form-text"><fmt:message key="oneid.admin.settings.inboundBackchannelLogoutHelp"/></div>
+                    </div>
+                    <div class="col-md-6">
+                        <input type="hidden" name="authTimeTrustedSubmitted" value="true"/>
+                        <div class="form-check">
+                            <input id="authTimeTrusted" name="authTimeTrusted" value="true" type="checkbox" class="form-check-input"
+                                   aria-describedby="authTimeTrustedHelp" ${oneIdDraft.authTimeTrusted ? 'checked' : ''}/>
+                            <label class="form-check-label" for="authTimeTrusted"><fmt:message key="oneid.admin.settings.authTimeTrusted"/></label>
+                        </div>
+                        <div id="authTimeTrustedHelp" class="form-text"><fmt:message key="oneid.admin.settings.authTimeTrustedHelp"/></div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="permittedAcrValues"><fmt:message key="oneid.admin.settings.permittedAcrValues"/></label>
+                        <input id="permittedAcrValues" name="permittedAcrValues" type="text" class="form-control" spellcheck="false"
+                               aria-describedby="permittedAcrValuesHelp"
+                               value="<c:forEach var="permittedAcr" items="${oneIdDraft.permittedAcrValues}" varStatus="acrStatus"><carlos:encode value='${permittedAcr}' context='htmlAttribute'/><c:if test="${not acrStatus.last}"> </c:if></c:forEach>"/>
+                        <div id="permittedAcrValuesHelp" class="form-text"><fmt:message key="oneid.admin.settings.permittedValuesHelp"/></div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="permittedAmrValues"><fmt:message key="oneid.admin.settings.permittedAmrValues"/></label>
+                        <input id="permittedAmrValues" name="permittedAmrValues" type="text" class="form-control" spellcheck="false"
+                               aria-describedby="permittedAmrValuesHelp"
+                               value="<c:forEach var="permittedAmr" items="${oneIdDraft.permittedAmrValues}" varStatus="amrStatus"><carlos:encode value='${permittedAmr}' context='htmlAttribute'/><c:if test="${not amrStatus.last}"> </c:if></c:forEach>"/>
+                        <div id="permittedAmrValuesHelp" class="form-text"><fmt:message key="oneid.admin.settings.permittedValuesHelp"/></div>
                     </div>
                 </div>
                 <c:if test="${not empty oneIdDraft.provisionalFields}">
@@ -240,6 +382,31 @@
                 </form>
             </div>
         </div>
+
+        <c:if test="${not empty oneIdWithdrawableKeys}">
+            <div class="card mt-3">
+                <div class="card-header"><fmt:message key="oneid.admin.settings.withdrawHeading"/></div>
+                <div class="card-body">
+                    <p class="form-text mt-0"><fmt:message key="oneid.admin.settings.withdrawHelp"/></p>
+                    <form method="post" action="${pageContext.request.contextPath}/admin/oneId/settings" class="d-flex flex-wrap align-items-center gap-3">
+                        <input type="hidden" name="operation" value="withdrawKey"/>
+                        <div class="d-flex align-items-center gap-2">
+                            <label for="withdrawKeyAlias"><fmt:message key="oneid.admin.settings.keyAlias"/></label>
+                            <select id="withdrawKeyAlias" name="withdrawKeyAlias" class="form-select form-select-sm">
+                                <c:forEach var="keyAlias" items="${oneIdWithdrawableKeys}">
+                                    <option value="<carlos:encode value='${keyAlias}' context='htmlAttribute'/>"><carlos:encode value="${keyAlias}" context="html"/></option>
+                                </c:forEach>
+                            </select>
+                        </div>
+                        <div class="form-check mb-0">
+                            <input id="confirmWithdrawKey" name="confirmWithdrawKey" value="true" type="checkbox" class="form-check-input" required/>
+                            <label class="form-check-label small" for="confirmWithdrawKey"><fmt:message key="oneid.admin.settings.confirmWithdrawKey"/></label>
+                        </div>
+                        <button type="submit" class="btn btn-danger btn-sm"><fmt:message key="oneid.admin.settings.withdrawKeyButton"/></button>
+                    </form>
+                </div>
+            </div>
+        </c:if>
     </c:if>
 </main>
 </body>

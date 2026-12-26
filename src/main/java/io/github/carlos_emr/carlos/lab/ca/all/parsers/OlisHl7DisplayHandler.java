@@ -26,7 +26,9 @@ import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Segment;
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7EscapeCodec;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7Layout;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisLaboratoryOrder;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ConsentWarning;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ObservationRecord;
@@ -50,9 +52,9 @@ import org.springframework.beans.factory.BeanFactory;
  * Clean-room CARLOS {@link MessageHandler} for OntarioMD OLIS laboratory reports stored under
  * {@code hl7TextMessage.type = "OLIS_HL7"}.
  *
- * <p>Parses both newly ingested OLIS HL7 v2.5.1 {@code R01.32} / FHIR-converted reports and
+ * <p>Parses both newly ingested OLIS reports, from HL7 or converted from FHIR, and
  * historical OSCAR 19 migrated {@code OLIS_HL7} messages, honors blocked-result confidentiality
- * markers ({@code ZPD}/{@code ZBX}), recognizes OLIS abnormal and critical flags, and degrades
+ * markers ({@code ZPD}/{@code ZBR}), recognizes OLIS abnormal and critical flags, and degrades
  * gracefully when optional Spring nomenclature lookup services are unavailable.</p>
  *
  * @since 2026-12-20
@@ -61,6 +63,9 @@ public class OlisHl7DisplayHandler implements MessageHandler {
 
     /** Canonical CARLOS / OSCAR 19 message type identifier for OLIS reports. */
     public static final String MSG_TYPE = "OLIS_HL7";
+
+    /** Ends the heading of what the requisition said, so that it does not read as a result of the laboratory. */
+    public static final String ORDER_INFORMATION = " - Information given with the order";
 
     private static final String DEFAULT_HEADER = "OLIS";
 
@@ -174,7 +179,8 @@ public class OlisHl7DisplayHandler implements MessageHandler {
                 allWarnings,
                 anyBlocked,
                 anyOverride,
-                first.rawHl7Message());
+                first.rawHl7Message(),
+                first.placerGroupAssigner());
     }
 
     /**
@@ -278,7 +284,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
      * @return boolean {@code true} if critical
      */
     public boolean isOBXCritical(int i, int j) {
-        if (isTestResultBlocked(i, j)) {
+        if (isResultWithheld(i, j)) {
             return false;
         }
         ObservationRecord obs = observationAt(i, j);
@@ -324,10 +330,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
     @Override
     public String getOBRName(int i) {
         TestRequestRecord req = orderAt(i);
-        if (req == null) {
-            return "";
-        }
-        return !req.requestName().isEmpty() ? req.requestName() : req.requestCode();
+        return req == null ? "" : req.heading();
     }
 
     @Override
@@ -336,22 +339,19 @@ public class OlisHl7DisplayHandler implements MessageHandler {
         return req == null ? "" : req.requestCode();
     }
 
+    /** Blank when OLIS states no time: the time of the message would read as the time of the collection. */
     @Override
     public String getTimeStamp(int i, int j) {
         ObservationRecord obs = observationAt(i, j);
         if (obs != null && !obs.observationTimestamp().isEmpty()) {
             return obs.observationTimestamp();
         }
-        TestRequestRecord req = orderAt(i);
-        if (req != null && !req.specimenCollectedAt().isEmpty()) {
-            return req.specimenCollectedAt();
-        }
-        return getMsgDate();
+        return getSpecimenCollectedDate(i);
     }
 
     @Override
     public boolean isOBXAbnormal(int i, int j) {
-        if (isTestResultBlocked(i, j)) {
+        if (isResultWithheld(i, j)) {
             return false;
         }
         ObservationRecord obs = observationAt(i, j);
@@ -364,15 +364,24 @@ public class OlisHl7DisplayHandler implements MessageHandler {
 
     @Override
     public String getOBXAbnormalFlag(int i, int j) {
-        if (isTestResultBlocked(i, j)) {
+        if (isResultWithheld(i, j)) {
             return "";
         }
         ObservationRecord obs = observationAt(i, j);
         return obs == null ? "" : obs.abnormalFlag();
     }
 
+    /**
+     * Returns {@code true} if the patient has blocked this result, whether CARLOS withholds it or
+     * OLIS released it: the pages only print the mark, the withheld value is replaced here.
+     */
     @Override
     public boolean isTestResultBlocked(int i, int j) {
+        TestRequestRecord req = orderAt(i);
+        return isResultWithheld(i, j) || (req != null && req.sensitivityMarked());
+    }
+
+    private boolean isResultWithheld(int i, int j) {
         if (report == null) {
             return false;
         }
@@ -388,16 +397,17 @@ public class OlisHl7DisplayHandler implements MessageHandler {
         return (reqBlocked || patientBlocked) && !report.overrideApplied();
     }
 
+    /** OLIS marks information that came with the order, such as a stated weight, with the result status Z. */
     @Override
     public String getObservationHeader(int i, int j) {
+        return "Z".equals(getOBXResultStatus(i, j)) ? getOBRCommentHeader(i) + ORDER_INFORMATION : getOBRCommentHeader(i);
+    }
+
+    @Override
+    public String getOBRCommentHeader(int i) {
         TestRequestRecord req = orderAt(i);
-        if (req != null) {
-            if (!req.requestName().isEmpty()) {
-                return req.requestName();
-            }
-            if (!req.requestCode().isEmpty()) {
-                return req.requestCode();
-            }
+        if (req != null && !req.heading().isEmpty()) {
+            return req.heading();
         }
         if (report != null && !report.discipline().isEmpty()) {
             return report.discipline();
@@ -419,7 +429,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
 
     @Override
     public Segment getOBXSegment(int i, int j) {
-        if (isTestResultBlocked(i, j)) {
+        if (isResultWithheld(i, j)) {
             return null;
         }
         if (i < 0 || i >= matchedObxByOrder.size()) {
@@ -452,7 +462,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
         if (obs == null) {
             return "";
         }
-        if (isTestResultBlocked(i, j)) {
+        if (isResultWithheld(i, j)) {
             return OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER;
         }
         return obs.displayValue();
@@ -461,7 +471,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
     @Override
     public String getOBXReferenceRange(int i, int j) {
         ObservationRecord obs = observationAt(i, j);
-        if (obs == null || isTestResultBlocked(i, j)) {
+        if (obs == null || isResultWithheld(i, j)) {
             return "";
         }
         return obs.referenceRange();
@@ -470,7 +480,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
     @Override
     public String getOBXUnits(int i, int j) {
         ObservationRecord obs = observationAt(i, j);
-        if (obs == null || isTestResultBlocked(i, j)) {
+        if (obs == null || isResultWithheld(i, j)) {
             return "";
         }
         return obs.units();
@@ -487,9 +497,9 @@ public class OlisHl7DisplayHandler implements MessageHandler {
         Set<String> headers = new LinkedHashSet<>();
         int obrCount = getOBRCount();
         for (int i = 0; i < obrCount; i++) {
-            String header = getObservationHeader(i, 0);
-            if (!header.isEmpty()) {
-                headers.add(header);
+            headers.add(getOBRCommentHeader(i));
+            for (int j = 0; j < getOBXCount(i); j++) {
+                headers.add(getObservationHeader(i, j));
             }
         }
         if (headers.isEmpty()) {
@@ -504,16 +514,16 @@ public class OlisHl7DisplayHandler implements MessageHandler {
         if (req == null || isOrderNotesRedacted(req)) {
             return 0;
         }
-        return req.requestNotes().size();
+        return req.displayNotes().size();
     }
 
     @Override
     public String getOBRComment(int i, int j) {
         TestRequestRecord req = orderAt(i);
-        if (req == null || isOrderNotesRedacted(req) || j < 0 || j >= req.requestNotes().size()) {
+        if (req == null || isOrderNotesRedacted(req) || j < 0 || j >= req.displayNotes().size()) {
             return "";
         }
-        return req.requestNotes().get(j);
+        return req.displayNotes().get(j);
     }
 
     private boolean isOrderNotesRedacted(TestRequestRecord req) {
@@ -527,7 +537,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
     @Override
     public int getOBXCommentCount(int i, int j) {
         ObservationRecord obs = observationAt(i, j);
-        if (obs == null || isTestResultBlocked(i, j)) {
+        if (obs == null || isResultWithheld(i, j)) {
             return 0;
         }
         return obs.observationNotes().size();
@@ -536,7 +546,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
     @Override
     public String getOBXComment(int i, int j, int k) {
         ObservationRecord obs = observationAt(i, j);
-        if (obs == null || isTestResultBlocked(i, j) || k < 0 || k >= obs.observationNotes().size()) {
+        if (obs == null || isResultWithheld(i, j) || k < 0 || k >= obs.observationNotes().size()) {
             return "";
         }
         return obs.observationNotes().get(k);
@@ -573,7 +583,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
         }
         try {
             LocalDate birthDate = LocalDate.parse(dob.substring(0, 10));
-            LocalDate reference = parseReferenceDate(getServiceDate());
+            LocalDate reference = parseReferenceDate(getServiceDate().isEmpty() ? getMsgDate() : getServiceDate());
             int years = Period.between(birthDate, reference).getYears();
             return years >= 0 ? String.valueOf(years) : "N/A";
         } catch (DateTimeParseException ignored) {
@@ -640,6 +650,10 @@ public class OlisHl7DisplayHandler implements MessageHandler {
         return "";
     }
 
+    /**
+     * When the first specimen was collected or received or, when no request states that, the time of the
+     * first result. Blank when OLIS states none of them, as for a test that is only ordered.
+     */
     @Override
     public String getServiceDate() {
         if (report != null) {
@@ -652,7 +666,15 @@ public class OlisHl7DisplayHandler implements MessageHandler {
                 }
             }
         }
-        return getMsgDate();
+        for (List<ObservationRecord> results : flatObxByOrder) {
+            for (ObservationRecord result : results) {
+                // Z is information sent with the order, for example the patient's weight.
+                if (!result.observationTimestamp().isEmpty() && !"Z".equals(result.resultStatus())) {
+                    return result.observationTimestamp();
+                }
+            }
+        }
+        return "";
     }
 
     @Override
@@ -660,11 +682,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
         if (i >= 0 && i < obrRequestDates.size() && !obrRequestDates.get(i).isEmpty()) {
             return obrRequestDates.get(i);
         }
-        TestRequestRecord req = orderAt(i);
-        if (req != null && !req.specimenCollectedAt().isEmpty()) {
-            return req.specimenCollectedAt();
-        }
-        return getMsgDate();
+        return getSpecimenCollectedDate(i);
     }
 
     @Override
@@ -751,7 +769,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
     @Override
     public String getNteForOBX(int i, int j) {
         ObservationRecord obs = observationAt(i, j);
-        if (obs == null || isTestResultBlocked(i, j) || obs.observationNotes().isEmpty()) {
+        if (obs == null || isResultWithheld(i, j) || obs.observationNotes().isEmpty()) {
             return "";
         }
         return String.join("\n", obs.observationNotes());
@@ -793,13 +811,24 @@ public class OlisHl7DisplayHandler implements MessageHandler {
         return null;
     }
 
-    private record RawObxRef(String code, String subId, int wireIndex) {
+    private static final class RawObxRef {
+        final String code;
+        final String subId;
+        final int wireIndex;
+        String sortKey = "";
+
+        RawObxRef(String code, String subId, int wireIndex) {
+            this.code = code;
+            this.subId = subId;
+            this.wireIndex = wireIndex;
+        }
     }
 
     private static final class RawObrSlice {
         String placerOrder = "";
         String fillerOrder = "";
         String requestCode = "";
+        String requestDate = "";
         final List<RawObxRef> obxRefs = new ArrayList<>();
     }
 
@@ -810,7 +839,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
         this.patientCity = "";
         this.patientProvince = "";
         this.patientPostal = "";
-        List<String> reqDates = new ArrayList<>();
+        OlisHl7Layout layout = OlisHl7Layout.PUBLISHED;
         List<RawObrSlice> rawObrSlices = new ArrayList<>();
         RawObrSlice currentSlice = null;
         int obxWireIndex = 0;
@@ -823,7 +852,10 @@ public class OlisHl7DisplayHandler implements MessageHandler {
             }
             String[] fields = line.split("\\|", -1);
             String seg = fields[0].trim().toUpperCase(Locale.ROOT);
-            if ("PID".equals(seg)) {
+            if ("MSH".equals(seg)) {
+                layout = OlisHl7Layout.of(fields.length > 8 ? fields[8] : "",
+                        fields.length > 11 ? fields[11] : "", fields.length > 20 ? fields[20] : "");
+            } else if ("PID".equals(seg)) {
                 if (fields.length > 11 && !fields[11].isEmpty()) {
                     String[] addr = fields[11].split("~", -1)[0].split("\\^", -1);
                     this.patientAddress = unescapeComponent(addr, 0);
@@ -863,7 +895,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
                     currentSlice.requestCode = unescapeFirstComp(fields[4]);
                 }
                 String rawReqDate = fields.length > 6 ? fields[6].trim() : "";
-                reqDates.add(formatOptionalDate(rawReqDate));
+                currentSlice.requestDate = formatOptionalDate(rawReqDate);
             } else if ("OBX".equals(seg)) {
                 if (currentSlice == null) {
                     currentSlice = new RawObrSlice();
@@ -874,9 +906,11 @@ public class OlisHl7DisplayHandler implements MessageHandler {
                         ? OlisHl7EscapeCodec.unescape(fields[4], false).trim() : "";
                 currentSlice.obxRefs.add(new RawObxRef(code, subId, obxWireIndex));
                 obxWireIndex++;
+            } else if ("ZBX".equals(seg) && layout != OlisHl7Layout.EARLIER_CARLOS_COPY
+                    && fields.length > 2 && currentSlice != null && !currentSlice.obxRefs.isEmpty()) {
+                currentSlice.obxRefs.getLast().sortKey = OlisHl7EscapeCodec.unescape(fields[2], false);
             }
         }
-        this.obrRequestDates = reqDates;
         return rawObrSlices;
     }
 
@@ -886,24 +920,29 @@ public class OlisHl7DisplayHandler implements MessageHandler {
             List<RawObrSlice> rawObrSlices) {
         boolean[] usedSlice = new boolean[rawObrSlices.size()];
         List<List<Segment>> aligned = new ArrayList<>(orders.size());
+        List<String> requestDates = new ArrayList<>(orders.size());
         for (int i = 0; i < orders.size(); i++) {
             TestRequestRecord req = orders.get(i);
             List<ObservationRecord> orderObs = flattened.get(i);
             RawObrSlice slice = matchObrSlice(req, rawObrSlices, usedSlice, i);
+            requestDates.add(slice == null ? "" : slice.requestDate);
             List<Segment> orderSegs = new ArrayList<>(orderObs.size());
             if (slice == null) {
                 for (int j = 0; j < orderObs.size(); j++) {
                     orderSegs.add(null);
                 }
             } else {
-                boolean[] usedRef = new boolean[slice.obxRefs.size()];
+                // Results that share code and sub-id are told apart by their order alone.
+                List<RawObxRef> obxRefs = OlisLaboratoryOrder.arrange(
+                        slice.obxRefs, slice.obxRefs.stream().map(ref -> ref.sortKey).toList());
+                boolean[] usedRef = new boolean[obxRefs.size()];
                 for (int j = 0; j < orderObs.size(); j++) {
                     ObservationRecord obs = orderObs.get(j);
-                    int refIdx = matchObxRef(obs, slice.obxRefs, usedRef, j);
+                    int refIdx = matchObxRef(obs, obxRefs, usedRef, j);
                     Segment seg = null;
                     if (refIdx >= 0) {
                         usedRef[refIdx] = true;
-                        int wireIdx = slice.obxRefs.get(refIdx).wireIndex();
+                        int wireIdx = obxRefs.get(refIdx).wireIndex;
                         if (wireIdx >= 0 && wireIdx < rawObxSegments.size()) {
                             seg = rawObxSegments.get(wireIdx);
                         }
@@ -913,11 +952,21 @@ public class OlisHl7DisplayHandler implements MessageHandler {
             }
             aligned.add(orderSegs);
         }
+        this.obrRequestDates = requestDates;
         return aligned;
     }
 
     private static RawObrSlice matchObrSlice(
             TestRequestRecord req, List<RawObrSlice> slices, boolean[] used, int fallbackIdx) {
+        for (int s = 0; s < slices.size(); s++) {
+            RawObrSlice cand = slices.get(s);
+            if (!used[s] && !cand.placerOrder.isEmpty() && req.placerOrderNumber().equals(cand.placerOrder)
+                    && req.fillerOrderNumber().equals(cand.fillerOrder)
+                    && req.requestCode().equals(cand.requestCode)) {
+                used[s] = true;
+                return cand;
+            }
+        }
         for (int s = 0; s < slices.size(); s++) {
             if (used[s]) {
                 continue;
@@ -955,13 +1004,13 @@ public class OlisHl7DisplayHandler implements MessageHandler {
     private static int matchObxRef(
             ObservationRecord obs, List<RawObxRef> refs, boolean[] used, int fallbackIdx) {
         for (int r = 0; r < refs.size(); r++) {
-            if (!used[r] && obs.observationCode().equals(refs.get(r).code())
-                    && obs.subId().equals(refs.get(r).subId())) {
+            if (!used[r] && obs.observationCode().equals(refs.get(r).code)
+                    && obs.subId().equals(refs.get(r).subId)) {
                 return r;
             }
         }
         for (int r = 0; r < refs.size(); r++) {
-            if (!used[r] && obs.observationCode().equals(refs.get(r).code())) {
+            if (!used[r] && obs.observationCode().equals(refs.get(r).code)) {
                 return r;
             }
         }

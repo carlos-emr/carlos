@@ -43,17 +43,25 @@ import java.io.File;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.text.MessageFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.ResourceBundle;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Stream;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 
+import io.github.carlos_emr.carlos.commn.model.enumerator.LabType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -83,6 +91,7 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
         COMPLETED,
         FAILED,
         INVALID,
+        NOT_APPLIED,
         EXISTS
     }
 
@@ -124,19 +133,35 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
             return INPUT;
         }
 
+        HttpServletRequest upload = ServletActionContext.getRequest();
+        String fileType = getFileType(upload);
+        if (isTypedByHand(upload)) {
+            Optional<String> known = findKnownType(fileType);
+            if (known.isEmpty()) {
+                addActionError(ResourceBundle.getBundle("oscarResources", upload.getLocale())
+                        .getString("lab.ca.all.testUploader.unknownOtherLabType"));
+                return INPUT;
+            }
+            fileType = known.get();
+        }
+
         String reference = UUID.randomUUID().toString();
         response.setHeader(UPLOAD_REFERENCE_HEADER, reference);
         Map<String, FileStatus> filesStatusMap = new HashMap<>();
+        Map<String, String> firstUploadNotes = new HashMap<>();
         try (var _ = CloseableThreadContext.put(UPLOAD_LOG_CONTEXT, reference)) {
             for (int i = 0; i < importFiles.size(); i++) {
                 String fileName = importFilesFileName.get(i);
-                FileStatus status = processUploadedFile(loggedInInfo, importFiles.get(i), fileName,
-                        importFilesContentType.get(i));
+                FileStatus status = processUploadedFile(loggedInInfo, importFiles.get(i), fileName, fileType);
                 filesStatusMap.put(fileName, status);
+                if (status == FileStatus.EXISTS) {
+                    firstUploadNote(importFiles.get(i)).ifPresent(note -> firstUploadNotes.put(fileName, note));
+                }
             }
         }
         
         ServletActionContext.getRequest().setAttribute("filesStatusMap", filesStatusMap);
+        ServletActionContext.getRequest().setAttribute("firstUploadNotes", firstUploadNotes);
         return SUCCESS;
     }
 
@@ -147,7 +172,7 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
         }
     }
 
-    private FileStatus processUploadedFile(LoggedInInfo loggedInInfo, File file, String fileName, String contentType) {
+    private FileStatus processUploadedFile(LoggedInInfo loggedInInfo, File file, String fileName, String fileType) {
         // Convert File to InputStream and process
         try (InputStream inputStream = PathValidationUtils.openValidatedUploadInputStream(file)) {
             String filePath = Utilities.saveFile(inputStream, fileName);
@@ -156,12 +181,36 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
                 return FileStatus.FAILED;
             }
             // Continue with your existing processing logic
-            return processFile(loggedInInfo, ServletActionContext.getRequest(), filePath, getFileType(ServletActionContext.getRequest()));
+            return processFile(loggedInInfo, ServletActionContext.getRequest(), filePath, fileType);
         } catch (IOException | SecurityException e) {
             // SecurityException covers PathValidationUtils rejecting a misconfigured DOCUMENT_DIR or a
             // bad saved path; fail just this file (like an IOException) instead of aborting the batch.
             MiscUtils.getLogger().error("Error processing uploaded lab file", e);
             return FileStatus.FAILED;
+        }
+    }
+
+    /** Says when a duplicate was first uploaded, and under which lab type, so staff can tell a wrong choice. */
+    private Optional<String> firstUploadNote(File file) {
+        try (InputStream content = PathValidationUtils.openValidatedUploadInputStream(file)) {
+            return FileUploadCheck.findFirstUpload(content).filter(first -> first.uploadedOn() != null).map(first -> {
+                ResourceBundle messages = ResourceBundle.getBundle("oscarResources",
+                        ServletActionContext.getRequest().getLocale());
+                String date = UtilDateUtilities.DateToString(first.uploadedOn(), "yyyy-MM-dd HH:mm");
+                // For "Other" and for a listed type without a reader of its own an internal name is stored,
+                // not the choice, so no type is named.
+                return Arrays.stream(LabType.values()).map(LabType::name).filter(type -> type.equals(first.labType()))
+                        .findFirst()
+                        .map(type -> MessageFormat.format(
+                                messages.getString("lab.ca.all.testUploader.firstUploadedAsTypeOnDate"), type, date))
+                        .orElseGet(() -> MessageFormat.format(
+                                messages.getString("lab.ca.all.testUploader.firstUploadedOnDate"), date));
+            });
+        } catch (IOException | RuntimeException e) {
+            // The file is a duplicate either way; only this extra line is missing.
+            MiscUtils.getLogger().warn("Could not look up the first upload of a duplicate lab file: {}",
+                    LogSafe.exceptionTrace(e));
+            return Optional.empty();
         }
     }
 
@@ -178,6 +227,24 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
         return null;
     }
 
+    /** Whether the lab type comes from the box under "Other" instead of the list. */
+    private static boolean isTypedByHand(HttpServletRequest request) {
+        String listed = request.getParameter("type");
+        return (listed == null || listed.equals("OTHER")) && request.getParameter("otherType") != null;
+    }
+
+    /**
+     * Finds the lab type staff typed, in any letter case. An unknown one would be read by the general
+     * reader, and the wrong reading would then keep the file from being uploaded under its right type.
+     * Listed types without a reader of their own are known: the general reader is meant for them.
+     */
+    private static Optional<String> findKnownType(String typed) {
+        String wanted = typed.trim();
+        return Stream.concat(Arrays.stream(LabType.values()).map(LabType::name),
+                        HandlerClassFactory.configuredTypes().stream())
+                .filter(known -> String.CASE_INSENSITIVE_ORDER.compare(known, wanted) == 0).findFirst();
+    }
+
     private FileStatus processFile(LoggedInInfo loggedInInfo, HttpServletRequest request, String filePath, String fileType) {
         File savedFile;
         File documentDir;
@@ -192,6 +259,7 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
         }
         String providerNumber = (String) request.getSession().getAttribute("user");
         FileUploadCheck.StoreOutcome stored;
+        AtomicBoolean notApplied = new AtomicBoolean();
         try {
             // The handler stores the lab inside storeIfNew's transaction, with the checksum it links
             // its rows to. A handler that fails or returns null rolls both back, so the file can be
@@ -203,7 +271,9 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
                         MessageHandler msgHandler = HandlerClassFactory.getHandler(fileType);
                         String audit = msgHandler.parse(loggedInInfo, getClass().getSimpleName(), filePath, checksumId,
                                 request.getRemoteAddr());
-                        if (audit == null && msgHandler.getRejectionReason() != null) addActionError(msgHandler.getRejectionReason());
+                        // The page explains a file that was not applied beside its name.
+                        notApplied.set(audit == null && msgHandler.isNotApplied());
+                        if (audit == null && !notApplied.get() && msgHandler.getRejectionReason() != null) addActionError(msgHandler.getRejectionReason());
                         return audit != null;
                     });
         } catch (Exception e) {
@@ -218,7 +288,7 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
             case STORED:
                 return FileStatus.COMPLETED;
             default:
-                return FileStatus.INVALID;
+                return notApplied.get() ? FileStatus.NOT_APPLIED : FileStatus.INVALID;
         }
     }
 

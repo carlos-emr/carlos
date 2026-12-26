@@ -259,6 +259,23 @@ class DocumentAttachmentManagerImplLabsNotIncludedUnitTest extends CarlosUnitTes
         verifyNoMoreInteractions(labManager);
     }
 
+    /** The preview and the fax: a deleted document and an eForm that no longer exists are still attached. */
+    @Test
+    void shouldDiscloseAMissingDocumentAndEForm_whenBuildingPreviewOrFaxPacket() throws Exception {
+        listAttachedLabs();
+        for (String type : List.of("D", "E")) {
+            when(consultationManager.getAttachedDocumentsByType(loggedInInfo, REQUEST, type))
+                    .thenReturn(List.of(new io.github.carlos_emr.carlos.commn.model.ConsultDocs(REQUEST, 701, type, "999998")));
+        }
+
+        manager.renderConsultationFormWithAttachments(request, new MockHttpServletResponse());
+
+        assertThat(packet.get()).hasSize(2);
+        assertThat(pdfText(noticeBytes.get()).replaceAll("\\s+", " ")).contains("Attachments not included",
+                "An attached document is unavailable or cannot be printed, and has not been included.",
+                "An attached eForm is unavailable and has not been included.").doesNotContain("701");
+    }
+
     @Test
     void shouldDeleteConsultationLetter_whenOmissionLookupFails() throws Exception {
         listAttachedLabs();

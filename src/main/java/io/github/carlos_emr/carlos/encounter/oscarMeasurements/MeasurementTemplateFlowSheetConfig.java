@@ -37,14 +37,15 @@ import java.io.StringReader;
 import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Date;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
-import org.apache.commons.io.IOUtils;
 import org.apache.logging.log4j.Logger;
 import org.kie.api.KieBase;
 import org.xml.sax.SAXParseException;
@@ -459,9 +460,11 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      *   <li><strong>Phase 1 -- File-based flowsheets:</strong> Reads each XML file from the
      *       Spring-injected {@code flowSheets} list, parses it into a {@link MeasurementFlowSheet},
      *       and categorizes it as universal, diagnosis-triggered, or program-triggered.</li>
-     *   <li><strong>Phase 2 -- User-created flowsheets:</strong> Loads simplified flowsheet
-     *       definitions from the database via {@link FlowSheetUserCreatedDao}. These have
-     *       fewer configuration options and always receive default indicator colours.</li>
+     *   <li><strong>Phase 2 -- User-created flowsheets:</strong> Loads the clinic's own
+     *       flowsheets from the database via {@link FlowSheetUserCreatedDao}. One made for a
+     *       single patient or provider is not registered here, where every chart would offer it;
+     *       {@link #getFlowSheet(String, String, Integer)} and {@link #getScopedFlowsheets} find
+     *       it for the charts it was made for.</li>
      *   <li><strong>Phase 3 -- Database-stored flowsheets:</strong> Loads full XML flowsheet
      *       content stored in the {@link Flowsheet} entity. External flowsheets (those whose
      *       definitions come from files, not the database) are skipped.</li>
@@ -477,6 +480,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         FlowSheetUserCreatedDao flowSheetUserCreatedDao = (FlowSheetUserCreatedDao) SpringUtils.getBean(FlowSheetUserCreatedDao.class);
 
         flowsheets = new Hashtable<String, MeasurementFlowSheet>();
+        flowsheetFiles = new Hashtable<String, File>();
         flowsheetSettings = new HashMap<String, Flowsheet>();
 
         EctMeasurementTypeBeanHandler mType = new EctMeasurementTypeBeanHandler();
@@ -489,6 +493,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 is = new FileInputStream(flowSheet);
                 MeasurementFlowSheet d = createflowsheet(mType, is);
                 flowsheets.put(d.getName(), d);
+                flowsheetFiles.put(d.getName(), flowSheet);
 
                 // Categorize the flowsheet by its trigger type
                 if (d.isUniversal())
@@ -522,25 +527,24 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         }
 
         // Phase 2: Load user-created flowsheets from database records
-        // These are simpler definitions without full XML, using only basic properties
         List<FlowSheetUserCreated> flowSheetUserCreateds = flowSheetUserCreatedDao.getAllUserCreatedFlowSheets();
         for (FlowSheetUserCreated flowSheetUserCreated : flowSheetUserCreateds) {
-
-            MeasurementFlowSheet m = new MeasurementFlowSheet();
-            m.setName(flowSheetUserCreated.getName());
-            m.parseDxTriggers(flowSheetUserCreated.getDxcodeTriggers());
-            m.setDisplayName(flowSheetUserCreated.getDisplayName());
-            m.setWarningColour(flowSheetUserCreated.getWarningColour());
-            m.setRecommendationColour(flowSheetUserCreated.getRecommendationColour());
-            flowsheets.put(m.getName(), m);
-            String[] dxTrig = m.getDxTriggers();
-            // Apply default indicator colours (HIGH_1, HIGH, LOW) to user-created flowsheets
-            addIndicatorsInCustomFlowsheet(m);
-            addTriggers(dxTrig, m.getName());
-            flowsheetDisplayNames.put(m.getName(), m.getDisplayName());
-            Flowsheet tmp = flowsheetDao.findByName(m.getName());
-            if (tmp != null) {
-                flowsheetSettings.put(m.getName(), tmp);
+            try {
+                String name = flowSheetUserCreated.getName();
+                Flowsheet tmp = flowsheetDao.findByName(name);
+                if (tmp != null) {
+                    flowsheetSettings.put(name, tmp);
+                }
+                if (isForOnePatientOrProvider(flowSheetUserCreated)) {
+                    continue;
+                }
+                MeasurementFlowSheet m = customFlowsheet(flowSheetUserCreated);
+                flowsheets.put(name, m);
+                addTriggers(m.getDxTriggers(), name);
+                flowsheetDisplayNames.put(name, m.getDisplayName());
+            } catch (Exception e) {
+                // One record that cannot be loaded must not take the clinic's other flowsheets away.
+                log.error("Unable to load the custom flowsheet record {}", flowSheetUserCreated.getId(), e);
             }
         }
 
@@ -1114,7 +1118,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      *       specified measurement position. The item's XML payload is parsed and its
      *       value-based rules are compiled.</li>
      *   <li>{@link FlowSheetCustomization#UPDATE} -- Replaces an existing measurement item's
-     *       configuration (display name, guidelines, rules, etc.).</li>
+     *       configuration (display name, guidelines, rules, etc.). An item whose values are marked by
+     *       a rules file keeps that file unless the update has colour rules of its own.</li>
      *   <li>{@link FlowSheetCustomization#DELETE} -- Hides a measurement from the flowsheet
      *       display without removing it from the underlying data.</li>
      * </ul>
@@ -1150,7 +1155,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
     private MeasurementFlowSheet customizeFlowSheet(MeasurementFlowSheet baseFlowsheet,
             List<FlowSheetCustomization> list) {
         log.debug("IN CUSTOMIZED FLOWSHEET ");
-        if (list.size() > 0) {
+        if (baseFlowsheet != null && list.size() > 0) {
             log.debug("IN CUSTOMIZED FLOWSHEET " + list.size());
             try {
                 // Create a deep copy of the base flowsheet via XML round-trip
@@ -1180,6 +1185,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                         if (item == null) {
                             continue;
                         }
+                        keepRulesFile(baseFlowsheet.getFlowSheetItem(cust.getMeasurement()), item);
                         personalizedFlowsheet.updateMeasurementFlowSheetInfo(cust.getMeasurement(), item);
 
 
@@ -1232,6 +1238,23 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         return item;
     }
 
+    /**
+     * Keeps marking an updated item by the rules file it has in the flowsheet. Update Flowsheet neither shows that
+     * file nor stores its name, so an update cannot have meant to remove it. Colour rules set in the update are the
+     * user's own choice and replace the file.
+     *
+     * @param original the item before any customization, or {@code null} for an item a customization added
+     * @param updated the item that takes its place
+     */
+    private static void keepRulesFile(FlowSheetItem original, FlowSheetItem updated) {
+        String rulesFile = original == null ? null : original.getAllFields().get("ds_rules");
+        boolean ownColourRules = updated.getTargetColour() != null && !updated.getTargetColour().isEmpty();
+        if (rulesFile != null && !rulesFile.isBlank() && !ownColourRules) {
+            updated.getAllFields().put("ds_rules", rulesFile);
+            updated.setRuleBase(original.getRuleBase());
+        }
+    }
+
     private static void logRejectedRule(String source, Integer id) {
         log.warn("Stored flowsheet rule rejected: source={} id={}", source, id);
     }
@@ -1249,97 +1272,202 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      *       all patients.</li>
      * </ol>
      *
+     * <p>The name is matched against the flowsheet a custom one replaces first, then against the
+     * custom flowsheets' own names, so that one made for a single patient or provider opens in
+     * the charts it was made for and in no other.</p>
+     *
      * <p>If no custom definition is found at any scope, the built-in (out-of-the-box)
-     * flowsheet is returned. Custom flowsheet XML has its legacy namespace stripped
-     * before parsing to ensure compatibility.</p>
+     * flowsheet is returned. A custom flowsheet that is switched off in Manage Flowsheets, or has no
+     * definition that can be read, is passed over: neither may take the place of the flowsheet it
+     * was made to replace.</p>
      *
      * @param flowsheetName String the internal name of the base flowsheet
      * @param providerNo String the provider number for provider-scope lookup
      * @param demographicNo Integer the patient demographic number for patient-scope lookup;
-     *        if {@code null}, scope resolution is skipped
-     * @return MeasurementFlowSheet the resolved flowsheet at the most specific scope available
+     *        if {@code null}, replacements of a built-in flowsheet are not looked up
+     * @return MeasurementFlowSheet the resolved flowsheet at the most specific scope available, or
+     *         {@code null} if none of that name is known to this patient, provider or the clinic
      */
     public MeasurementFlowSheet getFlowSheet(String flowsheetName, String providerNo, Integer demographicNo) {
+        Replacement replacement = replacementFor(flowsheetName, providerNo, demographicNo);
+        MeasurementFlowSheet m = replacement != null ? replacement.definition()
+                : getFlowSheetByName(flowsheetName, providerNo, demographicNo);
+
+        // No custom definition found; fall back to the built-in flowsheet
+        return m != null ? m : getFlowSheet(flowsheetName);
+    }
+
+    /** The custom flowsheet that opens in place of another one: its record and what the record defines. */
+    private record Replacement(FlowSheetUserCreated row, MeasurementFlowSheet definition) {
+    }
+
+    /** Cascading scope resolution, patient, provider, clinic; {@code null} when nothing replaces the flowsheet. */
+    private Replacement replacementFor(String flowsheetName, String providerNo, Integer demographicNo) {
+        if (demographicNo == null) {
+            return null;
+        }
         FlowSheetUserCreatedDao flowSheetUserCreatedDao = (FlowSheetUserCreatedDao) SpringUtils.getBean(FlowSheetUserCreatedDao.class);
+        FlowSheetUserCreated row = flowSheetUserCreatedDao.findByPatientScope(flowsheetName, demographicNo);
+        MeasurementFlowSheet m = replacingDefinition(row);
+        if (m == null) {
+            row = flowSheetUserCreatedDao.findByProviderScope(flowsheetName, providerNo);
+            m = replacingDefinition(row);
+        }
+        if (m == null) {
+            row = flowSheetUserCreatedDao.findByClinicScope(flowsheetName);
+            m = replacingDefinition(row);
+        }
+        return m == null ? null : new Replacement(row, m);
+    }
 
-        MeasurementFlowSheet m = null;
-        FlowSheetUserCreated fsuc = null;
+    /** What the record puts in place of another flowsheet; {@code null} while it is switched off or cannot be read. */
+    private MeasurementFlowSheet replacingDefinition(FlowSheetUserCreated fsuc) {
+        return isSwitchedOff(fsuc) ? null : storedDefinition(fsuc);
+    }
 
-        // Cascading scope resolution: patient -> provider -> clinic
-        if (demographicNo != null) {
-            fsuc = flowSheetUserCreatedDao.findByPatientScope(flowsheetName, demographicNo);
-            if (fsuc == null) {
-                fsuc = flowSheetUserCreatedDao.findByProviderScope(flowsheetName, providerNo);
-                if (fsuc == null) {
-                    fsuc = flowSheetUserCreatedDao.findByClinicScope(flowsheetName);
-                }
+    /** Whether an administrator switched the custom flowsheet off in Manage Flowsheets. */
+    private static boolean isSwitchedOff(FlowSheetUserCreated fsuc) {
+        // Read with the record, not from the settings kept in memory, which a reload empties for a moment.
+        Flowsheet setting = fsuc == null ? null : SpringUtils.getBean(FlowsheetDao.class).findByName(fsuc.getName());
+        return setting != null && !setting.isEnabled();
+    }
+
+    /**
+     * Lists the flowsheets made for this patient or this provider only, which are not among the
+     * clinic's registered ones. Those switched off in Manage Flowsheets are left out. Their items
+     * are not loaded: this serves lists of links.
+     *
+     * @param providerNo the provider whose own flowsheets are wanted
+     * @param demographicNo the patient whose own flowsheets are wanted
+     * @param offered names of the flowsheets the user can already open from the same list. The one
+     *        version that opens under such an entry is left out; every other one needs its own link
+     * @return the flowsheets with their name, title and triggers
+     */
+    public List<MeasurementFlowSheet> getScopedFlowsheets(String providerNo, Integer demographicNo,
+            Collection<String> offered) {
+        FlowSheetUserCreatedDao flowSheetUserCreatedDao = SpringUtils.getBean(FlowSheetUserCreatedDao.class);
+        List<MeasurementFlowSheet> scoped = new ArrayList<>();
+        for (FlowSheetUserCreated fsuc : flowSheetUserCreatedDao.getAllUserCreatedFlowSheets()) {
+            boolean own = FlowSheetUserCreated.SCOPE_PATIENT.equals(fsuc.getScope())
+                    ? fsuc.getScopeDemographicNo() != null && fsuc.getScopeDemographicNo().equals(demographicNo)
+                    : isForOnePatientOrProvider(fsuc) && fsuc.getScopeProviderNo() != null
+                            && fsuc.getScopeProviderNo().equals(providerNo);
+            if (own && !isSwitchedOff(fsuc) && !opensUnderOfferedName(fsuc, providerNo, demographicNo, offered)) {
+                scoped.add(withRecordSettings(new MeasurementFlowSheet(), fsuc));
             }
         }
+        return scoped;
+    }
 
-        if (fsuc != null) {
-            // Use the custom flowsheet, stripping the legacy XML namespace for compatibility
-            InputStream targetStream = IOUtils.toInputStream(fsuc.getXmlContent().replaceAll("<flowsheet xmlns=\"flowsheets.oscarehr.org\"", "<flowsheet"));
-            EctMeasurementTypeBeanHandler mType = new EctMeasurementTypeBeanHandler();
-            m = createflowsheet(mType, targetStream);
-            if (!m.itemRulesLoaded()) {
-                logRejectedRule("FlowSheetUserCreated", fsuc.getId());
+    /**
+     * Lists every flowsheet made for one patient or one provider, whoever it is, for the
+     * administrator who switches flowsheets on and off. Their items are not loaded.
+     *
+     * @return the flowsheets with their name, title and triggers
+     */
+    public List<MeasurementFlowSheet> getAllScopedFlowsheets() {
+        FlowSheetUserCreatedDao flowSheetUserCreatedDao = SpringUtils.getBean(FlowSheetUserCreatedDao.class);
+        List<MeasurementFlowSheet> scoped = new ArrayList<>();
+        for (FlowSheetUserCreated fsuc : flowSheetUserCreatedDao.getAllUserCreatedFlowSheets()) {
+            if (isForOnePatientOrProvider(fsuc)) {
+                scoped.add(withRecordSettings(new MeasurementFlowSheet(), fsuc));
             }
-
-        } else {
-            // No custom definition found; fall back to the built-in flowsheet
-            m = getFlowSheet(flowsheetName);
         }
+        return scoped;
+    }
 
+    private boolean opensUnderOfferedName(FlowSheetUserCreated fsuc, String providerNo, Integer demographicNo,
+            Collection<String> offered) {
+        if (fsuc.getTemplate() == null || !offered.contains(fsuc.getTemplate())) {
+            return false;
+        }
+        Replacement replacement = replacementFor(fsuc.getTemplate(), providerNo, demographicNo);
+        return replacement != null && Objects.equals(replacement.row().getId(), fsuc.getId());
+    }
+
+    private static boolean isForOnePatientOrProvider(FlowSheetUserCreated fsuc) {
+        return FlowSheetUserCreated.SCOPE_PATIENT.equals(fsuc.getScope())
+                || FlowSheetUserCreated.isProviderScope(fsuc.getScope());
+    }
+
+    /**
+     * Builds a custom flowsheet from its record. Without a definition that can be read it is an
+     * empty sheet that still opens: its items may all be customizations.
+     */
+    private MeasurementFlowSheet customFlowsheet(FlowSheetUserCreated fsuc) {
+        MeasurementFlowSheet m = storedDefinition(fsuc);
+        if (m == null) {
+            m = new MeasurementFlowSheet();
+        }
+        if (m.getIndicatorHashtable().isEmpty()) {
+            addIndicatorsInCustomFlowsheet(m);
+        }
+        return withRecordSettings(m, fsuc);
+    }
+
+    /** The name, title, triggers and colours are the record's, whatever the stored definition says. */
+    private static MeasurementFlowSheet withRecordSettings(MeasurementFlowSheet m, FlowSheetUserCreated fsuc) {
+        m.setName(fsuc.getName());
+        m.setDisplayName(fsuc.getDisplayName() != null ? fsuc.getDisplayName() : fsuc.getName());
+        if (fsuc.getDxcodeTriggers() != null) {
+            m.parseDxTriggers(fsuc.getDxcodeTriggers());
+        }
+        if (fsuc.getWarningColour() != null) {
+            m.setWarningColour(fsuc.getWarningColour());
+        }
+        if (fsuc.getRecommendationColour() != null) {
+            m.setRecommendationColour(fsuc.getRecommendationColour());
+        }
         return m;
     }
 
     /**
-     * Returns a custom flowsheet by display name with scope-based resolution, or {@code null} if none exists.
+     * Reads the definition a custom flowsheet's record holds.
      *
-     * <p>Similar to {@link #getFlowSheet(String, String, Integer)} but uses the flowsheet's
-     * display name for lookup instead of its internal identifier. This supports scenarios where
-     * the user searches for a flowsheet by its human-readable name.</p>
+     * @param fsuc the record, or {@code null}
+     * @return the definition, or {@code null} when there is no record or it holds none that can be read
+     */
+    private MeasurementFlowSheet storedDefinition(FlowSheetUserCreated fsuc) {
+        if (fsuc == null || fsuc.getXmlContent() == null || fsuc.getXmlContent().isBlank()) {
+            return null;
+        }
+        // The flowsheet manager stores the definition in a namespace the reader does not know.
+        String xml = fsuc.getXmlContent().replace("<flowsheet xmlns=\"flowsheets.oscarehr.org\"", "<flowsheet");
+        MeasurementFlowSheet m = createflowsheet(new EctMeasurementTypeBeanHandler(),
+                new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+        if (!m.itemRulesLoaded()) {
+            logRejectedRule("FlowSheetUserCreated", fsuc.getId());
+        }
+        // For XML that cannot be read, createflowsheet logs the error and returns an empty sheet.
+        return m.getName() == null && m.getMeasurementList().isEmpty() ? null : m;
+    }
+
+    /**
+     * Returns a custom flowsheet by its own internal name with scope-based resolution, or {@code null} if none exists.
      *
-     * <p>Unlike the ID-based variant, this method returns {@code null} (rather than a built-in
-     * fallback) when no custom flowsheet is found at any scope, since display name lookups
-     * may not correspond to a built-in flowsheet.</p>
+     * <p>Unlike {@link #getFlowSheet(String, String, Integer)}, this method finds a flowsheet by
+     * its own name rather than that of the flowsheet it replaces, and has no built-in fallback.</p>
      *
-     * @param flowsheetName String the display name of the flowsheet to look up
+     * @param flowsheetName String the internal name of the flowsheet to look up
      * @param providerNo String the provider number for provider-scope lookup
      * @param demographicNo Integer the patient demographic number for patient-scope lookup;
-     *        if {@code null}, scope resolution is skipped
-     * @return MeasurementFlowSheet the resolved custom flowsheet, or {@code null} if no
-     *         custom definition exists at any scope
+     *        if {@code null}, patient scope is skipped
+     * @return MeasurementFlowSheet the resolved custom flowsheet, empty when its record holds no
+     *         definition that can be read, or {@code null} if no record exists at any scope
      */
     public MeasurementFlowSheet getFlowSheetByName(String flowsheetName, String providerNo, Integer demographicNo) {
         FlowSheetUserCreatedDao flowSheetUserCreatedDao = (FlowSheetUserCreatedDao) SpringUtils.getBean(FlowSheetUserCreatedDao.class);
 
-        MeasurementFlowSheet m = null;
-        FlowSheetUserCreated fsuc = null;
-
-        // Cascading scope resolution by display name: patient -> provider -> clinic
-        if (demographicNo != null) {
-            fsuc = flowSheetUserCreatedDao.findByPatientScopeName(flowsheetName, demographicNo);
-            if (fsuc == null) {
-                fsuc = flowSheetUserCreatedDao.findByProviderScopeName(flowsheetName, providerNo);
-                if (fsuc == null) {
-                    fsuc = flowSheetUserCreatedDao.findByClinicScopeName(flowsheetName);
-                }
-            }
+        // Cascading scope resolution by name: patient -> provider -> clinic
+        FlowSheetUserCreated fsuc = demographicNo == null ? null
+                : flowSheetUserCreatedDao.findByPatientScopeName(flowsheetName, demographicNo);
+        if (fsuc == null) {
+            fsuc = flowSheetUserCreatedDao.findByProviderScopeName(flowsheetName, providerNo);
         }
-
-        if (fsuc != null) {
-            // Use the custom flowsheet, stripping the legacy XML namespace for compatibility
-            InputStream targetStream = IOUtils.toInputStream(fsuc.getXmlContent().replaceAll("<flowsheet xmlns=\"flowsheets.oscarehr.org\"", "<flowsheet"));
-            EctMeasurementTypeBeanHandler mType = new EctMeasurementTypeBeanHandler();
-            m = createflowsheet(mType, targetStream);
-            if (!m.itemRulesLoaded()) {
-                logRejectedRule("FlowSheetUserCreated", fsuc.getId());
-            }
-
+        if (fsuc == null) {
+            fsuc = flowSheetUserCreatedDao.findByClinicScopeName(flowsheetName);
         }
-
-        return m;
+        return fsuc == null ? null : customFlowsheet(fsuc);
     }
 
     /**

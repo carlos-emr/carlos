@@ -22,7 +22,7 @@
 
 /*
  * ChartSpace list blocks (#4349): Documents, Labs, Ticklers, Measurements,
- * Consultations, Forms, eForms and the history boxes all answer the same row JSON (RowBlockDto),
+ * Consultations, eConsults, Forms, eForms and the history boxes all answer the same row JSON (RowBlockDto),
  * so one renderer serves them. Each turns the JSON of
  * encounter/chartspace/block?id=<id> into a view model and renders it; never
  * throws and never rejects: anything unexpected becomes the ERROR state.
@@ -42,7 +42,7 @@
     ? require('./chartspace-tip.js').tipText
     : function () { return root.ChartSpace.tip.tipText.apply(null, arguments); };
 
-  var LIST_BLOCKS = ['documents', 'labs', 'ticklers', 'measurements', 'consultations', 'forms', 'eforms',
+  var LIST_BLOCKS = ['documents', 'labs', 'ticklers', 'measurements', 'consultations', 'econsults', 'forms', 'eforms',
     // The history boxes (CppNoteBlockLoader): one note per row, read-only, no link.
     'socialHistory', 'medicalHistory', 'concerns', 'reminders', 'familyHistory', 'otherMeds', 'riskFactors',
     'familyDoctor', 'messenger', 'hrm', 'diseaseRegistry', 'unresolvedIssues', 'resolvedIssues', 'dsAlerts', 'careTeam'];

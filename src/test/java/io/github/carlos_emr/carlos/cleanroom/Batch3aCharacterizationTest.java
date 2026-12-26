@@ -444,7 +444,7 @@ class Batch3aCharacterizationTest extends CarlosUnitTestBase {
                 ctx.refresh();
                 ctx.getAutowireCapableBeanFactory().autowireBean(dao);
 
-                rows = dao.findForInbox("%", Collections.emptyList(), noPatientFilter, null, null, 2, 0, true, 0, 20, null);
+                rows = dao.findForInbox("%", Collections.emptyList(), noPatientFilter, null, null, 2, 0, true, 0, 20, null, null);
             }
 
             assertThat(rows).isNotNull().isEmpty();

@@ -111,6 +111,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.PatientLabRouting" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Tickler" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
+<%@ page import="io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.lab.LabRequestReportLink" %>
 <%@ page import="io.github.carlos_emr.carlos.lab.ca.all.*" %>
 <%@ page import="io.github.carlos_emr.carlos.lab.ca.all.AcknowledgementData" %>
@@ -476,9 +477,13 @@ if (securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "r", demoI) && is
         <%-- Pre-declare i18n messages used in JavaScript so they can be safely embedded
         in JavaScript string literals using OWASP ${e:forJavaScript(msgComment)} encoding --%>
 
+        <fmt:message key="oscarMDS.segmentDisplay.unnamedTest" var="unnamedTest"/>
         <fmt:message key="oscarMDS.segmentDisplay.msgComment" var="msgComment"/>
         <fmt:message key="oscarMDS.index.msgConfirmAcknowledge" var="msgAck"/>
         <fmt:message key="oscarMDS.index.msgConfirmAcknowledgeUnmatched" var="msgAckUnmatched"/>
+        <fmt:message key="oscarMDS.segmentDisplay.msgConfirmRemoveLabel" var="msgConfirmRemoveLabel"/>
+        <fmt:message key="oscarMDS.segmentDisplay.msgLabelRequired" var="msgLabelRequired"/>
+        <fmt:message key="oscarMDS.segmentDisplay.msgLabelNotSaved" var="msgLabelNotSaved"/>
         <fmt:message key="oscarMDS.segmentDisplay.msgUnlink" var="msgUnlink"/>
         <fmt:message key="oscarMDS.segmentDisplay.msgUnlinkArchived" var="msgUnlinkArchived"/>
         <fmt:message key="global.btnClose" var="msgUnlinkNoticeClose"/>
@@ -1056,10 +1061,7 @@ input[id^='acklabel_']{
             var ackForm = document.forms['acknowledgeForm_' + segmentID];
             var labForm = document.forms['labLabelForm_' + segmentID];
             if (ackForm && ackForm.label && labForm && labForm.label) {
-                let newlabelvalue = ackForm.label.value;
-                if (newlabelvalue.length > 1) {
-                    labForm.label.value = newlabelvalue;
-                }
+                labForm.label.value = ackForm.label.value;
             }
         }
 
@@ -1293,36 +1295,51 @@ input[id^='acklabel_']{
 
     document.addEventListener('DOMContentLoaded', function () {
         var btn = document.getElementById('createLabel_<carlos:encode value='<%= segmentID %>' context="javaScript"/>');
+        var removeBtn = document.getElementById('removeLabel_<carlos:encode value='<%= segmentID %>' context="javaScript"/>');
         if (btn) {
             btn.addEventListener('click', function () {
-                var labNo = document.getElementById('labNum_<carlos:encode value='<%= segmentID %>' context="javaScript"/>');
-                var accNum = document.getElementById('accNum');
                 var labelInput = document.getElementById('label_<carlos:encode value='<%= segmentID %>' context="javaScript"/>');
-                var params = new URLSearchParams();
-                if (labNo) params.append('lab_no', labNo.value);
-                if (accNum) params.append('accessionNum', accNum.value);
-                if (labelInput) params.append('label', labelInput.value);
-                params.append('ajaxcall', 'true');
-                var csrfToken = getCsrfToken();
-                if (csrfToken) params.append('CSRF-TOKEN', csrfToken);
-                fetch('<%=request.getContextPath()%>/lab/CA/ALL/createLabLabel', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-                    body: params.toString()
-                })
-                .then(function(response) {
-                    if (!response.ok) {
-                        throw new Error('Failed to save label (HTTP ' + response.status + ')');
-                    }
-                    var spanI = document.querySelector('#labelspan_<carlos:encode value='<%= segmentID %>' context="javaScript"/> i');
-                    if (spanI && labelInput) spanI.textContent = labelInput.value;
-                })
-                .catch(function(error) {
-                    console.error('Error saving lab label:', error);
-                    alert('Failed to save the label. Please refresh and try again.');
-                });
+                changeLabel('label', labelInput ? labelInput.value : '');
+            });
+        }
+        if (removeBtn) {
+            removeBtn.addEventListener('click', function () {
+                if (confirm('${carlos:forJavaScript(msgConfirmRemoveLabel)}')) changeLabel('removeLabel', 'true');
+            });
+        }
+
+        // The page shows the change only once the server has stored it.
+        function changeLabel(parameter, value) {
+            var labNo = document.getElementById('labNum_<carlos:encode value='<%= segmentID %>' context="javaScript"/>');
+            var accNum = document.getElementById('accNum');
+            var params = new URLSearchParams();
+            if (labNo) params.append('lab_no', labNo.value);
+            if (accNum) params.append('accessionNum', accNum.value);
+            params.append(parameter, value);
+            params.append('ajaxcall', 'true');
+            var csrfToken = getCsrfToken();
+            if (csrfToken) params.append('CSRF-TOKEN', csrfToken);
+            fetch('<%=request.getContextPath()%>/lab/CA/ALL/createLabLabel', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                body: params.toString()
+            })
+            .then(function(response) {
+                if (!response.ok) {
+                    alert(response.status === 400 && parameter === 'label'
+                        ? '${carlos:forJavaScript(msgLabelRequired)}' : '${carlos:forJavaScript(msgLabelNotSaved)}');
+                    return;
+                }
+                var stored = parameter === 'label' ? value : '';
+                var spanI = document.querySelector('#labelspan_<carlos:encode value='<%= segmentID %>' context="javaScript"/> i');
+                if (spanI) spanI.textContent = stored || '(not set)';
+                if (removeBtn) removeBtn.hidden = !stored;
                 var ackForm = document.forms['acknowledgeForm_<carlos:encode value='<%= segmentID %>' context="javaScript"/>'];
                 if (ackForm && ackForm.label) ackForm.label.value = '';
+            })
+            .catch(function(error) {
+                console.error('Error saving lab label:', error);
+                alert('${carlos:forJavaScript(msgLabelNotSaved)}');
             });
         }
     });
@@ -1806,6 +1823,9 @@ input[id^='acklabel_']{
                                         onclick="submitLabel(this, '<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>');">Label
                                 </button>
                                 <%} %>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="removeLabel_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>"
+                                        <% if (label.isEmpty()) { %>hidden<% } %>><fmt:message key="oscarMDS.segmentDisplay.btnRemoveLabel"/>
+                                </button>
                                 <input type="hidden" id="labNum_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" name="lab_no"
                                        value="<carlos:encode value='<%= String.valueOf(lab_no) %>' context="htmlAttribute"/>">
                                 <input type="text" class="form-control form-control-sm" style="width: 140px; margin-top: 0px;" id="acklabel_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" name="label"
@@ -1964,6 +1984,20 @@ input[id^='acklabel_']{
                                                                 </td>
                                                                 <td colspan="2"></td>
                                                             </tr>
+                                                            <% if (!isLinkedToDemographic && handler instanceof OlisHl7DisplayHandler) {
+                                                                   pageContext.setAttribute("olisPatientOpen", SpringUtils.getBean(OlisPatientResolver.class)
+                                                                           .openElements(((OlisHl7DisplayHandler) handler).getNormalizedReport().patient())); %>
+                                                            <c:if test="${not empty olisPatientOpen}">
+                                                            <tr>
+                                                                <td colspan="4">
+                                                                    <div class="FieldData" data-testid="olis-patient-open">
+                                                                        <c:set var="olisPatientDetails"><c:forEach items="${olisPatientOpen}" var="element" varStatus="position"><c:if test="${!position.first}">, </c:if><fmt:message key="olis.patient.element.${element}"/></c:forEach></c:set>
+                                                                        <fmt:message key="oscarMDS.segmentDisplay.msgOlisPatientOpen"><fmt:param value="${olisPatientDetails}"/></fmt:message>
+                                                                    </div>
+                                                                </td>
+                                                            </tr>
+                                                            </c:if>
+                                                            <% } %>
                                                             <% if (isLinkedToDemographic && demoI > 0) { %>
                                                             <tr>
                                                                 <td style="white-space:nowrap;">
@@ -2169,7 +2203,7 @@ input[id^='acklabel_']{
                                         </td>
                                         <td>
                                             <div class="FieldData">
-                                                <carlos:encode value='<%= comment %>' context="html"/>
+                                                <carlos:encode value='<%= comment %>' context="htmlWithBreakMarkers"/>
                                             </div>
                                         </td>
                                     </tr>
@@ -2414,7 +2448,7 @@ input[id^='acklabel_']{
 
 
                 if (handler.getMsgType().equals("MEDITECH")) {
-                    isUnstructuredDoc = ((MEDITECHHandler) handler).isUnstructured();
+                    isUnstructuredDoc = ((MEDITECHHandler) handler).isNarrative(headers.get(i));
                 } %>
 
         <table style="page-break-inside:avoid; width:100%;">
@@ -2424,7 +2458,8 @@ input[id^='acklabel_']{
             <tr>
                 <td style="background-color:#FFCC00; width:300px; vertical-align: bottom">
                     <div class="Title2">
-                        <carlos:encode value='<%= headers.get(i) %>' context="html"/>
+                        <carlos:encode value='<%= StringUtils.removeEnd(headers.get(i), OlisHl7DisplayHandler.ORDER_INFORMATION) %>' context="html"/>
+                        <% if (headers.get(i).endsWith(OlisHl7DisplayHandler.ORDER_INFORMATION)) { %>- <fmt:message key="oscarMDS.segmentDisplay.orderInformation"/><% } %>
                     </div>
                 </td>
                 <%--<td style="text-align:right" style="background-color:#FFCC00; width:100px">&nbsp;</td>--%>
@@ -2433,8 +2468,7 @@ input[id^='acklabel_']{
                 <td>&nbsp;</td>
             </tr>
         </table>
-        <% if ((handler.getMsgType().equals("MEDITECH") && isUnstructuredDoc) ||
-                (handler.getMsgType().equals("MEDITECH") && ((MEDITECHHandler) handler).isReportData())) { %>
+        <% if (handler.getMsgType().equals("MEDITECH") && isUnstructuredDoc) { %>
         <table style="width:100%;border-collapse:collapse; border-color:#9966FF;"
                id="tblDiscs2">
             <tr>
@@ -2527,7 +2561,8 @@ input[id^='acklabel_']{
 
                     for (k = 0; k < obxCount; k++) {
 
-                        String obxName = handler.getOBXName(j, k);
+                        // Blank for a row that the parser hides on purpose; a result without a name shows its code.
+                        String obxName = MessageHandler.displayName(handler, j, k, (String) pageContext.getAttribute("unnamedTest"));
                         String nameLong = handler.getOBXNameLong(j, k);
                         if (StringUtils.isNotEmpty(nameLong)) {
                             nameLong = ": " + nameLong;
@@ -2547,9 +2582,7 @@ input[id^='acklabel_']{
                         try {
                             b1 = !handler.getOBXResultStatus(j, k).equals("DNS");
                             b2 = !obxName.equals("");
-                            String currheader = headers.get(i);
-                            String obsHeader = handler.getObservationHeader(j, k);
-                            b3 = handler.getObservationHeader(j, k).equals(headers.get(i));
+                            b3 = headers.get(i).equals(MessageHandler.headingOf(handler, j, k));
                             fail = false;
                         } catch (Exception e) {
                             //logger.info("ERROR :"+e);
@@ -2810,14 +2843,24 @@ input[id^='acklabel_']{
 
 
             } else if (!handler.getMsgType().equals("EPSILON")) {
+                // A line of text between the measured results of a MEDITECH report has nothing for the other columns.
+                boolean narrativeLine = embeddedDocument == null && handler instanceof MEDITECHHandler && obxName.isEmpty();
 
                 // A PDF or other binary ED row in an unstructured report (PATHL7 CELLPATH, MEDITECH
                 // narrative) takes the structured row below for its Download PDF link and preview;
                 // text keeps the narrative layout (and the CELLPATHR RTF rendering).
                 if (isUnstructuredDoc && !isEmbeddedDocumentResult && !isUndisplayableEmbeddedDocument) {
+                    // The lines of a named text stand below its name.
+                    if (handler instanceof MEDITECHHandler && k == 0 && !obxName.isEmpty()) {
+            %>
+            <tr class="NarrativeRes">
+                <td colspan="2" style="text-align:left"><a href="<carlos:encode value='<%= labValuesUrl %>' context="htmlAttribute"/>"
+                        onclick="popupStart('660','900',this.href); return false;"><carlos:encode value='<%= obxName %>' context="html"/></a></td>
+            </tr>
+            <%      }
             %>
             <tr style="background-color:<%=(linenum % 2 == 1 ? highlight : "white")%>;" class="<%="NarrativeRes"%>"><%
-                                   			if(handler.getOBXIdentifier(j, k).equalsIgnoreCase(handler.getOBXIdentifier(j, k-1)) && (obxCount>1) && ! handler.getMsgType().equals("MEDITECH") ){%>
+                                   			if(MessageHandler.isSameTestAsRowBefore(handler, j, k, (String) pageContext.getAttribute("unnamedTest")) && (obxCount>1) && ! handler.getMsgType().equals("MEDITECH") ){%>
                 <td style="vertical-align:top;  text-align:left;"><%= obrFlag ? "&nbsp; &nbsp; &nbsp;" : "&nbsp;" %><a
                         href="${pageContext.request.contextPath}/lab/CA/ON/ViewLabValues?testName=<%= URLEncoder.encode(obxName, "UTF-8") %>&amp;demo=<%= demographicID != null ? URLEncoder.encode(demographicID, "UTF-8") : "" %>&amp;labType=HL7&amp;identifier=<%= URLEncoder.encode(handler.getOBXIdentifier(j, k), "UTF-8")%>" onclick="popupStart('660','900',this.href); return false;"></a><%
                                    			}else if(! handler.getMsgType().equals("MEDITECH") ) {%>
@@ -2853,11 +2896,17 @@ input[id^='acklabel_']{
                 </td>
                     <%}
 
+                                       		} else if (narrativeLine) { %>
+            <tr style="background-color:<%=(linenum % 2 == 1 ? highlight : "white")%>;" class="NarrativeRes">
+                <td colspan="5" style="text-align:left">
+                    <span><carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/><%=handler.isTestResultBlocked(j, k) ? "<a href='#' title='Do Not Disclose Without Explicit Patient Consent'>(BLOCKED)</a>" : ""%></span>
+                </td>
+                    <%
                                        		} else {//if it isn't a PATHL7 doc %>
 
             <tr style="background-color:<%=(linenum % 2 == 1 ? highlight : "white")%>;" class="<%=lineClass%>">
 
-                    <% if(handler.getMsgType().equals("PATHL7") && !isAllowedDuplicate && (obxCount>1) && handler.getOBXIdentifier(j, k).equalsIgnoreCase(handler.getOBXIdentifier(j, k-1)) && (handler.getOBXValueType(j, k).equals("TX") || handler.getOBXValueType(j, k).equals("FT"))){%>
+                    <% if(handler.getMsgType().equals("PATHL7") && !isAllowedDuplicate && (obxCount>1) && MessageHandler.isSameTestAsRowBefore(handler, j, k, (String) pageContext.getAttribute("unnamedTest")) && (handler.getOBXValueType(j, k).equals("TX") || handler.getOBXValueType(j, k).equals("FT"))){%>
                 <td style="vertical-align:top;  text-align:left;"><%= obrFlag ? "&nbsp; &nbsp; &nbsp;" : "&nbsp;" %><a
                         href="${pageContext.request.contextPath}/lab/CA/ON/ViewLabValues?testName=<%= URLEncoder.encode(obxName, "UTF-8") %>&amp;demo=<%= demographicID != null ? URLEncoder.encode(demographicID, "UTF-8") : "" %>&amp;labType=HL7&amp;identifier=<%= URLEncoder.encode(handler.getOBXIdentifier(j, k), "UTF-8") %>" onclick="popupStart('660','900',this.href); return false;"></a><%
                                    			} else {
@@ -2900,8 +2949,8 @@ input[id^='acklabel_']{
                                            } else { %>
                     <%
                                            	String align = "right";
-                                          	//for pathl7, if it is an SG/CDC result greater than 100 characters, left justify it
-                                           	if((handler.getOBXResult(j, k) != null && handler.getOBXResult(j, k).length() > 100) && (isSGorCDC)){
+                                          	//for pathl7, if it is an SG/CDC result greater than 100 characters, left justify it; so is long text of MEDITECH
+                                           	if((handler.getOBXResult(j, k) != null && handler.getOBXResult(j, k).length() > 100) && (isSGorCDC || handler instanceof MEDITECHHandler)){
                                            		align="left";
                                            	}
                                            	if(handler instanceof PATHL7Handler && "FT".equals(handler.getOBXValueType(j, k))) {
@@ -2922,23 +2971,6 @@ input[id^='acklabel_']{
 
                     <%
                                            		}
-
-                                           		else if(embeddedDocument == null && handler.getMsgType().equals("MEDITECH")  && isUnstructuredDoc ) {
-                                           	%>
-
-                <pre> <carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/><%=handler.isTestResultBlocked(j, k) ? "<a href='#' title='Do Not Disclose Without Explicit Patient Consent'>(BLOCKED)</a>" : ""%>
-					                             		</pre>
-
-                    <% } else if(embeddedDocument == null && handler.getMsgType().equals("MEDITECH")  && ((MEDITECHHandler) handler).isReportData() ) { %>
-            <tr>
-                <td>
-                    <carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/>
-                    <%=handler.isTestResultBlocked(j, k) ? "<a href='#' title='Do Not Disclose Without Explicit Patient Consent'>(BLOCKED)</a>" : ""%>
-                </td>
-            </tr>
-
-            <%
-                }
                 // else {
             %>
 
@@ -3049,14 +3081,14 @@ input[id^='acklabel_']{
             }
 
 
-                if (headers.get(i).equals(handler.getObservationHeader(j, 0))) {
+                if (headers.get(i).equals(handler.getOBRCommentHeader(j))) {
             %>
             <%
                 for (k = 0; k < handler.getOBRCommentCount(j); k++) {
                     // the obrName should only be set if it has not been
                     // set already which will only have occured if the
                     // obx name is "" or if it is the same as the obr name
-                    if (!obrFlag && handler.getOBXName(j, 0).equals("")) {
+                    if (!obrFlag && MessageHandler.displayName(handler, j, 0, "unnamed").isEmpty()) {
             %>
             <tr style="background-color:<%=(linenum % 2 == 1 ? highlight : "white")%>;">
                 <td style="vertical-align:top;  text-align:left;"><carlos:encode value='<%= handler.getOBRName(j) %>' context="html"/>
@@ -3073,8 +3105,9 @@ input[id^='acklabel_']{
                     <pre style="margin:0px 0px 0px 0px;"><carlos:encode value='<%= handler.getOBRComment(j, k) %>' context="htmlWithBreakMarkers"/></pre>
                 </td>
             </tr>
-            <% if (!handler.getMsgType().equals("HHSEMR") && !handler.getMsgType().equals("TRUENORTH")) {
-                if (handler.getOBXName(j, k).equals("")) {
+            <% if (!handler.getMsgType().equals("HHSEMR") && !handler.getMsgType().equals("TRUENORTH")
+                    && !handler.getMsgType().equals("MEDITECH")) { // its lines of text stand above, each once
+                if (MessageHandler.displayName(handler, j, k, "unnamed").isEmpty()) {
                     String result = handler.getOBXResult(j, k);%>
             <tr style="background-color:<%=(linenum % 2 == 1 ? highlight : "white")%>;">
                 <td colspan="7" style="vertical-align:top; text-align:left;"><carlos:encode value='<%= result %>' context="htmlWithBreakMarkers"/>

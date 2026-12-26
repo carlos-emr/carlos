@@ -34,8 +34,8 @@
     and display escaped upload errors once before removing the session flash message.
     Access: ManageFlowsheets2Action is the only route here. It admits read on _admin, _admin.misc
     or _admin.flowsheet, checked one object at a time, and publishes its write decision as the
-    flowsheetWriteAccess request attribute (issue #4623). Read opens the list with each row's Edit
-    link; the enable/disable links and the custom flowsheet upload are rendered only when the
+    flowsheetWriteAccess request attribute (issue #4623). Read opens the list with the Edit link
+    of the clinic's own definitions; the enable/disable links and the custom flowsheet upload are rendered only when the
     attribute is true. A request that arrives without the attribute is refused.
     Parameters: this listing takes no query parameters; its action form submits method/name
     to ManageFlowsheets. The optional session flashError supplies upload feedback.
@@ -145,9 +145,16 @@
         <tbody>
         <%
             Hashtable<String, String> systemFlowsheets = MeasurementTemplateFlowSheetConfig.getInstance().getFlowsheetDisplayNames();
+            List<MeasurementFlowSheet> flowSheets = new ArrayList<>();
             for (String name : systemFlowsheets.keySet()) {
-                String displayName = systemFlowsheets.get(name);
-                MeasurementFlowSheet flowSheet = MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet(name);
+                flowSheets.add(MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet(name));
+            }
+            // Those made for one patient or provider are switched on and off here too, but the
+            // editor for the whole clinic cannot open them.
+            List<MeasurementFlowSheet> scopedFlowSheets = MeasurementTemplateFlowSheetConfig.getInstance().getAllScopedFlowsheets();
+            flowSheets.addAll(scopedFlowSheets);
+            for (MeasurementFlowSheet flowSheet : flowSheets) {
+                boolean scoped = scopedFlowSheets.contains(flowSheet);
 
                 //load from db to know if it's enabled or not.
                 Flowsheet fs = MeasurementTemplateFlowSheetConfig.getInstance().getFlowsheetSettings().get(flowSheet.getName());
@@ -158,6 +165,9 @@
                 String type = "System";
                 if (fs != null) {
                     type = (fs.isExternal()) ? "System" : "Custom";
+                }
+                if (scoped) {
+                    type = "Custom";
                 }
 
                 // The Health Tracker's backing flowsheet is intentionally empty and is
@@ -177,7 +187,9 @@
 							<td><carlos:encode value='<%= type %>' context="html"/></td>
 							<td><%=enabled%></td>
 							<td>
+								<% if (!scoped) { %>
 								<a href="<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewEditFlowsheet?flowsheet=<carlos:encode value='<%= flowSheet.getName() %>' context="uriComponent"/>&displayName=<carlos:encode value='<%= flowSheet.getDisplayName() %>' context="uriComponent"/>"><fmt:message key="admin.manageFlowsheets.edit"/></a>&nbsp;
+								<% } %>
 								<% if (canModify) { %>
 									<%if(enabled) { %>
 										<a href="javascript:void(0);" onclick="submitFlowsheetAction('disable','<carlos:encode value='<%= flowSheet.getName() %>' context="javaScriptAttribute"/>');"><fmt:message key="admin.manageFlowsheets.disable"/></a>

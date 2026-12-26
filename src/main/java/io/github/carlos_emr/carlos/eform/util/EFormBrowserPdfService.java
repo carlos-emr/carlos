@@ -509,6 +509,8 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             // condition is a 422 that the completeness gate reports, so the banner is redundant here
             // and must never be baked into a delivered document.
             + "    #carlos-apcache-lookup-failure,\n"
+            // The same for the notice that lab decision support is missing: the gate reports it.
+            + "    #carlos-lab-ds-unavailable,\n"
             + "    #labDetail {\n"
             + "      display: none !important;\n"
             + "      visibility: hidden !important;\n"
@@ -570,11 +572,13 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
      * operator WARN that authored content was excluded from the printed PDF (the on-screen eForm
      * still shows it). Absolutely/fixed-positioned siblings are left visible — they are out of flow
      * (cost no pagination space), and some corpus forms overlay inputs onto pages from outside the
-     * page divs.</p>
+     * page divs. Content that the composer had to remove from a Rich Text Letter is added to the same
+     * count from its {@code #carlos-letter-content-removed} marker.</p>
      *
-     * <p>Also reports {@code signatureBroken}: whether the composer-spliced signature image
-     * ({@code #signatureDisplay img}) is present but failed to load. This runs for every form,
-     * independent of the page-div marking, so a signed free-flow letter is covered too.</p>
+     * <p>Also reports {@code signatureBroken}: whether a stored signature image, spliced by the
+     * composer ({@code #signatureDisplay img}) or embedded in the text of a letter, is present but
+     * failed to load, or a spliced one has no width or height in the print layout. This runs for
+     * every form, independent of the page-div marking, so a signed free-flow letter is covered too.</p>
      *
      * <p>Returns {@code {pages: [{id,width,height}, ...], excludedCount, excludedHeight,
      * signatureBroken}}; {@code pages} is empty for a free-flow form (e.g. the Rich Text Letter)
@@ -736,17 +740,33 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             + "if (pageNodes.length > 0 && document.body) {\n"
             + "  scanForExcluded(document.body);\n"
             + "}\n"
+            // Composer marker: a Rich Text Letter lost pictures or embedded files that may not be printed.
+            + "const removedFromLetter = document.querySelector('#carlos-letter-content-removed');\n"
+            + "if (removedFromLetter) {\n"
+            + "  excludedCount += Number.parseInt(removedFromLetter.dataset.count, 10) || 1;\n"
+            + "}\n"
             // Signed-form safety: the composer splices a stored signature as
             // <div id="signatureDisplay"><img src=...>. After the async image settle, a present but
             // failed-to-load signature reads complete===true with naturalWidth===0. Surface it so the
             // JVM can require informed approval instead of silently producing a
             // clinician-signed PDF with no signature. Runs for every form (a free-flow letter can be
-            // signed too), independent of the page-div marking above.
-            + "let signatureBroken = false;\n"
-            + "const signatureImage = document.querySelector('#signatureDisplay img');\n"
-            + "if (signatureImage && signatureImage.complete && signatureImage.naturalWidth === 0) {\n"
-            + "  signatureBroken = true;\n"
-            + "}\n"
+            // signed too), independent of the page-div marking above. A letter carries its signatures as
+            // images in the text, so those are found by the stored-signature id in their address.
+            + "let signatureBroken = Array.from(document.images).some((image) =>\n"
+            + "  (image.matches('#signatureDisplay img') || /[?&]digitalSignatureId=[0-9]/.test(image.src))\n"
+            + "  && image.complete && image.naturalWidth === 0);\n"
+            // The signature loaded, but the print layout does not show it (no width or height, a hidden or
+            // transparent area, an area outside the pages): the PDF would not hold it. A copy for the screen
+            // only is no loss when the same signature is printed elsewhere.
+            + "const signatureId = (image) => (/[?&]digitalSignatureId=([0-9]+)/.exec(image.src) || [])[1];\n"
+            + "const signatures = Array.from(document.images).filter(signatureId);\n"
+            + "const printedSignatures = new Set(signatures.filter((image) => {\n"
+            + "  const box = image.getBoundingClientRect();\n"
+            + "  return box.width > 0 && box.height > 0\n"
+            + "    && image.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });\n"
+            + "}).map(signatureId));\n"
+            + "signatureBroken = signatureBroken\n"
+            + "  || signatures.some((image) => !printedSignatures.has(signatureId(image)));\n"
             // Composer marker: a non-blank stored signature whose placeholder was altered/removed, so
             // no signature <img> exists at all (the naturalWidth check above cannot see that case).
             + "if (document.querySelector('#carlos-signature-unrendered')) {\n"
@@ -797,6 +817,57 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             + "  labDecisionSupportStubbed: labDecisionSupportStubbed,\n"
             + "  providerStampMissing: providerStampMissing,\n"
             + "};";
+
+    /**
+     * Lists the addresses of the pictures the finished page shows as broken, without repeats. The network scan
+     * cannot tell: it excuses a failed address when the same file also loaded, which is right for a reference that
+     * is hidden or was replaced, but not for a picture whose last address is the failed one.
+     *
+     * <p>A broken picture is complete, has no natural width and cannot be decoded. The natural width alone is not
+     * enough, because an SVG may have none and still draw. Left out are pictures nobody would see on paper (not
+     * rendered, invisible, given a size of nothing or of one pixel, or placed off the page to the left or above it),
+     * pictures without an address, and an address that leads back to the page itself, the usual placeholder. A
+     * picture that broke with an empty alternative text collapses to nothing although the form gave it no size, so
+     * the size is read from the style and not from the box.</p>
+     *
+     * <p>Stored forms may load Prototype.js or name a control {@code images}: use neither {@code Array.from} nor
+     * {@code document.images} here.</p>
+     */
+    static final String FIND_BROKEN_PICTURES_ASYNC_JS = """
+            const callback = arguments[arguments.length - 1];
+            (async () => {
+              const pixels = (picture, side) => {
+                const length = picture.computedStyleMap().get(side);
+                return length && length.unit === 'px' ? length.value : Infinity;
+              };
+              const printed = (picture) => {
+                const box = picture.getBoundingClientRect();
+                const width = pixels(picture, 'width');
+                const height = pixels(picture, 'height');
+                return picture.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+                  && Math.min(width, height) > 0 && Math.max(width, height) > 1
+                  && box.right + window.scrollX >= 0 && box.bottom + window.scrollY >= 0;
+              };
+              const page = window.location.href.split('#')[0];
+              const broken = [];
+              for (const picture of document.querySelectorAll('img')) {
+                if (!picture.complete || picture.naturalWidth > 0 || !picture.currentSrc || !printed(picture)) {
+                  continue;
+                }
+                const address = picture.currentSrc.split('#')[0];
+                if (address === page || broken.indexOf(address) >= 0) {
+                  continue;
+                }
+                const decoded = await Promise.race([
+                  picture.decode().then(() => true, () => false),
+                  new Promise((resolve) => setTimeout(() => resolve(false), 1000)),
+                ]);
+                if (!decoded) {
+                  broken.push(address);
+                }
+              }
+              return broken;
+            })().then(callback, (error) => callback(String(error)));""";
 
     /**
      * Applies the JVM-computed {@code @page} sizing CSS (argument 0) into a dedicated style element,
@@ -1263,9 +1334,9 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
                 // authored page off its boundary). Surface it: the form author intended that content,
                 // and an operator/form designer must be able to see WHY it is absent from the PDF.
                 // Counts and extent only — never element text, which can carry eForm content.
-                logger.warn("Browser eForm renderer excluded {} substantive in-flow element(s) (~{}px tall) "
-                        + "outside the authored page divs from the printed PDF (legacy region-capture parity; "
-                        + "the on-screen eForm still shows them): fdid={}",
+                logger.warn("Browser eForm renderer excluded {} element(s) (~{}px tall) from the printed PDF: "
+                        + "in-flow content outside the authored page divs (legacy region-capture parity) or "
+                        + "content removed from a Rich Text Letter; the on-screen eForm still shows them: fdid={}",
                         geometry.excludedCount(), Math.round(geometry.excludedHeight()), fdid);
             }
             logger.debug("Browser eForm renderer measured {} authored page size(s): fdid={}", pageSizes.size(), fdid);
@@ -2262,9 +2333,10 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
         }
         // Content-affecting failures enter the completeness report below. Only sanitized counts
         // cross this boundary; request URLs may contain clinical data.
-        if (scan.failedCriticalSubresources() > 0) {
-            logger.warn("Browser eForm renderer detected missing content: fdid={} failedContentResources={}",
-                    fdid, scan.failedCriticalSubresources());
+        int brokenPictures = countFurtherBrokenPictures(driver, scan, originOf(baseUrl));
+        if (scan.failedCriticalSubresources() > 0 || brokenPictures > 0) {
+            logger.warn("Browser eForm renderer detected missing content: fdid={} failedContentResources={} brokenPictures={}",
+                    fdid, scan.failedCriticalSubresources(), brokenPictures);
         }
         if (disallowedRequests > 0 || severeConsoleEntries > 0 || scan.failedSubresources() > 0) {
             // Non-content failures and blocked off-origin requests are advisory unless strict mode
@@ -2289,7 +2361,24 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
         // divs still measure. Strict mode is off by default and cannot realistically be enabled on the
         // legacy corpus, so leaving this advisory meant shipping a silently truncated document.
         return new EFormRenderCompletenessReport(
-                scan.failedCriticalSubresources(), 0, severeConsoleEntries, 0, false, false, false, false);
+                scan.failedCriticalSubresources() + brokenPictures, 0, severeConsoleEntries, 0,
+                false, false, false, false);
+    }
+
+    /**
+     * Counts the pictures the finished page shows as broken that the network scan has not already counted as
+     * missing content. Pictures from outside CARLOS stay advisory, see {@link #isContainmentBlockedResource}.
+     */
+    private static int countFurtherBrokenPictures(RenderBrowser driver, NetworkGateScan scan, String allowedOrigin)
+            throws PDFGenerationException {
+        if (!(driver.executeAsyncScript(FIND_BROKEN_PICTURES_ASYNC_JS) instanceof List<?> addresses)) {
+            throw new PDFGenerationException("Browser rendering could not verify the pictures of the eForm.");
+        }
+        return (int) addresses.stream()
+                .map(String::valueOf)
+                .filter(address -> !scan.missingContentUrls().contains(address))
+                .filter(address -> !isContainmentBlockedResource(address, allowedOrigin))
+                .count();
     }
 
     private int collectSevereConsoleErrors(RenderBrowser driver, java.util.Set<String> duplicateScriptFailureUrls,
@@ -2449,12 +2538,15 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
      * default; strict mode also rejects it. {@code duplicateScriptFailureUrls} records only
      * exact failed script URLs whose assets loaded as JavaScript elsewhere, to correlate Chrome's
      * MIME-refusal console message with the already-adjudicated duplicate resource failure.
+     * {@code missingContentUrls} holds the known addresses behind {@code failedCriticalSubresources}, so that a
+     * picture the page shows as broken is not counted a second time.
      */
     record NetworkGateScan(int disallowedRequests, Integer mainDocumentStatus, int failedSubresources,
             int parseFailures, int liveChannelAttempts, int failedCriticalSubresources,
-            int nonReadRequests, Set<String> duplicateScriptFailureUrls) {
+            int nonReadRequests, Set<String> duplicateScriptFailureUrls, Set<String> missingContentUrls) {
         NetworkGateScan {
             duplicateScriptFailureUrls = Set.copyOf(duplicateScriptFailureUrls);
+            missingContentUrls = Set.copyOf(missingContentUrls);
         }
     }
 
@@ -2547,7 +2639,8 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
      * and the bare reference is expected to 404 over HTTP. Counting that by-design 404 as missing
      * content blocked forms whose assets were demonstrably present and executing. Matching is on the
      * filename and CDP resource type, with an observed 2xx or cached 304. A successful script
-     * cannot prove that an image with the same filename loaded.</p>
+     * cannot prove that an image with the same filename loaded. A picture that ends on the failed
+     * address is found on the page instead, by {@link #FIND_BROKEN_PICTURES_ASYNC_JS}.</p>
      *
      * <p>The classification is therefore deferred to a second pass. CDP events are replayed from a
      * buffered log in arrival order, so the 404 for a filename can be seen before the 200 for it;
@@ -2565,6 +2658,7 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
         java.util.Map<String, String> requestUrlsById = new java.util.HashMap<>();
         java.util.Set<ResourceIdentity> loadedResources = new java.util.HashSet<>();
         java.util.Set<String> duplicateScriptFailureUrls = new java.util.HashSet<>();
+        java.util.Set<String> missingContentUrls = new java.util.HashSet<>();
         List<CriticalResourceFailure> criticalFailures = new ArrayList<>();
         for (String rawEntry : rawEntries) {
             JsonNode message = parsePerformanceMessage(rawEntry);
@@ -2681,11 +2775,14 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
                 }
             } else {
                 failedCriticalSubresources++;
+                if (failure.url() != null) {
+                    missingContentUrls.add(failure.url());
+                }
             }
         }
         return new NetworkGateScan(disallowedRequests, mainDocumentStatus, failedSubresources,
                 parseFailures, liveChannelAttempts, failedCriticalSubresources, nonReadRequests,
-                duplicateScriptFailureUrls);
+                duplicateScriptFailureUrls, missingContentUrls);
     }
 
     /**
@@ -2749,6 +2846,9 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
      * This is deliberately a name comparison, not a URL comparison: the whole point is to match a
      * bare reference against the {@code ${oscar_image_path}} reference to the same file.</p>
      *
+     * <p>A stored signature has no such name: every signature has the same path, and only its number tells them
+     * apart. One that failed is missing from the document whatever else loaded.</p>
+     *
      * @return the filename, or {@code null} when none can be determined (an unusable value must not
      *         match anything, so the caller keeps treating the failure as missing content)
      */
@@ -2772,6 +2872,9 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
                 try {
                     String parameterName = URLDecoder.decode(
                             separator < 0 ? parameter : parameter.substring(0, separator), StandardCharsets.UTF_8);
+                    if ("digitalSignatureId".equals(parameterName)) {
+                        return null;
+                    }
                     if ("imagefile".equals(parameterName)) {
                         // Explicitly missing values and repeated parameters cannot prove an asset
                         // identity. Decode names too, matching servlet query-parameter semantics.

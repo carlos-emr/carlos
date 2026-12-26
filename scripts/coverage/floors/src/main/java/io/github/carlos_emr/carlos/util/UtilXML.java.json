@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/util/UtilXML.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 172,
+    "executableLines": 5,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "2d6add0bfb478877c662c724746dfc90c3204ab4"
+    "sourceBlob": "dadbef21703c4907ccd1f110ac0a0db7fb6fcf7c"
   },
-  "evidenceSha256": "97a9503788d655a5243c02a6b26a6e64d3ef6e01b32e47fc083c4eb79c1ea9b9"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

@@ -39,10 +39,16 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmReportSubClassAs
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentSubClass;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
+import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -63,6 +69,19 @@ public class HrmRoutingService {
 
     private static final String UNCLAIMED_PROVIDER_NO = "-1";
     private static final String FORWARD_TYPE_HRM = "HRM";
+
+    /**
+     * Stored licence types by the college prefix of an addressee: the OLIS names, and for Ontario nurses also
+     * the {@code CNOR...} types that the provider record offers.
+     */
+    private static final Map<Character, Set<String>> LICENCE_TYPES_BY_PREFIX = Map.of(
+            'D', Set.of("CPSO", "MDL"),
+            'N', Set.of("CNO", "NPL", "CNORNP", "CNORN", "CNORPN"),
+            'C', Set.of("CMO", "ML"),
+            'M', Set.of("CMO", "ML"),
+            'P', Set.of("OCP", "PHL"));
+
+    private static final Logger logger = MiscUtils.getLogger();
 
     private final HRMDocumentDao hrmDocumentDao;
     private final HRMDocumentToProviderDao hrmDocumentToProviderDao;
@@ -173,8 +192,14 @@ public class HrmRoutingService {
                 return Boolean.FALSE;
             }
 
-            // Clear stale unclaimed placeholder once real provider delivery succeeds.
-            hrmDocumentToProviderDao.deleteByHrmDocumentIdAndProviderNo(reportId, UNCLAIMED_PROVIDER_NO);
+            if (HrmUnmatchedProviders.remove(locked, report)) {
+                hrmDocumentDao.merge(locked);
+            }
+            // The unclaimed placeholder goes once a real provider has the report, unless it still stands for
+            // the copy of another recipient.
+            if (HrmUnmatchedProviders.names(locked).isEmpty()) {
+                hrmDocumentToProviderDao.deleteByHrmDocumentIdAndProviderNo(reportId, UNCLAIMED_PROVIDER_NO);
+            }
 
             Set<String> deliveredOrForwarded = new LinkedHashSet<>();
             for (String providerNo : targetProviders) {
@@ -186,6 +211,49 @@ public class HrmRoutingService {
         });
 
         return Boolean.TRUE.equals(matched);
+    }
+
+    /**
+     * Puts a new version of a report, unsigned, in the inbox of every provider who held an earlier
+     * version. Sign-off belongs to one version, so the rows of the earlier versions are only read. An
+     * automatic route keeps its source patient, so it is still withdrawn when that patient changes.
+     *
+     * @param newVersionId   Integer HRM document ID of the version just stored
+     * @param firstVersionId Integer HRM document ID every later version names as its parent
+     */
+    public void deliverToEarlierHolders(Integer newVersionId, Integer firstVersionId) {
+        Set<Integer> earlierVersions = new LinkedHashSet<>();
+        earlierVersions.add(firstVersionId);
+        for (HRMDocument later : hrmDocumentDao.findChildrenOfParent(firstVersionId)) {
+            earlierVersions.add(later.getId());
+        }
+        earlierVersions.remove(newVersionId);
+
+        Map<String, HRMDocumentToProvider> holders = new LinkedHashMap<>();
+        for (Integer version : earlierVersions) {
+            for (HRMDocumentToProvider held : hrmDocumentToProviderDao.findByHrmDocumentId(version)) {
+                String providerNo = held.getProviderNo() == null ? "" : held.getProviderNo().trim();
+                if (!providerNo.isEmpty() && !UNCLAIMED_PROVIDER_NO.equals(providerNo)) {
+                    // A provider who was also given the report by hand keeps that independent access.
+                    holders.merge(providerNo, held,
+                            (known, other) -> known.getMrpDemographicNo() == null ? known : other);
+                }
+            }
+        }
+
+        for (Map.Entry<String, HRMDocumentToProvider> holder : holders.entrySet()) {
+            List<HRMDocumentToProvider> existing =
+                    hrmDocumentToProviderDao.findByHrmDocumentIdAndProviderNoList(newVersionId, holder.getKey());
+            if (existing == null || existing.isEmpty()) {
+                HRMDocumentToProvider routing = new HRMDocumentToProvider();
+                routing.setHrmDocumentId(newVersionId);
+                routing.setProviderNo(holder.getKey());
+                routing.setSignedOff(Integer.valueOf(0));
+                routing.setViewed(Integer.valueOf(0));
+                routing.setMrpDemographicNo(holder.getValue().getMrpDemographicNo());
+                hrmDocumentToProviderDao.persist(routing);
+            }
+        }
     }
 
     /**
@@ -326,32 +394,53 @@ public class HrmRoutingService {
             return;
         }
 
-        boolean useOlisIdentifierType = CarlosProperties.getInstance()
+        Set<String> addressedTypes = hasAuthorityPrefix
+                ? LICENCE_TYPES_BY_PREFIX.getOrDefault(Character.toUpperCase(firstChar), Set.of())
+                : Set.of();
+        // With this option on, only a record that states the addressed college may receive the report.
+        boolean typeMustBeStated = !addressedTypes.isEmpty() && CarlosProperties.getInstance()
                 .isPropertyActive("OMD_match_using_OLIS_identifier_type");
 
-        if (useOlisIdentifierType && hasAuthorityPrefix) {
-            String[] olisTypes = olisIdentifierTypesForPrefix(Character.toUpperCase(firstChar));
-            if (olisTypes.length > 0) {
-                Provider typedRecipient = providerDao.getProviderByPractitionerNo(olisTypes, identifier);
-                if (isValidProviderWithAllowedType(typedRecipient, olisTypes)) {
-                    targets.add(typedRecipient.getProviderNo().trim());
-                    return;
-                }
-                // For MD prefix ('D'), allow unambiguous OHIP billing number match if no typed practitionerNo matched.
-                if (Character.toUpperCase(firstChar) == 'D') {
-                    addUnambiguousOhipProvider(identifier, targets);
-                }
-                return;
+        List<Provider> fitting = providerDao.getProvidersByPractitionerNo(identifier).stream()
+                .filter(provider -> provider.getProviderNo() != null && !provider.getProviderNo().isBlank())
+                .filter(provider -> typeMustBeStated
+                        ? statesOneOf(addressedTypes, provider)
+                        : !statesAnotherCollege(addressedTypes, provider))
+                .toList();
+        if (fitting.isEmpty()) {
+            // Of the colleges, only the physicians' numbers may have been entered as billing numbers instead.
+            if (!typeMustBeStated || Character.toUpperCase(firstChar) == 'D') {
+                addUnambiguousOhipProvider(identifier, targets);
             }
-        }
-
-        Provider recipient = providerDao.getProviderByPractitionerNo(identifier);
-        if (recipient != null && recipient.getProviderNo() != null && !recipient.getProviderNo().isBlank()) {
-            targets.add(recipient.getProviderNo().trim());
             return;
         }
 
-        addUnambiguousOhipProvider(identifier, targets);
+        // A departed provider still receives the report when nobody else fits: forwarding rules may pass it on.
+        List<Provider> preferred = preferring(fitting, provider -> "1".equals(provider.getStatus()));
+        preferred = preferring(preferred, provider -> statesOneOf(addressedTypes, provider));
+        if (preferred.size() == 1) {
+            targets.add(preferred.get(0).getProviderNo().trim());
+        } else {
+            logger.warn("HRM report left unassigned: {} provider records fit the addressed licence number",
+                    preferred.size());
+        }
+    }
+
+    private static List<Provider> preferring(List<Provider> candidates, Predicate<Provider> preference) {
+        List<Provider> preferred = candidates.stream().filter(preference).toList();
+        return preferred.isEmpty() ? candidates : preferred;
+    }
+
+    private static boolean statesOneOf(Set<String> licenceTypes, Provider provider) {
+        String stated = provider.getPractitionerNoType();
+        return stated != null && licenceTypes.contains(stated.trim().toUpperCase(Locale.ROOT));
+    }
+
+    /** A blank type, or one that only this clinic knows, says nothing about the college and rules nobody out. */
+    private static boolean statesAnotherCollege(Set<String> addressedTypes, Provider provider) {
+        return !addressedTypes.isEmpty()
+                && !statesOneOf(addressedTypes, provider)
+                && LICENCE_TYPES_BY_PREFIX.values().stream().anyMatch(types -> statesOneOf(types, provider));
     }
 
     private void addUnambiguousOhipProvider(String ohipOrBillingNo, Set<String> targets) {
@@ -369,33 +458,6 @@ public class HrmRoutingService {
         if (distinctProviderNos.size() == 1) {
             targets.add(distinctProviderNos.iterator().next());
         }
-    }
-
-    private static String[] olisIdentifierTypesForPrefix(char upperPrefix) {
-        return switch (upperPrefix) {
-            case 'D' -> new String[] {"CPSO", "MDL"};
-            case 'N' -> new String[] {"CNO", "NPL"};
-            case 'C', 'M' -> new String[] {"CMO", "ML"};
-            case 'P' -> new String[] {"OCP", "PHL"};
-            default -> new String[0];
-        };
-    }
-
-    private static boolean isValidProviderWithAllowedType(Provider provider, String[] allowedTypes) {
-        if (provider == null || provider.getProviderNo() == null || provider.getProviderNo().isBlank()) {
-            return false;
-        }
-        String storedType = provider.getPractitionerNoType();
-        if (storedType == null || storedType.isBlank()) {
-            // DAO already matched by practitionerNoType when storedType is omitted in mocks.
-            return true;
-        }
-        for (String allowed : allowedTypes) {
-            if (allowed.equalsIgnoreCase(storedType.trim())) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private void addQueensResidentTaggingProviders(HRMReport report, Set<String> targets) {

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportLaboratoryDocumentMapper.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 247,
-    "lines": 87.04453441295547,
-    "instructions": 85.74,
-    "branches": 61.25,
-    "sourceBlob": "216a49904b9e770c250cfef1c5dc65bc3cd27d66"
+    "executableLines": 251,
+    "lines": 87.25099601593625,
+    "instructions": 85.99397590361446,
+    "branches": 62.80487804878049,
+    "sourceBlob": "e10ca58b7f34ccaa8a02b925ca4e425880da26ed"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.report.reportByTemplate;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -41,6 +42,7 @@ import java.util.stream.Stream;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -55,6 +57,7 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 @Tag("report")
 @Isolated("Temporarily overrides the configured report character budget")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class ReportBinaryReadersUnitTest {
     private enum Kind { CONFIGURED, TEMPLATE }
 

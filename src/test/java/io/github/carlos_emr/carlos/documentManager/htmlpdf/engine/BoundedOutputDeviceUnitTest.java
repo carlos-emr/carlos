@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.documentManager.htmlpdf.TestImages;
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.TestPdfs;
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.support.SvgReferences;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
@@ -37,6 +38,7 @@ import org.apache.pdfbox.cos.COSName;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -70,6 +72,7 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 @Tag("unit")
 @Tag("htmlpdf")
 @DisplayName("BoundedOutputDevice Unit Tests")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class BoundedOutputDeviceUnitTest {
 
     private static final float DOTS_PER_POINT = 26.666666f;

@@ -512,7 +512,8 @@
                     eApptDate = ConversionUtils.toDateString(appt.getAppointmentDate());
                     eStartTime = ConversionUtils.toTimeStringNoSeconds(appt.getStartTime());
                     eEndTime = ConversionUtils.toTimeStringNoSeconds(appt.getEndTime());
-                    eName = appt.getName();
+                    // A program can book time through the web service without a name.
+                    eName = appt.getName() == null ? "" : appt.getName();
                 }
             }
 
@@ -530,7 +531,7 @@
                 bTwo = false;
 
                 if (eStartTime.equals(String.valueOf(ConversionUtils.toTimeStringNoSeconds(other.getStartTime()))) && eEndTime.equals(String.valueOf(ConversionUtils.toTimeStringNoSeconds(other.getEndTime()))) &&
-                        eName.equals(other.getName())) {
+                        eName.equals(other.getName() == null ? "" : other.getName())) {
                     if (other.getDemographicNo() != 0) {
                         bOne = true;
                     } else {

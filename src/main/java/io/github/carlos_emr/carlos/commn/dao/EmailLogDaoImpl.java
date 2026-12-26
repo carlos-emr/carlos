@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.time.Instant;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
@@ -199,7 +200,8 @@ public class EmailLogDaoImpl extends AbstractDaoImpl<EmailLog> implements EmailL
      * <p><strong>Important:</strong> Setting errorMessage to {@code null} will explicitly clear
      * any existing error message in the database (setting the column to NULL). This is useful
      * when resolving previously failed emails.</p>
-     * <p>Resolution updates only rows still in FAILED status. Transport outcomes remain
+     * <p>Resolution updates only rows still in FAILED status, or in UNCONFIRMED status for longer than
+     * {@link EmailLog#SENDING_TIME}. Transport outcomes remain
      * authoritative if an email is resolved while its send attempt is still running.
      * Resolution never writes the timestamp, preserving the latest stored send time.</p>
      *
@@ -207,7 +209,7 @@ public class EmailLogDaoImpl extends AbstractDaoImpl<EmailLog> implements EmailL
      * @param status EmailLog.EmailStatus the new email status (SUCCESS, FAILED, or RESOLVED)
      * @param errorMessage String the error message to record, or {@code null} to clear existing error message
      * @param timestamp Date the timestamp to set for transport outcomes; ignored for RESOLVED
-     * @return int 1 if updated; 0 if missing or a RESOLVED transition was rejected because the row is not FAILED
+     * @return int 1 if updated; 0 if missing or a RESOLVED transition was rejected because of the row's status or age
      */
     @Override
     public int updateEmailStatus(Integer id, EmailLog.EmailStatus status, String errorMessage, Date timestamp) {
@@ -217,7 +219,7 @@ public class EmailLogDaoImpl extends AbstractDaoImpl<EmailLog> implements EmailL
         }
         hql += " WHERE e.id = :id";
         if (status == EmailLog.EmailStatus.RESOLVED) {
-            hql += " AND e.status = :failed";
+            hql += " AND (e.status = :failed OR (e.status = :unconfirmed AND e.timestamp <= :sendingEnded))";
         }
         Query query = entityManager.createQuery(hql);
         query.setParameter("id", id);
@@ -228,6 +230,8 @@ public class EmailLogDaoImpl extends AbstractDaoImpl<EmailLog> implements EmailL
         }
         if (status == EmailLog.EmailStatus.RESOLVED) {
             query.setParameter("failed", EmailLog.EmailStatus.FAILED);
+            query.setParameter("unconfirmed", EmailLog.EmailStatus.UNCONFIRMED);
+            query.setParameter("sendingEnded", Date.from(Instant.now().minus(EmailLog.SENDING_TIME)));
         }
         return query.executeUpdate();
     }
@@ -240,8 +244,9 @@ public class EmailLogDaoImpl extends AbstractDaoImpl<EmailLog> implements EmailL
             return null;
         }
         EmailLog log = logs.get(0);
-        // The row lock keeps a concurrent delete from racing the refresh, which also bypasses L1 state.
-        entityManager.refresh(log, LockModeType.PESSIMISTIC_READ);
+        // The query above holds the row lock, so no delete can race the refresh, which also bypasses L1 state. The
+        // refresh asks for no lock: it joins the patient, whose row another user's save may hold.
+        entityManager.refresh(log);
         return log;
     }
 }

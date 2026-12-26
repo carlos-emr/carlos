@@ -75,6 +75,11 @@ and other liscences (MIT, LGPL etc) as indicated
      which ended the string, so the script failed to parse in that language. --%>
 <fmt:message key="eFormGenerator.loadFileAgain" var="loadImageAgainMessage"/>
 <fmt:message key="eFormGenerator.Again" var="loadImageAgainSuffix"/>
+<fmt:message key="eFormGenerator.stampRefused" var="stampRefusedMessage"/>
+<fmt:message key="eform.floatingToolbar.ticklerNotCreated" var="ticklerNotCreatedMessage"/>
+<fmt:message key="eFormGenerator.layoutSaved" var="layoutSavedMessage"/>
+<fmt:message key="eFormGenerator.layoutNotSaved" var="layoutNotSavedMessage"/>
+<fmt:message key="eFormGenerator.layoutNotRestored" var="layoutNotRestoredMessage"/>
 <%
     boolean eformGeneratorIndivicaPrintEnabled = CarlosProperties.getInstance().isPropertyActive("eform_generator_indivica_print_enabled");
     boolean eformGeneratorIndivicaFaxEnabled = CarlosProperties.getInstance().isPropertyActive("eform_generator_indivica_fax_enabled");
@@ -883,8 +888,44 @@ and other liscences (MIT, LGPL etc) as indicated
             if (document.getElementById('AddStamp2').checked) {
                 textTop += "\n&lt;!-- Classic Signatures --&gt;\n\n"
                 textTop += "&lt;script type=&quot;text/javascript&quot;&gt;\n";
-                textTop += "function SignForm2() {\n";
-                if (document.getElementById('Delegation').checked) {
+                if (document.getElementById('Strict').checked) {
+                    textTop += htmlEncode([
+                        "//stamp by user model: stamp_signer holds the provider who signed and is empty while nobody has",
+                        "function SignForm2() {",
+                        "\tvar stamp = document.getElementById('Stamp');",
+                        "\tvar provNum = document.getElementById('stamp_signer').value;",
+                        "\tif (!/^[0-9]+$/.test(provNum)) { clearStamp(); return; }",
+                        "\tstamp.onerror = clearStamp; //this provider has no signature file",
+                        "\tstamp.src = '<%=request.getContextPath()%>/eform/displayImage?imagefile=consult_sig_'+provNum+'.png';",
+                        "}",
+                        "function clearStamp() {",
+                        "\tvar stamp = document.getElementById('Stamp');",
+                        "\tstamp.onerror = null;",
+                        "\tstamp.src = '<%=request.getContextPath()%>/eform/displayImage?imagefile=BNK.png';",
+                        "\tdocument.getElementById('stamp_signer').value = '';",
+                        "}",
+                        "function refuseStamp() {",
+                        "\talert(" + JSON.stringify("${carlos:forJavaScript(stampRefusedMessage)}") + ");",
+                        "}",
+                        "function toggleMe() {",
+                        "\tif (document.getElementById('Stamp').src.indexOf('BNK.png') < 0) { clearStamp(); return; }",
+                        "\t//a saved form knows only who filled it in, so ask who is signed in now",
+                        "\tvar lookup = new XMLHttpRequest();",
+                        "\tlookup.onload = function() {",
+                        "\t\tvar user = lookup.status == 200 && new DOMParser().parseFromString(lookup.responseText, 'text/html')",
+                        "\t\t\t.querySelector('input[name=\"current_user_id\"]');",
+                        "\t\tif (!user || !user.value) { refuseStamp(); return; }",
+                        "\t\tdocument.getElementById('stamp_signer').value = user.value;",
+                        "\t\tSignForm2();",
+                        "\t};",
+                        "\tlookup.onerror = refuseStamp;",
+                        "\tlookup.open('GET', '<%=request.getContextPath()%>/eform/efmformapconfig_lookup?oscarAPCacheLookupType=current_user_id&key=current_user_id&' + location.search.substring(1));",
+                        "\tlookup.send();",
+                        "}",
+                        ""
+                    ].join("\n"));
+                } else {
+                    textTop += "function SignForm2() {\n";
                     textTop += "\t//stamp by delegation model \n";
                     textTop += "\tvar provNum = '';\n";
                     textTop += "\tvar userBillingNo = document.getElementById('user_ohip_no').value;\n";
@@ -897,19 +938,16 @@ and other liscences (MIT, LGPL etc) as indicated
                     textTop += "\t} else { \n";
                     textTop += "\t\tprovNum = document.getElementById('doctor_no').value; \n";
                     textTop += "\t}\n";
-                } else {
-                    textTop += "\t//stamp by user model \n";
-                    textTop += "\tvar provNum = document.getElementById('doctor_no').value; \n";
+                    textTop += "\tdocument.getElementById('Stamp').src = '<%=request.getContextPath()%>/eform/displayImage?imagefile=consult_sig_'+provNum+'.png';\n";
+                    textTop += "}\n";
+                    textTop += "function toggleMe(){\n"
+                    textTop += "\tif (document.getElementById(&quot;Stamp&quot;).src.indexOf(&quot;BNK.png&quot;)>0){\n"
+                    textTop += "\t\tSignForm2()\n"
+                    textTop += "\t} else {\n"
+                    textTop += "\t\tdocument.getElementById(&quot;Stamp&quot;).src = &quot;<%=request.getContextPath()%>/eform/displayImage?imagefile=BNK.png&quot;;\n"
+                    textTop += "\t}\n"
+                    textTop += "}\n"
                 }
-                textTop += "\tdocument.getElementById('Stamp').src = '<%=request.getContextPath()%>/eform/displayImage?imagefile=consult_sig_'+provNum+'.png';\n";
-                textTop += "}\n";
-                textTop += "function toggleMe(){\n"
-                textTop += "\tif (document.getElementById(&quot;Stamp&quot;).src.indexOf(&quot;BNK.png&quot;)>0){\n"
-                textTop += "\t\tSignForm2()\n"
-                textTop += "\t} else {\n"
-                textTop += "\t\tdocument.getElementById(&quot;Stamp&quot;).src = &quot;<%=request.getContextPath()%>/eform/displayImage?imagefile=BNK.png&quot;;\n"
-                textTop += "\t}\n"
-                textTop += "}\n"
                 textTop += "&lt;/script&gt;\n\n";
             }
 
@@ -921,7 +959,9 @@ and other liscences (MIT, LGPL etc) as indicated
                 textTop += "if (typeof jQuery != &quot;undefined&quot; &amp;&amp; typeof signatureControl != &quot;undefined&quot;) {";
                 textTop += "jQuery(document).ready(function() {";
                 var totalpx = SignatureHolderY + sigOffset;
-                textTop += "signatureControl.initialize({eform:true, height:" + SignatureHolderH + ", width:" + SignatureHolderW + ", top:" + totalpx + ", left:" + SignatureHolderX + "});";
+                // A box that was never drawn has no size: leave it out, so the signature keeps its own.
+                var boxSize = (SignatureHolderH > 0 ? ", height:" + SignatureHolderH : "") + (SignatureHolderW > 0 ? ", width:" + SignatureHolderW : "");
+                textTop += "signatureControl.initialize({eform:true" + boxSize + ", top:" + totalpx + ", left:" + SignatureHolderX + "});";
                 textTop += "});}\n";
                 textTop += "\t \n";
                 textTop += "&lt;/script&gt;\n\n";
@@ -1062,13 +1102,17 @@ and other liscences (MIT, LGPL etc) as indicated
             if (document.getElementById('includeTicklerControl').checked) {
                 textTop += "\n&lt;!-- Tickler Support --&gt;\n\n"
                 textTop += "&lt;script language=&quot;javascript&quot;&gt;\n"
+                // The clinic's day. toISOString() gives the UTC day, which is tomorrow here from the late afternoon on.
+                textTop += "function localDay(date){\n"
+                textTop += "\treturn date.getFullYear() + '-' + ('0' + (date.getMonth() + 1)).slice(-2) + '-' + ('0' + date.getDate()).slice(-2);\n"
+                textTop += "\t}\n\n"
                 textTop += "function setDate(weeks){\n"
                 textTop += "\tvar now = new Date();\n"
                 textTop += "\tnow.setDate(now.getDate() + weeks * 7);\n"
-                textTop += "\treturn (now.toISOString().substring(0,10));\n"
+                textTop += "\treturn localDay(now);\n"
                 textTop += "\t}\n\n"
                 textTop += "function setAtickler(){\n"
-                textTop += "\tvar today = new Date().toISOString().slice(0, 10);\n"
+                textTop += "\tvar today = localDay(new Date());\n"
                 textTop += "\tvar subject=( $('#subject').val() ? $('#subject').val() : 'test');\n"
                 textTop += "\tvar demographicNo = ($('#tickler_patient_id').val() ? $('#tickler_patient_id').val() : '-1'); // patient_id\n"
                 textTop += "\tvar taskAssignedTo = ($('#tickler_send_to').val() ? $('#tickler_send_to').val() : '-1'); // -1 is reserved for the system user\n"
@@ -1107,10 +1151,18 @@ and other liscences (MIT, LGPL etc) as indicated
             textTop += "function releaseDirtyFlag(){\n"
             textTop += "\tneedToConfirm = false; //Call this function to prevent an alert.\n"
             if (document.getElementById('includeTicklerControl').checked) {
-                textTop += "\t$.when(setAtickler()).then(function( data, textStatus, jqXHR ) {\n"
-                textTop += "\t\tif ( jqXHR.status != 200 ){ alert('ERROR ('+jqXHR.status+') automatic tickler FAILED to be set');}\n"
-                textTop += "\t\tdocument.getElementById('FormName').submit()\n"
-                textTop += "\t});\n"
+                // The form is saved whatever becomes of its tickler.
+                textTop += htmlEncode([
+                    "\tvar ticklerFailed = function() { alert(" + JSON.stringify("${carlos:forJavaScript(ticklerNotCreatedMessage)}") + "); };",
+                    "\tvar saveForm = function() { document.getElementById('FormName').submit(); };",
+                    "\t$.when(setAtickler()).then(function( answer ) {",
+                    "\t\tif ( answer && answer.status == 'ERROR' ){ ticklerFailed(); }",
+                    "\t\tsaveForm();",
+                    "\t}, function() {",
+                    "\t\tticklerFailed();",
+                    "\t\tsaveForm();",
+                    "\t});",
+                ].join("\n") + "\n");
             } else {
                 textTop += "\tdocument.getElementById('FormName').submit()\n"
             }
@@ -1602,19 +1654,23 @@ and other liscences (MIT, LGPL etc) as indicated
                 textBottom += "&lt;input type=&quot;hidden&quot; name=&quot;user_id&quot; id=&quot;user_id&quot; oscarDB=current_user_id&gt;\n"
                 textBottom += "&lt;input type=&quot;hidden&quot; name=&quot;user_ohip_no&quot; id=&quot;user_ohip_no&quot; oscarDB=current_user_ohip_no&gt;\n"
                 textBottom += "&lt;input type=&quot;hidden&quot; name=&quot;doctor_no&quot; id=&quot;doctor_no&quot; oscarDB=doctor_provider_no&gt;\n"
+                if (document.getElementById('AddStamp2').checked && document.getElementById('Strict').checked) {
+                    // The PDF renderer allows the stamp of the provider saved under the name current_user_id.
+                    textBottom += "&lt;input type=&quot;hidden&quot; name=&quot;current_user_id&quot; id=&quot;stamp_signer&quot; oscarDB=current_user_id&gt;\n"
+                }
                 textBottom += "&lt;div id=&quot;signatureDisplay&quot;&gt;&lt;&#47;div&gt;\n"
                 textBottom += "&lt;input type=&quot;hidden&quot; name=&quot;signatureValue&quot; id=&quot;signatureValue&quot;&gt;\n"
             }
             //tickler settings
             if (document.getElementById('includeTicklerControl').checked) {
-                textBottom += "&lt;input id=&quot;tickler_patient_id&quot; type=&quot;hidden&quot; oscarDB=patient_id&gt;\n"
-                textBottom += "&lt;input id=&quot;tickler_send_to&quot; type=&quot;hidden&quot; oscarDB=" + document.getElementById('tickler_send_to').value + "&gt;\n"
+                textBottom += "&lt;input id=&quot;tickler_patient_id&quot; name=&quot;tickler_patient_id&quot; type=&quot;hidden&quot; oscarDB=patient_id&gt;\n"
+                textBottom += "&lt;input id=&quot;tickler_send_to&quot; name=&quot;tickler_send_to&quot; type=&quot;hidden&quot; oscarDB=" + document.getElementById('tickler_send_to').value + "&gt;\n"
                 if (!document.getElementById('endUserTicklerWeekAdj').checked) {
-                    textBottom += "&lt;input id=&quot;tickler_weeks&quot; type=&quot;hidden&quot; value=&quot;" + document.getElementById('tickler_weeks').value + "&quot;&gt;\n"
+                    textBottom += "&lt;input id=&quot;tickler_weeks&quot; name=&quot;tickler_weeks&quot; type=&quot;hidden&quot; value=&quot;" + document.getElementById('tickler_weeks').value + "&quot;&gt;\n"
                 }
-                textBottom += "&lt;input id=&quot;tickler_priority&quot; type=&quot;hidden&quot; value=&quot;" + document.getElementById('tickler_priority').value + "&quot;&gt;\n"
+                textBottom += "&lt;input id=&quot;tickler_priority&quot; name=&quot;tickler_priority&quot; type=&quot;hidden&quot; value=&quot;" + document.getElementById('tickler_priority').value + "&quot;&gt;\n"
                 if (document.getElementById('tickler_message').value.length > 0) {
-                    textBottom += "&lt;input id=&quot;tickler_message&quot; type=&quot;hidden&quot; value=&quot;" + htmlEncode(htmlEncode(document.getElementById('tickler_message').value)) + "&quot;&gt;\n"
+                    textBottom += "&lt;input id=&quot;tickler_message&quot; name=&quot;tickler_message&quot; type=&quot;hidden&quot; value=&quot;" + htmlEncode(htmlEncode(document.getElementById('tickler_message').value)) + "&quot;&gt;\n"
                 }
             }
 
@@ -1641,7 +1697,7 @@ and other liscences (MIT, LGPL etc) as indicated
                 if (!document.getElementById('endUserTicklerWeekAdj').checked) {
                     textBottom += document.getElementById('tickler_weeks').value;
                 } else {
-                    textBottom += "&lt;input id=&quot;tickler_weeks&quot; size=&quot;3&quot; type=&quot;number&quot; value=&quot;" + document.getElementById('tickler_weeks').value + "&quot;&gt;";
+                    textBottom += "&lt;input id=&quot;tickler_weeks&quot; name=&quot;tickler_weeks&quot; size=&quot;3&quot; type=&quot;number&quot; value=&quot;" + document.getElementById('tickler_weeks').value + "&quot;&gt;";
                 }
                 textBottom += " weeks time. &lt;br&gt;\n";
             }
@@ -1960,7 +2016,8 @@ and other liscences (MIT, LGPL etc) as indicated
                         // Populate the dropdown options
                         for (int i = 0; i < fileINames.length; i++) {
                     %>
-                    <option value="<%= fileINames[i] %>"><%= fileINames[i] %>
+                    <%-- An imported eForm package may bring any file name, markup included. --%>
+                    <option value="<carlos:encode value='<%= fileINames[i] %>' context="htmlAttribute"/>"><carlos:encode value='<%= fileINames[i] %>'/>
                     </option>
                     <%
                         }
@@ -2074,8 +2131,8 @@ and other liscences (MIT, LGPL etc) as indicated
             <input type="checkbox" name="AddStamp2" id="AddStamp2"
                    onclick="toggleView(this.checked,'Section4e');toggleView(this.checked,'Section4f');"><span><b>Add Signature Stamps to this form</b></span><br>
             <div id="Section4e" style="display:none">
-                <input type="radio" name="D" id="Delegation" checked><span><b>MRP Signature by Delegation</b> If no sig file Sig of MRP used</span><br>
-                <input type="radio" name="D" id="Strict"><span><i>Strict User Signatures</i> Only signed in users can stamp</span>
+                <input type="radio" name="D" id="Delegation" checked><label for="Delegation"><span><b>MRP Signature by Delegation</b> <fmt:message key="eFormGenerator.stampDelegationRule"/></span></label><br>
+                <input type="radio" name="D" id="Strict"><label for="Strict"><span><i>Strict User Signatures</i> Only signed in users can stamp</span></label>
             </div>
             <div id="Section4f" style="display:none">
                 <input type="button" name="AddSignatureBox3" id="AddSignatureBox3" style="width:400px; color:red"
@@ -2586,12 +2643,10 @@ and other liscences (MIT, LGPL etc) as indicated
                    value='<fmt:message key="eFormGenerator.generateLoadButton"/>' onClick="injectHtml();">
             <input name="reset" id="reset" type="button"
                    value='<fmt:message key="eFormGenerator.generateResetButton"/>' onclick="resetAll();">
-            <!--  Cookie Monster says hello! -->
             <input name="save" id="save" type="button" value='<fmt:message key="eFormGenerator.generateSaveButton"/>'
-                   onclick="save_to_cookie();">
+                   onclick="saveLayout();">
             <input name="restore" id="restore" type="button"
                    value='<fmt:message key="eFormGenerator.generateRestoreSaveButton"/>' onclick="restoreSaved();">
-            <!--  Cookie Monster says bye! -->
             <p>- <fmt:message key="eFormGenerator.generatehint1"/>
                 <br>- <fmt:message key="eFormGenerator.generatehint2"/>
                 <br>- <fmt:message key="eFormGenerator.generatehint3"/>
@@ -3248,37 +3303,35 @@ and other liscences (MIT, LGPL etc) as indicated
 
     <!-- Drawing code ends -->
 </script>
-<!--  Cookie Monster says hello! -->
 <script type="text/javascript">
-    function getCookie(name) {
-        var dc = document.cookie;
-        var cname = name + "=";
+    // Save keeps the layout in this browser, as JSON because a field's text can hold any character.
+    var SAVED_LAYOUT = 'carlos.eformGenerator.layout';
 
-        if (dc.length > 0) {
-            begin = dc.indexOf(cname);
-            if (begin != -1) {
-                begin += cname.length;
-                end = dc.indexOf(";", begin);
-                if (end == -1) end = dc.length;
-                return dc.substring(begin, end);
-            }
+    function saveLayout() {
+        try {
+            localStorage.setItem(SAVED_LAYOUT, JSON.stringify({drawData: DrawData, inputCounter: inputCounter}));
+        } catch (e) {
+            alert("${carlos:forJavaScript(layoutNotSavedMessage)}");
+            return;
         }
-        return null;
-    }
-
-    function save_to_cookie() {
-        var exp = new Date();
-        exp.setTime(exp.getTime() + (1000 * 60 * 60 * 24 * 30));
-        document.cookie = "drawdata" + "=" + DrawData + "; expires=" + exp.toGMTString() + "; path=/";
-        document.cookie = "inputcounter" + "=" + inputCounter + "; expires=" + exp.toGMTString() + "; path=/";
+        alert("${carlos:forJavaScript(layoutSavedMessage)}");
     }
 
     function restoreSaved() {
-        DrawData = getCookie("drawdata").split(",");
-        inputCounter = getCookie("inputcounter");
+        var layout = null;
+        try {
+            layout = JSON.parse(localStorage.getItem(SAVED_LAYOUT));
+        } catch (e) {
+            // reported below, like a browser without a saved layout
+        }
+        if (!layout || !Array.isArray(layout.drawData)) {
+            alert("${carlos:forJavaScript(layoutNotRestoredMessage)}");
+            return;
+        }
+        DrawData = layout.drawData;
+        inputCounter = layout.inputCounter;
         RedrawAll();
     }
 </script>
-<!--  Cookie Monster says bye! -->
 </body>
 </html>

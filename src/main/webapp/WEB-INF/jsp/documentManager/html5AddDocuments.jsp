@@ -115,7 +115,7 @@
             margin: auto;
             width: 246px !important;
             width: 242px;
-            height: 180px;
+            min-height: 180px; /* grows with the warnings, which the button below must not cover */
             position: relative;
             border: 1px solid #999;
         }
@@ -128,7 +128,7 @@
             border: 1px solid #999;
             margin: -1px 0 0 -1px;
             position: absolute;
-            top: 180px;
+            top: 100%;
             left: 0;
             cursor: pointer;
         }
@@ -265,24 +265,37 @@
                     );
             };
 
+            function uploadWarning(file, msg) {
+                return "WARNING: Unable to upload " + file.fileName + "(" + msg + ")";
+            }
+
             // generated if there is something wrong during upload
             wrap.onerror = function (msg) {
-                // just inform the user something was wrong
-                noswfupload.text(this.dom.info, "WARNING: Unable to upload " + this.file.fileName + "(" + msg + ")");
+                // just inform the user something was wrong; the files after this one are still sent
+                noswfupload.text(this.dom.info, uploadWarning(this.file, msg));
             };
 
-            // generated when every file has been sent (one or more, it does not matter)
+            // generated when every file has been tried (one or more, it does not matter)
             wrap.onload = function (rpe, xhr) {
-                var self = this;
+                var self = this,
+                    failedFiles = this.failed.map(function (failure) { return failure.file; }),
+                    warnings = this.failed.map(function (failure) { return uploadWarning(failure.file, failure.message); });
                 // just show everything is fine ...
-                noswfupload.text(this.dom.info, "Upload complete");
+                if (!warnings.length)
+                    noswfupload.text(this.dom.info, "Upload complete");
 
                 // ... and after a second reset the component
                 setTimeout(function () {
-                    self.clean();   // remove files from list
+                    // Only a file that failed stays in the list, to be sent again or removed: a stored one that
+                    // stayed there would be stored twice.
+                    self.files.filter(function (file) {
+                        return failedFiles.indexOf(file) === -1;
+                    }).forEach(function (file) {
+                        file.remove();
+                    });
                     self.hide();    // hide progress bars and enable input file
 
-                    noswfupload.text(self.dom.info, "");
+                    noswfupload.text.apply(null, [self.dom.info].concat(warnings.length ? warnings : ""));
 
                     // enable again the submit button/element
                     submit.removeAttribute("disabled");
@@ -365,7 +378,7 @@
         <br/>
         <label for="providerDrop" class="fields">Send to Provider:</label>
         <select onchange="javascript:addProviderToPost(this);" id="providerDrop" name="providerDrop">
-            <option value="-2" <%=("-2".equals(provider) ? " selected" : "")%> >None</option>
+            <option value="<%= CommonLabResultData.NOT_ASSIGNED_PROVIDER_NO %>" selected>None</option>
             <%
                 for (int i = 0; i < providers.size(); i++) {
                     Map h = (Map) providers.get(i);

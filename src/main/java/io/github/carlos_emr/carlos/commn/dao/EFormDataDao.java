@@ -122,6 +122,8 @@ public interface EFormDataDao extends AbstractDao<EFormData> {
      * Returns the set of latest current {@code fdid} values (one per template {@code fid},
      * ordered by {@link #CHART_ORDER}) for all {@code showLatestFormOnly} eForms of the given
      * patient, using a metadata-only projection that avoids loading {@code formData} HTML CLOBs.
+     * Like the chart's own list ({@link #findByDemographicIdCurrent(Integer, Boolean)}), it leaves out
+     * patient-independent copies: a newer one must not hide the copy the chart does list.
      *
      * @param demographicId Integer patient demographic number
      * @return Set of latest winning {@code fdid} values

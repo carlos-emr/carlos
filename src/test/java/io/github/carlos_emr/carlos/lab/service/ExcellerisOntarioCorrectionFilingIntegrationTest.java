@@ -22,6 +22,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -233,6 +235,50 @@ class ExcellerisOntarioCorrectionFilingIntegrationTest extends CarlosTestBase {
         return tx.execute(status -> em.createQuery("select count(p) from PatientLabRouting p where p.labNo = ?1"
                 + " and p.labType = 'HL7' and p.demographicNo = ?2", Long.class)
                 .setParameter(1, report).setParameter(2, patient).getSingleResult());
+    }
+
+    /** When the chart says the filed results were observed. */
+    private List<String> observed() {
+        return tx.execute(status -> em.createQuery("select m.dateObserved from Measurement m where m.demographicId = ?1"
+                        + " and m.type = ?2 order by m.id", java.util.Date.class).setParameter(1, patient).setParameter(2, target)
+                .getResultList().stream()
+                .map(date -> new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(date)).toList());
+    }
+
+    @ParameterizedTest(name = "[{index}] OBR-7 {0}, OBX-14 {1}")
+    @CsvSource({
+            // The collection time of the order, whatever the result line says about its own.
+            "20260312120000, '',                   2026-03-12 12:00:00",
+            "20260312120000, 20260312120000.123,   2026-03-12 12:00:00",
+            "20260312120000, 20260314093000,       2026-03-12 12:00:00",
+            "202603121200,   garbage,              2026-03-12 12:00:00",
+            "20260312120000.250, '',               2026-03-12 12:00:00",
+            // An order with no time of its own: the time of the result, then the date of the report.
+            "'',             20260314093000.5,     2026-03-14 09:30:00",
+            "'',             '',                   2026-03-12 12:00:00",
+    })
+    void shouldFileTheResultWhenItWasCollected_whateverItsOwnTimeLooksLike(String order, String own, String expected)
+            throws Exception {
+        String report = original().replaceFirst("(?m)^(OBR\\|1\\|(?:[^|]*\\|){5})20260312120000", "$1" + order)
+                .replaceFirst("(?m)^(OBX\\|1\\|NM\\|" + localCode + ".*\\|)20260312120000$", "$1" + own);
+        assertThat(report).contains("Synthetic panel 1|||" + order + "|").contains("|7.4|mmol/L|||||F|||" + own + "\n");
+
+        upload(report);
+
+        assertThat(active()).containsExactly("7.4");
+        assertThat(observed()).containsExactly(expected);
+    }
+
+    @Test
+    void shouldKeepTheReportButFileNoMeasurement_whenNoTimeCanBeRead() throws Exception {
+        String undated = original().replace("|||20260312120000", "|||");
+        assertThat(undated).doesNotContain("20260312120000");
+
+        int report = upload(undated);
+
+        assertThat(routedToPatient(report)).as("the report itself is in the chart").isOne();
+        assertThat(active()).as("never filed as observed at the moment of the upload").isEmpty();
+        assertThat(filingQueue.find(report)).isNull();
     }
 
     @Test

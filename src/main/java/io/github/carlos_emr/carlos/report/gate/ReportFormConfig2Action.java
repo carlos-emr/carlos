@@ -23,8 +23,6 @@ package io.github.carlos_emr.carlos.report.gate;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
-import java.util.ResourceBundle;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -81,10 +79,9 @@ public final class ReportFormConfig2Action extends ActionSupport {
             return NONE;
         }
 
-        Locale locale = request.getLocale() != null ? request.getLocale() : Locale.getDefault();
-        ResourceBundle bundle = isPost ? ResourceBundle.getBundle("oscarResources", locale) : null;
+        // The buttons post these words in every language; only their labels are translated.
         String submit = request.getParameter("submit");
-        boolean selectsTable = isPost && bundle.getString("report.reportFormConfig.button.go").equals(submit);
+        boolean selectsTable = isPost && "Go".equals(submit);
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String requiredRight = isPost && !selectsTable ? SecurityInfoManager.WRITE : SecurityInfoManager.READ;
         if (loggedInInfo == null
@@ -94,8 +91,8 @@ public final class ReportFormConfig2Action extends ActionSupport {
         }
 
         if (isPost && !selectsTable) {
-            String submitAdd = bundle.getString("global.btnAdd");
-            String submitDelete = bundle.getString("global.btnDelete");
+            String submitAdd = "Add";
+            String submitDelete = "Delete";
 
             if (submitAdd.equals(submit) || submitDelete.equals(submit)) {
                 String reportId = request.getParameter("id") != null ? request.getParameter("id") : "0";

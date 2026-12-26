@@ -278,6 +278,7 @@
                     <li><a href="#"
                            onclick='popupPage(700,1000,"${pageContext.request.contextPath}/billing/CA/ON/ManageBillingform");return false;'><fmt:message key="admin.admin.ManageBillFrm"/></a></li>
                     </security:oscarSec>
+                    <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="r">
                     <li><a href="#"
                            onclick='popupPage(600,900,"${pageContext.request.contextPath}/billing/CA/BC/ViewBillingPrivateCodeAdjust");return false;'><fmt:message key="admin.admin.ManagePrivFrm"/></a></li>
                     <li><a href="#"
@@ -289,15 +290,22 @@
                     </oscar:oscarPropertiesCheck>
                     <li><a href="#"
                            onclick='popupPage(600,600,"${pageContext.request.contextPath}/billing/CA/BC/showServiceCodeAssocs");return false;'><fmt:message key="admin.admin.ManageServiceDiagnosticCodeAssoc"/></a></li>
+                    </security:oscarSec>
+                    <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="w">
                     <li><a href="#"
                            onclick='popupPage(600,500,"${pageContext.request.contextPath}/billing/CA/BC/supServiceCodeAssocAction");return false;'><fmt:message key="admin.admin.ManageProcedureFeeCodeAssoc"/></a></li>
+                    </security:oscarSec>
+                    <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="r">
                     <li><a href="#"
                            onclick='popupPage(700,1000,"${pageContext.request.contextPath}/billing/CA/BC/ViewBillingManageReferralDoc");return false;'><fmt:message key="admin.admin.ManageReferralDoc"/></a></li>
+                    </security:oscarSec>
 
                     <li><a href="#"
                            onclick='popupPage(700,1000,"${pageContext.request.contextPath}/billing/CA/BC/GenerateTeleplanFile");return false;'><fmt:message key="admin.admin.genTeleplanFile2"/></a></li>
+                    <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="r">
                     <li><a href="#"
                            onclick='popupPage(800,720,"${pageContext.request.contextPath}/billing/CA/BC/SimulateTeleplanFile");return false;'><fmt:message key="admin.admin.simulateSubFile2"/></a></li>
+                    </security:oscarSec>
                     <li><a href="#"
                            onclick='popupPage(800,1000,"${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplan");return false;'><fmt:message key="admin.admin.manageTeleplan"/></a></li>
                     <li><a href="#"
@@ -306,6 +314,7 @@
                            onclick='popupPage(600,800,"${pageContext.request.contextPath}/billing/CA/BC/ViewReconcileReports");return false;'><fmt:message key="admin.admin.reconciliationReports"/></a></li>
                     <li><a href="#"
                            onclick='popUpBillStatus(375,425,"${pageContext.request.contextPath}/billing/CA/BC/ViewBillingAccountReports");return false;'><fmt:message key="admin.admin.AccountingRpts"/></a></li>
+                    <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="w">
                     <li><a href="#"
                            onclick='popupPage(800,1000,"${pageContext.request.contextPath}/billing/CA/BC/reprocessBill");return false;'><fmt:message key="admin.admin.editInvoices"/></a></li>
                     <li><a href="#"
@@ -317,6 +326,7 @@
                             BC MSP Quick Billing
                         </a>
                     </li>
+                    </security:oscarSec>
 
                     <%
                     } else if (oscarVariables.getProperty("billregion", "").equals("ON")) {
@@ -339,16 +349,22 @@
                     <li><a href="#"
                            onclick='popupPage(700,1000, "${pageContext.request.contextPath}/billing/CA/ON/ManageBillingform");return false;'><fmt:message key="admin.admin.btnManageBillingForm"/></a></li>
                     </security:oscarSec>
+                    <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="r">
                     <li><a href="#"
                            onclick='popupPage(700,700, "${pageContext.request.contextPath}/billing/CA/ON/ViewBillingOHIPsimulation");return false;'><fmt:message key="admin.admin.btnSimulationOHIPDiskette"/></a></li>
                     <li><a href="#"
                            onclick='popupPage(700,720, "${pageContext.request.contextPath}/billing/CA/ON/ViewBillingOHIPreport");return false;'><fmt:message key="admin.admin.btnGenerateOHIPDiskette"/></a></li>
+                    </security:oscarSec>
+                    <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="w">
                     <li><a href="#"
                            onclick='popupPage(700,640, "${pageContext.request.contextPath}/billing/CA/ON/ViewBillingCorrection?billing_no=");return false;'><fmt:message key="admin.admin.btnBillingCorrection"/></a></li>
                     <li><a href="#"
                            onclick='popupPage(700,820, "${pageContext.request.contextPath}/billing/CA/ON/BatchBill?service_code=all");return false;'><fmt:message key="admin.admin.btnBatchBilling"/></a></li>
+                    </security:oscarSec>
+                    <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="r">
                     <li><a href="#"
                            onclick='popupPage(700,640, "${pageContext.request.contextPath}/billing/CA/ON/ViewInrReportINR?provider_no=all");return false;'><fmt:message key="admin.admin.btnINRBatchBilling"/></a></li>
+                    </security:oscarSec>
                     <security:oscarSec roleName="<%=roleName$%>" objectName="_admin.billing" rights="w" reverse="<%=false%>">
                     <li><a href="#"
                            onclick='popupPage(600,900, "${pageContext.request.contextPath}/billing/CA/ON/BillingONUpload");return false;'><fmt:message key="admin.admin.uploadMOHFile"/></a></li>
@@ -356,25 +372,31 @@
                     <li><a href="#" onclick='popupPage(600,900, "${pageContext.request.contextPath}/billing/CA/ON/moveMOHFiles");return false;'><fmt:message key="admin.admin.viewMOHFiles"/></a></li>
                     <% } %>
                     </security:oscarSec>
+                    <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="r">
                     <li><a href="#"
                            onclick='popupPage(600,900, "${pageContext.request.contextPath}<%= oscarVariables.getProperty("RA_FORWORD", "/billing/CA/ON/ViewGenRA") %>");return false;'><fmt:message key="admin.admin.btnBillingReconciliation"/></a></li>
+                    </security:oscarSec>
                     <!-- li><a href="#" onclick ='popupPage(600,1000,"${pageContext.request.contextPath}/billing/CA/ON/ViewBillingOBECEA");return false;'><fmt:message key="admin.admin.btnEDTBillingReportGenerator"/></a></li-->
                     <li>
                         <a href="#" onclick='popupPage(800,1000,"${pageContext.request.contextPath}/mcedt/mcedt");return false;'><fmt:message key="admin.admin.mcedt"/></a>
                     </li>
                     </li>
+                    <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="r">
                     <li><a href="#"
                            onclick='popupPage(800,1000,"${pageContext.request.contextPath}/billing/CA/ON/ViewBillStatus");return false;'><fmt:message key="admin.admin.invoiceRpts"/></a></li>
                     <li><a href="#"
                            onclick='popupPage(700,1000,"${pageContext.request.contextPath}/billing/CA/ON/endYearStatement");return false;'><fmt:message key="admin.admin.endYearStatement"/></a></li>
+                    </security:oscarSec>
                     <%if (CarlosProperties.getInstance().getBooleanProperty("rma_enabled", "true")) { %>
                     <li>
                         <a href='#' onclick='popupPage(300,750,"${pageContext.request.contextPath}/admin/ViewClinicNbrManage");return false;'>Manage Clinic NBR Codes</a>
                     </li>
                     <%}%>
+                    <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="w">
                     <li>
                         <a href='#' onclick='popupPage(300,750,"${pageContext.request.contextPath}/billing/CA/ON/managePaymentType");return false;'><fmt:message key="admin.admin.managePaymentType"/></a>
                     </li>
+                    </security:oscarSec>
 
                     <%
                         }

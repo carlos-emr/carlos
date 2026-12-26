@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.documentManager.inbox.InboxIndexViewModel;
 import io.github.carlos_emr.carlos.documentManager.inbox.InboxPageViewModel;
 import io.github.carlos_emr.carlos.documentManager.inbox.InboxViewModelAssembler;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
@@ -67,7 +68,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.sql.SQLException;
-import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -140,7 +140,7 @@ public class DmsInboxManage2Action extends ActionSupport {
         try {
             response.sendRedirect(request.getContextPath() + "/logoutPage");
         } catch (Exception e) {
-            logger.error("Error", e);
+            logger.error("Error: {}", LogSafe.exceptionTrace(e));
         }
         return true;
     }
@@ -340,7 +340,7 @@ public class DmsInboxManage2Action extends ActionSupport {
                             "Provider " + providerNo + " accessed inbox for provider: " + searchProviderNo);
                 }
             } catch (Exception e) {
-                logger.error("Failed to audit cross-provider inbox access", e);
+                logger.error("Failed to audit cross-provider inbox access: {}", LogSafe.exceptionTrace(e));
             }
         }
 
@@ -376,11 +376,12 @@ public class DmsInboxManage2Action extends ActionSupport {
                 endDate);
         categoryData.setPatientFilter(CategoryData.visibilityFor(securityInfoManager, loggedInInfo));
         categoryData.setHrmPatientReadable(HRMReportAccess.inboxPatientFilter(securityInfoManager, loggedInInfo));
+        categoryData.setHrmVersions(SpringUtils.getBean(HrmVersionService.class));
 
         try {
             categoryData.populateCountsAndPatients();
         } catch (SQLException | DataAccessException | IllegalStateException e) {
-            logger.error("Failed to populate inbox category counts", e);
+            logger.error("Failed to populate inbox category counts: {}", LogSafe.exceptionTrace(e));
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             return "error";
         }
@@ -512,22 +513,13 @@ public class DmsInboxManage2Action extends ActionSupport {
                             "Provider " + providerNo + " accessed inbox content for provider: " + searchProviderNo);
                 }
             } catch (Exception e) {
-                logger.error("Failed to audit cross-provider inbox access", e);
-            }
-        }
-
-        Date newestLab = null;
-        String newestDateParam = request.getParameter("newestDate");
-        if (newestDateParam != null && !newestDateParam.isBlank()) {
-            try {
-                newestLab = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").parse(newestDateParam.trim());
-            } catch (ParseException e) {
-                logger.debug("Ignoring malformed newestDate parameter: {}", LogSafe.sanitize(newestDateParam));
+                logger.error("Failed to audit cross-provider inbox access: {}", LogSafe.exceptionTrace(e));
             }
         }
 
         ArrayList<LabResultData> labdocs = new ArrayList<>();
         boolean documentPageOccupied = false;
+        boolean hospitalReportPageOccupied = false;
         boolean inboxDocumentsIncomplete = false;
         Date oldestLab = null;
 
@@ -596,20 +588,21 @@ public class DmsInboxManage2Action extends ActionSupport {
 
         if (!"labs".equals(view) && !"abnormal".equals(view)) {
             HRMResultsData hrmResult = new HRMResultsData();
-            Date hrmUpperBound = endDate != null ? endDate : newestLab;
             Collection<LabResultData> hrmDocuments = hrmResult.populateHRMdocumentsResultsData(
                     loggedInInfo,
-                    searchProviderNo,
+                    // "-1" searches every inbox here, but names the unclaimed reports in the HRM routes.
+                    "-1".equals(searchProviderNo) ? "" : searchProviderNo,
                     patientFirstName,
                     patientLastName,
                     patientHealthNumber,
                     demographicNo,
                     ackStatus,
-                    hrmUpperBound,
+                    endDate,
                     startDate,
                     true,
                     page,
                     pageSize);
+            hospitalReportPageOccupied = hrmResult.isPageOccupied();
             if (hrmDocuments != null) {
                 if (oldestLab == null) {
                     for (LabResultData hrmDocument : hrmDocuments) {
@@ -629,7 +622,7 @@ public class DmsInboxManage2Action extends ActionSupport {
         // Rows this user may not see still took places on this database page, so an empty result
         // is not the end of the inbox: the next offset can hold rows they may see. Page.jsp keeps
         // the infinite scroll going instead of reporting no more reports (Inbox Hub does the same).
-        if (documentPageOccupied && labdocs.isEmpty()) {
+        if ((documentPageOccupied || hospitalReportPageOccupied) && labdocs.isEmpty()) {
             request.setAttribute("inboxPageFiltered", true);
         }
         // An int count cannot carry CR/LF; the taint rule cannot model that.
@@ -814,7 +807,7 @@ public class DmsInboxManage2Action extends ActionSupport {
                 return true;
             }));
         } catch (Exception e) {
-            logger.error("Error", e);
+            logger.error("Error: {}", LogSafe.exceptionTrace(e));
         }
         return writeAddNewQueueResult(HttpServletResponse.SC_OK, success);
     }
@@ -829,7 +822,7 @@ public class DmsInboxManage2Action extends ActionSupport {
         try {
             response.getOutputStream().write(jsonObject.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
         } catch (java.io.IOException ioe) {
-            logger.error("Error", ioe);
+            logger.error("Error: {}", LogSafe.exceptionTrace(ioe));
         }
         return NONE;
     }
@@ -864,7 +857,7 @@ public class DmsInboxManage2Action extends ActionSupport {
             } catch (SecurityException se) {
                 throw se;
             } catch (Exception e) {
-                logger.error("Error", e);
+                logger.error("Error: {}", LogSafe.exceptionTrace(e));
             }
         }
 
@@ -877,7 +870,7 @@ public class DmsInboxManage2Action extends ActionSupport {
         try {
             response.getOutputStream().write(jsonObject.toString().getBytes(StandardCharsets.UTF_8));
         } catch (java.io.IOException ioe) {
-            logger.error("Error", ioe);
+            logger.error("Error: {}", LogSafe.exceptionTrace(ioe));
         }
 
         return null;
@@ -907,7 +900,7 @@ public class DmsInboxManage2Action extends ActionSupport {
             } catch (SecurityException se) {
                 throw se;
             } catch (Exception e) {
-                logger.error("Error", e);
+                logger.error("Error: {}", LogSafe.exceptionTrace(e));
             }
         }
 
@@ -920,7 +913,7 @@ public class DmsInboxManage2Action extends ActionSupport {
         try {
             response.getOutputStream().write(jsonObject.toString().getBytes(StandardCharsets.UTF_8));
         } catch (java.io.IOException ioe) {
-            logger.error("Error", ioe);
+            logger.error("Error: {}", LogSafe.exceptionTrace(ioe));
         }
         return null;
     }
@@ -975,7 +968,7 @@ public class DmsInboxManage2Action extends ActionSupport {
             boolean accepted = completion[0] != -1
                     && completion[0] != org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK;
             int status = accepted ? 500 : failure instanceof SecurityException ? 403 : 500;
-            logger.warn("Document queue completion was not confirmed", failure);
+            logger.warn("Document queue completion was not confirmed: {}", LogSafe.exceptionTrace(failure));
             writeQueueCompletion(status, false, accepted, number);
             return NONE;
         }
@@ -996,7 +989,7 @@ public class DmsInboxManage2Action extends ActionSupport {
         try {
             response.getOutputStream().write(result.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
         } catch (java.io.IOException failure) {
-            logger.error("Could not report document queue completion outcome", failure);
+            logger.error("Could not report document queue completion outcome: {}", LogSafe.exceptionTrace(failure));
             if (!response.isCommitted()) response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
     }
@@ -1031,7 +1024,7 @@ public class DmsInboxManage2Action extends ActionSupport {
                             "Provider " + providerNo + " accessed document queues for provider: " + searchProviderNo);
                 }
             } catch (Exception e) {
-                MiscUtils.getLogger().error("Failed to audit cross-provider inbox access", e);
+                MiscUtils.getLogger().error("Failed to audit cross-provider inbox access: {}", LogSafe.exceptionTrace(e));
             }
         }
         LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);

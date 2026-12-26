@@ -84,6 +84,7 @@ import org.apache.struts2.ServletActionContext;
  * <pre>
  * &lt;action name="logout" class="io.github.carlos_emr.carlos.login.Logout2Action"&gt;
  *     &lt;result name="success" type="redirect"&gt;/index&lt;/result&gt;
+ *     &lt;result name="brokerLogoutDeferred"&gt;/WEB-INF/jsp/login/logout.jsp&lt;/result&gt;
  * &lt;/action&gt;
  * </pre>
  *
@@ -92,6 +93,9 @@ import org.apache.struts2.ServletActionContext;
  * @since 2026-02-10
  */
 public class Logout2Action extends ActionSupport {
+    /** Struts result of a completed CARLOS logout whose ONE ID logout could not be confirmed. */
+    static final String BROKER_LOGOUT_DEFERRED = "brokerLogoutDeferred";
+
     /** Servlet request from Struts2 context */
     HttpServletRequest request = ServletActionContext.getRequest();
 
@@ -204,7 +208,8 @@ public class Logout2Action extends ActionSupport {
      *   <li>Provides PHI-compliant audit trail for security and compliance</li>
      * </ul>
      *
-     * @return String Struts2 result name (always SUCCESS, renders the logout page)
+     * @return String Struts2 result name: SUCCESS for the login page, "brokerLogoutDeferred" for the
+     *         logout page with the ONE ID notice, or NONE after the redirect to the ONE ID logout
      * @see HttpSession#invalidate() for session cleanup
      * @see Cookie#setMaxAge(int) for cookie expiration
      * @see LogAction#addLog for audit logging
@@ -302,14 +307,23 @@ public class Logout2Action extends ActionSupport {
                             .redirectExternalNavigation(response, outcome.endSessionRedirectUrl());
                 }
                 if (outcome.brokerLogoutDeferred()) {
-                    request.setAttribute("oneIdBrokerLogoutDeferred", Boolean.TRUE);
+                    return brokerLogoutDeferred();
                 }
             } catch (java.io.IOException | RuntimeException oneIdErr) {
-                request.setAttribute("oneIdBrokerLogoutDeferred", Boolean.TRUE);
+                return brokerLogoutDeferred();
             }
         }
 
         return SUCCESS;
+    }
+
+    /**
+     * Leads to the logout page with the notice that the ONE ID session may still be open. This result
+     * forwards: the redirect of an ordinary logout would lose the notice with the request.
+     */
+    private String brokerLogoutDeferred() {
+        request.setAttribute("oneIdBrokerLogoutDeferred", Boolean.TRUE);
+        return BROKER_LOGOUT_DEFERRED;
     }
 
     /** The context path where the session cookie lives, then the root; just the root at the root context. */

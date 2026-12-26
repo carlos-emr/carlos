@@ -137,9 +137,6 @@
                 </td>
             </tr>
         </table>
-        Form Needed
-        <input type="checkbox" value="1" name="formNeeded"
-               onClick="isformNeeded();"/>
         <table width="100%">
             <tr>
                 <td colspan="2" class="SectionHead"><a href=#
@@ -153,11 +150,15 @@
                         value="<carlos:encode value='<%= StringUtils.noNull(form.getDemographicNumber()) %>' context="htmlAttribute"/>"/></td>
             </tr>
             <tr>
+                <%-- The save copies these details from the chart, so typing here would be lost. --%>
+                <td colspan="2" id="chartDetailsNote"><fmt:message key="oscar.billing.CA.BC.billingBC.wcb.correction.chartDetails"/></td>
+            </tr>
+            <tr>
                 <td width="50%" align="left" valign="top">
                     <table width="100%">
                         <tr>
-                            <td class="FormLabel">First Name:</td>
-                            <td><input type="text" name="firstName"
+                            <td class="FormLabel"><label for="firstName">First Name:</label></td>
+                            <td><input type="text" name="firstName" id="firstName" readonly
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getFirstName()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
@@ -166,16 +167,18 @@
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getW_mname()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
-                            <td class="FormLabel">Last Name:</td>
-                            <td><input type="text" name="lastName"
+                            <td class="FormLabel"><label for="lastName">Last Name:</label></td>
+                            <td><input type="text" name="lastName" id="lastName" readonly
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getLastName()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
-                            <td class="FormLabel">Date Of Birth:</td>
-                            <td><input type="text" name="yearOfBirth"
+                            <td class="FormLabel"><label for="yearOfBirth">Date Of Birth:</label></td>
+                            <td><fmt:message key="encounter.search.demographicSearch.formBirthMonth" var="birthMonthLabel"/>
+                                <fmt:message key="encounter.search.demographicSearch.formBirthDay" var="birthDayLabel"/>
+                                <input type="text" name="yearOfBirth" id="yearOfBirth" readonly
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getYearOfBirth()) %>' context="htmlAttribute"/>" maxlength="4" size="4"/>
-                                <input type="text" name="monthOfBirth" value="<carlos:encode value='<%= StringUtils.noNull(form.getMonthOfBirth()) %>' context="htmlAttribute"/>"
-                                    maxlength="2" size="2"/> <input type="text" name="dayOfBirth"
+                                <input type="text" name="monthOfBirth" aria-label="${carlos:forHtmlAttribute(birthMonthLabel)}" readonly value="<carlos:encode value='<%= StringUtils.noNull(form.getMonthOfBirth()) %>' context="htmlAttribute"/>"
+                                    maxlength="2" size="2"/> <input type="text" name="dayOfBirth" aria-label="${carlos:forHtmlAttribute(birthDayLabel)}" readonly
                                                                         value="<carlos:encode value='<%= StringUtils.noNull(form.getDayOfBirth()) %>' context="htmlAttribute"/>" maxlength="2"
                                                                         size="2"/> Age:(
                                 <carlos:encode value='<%= StringUtils.noNull(form.getAge()) %>' context="html"/> )
@@ -186,8 +189,8 @@
                             <td><input type="text" name="hin" id="hin" readonly value="<carlos:encode value='<%= StringUtils.noNull(form.getHin()) %>' context="htmlAttribute"/>" /></td>
                         </tr>
                         <tr>
-                            <td class="FormLabel">Gender:</td>
-                            <td><input type="text" readonly="true" name="w_gender"
+                            <td class="FormLabel"><label for="w_gender">Gender:</label></td>
+                            <td><input type="text" readonly="true" name="w_gender" id="w_gender"
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getW_gender()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                     </table>
@@ -200,13 +203,13 @@
                             </td>
                         </tr>
                         <tr>
-                            <td style="width: 100px;" class="FormLabel">Phone:</td>
-                            <td><input type="text" name="w_phone"
+                            <td style="width: 100px;" class="FormLabel"><label for="w_phone">Phone:</label></td>
+                            <td><input type="text" name="w_phone" id="w_phone" readonly
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getW_phone()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
-                            <td style="width: 100px;" class="FormLabel">Address:</td>
-                            <td><input type="text" name="address"
+                            <td style="width: 100px;" class="FormLabel"><label for="address">Address:</label></td>
+                            <td><input type="text" name="address" id="address" readonly
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getAddress()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
@@ -215,8 +218,8 @@
                             </td>
                         </tr>
                         <tr>
-                            <td class="FormLabel">Province:</td>
-                            <td><input type="text" name="province"
+                            <td class="FormLabel"><label for="province">Province:</label></td>
+                            <td><input type="text" name="province" id="province" readonly
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getProvince()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
@@ -281,11 +284,13 @@
                         <tr>
                             <td>Capability:</td>
                             <td><select name="w_capability" id="w_capability">
+                                <option value=""></option>
                                 <option value="Y" <%="Y".equals(form.getW_capability()) ? "selected" : ""%>>Yes</option>
                                 <option value="N" <%="N".equals(form.getW_capability()) ? "selected" : ""%>>No</option>
                             </select></td>
                             <td>Rehab:</td>
                             <td><select name="w_rehab" id="w_rehab">
+                                <option value=""></option>
                                 <option value="Y" <%="Y".equals(form.getW_rehab()) ? "selected" : ""%>>Yes</option>
                                 <option value="N" <%="N".equals(form.getW_rehab()) ? "selected" : ""%>>No</option>
                             </select></td>
@@ -293,11 +298,13 @@
                         <tr>
                             <td>Rehab Type:</td>
                             <td><select name="w_rehabtype" id="w_rehabtype">
+                                <option value=""></option>
                                 <option value="C" <%="C".equals(form.getW_rehabtype()) ? "selected" : ""%>>Work Conditioning</option>
                                 <option value="O" <%="O".equals(form.getW_rehabtype()) ? "selected" : ""%>>Other</option>
                             </select></td>
                             <td>To Follow:</td>
                             <td><select name="w_tofollow" id="w_tofollow">
+                                <option value=""></option>
                                 <option value="Y" <%="Y".equals(form.getW_tofollow()) ? "selected" : ""%>>Yes</option>
                                 <option value="N" <%="N".equals(form.getW_tofollow()) ? "selected" : ""%>>No</option>
                             </select></td>
@@ -307,6 +314,7 @@
             </tr>
             <td>Advisor:</td>
             <td><select name="w_wcbadvisor" id="w_wcbadvisor">
+                <option value=""></option>
                 <option value="Y" <%="Y".equals(form.getW_wcbadvisor()) ? "selected" : ""%>>Yes</option>
                 <option value="N" <%="N".equals(form.getW_wcbadvisor()) ? "selected" : ""%>>No</option>
             </select></td>
@@ -334,11 +342,13 @@
                             <td><select style="font-size:80%;" name="providerNo">
                                 <%
                                     String proFirst = "", proLast = "", proOHIP = "", proNo = "";
+                                    boolean physicianListed = false;
                                     for (Provider p : providerDao.getActiveProviders()) {
                                         if (p.getOhipNo() != null && !p.getOhipNo().isEmpty()) {
                                             proFirst = p.getFirstName();
                                             proLast = p.getLastName();
                                             proOHIP = p.getProviderNo();
+                                            physicianListed |= proOHIP.equals(form.getProviderNo());
                                 %>
                                 <option value="<carlos:encode value='<%= proOHIP %>' context="htmlAttribute"/>" <%=proOHIP.equals(form.getProviderNo()) ? "selected" : ""%>><carlos:encode value='<%= proOHIP %>' context="html"/>                    |
                                     <carlos:encode value='<%= proLast %>' context="html"/>                    ,
@@ -347,7 +357,11 @@
                                 <%
                                         }
                                     }
+                                    if (!physicianListed) {
                                 %>
+                                <%-- An inactive physician. The save reads a blank as "keep the recorded one". --%>
+                                <option value="" selected><carlos:encode value='<%= StringUtils.noNull(form.getProviderNo()) %>' context="html"/></option>
+                                <% } %>
                             </select></td>
                         </tr>
                         <tr>
@@ -363,6 +377,7 @@
                         <tr>
                             <td class="FormLabel">Regular Physician:</td>
                             <td><select name="w_rphysician" id="w_rphysician">
+                                <option value=""></option>
                                 <option value="Y" <%="Y".equals(form.getW_rphysician()) ? "selected" : ""%>>Yes</option>
                                 <option value="N" <%="N".equals(form.getW_rphysician()) ? "selected" : ""%>>No</option>
                             </select></td>
@@ -370,6 +385,7 @@
                         <tr>
                             <td class="FormLabel">Duration:</td>
                             <td><select name="w_duration" id="w_duration">
+                                <option value=""></option>
                                 <option value="1" <%="1".equals(form.getW_duration()) ? "selected" : ""%>>0-6 months</option>
                                 <option value="2" <%="2".equals(form.getW_duration()) ? "selected" : ""%>>7-12 months</option>
                                 <option value="9" <%="9".equals(form.getW_duration()) ? "selected" : ""%>> &gt;
@@ -393,9 +409,12 @@
 
 				</tr>--%>
                         <tr>
-                            <td class="FormLabel">Bill Amount:</td>
-                            <td><input type="text" name="billingAmount"
-                                           value="<carlos:encode value='<%= StringUtils.noNull(form.getBillingAmount()) %>' context="htmlAttribute"/>"/></td>
+                            <td class="FormLabel"><label for="billingAmount">Bill Amount:</label></td>
+                            <td><input type="text" name="billingAmount" id="billingAmount" readonly
+                                           value="<carlos:encode value='<%= StringUtils.noNull(form.getBillingAmount()) %>' context="htmlAttribute"/>"/>
+                                <%-- A correction keeps the billed amount. --%>
+                                <a href="#" id="editBillAmount"
+                                   onclick="popup(700,1000,'${pageContext.request.contextPath}/billing/CA/BC/reprocessBill?billingmaster_no=<carlos:encode value='<%= StringUtils.noNull(form.getId()) %>' context="uriComponent"/>','editBill');return false;"><fmt:message key="oscar.billing.CA.BC.billingBC.wcb.correction.editAmount"/></a></td>
                         </tr>
                         <tr>
                             <td class="FormLabel" title="Internal Adjustment">Int. Adj.</td>
@@ -418,6 +437,7 @@
                         <tr>
                             <td class="FormLabel">Side:</td>
                             <td colspan="2"><select name="w_side" id="w_side">
+                                <option value=""></option>
                                 <option value="B" <%="B".equals(form.getW_side()) ? "selected" : ""%>>Left and Right</option>
                                 <option value="L" <%="L".equals(form.getW_side()) ? "selected" : ""%>>Left</option>
                                 <option value="N" <%="N".equals(form.getW_side()) ? "selected" : ""%>>Not Applicable</option>
@@ -450,10 +470,14 @@
                             <td><% request.setAttribute("serviceLocationValue", StringUtils.noNull(form.getServiceLocation())); %>
                                 <select name="serviceLocation" style="font-size:80%;">
                                 <c:forEach var="bill" items="${billvisit}">
+                                    <c:if test="${bill.visitType eq requestScope['serviceLocationValue']}"><c:set var="locationListed" value="true"/></c:if>
                                     <option value="${carlos:forHtmlAttribute(bill.visitType)}" ${bill.visitType eq requestScope['serviceLocationValue'] ? 'selected' : ''}>
                                             ${carlos:forHtml(bill.description)}
                                     </option>
                                 </c:forEach>
+                                <c:if test="${not locationListed}">
+                                    <option value="${carlos:forHtmlAttribute(requestScope['serviceLocationValue'])}" selected>${carlos:forHtml(requestScope['serviceLocationValue'])}</option>
+                                </c:if>
                             </select></td>
                         </tr>
                         <tr>
@@ -488,6 +512,7 @@
                                         <td class="FormLabel">Disabled from Work:</td>
                                         <td>
                                             <select name="w_work">
+                                                <option value=""></option>
                                                 <option value="Y" <%="Y".equals(form.getW_work()) ? "selected" : ""%>>Yes</option>
                                                 <option value="N" <%="N".equals(form.getW_work()) ? "selected" : ""%>>No</option>
                                             </select>
@@ -521,6 +546,7 @@
                                         <td class="FormLabel">Estimate:</td>
                                         <td>
                                             <select name="w_estimate">
+                                                <option value=""></option>
                                                 <option value="0" <%="0".equals(form.getW_estimate()) ? "selected" : ""%>>At Work</option>
                                                 <option value="1" <%="1".equals(form.getW_estimate()) ? "selected" : ""%>>1-6 days</option>
                                                 <option value="2" <%="2".equals(form.getW_estimate()) ? "selected" : ""%>>7-13 days</option>
@@ -660,7 +686,8 @@
                                                                  name="Button" value="Print" onClick="window.print();">
                     | <%if (!status.equals("S")) {%>
                     <input type="submit" name="submit" value="Submit" />
-                    <input type="submit" name="submit" value="Settle Bill"/>
+                    <%-- A settled claim is not sent again, so settling must not force an answer nobody has. --%>
+                    <input type="submit" name="submit" value="Settle Bill" formnovalidate/>
                     <%}%>
                 </td>
             </tr>
@@ -711,6 +738,20 @@
                 singleClick: true,
                 step: 1
             });
+
+            // WorkSafeBC wants these two answers only after a Yes. The save checks the same.
+            function requireAnswerAfterYes(questionId, answerId) {
+                const question = document.getElementById(questionId);
+                const answer = document.getElementById(answerId);
+                const update = () => {
+                    answer.required = question.value === "Y";
+                };
+                question.addEventListener("change", update);
+                update();
+            }
+
+            requireAnswerAfterYes("w_rphysician", "w_duration");
+            requireAnswerAfterYes("w_rehab", "w_rehabtype");
 
         </script>
     </form>

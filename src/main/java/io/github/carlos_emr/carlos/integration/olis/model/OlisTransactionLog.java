@@ -73,6 +73,9 @@ public class OlisTransactionLog extends AbstractModel<Long> {
     @Column(name = "provider_no", nullable = false, length = 16)
     private String providerNo;
 
+    @Column(name = "requesting_practitioner", length = 96)
+    private String requestingPractitioner;
+
     @Column(name = "demographic_no")
     private Integer demographicNo;
 
@@ -152,6 +155,22 @@ public class OlisTransactionLog extends AbstractModel<Long> {
 
     public void setProviderNo(String providerNo) {
         this.providerNo = providerNo;
+    }
+
+    /**
+     * For whom OLIS was asked. {@link #getProviderNo()} is who started the query, which is {@code SYSTEM} when
+     * CARLOS fetches the results of a practitioner by itself.
+     *
+     * @return String the provider number of the practitioner or, when the clinic registered none, the licence
+     *         (type and number, for example {@code MDL:12345}) or facility that was sent to OLIS; {@code null}
+     *         in entries from before CARLOS recorded it
+     */
+    public String getRequestingPractitioner() {
+        return requestingPractitioner;
+    }
+
+    public void setRequestingPractitioner(String requestingPractitioner) {
+        this.requestingPractitioner = requestingPractitioner;
     }
 
     public Integer getDemographicNo() {

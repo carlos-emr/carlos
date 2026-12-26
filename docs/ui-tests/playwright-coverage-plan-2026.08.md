@@ -23,7 +23,7 @@ unconditional), #3600 (no signal handler in 11 scripts), #2859 (measurement-grap
 Every check is described by the **clicks a user makes**, written as
 `Schedule ▸ Administration ▸ User Management ▸ Add a Provider Record`, using the labels the
 pages render in English. "Schedule" is the post-login day sheet and its top bar
-(Search · Inbox · Tickler · Msg · Consultations · eConsult · eDoc · Report · Ref ·
+(Search · Inbox · Tickler · Msg · Consultations · eDoc · Report · Ref ·
 WorkFlow · Administration · Dashboard · Help, and two icon-only controls on the right,
 Scratch Pad and personal settings — there is **no** Billing control on the top bar; Ontario
 billing is reached through Administration, and the per-appointment `B` badge is a workflow,
@@ -39,8 +39,7 @@ Facility Messages, Issue Editor, Default Encounter Issue and Lookup Field Editor
 Schedule Management, Doctor Content Management, System Management, System Reports,
 Integration, Status and Data Management. The `/administration` shell renders the same groups
 plus Faxes (Configure Fax, Manage Faxes) and Emails (Configure Email, Manage Emails), and
-puts Jobs Management / Job Type Management under System Management and Purge Audit Log under
-Data Management. Paths below use the panel's grouping and say "(shell)" where an item exists
+puts Jobs Management / Job Type Management under System Management. Paths below use the panel's grouping and say "(shell)" where an item exists
 only there.
 
 A URL appears in a path **only where the check must use one**: negative authorisation and
@@ -631,7 +630,7 @@ until the package can be installed with nginx + ModSecurity in CI.
 | `admin-lookup-lists` | Administration ▸ System Management ▸ Manage Lookup Lists; CAISI ▸ Lookup Field Editor | CRUD; the new item is offered where the list is used |
 | `admin-messages` | Administration ▸ CAISI ▸ System Messages / Facility Messages / Default Encounter Issue | CRUD; the message shows on the login page / schedule banner |
 | `admin-issue-editor` | Administration ▸ CAISI ▸ Issue Editor | Add/edit; the issue is offered in the note's issue search |
-| `admin-audit-log` | Administration ▸ System Reports ▸ Security Log Report; Data Management ▸ Purge Audit Log (shell) | Lists the READ/UPDATE audits earlier checks generated (PIPEDA evidence); purge refused without privilege and, with it, only outside the retention window |
+| `admin-audit-log` | Administration ▸ System Reports ▸ Security Log Report | Lists the READ/UPDATE audits earlier checks generated (PIPEDA evidence); the panel offers no way to delete audit rows |
 | `admin-jobs-api-keygen` | Administration ▸ System Management ▸ Jobs Management / Job Type Management (shell), Key Pair Generator; Integration ▸ REST Clients | CRUD; API client create/revoke; key create/manage, public key download |
 | `admin-email-config` | Administration ▸ Emails ▸ Configure Email / Manage Emails (shell) | Save/restore; seeded queue rows; compose/send against a stubbed transport |
 | `admin-misc` | Administration ▸ System Management ▸ Help Link Setting, Clinic/Agency Address, Satellite-sites Admin, Customize Measurements, Customize Disease Registry Quick List, Customize Consult Appointment Instructions, Manage Facilities; Schedule Management ▸ Access Control, Add/Edit Group Preferences; Doctor Content Management ▸ Document Description Template; Reports ▸ Server Logging; Data Management ▸ Database/Document Download (bytes, admin only, refused for others), Update Patient Provider, Fix notes with invalid role (shell) | Each writes and restores its rows |
@@ -721,7 +720,7 @@ shared helper.
   `admin/ViewDbConnection`; the retired `billing/CA/ON/ImportOnRA` duplicate (Upload MOH files
   imports through `ViewGenRA` instead); and several `View*` fragments only
   reachable as includes.
-- **PHR / integrator / eConsult**: the top bar's eConsult opens an external URL; nothing to
+- **PHR / integrator / eConsult**: the eConsult box of a chart opens an external URL; nothing to
   assert locally.
 - **Visual regression by screenshot diff**: the MCP manual tests keep gold screenshots; the
   scripted suite asserts DOM/DB/bytes instead. A pixel-diff tier is a possible later add-on but

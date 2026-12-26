@@ -26,14 +26,24 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager.BillingItem;
 import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
 import io.github.carlos_emr.carlos.entities.WCB;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.commn.dao.BillingCdmServiceCodesDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
+import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
+import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
+import io.github.carlos_emr.carlos.commn.model.BillingService;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -42,6 +52,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
@@ -55,6 +66,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
@@ -62,6 +74,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -82,6 +95,7 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
     private MockedStatic<ServletActionContext> servletActionContextMock;
+    private BillingmasterDAO billingmasterDao;
 
 
     @BeforeEach
@@ -207,6 +221,120 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(BillingCreateBilling2Action.patientsWcbForm(dao, wcbId, 101)).isNull();
         verify(dao, never()).getWCBForm(any());
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = " ")
+    @DisplayName("should send a WCB bill without a WCB form back to the bill form, saying that one is needed")
+    void shouldReturnToTheBillForm_whenAWcbBillNamesNoWcbForm(String wcbId) throws Exception {
+        String key = openBillForPatient(patient("9000000001", ""));
+        if (wcbId != null) {
+            request.setParameter("WCBid", wcbId);
+        }
+
+        assertThat(continueBill("WCB").execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(302);
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing?billKey=" + key);
+        BillingSessionBean staged = BcBillStaging.resume(request);
+        assertThat(staged.takeRefusalMessages()).containsExactly("A WCB Form must be selected.");
+        assertThat(staged.getBillingType()).isEqualTo("WCB");
+        verifyNoInteractions(billingmasterDao);
+    }
+
+    /** Even with the warnings confirmed: a bill whose price is not known cannot be made. */
+    @Test
+    void shouldReturnToTheBillFormNamingTheCode_whenItsPriceIsNotAnAmount() throws Exception {
+        String key = openBillForPatient(patient("9000000001", ""));
+        BillingService mistyped = new BillingService();
+        mistyped.setServiceCode("FAKE1");
+        mistyped.setValue("12,50");
+        mistyped.setGstFlag(false);
+        when(SpringUtils.getBean(BillingServiceDao.class).findByServiceCode("FAKE1")).thenReturn(List.of(mistyped));
+        BillingCreateBilling2Action action = continueBill("MSP");
+        doAnswer(call -> call.getArgument(0) + ": " + String.join(",", call.<String[]>getArgument(1))).when(action)
+                .getText(anyString(), any(String[].class));
+        action.setXml_other1("FAKE1");
+        action.setXml_other1_unit("1");
+        action.setXml_provider("999998");
+        action.setXml_appointment_date("2026-12-01");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing?billKey=" + key);
+        BillingSessionBean staged = BcBillStaging.resume(request);
+        assertThat(staged.takeRefusalMessages())
+                .containsExactly("oscar.billing.CA.BC.billingBC.error.codeWithoutPrice: FAKE1");
+        // What the form shows again.
+        assertThat(staged.getBillingProvider()).isEqualTo("999998");
+        assertThat(staged.getServiceDate()).isEqualTo("2026-12-01");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"MSP", "ICBC", "Pri"})
+    void shouldNotAskForAWcbForm_whenTheBillIsNotAWcbBill(String billType) throws Exception {
+        openBillForPatient(patient("9000000001", ""));
+
+        assertThat(continueBill(billType).execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(response.getRedirectedUrl()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"9000000001,NULL,9000000001", "9000000001,'',9000000001", "123456789,AB,123456789AB", "NULL,NULL,''"},
+            nullValues = "NULL")
+    @DisplayName("should bill the health number as the chart holds it when the card has no version")
+    void shouldBillTheHealthNumberAlone_whenTheCardHasNoVersion(String hin, String version, String billed)
+            throws Exception {
+        openBillForPatient(patient(hin, version));
+
+        assertThat(continueBill("MSP").execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(BcBillStaging.resume(request).getPatientPHN()).isEqualTo(billed);
+    }
+
+    /** Stages a bill for the patient, as opening the bill form does, and names it in the request. */
+    private String openBillForPatient(Demographic patient) {
+        when(securityInfoManager.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
+        createAndRegisterMock(DemographicCustDao.class);
+        createAndRegisterMock(DxresearchDAO.class);
+        createAndRegisterMock(DiagnosticCodeDao.class);
+        createAndRegisterMock(BillingCdmServiceCodesDao.class);
+        createAndRegisterMock(BillingPaymentTypeDao.class);
+        createAndRegisterMock(ProviderDao.class);
+        DemographicManager patients = createAndRegisterMock(DemographicManager.class);
+        when(patients.getDemographic(any(), eq("101"))).thenReturn(patient);
+        when(patients.getDemographic(any(), eq(101))).thenReturn(patient);
+        request.setContextPath("/carlos");
+        request.setSession(new MockHttpSession());
+        BillingSessionBean bill = new BillingSessionBean();
+        bill.setPatientNo("101");
+        String key = BcBillStaging.open(request, bill);
+        request.setParameter(BcBillStaging.KEY_PARAMETER, key);
+        // The billing rules have their own tests; this Continue confirms their warnings.
+        request.setParameter("ignoreWarn", "true");
+        return key;
+    }
+
+    private static Demographic patient(String hin, String version) {
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(101);
+        patient.setLastName("FAKE-Lastname");
+        patient.setFirstName("FAKE-First");
+        patient.setHin(hin);
+        patient.setVer(version);
+        return patient;
+    }
+
+    private BillingCreateBilling2Action continueBill(String billType) {
+        billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
+        BillingCreateBilling2Action action = spy(new BillingCreateBilling2Action());
+        doReturn("A WCB Form must be selected.").when(action)
+                .getText("oscar.billing.CA.BC.billingBC.wcb.error.formRequired");
+        action.setXml_billtype(billType);
+        action.setXml_encounter("O");
+        return action;
     }
 
     @Test

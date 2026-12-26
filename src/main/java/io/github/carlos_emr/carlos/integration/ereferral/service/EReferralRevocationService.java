@@ -34,6 +34,8 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunic
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -43,7 +45,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Consumer;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -52,12 +53,15 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>When a verified {@code revoke-service-request} message is processed (or a local draft/outbound
  * referral is revoked), this service atomically erases all PHI-bearing fields across:</p>
  * <ul>
- *   <li>{@code ereferral_request.payload_json} (set to {@code null})</li>
+ *   <li>{@code ereferral_request.payload_json}, {@code appointments_json} and the waiting correction in
+ *       {@code pending_correction_json} (set to {@code null})</li>
  *   <li>{@code ereferral_communication.message_text} (set to {@code null}, {@code payload_redacted = true})</li>
  *   <li>{@code ereferral_questionnaire_response.response_json} and {@code narrative_html} (set to {@code null})</li>
- *   <li>Any staged revocation-scoped attachment blobs via an optional cleanup hook</li>
  *   <li>Pending outbound retry queue rows for the revoked referral and any linked {@link ConsultationRequest}</li>
  * </ul>
+ *
+ * <p>Attachments that wait for Ocean stay: an attachment batch names only the patient, so it can belong to another
+ * referral that is still going out.</p>
  *
  * <p>Strictly non-PHI tombstone metadata ({@code fhirServiceRequestId}, {@code status = REVOKED},
  * {@code taskStatus = cancelled}, {@code revoked = true}, {@code revokedAt}, correlation audit row)
@@ -67,13 +71,17 @@ import org.springframework.transaction.annotation.Transactional;
  */
 public class EReferralRevocationService {
 
-    /** Summary of the atomic PHI-erasure operation (strictly zero PHI). */
+    /**
+     * Summary of the atomic PHI-erasure operation (strictly zero PHI). {@code partnerNotTold} says that somebody here
+     * has to tell the partner, as {@link #isPartnerNotTold} decides it.
+     */
     public record RevocationReceipt(
             String fhirServiceRequestId,
             boolean found,
             int communicationsErased,
             int questionnaireResponsesErased,
-            LocalDateTime revokedAt) {
+            LocalDateTime revokedAt,
+            boolean partnerNotTold) {
     }
 
     private final EReferralRequestDao requestDao;
@@ -83,7 +91,7 @@ public class EReferralRevocationService {
     private final Clock clock;
     private EReferralMessageLogDao messageLogDao;
     private ConsultationRequestDao consultationRequestDao;
-    private Consumer<Long> stagedAttachmentPurger = ignored -> { };
+    private SmartPlatformConfigDao configDao;
 
     public EReferralRevocationService(
             EReferralRequestDao requestDao,
@@ -99,18 +107,14 @@ public class EReferralRevocationService {
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
-    /**
-     * Registers an optional hook to purge staged revocation-scoped attachment blobs for a request id.
-     *
-     * @param stagedAttachmentPurger Consumer&lt;Long&gt; cleanup hook receiving {@code ereferral_request.id}
-     */
-    public void setStagedAttachmentPurger(Consumer<Long> stagedAttachmentPurger) {
-        this.stagedAttachmentPurger = stagedAttachmentPurger != null ? stagedAttachmentPurger : ignored -> { };
-    }
-
     /** Injects {@link EReferralMessageLogDao} to cancel pending retries and stage outbound revocations. */
     public void setMessageLogDao(EReferralMessageLogDao messageLogDao) {
         this.messageLogDao = messageLogDao;
+    }
+
+    /** Injects {@link SmartPlatformConfigDao} for the partner a revocation notice goes to; without it none is sent. */
+    public void setSmartPlatformConfigDao(SmartPlatformConfigDao configDao) {
+        this.configDao = configDao;
     }
 
     /** Injects {@link ConsultationRequestDao} to cancel linked CARLOS consultation requests on revocation. */
@@ -120,7 +124,8 @@ public class EReferralRevocationService {
 
     /**
      * Atomically revokes an eReferral/eConsult by its FHIR {@code ServiceRequest.id} and erases
-     * every stored PHI field across request, communication, and questionnaire response rows.
+     * every stored PHI field across request, communication, and questionnaire response rows. A referral that is
+     * revoked already keeps the time of its first revocation.
      *
      * @param fhirServiceRequestId String canonical FHIR ServiceRequest id
      * @param actorUser            String CARLOS provider/system actor identifier
@@ -139,8 +144,10 @@ public class EReferralRevocationService {
 
     /**
      * Atomically revokes a locally initiated eReferral/eConsult, cancels pending outbound retries
-     * and linked consultation requests, and optionally enqueues an outbound
-     * {@code revoke-service-request} message for partner delivery.
+     * and linked consultation requests, and optionally leaves an outbound
+     * {@code revoke-service-request} message for the partner: queued when CARLOS can send it now, else kept for an
+     * administrator. A referral that is revoked already gets no
+     * second message.
      */
     @Transactional
     public RevocationReceipt revokeAndErasePhi(
@@ -160,17 +167,28 @@ public class EReferralRevocationService {
             String correlationId,
             boolean enqueueOutboundRevocation) {
         LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
-        Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestId(fhirServiceRequestId);
+        // Locked, so that of two revocations at the same moment the second one sees that the first was made.
+        Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestIdForUpdate(fhirServiceRequestId);
         if (foundOpt.isEmpty()) {
             recordAudit(actorUser, null, clientId, "NOT_FOUND", correlationId, "SERVICE_REQUEST_NOT_FOUND");
-            return new RevocationReceipt(fhirServiceRequestId, false, 0, 0, now);
+            return new RevocationReceipt(fhirServiceRequestId, false, 0, 0, now, false);
         }
 
         EReferralRequest req = foundOpt.get();
         Long reqId = req.getId();
+        if (req.isRevoked()) {
+            // Everything was erased with the first revocation. Its time and its one notice to the partner stay.
+            recordAudit(actorUser, req.getDemographicNo(), clientId, "ALREADY_REVOKED", correlationId, null);
+            return new RevocationReceipt(fhirServiceRequestId, true, 0, 0, req.getRevokedAt(),
+                    messageLogDao != null && isPartnerNotTold(
+                            messageLogDao.findByServiceRequestRef(fhirServiceRequestId), findConfig()));
+        }
 
         // Erase entity fields directly AND issue bulk DAO erasure so both in-memory/detached and DB states clear.
         req.setPayloadJson(null);
+        req.setAppointmentsJson(null);
+        req.setPendingCorrectionJson(null);
+        req.setPendingCorrectionAt(null);
         req.setRevoked(true);
         req.setRevokedAt(now);
         req.setStatus(EReferralRequest.STATUS_REVOKED);
@@ -185,6 +203,7 @@ public class EReferralRevocationService {
         if (comms != null) {
             for (EReferralCommunication comm : comms) {
                 comm.setMessageText(null);
+                comm.setEarlierTextsJson(null);
                 comm.setPayloadRedacted(true);
                 comm.setLastUpdateUser(actorUser);
                 comm.setLastUpdateDate(now);
@@ -209,24 +228,13 @@ public class EReferralRevocationService {
         }
         int bulkQrs = questionnaireResponseDao.erasePhiByRequestId(reqId, now, actorUser);
 
+        boolean partnerNotTold = false;
         if (messageLogDao != null) {
             messageLogDao.cancelPendingByServiceRequestRef(fhirServiceRequestId, actorUser, now);
             if (enqueueOutboundRevocation) {
-                EReferralMessageLog outboundRevoke = new EReferralMessageLog();
-                outboundRevoke.setMessageHeaderId("mh-rev-" + UUID.randomUUID());
-                outboundRevoke.setEventCode(EReferralEventCode.REVOKE_SERVICE_REQUEST.getCode());
-                outboundRevoke.setDirection(EReferralMessageLog.DIRECTION_OUTBOUND);
-                outboundRevoke.setServiceRequestRef(fhirServiceRequestId);
-                outboundRevoke.setCorrelationId(
-                        correlationId != null && !correlationId.isBlank() ? correlationId : UUID.randomUUID().toString());
-                outboundRevoke.setOutcome(EReferralMessageLog.OUTCOME_RETRY_PENDING);
-                outboundRevoke.setRetryCount(0);
-                outboundRevoke.setNextRetryAt(now);
-                outboundRevoke.setDeadLettered(false);
-                outboundRevoke.setCreatedAt(now);
-                outboundRevoke.setLastUpdateUser(actorUser);
-                outboundRevoke.setLastUpdateDate(now);
-                messageLogDao.persist(outboundRevoke);
+                EReferralMessageLog notice = createNotice(fhirServiceRequestId, actorUser, correlationId, now);
+                messageLogDao.persist(notice);
+                partnerNotTold = notice.isDeadLettered();
             }
         }
 
@@ -240,17 +248,71 @@ public class EReferralRevocationService {
             }
         }
 
-        if (reqId != null) {
-            stagedAttachmentPurger.accept(reqId);
-        }
-
         recordAudit(actorUser, req.getDemographicNo(), clientId, "REVOKED_PHI_ERASED", correlationId, null);
         return new RevocationReceipt(
                 fhirServiceRequestId,
                 true,
                 Math.max(erasedComms, bulkComms),
                 Math.max(erasedQrs, bulkQrs),
-                now);
+                now,
+                partnerNotTold);
+    }
+
+    /**
+     * Whether the partner does not know that this clinic revoked a referral and will not learn it unless somebody acts:
+     * a notice exists, none was delivered, and none can be sent with the present settings.
+     *
+     * @param messages the entries of the message log about the referral
+     * @param config   the present settings, or {@code null} when there are none
+     */
+    public static boolean isPartnerNotTold(List<EReferralMessageLog> messages, SmartPlatformConfig config) {
+        List<EReferralMessageLog> notices = messages.stream()
+                .filter(message -> EReferralMessageLog.DIRECTION_OUTBOUND.equals(message.getDirection())
+                        && EReferralEventCode.REVOKE_SERVICE_REQUEST.getCode().equals(message.getEventCode()))
+                .toList();
+        String address = config != null && config.isMessageDeliveryConfigured() ? config.findPartnerMessagingUrl() : null;
+        return !notices.isEmpty() && notices.stream().noneMatch(notice ->
+                EReferralMessageLog.OUTCOME_SENT.equals(notice.getOutcome())
+                        || !notice.isDeadLettered() && notice.isForPartnerAt(address));
+    }
+
+    private SmartPlatformConfig findConfig() {
+        return configDao == null ? null : configDao.findSingleton().orElse(null);
+    }
+
+    /**
+     * The notice for the partner, bound to the address it is for. While it cannot be sent, it is not queued: the queue
+     * would send it on its own whenever messaging is switched on, perhaps months later. It goes straight to the
+     * messages an administrator decides on.
+     */
+    private EReferralMessageLog createNotice(
+            String fhirServiceRequestId, String actorUser, String correlationId, LocalDateTime now) {
+        SmartPlatformConfig config = findConfig();
+        String address = config != null ? config.findPartnerMessagingUrl() : null;
+        EReferralMessageLog notice = new EReferralMessageLog();
+        notice.setMessageHeaderId("mh-rev-" + UUID.randomUUID());
+        notice.setEventCode(EReferralEventCode.REVOKE_SERVICE_REQUEST.getCode());
+        notice.setDirection(EReferralMessageLog.DIRECTION_OUTBOUND);
+        notice.setServiceRequestRef(fhirServiceRequestId);
+        if (address != null) {
+            notice.setPartnerAddress(address);
+        }
+        notice.setCorrelationId(
+                correlationId != null && !correlationId.isBlank() ? correlationId : UUID.randomUUID().toString());
+        notice.setRetryCount(0);
+        if (config != null && config.isMessageDeliveryConfigured()) {
+            notice.setOutcome(EReferralMessageLog.OUTCOME_RETRY_PENDING);
+            notice.setNextRetryAt(now);
+        } else {
+            boolean messagingOn = config != null && config.isEnabled() && config.isDirectMessagingEnabled();
+            notice.setOutcome(EReferralMessageLog.OUTCOME_DEAD_LETTER);
+            notice.setDeadLettered(true);
+            notice.setErrorCategory(messagingOn ? "PARTNER_ENDPOINT_UNCONFIGURED" : "DIRECT_MESSAGING_DISABLED");
+        }
+        notice.setCreatedAt(now);
+        notice.setLastUpdateUser(actorUser);
+        notice.setLastUpdateDate(now);
+        return notice;
     }
 
     private void recordAudit(

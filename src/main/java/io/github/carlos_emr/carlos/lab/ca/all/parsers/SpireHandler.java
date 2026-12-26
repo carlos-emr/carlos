@@ -45,10 +45,12 @@ import java.util.Date;
 import java.util.List;
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 
 import io.github.carlos_emr.carlos.lab.ca.all.spireHapiExt.v23.message.ORU_R01;
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Segment;
@@ -414,13 +416,14 @@ public class SpireHandler implements MessageHandler {
 
     public boolean isOBXAbnormal(int i, int j) {
         try {
-            String abnormalFlag = getOBXAbnormalFlag(i, j);
-
-            if (abnormalFlag.equals("ABN") || abnormalFlag.equals("HI") || abnormalFlag.equals("LOW") || abnormalFlag.equals("CRIT") || abnormalFlag.equals("NA") || abnormalFlag.equals("Unknown")) {
-                return (true);
-            } else {
-                return (false);
+            // Spire has words of its own beside the HL7 codes, and any one of the flags can carry them.
+            for (String abnormalFlag : getOBXAbnormalFlag(i, j).split("~")) {
+                if (abnormalFlag.equals("ABN") || abnormalFlag.equals("HI") || abnormalFlag.equals("LOW") || abnormalFlag.equals("CRIT") || abnormalFlag.equals("NA") || abnormalFlag.equals("Unknown")
+                        || MessageHandler.isAbnormalFlag(abnormalFlag)) {
+                    return (true);
+                }
             }
+            return (false);
 
         } catch (Exception e) {
             return (false);
@@ -429,7 +432,7 @@ public class SpireHandler implements MessageHandler {
 
     public String getOBXAbnormalFlag(int i, int j) {
         try {
-            return (getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags(0).getValue()));
+            return MessageHandler.abnormalFlags(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags());
         } catch (Exception e) {
             return ("");
         }
@@ -500,7 +503,7 @@ public class SpireHandler implements MessageHandler {
     public String getOBXResult(int i, int j) {
         try {
             Terser terser = new Terser(msg);
-            return (getString(Terser.get(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX(), 5, 0, 1, 1)));
+            return TextObservationValue.read(getOBXSegment(i, j), this::getString);
         } catch (Exception e) {
             return ("");
         }
@@ -645,11 +648,10 @@ public class SpireHandler implements MessageHandler {
 
                 for (j = 0; j < msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATIONReps(); j++) {
                     // only check the obx segment for a header if it is one that will be displayed
-                    if (!getOBXName(i, j).equals("")) {
+                    if (!MessageHandler.displayName(this, i, j, "unnamed").isEmpty()) {
                         currentHeader = getObservationHeader(i, j);
 
                         if (!headers.contains(currentHeader)) {
-                            logger.debug("Adding header: '" + currentHeader + "' to list");
                             headers.add(currentHeader);
                         }
                     }
@@ -736,7 +738,7 @@ public class SpireHandler implements MessageHandler {
 
     public String getDOB() {
         try {
-            return (formatDateTime(getString(msg.getRESPONSE().getPATIENT().getPID().getDateOfBirth().getTimeOfAnEvent().getValue())));
+            return DefaultGenericHandler.birthDateAsSent(msg.getRESPONSE().getPATIENT().getPID().getDateOfBirth().getTimeOfAnEvent().getValue());
         } catch (Exception e) {
             return ("");
         }
@@ -745,13 +747,17 @@ public class SpireHandler implements MessageHandler {
     public String getAge() {
         String age = "N/A";
         String dob = getDOB();
+        // The parser of dates would read "10-05-1980" as a day in the year 10.
+        if (!dob.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            return age;
+        }
         try {
             // Some examples
             DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
             java.util.Date date = formatter.parse(dob);
             age = UtilDateUtilities.calcAge(date);
         } catch (ParseException e) {
-            logger.error("Could not get age", e);
+            logger.error("Could not get age: {}", LogSafe.exceptionTrace(e));
 
         }
         return age;
@@ -1016,6 +1022,7 @@ public class SpireHandler implements MessageHandler {
 
     protected String formatDateTime(String plain) {
         if (plain == null || plain.trim().equals("")) return "";
+        plain = ObservationTime.serverDigits(plain);
 
         String dateFormat = "yyyyMMddHHmmss";
         dateFormat = dateFormat.substring(0, plain.length());

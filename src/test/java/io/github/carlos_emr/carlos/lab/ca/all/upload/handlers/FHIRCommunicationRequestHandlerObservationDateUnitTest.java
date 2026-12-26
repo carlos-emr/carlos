@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.support.ConcurrentRounds;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -42,6 +43,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
@@ -74,6 +76,7 @@ import static org.mockito.Mockito.verify;
 @Tag("unit")
 @Tag("lab")
 @DisplayName("FHIR CommunicationRequest observation date")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class FHIRCommunicationRequestHandlerObservationDateUnitTest extends CarlosUnitTestBase {
 
     private static final ZoneId CLINIC_ZONE = ZoneId.of("America/Toronto");

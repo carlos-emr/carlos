@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/EmbeddedLabDocumentLoader.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 168,
-    "lines": 94.64,
-    "instructions": 92.9,
-    "branches": 87.35,
-    "sourceBlob": "82c7b4a223e990b58f7fff46e8caa4f0413465d8"
+    "executableLines": 0,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "293f5f9de6c5c921b5bf7d0dff93016d0c656301"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

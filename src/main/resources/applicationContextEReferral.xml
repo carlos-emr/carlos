@@ -118,7 +118,13 @@
     <bean id="smartDirectOneIdVerifier"
           class="io.github.carlos_emr.carlos.integration.smart.service.SmartDirectOneIdVerifier"
           lazy-init="true">
-        <constructor-arg ref="oneIdGrantEnforcementService"/>
+        <!-- Looked up when a grant is checked: web.xml creates the SMART filters at start-up in
+             every province, and a wrong ONE ID setting must not stop them. -->
+        <constructor-arg>
+            <bean class="org.springframework.beans.factory.config.ObjectFactoryCreatingFactoryBean">
+                <property name="targetBeanName" value="oneIdGrantEnforcementService"/>
+            </bean>
+        </constructor-arg>
     </bean>
 
     <bean id="smartGrantRevocationCollaborator"
@@ -157,6 +163,7 @@
         <constructor-arg ref="smartAuditService"/>
         <constructor-arg ref="smartClock"/>
         <property name="accountLivenessResolver" ref="accountLivenessResolver"/>
+        <property name="transactionManager" ref="transactionManager"/>
     </bean>
 
     <bean id="smartAdminService"
@@ -166,6 +173,7 @@
         <constructor-arg ref="smartClientDao"/>
         <constructor-arg ref="smartSigningKeyDao"/>
         <constructor-arg ref="smartKeyEnvelopeService"/>
+        <constructor-arg ref="smartGrantRevocationCollaborator"/>
         <constructor-arg ref="smartOriginValidator"/>
         <constructor-arg ref="securityInfoManagerImpl"/>
         <constructor-arg ref="smartAuditService"/>
@@ -194,6 +202,7 @@
         <constructor-arg ref="smartAuthorizationService"/>
         <constructor-arg ref="smartDirectOneIdVerifier"/>
         <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="demographicDao"/>
     </bean>
 
     <!-- OntarioMD Contextual Launch Service -->
@@ -215,6 +224,7 @@
         <constructor-arg ref="securityInfoManagerImpl"/>
         <constructor-arg ref="smartAuditService"/>
         <constructor-arg ref="smartClock"/>
+        <property name="authorizationService" ref="smartAuthorizationService"/>
     </bean>
 
     <!-- Ontario eReferral-eConsult DAOs (Batch 11b) -->
@@ -251,14 +261,6 @@
         <constructor-arg ref="smartClock"/>
     </bean>
 
-    <bean id="eReferralStagedAttachmentPurger"
-          class="io.github.carlos_emr.carlos.integration.ereferral.service.EReferralStagedAttachmentPurger"
-          lazy-init="true">
-        <constructor-arg ref="eReferralRequestDao"/>
-        <constructor-arg ref="jpaEReferAttachmentDao"/>
-        <constructor-arg ref="EReferAttachmentDataDaoImpl"/>
-    </bean>
-
     <bean id="eReferralRevocationService"
           class="io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService"
           lazy-init="true">
@@ -267,8 +269,8 @@
         <constructor-arg ref="eReferralQuestionnaireResponseDao"/>
         <constructor-arg ref="smartAuditService"/>
         <constructor-arg ref="smartClock"/>
-        <property name="stagedAttachmentPurger" ref="eReferralStagedAttachmentPurger"/>
         <property name="messageLogDao" ref="eReferralMessageLogDao"/>
+        <property name="smartPlatformConfigDao" ref="smartPlatformConfigDao"/>
         <property name="consultationRequestDao" ref="consultationRequestDao"/>
     </bean>
 
@@ -290,6 +292,14 @@
         <constructor-arg ref="smartAuditService"/>
         <constructor-arg ref="smartClock"/>
         <property name="demographicDao" ref="demographicDao"/>
+    </bean>
+
+    <bean id="eReferralPartnerCredentialService"
+          class="io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService"
+          lazy-init="true">
+        <constructor-arg ref="smartCredentialVaultDao"/>
+        <constructor-arg ref="smartKeyEnvelopeService"/>
+        <constructor-arg ref="smartClock"/>
     </bean>
 
     <bean id="eReferralOutboundTransport"
@@ -326,7 +336,13 @@
         <constructor-arg ref="eReferralQuestionnaireResponseDao"/>
         <constructor-arg ref="securityInfoManagerImpl"/>
         <constructor-arg ref="smartAuditService"/>
+        <constructor-arg ref="fhirR4SearchPageService"/>
     </bean>
+
+    <!-- One instance: the link to a page is answered by another request than the search that made it. -->
+    <bean id="fhirR4SearchPageService"
+          class="io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4SearchPageService"
+          lazy-init="true"/>
 
     <bean id="fhirR4RestEndpointDispatcher"
           class="io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestEndpointDispatcher"

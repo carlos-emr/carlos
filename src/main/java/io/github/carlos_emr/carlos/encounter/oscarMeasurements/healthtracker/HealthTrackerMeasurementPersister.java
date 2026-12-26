@@ -162,6 +162,18 @@ public class HealthTrackerMeasurementPersister {
     }
 
     private List<ValidationFailure> validate(HealthTrackerEntry entry) {
+        return validate(entry, validation.getValidationType(entry.measurementType(), entry.measuringInstruction()));
+    }
+
+    /**
+     * Checks {@code entry} against the given rules without storing it. For a page whose own instruction text is not
+     * in the measurement type catalogue, which therefore has to look the rules up another way.
+     *
+     * @param entry the reading as entered; no component may be {@code null}
+     * @param validations the rules of its measurement type; the first one applies, and an empty list means none
+     * @return the reasons to refuse the reading, empty when it may be stored
+     */
+    public List<ValidationFailure> validate(HealthTrackerEntry entry, List<Validations> validations) {
         List<ValidationFailure> failures = new ArrayList<>();
 
         Double maxValue = Double.valueOf(0);
@@ -171,8 +183,6 @@ public class HealthTrackerMeasurementPersister {
         String regExp = null;
         Boolean numeric = null;
 
-        List<Validations> validations =
-                validation.getValidationType(entry.measurementType(), entry.measuringInstruction());
         if (validations != null && !validations.isEmpty()) {
             Validations v = validations.iterator().next();
             maxValue = v.getMaxValue();
@@ -216,6 +226,8 @@ public class HealthTrackerMeasurementPersister {
         }
         if (!validation.isDate(entry.dateObserved())) {
             failures.add(new ValidationFailure("errors.invalidDate", List.of(label)));
+        } else if (validation.isFutureDate(ConversionUtils.fromDateString(entry.dateObserved()))) {
+            failures.add(new ValidationFailure("errors.futureDate", List.of(label)));
         }
         if (value.length() > MAX_COLUMN_LENGTH) {
             failures.add(new ValidationFailure("errors.maxlength",

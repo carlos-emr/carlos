@@ -188,6 +188,33 @@
         return summary?.operationTerminal === true && summary.resumeRequested === false;
     }
 
+    /**
+     * What a stopped import that is not finished means for the rest of the clinic, or null.
+     * CARLOS stays closed to other users until such an import is resumed, cancelled or abandoned,
+     * so the page names the step that opens it again.
+     */
+    function maintenanceNotice(job, summary = {}, french = false) {
+        summary = summary && typeof summary === 'object' && !Array.isArray(summary) ? summary : {};
+        if (['COMPLETE', 'DRY_RUN_COMPLETE', 'ABANDONED'].includes(job?.state)) return null;
+        if (summary.maintenanceReleasePending === true && summary.maintenanceReleaseState === 'RELEASE_PENDING')
+            return french ? 'L’importation est annulée. CARLOS est en cours de réouverture pour les autres utilisateurs.'
+                : 'The import is cancelled. CARLOS is being opened again for other users.';
+        const asked = summary.maintenanceReleasePending === true;
+        // Another import opened CARLOS since this run's release was put off. Resume would import again and close it.
+        if (asked && summary.maintenanceActive === false)
+            return french ? 'L’importation est annulée. Rien de cette importation n’a été enregistré et CARLOS est ouvert aux autres utilisateurs : il n’y a rien d’autre à faire ici. Pour effacer ce message, utiliser de nouveau « Demander l’annulation ».'
+                : 'The import is cancelled. Nothing from it was saved and CARLOS is open for other users, so nothing more needs to be done here. To clear this message, use Request cancellation again.';
+        if (summary.maintenanceActive !== true || (summary.operationTerminal !== true && !asked)) return null;
+        if (job?.state === 'RECONCILIATION_REQUIRED' || summary.committedUnits !== 0 || summary.alreadyCompleteUnits !== 0)
+            return french ? 'CARLOS reste fermé aux autres utilisateurs, car une partie de cette importation est peut-être déjà dans des dossiers de patients. La reprendre pour la terminer; si elle ne peut pas se terminer, demander à l’administrateur de l’abandonner comme le décrit le guide d’importation CDS.'
+                : 'CARLOS stays closed to other users because part of this import may already be in patient charts. Resume it to finish it; if it cannot finish, ask the administrator to abandon it as the CDS import guide describes.';
+        if (summary.cancelRequested === true)
+            return french ? 'L’importation est annulée, mais CARLOS est encore fermé aux autres utilisateurs. Terminer d’abord toute autre importation ouverte, puis utiliser de nouveau « Demander l’annulation » ici. Si CARLOS reste fermé, demander à l’administrateur de suivre le guide d’importation CDS.'
+                : 'The import is cancelled, but CARLOS is still closed to other users. Finish any other open import first, then use Request cancellation here again. If CARLOS stays closed, ask the administrator to follow the CDS import guide.';
+        return french ? 'CARLOS est fermé aux autres utilisateurs tant que cette importation est ouverte. Rien de cette importation n’a été enregistré : la reprendre, ou l’annuler pour rouvrir CARLOS.'
+            : 'CARLOS is closed to other users while this import is open. Nothing from it was saved: resume it, or cancel it to open CARLOS again.';
+    }
+
     function recoveryControls(summary = {}) {
         const fatalReview = summary.reviewErrorCode === 'REVIEW_WORKER_FATAL'
             || summary.workerAlert === 'REVIEW_WORKER_FATAL';
@@ -391,7 +418,7 @@
         return offset;
     }
 
-    const api = {API_VERSION, API_VERSION_HEADER, jobStatusUrl, friendlyState, uploadPresentation, uploadRemoval, refusedBeforeAcceptance, jobPresentation, monitorAcceptedRun, readOpenedJobStatus, statusPresentation, boundedIds, latestUploadAttempt, mayStopPolling, recoveryControls, indexedSourceValuePath, reviewEligibility,
+    const api = {API_VERSION, API_VERSION_HEADER, jobStatusUrl, friendlyState, uploadPresentation, uploadRemoval, refusedBeforeAcceptance, jobPresentation, monitorAcceptedRun, readOpenedJobStatus, statusPresentation, boundedIds, latestUploadAttempt, mayStopPolling, maintenanceNotice, recoveryControls, indexedSourceValuePath, reviewEligibility,
         effectiveOptions, sha256, boundedJson, apiResponse, postChunk, verifyPrefix};
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     global.CarlosCdsImport = api;
@@ -831,7 +858,9 @@
                 draftAlert.hidden = !(Number.isSafeInteger(latestSummary.inactiveDraftCount) && latestSummary.inactiveDraftCount > 0);
                 draftAlert.textContent = draftAlert.hidden ? '' : text.inactiveDrafts + latestSummary.inactiveDraftCount;
                 const operational = [];
-                if (latestSummary.maintenanceReleasePending === true) operational.push(text.release
+                const closed = maintenanceNotice(data.job, latestSummary, fr);
+                if (closed) operational.push(closed);
+                else if (latestSummary.maintenanceReleasePending === true) operational.push(text.release
                     + String(latestSummary.maintenanceReleaseState || 'UNKNOWN').slice(0, 96));
                 const recovery = recoveryControls(latestSummary);
                 if (recovery.resumePending) operational.push(text.resumePending);

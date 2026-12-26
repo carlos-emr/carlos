@@ -32,9 +32,14 @@ import java.util.List;
  * @param reference                    String the dispense's own id, or its entry address when it has none
  * @param pharmacyService              boolean whether the event is a pharmacy service
  * @param category                     String the dispense category code as returned, or {@code null}
+ * @param status                       DispenseStatus what became of the dispense, or {@code null} when DHDR
+ *                                     sent no status or one that says nothing
  * @param dispensed                    DhdrEventDate the dispensed date, or {@code null}
  * @param pickedUp                     DhdrEventDate the pickup date, or {@code null}
  * @param genericName                  String the generic name, or {@code null}
+ * @param productName                  String the product's own name, usually its brand name, or {@code null}.
+ *                                     It is never put in {@code genericName}, which groups and filters
+ * @param ingredients                  List&lt;String&gt; the ingredients a compound lists, each with its strength
  * @param strength                     String the strength, or {@code null}
  * @param strengthIsProductDescription boolean whether {@code strength} holds the whole product
  *                                     description because neither strength nor form was returned
@@ -61,9 +66,12 @@ public record DhdrDispenseEvent(
         String reference,
         boolean pharmacyService,
         String category,
+        DispenseStatus status,
         DhdrEventDate dispensed,
         DhdrEventDate pickedUp,
         String genericName,
+        String productName,
+        List<String> ingredients,
         String strength,
         boolean strengthIsProductDescription,
         String dosageForm,
@@ -84,6 +92,16 @@ public record DhdrDispenseEvent(
         String groupKey,
         DhdrPatientIdentity patient) {
 
+    /** What became of a dispense, as DHDR reports it. */
+    public enum DispenseStatus {
+        /** It took place. */
+        COMPLETED,
+        /** The pharmacy reversed it, or its record was deleted: it does not say what the patient received. */
+        REVERSED,
+        /** Any other state DHDR reports, such as cancelled, declined, stopped or on hold. */
+        NOT_COMPLETED
+    }
+
     /** Which kind of product number {@code drugIdentifier} is. */
     public enum DrugIdentifierType {
         /** A Health Canada Drug Identification Number. */
@@ -94,9 +112,19 @@ public record DhdrDispenseEvent(
 
     /** Copies the lists so the value stays immutable. */
     public DhdrDispenseEvent {
+        ingredients = ingredients == null ? List.of() : List.copyOf(ingredients);
         dosages = dosages == null ? List.of() : List.copyOf(dosages);
         reasonsForUse = reasonsForUse == null ? List.of() : List.copyOf(reasonsForUse);
         rxNumbers = rxNumbers == null ? List.of() : List.copyOf(rxNumbers);
+    }
+
+    /**
+     * @return boolean whether DHDR says the dispense was reversed or not completed. Such an event is
+     *         listed and marked, but never counted. An event without a status is not one of them:
+     *         nothing says that it did not take place.
+     */
+    public boolean notCompleted() {
+        return status == DispenseStatus.REVERSED || status == DispenseStatus.NOT_COMPLETED;
     }
 
     /**
@@ -119,9 +147,12 @@ public record DhdrDispenseEvent(
         private String reference;
         private boolean pharmacyService;
         private String category;
+        private DispenseStatus status;
         private DhdrEventDate dispensed;
         private DhdrEventDate pickedUp;
         private String genericName;
+        private String productName;
+        private List<String> ingredients = List.of();
         private String strength;
         private boolean strengthIsProductDescription;
         private String dosageForm;
@@ -160,6 +191,11 @@ public record DhdrDispenseEvent(
             return this;
         }
 
+        public Builder status(DispenseStatus value) {
+            this.status = value;
+            return this;
+        }
+
         public Builder dispensed(DhdrEventDate value) {
             this.dispensed = value;
             return this;
@@ -172,6 +208,16 @@ public record DhdrDispenseEvent(
 
         public Builder genericName(String value) {
             this.genericName = value;
+            return this;
+        }
+
+        public Builder productName(String value) {
+            this.productName = value;
+            return this;
+        }
+
+        public Builder ingredients(List<String> value) {
+            this.ingredients = value;
             return this;
         }
 
@@ -270,8 +316,8 @@ public record DhdrDispenseEvent(
          * @return DhdrDispenseEvent the event
          */
         public DhdrDispenseEvent build() {
-            return new DhdrDispenseEvent(reference, pharmacyService, category, dispensed, pickedUp,
-                    genericName, strength, strengthIsProductDescription, dosageForm, dosages,
+            return new DhdrDispenseEvent(reference, pharmacyService, category, status, dispensed, pickedUp,
+                    genericName, productName, ingredients, strength, strengthIsProductDescription, dosageForm, dosages,
                     daysSupply, quantity, refillsRemaining, quantityRemaining, prescriber, pharmacy,
                     pharmacistName, drugIdentifier, drugIdentifierType, reasonsForUse, rxNumbers,
                     serviceType, serviceDescription, groupKey, patient);

@@ -24,10 +24,12 @@ package io.github.carlos_emr;
 
 import io.github.carlos_emr.carlos.db.DBPreparedHandlerParam;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import java.sql.ResultSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.MockedStatic;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,6 +44,7 @@ import static org.mockito.Mockito.mockStatic;
  */
 @Tag("unit")
 @DisplayName("Appointment main bean report query parameters")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class AppointmentMainBeanUnitTest {
     @Test
     void shouldExposeNoClinicalCursorApi_forLegacyConfiguration() {

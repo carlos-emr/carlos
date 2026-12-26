@@ -58,7 +58,11 @@
 <%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
      encoded where it is used: a translation may contain a quote (French "Ce laboratoire n'a pas"),
      which ended the string, so the script failed to parse in that language. --%>
+<fmt:message key="oscarMDS.segmentDisplay.unnamedTest" var="unnamedTest"/>
 <fmt:message key="oscarMDS.index.msgConfirmAcknowledgeUnmatched" var="confirmAcknowledgeUnmatchedMessage"/>
+<fmt:message key="oscarMDS.segmentDisplay.msgConfirmRemoveLabel" var="msgConfirmRemoveLabel"/>
+<fmt:message key="oscarMDS.segmentDisplay.msgLabelRequired" var="msgLabelRequired"/>
+<fmt:message key="oscarMDS.segmentDisplay.msgLabelNotSaved" var="msgLabelNotSaved"/>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
@@ -215,10 +219,13 @@
     }
 
 
+    // UpdateStatus saves a comment under the signed-in provider, whichever provider's list is open.
+    labCommentProviderNo = '<carlos:encode value='<%= loggedInInfo.getLoggedInProviderNo() %>' context="javaScript"/>';
+
     getComment = function (labid, action, version) {
         var ver = (version !== undefined && version !== null) ? version : <%=version%>;
         var ret = true;
-        var text = "V" + ver + "commentText" + labid + document.getElementById("providerNo").value;
+        var text = "V" + ver + "commentText" + labid + labCommentProviderNo;
 
         var commentVal = "";
 
@@ -226,10 +233,8 @@
         if (textEl != null) {
             // Use textContent (not innerHTML) to get decoded text, preventing
             // progressive HTML-entity double-encoding on each comment edit cycle.
-            commentVal = textEl.textContent;
-            if (commentVal == null) {
-                commentVal = "";
-            }
+            // The page writes a space before the comment.
+            commentVal = textEl.textContent.trim();
         }
         var commentID = "comment_" + labid;
 
@@ -328,8 +333,8 @@
         }
         var data = new URLSearchParams(new FormData(document.getElementById(formid))).toString();
 
-        var label = "V" + ver + "commentLabel" + labid + document.getElementById("providerNo").value;
-        var text = "V" + ver + "commentText" + labid + document.getElementById("providerNo").value;
+        var label = "V" + ver + "commentLabel" + labid + labCommentProviderNo;
+        var text = "V" + ver + "commentText" + labid + labCommentProviderNo;
         var commentID = "comment_" + labid;
         var newComment;
 
@@ -384,21 +389,40 @@
         if (labForm && ackForm && labForm.label && ackForm.label) {
             labForm.label.value = ackForm.label.value;
         }
-        var url = '<%=request.getContextPath()%>' + "/lab/CA/ALL/createLabLabel";
-        var data = new URLSearchParams(new FormData(document.getElementById(labFormId))).toString();
-        CarlosAjax.request(url, {
-            method: 'POST', parameters: data
+        var data = new URLSearchParams(new FormData(document.getElementById(labFormId)));
+        changeLabLabel(data, labelid.replace('label_', ''), data.get('label'));
+    };
 
+    removeLabLabel = function (segmentId) {
+        if (!confirm('${carlos:forJavaScript(msgConfirmRemoveLabel)}')) return;
+        var data = new URLSearchParams(new FormData(document.getElementById('labLabelForm' + segmentId)));
+        data.delete('label');
+        data.set('removeLabel', 'true');
+        changeLabLabel(data, segmentId, '');
+    };
+
+    // The preview shows the change only once the server has stored it.
+    changeLabLabel = function (data, segmentId, stored) {
+        CarlosAjax.request('<%=request.getContextPath()%>' + "/lab/CA/ALL/createLabLabel", {
+            method: 'POST', parameters: data.toString(),
+            onSuccess: function () {
+                var labelSpanEl = document.getElementById('labelspan_' + segmentId);
+                if (labelSpanEl) {
+                    labelSpanEl.textContent = "";
+                    var italicEl = document.createElement("i");
+                    italicEl.textContent = " Label: " + (stored || '(not set)');
+                    labelSpanEl.appendChild(italicEl);
+                }
+                var labelEl = document.getElementById('label_' + segmentId);
+                if (labelEl) labelEl.value = "";
+                var removeEl = document.getElementById('removeLabel_' + segmentId);
+                if (removeEl) removeEl.hidden = !stored;
+            },
+            onFailure: function (transport) {
+                alert(transport.status === 400 && !data.has('removeLabel')
+                    ? '${carlos:forJavaScript(msgLabelRequired)}' : '${carlos:forJavaScript(msgLabelNotSaved)}');
+            }
         });
-        var labelSpanEl = document.getElementById(labelspanid);
-        var labelEl = document.getElementById(labelid);
-        if (labelSpanEl && labelEl) {
-            labelSpanEl.textContent = "";
-            var italicEl = document.createElement("i");
-            italicEl.textContent = " Label: " + labelEl.value;
-            labelSpanEl.appendChild(italicEl);
-            labelEl.value = "";
-        }
     };
 </script>
 <div id="labdoc_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>">
@@ -482,7 +506,10 @@
                                     Label
                                 </button>
                                 <%} %>
-
+                                <button type="button" id="removeLabel_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>"
+                                        <% if (label.isEmpty()) { %>hidden<% } %>
+                                        onClick="removeLabLabel('<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>')"><fmt:message key="oscarMDS.segmentDisplay.btnRemoveLabel"/>
+                                </button>
 
                                 <input type="text" id="label_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" name="label" value=""/>
                                 <% String labelval = "";
@@ -769,6 +796,22 @@
                                             </div>
                                         </td>
                                     </tr>
+                                    <%
+                                        String patientRemark = handler.getNteForPID();
+                                        if (patientRemark != null && !patientRemark.isEmpty()) { %>
+                                    <tr>
+                                        <td>
+                                            <div class="FieldData">
+                                                <strong>Remarks:</strong>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div class="FieldData">
+                                                <carlos:encode value='<%= patientRemark %>' context="htmlWithBreakMarkers"/>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    <% } %>
                                 </table>
                             </td>
                         </tr>
@@ -913,8 +956,8 @@
                                                         commentTitle = "comment: ";
                                                     }
                                                 %>
-                                                <span id="<%="V" + j + "commentLabel" + SafeEncode.forHtmlAttribute(segmentID) + SafeEncode.forHtmlAttribute(report.getProviderNo())%>"><%=commentTitle%></span><span
-                                                    id="<%="V" + j + "commentText" + SafeEncode.forHtmlAttribute(segmentID) + SafeEncode.forHtmlAttribute(report.getProviderNo())%>"> <%=report.getComment() == null ? "" : SafeEncode.forHtml(report.getComment())%></span>
+                                                <span id="<%="V" + j + "commentLabel" + SafeEncode.forHtmlAttribute(segmentID) + SafeEncode.forHtmlAttribute(report.getOscarProviderNo())%>"><%=commentTitle%></span><span
+                                                    id="<%="V" + j + "commentText" + SafeEncode.forHtmlAttribute(segmentID) + SafeEncode.forHtmlAttribute(report.getOscarProviderNo())%>"> <%=report.getComment() == null ? "" : SafeEncode.forHtml(report.getComment())%></span>
 
                                                 <br>
                                                 <% }
@@ -972,7 +1015,8 @@
             <tr>
                 <td bgcolor="#FFCC00" width="300" valign="bottom">
                     <div class="Title2">
-                        <carlos:encode value='<%= headers.get(i) %>' context="html"/>
+                        <carlos:encode value='<%= org.apache.commons.lang3.StringUtils.removeEnd(headers.get(i), OlisHl7DisplayHandler.ORDER_INFORMATION) %>' context="html"/>
+                        <% if (headers.get(i).endsWith(OlisHl7DisplayHandler.ORDER_INFORMATION)) { %>- <fmt:message key="oscarMDS.segmentDisplay.orderInformation"/><% } %>
                     </div>
                 </td>
                 <%--<td align="right" bgcolor="#FFCC00" width="100">&nbsp;</td>--%>
@@ -1029,7 +1073,8 @@
 
 
                         for (k = 0; k < obxCount; k++) {
-                            String obxName = handler.getOBXName(j, k);
+                            // Blank for a row that the parser hides on purpose; a result without a name shows its code.
+                            String obxName = MessageHandler.displayName(handler, j, k, (String) pageContext.getAttribute("unnamedTest"));
                             boolean isAllowedDuplicate = false;
                             if (handler.getMsgType().equals("PATHL7")) {
                                 //if the obxidentifier and result name are any of the following, they must be displayed (they are the Excepetion to Excelleris TX/FT duplicate result name display rules)
@@ -1038,11 +1083,14 @@
                                     isAllowedDuplicate = true;
                                 }
                             }
-                            boolean b2 = !obxName.equals(""), b3 = handler.getObservationHeader(j, k).equals(headers.get(i));
+                            boolean b2 = !obxName.equals(""), b3 = headers.get(i).equals(MessageHandler.headingOf(handler, j, k));
+                            // MEDITECH sends imaging and pathology reports as lines of text without a name.
+                            boolean narrativeLine = handler instanceof MEDITECHHandler && obxName.isEmpty()
+                                    && (!handler.getOBXResult(j, k).isBlank() || handler.getOBXCommentCount(j, k) > 0);
                             if (handler.getMsgType().equals("EPSILON")) {
                                 b2 = true;
                                 b3 = true;
-                            } else if (handler.getMsgType().equals("HHSEMR")) {
+                            } else if (handler.getMsgType().equals("HHSEMR") || narrativeLine) {
                                 b2 = true;
                             }
 
@@ -1108,6 +1156,7 @@
                         <% } else { %>
                         <carlos:encode value='<%= embeddedDocument != null && embeddedDocument.status() == EmbeddedLabDocumentLoader.Status.TEXT ? handler.getOBXEmbeddedDocumentText(j, k) : handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/>
                         <% } %>
+                        <%@ include file="/WEB-INF/jspf/lab-blocked-marker.jspf" %>
                     </td>
 
                     <td align="center">
@@ -1133,6 +1182,7 @@
                         <% } else { %>
                         <pre style="margin:0px 0px 0px 100px;"><carlos:encode value='<%= embeddedDocument != null && embeddedDocument.status() == EmbeddedLabDocumentLoader.Status.TEXT ? handler.getOBXEmbeddedDocumentText(j, k) : handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/></pre>
                         <% } %>
+                        <%@ include file="/WEB-INF/jspf/lab-blocked-marker.jspf" %>
                     </td>
                 </tr>
                 <%@ include file="/WEB-INF/jspf/lab-embedded-pdf-preview.jspf" %>
@@ -1146,7 +1196,7 @@
                     <td valign="top" align="left"><%= obrFlag ? "&nbsp; &nbsp; &nbsp;" : "&nbsp;" %><a
                             href="${pageContext.request.contextPath}/lab/CA/ON/ViewLabValues?testName=<%=URLEncoder.encode(obxName, StandardCharsets.UTF_8)%>&amp;demo=<carlos:encode value='<%= demographicID %>' context="uriComponent"/>&amp;labType=HL7&amp;identifier=<%=URLEncoder.encode(handler.getOBXIdentifier(j, k), StandardCharsets.UTF_8)%>" onclick="popupStart('660','900',this.href); return false;"><carlos:encode value='<%= obxName %>' context="html"/>
                     </a></td>
-                    <td align="right"><carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/>
+                    <td align="right"><carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/><%@ include file="/WEB-INF/jspf/lab-blocked-marker.jspf" %>
                     </td>
 
                     <td align="center">
@@ -1165,7 +1215,7 @@
                 <%} else { %>
                 <tr bgcolor="<%=(linenum % 2 == 1 ? highlight : "")%>" class="NormalRes">
                     <td valign="top" align="left" colspan="8">
-                        <pre style="margin:0px 0px 0px 100px;"><carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/></pre>
+                        <pre style="margin:0px 0px 0px 100px;"><carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/><%@ include file="/WEB-INF/jspf/lab-blocked-marker.jspf" %></pre>
                     </td>
                 </tr>
                 <%
@@ -1195,7 +1245,7 @@
                     // row below for its Download PDF link and preview; text keeps the narrative layout
                     // (and the CELLPATHR RTF rendering).
                     if (isUnstructuredDoc && !isEmbeddedDocumentResult && !isUndisplayableEmbeddedDocument) {
-                        if (handler.getOBXIdentifier(j, k).equalsIgnoreCase(handler.getOBXIdentifier(j, k - 1)) && (obxCount > 1)) {%>
+                        if (MessageHandler.isSameTestAsRowBefore(handler, j, k, (String) pageContext.getAttribute("unnamedTest")) && (obxCount > 1)) {%>
                     <td valign="top" align="left"><%= obrFlag ? "&nbsp; &nbsp; &nbsp;" : "&nbsp;" %><a
                             href="${pageContext.request.contextPath}/lab/CA/ON/ViewLabValues?testName=<%=URLEncoder.encode(obxName, StandardCharsets.UTF_8)%>&amp;demo=<carlos:encode value='<%= demographicID %>' context="uriComponent"/>&amp;labType=HL7&amp;identifier=<%=URLEncoder.encode(handler.getOBXIdentifier(j, k), StandardCharsets.UTF_8)%>" onclick="popupStart('660','900',this.href); return false;"></a><%
 	                                   				}
@@ -1216,11 +1266,11 @@
 											    	// Reversing this order would encode the <br> tags themselves.
 											    	String rtfText = SafeEncode.forHtml(doc.getText(0, doc.getLength())).replaceAll("\n", "<br>");
 											    	String disclaimer = "<br>IMPORTANT DISCLAIMER: You are viewing a PREVIEW of the original report. The rich text formatting contained in the original report may convey critical information that must be considered for clinical decision making. Please refer to the ORIGINAL report, by clicking 'Print', prior to making any decision on diagnosis or treatment.";%>
-                    <td align="left"><%= rtfText + disclaimer %>
+                    <td align="left"><%= rtfText + disclaimer %><%@ include file="/WEB-INF/jspf/lab-blocked-marker.jspf" %>
                     </td>
                     <%} %><%
                         else{%>
-                    <td align="left"><carlos:encode value='<%= embeddedDocument != null && embeddedDocument.status() == EmbeddedLabDocumentLoader.Status.TEXT ? handler.getOBXEmbeddedDocumentText(j, k) : handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/>
+                    <td align="left"><carlos:encode value='<%= embeddedDocument != null && embeddedDocument.status() == EmbeddedLabDocumentLoader.Status.TEXT ? handler.getOBXEmbeddedDocumentText(j, k) : handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/><%@ include file="/WEB-INF/jspf/lab-blocked-marker.jspf" %>
                     </td>
                     <%} %>
                     <%
@@ -1234,9 +1284,17 @@
                         }
                     }//end of isUnstructuredDoc
 
-                    else {//if it isn't a PATHL7 doc
+                    else if (narrativeLine) { %>
+                    <td align="left" colspan="5"><carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/><%@ include file="/WEB-INF/jspf/lab-blocked-marker.jspf" %>
+                    </td>
+                    <td align="center"><carlos:encode value='<%= handler.getTimeStamp(j, k) %>' context="html"/>
+                    </td>
+                    <td align="center"><carlos:encode value='<%= handler.getOBXResultStatus(j, k) %>' context="html"/>
+                    </td>
+                    <%
+                    } else {//if it isn't a PATHL7 doc
                         //if there are duplicate FT/TX obxNames, only display the first (only if handler is PATHL7)
-                        if (handler.getMsgType().equals("PATHL7") && !isAllowedDuplicate && (obxCount > 1) && handler.getOBXIdentifier(j, k).equalsIgnoreCase(handler.getOBXIdentifier(j, k - 1)) && (handler.getOBXValueType(j, k).equals("TX") || handler.getOBXValueType(j, k).equals("FT"))) {
+                        if (handler.getMsgType().equals("PATHL7") && !isAllowedDuplicate && (obxCount > 1) && MessageHandler.isSameTestAsRowBefore(handler, j, k, (String) pageContext.getAttribute("unnamedTest")) && (handler.getOBXValueType(j, k).equals("TX") || handler.getOBXValueType(j, k).equals("FT"))) {
                     %>
                     <td valign="top" align="left"><%= obrFlag ? "&nbsp; &nbsp; &nbsp;" : "&nbsp;" %><a
                             href="${pageContext.request.contextPath}/lab/CA/ON/ViewLabValues?testName=<%=URLEncoder.encode(obxName, StandardCharsets.UTF_8)%>&amp;demo=<carlos:encode value='<%= demographicID %>' context="uriComponent"/>&amp;labType=HL7&amp;identifier=<%=URLEncoder.encode(handler.getOBXIdentifier(j, k), StandardCharsets.UTF_8)%>" onclick="popupStart('660','900',this.href); return false;"></a><%
@@ -1251,7 +1309,7 @@
                         // Not for an ED row: a PATHL7 ED's getOBXResult is the encoded document, which the
                         // shared cell below turns into the Download PDF link or the text value.
                         if (embeddedDocument == null && (handler.getOBXResult(j, k) != null && handler.getOBXResult(j, k).length() > 100) && isSGorCDC) {%>
-                    <td align="left"><carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/>
+                    <td align="left"><carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/><%@ include file="/WEB-INF/jspf/lab-blocked-marker.jspf" %>
                     </td>
                     <%
                     } else {%>
@@ -1259,7 +1317,7 @@
                         if (isEmbeddedDocumentResult) {
                     %>
                     <td align="right"><a
-                            href="<%= SafeEncode.forHtmlAttribute(embeddedDocumentHref) %>" class="lab-embedded-pdf-download"><fmt:message key="lab.embeddedPdf.download"/></a></td>
+                            href="<%= SafeEncode.forHtmlAttribute(embeddedDocumentHref) %>" class="lab-embedded-pdf-download"><fmt:message key="lab.embeddedPdf.download"/></a><%@ include file="/WEB-INF/jspf/lab-blocked-marker.jspf" %></td>
                     <%
                     } else {
                     %>
@@ -1280,6 +1338,7 @@
                                                     <% } else { %>
                                                     <carlos:encode value='<%= handler.getOBXResult( j, k) %>' context="htmlWithBreakMarkers"/>
                                                     <% } %>
+                                                    <%@ include file="/WEB-INF/jspf/lab-blocked-marker.jspf" %>
                                                 </td><%}%>
                     <% } %>
                     <td align="center">
@@ -1322,14 +1381,14 @@
                     //}
 
                     //for ( j=0; j< OBRCount; j++){
-                        if (headers.get(i).equals(handler.getObservationHeader(j, 0))) {
+                        if (headers.get(i).equals(handler.getOBRCommentHeader(j))) {
                 %>
                 <%
                     for (k = 0; k < handler.getOBRCommentCount(j); k++) {
                         // the obrName should only be set if it has not been
                         // set already which will only have occured if the
                         // obx name is "" or if it is the same as the obr name
-                        if (!obrFlag && handler.getOBXName(j, 0).equals("")) {
+                        if (!obrFlag && MessageHandler.displayName(handler, j, 0, "unnamed").isEmpty()) {
                 %>
                 <tr bgcolor="<%=(linenum % 2 == 1 ? highlight : "")%>">
                     <td valign="top" align="left"><carlos:encode value='<%= handler.getOBRName(j) %>' context="html"/>
@@ -1345,11 +1404,12 @@
                         <pre style="margin:0px 0px 0px 100px;"><carlos:encode value='<%= handler.getOBRComment(j, k) %>' context="htmlWithBreakMarkers"/></pre>
                     </td>
                 </tr>
-                <% if (!handler.getMsgType().equals("HHSEMR") && !handler.getMsgType().equals("TRUENORTH")) {
-                    if (handler.getOBXName(j, k).equals("")) {
+                <% if (!handler.getMsgType().equals("HHSEMR") && !handler.getMsgType().equals("TRUENORTH")
+                        && !handler.getMsgType().equals("MEDITECH")) { // its lines of text stand above, each once
+                    if (MessageHandler.displayName(handler, j, k, "unnamed").isEmpty()) {
                         String result = handler.getOBXResult(j, k);%>
                 <tr bgcolor="<%=(linenum % 2 == 1 ? highlight : "")%>">
-                    <td colspan="7" valign="top" align="left"><carlos:encode value='<%= result %>' context="htmlWithBreakMarkers"/>
+                    <td colspan="7" valign="top" align="left"><carlos:encode value='<%= result %>' context="htmlWithBreakMarkers"/><% if (result != null && !result.isEmpty()) { %><%@ include file="/WEB-INF/jspf/lab-blocked-marker.jspf" %><% } %>
                     </td>
                 </tr>
                 <%

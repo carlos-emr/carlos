@@ -3,6 +3,7 @@
 const { randomUUID, createHash } = require('node:crypto');
 const fs = require('node:fs');
 const h = require('./playwright-harness');
+const { chartContextFields } = require('./chart-context-token');
 const { enableGroupNotes, programFacilityId } = require('./group-note-settings');
 const { waitForNavbars } = require('../echart-navbar-modules-playwright-checks');
 const { readPatientState, assertPatientStateUnchanged } = require('../echart-two-patient-isolation-playwright-checks');
@@ -229,7 +230,7 @@ async function checkGroupNoteFullView(s, { fixture }) {
   };
   const allowed = makeLogin('doctor');
   const recordDenied = makeLogin('doctor');
-  const reporterDenied = makeLogin(moduleRole);
+  const otherRoleReader = makeLogin(moduleRole);
   fixture.lockPatient(allowed, patients[1].id, ['_eChart']);
   // The read route's module gates are _eChart and notes. A demographic exclusion
   // exercises the independent central record boundary while those grants remain.
@@ -249,6 +250,7 @@ async function checkGroupNoteFullView(s, { fixture }) {
     discharge_from_transfer,admission_status,lastUpdateDate) VALUES (${patients[0].id},${program},
     ${q(allowed.providerNo)},NOW(),0,0,'current',NOW()),(${patients[1].id},${program},
     ${q(allowed.providerNo)},NOW(),0,0,'current',NOW())`);
+  // The note editor stores reporter role 0 while programs are off, and no role has that number.
   for (const [kind, patient] of [['shared', patients[1]], ['unlinked', patients[1]], ['control', patients[0]]]) {
     const note = { kind, patient, author: allowed.providerNo, uuid: randomUUID(),
       body: `${marker}-GROUP-${kind} <b>literal & café 中文</b>\n${'retained shared text '.repeat(8)}${marker}-${kind}-END` };
@@ -257,7 +259,7 @@ async function checkGroupNoteFullView(s, { fixture }) {
       history,uuid,signed,signing_provider_no,locked,archived,include_issue_innote,position,program_no,
       reporter_caisi_role,reporter_program_team,appointmentNo,encounter_type) VALUES (NOW(),'2000-01-02',${patient.id},
       ${q(note.author)},${q(note.body)},${q(`${marker}-${kind}-CUMULATIVE`)},${q(note.uuid)},1,${q(note.author)},0,0,0,0,
-      ${q(kind === 'control' ? program : '0')},${q(reporterRole)},'0',0,'')`, 'group expansion note');
+      ${q(kind === 'control' ? program : '0')},${q(kind === 'shared' ? '0' : reporterRole)},'0',0,'')`, 'group expansion note');
   }
   const shared = notes.find(note => note.kind === 'shared');
   h.assert(sql.value(`SELECT COUNT(*) FROM GroupNoteLink WHERE noteId IN (${notes.map(note => note.id).join(',')})
@@ -375,15 +377,15 @@ async function checkGroupNoteFullView(s, { fixture }) {
       denied(await apiRead(reader, shared, { target: patients[1].id, token: chartToken }));
       await controlRead(reader, control, { token: chartToken });
     });
-    await s.step('recipient record and global reporter role remain independent group-read boundaries', async () => {
-      for (const login of [recordDenied, reporterDenied]) {
-        const session = await loginAs(login);
-        const control = notes.find(note => note.kind === (login === recordDenied ? 'shared' : 'control'));
-        const target = login === recordDenied ? patients[1].id : patients[0].id;
-        await controlRead(session, control, { target });
-        denied(await apiRead(session, shared));
-        await controlRead(session, control, { target });
-      }
+    await s.step('a restricted recipient record refuses the shared note, and any other reader of the chart may expand it', async () => {
+      const restricted = await loginAs(recordDenied);
+      await controlRead(restricted, shared, { target: patients[1].id });
+      denied(await apiRead(restricted, shared));
+      await controlRead(restricted, shared, { target: patients[1].id });
+      // Programs are forced off, so the reporter role decides neither the patient's own notes nor a group note.
+      const otherRole = await loginAs(otherRoleReader);
+      await controlRead(otherRole, notes.find(note => note.kind === 'control'));
+      await controlRead(otherRole, shared);
     });
     await s.step('disabling group notes blocks expansion for the same reader', async () => {
       const control = notes.find(note => note.kind === 'control');
@@ -429,8 +431,7 @@ async function checkGroupNoteFullView(s, { fixture }) {
           && (!chartToken || form.token === chartToken)
           // Programs are forced off since #7199: the chart is captured in program 0 whatever program it was
           // opened with; the token signs patient:program:nonce (#7276).
-          && /^([1-9]\d*):0:[A-Za-z0-9_-]{22}$/.exec(Buffer.from(form.token.split('.')[0], 'base64url').toString('utf8'))?.[1]
-            === patients[0].id
+          && chartContextFields(form.token).slice(0, 2).join(':') === `${patients[0].id}:0`
           && /^(?:0|-1|[1-9]\d*)$/.test(form.note), 'Owned group chart retirement identity changed');
         if (!['0', '-1'].includes(form.note)) h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_note
           WHERE note_id=${form.note} AND demographic_no=${form.patient}`) === '1', 'Retirement note belongs to another patient');

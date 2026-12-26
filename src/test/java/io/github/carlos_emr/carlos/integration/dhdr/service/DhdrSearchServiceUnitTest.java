@@ -47,6 +47,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataAccessResourceFailureException;
 
@@ -310,7 +312,6 @@ class DhdrSearchServiceUnitTest {
         assertThat(result.transactionId()).isEqualTo(100L);
         assertThat(result.organisationName()).isEqualTo("FAKE Clinic");
         assertThat(result.printToken()).isEqualTo("token-1");
-        assertThat(result.patientsDiffer()).isFalse();
         assertThat(result.dhdrPatient().familyName()).isEqualTo("FAKE-Tester");
         DhdrTransactionRecord row = loggedRows(1).get(0);
         assertThat(row.outcome()).isEqualTo(DhdrSearchOutcome.RESULTS);
@@ -329,6 +330,43 @@ class DhdrSearchServiceUnitTest {
         assertThat(result.outcome()).isEqualTo(DhdrSearchOutcome.NO_RECORDS);
         assertThat(result.printToken()).isNull();
         verifyNoInteractions(resultCache);
+    }
+
+    @Test
+    @DisplayName("should report the reply unreadable, not empty, when it holds records but no event")
+    void shouldReturnUnreadable_whenNoReturnedRecordGivesAnEvent() {
+        reply(DhdrGatewayExchange.Kind.SUCCESS, 200, withUnreadEntries(page(null, "FAKE-Tester"), 2));
+
+        DhdrSearchResult result = service.search(request, "999998", available(), command());
+
+        assertThat(result.outcome()).isEqualTo(DhdrSearchOutcome.UNREADABLE_RESPONSE);
+        assertThat(result.supportRef()).isNotNull();
+        assertThat(loggedRows(1)).extracting(DhdrTransactionRecord::outcome)
+                .containsExactly(DhdrSearchOutcome.UNREADABLE_RESPONSE);
+        verifyNoInteractions(resultCache);
+    }
+
+    @Test
+    @DisplayName("should show the events that were read, and count the records that were not over all pages")
+    void shouldCountUnreadRecords_overEveryPage() {
+        reply(DhdrGatewayExchange.Kind.SUCCESS, 200, withUnreadEntries(page(NEXT, "FAKE-Tester"), 2));
+        reply(DhdrGatewayExchange.Kind.SUCCESS, 200, withUnreadEntries(page(null, "FAKE-Tester", "2026-11-01"), 1));
+
+        DhdrSearchResult result = service.search(request, "999998", available(), command());
+
+        assertThat(result.outcome()).isEqualTo(DhdrSearchOutcome.RESULTS);
+        assertThat(result.events()).hasSize(1);
+        assertThat(result.unreadEntries()).isEqualTo(3);
+        assertThat(result.isTruncated()).isFalse();
+        assertThat(result.withPrintToken("token-2").unreadEntries()).isEqualTo(3);
+        assertThat(result.reasonCode()).isNull();
+    }
+
+    /** The page with entries added that name an address and hold no resource. */
+    private static String withUnreadEntries(String page, int count) {
+        String unread = String.join(",",
+                java.util.Collections.nCopies(count, "{\"fullUrl\":\"urn:uuid:FAKE-no-resource\"}"));
+        return page.replace("\"entry\":[", "\"entry\":[" + unread + (page.contains("\"entry\":[]") ? "" : ","));
     }
 
     @Test
@@ -456,6 +494,65 @@ class DhdrSearchServiceUnitTest {
     }
 
     @Test
+    @DisplayName("should say the patient was not found when a 404 carries DHDR's not-found error")
+    void shouldReturnPatientNotFound_forNotFoundError() {
+        reply(DhdrGatewayExchange.Kind.HTTP_ERROR, 404, outcomeBody("error", "not-found",
+                "Not found: ECID for requested Patient ID"));
+
+        DhdrSearchResult result = service.search(request, "999998", available(), command());
+
+        assertThat(result.outcome()).isEqualTo(DhdrSearchOutcome.PATIENT_NOT_FOUND);
+        assertThat(result.httpStatus()).isEqualTo(404);
+        assertThat(result.issues()).singleElement()
+                .satisfies(issue -> assertThat(issue.code()).isEqualTo("not-found"));
+        assertThat(loggedRows(1).get(0).outcome()).isEqualTo(DhdrSearchOutcome.PATIENT_NOT_FOUND);
+    }
+
+    @ParameterizedTest(name = "{0} {1} {2} -> {3}")
+    @CsvSource({
+            "404, error, not-supported, NOT_AVAILABLE",
+            "404, information, not-found, NOT_AVAILABLE",
+            "403, error, not-found, NOT_AVAILABLE",
+            "500, error, not-found, SERVICE_ERROR"
+    })
+    @DisplayName("should not take another error reply for an unknown patient")
+    void shouldKeepStatusOutcome_withoutNotFoundError(
+            int status, String severity, String code, DhdrSearchOutcome expected) {
+        reply(DhdrGatewayExchange.Kind.HTTP_ERROR, status, outcomeBody(severity, code, "FAKE text"));
+
+        assertThat(service.search(request, "999998", available(), command()).outcome()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "<html>FAKE not found</html>"})
+    @DisplayName("should keep a 404 without a FHIR body as not available")
+    void shouldReturnNotAvailable_forBare404(String body) {
+        reply(DhdrGatewayExchange.Kind.HTTP_ERROR, 404, body);
+
+        assertThat(service.search(request, "999998", available(), command()).outcome())
+                .isEqualTo(DhdrSearchOutcome.NOT_AVAILABLE);
+    }
+
+    @Test
+    @DisplayName("should not report the patient as unknown when only a later page was not found")
+    void shouldKeepPageFailure_whenLaterPageNotFound() {
+        replyPage(NEXT, "FAKE-Tester");
+        reply(DhdrGatewayExchange.Kind.HTTP_ERROR, 404, outcomeBody("error", "not-found", "FAKE page is gone"));
+
+        DhdrSearchResult result = service.search(request, "999998", available(), command());
+
+        assertThat(result.outcome()).isEqualTo(DhdrSearchOutcome.NOT_AVAILABLE);
+        assertThat(result.truncation()).isEqualTo(DhdrSearchResult.Truncation.PAGE_FAILED);
+    }
+
+    private static String outcomeBody(String severity, String code, String text) {
+        return """
+            {"resourceType":"OperationOutcome","issue":[{"severity":"%s","code":"%s","details":{"text":"%s"}}]}
+            """.formatted(severity, code, text);
+    }
+
+    @Test
     @DisplayName("should say whether the page may reconnect unasked when DHDR answers 401")
     void shouldReportConnectUnasked_whenUnauthorized() {
         reply(DhdrGatewayExchange.Kind.HTTP_ERROR, 401, "");
@@ -496,6 +593,76 @@ class DhdrSearchServiceUnitTest {
     }
 
     @Test
+    @DisplayName("should keep the events sent with a consent block, follow the pages and stay blocked")
+    void shouldCollectUnblockedEvents_afterConsentBlock() {
+        reply(DhdrGatewayExchange.Kind.SUCCESS, 200,
+                withConsentBlock(page(NEXT, "FAKE-Tester", "2026-11-01", "2026-11-02")));
+        reply(DhdrGatewayExchange.Kind.SUCCESS, 200, withConsentBlock(page(null, "FAKE-Tester", "2026-12-01")));
+
+        DhdrSearchResult result = service.search(request, "999998", available(), command());
+
+        assertThat(result.outcome()).isEqualTo(DhdrSearchOutcome.CONSENT_BLOCKED);
+        assertThat(result.events()).extracting(event -> event.dispensed().display())
+                .containsExactly("2026-12-01", "2026-11-02", "2026-11-01");
+        assertThat(result.truncation()).isEqualTo(DhdrSearchResult.Truncation.NONE);
+        assertThat(result.printToken()).isEqualTo("token-1");
+        // The decision on the block is recorded against the search row that reported it.
+        assertThat(result.transactionId()).isEqualTo(100L);
+        assertThat(result.supportRef()).isEqualTo("SR-100");
+        loggedRows(2);
+    }
+
+    @Test
+    @DisplayName("should name the page that reported the block when an earlier page did not")
+    void shouldReferToBlockedPage_whenBlockComesLater() {
+        replyPage(NEXT, "FAKE-Tester", "2026-11-01");
+        reply(DhdrGatewayExchange.Kind.SUCCESS, 200, withConsentBlock(page(null, "FAKE-Tester", "2026-12-01")));
+
+        DhdrSearchResult result = service.search(request, "999998", available(), command());
+
+        assertThat(result.outcome()).isEqualTo(DhdrSearchOutcome.CONSENT_BLOCKED);
+        assertThat(result.events()).hasSize(2);
+        assertThat(result.transactionId()).isEqualTo(101L);
+        assertThat(result.supportRef()).isEqualTo("SR-101");
+    }
+
+    @Test
+    @DisplayName("should apply the event limit to the events sent with a consent block")
+    void shouldTruncateBlockedResult_atEventLimit() {
+        reply(DhdrGatewayExchange.Kind.SUCCESS, 200,
+                withConsentBlock(page(NEXT, "FAKE-Tester", "2026-11-01", "2026-11-02", "2026-11-03")));
+
+        DhdrSearchResult result = service.search(request, "999998",
+                DhdrAvailability.available(settings(2, 240)), command());
+
+        assertThat(result.outcome()).isEqualTo(DhdrSearchOutcome.CONSENT_BLOCKED);
+        assertThat(result.events()).hasSize(2);
+        assertThat(result.truncation()).isEqualTo(DhdrSearchResult.Truncation.EVENT_LIMIT);
+        loggedRows(1);
+    }
+
+    @Test
+    @DisplayName("should stay blocked and partial when a page after the block fails")
+    void shouldStayBlocked_whenLaterPageFails() {
+        reply(DhdrGatewayExchange.Kind.SUCCESS, 200, withConsentBlock(page(NEXT, "FAKE-Tester", "2026-11-01")));
+        reply(DhdrGatewayExchange.Kind.HTTP_ERROR, 503, null);
+
+        DhdrSearchResult result = service.search(request, "999998", available(), command());
+
+        assertThat(result.outcome()).isEqualTo(DhdrSearchOutcome.CONSENT_BLOCKED);
+        assertThat(result.events()).hasSize(1);
+        assertThat(result.truncation()).isEqualTo(DhdrSearchResult.Truncation.PAGE_FAILED);
+        assertThat(result.transactionId()).isEqualTo(100L);
+    }
+
+    /** The page with the entry added that says the patient has blocked some records. */
+    private static String withConsentBlock(String page) {
+        return page.replace("\"entry\":[", """
+            "entry":[{"resource":{"resourceType":"OperationOutcome","issue":[{"severity":"warning","code":"suppressed",
+              "details":{"coding":[{"code":"CONSENT_EXISTS"}]}}]}},""");
+    }
+
+    @Test
     @DisplayName("should report a reply that is not readable FHIR")
     void shouldReturnUnreadable_forGarbageBody() {
         reply(DhdrGatewayExchange.Kind.SUCCESS, 200, "<html>FAKE</html>");
@@ -533,8 +700,8 @@ class DhdrSearchServiceUnitTest {
     }
 
     @Test
-    @DisplayName("should say when the documents describe more than one person")
-    void shouldFlagPatientsDiffer_whenDocumentsDisagree() {
+    @DisplayName("should keep every event with its own patient when the documents describe more than one person")
+    void shouldKeepEachPatient_whenDocumentsDisagree() {
         String two = "{\"resourceType\":\"Bundle\",\"type\":\"searchset\",\"entry\":["
                 + entryOf(page(null, "FAKE-Tester", "2026-11-01")) + ","
                 + entryOf(page(null, "FAKE-Other", "2026-11-02")) + "]}";
@@ -542,8 +709,9 @@ class DhdrSearchServiceUnitTest {
 
         DhdrSearchResult result = service.search(request, "999998", available(), command());
 
-        assertThat(result.events()).hasSize(2);
-        assertThat(result.patientsDiffer()).isTrue();
+        assertThat(result.events()).extracting(event -> event.patient().familyName())
+                .containsExactly("FAKE-Other", "FAKE-Tester");
+        assertThat(result.dhdrPatient().familyName()).isEqualTo("FAKE-Other");
     }
 
     /** The single entry of a one-event page, for building a page of mixed events. */
@@ -586,20 +754,6 @@ class DhdrSearchServiceUnitTest {
     @DisplayName("should treat no status as no response")
     void shouldMapMissingStatus_toNotResponding() {
         assertThat(DhdrSearchService.httpOutcome(null)).isEqualTo(DhdrSearchOutcome.NOT_RESPONDING);
-    }
-
-    @Test
-    @DisplayName("should compare two identities without regard to letter case, spaces or a version code")
-    void shouldCompareIdentities_ignoringCaseAndVersionCode() {
-        DhdrPatientIdentity a = new DhdrPatientIdentity(List.of("FAKE-Ada"), "FAKE-Tester", "9999999999AB",
-                "female", LocalDate.of(1980, 2, 29));
-        DhdrPatientIdentity b = new DhdrPatientIdentity(List.of(" fake-ada "), "fake-tester", "9999999999",
-                "FEMALE", LocalDate.of(1980, 2, 29));
-        DhdrPatientIdentity c = new DhdrPatientIdentity(List.of("FAKE-Ada"), "FAKE-Tester", "9999999999",
-                "female", LocalDate.of(1980, 3, 1));
-
-        assertThat(DhdrSearchService.samePerson(a, b)).isTrue();
-        assertThat(DhdrSearchService.samePerson(a, c)).isFalse();
     }
 
     /** A clock the scripted gateway moves forward by the time each call takes. */

@@ -277,6 +277,26 @@ class PatientConsentManagerUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        @DisplayName("should record a changed decision as explicit, but leave implied consent alone when nothing changed")
+        void shouldMakeTheConsentExplicit_onlyWithANewDecision() {
+            ConsentType ct = createActiveConsentType(1, "EMAIL");
+            Consent existing = new Consent();
+            setConsentId(existing, 10);
+            existing.setConsentType(ct);
+            existing.setDemographicNo(100);
+            existing.setExplicit(false);
+            when(mockConsentTypeDao.find(1)).thenReturn(ct);
+            when(mockConsentDao.findByDemographicAndConsentTypeId(100, ct.getId())).thenReturn(existing);
+
+            manager.addEditConsentRecord(loggedInInfo, 100, 1, true, false);
+            assertThat(existing.isExplicit()).as("saved again without a new decision").isFalse();
+
+            manager.addEditConsentRecord(loggedInInfo, 100, 1, true, true);
+            manager.addEditConsentRecord(loggedInInfo, 100, 1, true, false);
+            assertThat(existing.isExplicit()).as("refused, then agreed").isTrue();
+        }
+
+        @Test
         @DisplayName("should return false when consent type not found")
         void shouldReturnFalse_whenConsentTypeNotFound() {
             when(mockConsentTypeDao.find(999)).thenReturn(null);

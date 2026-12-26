@@ -731,7 +731,8 @@
       "sources": [
         "pom.xml",
         "scripts/ci/run-package-lifecycle.py",
-        "scripts/ci/run-package-lifecycle-cell.py"
+        "scripts/ci/run-package-lifecycle-cell.py",
+        "scripts/ci/check_main_changes.py"
       ],
       "implementation": "The six migrations V1.0.59.27 through V1.0.59.32 exist on both pinned heads; verify history, entity/manifest/consent behavior and supported upgrades. Preserve historical migration bytes; use forward repair if needed. Add upgrades from both older supported installs and the current main schema.",
       "cases": "ON and BC fresh, N-1 upgrade, resumed OSCAR19 import; long text beyond former capacities, BCAR2007 urine culture, archive values/timestamps, duplicate/live consent history and idempotent reapply; pinned CLI/manifest/schema hashes; imported appointment name and RxSummary behavior. If a main-to-release path is unsupported, refuse before mutation.",
@@ -744,6 +745,7 @@
         "build",
         "packaged-full",
         "scope-and-main-disposition",
+        "main-changes-restored",
         "deb-clean-upgrade-reinstall",
         "debian-python",
         "o19-generator-python",
@@ -1881,6 +1883,10 @@
             {
               "name": "shouldRenderFreeFlowForm_toTextLayerPdfWithNoPageDivs",
               "container": "EFormBrowserPdfService browser smoke test"
+            },
+            {
+              "name": "shouldCountBrokenPictures_whenSameFileLoadedEarlier",
+              "container": "EFormBrowserPdfService browser smoke test"
             }
           ]
         },
@@ -2112,7 +2118,31 @@
               "container": ""
             },
             {
+              "name": "shouldKeepEveryCharacter_ofALargeDebit",
+              "container": ""
+            },
+            {
+              "name": "shouldTakeTheDayFromTheInvoice_whenTheColumnCutTheTypedDate",
+              "container": ""
+            },
+            {
               "name": "shouldExcludeInvalidStoredDates_onlyWhenFilteringServiceOrPaymentDates",
+              "container": ""
+            },
+            {
+              "name": "shouldFindTheBillOfThePeriod_whenItsServiceDateWasStoredAsTyped",
+              "container": ""
+            },
+            {
+              "name": "shouldGiveThePaymentReportsTheDay_whenTheServiceDateWasStoredAsTyped",
+              "container": ""
+            },
+            {
+              "name": "shouldKeepTheStoredServiceDate_whenTheInvoiceHasNoDate",
+              "container": ""
+            },
+            {
+              "name": "shouldDownloadEveryPdf_whenServiceDatesWereStoredAsTyped",
               "container": ""
             }
           ]
@@ -5235,6 +5265,26 @@
               "name": "shouldLetARootDelegatedOperatorAbandonABrowserStartedRun_forItsProviderOnly",
               "container": "",
               "check": "java-cds-transfer-import"
+            },
+            {
+              "name": "shouldOpenCarlosAgain_whenARunThatWroteNothingIsCancelled",
+              "container": "",
+              "check": "java-cds-transfer-import"
+            },
+            {
+              "name": "shouldKeepCarlosClosedAndSaySo_whenACancelledRunHasWrittenAChart",
+              "container": "",
+              "check": "java-cds-transfer-import"
+            },
+            {
+              "name": "shouldOpenCarlosAgain_whenTheWorkerOfACancelledRunDied",
+              "container": "",
+              "check": "java-cds-transfer-import"
+            },
+            {
+              "name": "shouldLeaveCarlosClosedForALaterFailure_whenTheReleasedRunOnlyDeliversItsReports",
+              "container": "",
+              "check": "java-cds-transfer-import"
             }
           ]
         },
@@ -5499,39 +5549,6 @@
                   "container": ""
                 }
               ]
-            }
-          ]
-        },
-        "io.github.carlos_emr.carlos.managers.AuditLogPurgeMariaDbIntegrationTest": {
-          "check": "java-native-generated",
-          "cases": [
-            {
-              "name": "shouldRestoreEveryDeletedValue_whenPurgingThroughTheLastInstantOfTheDay",
-              "container": ""
-            },
-            {
-              "name": "shouldRetainRowsAndReleaseLocks_whenDumpFailsTimesOutOrOmitsRows",
-              "container": ""
-            },
-            {
-              "name": "shouldRetainBackedUpRows_whenAuditRecordingFailsBeforeDelete",
-              "container": ""
-            },
-            {
-              "name": "shouldSerializePurgesAndPreserveLateHistoricalRows_whenAnotherWriterRuns",
-              "container": ""
-            },
-            {
-              "name": "shouldRecordPurgeAuditWithoutBlocking_whenAllExistingRowsAreEligible",
-              "container": ""
-            },
-            {
-              "name": "shouldUseLiveCredentials_whenApplicationUserHasQuotedPassword",
-              "container": ""
-            },
-            {
-              "name": "shouldRetainCompletedBackupsAndReportFailure_whenALaterCohortFails",
-              "container": ""
             }
           ]
         },
@@ -5812,6 +5829,149 @@
               "container": ""
             }
           ]
+        },
+        "io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MshDaoIntegrationTest": {
+          "check": "java-native-generated",
+          "cases": [
+            {
+              "name": "shouldListThePatientsOwnReport_whenTheRowNumbersDiffer",
+              "container": "PathNet reports of one patient"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.eform.EFormApColumnLookupIntegrationTest": {
+          "check": "java-native-bc-flyway",
+          "cases": [
+            {
+              "name": "shouldRunEveryBundledQuery_onTheInstalledSchema",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.lab.ca.all.upload.UndatedCdlReportDaoIntegrationTest": {
+          "check": "java-native-generated",
+          "cases": [
+            {
+              "name": "shouldChangeNothing_forOtherOrUnreadableReports",
+              "container": ""
+            },
+            {
+              "name": "shouldLinkTheCorrectedReportToTheFirstOne_onceBothAreDated",
+              "container": ""
+            },
+            {
+              "name": "shouldLeaveTheReportUndated_withoutAReadableDate(String)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldLeaveTheReportUndated_withoutAReadableDate(String)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldLeaveTheReportUndated_withoutAReadableDate(String)[2]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldLeaveTheReportUndated_withoutAReadableDate(String)[3]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldLeaveTheReportUndated_withoutAReadableDate(String)[4]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldLeaveTheReportUndated_withoutAReadableDate(String)[5]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldLeaveTheReportUndated_withoutAReadableDate(String)[6]",
+                  "container": ""
+                }
+              ]
+            },
+            {
+              "name": "shouldKeepTheSqlMode_ofTheConnection",
+              "container": ""
+            },
+            {
+              "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[2]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[3]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[4]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[5]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[6]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[7]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[8]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[9]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[10]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[11]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[12]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[13]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[14]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[15]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[16]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[17]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[18]",
+                  "container": ""
+                }
+              ]
+            }
+          ]
         }
       },
       "runtimeConstraints": {
@@ -5863,7 +6023,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=MobilePersistenceIntegrationTest,TimelineNoteDaoIntegrationTest,*Dao*IntegrationTest,*DAO*IntegrationTest,QueryReturnTypeIntegrationTest,MeasurementPatientMatchMariaDbIntegrationTest,ConsultationListProjectionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,JdbcConnectorMariaDbIntegrationTest,Growth0To36FormPersistenceIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,RxStrictAuditIntegrationTest,RxSaveReceiptCommitIntegrationTest,RxConcurrencyIntegrationTest,RxFavoriteGroupIntegrationTest,RxFavoriteCopyIntegrationTest,RxRestPrescriptionRollbackIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,ReportConnectionLeaseIntegrationTest,AppointmentFieldAuditTransactionIntegrationTest,AuditLogPurgeMariaDbIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest",
+        "-Dtest=MobilePersistenceIntegrationTest,TimelineNoteDaoIntegrationTest,*Dao*IntegrationTest,*DAO*IntegrationTest,QueryReturnTypeIntegrationTest,MeasurementPatientMatchMariaDbIntegrationTest,ConsultationListProjectionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,JdbcConnectorMariaDbIntegrationTest,Growth0To36FormPersistenceIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,RxStrictAuditIntegrationTest,RxSaveReceiptCommitIntegrationTest,RxConcurrencyIntegrationTest,RxFavoriteGroupIntegrationTest,RxFavoriteCopyIntegrationTest,RxRestPrescriptionRollbackIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,ReportConnectionLeaseIntegrationTest,AppointmentFieldAuditTransactionIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -5922,8 +6082,7 @@
         "DemographicWebUnmergeIntegrationTest": 19,
         "BillingObecAlertDaoMariaDbIntegrationTest": 4,
         "SiteRenameClockMariaDbIntegrationTest": 8,
-        "AuditLogPurgeMariaDbIntegrationTest": 7,
-        "DemographicUpdateDaoTransactionIntegrationTest": 30,
+        "DemographicUpdateDaoTransactionIntegrationTest": 37,
         "LabMeasurementFilingQueueDaoIntegrationTest": 6,
         "FormBPMHDaoPersistenceIntegrationTest": 2,
         "SpecialistContactEditPersisterIntegrationTest": 4,
@@ -6006,7 +6165,7 @@
         "DemographicWebUnmergeIntegrationTest": 19,
         "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 30,
         "SiteRenameClockMariaDbIntegrationTest": 8,
-        "DemographicUpdateDaoTransactionIntegrationTest": 30,
+        "DemographicUpdateDaoTransactionIntegrationTest": 37,
         "IncomingDocumentQueuePreferenceIntegrationTest": 9,
         "ScheduleDateOverrideServiceIntegrationTest": 19,
         "BillingOnSiteVisibilityIntegrationTest": 8,
@@ -6102,7 +6261,7 @@
         "DemographicWebUnmergeIntegrationTest": 19,
         "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 30,
         "SiteRenameClockMariaDbIntegrationTest": 8,
-        "DemographicUpdateDaoTransactionIntegrationTest": 30,
+        "DemographicUpdateDaoTransactionIntegrationTest": 37,
         "IncomingDocumentQueuePreferenceIntegrationTest": 9,
         "ScheduleDateOverrideServiceIntegrationTest": 19,
         "Hl7TextInfoChainLockMariaDbIntegrationTest": 12,
@@ -6992,7 +7151,7 @@
         "all"
       ],
       "repetitions": 1,
-      "minimumCases": 6,
+      "minimumCases": 7,
       "command": [
         "mvn",
         "-B",
@@ -7092,6 +7251,19 @@
         "--migration-integrity-only",
         "--output",
         "{run}/scope.json"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "main-changes-restored",
+      "kind": "command",
+      "profiles": [
+        "all"
+      ],
+      "repetitions": 1,
+      "command": [
+        "python3",
+        "scripts/ci/check_main_changes.py"
       ],
       "timeoutSeconds": 120
     },
@@ -12816,46 +12988,6 @@
         "scripts/ci/check-installed-configuration-preflight.sh"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/managers/AuditLogPurgeService.java": {
-      "reason": "Installation/configuration hardening: preserve API and configuration precedence; require native failure/recovery evidence for audit deletion and packaged startup. This binding does not establish release readiness.",
-      "workstreams": [
-        "T36"
-      ],
-      "checks": [
-        "java-all",
-        "java-native-generated"
-      ],
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/managers/AuditLogPurgeServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/AuditLogPurgeMariaDbIntegrationTest.java"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/managers/AuditLogManager.java": {
-      "reason": "Installation/configuration hardening: preserve API and configuration precedence; require native failure/recovery evidence for audit deletion and packaged startup. This binding does not establish release readiness.",
-      "workstreams": [
-        "T36"
-      ],
-      "checks": [
-        "java-all",
-        "java-native-generated"
-      ],
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/managers/AuditLogManagerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/AuditLogPurgeMariaDbIntegrationTest.java"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/admin/web/AuditLogPurge2Action.java": {
-      "reason": "Installation/configuration hardening: preserve API and configuration precedence; require native failure/recovery evidence for audit deletion and packaged startup. This binding does not establish release readiness.",
-      "workstreams": [
-        "T23"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/AuditLogPurgeActionUnitTest.java"
-      ]
-    },
     "src/main/java/io/github/carlos_emr/carlos/utility/MariaDbJdbcCompatibility.java": {
       "reason": "Installation/configuration hardening: preserve API and configuration precedence; require native failure/recovery evidence for audit deletion and packaged startup. This binding does not establish release readiness.",
       "workstreams": [
@@ -14776,7 +14908,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
-      "reason": "Pins the method guard answering 405 to a GET carrying the write parameter of the Audit Log Purge and Key Manager Create Key routes while bare GETs still open the pages, with the contract test driving every route entry against its action (#6321).",
+      "reason": "Pins the method guard answering 405 to a GET carrying the write parameter of the Key Manager Create Key route while a bare GET still opens the page, with the contract test driving every route entry against its action (#6321).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilterUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java"
@@ -17723,23 +17855,6 @@
       ],
       "workstreams": [
         "T12",
-        "T40"
-      ]
-    },
-    "src/main/webapp/WEB-INF/jsp/admin/auditLogPurge.jsp": {
-      "reason": "The rendered Audit Log Purge result page shows the action's message HTML-encoded as inert text in the red paragraph in place of the purge form (hostile markup creates no element; real action messages read verbatim), and with no message it renders the purge form without printing the word null.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/AuditLogPurgeJspIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/AuditLogPurgeActionUnitTest.java",
-        "scripts/admin-audit-log-playwright-checks.js"
-      ],
-      "checks": [
-        "java-all",
-        "jsp-compile",
-        "packaged-full"
-      ],
-      "workstreams": [
-        "T36",
         "T40"
       ]
     },

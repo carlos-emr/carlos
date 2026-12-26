@@ -102,7 +102,7 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
         else answerAjax(request);
       },
     },
-    deferNoteSaveUntilIssues: () => false,
+    askToReplaceGroupNoteCopies: () => false, deferNoteSaveUntilIssues: () => false,
     // As the page's fetchNote: a request of its own, ended when the note cannot be read. The text goes with whether
     // the chart is still the one the read was made for: the request is the latest, the clicked Edit link is still in
     // the chart, and the editor open when the read started is still the one open.

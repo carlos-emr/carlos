@@ -47,6 +47,18 @@ public final class OneIdRegistrationProfileValidator {
     /** Maximum permitted Provider Gateway read timeout in seconds (Gateway Spec §9 / plan Stage 9). */
     public static final int MAX_GATEWAY_READ_TIMEOUT_SECONDS = 65;
 
+    /** Least idle limit a connection is given, in seconds; a smaller value would be raised to it unseen. */
+    public static final int MIN_IDLE_SECONDS = 60;
+
+    /** Least longest connection, in seconds; a smaller value would be raised to it unseen. */
+    public static final int MIN_GRANT_LIFETIME_SECONDS = 300;
+
+    /** The settings page translates it: the idle limit or the longest connection is out of range. */
+    static final String ERROR_CONNECTION_LIMITS = "oneid.admin.settings.error.connectionLimits";
+
+    /** The settings page translates it: the wait for a gateway answer is out of range. */
+    static final String ERROR_GATEWAY_READ_TIMEOUT = "oneid.admin.settings.error.gatewayReadTimeout";
+
     /** Maximum permitted Provider Gateway connect timeout in seconds. */
     public static final int MAX_GATEWAY_CONNECT_TIMEOUT_SECONDS = 15;
 
@@ -77,6 +89,9 @@ public final class OneIdRegistrationProfileValidator {
     private static Pattern resourceProfileAddressPattern() {
         return Pattern.compile("^https?://[A-Za-z0-9.-]+(?::\\d{1,5})?(?:/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$");
     }
+
+    /** Message key: the gateway address holds a path, query or fragment. */
+    static final String ERROR_GATEWAY_ORIGIN_PATH = "oneid.admin.settings.error.gatewayOriginPath";
 
     /** Provisional field names specific to ONE Access Provider Gateway activation. */
     public static final Set<String> GATEWAY_PROVISIONAL_FIELDS = Set.of(
@@ -156,10 +171,12 @@ public final class OneIdRegistrationProfileValidator {
         validateCallbackUrl(profile.getCallbackUri(), "callbackUri", trustRoots, errors);
         validateCallbackUrl(profile.getPostLogoutRedirectUri(), "postLogoutRedirectUri", trustRoots, errors);
 
-        boolean targetsProdEndpoint = isProdOidcOrGatewayEndpoint(profile);
-        if (profile.getEnvironment() != null && profile.getEnvironment() != OneIdEnvironment.PROD
-                && targetsProdEndpoint) {
-            errors.add("Non-PROD environment cannot reference Ontario Health PROD OIDC or Gateway endpoints");
+        boolean targetsProdEndpoint = holdsAddressOf(OneIdEnvironment.PROD, profile);
+        if (holdsAddressOfAnotherEnvironment(profile)) {
+            errors.add(profile.getEnvironment() == OneIdEnvironment.PROD
+                    ? "PROD environment cannot reference addresses of another Ontario Health environment;"
+                            + " save the draft again to fill in the PROD addresses"
+                    : "Non-PROD environment cannot reference Ontario Health PROD OIDC or Gateway endpoints");
         }
         if ((profile.getEnvironment() == OneIdEnvironment.PROD || targetsProdEndpoint)
                 && !trustRoots.isDedicatedOriginConfirmed()) {
@@ -195,12 +212,10 @@ public final class OneIdRegistrationProfileValidator {
             errors.add("clockSkewSeconds must be between 0 and "
                     + OneIdRegistrationProfile.MAX_CLOCK_SKEW_SECONDS);
         }
-        if (profile.getMaxGrantLifetimeSeconds() <= 0) {
-            errors.add("maxGrantLifetimeSeconds must be positive");
-        }
-        if (profile.getMaxIdleSeconds() <= 0
+        if (profile.getMaxGrantLifetimeSeconds() < MIN_GRANT_LIFETIME_SECONDS
+                || profile.getMaxIdleSeconds() < MIN_IDLE_SECONDS
                 || profile.getMaxIdleSeconds() > profile.getMaxGrantLifetimeSeconds()) {
-            errors.add("maxIdleSeconds must be positive and not exceed maxGrantLifetimeSeconds");
+            errors.add(ERROR_CONNECTION_LIMITS);
         }
         if (profile.getMaxFreshAuthAgeSeconds() <= 0) {
             errors.add("maxFreshAuthAgeSeconds must be positive");
@@ -255,17 +270,16 @@ public final class OneIdRegistrationProfileValidator {
 
     /**
      * Validates additional ONE Access Provider Gateway prerequisites required to enable
-     * {@code gatewayEnabled = true}.
+     * {@code gatewayEnabled = true}. A client secret is not one of them: a registration under the
+     * Gateway Transport Specification v1.1.0 (section 3.0) gives out a client id only.
      *
      * @param profile                  OneIdRegistrationProfile candidate registration profile
      * @param trustRoots               OneIdDeploymentTrustRoots immutable server-owned trust roots
-     * @param gatewayClientSecretPresent boolean whether encrypted {@code gatewayClientSecret} is stored
      * @return ValidationResult structured list of validation errors
      */
     public ValidationResult validateForGatewayActivation(
             OneIdRegistrationProfile profile,
-            OneIdDeploymentTrustRoots trustRoots,
-            boolean gatewayClientSecretPresent) {
+            OneIdDeploymentTrustRoots trustRoots) {
         ValidationResult base = validateForIdentityActivation(profile, trustRoots);
         List<String> errors = new ArrayList<>(base.errors());
         if (profile == null) {
@@ -275,12 +289,12 @@ public final class OneIdRegistrationProfileValidator {
         if (isBlank(profile.getGatewayBaseOrigin())
                 || !trustRoots.isAllowedGatewayUrl(profile.getGatewayBaseOrigin())) {
             errors.add("gatewayBaseOrigin must be an HTTPS origin permitted by server-owned oneid.gateway.allowedOrigins");
+        } else if (!OneIdDeploymentTrustRoots.isHttpsOrigin(profile.getGatewayBaseOrigin())) {
+            // Calls and token checks use the origin only, so what follows it would be dropped unnoticed.
+            errors.add(ERROR_GATEWAY_ORIGIN_PATH);
         }
         if (isBlank(profile.getGatewayClientId())) {
             errors.add("gatewayClientId is required to enable ONE Access Provider Gateway");
-        }
-        if (!gatewayClientSecretPresent) {
-            errors.add("Encrypted gatewayClientSecret is required to enable ONE Access Provider Gateway");
         }
         if (isBlank(profile.getGatewayMtlsKeystorePath()) || isBlank(profile.getGatewayMtlsKeyAlias())) {
             errors.add("Dedicated gatewayMtlsKeystorePath and gatewayMtlsKeyAlias are required for Gateway mTLS");
@@ -299,8 +313,7 @@ public final class OneIdRegistrationProfileValidator {
         }
         if (profile.getGatewayReadTimeoutSeconds() < 5
                 || profile.getGatewayReadTimeoutSeconds() > MAX_GATEWAY_READ_TIMEOUT_SECONDS) {
-            errors.add("gatewayReadTimeoutSeconds must be between 5 and "
-                    + MAX_GATEWAY_READ_TIMEOUT_SECONDS);
+            errors.add(ERROR_GATEWAY_READ_TIMEOUT);
         }
         if (profile.getGatewaySubscribedProductVersions().size() > MAX_SUBSCRIBED_PRODUCTS) {
             errors.add("gatewaySubscribedProductVersions cannot exceed " + MAX_SUBSCRIBED_PRODUCTS + " entries");
@@ -411,13 +424,33 @@ public final class OneIdRegistrationProfileValidator {
         }
     }
 
-    private static boolean isProdOidcOrGatewayEndpoint(OneIdRegistrationProfile profile) {
-        String prodOidcOrigin = OneIdDeploymentTrustRoots.extractCanonicalHttpsOrigin(
-                OneIdEnvironment.PROD.getOidcOrigin());
-        String prodGatewayOrigin = OneIdEnvironment.PROD.getDefaultGatewayOrigin()
-                .map(OneIdDeploymentTrustRoots::extractCanonicalHttpsOrigin)
-                .orElse(null);
-        List<String> candidates = List.of(
+    /**
+     * Tells whether a profile names one Ontario Health environment and holds an address or audience
+     * of another: a PROD profile with any address of a test environment, or another profile with one
+     * of PROD. Addresses that belong to no Ontario Health environment (a simulator the server file
+     * allows) do not count.
+     *
+     * @param profile OneIdRegistrationProfile profile to check
+     * @return boolean {@code true} when the environment and an address contradict each other
+     */
+    public static boolean holdsAddressOfAnotherEnvironment(OneIdRegistrationProfile profile) {
+        if (profile.getEnvironment() == null) {
+            return false;
+        }
+        if (profile.getEnvironment() != OneIdEnvironment.PROD) {
+            return holdsAddressOf(OneIdEnvironment.PROD, profile);
+        }
+        for (OneIdEnvironment other : OneIdEnvironment.values()) {
+            if (other != OneIdEnvironment.PROD && holdsAddressOf(other, profile)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean holdsAddressOf(OneIdEnvironment environment, OneIdRegistrationProfile profile) {
+        String oidcOrigin = OneIdDeploymentTrustRoots.extractCanonicalHttpsOrigin(environment.getOidcOrigin());
+        List<String> candidates = new ArrayList<>(List.of(
                 profile.getIssuer() != null ? profile.getIssuer() : "",
                 profile.getAuthorizeUrl() != null ? profile.getAuthorizeUrl() : "",
                 profile.getTokenUrl() != null ? profile.getTokenUrl() : "",
@@ -427,14 +460,15 @@ public final class OneIdRegistrationProfileValidator {
                 profile.getDiscoveryUrl() != null ? profile.getDiscoveryUrl() : "",
                 profile.getCanonicalAssertionAudience() != null ? profile.getCanonicalAssertionAudience() : "",
                 profile.getRevocationAssertionAudience() != null ? profile.getRevocationAssertionAudience() : "",
-                profile.getGatewayBaseOrigin() != null ? profile.getGatewayBaseOrigin() : "");
+                profile.getGatewayBaseOrigin() != null ? profile.getGatewayBaseOrigin() : ""));
+        candidates.addAll(profile.getAllowedCoAudiences());
         for (String candidate : candidates) {
             if (isBlank(candidate)) {
                 continue;
             }
             try {
                 String origin = OneIdDeploymentTrustRoots.extractCanonicalHttpsOrigin(candidate);
-                if (prodOidcOrigin.equals(origin) || (prodGatewayOrigin != null && prodGatewayOrigin.equals(origin))) {
+                if (oidcOrigin.equals(origin) || environment.getGatewayOrigins().contains(origin)) {
                     return true;
                 }
             } catch (IllegalArgumentException ignored) {

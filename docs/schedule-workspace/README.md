@@ -42,7 +42,8 @@ week and timeline views) or `_month` read (the month view), and not the `er_cler
 is the ER clerk page. In the Ontario and BC seed data only the
 `doctor` role has either; the other roles that book appointments, `receptionist` among them, have
 `_appointment` only and keep the legacy schedule, whatever the clinic default says. To let such a role
-use the workspace, give it `_day` read, and `_month` read for the month view.
+use the workspace, give it `_day` read, and `_month` read for the month view. Give it `_prevention` read
+too: without it the workspace shows no prevention warnings, and says so.
 
 To go back, set the same preference to **No**, or to **Clinic default** where the clinic has not
 turned the workspace on: the schedule window opens the legacy schedule as soon as the preferences
@@ -125,6 +126,11 @@ Either way an appointment is drawn at its own start and length. When your hours 
 slots, the last slot runs a little past them. When it would run past midnight it ends there, and the
 time column counts in shorter steps, such as 30 minutes, beside columns that keep their own slots.
 
+The hours are those of your own preferences, for every provider you look at. When a provider has visits
+wholly before or after them, a line under the provider's name (in the week, under the day) says so, such as
+"1 visit before 08:00". Cancelled visits and no-shows are not counted. To see such a visit, print the day,
+which lists every visit, or choose wider hours in your preferences. The legacy schedule has the same line.
+
 The tooltip lines follow the legacy order. While a provider's reasons are hidden, the tooltip
 shows only the patient's name and the time, and hovering the `!`, `A`, `N` or stop-sign marker says
 only what kind it is, so nothing else can be read over a shoulder. Reasons you hide are gone at once,
@@ -132,7 +138,8 @@ also while a move is still being stored. The address your browser shows
 when you point at a link leaves the reason out too, and never has the health number of a quick link; the
 link opens with both. The template colours, the scheduled hours, the
 holidays and the appointment counts in the provider headers are also the legacy ones, except that
-in a clinic with several sites a header counts only the appointments the schedule draws.
+in a clinic with several sites a header counts only the appointments the schedule draws, and names the
+site the provider is set up to work at that day, when it is one you may see.
 
 The providers you can see follow the legacy month page's rules in every view: a provider or group
 you are restricted from, a provider outside your team when you see your team's schedule only, and
@@ -169,7 +176,9 @@ free, and it is not shown at all.
 - **Refresh** reloads the schedule. The page also refreshes on the clinic's
   `refresh.appointmentprovideradminday.jsp` interval, but not more often than every ten seconds. Either
   way the counts in the top menu (labs, messages, ticklers, consultations) and the clinic messages are
-  read again. A background refresh does not keep an idle session alive.
+  read again. A background refresh does not keep an idle session alive: once it has run past the
+  clinic's inactivity limit, the workspace goes to the sign-in page and the other CARLOS windows sign out
+  with it, as from the legacy schedule.
 - A [long clinic message](../images/schedule-workspace/30-workspace-long-clinic-message.png) takes a quarter
   of the window at most and scrolls there. Close it with **×**.
 - The words are in the first of your browser's languages that CARLOS is translated into, as in the top
@@ -179,9 +188,12 @@ free, and it is not shown at all.
 
 - Click a status icon to move the appointment to its next status. If someone changed it in the
   meantime, the workspace refuses the change and reloads.
-- Drag an appointment to move it, or drag its bottom edge to change its length. While you hold the
+- Drag an appointment to move it, or drag its bottom edge to change its length. It goes to the provider or
+  the day under the pointer, wherever you hold it. While you hold the
   mouse button down, no refresh, question or other date takes the schedule from under you: they wait
-  until you let go. A question about a move names the appointment and its new time. A move the
+  until you let go. A question about a move names the appointment, its provider, day and new time, and so does
+  the message after the move, without the patient. An appointment that you let go outside the times stays
+  where it was, and the page says so. A move the
   template forbids is refused with the template's reason. A move that overlaps another
   appointment, or that the template allows only after a prompt, asks first. Your answer covers
   that kind of warning: if a warning of another kind appears while you answer (an overlap after
@@ -190,7 +202,8 @@ free, and it is not shown at all.
   midnight. The template's rules apply to every slot the appointment would cover, not only the
   first. You can move only an appointment whose patient you may change, at a site the schedule
   shows, in a column you may see; in a clinic with several sites, the provider you move it to must
-  work at the appointment's site.
+  work at the appointment's site. If that provider is set up for another site on the new day, the page asks
+  first, because the appointment stays booked at its own site.
 - A visit that runs past midnight (an import can hold one) is drawn on both days, here and on the
   legacy schedule. It cannot be dragged; open it to change its time.
 - Click an empty slot to book an appointment there. To book a second appointment at a time that has
@@ -202,9 +215,9 @@ free, and it is not shown at all.
   down in the timeline) and press Enter. The heading of the provider chosen is outlined. With the
   mouse, click the provider's own column.
 - Where the window is too narrow for the columns, the calendar scrolls sideways. An appointment with
-  more on its line than its column has room for (two at the same time, say) ends in **…**: click it
-  to see the whole line, over what is beside it, until the pointer leaves it. With the keyboard, the
-  line opens when you come to the appointment. Pointing at an appointment never covers the one
+  more on it than it has room for (two at the same time, say, or many form links) ends in **…**, whether
+  it is one line high or more: click it to see all of it, over what is beside and below it, until the
+  pointer leaves it. With the keyboard, it opens when you come to the appointment. Pointing at an appointment never covers the one
   beside it.
 - An appointment takes one change at a time. Once a move has been saved you can move it again or change
   its status at once. After a status change it takes the next one once the schedule has been read again.
@@ -217,7 +230,9 @@ free, and it is not shown at all.
   move without an answer, those links stay away until the schedule shows the appointment's new version
   or you close the message: CARLOS may still be about to store the move. Check the appointment first.
 - **E**, **M** and **Rx** open once CARLOS has noted which appointment they are for, because Health
-  Tracker and the prescription page work on that appointment. When CARLOS does not confirm it, nothing
+  Tracker and the prescription page work on that appointment. An hourglass covers the link until then. All
+  appointments share one window for each of the three, so of two you click in a row only the later one opens
+  there; for a login that opens tabs, each opens in its own. When CARLOS does not confirm it, nothing
   opens and the page says so; click again. When your browser blocks the window because the answer took a while, the page
   says so and **Retry** opens it. If the appointment was moved while you waited, the link opens for its new time, or the
   page says that the schedule is still loading. **Open link in new tab** in the browser's own menu cannot wait: CARLOS
@@ -358,6 +373,7 @@ density. Each appointment is painted in its status colour, as on the legacy day 
   anyone who sees the schedule. Here it takes the right to read that patient's preventions: a right
   given or refused for the patient decides, and where there is none, the role's general
   `_prevention` read does. Give the role that general right to show the warnings of its patients.
+  When warnings are left out for lack of the right, a notice says so until you close it.
 - **Patient data is loaded in batches.** The legacy page reads each patient once per appointment.
   The workspace reads each range's patients, alerts and ticklers in a few queries.
 - **A missing part says so.** If ticklers, prevention warnings, alerts or notes cannot be loaded,
@@ -368,8 +384,9 @@ density. Each appointment is painted in its status colour, as on the legacy day 
   keyboard the arrow keys choose the provider whose time Enter books. Where the providers' slots have
   different lengths, a slot that starts between two times of the shared column is reached by showing its
   provider alone: choose their name.
-- **Background refreshes and your own clicks are told apart.** The legacy page's refresh and its
-  own navigation both load `/provider/providercontrol`, which the inactivity timer ignores. The
+- **Background refreshes and your own clicks are told apart.** The legacy page's refresh and a click
+  on another day both load `/provider/providercontrol`. The inactivity timer ignores the refresh and,
+  where the browser does not say that a person started the request, the click as well. The
   workspace's background refresh (`/schedule/workspace/poll`) is ignored the same way, so an idle
   session still times out, while the page and the ranges you ask for (`/schedule/workspace` and
   `/schedule/workspace/events`) count as activity. The refresh only starts the timer of a session that

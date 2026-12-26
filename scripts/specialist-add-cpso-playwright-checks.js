@@ -418,7 +418,7 @@ legacyHarness.runLegacyCheck('specialist-add-cpso',async({cancellation})=>{
     await Promise.all([
       listPage.waitForResponse((response) => response.request().method() === 'POST'
         && new URL(response.url()).pathname.endsWith('/encounter/EditSpecialists'), { timeout: 30000 }),
-      listPage.locator('input[name="delete"]').click(),
+      listPage.locator('button[name="delete"]').click(),
     ]);
     cancellation?.throwIfCancelled();
     await listPage.waitForLoadState('domcontentloaded', { timeout: 30000 });

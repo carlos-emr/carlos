@@ -69,6 +69,7 @@ public final class CdsExportPatientTableReadSupport {
                         "hcn",
                         "hrmCategoryId",
                         "id",
+                        "independent",
                         "numDuplicatesReceived",
                         "parentReport",
                         "recipientId",
@@ -162,9 +163,10 @@ public final class CdsExportPatientTableReadSupport {
                 List.of("document_no", "module", "module_id", "status")),
         /**
          * The documents whose stored file the chart shows, and so the only files capture reads
-         * (CdsExportDocumentRepresentation.FILE): any status but D, no stored HTML in docxml,
-         * and a patient link that is not deleted. Soft-deleted documents, deleted links and Add
-         * HTML/Add Link documents (content in docxml, no file) are never opened.
+         * (CdsExportDocumentRepresentation.FILE): any status but D, no stored HTML in docxml
+         * (an imported eConsult keeps only a digest there), and a patient link that is not deleted.
+         * Soft-deleted documents, deleted links and Add HTML/Add Link documents (content in docxml,
+         * no file) are never opened.
          */
         DOCUMENT_FILES("document", "document_no", null, List.of("docfilename", "document_no")),
         MEASUREMENTS_CURRENT(
@@ -1204,14 +1206,19 @@ public final class CdsExportPatientTableReadSupport {
                 return "exists (select 1 from `ctl_document` c where c.`module`='demographic' and"
                         + " c.`module_id`=:patient and c.`document_no`=d.`document_no`)";
             // Exact byte comparisons, as CdsExportDocumentRepresentation compares the captured
-            // text: a NULL link status is a live legacy link, and only an empty or NULL docxml
-            // leaves the file as what the chart shows.
+            // text: a NULL link status is a live legacy link, and only an empty or NULL docxml, or
+            // the digest of an eConsult import (Document.isEconsultImportMarker), leaves the file as
+            // what the chart shows.
             if (this == DOCUMENT_FILES)
                 return "exists (select 1 from `ctl_document` c where c.`module`='demographic' and"
                         + " c.`module_id`=:patient and c.`document_no`=d.`document_no` and"
                         + " (c.`status` is null or CAST(c.`status` AS BINARY)<>'D')) and"
                         + " CAST(d.`status` AS BINARY)<>'D' and"
-                        + " COALESCE(OCTET_LENGTH(CAST(d.`docxml` AS BINARY)),0)=0";
+                        + " (COALESCE(OCTET_LENGTH(CAST(d.`docxml` AS BINARY)),0)=0 or"
+                        + " CAST(d.`docxml` AS BINARY) like '<otn-import sha256=\""
+                        // Written out: the CDS maintenance guard refuses REPEAT().
+                        + "_".repeat(64)
+                        + "\"/>')";
             // A measurement carrying a lab_no extension is an HL7 result that
             // Hl7textResultsData.fileMeasurements indexed for flowsheets. It is a laboratory
             // result: the complete report is exported (and authorized, including sensitive

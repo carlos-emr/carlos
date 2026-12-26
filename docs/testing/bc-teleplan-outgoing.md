@@ -56,12 +56,48 @@ A nonzero ICBC claim number must pass the P62 format and check digit tests
 before it can be exported. An unused P62, including a whitespace-only value,
 is sent as eight zeroes. Preview links an invalid line for correction
 and gives its unused sequence number to the next valid line.
-The writer folds accents before padding reciprocal names and addresses,
-worker names, short comments and MSP notes. The saved chart stays unchanged.
+The writer folds accents and turns typographic apostrophes into the plain one
+before padding the name check (P16), reciprocal names and addresses, worker
+names, short comments and MSP notes. The saved chart stays unchanged. The name
+check keeps the apostrophe of a surname such as O'Neil; the writer puts it back
+where a stored claim holds a backslash.
+In WorkSafeBC report texts each accented letter becomes a plain one, a
+typographic apostrophe becomes the plain one and each line break becomes one
+space, before a text is measured or cut to its field. Any other character
+outside plain ASCII is sent as a question mark. This includes fractions and
+raised digits: 10⁹ must not arrive as 109.
 The writer checks printable ASCII and the byte widths of VS1, C02 and N01
 records. If a claim or its note cannot be encoded, simulation links the
 claim for correction and skips the entire service without using a sequence.
-Generation stops before publishing any part of the batch.
+The row names the invoice, the Local ID and the patient of the skipped claim,
+because it stands under the row of the claim before it.
+Generation stops before publishing any part of the batch and names the invoice
+to correct.
+
+A claim for another insurer sends zeros in place of the BC health number, so
+P102 is the only number that names the patient. Simulation and the claim
+report show `C02:P102` when a claim names an insurer but holds no registration
+number. A reprocessed claim follows the card type of the chart. When the chart has
+no card type, the claim keeps its insurer and its number, unless the chart holds
+another number or a valid BC health number. Then it becomes a BC claim. When the
+chart names another insurer and has no number, the claim keeps the number it was
+billed with for that insurer. Without one, CARLOS does not send the claim again:
+Adjust Bill refuses it, and Bill Status names the invoice and saves the others.
+
+A resubmitted ICBC claim waits under claim status `O`, like an MSP claim, and its
+invoice stays an ICBC one. Claim status `I` comes only from older versions, which set
+corrected ICBC claims aside. No file takes such a claim. Bill Status lists it as UNSENT
+under Not Submitted, and only a user who resubmits it puts it in the next file.
+
+A resubmitted WorkSafeBC claim waits under claim status `O` too, and its invoice stays a
+WorkSafeBC one. Only a user who picks "Bill MSP" sends the claim to MSP. Resubmitting opens a
+form that an older version closed, as the correction page does. The claim must have one form
+for its patient, invoice and service code, and no other claim of the invoice may be waiting.
+Resubmitting also writes the health number of the chart to the form, as the correction page does,
+because the clinic can have corrected the chart after a refusal. The claim needs a valid BC health
+number there and dependent number 00. Otherwise Adjust Bill refuses the claim, and Bill Status names
+the invoice and saves the others, because one such claim stops the whole file. Neither page checks
+the report itself. Simulation links a claim with an incomplete report to the correction page.
 
 WorkSafeBC forms must belong to the patient on the claim. The writer
 checks the chart PHN against any populated form and claim identifiers and

@@ -200,6 +200,12 @@ public class PreventionData {
         preventionExtDao.persist(preventionExt);
     }
 
+    /**
+     * The stored extension values of a prevention, by key. A vaccine without a {@code name} of its
+     * own answers the name a CDS import stored under {@code cdsName}. The import keeps the two keys
+     * apart because the CDS export refuses a row that stores both, so the name is filled in here,
+     * for the screens and the printout, and is not written back.
+     */
     public static Map<String, String> getPreventionKeyValues(String preventionId) {
         Map<String, String> h = new HashMap<String, String>();
 
@@ -213,6 +219,9 @@ public class PreventionData {
             for (PreventionExt preventionExt : preventionExts) {
                 h.put(preventionExt.getkeyval(), preventionExt.getVal());
             }
+        }
+        if (StringUtils.isBlank(h.get("name")) && StringUtils.isNotBlank(h.get("cdsName"))) {
+            h.put("name", h.get("cdsName"));
         }
         return h;
     }
@@ -546,6 +555,8 @@ public class PreventionData {
                 h.put("prevention_date_no_time", blankIfNull(d2));
                 h.put("prevention_date_info", date);
                 h.put("cds_imported", prevention.isCdsImported());
+                // A dose given or a test done, not a refusal, an ineligible patient or "never remind".
+                h.put("complete", prevention.isComplete());
 
                 h.put("comments", "");
                 String age = date.isExact() ? "N/A" : "Unknown";

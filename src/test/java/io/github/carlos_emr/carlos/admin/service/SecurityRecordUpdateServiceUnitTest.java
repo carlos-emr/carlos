@@ -22,8 +22,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateService.Outcome;
+import io.github.carlos_emr.carlos.commn.dao.SecurityArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.commn.model.SecurityArchive;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
@@ -47,6 +49,7 @@ class SecurityRecordUpdateServiceUnitTest extends CarlosUnitTestBase {
     private static final Date LAST_UPDATE = new Date(1_700_000_000_000L);
 
     private final SecurityDao securityDao = mock(SecurityDao.class);
+    private final SecurityArchiveDao securityArchiveDao = mock(SecurityArchiveDao.class);
     private final SecurityManager securityManager = mock(SecurityManager.class);
     private final UserAdminTargetValidator targetValidator = mock(UserAdminTargetValidator.class);
     private final io.github.carlos_emr.carlos.utility.LoggedInInfo clinicAdmin =
@@ -56,7 +59,7 @@ class SecurityRecordUpdateServiceUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
-        service = new SecurityRecordUpdateService(securityDao, securityManager, targetValidator);
+        service = new SecurityRecordUpdateService(securityDao, securityArchiveDao, securityManager, targetValidator);
         when(targetValidator.mayAdministerProvider(clinicAdmin, "700123")).thenReturn(true);
         login = new Security();
         login.setSecurityNo(SECURITY_NO);
@@ -160,6 +163,37 @@ class SecurityRecordUpdateServiceUnitTest extends CarlosUnitTestBase {
         assertThat(login.getPassword()).isEqualTo("new-hash");
         assertThat(login.getPasswordUpdateDate()).isAfter(new Date(1_690_000_000_000L));
         verify(securityDao).saveEntity(login);
+    }
+
+    @Test
+    void shouldArchiveTheReplacedPassword_whenTheAdministratorSetsANewOne() {
+        when(securityManager.encodePassword(TYPED_PASSWORD)).thenReturn("new-hash");
+        java.util.List<SecurityArchive> archived = new java.util.ArrayList<>();
+        when(securityArchiveDao.archiveRecord(login)).thenAnswer(call -> {
+            archived.add(new SecurityArchive(call.<Security>getArgument(0)));
+            return 1;
+        });
+
+        service.update(clinicAdmin, form(SecurityEditVersion.of(login), 1, true, TYPED_PASSWORD, "****"));
+
+        // The row as it was before the edit, so that the password history holds the replaced password.
+        assertThat(archived).singleElement().satisfies(row -> {
+            assertThat(row.getPassword()).isEqualTo("stored-password-hash");
+            assertThat(row.getProviderNo()).isEqualTo("700123");
+            assertThat(row.getBExpireset()).isZero();
+            assertThat(row.getForcePasswordReset()).isFalse();
+            assertThat(row.getPasswordUpdateDate()).isEqualTo(new Date(1_690_000_000_000L));
+        });
+    }
+
+    @Test
+    void shouldArchiveNothing_whenTheStoredPasswordIsKept() {
+        String rendered = SecurityEditVersion.of(login);
+        service.update(clinicAdmin, form(rendered, 1, true, UNCHANGED, "****"));
+        // The version is older now, so this new password is refused.
+        service.update(clinicAdmin, form(rendered, 1, true, TYPED_PASSWORD, "****"));
+
+        verifyNoInteractions(securityArchiveDao);
     }
 
     @Test

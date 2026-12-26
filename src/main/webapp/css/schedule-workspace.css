@@ -454,6 +454,21 @@ body.sw-page {
     font-size: 11px;
 }
 
+/* The site of the provider's day, on the site's colour. */
+.sw-day-site {
+    padding: 0 3px;
+    color: #00283c;
+    font-size: 11px;
+}
+
+/* How many visits the hours shown leave out: a line of its own under the name or the day. */
+.sw-outside-hours {
+    flex-basis: 100%;
+    color: #842029;
+    font-size: 11px;
+    text-align: center;
+}
+
 .sw-timeline-heading {
     font-weight: bold;
 }
@@ -632,10 +647,11 @@ body.sw-page {
     gap: 2px 3px;
 }
 
-/* A visit one line high keeps to that line: a second one, where the links would go, has no room and
-   would be cut off. What does not fit (two visits side by side, many form links) is behind the "…" at
-   its end, and shows while the keyboard is on the visit. Never for the pointer passing over: the line
-   would cover the visit the pointer is on its way to, and the click would open the wrong patient's. */
+/* A visit one line high (sw-event-line) keeps to that line: a second one, where the links would go, has
+   no room and would be cut off. A higher one (sw-event-lines) has as many lines as fit. What does not fit
+   (two visits side by side, many form links) is behind the "…" at the end, and shows while the keyboard
+   is on the visit. Never for the pointer passing over: it would cover the visit the pointer is on its
+   way to, and the click would open the wrong patient's. */
 .sw-event-line .sw-appt-line,
 .sw-event-line .sw-appt-links {
     flex-wrap: nowrap;
@@ -650,11 +666,11 @@ body.sw-page {
     display: none;
 }
 
-.sw-event-line .sw-appt-cut:not(.sw-appt-open) {
+:is(.sw-event-line, .sw-event-lines) .sw-appt-cut:not(.sw-appt-open) {
     position: relative;
 }
 
-.sw-event-line .sw-appt-cut:not(.sw-appt-open) .sw-appt-more {
+:is(.sw-event-line, .sw-event-lines) .sw-appt-cut:not(.sw-appt-open) .sw-appt-more {
     position: absolute;
     inset-block: 0;
     inset-inline-end: 0;
@@ -669,27 +685,33 @@ body.sw-page {
     cursor: pointer;
 }
 
-.sw-event-line .sw-appt-cut:not(.sw-appt-open) .sw-appt-more:hover {
+/* At the end of the last line there is room for. */
+.sw-event-lines .sw-appt-cut:not(.sw-appt-open) .sw-appt-more {
+    inset-block-start: auto;
+    height: 17px;
+}
+
+:is(.sw-event-line, .sw-event-lines) .sw-appt-cut:not(.sw-appt-open) .sw-appt-more:hover {
     background-color: #00283c;
     color: #ffffff;
 }
 
-.sw-event-line:has(.sw-appt-open),
-.sw-event-line .sw-appt-open {
+:is(.sw-event-line, .sw-event-lines):has(.sw-appt-open),
+:is(.sw-event-line, .sw-event-lines) .sw-appt-open {
     overflow: visible;
 }
 
 /* The last column has no room to its right: the line ends where the visit does. */
-.sw-event-line .sw-appt-open-back {
+:is(.sw-event-line, .sw-event-lines) .sw-appt-open-back {
     display: flex;
     justify-content: flex-end;
 }
 
-.sw-event-line .sw-appt-open-back .sw-appt-line {
+:is(.sw-event-line, .sw-event-lines) .sw-appt-open-back .sw-appt-line {
     flex: none;
 }
 
-.sw-event-line .sw-appt-open .sw-appt-line {
+:is(.sw-event-line, .sw-event-lines) .sw-appt-open .sw-appt-line {
     width: max-content;
     min-width: 100%;
     background-color: var(--fc-event-color);
@@ -697,10 +719,21 @@ body.sw-page {
     box-shadow: 0 0 0 3px var(--fc-event-color), 0 0 0 4px #767676;
 }
 
+/* As wide as a provider's column at least, so that it needs little room below. */
+.sw-event-lines .sw-appt-open {
+    align-self: stretch;
+}
+
+.sw-event-lines .sw-appt-open .sw-appt-line {
+    /* openLine moves it up where there is no room below. */
+    position: relative;
+    max-width: max(100%, 300px);
+}
+
 /* Over the visits beside it and the next column. FullCalendar sets both layers in a way only
    !important overrides: a style attribute on the visit, and an !important rule of its own. */
-.sw-lane-events > :has(.sw-event-line .sw-appt-open),
-.sw-lane:has(.sw-event-line .sw-appt-open) {
+.sw-lane-events > :has(:is(.sw-event-line, .sw-event-lines) .sw-appt-open),
+.sw-lane:has(:is(.sw-event-line, .sw-event-lines) .sw-appt-open) {
     z-index: 5 !important;
 }
 
@@ -794,6 +827,22 @@ button.sw-link {
 
 .sw-link-separator {
     color: #555555;
+}
+
+/* The sign over a link whose page is on its way: it covers the letter and moves nothing. */
+.sw-link:has(> .sw-opening) {
+    position: relative;
+    cursor: progress;
+}
+
+.sw-opening {
+    position: absolute;
+    inset: 0 -3px;
+    display: grid;
+    place-items: center;
+    background-color: #00283c;
+    color: #ffffff;
+    font-size: 11px;
 }
 
 /* In the visit's own colour, which is readable on every status colour. */

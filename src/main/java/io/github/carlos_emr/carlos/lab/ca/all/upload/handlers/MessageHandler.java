@@ -60,6 +60,14 @@ public interface MessageHandler {
         return null;
     }
 
+    /**
+     * Whether {@link #parse} returned {@code null} for a file that is in order, because the patient it
+     * updates is not on file. Nothing of it was kept, so the same file can be sent again later.
+     */
+    default boolean isNotApplied() {
+        return false;
+    }
+
     default Integer getLastLabNo() {
         return null; // or override in implementing classes as needed
     }

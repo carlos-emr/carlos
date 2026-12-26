@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdSupervisedLinkService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 67,
+    "lines": 95.5223880597015,
+    "instructions": 93.97905759162303,
+    "branches": 90.0,
+    "sourceBlob": "8b0e717fb2b669f349840e819b84014e172a4bfd"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

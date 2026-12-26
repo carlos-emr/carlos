@@ -5,7 +5,8 @@
  *
  * User path: Schedule > Search > Master Record > E-Chart > Consultations "+" > pick service and consultant
  * (autocompletes) > reason > Submit Consultation Request. For each rapid activation (dblclick(), two
- * back-to-back clicks, slow-response re-click; the Submit is a type=button so Enter submits nothing)
+ * back-to-back clicks, slow-response re-click, and Enter twice on the focused Submit button, which the
+ * waiting screen does not stop; Submit is a type=button, so Enter in a text field submits nothing)
  * the check files ONE request with its own marker reason and asserts EXACTLY ONE consultationRequests
  * row for the owned patient and that reason. Nothing is faxed or e-mailed (Save-only button).
  *
@@ -56,7 +57,7 @@ async function workflow(s) {
   const chart = await s.chart();
   const v = verdicts('consultation-submit');
 
-  for (const mode of MODES.filter((m) => m.key !== 'doubleEnter')) {
+  for (const mode of MODES) {
     await s.step(`Submit Consultation Request via ${mode.label} files exactly one request`, async () => {
       const form = await s.popup(chart, chart.locator('a[onclick*="ViewConsultationFormRequest?de="]').first(), 'consult-form');
       await form.locator('#EctConsultationFormRequest2Form').waitFor({ state: 'attached', timeout: 30000 });
@@ -68,7 +69,8 @@ async function workflow(s) {
       const route = /\/encounter\/RequestConsultation$/;
       const posts = watchPosts(form.context(), route);
       const disarm = mode.key === 'slowResubmit' ? await armSlowServer(s.context, route) : null;
-      await rapid(mode.key, form.locator('input[name="submitSaveOnly"]'));
+      const submit = form.locator('input[name="submitSaveOnly"]');
+      await rapid(mode.key, submit, { textField: submit });
       const count = await settledCount(sql, `SELECT COUNT(*) FROM consultationRequests WHERE demographicNo=${patient}
         AND reason=${h.sqlString(reason)}`, { min: 1, quietMs: 3500 });
       if (disarm) await disarm();

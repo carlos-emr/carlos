@@ -25,9 +25,11 @@ import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.ContactDao;
+import io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxClientLogDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxJobDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationServices;
+import io.github.carlos_emr.carlos.commn.model.ContactSpecialty;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt.DemographicProperty;
@@ -39,6 +41,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -77,6 +82,9 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
     private ContactDao mockContactDao;
 
     @Mock
+    private ContactSpecialtyDao mockContactSpecialtyDao;
+
+    @Mock
     private FaxJobDao mockFaxJobDao;
 
     @Mock
@@ -96,9 +104,66 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
         registerMock(ConsultationRequestExtDao.class, mockConsultationRequestExtDao);
         registerMock(ConsultationServiceDao.class, mockConsultationServiceDao);
         registerMock(ContactDao.class, mockContactDao);
+        registerMock(ContactSpecialtyDao.class, mockContactSpecialtyDao);
         registerMock(FaxJobDao.class, mockFaxJobDao);
         registerMock(FaxClientLogDao.class, mockFaxClientLogDao);
         consultationFormRequestUtil = new EctConsultationFormRequestUtil();
+    }
+
+    private static ConsultationServices service(String description) {
+        ConsultationServices service = new ConsultationServices();
+        service.setServiceDesc(description);
+        return service;
+    }
+
+    private static ContactSpecialty specialty(int id) {
+        ContactSpecialty specialty = new ContactSpecialty();
+        specialty.setId(id);
+        return specialty;
+    }
+
+    @Test
+    void shouldMapHealthCareTeamRole_byServiceDescription() {
+        consultationFormRequestUtil.setService("7");
+        ConsultationServices cardiology = service("Cardiology");
+        ContactSpecialty role = specialty(42);
+        when(mockConsultationServiceDao.find(7)).thenReturn(cardiology);
+        when(mockContactSpecialtyDao.findBySpecialty("Cardiology")).thenReturn(role);
+
+        assertThat(consultationFormRequestUtil.getHealthCareTeamRole()).isEqualTo("42");
+        verify(mockContactSpecialtyDao, never()).findBySpecialty("7");
+        verify(mockContactSpecialtyDao, never()).findBySpecialty("other");
+    }
+
+    @Test
+    void shouldUseOtherSpecialty_whenConsultationServiceHasNoCatalogueMatch() {
+        consultationFormRequestUtil.setService("7");
+        ConsultationServices unmapped = service("Unmapped specialty");
+        ContactSpecialty other = specialty(81);
+        when(mockConsultationServiceDao.find(7)).thenReturn(unmapped);
+        when(mockContactSpecialtyDao.findBySpecialty("Unmapped specialty")).thenReturn(null);
+        when(mockContactSpecialtyDao.findBySpecialty("other")).thenReturn(other);
+
+        assertThat(consultationFormRequestUtil.getHealthCareTeamRole()).isEqualTo("81");
+    }
+
+    @Test
+    void shouldUseUnspecifiedRole_whenNeitherSpecialtyNorFallbackExists() {
+        consultationFormRequestUtil.setService("7");
+        ConsultationServices unmapped = service("Unmapped specialty");
+        when(mockConsultationServiceDao.find(7)).thenReturn(unmapped);
+
+        assertThat(consultationFormRequestUtil.getHealthCareTeamRole()).isEqualTo("0");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"0", "-1", "null", "invalid", "2147483648"})
+    void shouldUseUnspecifiedRole_withAbsentOrInvalidService(String service) {
+        consultationFormRequestUtil.setService(service);
+
+        assertThat(consultationFormRequestUtil.getHealthCareTeamRole()).isEqualTo("0");
+        verifyNoInteractions(mockConsultationServiceDao);
     }
 
     @Test
@@ -146,7 +211,7 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
         demographic.setLastName("Synthetic");
         demographic.setAddress("O'Brien & Co");
         demographic.setCity("St. John's");
-        demographic.setProvince("NL");
+        demographic.setProvince("CA-NL");
         demographic.setPostal("A1C 5M2");
         demographic.setSex("F");
         when(mockDemographicManager.getDemographic(mockLoggedInInfo, 123)).thenReturn(demographic);
@@ -223,6 +288,32 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
         org.assertj.core.api.Assertions.assertThat(util.getCopyToFaxLog().iterator().next().getFax()).isEqualTo(copy.destination());
         verify(logDao).findConsultationFaxRows(42);
         org.mockito.Mockito.verifyNoInteractions(mockFaxJobDao);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"ERROR, COMPLETE", "COMPLETE, ERROR"})
+    @DisplayName("should show the status and date of the latest fax when a referral was faxed to the specialist again")
+    void shouldShowTheLatestSpecialistFax_whenTheReferralWasFaxedAgain(
+            io.github.carlos_emr.carlos.commn.model.FaxJob.STATUS latest,
+            io.github.carlos_emr.carlos.commn.model.FaxJob.STATUS earliest) {
+        var specialist = new io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist();
+        specialist.setFaxNumber("416-555-0100");
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                consultationFormRequestUtil, "professionalSpecialist", specialist);
+        var today = new java.util.Date(3000L);
+        when(mockFaxClientLogDao.findConsultationFaxRows(42)).thenReturn(java.util.List.of(
+                new io.github.carlos_emr.carlos.consultation.dto.ConsultationFaxRow(
+                        "4165550100", "FAKE Specialist", latest, today),
+                new io.github.carlos_emr.carlos.consultation.dto.ConsultationFaxRow(
+                        "4165550100", "FAKE Specialist", earliest, new java.util.Date(1000L))));
+
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                consultationFormRequestUtil, "getFaxLogs", "42");
+
+        assertThat(consultationFormRequestUtil.getSpecialistFaxLog().getStatus()).isEqualTo(latest);
+        assertThat(consultationFormRequestUtil.getSpecialistFaxLog().getSent()).isEqualTo(today);
+        // An earlier fax to the specialist is not a copy: the letter prints this list as its CC line.
+        assertThat(consultationFormRequestUtil.getCopyToFaxLog()).isEmpty();
     }
 
     /** The consultation request 77 of patient 42, as the chart loads it. */

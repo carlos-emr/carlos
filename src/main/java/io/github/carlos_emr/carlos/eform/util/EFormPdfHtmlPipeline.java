@@ -23,13 +23,17 @@
  */
 package io.github.carlos_emr.carlos.eform.util;
 
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
 import io.github.carlos_emr.carlos.commn.model.EFormValue;
 import io.github.carlos_emr.carlos.eform.data.EForm;
+import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.List;
+import java.util.Set;
 import org.apache.logging.log4j.Logger;
+import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 
 /**
@@ -43,6 +47,7 @@ final class EFormPdfHtmlPipeline {
     private static final Logger logger = MiscUtils.getLogger();
     private static final String LETTER_VAR_NAME = "Letter";
     private static final String SIGNATURE_CODE_MARKER = "${oscar_signature_code}";
+    private static final String BYTE_ORDER_MARK = "\uFEFF";
 
     private EFormPdfHtmlPipeline() {
     }
@@ -113,7 +118,7 @@ final class EFormPdfHtmlPipeline {
                 throw new IllegalStateException("Normalized eForm HTML is absent");
             }
 
-            // Stage 4: Signature image splicing (fail-closed on missing geometry or invalid URL)
+            // Stage 4: Signature image splicing (fail-closed on an invalid URL; a place that cannot be read asks for approval)
             html = EFormPdfSignatureSplicer.spliceSignatures(html, values, effectiveContextPath);
 
             // Stage 5: DOM-scoped legacy URL & image-marker rewrites preserving DOCTYPE/Quirks Mode
@@ -123,6 +128,8 @@ final class EFormPdfHtmlPipeline {
                 removeSynthesizedDoctype(document);
             }
             EFormPdfAssetUrlRewriter.rewriteDocument(document, effectiveContextPath);
+            Set<String> inputFiles = EFormPdfAssetUrlRewriter.rewriteTemplateInputValues(
+                    document, effectiveContextPath, () -> blankTemplateHtml(eForm));
 
             // Stage 6: Passive renderer view profile & interactive script stripping
             EFormPdfPassiveViewProfile.apply(document, eForm, formDataId, effectiveContextPath);
@@ -135,7 +142,7 @@ final class EFormPdfHtmlPipeline {
                     html, eForm, grant != null && grant.allowsMeasurementHistory());
 
             // Stage 8: Render grant population (assets, provider stamps, APCache keys)
-            html = EFormPdfRenderGrantScanner.populateRenderGrants(html, eForm, values, renderToken);
+            html = EFormPdfRenderGrantScanner.populateRenderGrants(html, eForm, values, inputFiles, renderToken);
 
             // Stage 9: Finalization
             eForm.setFormHtml(html);
@@ -152,6 +159,13 @@ final class EFormPdfHtmlPipeline {
         }
     }
 
+    /** The HTML of the clinic's blank form, or {@code null} when it is no longer there. */
+    private static String blankTemplateHtml(EForm savedForm) {
+        var template = SpringUtils.getBean(EFormDao.class)
+                .findById(ConversionUtils.fromIntString(savedForm.getFid()));
+        return template == null ? null : template.getFormHtml();
+    }
+
     private static EFormValue findFirstValueByName(List<EFormValue> values, String targetName) {
         for (EFormValue value : values) {
             if (value != null && targetName.equals(value.getVarName())) {
@@ -161,12 +175,15 @@ final class EFormPdfHtmlPipeline {
         return null;
     }
 
-    private static boolean hasDoctypeDeclaration(String html) {
-        if (html == null) {
-            return false;
-        }
-        String trimmed = html.stripLeading();
-        return trimmed.regionMatches(true, 0, "<!doctype", 0, "<!doctype".length());
+    /**
+     * Whether a browser would find a doctype in the stored form. Comments and an XML line may stand
+     * before it, and a byte order mark never reaches the parser, so the parser is asked and not the
+     * first characters. It must see the stored text: normalization adds a doctype to every form.
+     */
+    private static boolean hasDoctypeDeclaration(String storedHtml) {
+        String source = storedHtml.startsWith(BYTE_ORDER_MARK) ? storedHtml.substring(1) : storedHtml;
+        return EFormPdfAssetUrlRewriter.indexOfIgnoreCase(source, "<!doctype", 0) >= 0
+                && Jsoup.parse(source).documentType() != null;
     }
 
     private static void removeSynthesizedDoctype(Document document) {

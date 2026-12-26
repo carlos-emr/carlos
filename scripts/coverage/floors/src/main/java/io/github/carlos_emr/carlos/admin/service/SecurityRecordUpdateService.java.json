@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/admin/service/SecurityRecordUpdateService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 86,
+    "executableLines": 89,
     "lines": 100.0,
-    "instructions": 99.57264957264957,
-    "branches": 89.02439024390245,
-    "sourceBlob": "a0b620753ca3b45630098980783fdd15c2eb5f97"
+    "instructions": 99.58246346555323,
+    "branches": 89.28571428571429,
+    "sourceBlob": "697ab40e9b47b09c8339619174ada26793068d7b"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

@@ -49,11 +49,16 @@ public final class InboxPatientFilter {
         return documents.contains(id);
     }
 
-    /** Fetch every link, including secondary owners, once per batch. */
+    /** As {@link #prepareLabs(List, String)}, for HL7 labs. */
     public BiPredicate<Integer, Integer> prepareLabs(List<Integer> ids) {
+        return prepareLabs(ids, "HL7");
+    }
+
+    /** Fetch every link, including secondary owners, once per batch of one lab type. */
+    public BiPredicate<Integer, Integer> prepareLabs(List<Integer> ids, String type) {
         routes = actor == null || ids.isEmpty() ? Map.of()
                 : loadRoutes.apply(ids).stream().collect(Collectors.groupingBy(PatientLabRouting::getLabNo));
-        return (patient, report) -> lab(report, "HL7", patient);
+        return (patient, report) -> lab(report, type, patient);
     }
 
     /** A routed, unmatched lab can be listed, but every known patient must be readable. */

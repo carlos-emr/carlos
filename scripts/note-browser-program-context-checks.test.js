@@ -19,7 +19,7 @@ for (const location of ['source', 'refile']) {
       const marker = 'FAKE-PW0123456789abcdef';
       const docs = ownedPdfDocuments(store, `${marker}-NB`, [{ key: 'delete' }, { key: 'refile' }]);
       const collided = location === 'source' ? docs[0].file
-        : path.join(incoming, '1', 'Refile', `R${docs[1].filename.substring(14)}`);
+        : path.join(incoming, '1', 'Refile', `R77_${docs[1].filename.substring(14)}`);
       const existing = Buffer.from('Preexisting evidence must survive failed staging.');
       if (kind === 'regular file') fs.writeFileSync(collided, existing);
       else fs.symlinkSync('missing-original-target', collided);

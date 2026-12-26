@@ -25,13 +25,17 @@ package io.github.carlos_emr.carlos.integration.olis.parser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ConsentWarning;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ObservationRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.OrganizationInfo;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ParentResult;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PractitionerInfo;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ReportStatus;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
+import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -46,17 +50,40 @@ import java.util.Objects;
  *
  * <p>Preserves Placer Group Number ({@code ORC-4}), Filler Order Number ({@code OBR-3}),
  * LOINC/TR nomenclature codes, abnormal/critical flags, microbiology {@code OBX-4} sub-ID
- * hierarchies, {@code NTE} comments, specimen collection/received timestamps, reporting and
- * performing laboratories ({@code ZBR}/{@code ZRP}), and consent-block/override indicators
- * ({@code ZPD}/{@code ZBX}) so FHIR-imported reports persist and render identically to
- * HL7-polled and historical OSCAR 19 {@code OLIS_HL7} records.</p>
+ * hierarchies, {@code NTE} comments (the collector's comment and the method of a result among them),
+ * the laboratory's order of requests and results, specimen collection/received timestamps, reporting and
+ * performing laboratories ({@code ZBR}/{@code ZRP}), and the patient's consent blocks
+ * ({@code ZPD-3}, {@code ZBR-1}) so FHIR-imported reports persist and render identically to
+ * HL7-polled and historical OSCAR 19 {@code OLIS_HL7} records. The segments use the positions of
+ * the OLIS interface specification; see {@link OlisHl7Layout#CARLOS_COPY}.</p>
  *
  * @since 2026-12-20
  */
 public class OlisFhirToHl7Converter {
 
     private static final DateTimeFormatter HL7_DATETIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+    private static final DateTimeFormatter HL7_DATETIME_WITH_OFFSET = DateTimeFormatter.ofPattern("yyyyMMddHHmmssxx");
     private static final DateTimeFormatter HL7_DATE = DateTimeFormatter.ofPattern("yyyyMMdd");
+
+    private final ZoneId zone;
+    private final DateTimeFormatter zonedTime;
+    private final boolean asEarlierBuilds;
+
+    /** Writes times in the time zone of the server, which is the clinic's. */
+    public OlisFhirToHl7Converter() {
+        this(ZoneId.systemDefault());
+    }
+
+    /** @param clinicZone ZoneId the time zone the clinic's charts are read in */
+    public OlisFhirToHl7Converter(ZoneId clinicZone) {
+        this(clinicZone, HL7_DATETIME_WITH_OFFSET, false);
+    }
+
+    private OlisFhirToHl7Converter(ZoneId zone, DateTimeFormatter zonedTime, boolean asEarlierBuilds) {
+        this.zone = Objects.requireNonNull(zone, "zone");
+        this.zonedTime = zonedTime;
+        this.asEarlierBuilds = asEarlierBuilds;
+    }
 
     /**
      * Serializes a normalized OLIS report into a deterministic HL7 v2.5.1 {@code ORU^R01} ER7
@@ -71,7 +98,7 @@ public class OlisFhirToHl7Converter {
         StringBuilder er7 = new StringBuilder(1024);
         String msgTimestamp = formatHl7Timestamp(firstNonBlank(
                 report.issuedTimestamp(), report.lastUpdatedTimestamp(), firstSpecimenTime(report)));
-        String controlId = "OLIS-" + report.contentFingerprint().substring(0, 16);
+        String controlId = controlId(report.contentFingerprint());
         String reportingLabField = formatOrganizationField(report.reportingLab());
 
         // MSH
@@ -81,7 +108,9 @@ public class OlisFhirToHl7Converter {
                 .append(msgTimestamp)
                 .append("||ORU^R01^ORU_R01|")
                 .append(controlId)
-                .append("|P|2.5.1\r");
+                .append("|P|2.5.1|||||||||")
+                .append(OlisHl7Layout.COPY_PROFILE)
+                .append('\r');
 
         // PID
         PatientSnapshot patient = report.patient();
@@ -105,13 +134,13 @@ public class OlisFhirToHl7Converter {
                 .append(pid19)
                 .append('\r');
 
-        // ZPD (patient-level consent block & override flags)
-        if (patient.patientLevelBlocked() || report.overrideApplied() || report.containsBlockedData()) {
-            er7.append("ZPD|1|")
-                    .append(patient.patientLevelBlocked() ? "Y" : "N")
-                    .append('|')
-                    .append(report.overrideApplied() ? "Y" : "N")
-                    .append('\r');
+        // ZPD-3 (Patient Consent Block-All), then what CARLOS did about it
+        if (patient.patientLevelBlocked() || report.consentWarnings().stream()
+                .anyMatch(w -> PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE.equals(w.code()))) {
+            er7.append("ZPD|||Y|\r");
+        }
+        if (patient.patientLevelBlocked() || report.overrideApplied()) {
+            appendConsentState(er7, 1, patient.patientLevelBlocked(), report.overrideApplied());
         }
 
         // Patient-level NTE comments + consent warnings (redact patient notes when patient-level blocked without override)
@@ -155,20 +184,20 @@ public class OlisFhirToHl7Converter {
         String orderingXcn = formatXcn(report.orderingProvider());
         String copiedToField = formatCopiedTo(report.copiedToProviders());
 
-        List<TestRequestRecord> requests = report.testRequests();
+        List<TestRequestRecord> requests = report.testRequests().stream().map(TestRequestRecord::asStored).toList();
         if (requests.isEmpty()) {
             // Emit minimal ORC/OBR shell so OlisHl7DisplayHandler and Hl7TextInfo always see an order
             er7.append("ORC|RE||")
                     .append(OlisHl7EscapeCodec.escapeComponent(report.fillerOrderNumber()))
                     .append('|')
-                    .append(OlisHl7EscapeCodec.escapeComponent(report.placerGroupNumber()))
+                    .append(formatPlacerGroup(report.placerGroupNumber(), report.placerGroupAssigner()))
                     .append("||||||||")
                     .append(orderingXcn)
                     .append('\r');
             er7.append("OBR|1||")
                     .append(OlisHl7EscapeCodec.escapeComponent(report.fillerOrderNumber()))
                     .append("|OLIS^OLIS Report^LN|||")
-                    .append(msgTimestamp)
+                    .append(statedOrAsEarlierBuilds("", msgTimestamp))
                     .append("|||||||||")
                     .append(orderingXcn)
                     .append("||||||||")
@@ -181,12 +210,20 @@ public class OlisFhirToHl7Converter {
             return er7.toString();
         }
 
+        // OBR-25 is the status of one request: what OLIS returned can be final while the report still waits.
+        // CANCELLED is left out, because it also stands for a final report in which no result could be obtained.
+        if (!asEarlierBuilds && report.reportStatus() != ReportStatus.CANCELLED && !report.reportStatus().toHl7Code()
+                .equals(OlisHl7v251ResponseParser.statusReadFrom(requests).toHl7Code())) {
+            er7.append(OlisHl7v251ResponseParser.REPORT_STATUS_SEGMENT).append("|1|")
+                    .append(report.reportStatus().name()).append('\r');
+        }
+
         for (int reqIdx = 0; reqIdx < requests.size(); reqIdx++) {
             TestRequestRecord req = requests.get(reqIdx);
             int setId = reqIdx + 1;
             String filler = firstNonBlank(req.fillerOrderNumber(), report.fillerOrderNumber(), report.accessionNumber());
             String placerGroup = firstNonBlank(report.placerGroupNumber(), report.accessionNumber(), filler);
-            String collected = formatHl7Timestamp(firstNonBlank(req.specimenCollectedAt(), msgTimestamp));
+            String collected = formatHl7Timestamp(statedOrAsEarlierBuilds(req.specimenCollectedAt(), msgTimestamp));
             String received = formatHl7Timestamp(req.specimenReceivedAt());
             String obrStatus = firstNonBlank(req.resultStatus(), report.reportStatus().toHl7Code());
             String reqSystem = firstNonBlank(req.codingSystem(), "LN");
@@ -197,7 +234,7 @@ public class OlisFhirToHl7Converter {
                     .append('|')
                     .append(OlisHl7EscapeCodec.escapeComponent(filler))
                     .append('|')
-                    .append(OlisHl7EscapeCodec.escapeComponent(placerGroup))
+                    .append(formatPlacerGroup(placerGroup, report.placerGroupAssigner()))
                     .append("||||||||")
                     .append(orderingXcn)
                     .append('\r');
@@ -212,34 +249,40 @@ public class OlisFhirToHl7Converter {
                     .append(OlisHl7EscapeCodec.escapeComponent(req.priority())).append("||")
                     .append(collected).append("|||||||")
                     .append(received).append('|')
-                    .append(OlisHl7EscapeCodec.escapeComponent(req.specimenType())).append('^')
-                    .append(OlisHl7EscapeCodec.escapeComponent(req.specimenSourceSite())).append('|')
+                    .append(formatSpecimenSource(req)).append('|')
                     .append(orderingXcn).append("||||||||")
                     .append(OlisHl7EscapeCodec.escapeComponent(report.discipline())).append('|')
-                    .append(OlisHl7EscapeCodec.escapeComponent(obrStatus)).append("|||")
-                    .append(copiedToField)
-                    .append('\r');
+                    .append(OlisHl7EscapeCodec.escapeComponent(obrStatus)).append('|')
+                    .append(formatParentResult(req.parentResult())).append("||")
+                    .append(copiedToField);
+            if (req.parentResult() != null) {
+                er7.append('|')
+                        .append(OlisHl7EscapeCodec.escapeComponent(req.parentResult().placerOrderNumber())).append('^')
+                        .append(OlisHl7EscapeCodec.escapeComponent(req.parentResult().fillerOrderNumber()));
+            }
+            er7.append('\r');
 
-            // ZBR (collecting, performing, reporting, destination labs)
+            // ZBR (consent block, then collecting, reporting, performing and destination labs)
             String collectingLabVal = firstNonBlank(
                     req.collectingLabName(), orgLabel(report.collectingLab()));
             String performingLabVal = firstNonBlank(
                     req.performingLabName(), orgLabel(report.performingLab()));
             String reportingLabVal = orgLabel(report.reportingLab());
             String destLabVal = orgLabel(report.destinationLab());
-            if (!collectingLabVal.isEmpty() || !performingLabVal.isEmpty()
+            boolean blockedInOlis = req.testRequestBlocked() || req.sensitivityMarked();
+            if (blockedInOlis || !collectingLabVal.isEmpty() || !performingLabVal.isEmpty()
                     || !reportingLabVal.isEmpty() || !destLabVal.isEmpty()) {
-                er7.append("ZBR|").append(setId).append('|')
+                er7.append("ZBR|").append(blockedInOlis ? "Y" : "").append("||")
                         .append(OlisHl7EscapeCodec.escapeComponent(collectingLabVal)).append('|')
-                        .append(OlisHl7EscapeCodec.escapeComponent(performingLabVal)).append('|')
-                        .append(OlisHl7EscapeCodec.escapeComponent(reportingLabVal)).append('|')
-                        .append(OlisHl7EscapeCodec.escapeComponent(destLabVal)).append('\r');
+                        .append(OlisHl7EscapeCodec.escapeComponent(reportingLabVal)).append("||")
+                        .append(OlisHl7EscapeCodec.escapeComponent(performingLabVal));
+                if (!destLabVal.isEmpty()) {
+                    er7.append("||").append(OlisHl7EscapeCodec.escapeComponent(destLabVal));
+                }
+                er7.append('\r');
             }
-
-            // Order-level ZBX when test request is blocked
             if (req.testRequestBlocked()) {
-                er7.append("ZBX|").append(setId).append("|REQ_BLOCK|Y|")
-                        .append(report.overrideApplied() ? "Y" : "N").append('\r');
+                appendConsentState(er7, setId, true, report.overrideApplied());
             }
 
             // OBR-level NTE comments (redact when request or patient is consent-blocked without override)
@@ -251,12 +294,14 @@ public class OlisFhirToHl7Converter {
                 }
             }
 
-            // OBX + nested microbiology children flattened with deterministic sub-IDs
+            // OBX + nested microbiology children flattened with deterministic sub-IDs. A result that came
+            // without a number stays without one: an invented number can be that of an organism, whose
+            // sensitivities would then be read as parts of the wrong result.
             List<FlatObservation> flatObservations = new ArrayList<>();
             int topIdx = 0;
             for (ObservationRecord obs : req.observations()) {
                 topIdx++;
-                flattenWithSubIds(obs, firstNonBlank(obs.subId(), String.valueOf(topIdx)), flatObservations);
+                flattenWithSubIds(obs, statedOrAsEarlierBuilds(obs.subId(), String.valueOf(topIdx)), flatObservations);
             }
 
             for (int obxIdx = 0; obxIdx < flatObservations.size(); obxIdx++) {
@@ -275,7 +320,7 @@ public class OlisFhirToHl7Converter {
                 String visibleUnits = redacted ? "" : obs.units();
                 String visibleRange = redacted ? "" : obs.referenceRange();
                 String visibleFlag = redacted ? "" : obs.abnormalFlag();
-                String obsTime = formatHl7Timestamp(firstNonBlank(obs.observationTimestamp(), collected));
+                String obsTime = formatHl7Timestamp(obs.observationTimestamp());
                 String obsSystem = firstNonBlank(obs.codingSystem(), "LN");
                 String obsPerfLab = firstNonBlank(obs.performingLabName(), performingLabVal);
 
@@ -289,16 +334,14 @@ public class OlisFhirToHl7Converter {
                         .append(OlisHl7EscapeCodec.escapeComponent(visibleUnits)).append('|')
                         .append(OlisHl7EscapeCodec.escapeComponent(visibleRange)).append('|')
                         .append(OlisHl7EscapeCodec.escapeComponent(visibleFlag)).append("|||")
-                        .append(OlisHl7EscapeCodec.escapeComponent(firstNonBlank(obs.resultStatus(), "F"))).append("|||")
+                        .append(OlisHl7EscapeCodec.escapeComponent(statedOrAsEarlierBuilds(obs.resultStatus(), "F")))
+                        .append("|||")
                         .append(obsTime).append('|')
                         .append(OlisHl7EscapeCodec.escapeComponent(obsPerfLab))
                         .append('\r');
 
                 if (effectivelyBlocked || overridden) {
-                    er7.append("ZBX|").append(obxSetId).append('|')
-                            .append(OlisHl7EscapeCodec.escapeComponent(flat.subId())).append('|')
-                            .append(effectivelyBlocked ? "Y" : "N").append('|')
-                            .append(overridden ? "Y" : "N").append('\r');
+                    appendConsentState(er7, obxSetId, effectivelyBlocked, overridden);
                 }
 
                 if (!effectivelyBlocked || overridden) {
@@ -312,6 +355,37 @@ public class OlisFhirToHl7Converter {
         }
 
         return er7.toString();
+    }
+
+    private static void appendConsentState(StringBuilder er7, int setId, boolean withheld, boolean override) {
+        er7.append(OlisHl7Layout.CONSENT_STATE_SEGMENT).append('|').append(setId)
+                .append(withheld ? "|Y" : "|N")
+                .append(override ? "|Y" : "|N").append('\r');
+    }
+
+    /**
+     * Serializes a report as earlier CARLOS builds wrote it: with times in UTC without an offset, without a
+     * status of the whole report, and with a number, a collection time and a status for every result, whether
+     * OLIS sent them or not. Only for recognising a stored copy from such a build after both were read back:
+     * the chart would show these times late.
+     *
+     * @param report OlisNormalizedReport report to look for among the stored ones
+     * @return String an ER7 message that reads back like the copy an earlier build stored
+     */
+    public String toHl7v251OruR01AsEarlierBuilds(OlisNormalizedReport report) {
+        return new OlisFhirToHl7Converter(ZoneOffset.UTC, HL7_DATETIME, true).toHl7v251OruR01(report);
+    }
+
+    /**
+     * The copy states only what OLIS sent. Earlier builds put something in the empty place, for example the
+     * time of the message as the collection time of a specimen that nobody had taken yet.
+     */
+    private String statedOrAsEarlierBuilds(String stated, String earlierSubstitute) {
+        return asEarlierBuilds ? firstNonBlank(stated, earlierSubstitute) : firstNonBlank(stated);
+    }
+
+    private static String controlId(String fingerprint) {
+        return "OLIS-" + fingerprint.substring(0, 16);
     }
 
     private record FlatObservation(ObservationRecord observation, String subId) {
@@ -331,12 +405,35 @@ public class OlisFhirToHl7Converter {
         }
     }
 
+    /** Formats {@code OBR-15}: the text of the specimen source, and of the site modifier in component 5. */
+    private static String formatSpecimenSource(TestRequestRecord req) {
+        String type = OlisHl7EscapeCodec.escapeComponent(req.specimenType());
+        String site = OlisHl7EscapeCodec.escapeComponent(req.specimenSourceSite());
+        return (type.isEmpty() ? "" : "&" + type) + (site.isEmpty() ? "" : "^^^^&" + site);
+    }
+
+    /**
+     * Formats {@code OBR-26}: code, name and system of the parent result, its sub-id, and its value.
+     * The value lets the copy name the organism when the culture itself is in another report.
+     */
+    private static String formatParentResult(ParentResult parent) {
+        if (parent == null) {
+            return "";
+        }
+        return OlisHl7EscapeCodec.escapeComponent(parent.resultCode()) + "&"
+                + OlisHl7EscapeCodec.escapeComponent(parent.resultCodeName()) + "&"
+                + OlisHl7EscapeCodec.escapeComponent(parent.resultCodeSystem()) + "^"
+                + OlisHl7EscapeCodec.escapeComponent(parent.resultSubId()) + "^"
+                + OlisHl7EscapeCodec.escapeComponent(
+                        parent.blocked() && !parent.sensitiveOverride() ? "" : parent.value());
+    }
+
     private static String buildPid3(PatientSnapshot patient) {
         List<String> ids = new ArrayList<>();
         if (!patient.hin().isEmpty()) {
             StringBuilder h = new StringBuilder();
             h.append(OlisHl7EscapeCodec.escapeComponent(patient.hin()))
-                    .append("^^^ON^JHN");
+                    .append("^^^").append(OlisHl7EscapeCodec.escapeComponent(patient.hinProvince())).append("^JHN");
             if (!patient.hinVersion().isEmpty()) {
                 h.append('^').append(OlisHl7EscapeCodec.escapeComponent(patient.hinVersion()));
             }
@@ -351,6 +448,12 @@ public class OlisFhirToHl7Converter {
         return String.join("~", ids);
     }
 
+    /** {@code ORC-4}: the number is unique only within the organization that assigned it, so both are kept. */
+    private static String formatPlacerGroup(String number, String assigner) {
+        String group = OlisHl7EscapeCodec.escapeComponent(number);
+        return assigner.isEmpty() ? group : group + "^^" + OlisHl7EscapeCodec.escapeComponent(assigner) + "^ISO";
+    }
+
     private static String formatXcn(PractitionerInfo info) {
         if (info == null) {
             return "";
@@ -361,8 +464,9 @@ public class OlisFhirToHl7Converter {
                 + OlisHl7EscapeCodec.escapeComponent(info.middleName()) + "^"
                 + OlisHl7EscapeCodec.escapeComponent(info.suffix()) + "^"
                 + OlisHl7EscapeCodec.escapeComponent(info.prefix()) + "^"
-                + OlisHl7EscapeCodec.escapeComponent(info.degree()) + "^^"
-                + OlisHl7EscapeCodec.escapeComponent(info.identifierType());
+                + OlisHl7EscapeCodec.escapeComponent(info.degree()) + "^^^^^^"
+                + OlisHl7EscapeCodec.escapeComponent(info.identifierType()) + "^^^^^^^^^"
+                + OlisHl7EscapeCodec.escapeComponent(info.jurisdiction());
     }
 
     private static String formatCopiedTo(List<PractitionerInfo> copiedTo) {
@@ -407,7 +511,11 @@ public class OlisFhirToHl7Converter {
         return "";
     }
 
-    private static String formatHl7Timestamp(String raw) {
+    /**
+     * The lab viewer and the inbox show the digits as they are and ignore the offset behind them, so a
+     * time that states its zone is moved to the clinic's. One that states none is already local.
+     */
+    private String formatHl7Timestamp(String raw) {
         if (raw == null || raw.isBlank()) {
             return "";
         }
@@ -416,12 +524,12 @@ public class OlisFhirToHl7Converter {
             return trimmed;
         }
         try {
-            return HL7_DATETIME.format(OffsetDateTime.parse(trimmed).withOffsetSameInstant(ZoneOffset.UTC));
+            return zonedTime.format(OffsetDateTime.parse(trimmed).atZoneSameInstant(zone));
         } catch (DateTimeParseException ignored) {
             // Fall through to Instant / LocalDateTime / LocalDate
         }
         try {
-            return HL7_DATETIME.format(Instant.parse(trimmed).atOffset(ZoneOffset.UTC));
+            return zonedTime.format(Instant.parse(trimmed).atZone(zone));
         } catch (DateTimeParseException ignored) {
             // Fall through
         }

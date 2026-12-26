@@ -72,12 +72,12 @@ it appears in the asset names, with every '-' written as '.' (2026.08.0.alpha14)
        $R/carlos-emr-drugref_<version>_all.deb $R/carlos-emr-drugref_<version>_all.deb.sha256 \
        $R/carlos-ctl_<ctl-version>_all.deb $R/carlos-ctl_<ctl-version>_all.deb.sha256
 
-When the release carries the ModSecurity backport, also download the
-libmodsecurity3t64 and libmodsecurity-dev .debs and their checksums into the
-same empty directory. They upgrade Ubuntu 26.04's 3.0.14 engine to 3.0.17,
-which fixes CVE-2026-52747 and CVE-2026-104269. If a newer fixed Ubuntu
-pair is already installed, move both backport .debs and their checksums
-out of the directory before running the command.
+A release may also carry libmodsecurity3t64 and libmodsecurity-dev. They are
+optional: a newer build (3.0.17) of the firewall engine than Ubuntu 26.04's
+3.0.14, with fixes for CVE-2026-52747 and CVE-2026-104269. The firewall is
+defence in depth, and CARLOS runs on either version. Take both files or
+neither, because the nginx connector needs the matching pair. Only
+2026.08.0-beta11 refuses to install without them.
 
 Verify and install the release's packages in one transaction.
 
@@ -335,6 +335,15 @@ request or response bodies (SecAuditLogParts ABFHZ). That is the PHI decision
 described under "Log retention", and it is checkable on a running system:
 every record has `request.headers` and no `request.body`.
 
+Requests of a ONE ID sign-in (/carlos/oneId/) and of a connected app
+(/carlos/fhir/r4/ and /carlos/smart/consent) have NO audit record, because
+their addresses carry sign-in codes and health card numbers. `waf tail` does
+not show it when one of them is refused. Look for "ModSecurity: Access denied"
+in nginx's error log instead: it names the address, the time and the score.
+For the rule that matched, set the error_log level in /etc/nginx/nginx.conf to
+`info` for the time of a test with FAKE data, then set it back: at that level
+the log also repeats the text that matched.
+
 Reaching the server by IP address, and when you must not
 
 Most clinics run this on their own LAN and reach it at its address on the
@@ -362,6 +371,12 @@ IP), and the exemption would be worthless if it could be claimed from outside.
 
   So: if this server is reachable from outside the practice network and people
   reach it BY IP ADDRESS, give it a DNS name and have them use the name.
+
+That name must be CARLOS_SERVER_NAME in /etc/carlos-emr/carlos-emr.env (run
+`sudo carlos-ctl init-config` after changing it) or be listed in
+/etc/carlos-emr/nginx/https-names.conf. HTTPS closes the connection for every
+other name, even when it leads to this server: see "What the front door
+refuses before the rule set sees it" below.
 
 An internet-exposed install used by public IP keeps the standing 3 points and
 the 2-point headroom, and its users will see occasional unexplained 403s on
@@ -391,6 +406,11 @@ Either way the answer is the same: configure set_real_ip_from/real_ip_header
 for the front end, confirm with "carlos-ctl waf tail" that 920350 behaves as
 you expect, and if in doubt disable this exemption in your own
 local-exclusions file.
+
+The front end must also pass on the Host header the browser sent, and that name
+must be CARLOS_SERVER_NAME or be listed in https-names.conf. A proxy that sends
+the name of its upstream instead has its connection closed without a response
+and shows its users an error of its own, usually 502.
 
 CARLOS is a large application of OSCAR lineage and a clinical workflow you use
 may trip a rule the packaged exclusions do not cover. The package already ships
@@ -482,8 +502,20 @@ What the front door refuses before the rule set sees it
     leaves a customised /etc/nginx/sites-enabled/default in place), or another
     site loads before it on port 80, that site answers unknown names AND
     requests by IP address instead, so http://<LAN address>/ reaches that site,
-    not CARLOS; use https://<LAN address>/ or have that site redirect. HTTPS
-    is unchanged.
+    not CARLOS; use https://<LAN address>/ or have that site redirect.
+
+  * HTTPS (port 443) answers CARLOS_SERVER_NAME, any IP address and localhost.
+    A request under any other name has its connection closed without a
+    response, so a bookmark to https://<another name>/ stops working even
+    when that name leads to this server. If clinicians do use a further name,
+    list it in /etc/carlos-emr/nginx/https-names.conf, for example
+
+        server_name emr.clinic.example;
+
+    then run `sudo nginx -t && sudo systemctl reload nginx`. The package never
+    writes that file. The certificate does not cover the added name unless you
+    obtained one that does. Another site on this host keeps its own names, and
+    answers unknown ones instead when it holds the port-443 default server.
 
   * /carlos/monitoring and everything below it (the JavaMelody monitoring
     pages) answers 404. To open it to an administration network, create
@@ -740,7 +772,10 @@ common + their own province location and render billregion=ON / BC.
 implement billing for: it applies exactly the Ontario migrations and renders
 billregion=ON, so the deployment is an Ontario one in every respect. It is a
 separate answer only so the installer does not make such a clinic claim to be
-in Ontario; nothing downstream distinguishes the two.
+in Ontario; nothing downstream distinguishes the two. A new patient's address
+and home phone therefore start with Ontario and 905- as well. Set
+demographic.default_province (for example CA-SK) and phoneprefix in
+/etc/carlos-emr/carlos.properties to start them with the clinic's own.
 
 The province is fixed at FIRST INSTALL. `dpkg-reconfigure carlos-emr` still
 shows the question, but the answer is not written back — pointing Flyway at a
@@ -774,6 +809,10 @@ Do not skip it. Without the reconciliation the install LOOKS healthy —
 db-migrate reports success and db-validate passes, because validate compares
 the history against the WAR's migrations, not the live schema against either —
 and then fails at the first login with "unable to process login at this time".
+
+A database with MyISAM tables, which most OSCAR 19 databases have, is not
+adopted in place: db-migrate would stop at the first foreign key. Bring it in
+with `carlos-ctl import-o19` instead.
 
 The whole procedure, from the encrypted dump onwards, is in
 docs/oscar19-legacy-adoption.md.
@@ -1027,25 +1066,30 @@ Your conffiles are offered as three-way merges. Your credential files are left
 alone. Read /usr/share/carlos-emr/skel/ afterwards to see whether new settings
 are available that your files predate.
 
-Keeping your own /etc/nginx/conf.d/carlos-emr-limits.conf is safe. What the
-front door needs beyond 2026.08.0-beta10's limits file arrives in a new file,
-/etc/nginx/conf.d/carlos-emr-site-http.conf (the client-address key, the
-Content-Security-Policy map and the OAuth connection zones). A copy kept from
-an earlier release lacks zones the site uses: from 2026.08.0-beta9 or earlier,
-carlos_wsrest, carlos_wsrevoke, carlos_wssoap and carlos_wssoap_conn, and
-older alphas lack more. Configure declares each such zone with this release's
-default in /etc/nginx/conf.d/carlos-emr-limits-missing.conf and names it.
-Zones you declare yourself are left out of that file: those in nginx.conf,
-conf.d and the enabled sites are read directly, and one declared anywhere else
-is dropped as soon as "nginx -t" reports it declared twice. The package
-rewrites that file at every configure. To tune one of its zones, copy its line
-into your limits file, delete carlos-emr-limits-missing.conf (nginx refuses a
-zone declared twice), then run "sudo nginx -t" and
-"sudo systemctl reload nginx". The packaged defaults are in
-/usr/share/carlos-emr/skel/carlos-emr-limits.conf. Your limits keep counting
-by the bare client address until you merge the new key into your copy;
-"sudo nginx -t" checks the result. A deleted limits file is not replaced, as it
-also declares the upstream the site proxies to; configure says so, and
+Keeping your own /etc/nginx/conf.d/carlos-emr-limits.conf or
+carlos-emr-site-http.conf is safe. What the front door needs beyond the copies
+that earlier releases shipped arrives in new files beside them: for ONE ID, for
+connected apps (smart), for the mobile app and for static files. One edit has no
+effect any more: the Content-Security-Policy map ($carlos_enforcing_csp) moved
+out of carlos-emr-site-http.conf. If you changed it there, for example to let
+another site show CARLOS in a frame, make that change again in
+/etc/nginx/conf.d/carlos-emr-smart-http.conf, which nginx reads later.
+
+A limits file kept from an earlier release lacks zones the site uses: from
+2026.08.0-beta9 or earlier, carlos_wsrest, carlos_wsrevoke, carlos_wssoap and
+carlos_wssoap_conn, and older alphas lack more. Configure declares each such
+zone with this release's default in
+/etc/nginx/conf.d/carlos-emr-limits-missing.conf and names it. Zones you
+declare yourself are left out of that file: those in nginx.conf, conf.d and the
+enabled sites are read directly, and one declared anywhere else is dropped as
+soon as "nginx -t" reports it declared twice. The package rewrites that file at
+every configure. To tune one of its zones, copy its line into your limits file,
+delete carlos-emr-limits-missing.conf (nginx refuses a zone declared twice),
+then run "sudo nginx -t" and "sudo systemctl reload nginx". The packaged
+defaults are in /usr/share/carlos-emr/skel/carlos-emr-limits.conf. Your limits
+keep counting by the bare client address until you merge the new key into your
+copy; "sudo nginx -t" checks the result. A deleted limits file is not replaced,
+as it also declares the upstream the site proxies to; configure says so, and
 "sudo cp /usr/share/carlos-emr/skel/carlos-emr-limits.conf /etc/nginx/conf.d/"
 restores it.
 
@@ -1127,20 +1171,35 @@ rate-limits /ws/services and /ws/oauth/authorize per client address
     path but NOT the query string, because query strings on this application
     carry PHI-correlating identifiers.
   - the ModSecurity audit log (/var/log/carlos-emr/modsec/) records the
-    request line, headers and matched rule for blocked requests. It is
-    configured with SecAuditLogParts ABFHZ, which excludes request and
-    response BODIES — those are where clinical free text and health-card
-    numbers would land on every false positive.
+    request line WITH its query string, the headers and the matched rule for
+    blocked requests and for error answers. It is configured with
+    SecAuditLogParts ABFHZ, which excludes request and response BODIES — those
+    are where clinical free text and health-card numbers would land on every
+    false positive. ONE ID sign-ins and connected apps are not recorded there
+    (section 5).
+  - nginx's access log for CARLOS (/var/log/nginx/carlos-emr-access.log) leaves
+    the query string and the referring page out. But nginx's own error log
+    (/var/log/nginx/error.log) can hold whole addresses, query string
+    included: when CARLOS does not answer, for example while it restarts,
+    nginx writes the address of every request it could not pass on. It also
+    does so when the rule set refuses a request, and when nginx itself refuses
+    one that is too large or, except for ONE ID and connected apps, one of too
+    many. Treat this file like a patient record: do not send it to anyone, and
+    do not copy it to a log server that is not cleared for PHI. Ubuntu's nginx
+    package makes it readable only by the web server's account and group adm,
+    and keeps it for 14 days (/etc/logrotate.d/nginx).
 
-Only the ModSecurity logs are handled by logrotate. Tomcat's access log, the
-JULI container log and the application's own Log4j2 files each rotate and
-expire themselves (30, 30 and 7 generations respectively); putting logrotate
-on top of a file its writer already manages is how audit trails end up
-truncated. The relevant settings are in /etc/carlos-emr/tomcat/server.xml,
-/etc/carlos-emr/tomcat/logging.properties, and the application's log4j2.xml.
+Of the CARLOS logs, only the ModSecurity logs are handled by logrotate.
+Tomcat's access log, the JULI container log and the application's own Log4j2
+files each rotate and expire themselves (30, 30 and 7 generations
+respectively); putting logrotate on top of a file its writer already manages is
+how audit trails end up truncated. The relevant settings are in
+/etc/carlos-emr/tomcat/server.xml, /etc/carlos-emr/tomcat/logging.properties,
+and the application's log4j2.xml.
 
-All of them are included in the encrypted backup. Match the retention here,
-and in backup.env, to your own obligations.
+None of these logs is part of the backup that carlos-emr-backup makes: it takes
+the database, the documents and the configuration. If your obligations ask for
+a longer retention or an offsite copy of the logs, arrange that separately.
 
 
 10. What this package deliberately does not do
@@ -1181,6 +1240,14 @@ MariaDB reports "Table 'mysql.db' doesn't exist"
   See "Missing MariaDB system tables" in section 6 for first-initialization
   recovery, retained-data refusal checks, and matching-backup guidance.
 
+The browser says the connection was closed, but the IP address works
+  Chrome shows ERR_HTTP2_PROTOCOL_ERROR, for example, and the request has status
+  444 in /var/log/nginx/carlos-emr-access.log. nginx is running; the address
+  uses a host name this server does not answer. Set CARLOS_SERVER_NAME in
+  /etc/carlos-emr/carlos-emr.env to the name clinicians use and run
+  `sudo carlos-ctl init-config`, or list a further name as described under "What
+  the front door refuses before the rule set sees it" in section 5.
+
 Which log holds what
   The application, its container and the WAF write to three different places,
   and looking in the wrong one is the most common way to conclude "nothing is
@@ -1196,9 +1263,14 @@ Which log holds what
                                        render failure often leaves nothing in the
                                        application log at all.
     /var/log/carlos-emr/modsec/        the WAF. A blocked request never reaches
-                                       the application, so it appears here and
-                                       nowhere else.
+                                       the application, so it is not in the
+                                       application log. For ONE ID and connected
+                                       apps, see nginx's error log (section 5).
     journalctl -u nginx                TLS and the front door, before either.
+    /var/log/nginx/                    every request the front door answered
+                                       (carlos-emr-access.log), and why one was
+                                       refused or not passed on (error.log).
+                                       error.log can hold PHI (section 9).
 
   Everything the JVM writes to stdout is in the journal, so `carlos-ctl logs`
   and `journalctl -u carlos-emr` are the same stream. Raising a log level for

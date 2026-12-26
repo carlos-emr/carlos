@@ -65,7 +65,7 @@
 			<expression><![CDATA[$F{last_name} + "," + $F{first_name} + " " + ($F{middle_name} == null ? "" : $F{middle_name}) + "   " + "CHART#:" + $F{chart_no}]]></expression>
 		</element>
 		<element fontName="DejaVu Sans" kind="textField" x="17" y="30" width="330" height="14">
-			<expression><![CDATA[$F{address} + " " + $F{city} + "," + $F{province} + " " + $F{postal}]]></expression>
+			<expression><![CDATA[$F{address} + " " + $F{city} + "," + io.github.carlos_emr.carlos.commn.ISO36612.forAddress($F{province}) + " " + $F{postal}]]></expression>
 		</element>
 		<element fontName="DejaVu Sans" kind="textField" x="17" y="15" width="330" height="14">
 			<expression><![CDATA["HIN:" + $F{hin} + " " + $F{ver} + "   " + "SEX:" + $F{sex} + "  " + "DOB:" +$F{date_of_birth} + "/" + $F{month_of_birth} + "/" + $F{year_of_birth} + "  AGE:" + $F{age}]]></expression>

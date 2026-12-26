@@ -31,6 +31,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -44,6 +45,7 @@ import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -121,6 +123,35 @@ class EFormShippedTemplateRoundTripUnitTest extends CarlosUnitTestBase {
             });
             assertThat(notStored).as("submitted fields missing from saved template %d of %s", t + 1, loader).isEmpty();
         }
+    }
+
+    /**
+     * {@code eform_values}, the chart templates and the eForm reports keep one value per name, so two
+     * boxes that share one cannot be told apart there, whatever the saved form shows.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("shippedLoaders")
+    @DisplayName("should give every checkbox of a shipped eForm its own name and id")
+    void shouldNameEveryCheckboxOnce_forEachShippedTemplate(String loader, int expectedTemplates) throws IOException {
+        String sql = Files.readString(resolveProjectPath(Path.of("release", loader)), StandardCharsets.UTF_8);
+        for (String template : stringLiterals(sql).stream()
+                .filter(literal -> literal.toLowerCase(Locale.ROOT).contains("<input")).toList()) {
+            Document form = Jsoup.parse(template);
+            assertThat(repeated(form.select("input[type=checkbox][name]").eachAttr("name"))).as("names").isEmpty();
+            assertThat(repeated(form.select("input[type=checkbox][id]").eachAttr("id"))).as("ids").isEmpty();
+        }
+    }
+
+    private static List<String> repeated(List<String> values) {
+        Set<String> seen = new HashSet<>();
+        return values.stream().filter(value -> !seen.add(value)).toList();
+    }
+
+    @Test
+    @DisplayName("should keep the two copies of the Rourke loader the same")
+    void shouldShipOneRourkeTemplate_forBothLoaders() throws IOException {
+        assertThat(resolveProjectPath(Path.of("release", "RourkeEformNational.sql")))
+                .hasSameBinaryContentAs(resolveProjectPath(Path.of("release", "RourkeEform.sql")));
     }
 
     /** What a browser sends for one field name. */

@@ -5,11 +5,13 @@
 // first day of the period, and partial_date table 4 / field 7 holds YYYY or YYYY-MM).
 // CARLOS does not take year-only prevention dates from the web form: its Date is a required
 // <input type="date"> (AddPreventionData.jsp), which cannot hold "2019", so a year-only record must be
-// given a full date before it can be saved again.
+// given a full date before it can be saved again. The form shows the recorded date beside the box and
+// starts the comments with a note that the exact day is unknown, which the user can take out.
 // User path: E-Chart ▸ Preventions ▸
 //   1. the year-only and year-and-month preventions are listed with "Date: 2019" and "Date: 2019-05";
 //   2. a prevention with a full date still opens with a date picker holding that date;
-//   3. the year-and-month prevention ▸ type the full date 2019-05-20 ▸ Save: it is saved as that day;
+//   3. the year-and-month prevention ▸ type the full date 2019-05-20 ▸ Save: it is saved as that day,
+//      with the note in its comments;
 //   4. the year-only prevention ▸ change only its comment ▸ Save: the empty, required Date box refuses
 //      the save and nothing changes; then type the full date 2019-03-12 in the same editor ▸ Save: it is
 //      saved as that day with the comment, and no active prevention keeps a year-only date.
@@ -76,6 +78,13 @@ async function workflow(s) {
     if (!editor.isClosed()) await editor.waitForEvent('close', { timeout: 5000 }).catch(() => {});
     return editor.isClosed();
   };
+  const note = recorded => `Recorded date was ${recorded.length === 4 ? 'year-only' : 'year and month only'}: ${recorded}; the exact day is unknown.`;
+  /** The editor shows the recorded partial date beside the Date box and a note about it in the comments. */
+  const expectRecorded = async (editor, recorded) => {
+    const found = { hint: await editor.locator('[id^="recordedDate"]').innerText(), comments: await editor.locator('[name="comments"]').inputValue() };
+    assert(found.hint.includes(`Recorded date: ${recorded}.`) && found.comments === note(recorded),
+      `The editor of a ${recorded} prevention shows ${JSON.stringify(found)}`);
+  };
   const activeCount = () => sql.value(`SELECT COUNT(*) FROM preventions WHERE demographic_no=${patient} AND deleted='0'`);
 
   await s.step('year-only and year-and-month preventions are listed with their partial dates', async () => {
@@ -95,11 +104,12 @@ async function workflow(s) {
 
   await s.step('typing a full date over a year-and-month prevention saves that day', async () => {
     const editor = await edit(yearMonth, 'prevention-editor-month');
+    await expectRecorded(editor, '2019-05');
     await editor.locator('#prevDate').fill('2019-05-20');
     assert(await save(editor), 'The edit with a full date was not saved');
     await expectValue(sql, `SELECT COUNT(*) FROM preventions WHERE id=${yearMonth} AND deleted='1'`, '1', 'The edit did not replace the prevention');
     const rows = active();
-    assert(rows.includes('2019-05-20|full|'), `After the edit the active preventions are ${JSON.stringify(rows)}`);
+    assert(rows.includes(`2019-05-20|full|${note('2019-05')}`), `After the edit the active preventions are ${JSON.stringify(rows)}`);
   });
 
   await s.step('a year-only prevention cannot be saved year-only; typing a full date saves that day', async () => {
@@ -109,7 +119,9 @@ async function workflow(s) {
     const found = { type: await box.getAttribute('type'), required: await box.evaluate(el => el.required), value: await box.inputValue() };
     assert(found.type === 'date' && found.required && found.value === '',
       `The year-only prevention's Date box is ${JSON.stringify(found)}, not an empty required date picker`);
+    await expectRecorded(editor, '2019');
     const before = active();
+    // Typing over the comments takes the note out, as a user who knows the exact day would.
     await editor.locator('[name="comments"]').fill(comment);
     const saved = await save(editor);
     const why = saved ? '' : await box.evaluate(el => el.validationMessage || '');

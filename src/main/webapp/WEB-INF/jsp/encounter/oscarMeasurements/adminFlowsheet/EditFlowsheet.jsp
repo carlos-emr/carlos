@@ -212,16 +212,6 @@
 
     String flowsheet = temp;
     MeasurementTemplateFlowSheetConfig templateConfig = MeasurementTemplateFlowSheetConfig.getInstance();
-    // Reject missing/deleted templates before rendering or applying any saved customizations.
-    if (templateConfig.getFlowSheet(flowsheet) == null) {
-        response.sendError(jakarta.servlet.http.HttpServletResponse.SC_NOT_FOUND);
-        return;
-    }
-    // Resolve from the saved template: customization POSTs do not carry its display name.
-    String displayNameValue = templateConfig.getDisplayName(flowsheet);
-    if (displayNameValue == null) displayNameValue = "";
-    String encodedDisplayNameForUri = SafeEncode.forUriComponent(displayNameValue);
-    String encodedDisplayNameForJsUri = SafeEncode.forJavaScript(SafeEncode.forUriComponent(displayNameValue));
     String demographic = request.getParameter("demographic");
     Object demographicAttribute = request.getAttribute("demographic");
     if ((demographic == null || demographic.trim().isEmpty()) && demographicAttribute != null) {
@@ -237,6 +227,23 @@
         %> <script> alert("Invalid demographic number. Please enter a valid number."); </script> <%
         return;
     }
+    // A flowsheet made for one patient or provider is known only through them.
+    String flowsheetProvider = (String) session.getAttribute("user");
+    Integer flowsheetPatient = hasDemographic && demographicIsNumeric ? Integer.valueOf(demographic) : null;
+    MeasurementFlowSheet savedFlowsheet = templateConfig.getFlowSheet(flowsheet, flowsheetProvider, flowsheetPatient);
+    // Reject missing/deleted templates before rendering or applying any saved customizations.
+    if (savedFlowsheet == null) {
+        response.sendError(jakarta.servlet.http.HttpServletResponse.SC_NOT_FOUND);
+        return;
+    }
+    boolean isForAllPatients = templateConfig.getFlowSheet(flowsheet) != null;
+    boolean isForYourPatients = flowsheetPatient == null
+            || templateConfig.getFlowSheet(flowsheet, flowsheetProvider, null) != null;
+    // Resolve from the saved template: customization POSTs do not carry its display name.
+    String displayNameValue = isForAllPatients ? templateConfig.getDisplayName(flowsheet) : savedFlowsheet.getDisplayName();
+    if (displayNameValue == null) displayNameValue = "";
+    String encodedDisplayNameForUri = SafeEncode.forUriComponent(displayNameValue);
+    String encodedDisplayNameForJsUri = SafeEncode.forJavaScript(SafeEncode.forUriComponent(displayNameValue));
     String scope = request.getParameter("scope");
     Hashtable<String, String> flowsheetNames = templateConfig.getFlowsheetDisplayNames();
 
@@ -436,8 +443,12 @@ Flowsheet: <span style="font-weight:normal"><carlos:encode value='<%= displayNam
                 if (demographic != null) { %>
 							Patient
 						<security:oscarSec roleName="<%=roleName2$%>" objectName="_flowsheet" rights="w">
+                            <% if (isForYourPatients) { %>
                             | <a href="<%= request.getContextPath() %>/encounter/oscarMeasurements/adminFlowsheet/ViewEditFlowsheet?flowsheet=<carlos:encode value='<%= flowsheet %>' context="uriComponent"/>">Your Patients</a>
+                            <% } %>
+							<% if (isForAllPatients) { %>
 							| <a href="<%= request.getContextPath() %>/encounter/oscarMeasurements/adminFlowsheet/ViewEditFlowsheet?flowsheet=<carlos:encode value='<%= flowsheet %>' context="uriComponent"/>&scope=clinic&displayName=<%=encodedDisplayNameForUri%>">All Patients</a>
+							<% } %>
                         </security:oscarSec>
 
 		            <%} else {%>
@@ -446,7 +457,9 @@ Flowsheet: <span style="font-weight:normal"><carlos:encode value='<%= displayNam
 						</security:oscarSec>
 							| Your Patients
 						<security:oscarSec roleName="<%=roleName2$%>" objectName="_flowsheet" rights="w">
+							<% if (isForAllPatients) { %>
 							| <a href="<%= request.getContextPath() %>/encounter/oscarMeasurements/adminFlowsheet/ViewEditFlowsheet?flowsheet=<carlos:encode value='<%= flowsheet %>' context="uriComponent"/>&scope=clinic&displayName=<%=encodedDisplayNameForUri%>">All Patients</a>
+							<% } %>
                         </security:oscarSec>
 		            <%
                         }
@@ -518,7 +531,7 @@ Flowsheet: <span style="font-weight:normal"><carlos:encode value='<%= displayNam
 
 		<tbody>
 		            <%
-		            MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(temp,custList);
+		            MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(temp, flowsheetProvider, flowsheetPatient, custList);
 		            XmlElement va = templateConfig.getExportFlowsheet(mFlowsheet);
 
 		            List<String> measurements = mFlowsheet.getMeasurementList();
@@ -715,9 +728,9 @@ Flowsheet: <span style="font-weight:normal"><carlos:encode value='<%= displayNam
                         <%}%>
 
 
-                        <h4>Select a Measurement</h4>
-                        <select name="measurement" class="measurement-select">
-                            <option value="0">choose:</option>
+                        <h4><label for="measurementToAdd">Select a Measurement</label></h4>
+                        <select name="measurement" id="measurementToAdd" class="measurement-select" required>
+                            <option value="">choose:</option>
                             <% for (EctMeasurementTypesBean measurementTypes : vec) { %>
                             <option value="<carlos:encode value='<%= measurementTypes.getType() %>' context="htmlAttribute"/>"><carlos:encode value='<%= measurementTypes.getTypeDisplayName() %>' context="html"/>
                                 (<carlos:encode value='<%= measurementTypes.getType() %>' context="html"/>)

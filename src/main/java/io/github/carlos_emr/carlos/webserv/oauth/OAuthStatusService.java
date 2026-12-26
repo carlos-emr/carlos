@@ -70,10 +70,8 @@ import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.HttpHeaders;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
-import io.github.carlos_emr.carlos.utility.JsDateSerializer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ServiceAccessToken;
@@ -93,14 +91,8 @@ public class OAuthStatusService extends AbstractServiceImpl {
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
-    static {
-        SimpleModule module = new SimpleModule();
-        module.addSerializer(java.sql.Date.class, new JsDateSerializer());
-        objectMapper.registerModule(module);
-    }
-
     /**
-     * Returns JSON containing the authenticated providers's details
+     * Returns JSON containing the authenticated provider's number, name and type
      * and the list of scopes/roles they granted when authorizing this token.
      */
     @GET
@@ -127,10 +119,18 @@ public class OAuthStatusService extends AbstractServiceImpl {
                 }
             }
 
-            // 4) build JSON exactly as before
+            // 4) name the provider by number, name and type only: every valid token may call this
+            //    route, whatever its scopes, so nothing else of the record may be sent. Clients
+            //    read the "providers" key, so it keeps its name.
 
             ObjectNode obj = objectMapper.createObjectNode();
-            obj.set("providers", objectMapper.valueToTree(provider));
+            ObjectNode shown = obj.putObject("providers");
+            shown.put("providerNo", provider.getProviderNo());
+            shown.put("firstName", provider.getFirstName());
+            shown.put("lastName", provider.getLastName());
+            shown.put("fullName", provider.getFullName());
+            shown.put("formattedName", provider.getFormattedName());
+            shown.put("providerType", provider.getProviderType());
             obj.put("login", provider.getProviderNo());
             obj.set("roles", objectMapper.valueToTree(roles));
 

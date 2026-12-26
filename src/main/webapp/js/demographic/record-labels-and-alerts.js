@@ -22,7 +22,9 @@ var i18n = {
     msgConfirmClearConsent:       recordLabelsAndAlertsData.msgConfirmClearConsent,
     msgConfirmEnrolledToMRP:      recordLabelsAndAlertsData.msgConfirmEnrolledToMRP,
     msgConfirmClearEnrolledTo:    recordLabelsAndAlertsData.msgConfirmClearEnrolledTo,
-    msgAjaxError:                 recordLabelsAndAlertsData.msgAjaxError
+    msgAjaxError:                 recordLabelsAndAlertsData.msgAjaxError,
+    msgHealthCardNotChecked:      recordLabelsAndAlertsData.msgHealthCardNotChecked,
+    msgHealthCardNotCheckedReason:recordLabelsAndAlertsData.msgHealthCardNotCheckedReason
 };
 
 function showAlert(message) {

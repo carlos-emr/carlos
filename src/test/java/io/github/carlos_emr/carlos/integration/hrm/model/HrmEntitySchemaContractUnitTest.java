@@ -54,17 +54,21 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Verifies 1:1 structural alignment between the five Ontario HRM SFTP JPA entities and
- * Flyway migration {@code on/V1.0.59.88__hrm_sftp_transport_and_audit.sql}, plus
+ * Flyway migration {@code on/V1.0.59.88__hrm_sftp_transport_and_audit.sql} and every column that
+ * {@code on/V1.0.59.117__recognise_replaced_hrm_files.sql} adds, plus
  * production persistence unit package scanning in {@code spring_jpa.xml}.
  *
  * @since 2026-12-20
  */
 @Tag("unit")
 @Tag("hrm")
-@DisplayName("HRM SFTP Entities Match V1.0.59.88 Flyway Migration")
+@DisplayName("HRM SFTP Entities Match Their Flyway Migrations")
 class HrmEntitySchemaContractUnitTest {
 
     private static final String MIGRATION_FILE = "V1.0.59.88__hrm_sftp_transport_and_audit.sql";
+    private static final String ADDED_COLUMNS_FILE = "V1.0.59.117__recognise_replaced_hrm_files.sql";
+    private static final Pattern ALTER_TABLE = Pattern.compile("ALTER TABLE `(\\w+)`(.*?);", Pattern.DOTALL);
+    private static final String ADD_COLUMN = "ADD COLUMN IF NOT EXISTS ";
     private static final Pattern CREATE_TABLE = Pattern.compile(
             "CREATE TABLE IF NOT EXISTS `(\\w+)` \\((.*?)\\n\\) ENGINE=", Pattern.DOTALL);
     private static final Pattern COLUMN_LINE = Pattern.compile("^`(\\w+)`\\s+([A-Z]+(?:\\(\\d+\\))?)(.*)$");
@@ -174,12 +178,8 @@ class HrmEntitySchemaContractUnitTest {
     }
 
     private static Map<String, Map<String, DdlColumn>> createdTables() throws IOException {
-        Path file = ProjectTestPaths.directory("database/mysql/migration/on").resolve(MIGRATION_FILE);
-        String sql = Files.readAllLines(file, StandardCharsets.UTF_8).stream()
-                .filter(line -> !line.strip().startsWith("--"))
-                .collect(Collectors.joining("\n"));
         Map<String, Map<String, DdlColumn>> tables = new LinkedHashMap<>();
-        Matcher create = CREATE_TABLE.matcher(sql);
+        Matcher create = CREATE_TABLE.matcher(statements(MIGRATION_FILE));
         while (create.find()) {
             Map<String, DdlColumn> columns = new LinkedHashMap<>();
             for (String line : create.group(2).split("\n")) {
@@ -187,24 +187,40 @@ class HrmEntitySchemaContractUnitTest {
                 if (!trimmed.startsWith("`")) {
                     continue;
                 }
-                if (trimmed.endsWith(",")) {
-                    trimmed = trimmed.substring(0, trimmed.length() - 1);
-                }
-                Matcher col = COLUMN_LINE.matcher(trimmed);
-                assertThat(col.matches()).as("DDL line parsed: %s", trimmed).isTrue();
-                Matcher def = DEFAULT_CLAUSE.matcher(col.group(3));
-                String defVal = def.find() ? def.group(1) : null;
-                DdlColumn parsed = new DdlColumn(
-                        col.group(1),
-                        col.group(2),
-                        col.group(3).contains("NOT NULL"),
-                        col.group(3).contains("AUTO_INCREMENT"),
-                        defVal);
-                assertThat(columns.put(parsed.name(), parsed)).isNull();
+                addColumn(columns, trimmed);
             }
             assertThat(tables.put(create.group(1), columns)).isNull();
         }
+        Matcher alter = ALTER_TABLE.matcher(statements(ADDED_COLUMNS_FILE));
+        while (alter.find()) {
+            for (String line : alter.group(2).strip().split("\n")) {
+                assertThat(line.strip()).startsWith(ADD_COLUMN);
+                addColumn(tables.get(alter.group(1)), line.strip().substring(ADD_COLUMN.length()));
+            }
+        }
         return tables;
+    }
+
+    private static String statements(String migration) throws IOException {
+        Path file = ProjectTestPaths.directory("database/mysql/migration/on").resolve(migration);
+        return Files.readAllLines(file, StandardCharsets.UTF_8).stream()
+                .filter(line -> !line.strip().startsWith("--"))
+                .collect(Collectors.joining("\n"));
+    }
+
+    private static void addColumn(Map<String, DdlColumn> columns, String line) {
+        String definition = line.endsWith(",") ? line.substring(0, line.length() - 1) : line;
+        Matcher col = COLUMN_LINE.matcher(definition);
+        assertThat(col.matches()).as("DDL line parsed: %s", definition).isTrue();
+        Matcher def = DEFAULT_CLAUSE.matcher(col.group(3));
+        String defVal = def.find() ? def.group(1) : null;
+        DdlColumn parsed = new DdlColumn(
+                col.group(1),
+                col.group(2),
+                col.group(3).contains("NOT NULL"),
+                col.group(3).contains("AUTO_INCREMENT"),
+                defVal);
+        assertThat(columns.put(parsed.name(), parsed)).isNull();
     }
 
     private static String snakeCase(String fieldName) {

@@ -33,11 +33,13 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -45,6 +47,8 @@ import java.util.concurrent.locks.ReentrantLock;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.utility.ContentDigests;
 import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
+import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -79,7 +83,13 @@ public final class FileUploadCheck {
         }
     }
 
-    static ReentrantLock contentLock(String contentKey) {
+    /**
+     * The lock to hold from the duplicate check until the commit of what is stored under the key.
+     *
+     * @param contentKey names what is stored, for example the checksum of a file or the number of a report
+     * @return the lock that all keys of the same stripe share
+     */
+    public static ReentrantLock contentLock(String contentKey) {
         return CONTENT_LOCKS[Math.floorMod(contentKey.hashCode(), CONTENT_LOCKS.length)];
     }
 
@@ -102,6 +112,32 @@ public final class FileUploadCheck {
      */
     public static boolean isFileRecorded(InputStream is) throws IOException {
         return hasFileBeenUploaded(contentKey(is));
+    }
+
+    /**
+     * The upload that brought a file's content into CARLOS and makes later copies duplicates.
+     *
+     * @param uploadedOn when it was uploaded
+     * @param labType the lab type its reports are stored under, or {@code null} when none is stored
+     */
+    public record FirstUpload(Date uploadedOn, String labType) {
+    }
+
+    /**
+     * Finds the earliest recorded upload of a file's content.
+     *
+     * @param is the file content; read to the end but not closed
+     * @return the upload, or empty when the content is not recorded
+     * @throws IOException if the content cannot be read; a database failure propagates too
+     */
+    public static Optional<FirstUpload> findFirstUpload(InputStream is) throws IOException {
+        return SpringUtils.getBean(FileUploadCheckDao.class).findByMd5Sum(contentKey(is)).stream()
+                .min(Comparator.comparing(io.github.carlos_emr.carlos.commn.model.FileUploadCheck::getId))
+                .map(first -> {
+                    List<Hl7TextMessage> reports = SpringUtils.getBean(Hl7TextMessageDao.class)
+                            .findByFileUploadCheckId(first.getId());
+                    return new FirstUpload(first.getDateTime(), reports.isEmpty() ? null : reports.get(0).getType());
+                });
     }
 
     /**

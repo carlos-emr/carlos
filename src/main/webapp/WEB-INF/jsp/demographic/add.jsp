@@ -69,6 +69,7 @@
 
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <c:set var="ctx" value="${ pageContext.request.contextPath }"/>
 <%-- Retrieve variables from request attributes (set by DemographicAdd2Action) --%>
@@ -145,14 +146,16 @@
         <%@ include file="record-calendar-language.jspf" %>
 
         <!-- calendar setup helper function -->
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js" integrity="sha384-w+BNKTwnJXzI5dy9kycGxSQIj6N/IQhzrSVS7SSCXjzjqSt6lOugDCRKE9SAv/VV"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js" integrity="sha384-1ObtjUSnD0nJSuDtx1YOdu37sSG7ACvb1guxoDrQOQenJPd01c0SH45fisZKFD8y"></script>
 
         <script type="text/javascript" src="<%=request.getContextPath() %>/js/check_hin.js" integrity="sha384-0N9DTIPAkj7bgCQjBtZYS342t++3Ek6Q+oqFwy4ltxTphto/Zn0BvpyCMVb7RIcT"></script>
 
         <%@ include file="/WEB-INF/jspf/demographic-field-length-limits.jspf" %>
         <script src="${pageContext.request.contextPath}/js/demographic/record-inputs.js" integrity="sha384-aF3G4u4qLe4iYA/GN1zQbsVb+mgAuiQuR9mhAJcXMHOAyDQ1RbXoN18VroVoShOm"></script>
 
-        <script src="${pageContext.request.contextPath}/js/demographic/registration.js" integrity="sha384-kzz3zmFfFpLn8w0ZCzdb6p9QKud2OTbPZsu34VlEp+WnUoSnyHA2SJ+lrHmxHCUl"
+        <script src="${pageContext.request.contextPath}/js/demographic/province-lists.js" integrity="sha384-PQodwyYMsk8Ck7O3mVqz++v9qmyuyyHg813enNnP3Wu7jg5udCzhV5Wl1fT0rUwO"
+                data-context-path="${pageContext.request.contextPath}"></script>
+        <script src="${pageContext.request.contextPath}/js/demographic/registration.js" integrity="sha384-xkVTDTBKCmKD7231vvJS2YByK5m+yS/8nSjhHL/W2YKMB0kjIEcDXHqiOojA8tve"
                 data-validate-postal="${recordScripts.validatePostal}"
                 data-iso-enabled="${recordScripts.isoEnabled}"
                 data-msg-enrolled-to-required="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.add.msgEnrolledToRequired")) %>"
@@ -184,7 +187,36 @@
             </div>
             <div class="card-body p-1">
 
-                <jsp:include page="/demographic/ViewZdemographicFullTitleSearch" />
+                <%-- The search refuses a user without the right; its error page would show inside this one. --%>
+                <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_search" rights="r">
+                    <jsp:include page="/demographic/ViewZdemographicFullTitleSearch" />
+                </security:oscarSec>
+
+                <%-- Why the last submission was refused; the form below still holds its entries. --%>
+                <c:if test="${invalidConsent or not empty hinDuplicateDemo or not empty fieldLengthValidationErrors}">
+                <div id="registrationRefusal" class="alert alert-danger m-2" role="alert">
+                    <c:choose>
+                        <c:when test="${invalidConsent}">
+                            <fmt:message key="demographic.consent.invalidChoice"/>
+                        </c:when>
+                        <c:when test="${not empty hinDuplicateDemo}">
+                            <strong><fmt:message key="demographic.demographicaddarecord.msgDuplicatedHINError"/></strong><br>
+                            <fmt:message key="demographic.msgDuplicatedHINDetail"/>
+                            <%-- In its own window: following it here would leave the entries behind. --%>
+                            <a href="${ctx}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(hinDuplicateDemo.demographicNo)}"
+                               target="_blank" rel="noopener"><carlos:encode value="${hinDuplicateDemo.lastName}, ${hinDuplicateDemo.firstName}"/></a>
+                        </c:when>
+                        <c:otherwise>
+                            <strong><fmt:message key="demographic.demographicaddarecord.msgFieldsTooLong"/></strong>
+                            <ul class="mb-0">
+                                <c:forEach items="${fieldLengthValidationErrors}" var="fieldError">
+                                    <li><carlos:encode value="${fieldError}"/></li>
+                                </c:forEach>
+                            </ul>
+                        </c:otherwise>
+                    </c:choose>
+                </div>
+                </c:if>
 
                 <form method="post" id="adddemographic" name="adddemographic" action="${ctx}/demographic/DemographicAddRecord" novalidate class="needs-validation" data-record-submit="a-submit" autocomplete="off">
                     <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
@@ -192,7 +224,7 @@
                          Add Record ends as the first registration did instead of adding the patient twice. --%>
                     <% String labPhone = request.getParameter("prefill_phone");
                        boolean fromLab = labPhone != null && !labPhone.isEmpty();
-                       String shownHome = fromLab ? labPhone : oscarProps.getProperty("phoneprefix", "905-");
+                       String shownHome = fromLab ? labPhone : (String) request.getAttribute("phonePrefix");
                        if (fromLab) {
                            PhoneReading reading = PhoneNumberParser.read(labPhone,
                                    PhoneReadContext.of(PhoneFieldKind.PATIENT_PHONE, PhoneRoute.FORM));

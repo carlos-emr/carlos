@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
+# The loop over SOURCE_OPTIONAL_COLUMNS, by José Martínez Ríos (#5395), was contributed under
+# AGPL-3.0-only and stays under it. See docs/legal/relicensing/outside-authors-2026-12-24.md.
 """generate_manifests.py — regenerate the OSCAR 19 import manifests.
 
 Parses the OSCAR 19 schema sources (a Bitbucket oscaremr/oscar checkout) and
@@ -1274,6 +1276,8 @@ def feed_schema_file(schema: Schema, f: Path) -> None:
                            "usingMfa TINYINT(1) NULL DEFAULT NULL")
     elif f.name == "V1.0.59.36__preserve_bc_history_amount.sql":
         schema.apply_alter("billing_history", "MODIFY COLUMN amount VARCHAR(9) NOT NULL DEFAULT ''")
+    elif f.name == "V1.0.59.97__preserve_bc_history_payment_amount.sql":
+        widen_varchar(schema, "billing_history", "amount_received", 10)
     elif f.name in ("V1.0.59.8.1__cds_import_ledger.sql",
                     "V1.0.59.15__cds_file_verification_epoch.sql"):
         # Of these migrations' guarded widenings, residentialCity's is the

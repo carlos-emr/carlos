@@ -36,6 +36,8 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Immutable server-owned ONE ID trust roots loaded exclusively from server configuration files
@@ -66,7 +68,7 @@ public final class OneIdDeploymentTrustRoots {
      * from. There is no default: a viewlet address arrives in the ONE ID token response and is
      * loaded in the user's browser, so nothing is framed until an operator lists its origin.
      *
-     * <p>Unlike the two lists above, a mistake here does not stop CARLOS from starting: the
+     * <p>Unlike in the two lists above, a mistake here does not make ONE ID unavailable: the
      * property is optional and serves one feature. An entry that is not an HTTPS origin leaves
      * the whole list empty, so no viewlet is framed until it is corrected, and one error names
      * the property.</p>
@@ -94,11 +96,11 @@ public final class OneIdDeploymentTrustRoots {
             OneIdEnvironment.PST.getOidcOrigin()
     );
 
-    /** Default ONE Access Provider Gateway origins: PROD and PST only. */
-    public static final Set<String> DEFAULT_GATEWAY_ORIGINS = Set.of(
-            OneIdEnvironment.PROD.getDefaultGatewayOrigin().orElseThrow(),
-            OneIdEnvironment.PST.getDefaultGatewayOrigin().orElseThrow()
-    );
+    /** Default ONE Access Provider Gateway origins: PROD and PST only, each under both of its names. */
+    public static final Set<String> DEFAULT_GATEWAY_ORIGINS =
+            Stream.of(OneIdEnvironment.PROD, OneIdEnvironment.PST)
+                    .flatMap(environment -> environment.getGatewayOrigins().stream())
+                    .collect(Collectors.toUnmodifiableSet());
 
     private final String deploymentId;
     private final Set<String> allowedOidcOrigins;
@@ -183,20 +185,33 @@ public final class OneIdDeploymentTrustRoots {
     }
 
     /**
+     * Reads only which deployment this is, for work that ends access and contacts nobody: no origin
+     * is trusted, and no key is known. It cannot fail on the other settings.
+     *
+     * @return OneIdDeploymentTrustRoots trust roots that hold nothing but the deployment id
+     */
+    public static OneIdDeploymentTrustRoots deploymentIdOnlyFromCarlosProperties() {
+        return new OneIdDeploymentTrustRoots(deploymentId(CarlosProperties.getInstance()),
+                Set.of(), Set.of(), null, null, null, null, false);
+    }
+
+    private static String deploymentId(Properties props) {
+        String configured = blankToNull(props.getProperty(PROP_DEPLOYMENT_ID));
+        return configured != null ? configured : "default";
+    }
+
+    /**
      * Reads trust roots from server-owned {@link Properties}.
      *
      * @param properties Properties loaded from {@code carlos.properties} or server configuration
      * @return OneIdDeploymentTrustRoots immutable server trust roots
+     * @throws OneIdSettingException if a list of ONE ID or gateway origins holds a wrong entry
      */
     public static OneIdDeploymentTrustRoots fromProperties(Properties properties) {
         Properties props = properties != null ? properties : new Properties();
-        String depId = props.getProperty(PROP_DEPLOYMENT_ID);
-        if (depId == null || depId.isBlank()) {
-            depId = "default";
-        }
-        Set<String> oidcOrigins = parseOriginList(props.getProperty(PROP_ALLOWED_OIDC_ORIGINS), DEFAULT_OIDC_ORIGINS);
-        Set<String> gatewayOrigins = parseOriginList(
-                props.getProperty(PROP_ALLOWED_GATEWAY_ORIGINS), DEFAULT_GATEWAY_ORIGINS);
+        Set<String> oidcOrigins = parsePinnedOrigins(props, PROP_ALLOWED_OIDC_ORIGINS, DEFAULT_OIDC_ORIGINS);
+        Set<String> gatewayOrigins = parsePinnedOrigins(
+                props, PROP_ALLOWED_GATEWAY_ORIGINS, DEFAULT_GATEWAY_ORIGINS);
         Set<String> viewletOrigins = parseViewletOrigins(props.getProperty(PROP_ALLOWED_VIEWLET_ORIGINS));
 
         String ksDirRaw = blankToNull(props.getProperty(PROP_KEYSTORE_DIR));
@@ -210,7 +225,8 @@ public final class OneIdDeploymentTrustRoots {
         boolean dedicated = Boolean.parseBoolean(props.getProperty(PROP_DEDICATED_ORIGIN_CONFIRMED, "false"));
 
         return new OneIdDeploymentTrustRoots(
-                depId, oidcOrigins, gatewayOrigins, viewletOrigins, ksDir, krDir, krFile, publicBase, dedicated);
+                deploymentId(props), oidcOrigins, gatewayOrigins, viewletOrigins,
+                ksDir, krDir, krFile, publicBase, dedicated);
     }
 
     /**
@@ -248,6 +264,25 @@ public final class OneIdDeploymentTrustRoots {
             return "https://" + lowerHost;
         }
         return "https://" + lowerHost + ":" + port;
+    }
+
+    /**
+     * Tells whether a text is an HTTPS address that ends after its host and port. One closing slash is
+     * allowed.
+     *
+     * @param url String address to look at, may be {@code null}
+     * @return boolean {@code false} when it holds a path, query or fragment, or is no HTTPS address
+     */
+    public static boolean isHttpsOrigin(String url) {
+        try {
+            extractCanonicalHttpsOrigin(url);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+        URI uri = URI.create(url.trim());
+        String path = uri.getRawPath();
+        return (path == null || path.isEmpty() || "/".equals(path))
+                && uri.getRawQuery() == null && uri.getRawFragment() == null;
     }
 
     /**
@@ -411,8 +446,17 @@ public final class OneIdDeploymentTrustRoots {
         return Collections.unmodifiableSet(parsed);
     }
 
+    /** A wrong entry is an error, never a reason to trust the default origins instead. */
+    private static Set<String> parsePinnedOrigins(Properties props, String setting, Set<String> defaultOrigins) {
+        try {
+            return parseOriginList(props.getProperty(setting), defaultOrigins);
+        } catch (IllegalArgumentException malformed) {
+            throw new OneIdSettingException(setting, malformed);
+        }
+    }
+
     /**
-     * Reads the viewlet allowlist so that a mistake in it cannot stop the application context.
+     * Reads the viewlet allowlist so that a mistake in it does not make ONE ID unavailable.
      * The log line names the property and the kind of mistake, never the value.
      */
     private static Set<String> parseViewletOrigins(String raw) {

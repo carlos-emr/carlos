@@ -26,6 +26,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -404,5 +408,28 @@ class ScheduleNavigationAssetRegressionTest {
             index = haystack.indexOf(needle, index + needle.length());
         }
         return count;
+    }
+
+    /** OTNhub opens for one patient only, so a menu that knows no patient cannot link to it. */
+    @Test
+    @DisplayName("should offer eConsult only where a patient is known")
+    void shouldLinkToEconsult_onlyWithAPatient() throws IOException {
+        Pattern withoutPatient = Pattern.compile("/econsult(?!/resume\\b|\\?demographicNo=|[\\w-])");
+        List<Path> pages;
+        try (Stream<Path> files = Files.walk(Path.of("src", "main", "webapp"))) {
+            pages = files.filter(file -> file.toString().matches(".*\\.(jspf?|js|html?)")).toList();
+        }
+        List<Path> linkingWithoutPatient = new ArrayList<>();
+        for (Path page : pages) {
+            String text = Files.readString(page, StandardCharsets.UTF_8).replaceAll("(?s)<%--.*?--%>", "");
+            if (withoutPatient.matcher(text).find()) {
+                linkingWithoutPatient.add(page);
+            }
+        }
+        // The page on the way to eConsult and its script add the patient number of the open launch in code
+        // (EConsultLaunchPageJspIntegrationTest, scripts/econsult-resume.test.js).
+        assertThat(linkingWithoutPatient).containsExactlyInAnyOrder(
+                Path.of("src", "main", "webapp", "WEB-INF", "jsp", "launch", "econsultResume.jsp"),
+                Path.of("src", "main", "webapp", "share", "javascript", "econsult-resume.js"));
     }
 }

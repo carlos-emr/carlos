@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprint.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 79,
+    "executableLines": 4,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "82140cc7ff0401fe503ec05a57deea1cbe9d3509"
+    "sourceBlob": "e4a94e9f861850881c2e38c0aafc7ee9c18fc00b"
   },
-  "evidenceSha256": "410024b5151ad1087133aa82bdf797a92795de60c44baa4fd03542cad0858490"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

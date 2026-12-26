@@ -79,7 +79,7 @@ class DemographicExportAction42ActionCodeSystemAllowlistTest {
         @DisplayName("should contain exactly the expected coding systems")
         void shouldContainExpectedCodingSystems() {
             assertThat(DemographicExportAction42Action.ALLOWED_CODE_SYSTEM_DAOS)
-                    .containsOnlyKeys("icd9", "icd10", "snomedcore", "msp");
+                    .containsOnlyKeys("icd9", "icd10", "ichppccode", "snomedcore", "msp");
         }
 
         @Test

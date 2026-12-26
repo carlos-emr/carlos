@@ -101,6 +101,7 @@ public class QuickBillingBCSave2Action extends ActionSupport {
 
             request.setAttribute("saved", Boolean.FALSE);
             request.setAttribute("saveFailed", Boolean.TRUE);
+            request.setAttribute("unsavedBills", quickBillingHandler.getUnsavedBills());
             return "error";
 
         }

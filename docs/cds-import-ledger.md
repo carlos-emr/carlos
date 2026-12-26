@@ -291,6 +291,20 @@ reacquires the real maintenance owner, verifies the target catalogue and global 
 then retries release and regenerates the reports; it does not replay clinical writes. The explicit
 release-retry request is durable even if its queued worker is lost or the process restarts.
 
+### Cancelled runs that wrote nothing
+
+An explicit cancel of a stopped run (`REVIEW_REQUIRED`, `FAILED_BEFORE_WRITE`,
+`CANCELLED_BEFORE_WRITE`, `DRY_RUN_INCOMPLETE` or `INCOMPLETE`) with no held chart and no
+`COMMITTED` or `ALREADY_COMPLETE` unit records the same durable release request while the
+maintenance window is closed. The worker, or the one-shot CLI process, carries it out through the
+ordinary owner read-back proof; a cancel that arrives while the run is executing takes effect when
+that attempt has stopped, also when its worker died and the supervisor recorded the stop. One
+cancel asks for one attempt: after a verified, deferred or failed release only another cancel asks
+again. A cancel while the window is already open resolves an outstanding request without an
+attempt, because an attempt would close CARLOS first. A failure without a cancel never asks for a
+release, `RECONCILIATION_REQUIRED` never qualifies, and a resume resolves the outstanding request.
+The summary's `maintenanceActive` is the state of the window itself, whichever run closed it.
+
 ### Abandoned runs
 
 `ABANDONED` is the final state of a stopped written run (`INCOMPLETE` or
@@ -376,6 +390,10 @@ failures, errors and flaky reruns fail the gate. The host parser uses hash-pinne
 only reports with captured configuration/output removed become CI artifacts. Cleanup removes
 only the harness's own container, network and generated credentials. This physical gate does not
 replace schema/parser, browser, installed CLI or application-wide regression checks.
+
+`--oldest-supported-server` runs the same tests on MariaDB 11.4, the oldest release line the
+package accepts. Run it after changing a query of the import or export, because 11.4 refuses
+syntax that 11.8 reads. It never writes the reference schema contracts.
 
 ### Physical schema contract review
 

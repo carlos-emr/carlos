@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.webserv.rest;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplayLocal;
 import io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave;
@@ -32,6 +33,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.NoteExtTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.NoteTo1;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.WebApplicationException;
@@ -39,6 +41,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -65,6 +68,8 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void prepare() {
+        registerMock(io.github.carlos_emr.carlos.commn.dao.PartialDateDao.class,
+                mock(io.github.carlos_emr.carlos.commn.dao.PartialDateDao.class));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.getSession().setAttribute("userrole", "doctor");
         Provider provider = new Provider();
@@ -294,6 +299,68 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
                 .extracting(io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt::getValue)
                 .containsExactly("Follow-up", "Stable");
         assertThat(fields.getAllValues()).allSatisfy(field -> assertThat(field.getNoteId()).isEqualTo(502L));
+    }
+
+    /** The chart editor stores the first day of a typed year or month, and the precision beside it. */
+    @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {
+            "2020-03-15, '', 2020-03-15",
+            "2022-07-08, null, 2022-07-08",
+            "2021-06-01, YYYY-MM, 2021-06",
+            "2020-01-01, YYYY, 2020",
+            "null, '', ''"})
+    void shouldReturnEachDateAsItWasEntered_byBothExtensionLookups(String stored, String precision, String expected) {
+        var rows = new java.util.ArrayList<CaseManagementNoteExt>();
+        for (String key : java.util.List.of("Start Date", "Resolution Date", "Procedure Date")) {
+            var row = new CaseManagementNoteExt();
+            row.setKeyVal(key);
+            row.setValue(precision);
+            if (stored != null) row.setDateValue(stored);
+            rows.add(row);
+        }
+        when(manager.getExtByNote(501L)).thenReturn(rows);
+        registerMock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO.class,
+                mock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO.class));
+
+        NoteExtTo1 extensions = service.getGroupNoteExt(501L);
+        NoteExtTo1 item = service.getIssueNote(501).getGroupNoteExt();
+
+        assertThat(new String[] {extensions.getStartDate(), extensions.getResolutionDate(),
+                extensions.getProcedureDate()}).as("getGroupNoteExt").containsOnly(expected);
+        assertThat(new String[] {item.getStartDate(), item.getResolutionDate(), item.getProcedureDate()})
+                .as("getIssueNote").containsOnly(expected);
+    }
+
+    /** A client that reads an item and saves it again must not turn a month into its first day. */
+    @Test
+    void shouldReturnTheSamePartialDates_afterSavingThem() throws Exception {
+        var summary = summaryIssue();
+        when(manager.getIssueByIssueCode("101", "MedHistory")).thenReturn(summary);
+        registerMock(ProgramManager.class, mock(ProgramManager.class));
+        registerMock(io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager.class,
+                mock(io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager.class));
+        registerMock(io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao.class,
+                mock(io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao.class));
+        when(manager.saveNote(any(), any(), eq("999998"), anyString(), isNull(), isNull())).thenAnswer(call -> {
+            call.getArgument(1, CaseManagementNote.class).setId(502L);
+            return "";
+        });
+        var envelope = issueNote(501);
+        envelope.getGroupNoteExt().setStartDate("2021-06");
+        envelope.getGroupNoteExt().setResolutionDate("2022");
+        envelope.getGroupNoteExt().setProcedureDate("2022-07-08");
+
+        assertThat(service.saveIssueNote(101, envelope).getStatus()).isEqualTo(200);
+
+        var rows = ArgumentCaptor.forClass(CaseManagementNoteExt.class);
+        verify(manager, times(3)).saveNoteExt(rows.capture());
+        assertThat(rows.getAllValues()).extracting(CaseManagementNoteExt::getDateValueStr)
+                .containsExactly("2021-06-01", "2022-01-01", "2022-07-08");
+        when(manager.getExtByNote(501L)).thenReturn(rows.getAllValues());
+        NoteExtTo1 answer = service.getGroupNoteExt(501L);
+        assertThat(answer.getStartDate()).isEqualTo("2021-06");
+        assertThat(answer.getResolutionDate()).isEqualTo("2022");
+        assertThat(answer.getProcedureDate()).isEqualTo("2022-07-08");
     }
 
     @Test

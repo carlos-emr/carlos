@@ -91,4 +91,16 @@ class ScheduleSiteScopeUnitTest {
         assertThat(scope(null).shiftSite("FAKE Elsewhere")).isNull();
         assertThat(scope(null).shiftSite(null)).isNull();
     }
+
+    @Test
+    @DisplayName("a column's day names its site whichever site is selected, and only one this login is offered")
+    void shouldNameTheDaySite_whicheverSiteIsSelected() {
+        assertThat(scope(null).daySite(ANNEX + " ")).isEqualTo(ANNEX);
+        // The appointments of the other site are hidden then, so only the heading can say where the provider is.
+        assertThat(scope(CLINIC).daySite(ANNEX)).isEqualTo(ANNEX);
+        assertThat(scope(null).daySite("NONE")).isNull();
+        assertThat(scope(null).daySite("FAKE Elsewhere")).isNull();
+        assertThat(scope(null).daySite(null)).isNull();
+        assertThat(ScheduleSiteScope.SINGLE_SITE.daySite(CLINIC)).isNull();
+    }
 }

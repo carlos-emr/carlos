@@ -44,12 +44,17 @@ import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanClaimFields;
 import java.text.Format;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.regex.Pattern;
+
+import org.apache.commons.lang3.StringUtils;
 
 /**
  * @author jaygallagher
  */
 public class WCBTeleplanSubmission {
     private static Logger log = MiscUtils.getLogger();
+    /** An upper or lower case letter with its separate accent marks, but not an ordinal sign or a raised letter. */
+    private static final Pattern LETTER = Pattern.compile("[\\p{Lu}\\p{Ll}]\\p{InCombiningDiacriticalMarks}*");
 
     private final Demographic worker;
     private final String registration;
@@ -166,6 +171,22 @@ public class WCBTeleplanSubmission {
     }
 
 
+    /**
+     * Report text as a note can carry it: line breaks and tabs become one space each, typographic apostrophes
+     * become the plain one, and accented letters become plain ones. Do this before measuring or cutting the text.
+     * A stored line end (CR LF) or a separate accent mark takes more characters than it sends.
+     */
+    public static String noteText(String text) {
+        String line = Misc.plainApostrophes(Misc.safeString(text).replaceAll("\\R|\\t", " "));
+        // stripAccents also takes other characters apart: a raised 9 would become a plain 9 and "not equal" an
+        // equals sign. Only letters may change here; Note marks everything else as lost.
+        return LETTER.matcher(line).replaceAll(letter -> StringUtils.stripAccents(letter.group()));
+    }
+
+    private static String noteField(String text, int width) {
+        return Misc.backwardSpace(noteText(text), width);
+    }
+
     private String replaceExtendedAskiiValues(String s) {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < s.length(); i++) {
@@ -181,6 +202,16 @@ public class WCBTeleplanSubmission {
     }
 
 
+    /** The program is part of the report only when the worker is ready for one. Older forms can hold one after a No. */
+    private static String rehabType(WCB wcb) {
+        return "Y".equals(wcb.getW_rehab()) ? wcb.getW_rehabtype() : "";
+    }
+
+    /** 1, 2 or 9, or nothing when none was chosen: 0 is no WorkSafeBC duration. */
+    private static String duration(WCB wcb) {
+        return wcb.getW_duration() == 0 ? "" : String.valueOf(wcb.getW_duration());
+    }
+
     private String Note1(String logNo, Billingmaster bm, WCB wcb) {
 
         return this.Note(
@@ -189,27 +220,27 @@ public class WCBTeleplanSubmission {
                         + Misc.backwardSpace(wcb.getW_rphysician(), 1)
                         + Misc.space(8)
                         + Misc.backwardSpace(wcb.getW_capability(), 1)
-                        + Misc.backwardSpace(wcb.getW_rehabtype(), 1)
+                        + Misc.backwardSpace(rehabType(wcb), 1)
                         + Misc.backwardSpace(wcb.getW_estimate(), 1)
                         + Misc.backwardSpace(wcb.getW_work(), 1)
                         + Misc.backwardSpace(wcb.getW_tofollow(), 1)
                         + dateFormat(wcb.getW_estimatedate())
                         + dateFormat(wcb.getW_workdate())
-                        + Misc.backwardSpace("" + wcb.getW_duration(), 1)
-                        + Misc.backwardSpace(Misc.stripLineBreaks(wcb.getW_ftreatment()), 25)
-                        + Misc.backwardSpace(Misc.stripLineBreaks(wcb.getW_diagnosis()), 120)
+                        + Misc.backwardSpace(duration(wcb), 1)
+                        + noteField(wcb.getW_ftreatment(), 25)
+                        + noteField(wcb.getW_diagnosis(), 120)
                         + Misc.backwardSpace(wcb.getW_wcbadvisor(), 1)
                         + Misc.backwardSpace(wcb.getW_rehab(), 1)
                         + Misc.forwardZero(Misc.cleanNumber(wcb.getW_area()), 3)
                         + Misc.forwardZero(Misc.cleanNumber(wcb.getW_phone()), 7)
-                        + Misc.backwardSpace(wcb.getW_address(), 25)
-                        + Misc.backwardSpace(wcb.getW_city(), 20)
+                        + noteField(wcb.getW_address(), 25)
+                        + noteField(wcb.getW_city(), 20)
                         + Misc.backwardSpace(wcb.getW_postal(), 6)
                         + Misc.forwardZero(Misc.cleanNumber(wcb.getW_emparea()), 3)
                         + Misc.forwardZero(Misc.cleanNumber(wcb.getW_empphone()), 7)
-                        + Misc.backwardSpace(wcb.getW_empname(), 25)
-                        + Misc.backwardSpace(wcb.getW_opaddress(), 25)
-                        + Misc.backwardSpace(wcb.getW_opcity(), 25)
+                        + noteField(wcb.getW_empname(), 25)
+                        + noteField(wcb.getW_opaddress(), 25)
+                        + noteField(wcb.getW_opcity(), 25)
                         + ((wcb.getW_reporttype().compareTo("F") == 0) ? Misc.backwardSpace("Y", 2) : Misc.forwardSpace("Y", 2)) + Misc.space(70)), bm, wcb);
     }
 
@@ -220,7 +251,7 @@ public class WCBTeleplanSubmission {
     // A report that CARLOS saved with line breaks would send "??" in the place of each one, so a blank stands there (COR-207).
     private String Note2(String logNo, Billingmaster bm, WCB wcb) {
         return this.Note(logNo,
-                Misc.backwardSpace(((wcb.getW_problem().compareTo("") == 0) ? "Intentionally left blank" : Misc.stripLineBreaks(wcb.getW_problem())), 160), Misc.backwardSpace(Misc.stripLineBreaks(wcb.getW_capreason()), 240), bm, wcb);
+                noteField(((wcb.getW_problem().compareTo("") == 0) ? "Intentionally left blank" : wcb.getW_problem()), 160), noteField(wcb.getW_capreason(), 240), bm, wcb);
     }
 
     private String Claim3(String logNo, Billingmaster bm, WCB wcb) {
@@ -228,7 +259,7 @@ public class WCBTeleplanSubmission {
     }
 
     private String Note3(String logNo, Billingmaster bm, WCB wcb) {
-        return this.Note(logNo, Misc.backwardSpace(Misc.stripLineBreaks(wcb.getW_clinicinfo()), 400), bm, wcb);
+        return this.Note(logNo, noteField(wcb.getW_clinicinfo(), 400), bm, wcb);
     }
 
     private String Claim4(String logNo, Billingmaster bm, WCB wcb) {
@@ -236,10 +267,9 @@ public class WCBTeleplanSubmission {
     }
 
     private String Note4(String logNo, Billingmaster bm, WCB wcb) {
-        // Without its line breaks first, or the second part would begin a few letters too late.
-        String clinicInfo = Misc.stripLineBreaks(wcb.getW_clinicinfo());
-        int length = clinicInfo.length();
-        return this.Note(logNo, Misc.backwardSpace(((length >= 400) ? clinicInfo.substring(400, length) : "Clinical Information Complete"), 400), bm, wcb);
+        String clinical = noteText(wcb.getW_clinicinfo());
+        int length = clinical.length();
+        return this.Note(logNo, Misc.backwardSpace(((length >= 400) ? clinical.substring(400, length) : "Clinical Information Complete"), 400), bm, wcb);
     }
 
     private String Claim5(String logNo, Billingmaster bm, WCB wcb) {
@@ -296,10 +326,8 @@ public class WCBTeleplanSubmission {
         dLine.append(Misc.space(5 + 5 + 15));
         dLine.append(Misc.backwardSpace(bm.getServiceLocation(), 1)); // wcb.getW_servicelocation(), 1)
 
-        dLine.append(Misc.forwardZero(bm.getReferralFlag1(), 1));                   //p41   1
-        dLine.append(Misc.forwardZero(bm.getReferralNo1(), 5));                      //p42   5
-        dLine.append(Misc.forwardZero(bm.getReferralFlag2(), 1));                    //p44   1
-        dLine.append(Misc.forwardZero(bm.getReferralNo2(), 5));                      //p46   5
+        dLine.append(TeleplanClaimFields.referralFields(bm.getReferralFlag1(), bm.getReferralNo1())); // P41–P42
+        dLine.append(TeleplanClaimFields.referralFields(bm.getReferralFlag2(), bm.getReferralNo2())); // P44–P46
         dLine.append(Misc.forwardZero(bm.getTimeCall(), 4));                         //p47   4
         dLine.append(Misc.forwardZero(bm.getServiceStartTime(), 4));                 //p48   4
         dLine.append(Misc.forwardZero(bm.getServiceEndTime(), 4));

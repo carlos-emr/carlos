@@ -212,7 +212,9 @@ model and does not create an EntityManager. The `inboxDateSearchType` mode is a
 required `DateSearchType` on the count `Filter`: `CategoryData` resolves it once
 per population through `InboxDateSearchTypeResolver` and every count of that
 population, including the lazy abnormal count, uses the same snapshot. The DAO
-injects no other DAO and does not depend on `mds.data` (#5772). `WorkFlowDao.findLatestRhFormId` binds patient and workflow and
+injects no other DAO and does not depend on `mds.data` (#5772). `LegacyLabInboxDao`
+owns the inbox list and count SQL of the CML, MDS and PathNet tables, for the types a
+clinic has turned on, and answers with the same count types. `WorkFlowDao.findLatestRhFormId` binds patient and workflow and
 orders by edit time then ID, without changing state/workflow creation methods.
 
 `DocumentTransferDao` is the metadata exception: the packaged transfer definition

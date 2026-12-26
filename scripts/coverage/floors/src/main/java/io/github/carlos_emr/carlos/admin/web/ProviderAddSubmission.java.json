@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderAddSubmission.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 18,
+    "lines": 88.88888888888889,
+    "instructions": 90.9090909090909,
+    "branches": 100.0,
+    "sourceBlob": "aa166c93beadc530bcc9e163fa60ca0ab78f3514"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

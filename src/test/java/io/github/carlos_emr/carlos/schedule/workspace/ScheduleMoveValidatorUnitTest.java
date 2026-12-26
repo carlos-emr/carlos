@@ -20,6 +20,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -573,6 +574,78 @@ class ScheduleMoveValidatorUnitTest {
         assertThat(validator.validate(move("providerNo", SELF), info, VIEW).accepted()).isTrue();
     }
 
+    /** A clinic of two sites: the visit is SELF's of today at FAKE Clinic, and every day is worked at {@code daySite}. */
+    private void multisite(String daySite) {
+        when(resourceResolver.siteScope(any(), any(), anyBoolean())).thenReturn(new ScheduleSiteScope(true,
+                List.of("FAKE Clinic"), null, Map.of(), Map.of("FAKE Clinic", "FC", "FAKE Annex", ""), List.of(),
+                List.of()));
+        when(appointmentDao.find(anyInt())).thenAnswer(call -> {
+            Appointment visit = stored(call.getArgument(0), SELF, 1_766_300_000_000L);
+            visit.setAppointmentDate(ScheduleWallClock.date(TODAY));
+            visit.setLocation("FAKE Clinic ");
+            return visit;
+        });
+        when(templateComposer.siteInForce(anyString(), any())).thenReturn(daySite);
+    }
+
+    @ParameterizedTest(name = "to {0} on 2026-12-{1}")
+    @CsvSource({SELF + ",22", OTHER + ",21", OTHER + ",22"})
+    @DisplayName("a move to a day its provider works at another site needs confirming, as the visit keeps its own")
+    void shouldAskAboutTheSite_whenTheProviderWorksAtAnotherThatDay(String providerNo, String day) {
+        multisite("FAKE Annex");
+        String[] move = {"providerNo", providerNo, "start", "2026-12-" + day + "T09:00", "end",
+                "2026-12-" + day + "T09:15"};
+
+        ScheduleMoveValidator.Result asked = validator.validate(move(move), info, VIEW);
+        String[] again = java.util.Arrays.copyOf(move, move.length + 2);
+        again[move.length] = "acknowledged";
+        again[move.length + 1] = "otherSite";
+        ScheduleMoveValidator.Result confirmed = validator.validate(move(again), info, VIEW);
+
+        assertThat(asked.status()).isEqualTo(428);
+        assertThat(asked.confirm()).containsExactly("otherSite");
+        assertThat(confirmed.accepted()).isTrue();
+        // The persister asks the same question again under the lock.
+        assertThat(confirmed.move().sites()).containsExactlyInAnyOrder("FAKE Clinic", "FAKE Annex");
+        verify(templateComposer, times(2)).siteInForce(providerNo, LocalDate.parse("2026-12-" + day));
+    }
+
+    @ParameterizedTest(name = "day at {0}")
+    @CsvSource(nullValues = "null", value = {"null", "NONE", "FAKE Clinic", "FAKE reason"})
+    @DisplayName("a day at the visit's own site, or at none of the clinic's, is not asked about")
+    void shouldNotAskAboutTheSite_forADayAtNoOther(String daySite) {
+        multisite(daySite);
+
+        assertThat(validator.validate(move(), info, VIEW).accepted()).isTrue();
+    }
+
+    @Test
+    @DisplayName("another time or length on the same provider's same day is not asked about, whatever the day's site")
+    void shouldNotAskAboutTheSite_whenOnlyTheTimeChanges() {
+        multisite("FAKE Annex");
+
+        assertThat(validator.validate(move("providerNo", SELF), info, VIEW).accepted()).isTrue();
+    }
+
+    @Test
+    @DisplayName("the site is asked about after the template's rules and before the overlap")
+    void shouldAskAboutTheSite_inRuleOrder() {
+        multisite("FAKE Annex");
+        templateRule("Yes");
+        existing(7, "t", LocalTime.of(9, 0), LocalTime.of(9, 14));
+
+        assertThat(validator.validate(move(), info, VIEW).confirm())
+                .containsExactly("confirmBooking", "otherSite", "overlap");
+    }
+
+    @Test
+    @DisplayName("a clinic without multisite scheduling never reads a day's site")
+    void shouldNotReadTheSite_forSingleSite() {
+        validator.validate(move(), info, VIEW);
+
+        verify(templateComposer, never()).siteInForce(anyString(), any());
+    }
+
     @Test
     @DisplayName("the largest appointment number an int holds is well formed")
     void shouldAccept_forLargestAppointmentNumber() {
@@ -594,7 +667,7 @@ class ScheduleMoveValidatorUnitTest {
         assertThat(result.confirm()).isNull();
         assertThat(result.move()).isEqualTo(new ScheduleMoveValidator.Move(42, "1766300000000", SELF, null, OTHER,
                 new ScheduleWallClock.Stored(LocalDate.of(2026, 12, 22), LocalTime.of(10, 30), LocalTime.of(10, 59)),
-                Set.of("overlap")));
+                Set.of("overlap"), Set.of()));
     }
 
     @Test

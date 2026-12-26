@@ -24,6 +24,8 @@
  */
 -->
 
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<fmt:setBundle basename="oscarResources"/>
 <%@page import="io.github.carlos_emr.MyDateFormat" %>
 <%@page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
 <%@page import="java.sql.ResultSet" %> 
@@ -99,7 +101,7 @@
 			face="Arial, Helvetica, sans-serif"><carlos:encode value="<%= note %>"/></font></b></TD>
 		<TD align="center" width="10%"><b> <font size="2"
 			face="Arial, Helvetica, sans-serif"><a href=#
-			onClick='popupPage(700,720, "<%= request.getContextPath() %>/billing/CA/BC/billingView?billing_no=<%=b.getId()%>&dboperation=search_bill&hotclick=0")'
+			onClick='popupPage(700,720, "<%= request.getContextPath() %>/billing/CA/BC/billingView?billing_no=<%=b.getId()%>&dboperation=search_bill&hotclick=0"); return false;'
 			title="<carlos:encode value="<%= reason %>" context="htmlAttribute"/>"> <%=b.getId()%></a></font></b></TD>
 	</tr>
 	<%  rowCount = rowCount + 1;
@@ -108,7 +110,7 @@
     %>
 	<tr bgcolor="<%=bodd?"ivory":"white"%>">
 		<TD colspan="5" align="center"><b><font size="2"
-			face="Arial, Helvetica, sans-serif">No unbill items</font></b></TD>
+			face="Arial, Helvetica, sans-serif"><fmt:message key="admin.billingreferralAdmin.msgNoResults"/></font></b></TD>
 	</tr>
 	<% }
   

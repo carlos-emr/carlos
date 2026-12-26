@@ -52,8 +52,10 @@
      encoded where it is used: a translation may contain a quote (French "dates d'observation"),
      which ended the string, so the form script failed to parse in that language. --%>
 <fmt:message key="encounter.formRourke2006.frmError" var="rourkeMeasurementError"/>
+<fmt:message key="form.rourke.startOfPregnancyError" var="rourkeStartOfPregnancyError"/>
 <fmt:message key="form.rourke2020.saving" var="rourkeSavingMessage"/>
 <fmt:message key="form.rourke2020.preparingPrint" var="rourkePreparingPrintMessage"/>
+<fmt:message key="form.rourke2020.printNotSaved" var="rourkePrintNotSavedMessage"/>
 
 
 <%@ page import="io.github.carlos_emr.carlos.form.*" %>
@@ -291,7 +293,19 @@
             return onPrintAll();
         }
 
+        let printWaiting = false;
+
+        // The server makes the PDF from the stored record, so unsaved entries are stored first.
         function onPrintAll() {
+            if (printWaiting) {
+                return false;
+            }
+            const unsaved = formsTimedAutosaver.hasUnsavedEntries();
+            const entryError = unsaved ? findEntryError() : '';
+            if (entryError) {
+                alert(entryError);
+                return false;
+            }
             document.forms["frmP1"].action = "<%= request.getContextPath() %>/form/formname?__title=Rourke+Baby+Report&__cfgfile=Rourke2020printCfgPg1&__cfgfile=Rourke2020printCfgPg2&__cfgfile=Rourke2020printCfgPg3&__cfgfile=Rourke2020printCfgPg4&__template=Rourke2020";
             document.forms["frmP1"].action += "&submit=printAllJasperReport";
             const printTarget = 'rourke2020Print' + Date.now();
@@ -300,8 +314,38 @@
                 printWindow.document.body.textContent = '<carlos:encode value="${rourkePreparingPrintMessage}" context="javascript"/>';
             }
             document.forms["frmP1"].target = printWindow ? printTarget : '_blank';
+            if (!unsaved) {
+                return true;
+            }
 
-            return true;
+            printWaiting = true;
+            formsTimedAutosaver.saveThen(function () {
+                printWaiting = false;
+                document.forms["frmP1"].submit();
+            }, function () {
+                printWaiting = false;
+                if (printWindow) {
+                    printWindow.close();
+                }
+                alert('${carlos:forJavaScript(rourkePrintNotSavedMessage)}');
+            });
+            return false;
+        }
+
+        /* What keeps the entries from being saved, as a message for the user; empty when nothing does. */
+        function findEntryError() {
+            if (!checkMeasures()) {
+                return '${carlos:forJavaScript(rourkeMeasurementError)}';
+            }
+            return checkStartOfPregnancy() ? '' : '${carlos:forJavaScript(rourkeStartOfPregnancyError)}';
+        }
+
+        /* The start of pregnancy may be missing. The server refuses the same dates: RourkeStartOfPregnancyValidator. */
+        function checkStartOfPregnancy() {
+            const text = document.getElementById("c_startOfGestation").value.trim();
+            const start = calendarDay(text);
+            const ageAtBirth = completedAge(text, document.getElementById("c_birthDate").value);
+            return text === "" || (start !== null && start.year >= 1900 && !(ageAtBirth && ageAtBirth.days < 0));
         }
 
         /*We have to check that measurements are numeric and an observation date has
@@ -404,15 +448,13 @@
         var curUnit = 0;
 
         function calcDefaultCurUnit() {
-            // In Days if Baby is under 30 days old
+            // In Days if Baby is under one month old
             // In Months if Baby is under 24 months old
             // In Years if Toddler is above 24 months old
-            const birthDateStr = document.getElementById("c_birthDate").value;
+            const completed = completedAge(document.getElementById("c_birthDate").value, new Date());
 
-            if (birthDateStr != "") {
-                const birthDateArr = birthDateStr.split("/");
-                const birthDate = new Date(birthDateArr[2], birthDateArr[1] - 1, birthDateArr[0], 0, 0, 0, 0);
-                const age = calcAgeInMths(birthDate);
+            if (completed) {
+                const age = completed.months;
                 if (age < 1) {
                     curUnit = 0;
                 } else if (age >= 1 && age < 24) {
@@ -431,23 +473,10 @@
                 curUnit = 0;
             }
 
-            var birthDateStr = document.getElementById("c_birthDate").value;
+            var completed = completedAge(document.getElementById("c_birthDate").value, new Date());
 
-            if (birthDateStr != "") {
-                var birthDateArr = birthDateStr.split("/");
-                var birthDate = new Date(birthDateArr[2], birthDateArr[1] - 1, birthDateArr[0], 0, 0, 0, 0);
-
-                if (ageUnits[curUnit] == "days") {
-                    age = calcAgeInDays(birthDate);
-                } else if (ageUnits[curUnit] == "weeks") {
-                    age = calcAgeInWeeks(birthDate);
-                } else if (ageUnits[curUnit] == "months") {
-                    age = calcAgeInMths(birthDate);
-                } else if (ageUnits[curUnit] == "years") {
-                    age = calcAgeInYears(birthDate);
-                }
-
-                age = age + " " + ageUnits[curUnit];
+            if (completed) {
+                age = completed[ageUnits[curUnit]] + " " + ageUnits[curUnit];
                 ++curUnit;
             } else {
                 age = "N/A";
@@ -456,53 +485,6 @@
             for (var idx = 0; idx < ageElements.length; ++idx) {
                 document.getElementById(ageElements[idx]).value = age;
             }
-        }
-
-        function calcAgeInDays(birthDate) {
-            var now = new Date();
-            var numDays = Math.floor((now.getTime() - birthDate.getTime()) / 1000 / 60 / 60 / 24);
-
-            return numDays;
-
-        }
-
-        function calcAgeInWeeks(birthDate) {
-            var now = new Date();
-            var numDays = Math.floor((now.getTime() - birthDate.getTime()) / 1000 / 60 / 60 / 24 / 7);
-
-            return numDays;
-
-        }
-
-        function calcAgeInMths(birthDate) {
-            var mths = new Array(31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31);
-            var numDays = calcAgeInDays(birthDate);
-            var numMths = 0;
-            var mth = 0;
-
-            while (numDays > 0) {
-                numDays -= mths[mth];
-
-                if (numDays > 0) {
-                    ++numMths;
-                }
-
-                if (mth == 11) {
-                    mth = 0;
-                } else {
-                    ++mth;
-                }
-
-            }
-
-            return numMths;
-        }
-
-        function calcAgeInYears(birthDate) {
-            var now = new Date();
-            var numYrs = now.getFullYear() - birthDate.getFullYear();
-
-            return numYrs;
         }
 
         //set as default "not discussed" for all radio buttons if no value is set for a group
@@ -718,6 +700,7 @@
             if (updated == "true") {
                 alert("Synchronizing demographic information\nRemember to save changes");
             }
+            formsTimedAutosaver.markStored();
         }
 
     </script>
@@ -793,10 +776,15 @@
 <form id="graph" method="post" action=""></form>
 <script type="text/javascript">
     let validationFailedMessage = 'Unable to autosave: Measurements must be numeric and observation dates for each measurement are required.';
-    let formsTimedAutosaver = new FormsTimedAutosave('frmP1', 10000, '<%=request.getContextPath()%>/form/formname', checkMeasures, validationFailedMessage, 'saveMessageDiv', true);
+    let formsTimedAutosaver = new FormsTimedAutosave('frmP1', 10000, '<%=request.getContextPath()%>/form/formname', () => {
+        formsTimedAutosaver.validationFailedMessage = checkMeasures()
+            ? 'Unable to autosave: ${carlos:forJavaScript(rourkeStartOfPregnancyError)}' : validationFailedMessage;
+        return !findEntryError();
+    }, validationFailedMessage, 'saveMessageDiv', true);
 
     function onSave() {
-        if (checkMeasures()) {
+        const entryError = findEntryError();
+        if (!entryError) {
             reset();
             document.getElementById("frmP1").action += "?submit=save";
             if (confirm("<fmt:message key='global.msgWannaSave'/>")) {
@@ -806,13 +794,14 @@
                 document.forms["frmP1"].submit();
             }
         } else {
-            alert('${carlos:forJavaScript(rourkeMeasurementError)}');
+            alert(entryError);
         }
         return false;
     }
 
     function onSaveExit() {
-        if (checkMeasures()) {
+        const entryError = findEntryError();
+        if (!entryError) {
             reset();
             document.getElementById("frmP1").action += "?submit=exit";
             if (confirm("<fmt:message key='global.msgSaveExit'/>")) {
@@ -822,7 +811,7 @@
                 document.forms["frmP1"].submit();
             }
         } else {
-            alert('${carlos:forJavaScript(rourkeMeasurementError)}');
+            alert(entryError);
         }
         return false;
     }

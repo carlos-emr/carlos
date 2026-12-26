@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/service/OlisPollingOrchestrator.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 313,
-    "lines": 91.05,
-    "instructions": 92.1,
-    "branches": 63.86,
-    "sourceBlob": "0b6259af5cca54f51677076261f7bf8ca70b06de"
+    "executableLines": 437,
+    "lines": 96.79633867276888,
+    "instructions": 95.11111111111111,
+    "branches": 77.90697674418605,
+    "sourceBlob": "7af37a654c11843f98a816a091d3637efec39767"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

@@ -20,6 +20,7 @@ OHIP_FILE_INDEXES = (ROOT / "database/mysql/migration/on/V1.0.59.50.3__index_ohi
 FORM_DETAILS = (ROOT / "database/mysql/migration/common/V1.0.59.76__preserve_legacy_form_patient_details.sql").read_text()
 PROVIDER_IDS = (ROOT / "database/mysql/migration/common/V1.0.59.81__fix_hibernate_schema_drift.sql").read_text()
 WCB_PROVIDER_ID = (ROOT / "database/mysql/migration/bc/V1.0.59.84__align_wcb_provider_no.sql").read_text()
+ONEID_FOUNDATION = (ROOT / "database/mysql/migration/on/V1.0.59.86__oneid_identity_and_gateway_foundation.sql").read_text()
 CONNECTION = ["--no-defaults", "-h", os.environ.get("MYSQL_HOST", "localhost"), "-u", os.environ.get("MYSQL_USER", "root")]
 
 
@@ -459,6 +460,63 @@ class TestOntarioBillingFileIndexes(DatabaseTest):
         self.assertEqual(after["billactivity"][0], "index_merge")
         self.assertEqual(set(after["billactivity"][1].split(',')), {"ohipfilename", "htmlfilename"})
         self.assertEqual(after["f"], ("ref", "disk_id"))
+
+
+class TestOneIdFoundation(DatabaseTest):
+    """The ONE ID account link references `security`, which an adopted OSCAR database can still
+    hold as a MyISAM table; a foreign key needs InnoDB on both sides."""
+
+    def setUp(self):
+        super().setUp()
+        self.sql("""
+            CREATE TABLE secObjectName(objectName VARCHAR(100) PRIMARY KEY, description VARCHAR(255),
+                orgapplicable TINYINT(1));
+            CREATE TABLE secObjPrivilege(roleUserGroup VARCHAR(30), objectName VARCHAR(100), privilege VARCHAR(100),
+                priority INT, provider_no VARCHAR(6), PRIMARY KEY(roleUserGroup, objectName));
+        """)
+
+    def create_security(self, engine):
+        self.sql(f"""
+            CREATE TABLE security(security_no INT(6) NOT NULL AUTO_INCREMENT, user_name VARCHAR(30) NOT NULL DEFAULT '',
+                password VARCHAR(80) NOT NULL DEFAULT '', provider_no VARCHAR(6), pin VARCHAR(6),
+                b_ExpireSet INT(1) DEFAULT 1, date_ExpireDate DATE DEFAULT '2100-01-01',
+                PRIMARY KEY(security_no), UNIQUE KEY user_name(user_name)
+            ) ENGINE={engine} AUTO_INCREMENT=200 DEFAULT CHARSET=latin1;
+            INSERT INTO security(security_no, user_name, provider_no, date_ExpireDate)
+            VALUES (128, 'FAKEdoc', '999998', '2100-01-01'), (129, 'FAKEÉric', '000049', '0000-00-00');
+        """)
+
+    def check_foundation(self):
+        rows = "SELECT security_no,user_name,password,provider_no,pin,b_ExpireSet,date_ExpireDate FROM security ORDER BY 1"
+        definition = "SELECT REPLACE(REPLACE(create_options,'partitioned',''),' ',''),table_collation FROM information_schema.tables " \
+                     "WHERE table_schema=DATABASE() AND table_name='security'"
+        before = self.sql(rows).stdout, self.sql(definition).stdout
+        for _ in range(2):  # a rerun after `flyway repair` must also reach the end
+            self.sql(ONEID_FOUNDATION)
+            self.assertEqual((self.sql(rows).stdout, self.sql(definition).stdout), before)
+            self.assertEqual(self.sql("SELECT engine FROM information_schema.tables WHERE table_schema=DATABASE() "
+                                      "AND table_name='security'").stdout, "InnoDB\n")
+            self.assertEqual(self.sql("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() "
+                                      "AND table_name LIKE 'oneid\\_%'").stdout, "12\n")
+        self.sql("""INSERT INTO oneid_account_link(deployment_id,issuer_exact,subject_exact,security_no,expected_provider_no,
+            subject_fingerprint,enrollment_verification_mode,linked_at) VALUES ('d','i','s',128,'999998','f','m',NOW());""")
+        self.assertNotEqual(self.sql("UPDATE oneid_account_link SET security_no=5", check=False).returncode, 0)
+        self.sql("DELETE FROM security WHERE security_no=128")
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM oneid_account_link").stdout, "0\n")
+        # Deleted accounts keep their number: the next login never inherits an old ONE ID link.
+        self.sql("INSERT INTO security(user_name) VALUES ('FAKEnew')")
+        self.assertEqual(self.sql("SELECT security_no FROM security WHERE user_name='FAKEnew'").stdout, "200\n")
+
+    def test_adopted_myisam_security_table_is_converted_before_the_foreign_key(self):
+        self.create_security("MyISAM")
+        self.check_foundation()
+
+    def test_innodb_security_table_is_left_as_it_is(self):
+        self.create_security("InnoDB")
+        created = "SELECT create_time FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='security'"
+        before = self.sql(created).stdout
+        self.check_foundation()
+        self.assertEqual(self.sql(created).stdout, before)
 
 
 @unittest.skipUnless(os.environ.get("SCHEMA_POLICY_REFERENCE"), "set SCHEMA_POLICY_REFERENCE for full index tests")

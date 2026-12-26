@@ -24,6 +24,8 @@ import io.github.carlos_emr.carlos.commn.model.converter.EmailLogTransactionType
 import jakarta.persistence.*;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
 
 import org.apache.commons.codec.binary.Base64;
 
@@ -69,7 +71,7 @@ public class EmailLog extends AbstractModel<Integer> implements Comparable<Email
      * Used for tracking the lifecycle and delivery state of email communications.
      */
     public enum EmailStatus {
-        /** Email was successfully sent and delivered */
+        /** The mail server accepted the email. It can still be returned later, which CARLOS does not learn. */
         SUCCESS,
         /** Email failed to send due to an error */
         FAILED,
@@ -119,6 +121,9 @@ public class EmailLog extends AbstractModel<Integer> implements Comparable<Email
         /** Direct email communication not tied to a specific transaction type */
         DIRECT
     }
+
+    /** How long an unconfirmed email may still be on its way to the mail service. */
+    public static final Duration SENDING_TIME = Duration.ofMinutes(15);
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -181,6 +186,10 @@ public class EmailLog extends AbstractModel<Integer> implements Comparable<Email
     @OneToMany(mappedBy = "emailLog", fetch = FetchType.EAGER, cascade = {CascadeType.PERSIST, CascadeType.MERGE})
     private List<EmailAttachment> emailAttachments;
 
+    /** Tells the sender of a delivered email that its chart note is missing. Not stored. */
+    @Transient
+    private boolean chartNoteMissing;
+
     /**
      * Default constructor for JPA entity instantiation.
      */
@@ -206,6 +215,20 @@ public class EmailLog extends AbstractModel<Integer> implements Comparable<Email
         this.body = java.util.Base64.getEncoder().encode(body.getBytes(StandardCharsets.UTF_8));
         this.status = status;
         this.timestamp = new Date();
+    }
+
+    /**
+     * Whether the email was delivered but its chart note could not be written.
+     *
+     * @return boolean set only on the log returned by the send that failed to write the note
+     */
+    public boolean isChartNoteMissing() {
+        return chartNoteMissing;
+    }
+
+    /** @param chartNoteMissing boolean whether the note of this delivered email could not be written */
+    public void setChartNoteMissing(boolean chartNoteMissing) {
+        this.chartNoteMissing = chartNoteMissing;
     }
 
     /**
@@ -355,6 +378,15 @@ public class EmailLog extends AbstractModel<Integer> implements Comparable<Email
      */
     public Date getTimestamp() {
         return timestamp;
+    }
+
+    /**
+     * @return whether the send of this unconfirmed email may still be running, so that nobody can say
+     *         yet that it needs to be resolved or sent again
+     */
+    public boolean isStillSending() {
+        return status == EmailStatus.UNCONFIRMED
+                && timestamp.toInstant().isAfter(Instant.now().minus(SENDING_TIME));
     }
 
     /**

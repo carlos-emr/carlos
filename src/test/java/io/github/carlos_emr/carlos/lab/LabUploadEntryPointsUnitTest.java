@@ -31,7 +31,6 @@ import io.github.carlos_emr.carlos.lab.ca.all.upload.HandlerClassFactory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
-import io.github.carlos_emr.carlos.lab.ca.all.util.CMLLabHL7Generator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
@@ -427,7 +426,6 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
                 MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class);
                 MockedStatic<Utilities> utilities = mockStatic(Utilities.class);
                 MockedStatic<HandlerClassFactory> handlers = mockStatic(HandlerClassFactory.class);
-                MockedStatic<CMLLabHL7Generator> generator = mockStatic(CMLLabHL7Generator.class);
                 MockedConstruction<ProviderLabRouting> routers = mockConstruction(ProviderLabRouting.class, (router, ignored) -> {
                     if (failRouting) doAnswer(invocation -> {
                         assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
@@ -442,7 +440,6 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
             paths.when(() -> PathValidationUtils.validateExistingPath(eq(file.toString()), any(File.class))).thenReturn(file.toFile());
             utilities.when(() -> Utilities.saveFile(any(InputStream.class), anyString())).thenReturn(file.toString());
             handlers.when(() -> HandlerClassFactory.getHandler("CML")).thenReturn(handler);
-            generator.when(() -> CMLLabHL7Generator.generate(any())).thenReturn("MSH|SYNTHETIC");
             SubmitLabByForm2Action action = new SubmitLabByForm2Action() {
                 @Override public String getText(String key) { return key; }
             };

@@ -58,6 +58,9 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
  */
 public class BillingHistoryDAO {
 
+    /** Width of {@code billing_history.amount_received}: a nine-character claim amount and a minus sign. */
+    private static final int AMOUNT_RECEIVED_WIDTH = 10;
+
     private BillingHistoryDao dao = SpringUtils.getBean(BillingHistoryDao.class);
 
     public BillingHistoryDAO() {
@@ -124,10 +127,19 @@ public class BillingHistoryDAO {
         b.setBillingType(history.getBillingtype());
         b.setSeqNum(history.getSeqNum());
         b.setAmount(history.getAmountText());
-        b.setAmountReceived(String.valueOf(history.getAmountReceived()));
+        b.setAmountReceived(amountReceivedText(history.getAmountReceived()));
         b.setPaymentTypeId(Integer.parseInt(history.getPaymentTypeId()));
 
         dao.persist(b);
+    }
+
+    /** The packaged server cuts text that is too long for its column without an error, and the balance is then wrong. */
+    private static String amountReceivedText(double amount) {
+        String text = String.valueOf(amount);
+        if (text.length() > AMOUNT_RECEIVED_WIDTH) {
+            throw new IllegalArgumentException("Invalid BC billing adjustment");
+        }
+        return text;
     }
 
     /**
@@ -232,6 +244,7 @@ public class BillingHistoryDAO {
      * Archives a payment or adjustment against the current billing line.
      *
      * @throws IllegalStateException if the line disappeared before the archive write
+     * @throws IllegalArgumentException if the amount is too long for the history
      */
     public void createBillingHistoryArchive(String billingMasterNo, double amount, String paymentType) {
         withCurrentBillState(billingMasterNo, null, item -> {

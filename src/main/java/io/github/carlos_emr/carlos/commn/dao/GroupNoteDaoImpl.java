@@ -32,6 +32,8 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 
 import jakarta.persistence.Query;
 import jakarta.persistence.FlushModeType;
@@ -81,6 +83,31 @@ public class GroupNoteDaoImpl extends AbstractDaoImpl<GroupNoteLink> implements 
         List<GroupNoteLink> results = query.getResultList();
 
         return (results);
+    }
+
+    @Override
+    public List<GroupNoteLink> findLinksOfEveryRevision(Integer noteId) {
+        // Revisions share the UUID; the patient is compared too, so a copied UUID never reaches another chart's note.
+        List<?> revisions = entityManager.createNativeQuery("select other.note_id from casemgmt_note opened"
+                        + " join casemgmt_note other on other.uuid = opened.uuid and other.demographic_no = opened.demographic_no"
+                        + " where opened.note_id = ?1 and opened.uuid <> ''")
+                .setParameter(1, noteId).getResultList();
+        Set<Integer> noteIds = new TreeSet<>();
+        noteIds.add(noteId);
+        for (Object revision : revisions) {
+            noteIds.add(((Number) revision).intValue());
+        }
+        return entityManager.createQuery("select l from GroupNoteLink l where l.noteId in (:noteIds) and l.active = true"
+                        + " order by l.id", GroupNoteLink.class)
+                .setParameter("noteIds", noteIds).getResultList();
+    }
+
+    /** One conditional update: it sees a withdrawal committed since the link was read, so it cannot undo one. */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean retireLink(Integer linkId) {
+        return entityManager.createQuery("update GroupNoteLink l set l.active = false where l.id = :id and l.active = true")
+                .setParameter("id", linkId).executeUpdate() == 1;
     }
 
     @Override

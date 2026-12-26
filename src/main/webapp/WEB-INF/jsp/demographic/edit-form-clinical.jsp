@@ -30,7 +30,7 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-<%-- edit-form-clinical.jsp: Roster, consent, programs, notes, toolbar (extracted from demographiceditdemographic.jsp lines 3856-5018) --%>
+<%-- edit-form-clinical.jsp: Roster, consent, notes, toolbar (extracted from demographiceditdemographic.jsp lines 3856-5018) --%>
 <%@ page import="java.util.*" %>
 
 <%@ page import="java.text.DecimalFormat" %>
@@ -90,9 +90,7 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 
 
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.model.Program" %>
 
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.service.ProgramManager" %>
@@ -115,8 +113,6 @@
     List<DemographicArchive> archives = (List<DemographicArchive>) request.getAttribute("archives");
     List<DemographicExtArchive> extArchives = (List<DemographicExtArchive>) request.getAttribute("extArchives");
     Admission communityAdmission = (Admission) request.getAttribute("communityAdmission");
-    List<Admission> serviceAdmissions = (List<Admission>) request.getAttribute("serviceAdmissions");
-    if (serviceAdmissions == null) serviceAdmissions = new ArrayList<Admission>();
     List<Provider> providers = (List<Provider>) request.getAttribute("providers");
     List<Provider> doctors = (List<Provider>) request.getAttribute("doctors");
     List<Provider> nurses = (List<Provider>) request.getAttribute("nurses");
@@ -155,14 +151,11 @@
     DemographicExtArchiveDao demographicExtArchiveDao = (DemographicExtArchiveDao) request.getAttribute("demographicExtArchiveDao");
     DemographicManager demographicManager = (DemographicManager) request.getAttribute("demographicManager");
     ProgramManager pm = (ProgramManager) request.getAttribute("programManager");
-    ProgramDao programDao = (ProgramDao) request.getAttribute("programDao");
     AdmissionManager admissionManager = (AdmissionManager) request.getAttribute("admissionManager");
     DemographicCustDao demographicCustDao = (DemographicCustDao) request.getAttribute("demographicCustDao");
     LookupListManager lookupListManager = (LookupListManager) request.getAttribute("lookupListManager");
     ProfessionalSpecialistDao professionalSpecialistDao = SpringUtils.getBean(ProfessionalSpecialistDao.class);
     ProviderDao providerDao = (ProviderDao) request.getAttribute("providerDao");
-    // Cross-fragment variables (computed locally since they depend on request context)
-    Admission bedAdmission = null;
 
     String rootContextPath = request.getContextPath();
     String demoPath = rootContextPath + "/demographic/";
@@ -242,12 +235,6 @@
     // Helper methods available in each fragment (delegating to DemographicEditHelper)
     public String getDisabled(String fieldName) {
         return DemographicEditHelper.getDisabled(fieldName);
-    }
-    public String isProgramSelected(Admission admission, Integer programId) {
-        return DemographicEditHelper.isProgramSelected(admission, programId);
-    }
-    public String isProgramSelected(List<Admission> admissions, Integer programId) {
-        return DemographicEditHelper.isProgramSelected(admissions, programId);
     }
 %>
 <%
@@ -480,7 +467,8 @@
                                                                     rosterTerminationDateDay = decF.format(dateCal.get(GregorianCalendar.DAY_OF_MONTH));
                                                                 }
                                                                 rosterTerminationReason = demographic.getRosterTerminationReason();
-
+                                                                pageContext.setAttribute("unlistedTerminationReason", DemographicEditHelper.unlistedValue(
+                                                                        rosterTerminationReason, Util.rosterTermReasonProperties.getTermReasonCodes()));
 
                                                             %>
 
@@ -553,6 +541,7 @@
                                                                     <option value="<%=code %>" <%=code.equals(rosterTerminationReason) ? "selected" : "" %> ><%=Util.rosterTermReasonProperties.getReasonByCode(code) %>
                                                                     </option>
                                                                     <%} %>
+                                                                    <c:if test="${not empty unlistedTerminationReason}"><option value="${carlos:forHtmlAttribute(unlistedTerminationReason)}" selected>${carlos:forHtml(unlistedTerminationReason)}</option></c:if>
                                                                 </select>
                                                             </td>
                                                         </tr>
@@ -644,27 +633,40 @@
                                                             <select id="PHU" name="PHU">
                                                                 <option value=""><fmt:message key="demographic.demographiceditdemographic.optSelectBelow"/></option>
                                                                 <%
+                                                                    String healthUnit = StringUtils.trimToEmpty(demoExt.get("PHU"));
+                                                                    String inactiveHealthUnitName = null;
+                                                                    List<String> offeredHealthUnits = new ArrayList<>();
                                                                     if (phuLookupList != null) {
                                                                         for (LookupListItem llItem : phuLookupList.getItems()) {
                                                                             if (llItem.isActive()) {
+                                                                                offeredHealthUnits.add(llItem.getValue());
                                                                                 String selected = "";
-                                                                                if (llItem.getValue().equals(StringUtils.trimToEmpty(demoExt.get("PHU")))) {
+                                                                                if (llItem.getValue().equals(healthUnit)) {
                                                                                     selected = " selected=\"selected\" ";
                                                                                 }
                                                                 %>
                                                                 <option value="<%=SafeEncode.forHtmlAttribute(llItem.getValue())%>" <%=selected%>><%=SafeEncode.forHtmlContent(llItem.getLabel())%>
                                                                 </option>
                                                                 <%
+                                                                            } else if (healthUnit.equals(llItem.getValue())) {
+                                                                                inactiveHealthUnitName = llItem.getLabel();
                                                                             }
                                                                         }
                                                                     }
-
+                                                                    // The list offers active units only; a stored one that is switched off, or unknown to it, is kept.
+                                                                    pageContext.setAttribute("unlistedHealthUnit", DemographicEditHelper.unlistedValue(healthUnit, offeredHealthUnits));
+                                                                    pageContext.setAttribute("inactiveHealthUnitName", inactiveHealthUnitName);
                                                                 %>
+                                                                <c:choose>
+                                                                    <c:when test="${empty unlistedHealthUnit}"></c:when>
+                                                                    <c:when test="${empty inactiveHealthUnitName}"><option value="${carlos:forHtmlAttribute(unlistedHealthUnit)}" selected>${carlos:forHtml(unlistedHealthUnit)}</option></c:when>
+                                                                    <c:otherwise><option data-retired="true" value="${carlos:forHtmlAttribute(unlistedHealthUnit)}" selected>${carlos:forHtml(inactiveHealthUnitName)} (<fmt:message key="admin.provider.formStatusInactive"/>)</option></c:otherwise>
+                                                                </c:choose>
                                                             </select>
                                                         </td>
                                                         <% } else { %>
                                                         <td align="right"></td>
-                                                        <td align="left"><input type="hidden" name="PHU" value=""/></td>
+                                                        <td align="left"></td>
                                                         <% } %>
                                                         <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.formChartNo"/>:</b>
                                                         </td>
@@ -982,13 +984,13 @@
                                                                                             <c:when test="${ patientConsent.optout }">
                                                                                                 <div id="consentDate_${carlos:forHtmlAttribute(consentType.type)}"
                                                                                                      style="color:red;white-space:nowrap;">
-                                                                                                    Opted Out:${carlos:forHtml(patientConsent.optoutDate)}
+                                                                                                    <fmt:message key="demographic.demographiceditdemographic.consentStatusOptedOut"><fmt:param value="${carlos:forHtml(patientConsent.optoutDate)}"/></fmt:message>
                                                                                                 </div>
                                                                                             </c:when>
                                                                                             <c:otherwise>
                                                                                                 <div id="consentDate_${carlos:forHtmlAttribute(consentType.type)}"
                                                                                                      style="color:green;white-space:nowrap;">
-                                                                                                    Consented:${carlos:forHtml(patientConsent.consentDate)}
+                                                                                                    <fmt:message key="demographic.demographiceditdemographic.consentStatusConsented"><fmt:param value="${carlos:forHtml(patientConsent.consentDate)}"/></fmt:message>
                                                                                                 </div>
                                                                                             </c:otherwise>
                                                                                         </c:choose>
@@ -1191,88 +1193,6 @@
                                                         </tr>
                                                     </oscar:oscarPropertiesCheck>
                                                         <%-- END AUTHOR DENNIS WARREN O/A COLCAMEX RESOURCES --%>
-
-                                                        <%-- TOGGLED OFF PROGRAM ADMISSIONS --%>
-                                                    <oscar:oscarPropertiesCheck
-                                                            property="DEMOGRAPHIC_PROGRAM_ADMISSIONS" value="true">
-
-                                                        <tr>
-                                                            <td colspan="4">
-                                                                <table role="presentation" style="width:100%;">
-                                                                    <tr class="category_table_heading">
-                                                                        <td colspan="4" class="alignLeft"><h3><i class="fa-solid fa-building" aria-hidden="true"></i> <fmt:message key="demographic.demographicaddrecordhtm.programAdmissions"/></h3></td>
-                                                                    </tr>
-                                                                    <tr>
-                                                                        <td><b>Residential Status:</b></td>
-                                                                        <td>
-                                                                            <select id="rsid" name="rps">
-                                                                                <option value=""></option>
-                                                                                <%
-                                                                                    String _pvid = loggedInInfo.getLoggedInProviderNo();
-                                                                                    ProgramManager tempPm = SpringUtils.getBean(ProgramManager.class);
-
-                                                                                    // Get providers's programs for permission checking - recreating getActiveProviderPrograms logic
-                                                                                    Set<Program> pset = new HashSet<Program>();
-                                                                                    for (Program providerProgram : tempPm.getProgramDomain(_pvid)) {
-                                                                                        if (providerProgram != null && providerProgram.isActive()) {
-                                                                                            pset.add(providerProgram);
-                                                                                        }
-                                                                                    }
-
-                                                                                    Program[] bedP = new Program[0];
-                                                                                    Program oscarp = programDao.getProgramByName("OSCAR");
-
-
-                                                                                    for (Program _p : bedP) {
-                                                                                %>
-                                                                                <option value="<%=_p.getId()%>" <%=isProgramSelected(bedAdmission, _p.getId()) %>><%=SafeEncode.forHtmlContent(_p.getName())%>
-                                                                                </option>
-                                                                                <%
-                                                                                    }
-
-                                                                                %>
-                                                                            </select>
-
-                                                                        </td>
-
-                                        <td><b><fmt:message key="demographic.demographiceditdemographic.servicePrograms"/></b></td>
-
-                                                                        <td>
-                                                                            <ul>
-                                                                                <%
-                                                                                    ProgramManager programManager = SpringUtils.getBean(ProgramManager.class);
-                                                                                    List<Program> servP = programManager.getServicePrograms();
-
-                                                                                    for (Program _p : servP) {
-                                                                                        boolean readOnly = false;
-                                                                                        if (!pset.contains(_p)) {
-                                                                                            readOnly = true;
-                                                                                        }
-                                                                                        String selected = isProgramSelected(serviceAdmissions, _p.getId());
-
-                                                                                        if (readOnly && selected.length() == 0) {
-                                                                                            continue;
-                                                                                        }
-
-                                                                                %>
-                                                                                <li>
-                                                                                    <input type="checkbox" name="sp"
-                                                                                           id="sp"
-                                                                                           value="<%=_p.getId()%>" <%=selected %> <%=(readOnly) ? " disabled=\"disabled\" " : "" %> />
-                                                                                    <label for="sp"><%=SafeEncode.forHtmlContent(_p.getName())%>
-                                                                                    </label>
-                                                                                </li>
-                                                                                <%}%>
-                                                                            </ul>
-                                                                        </td>
-
-                                                                    </tr>
-                                                                </table>
-                                                            </td>
-                                                        </tr>
-
-                                                    </oscar:oscarPropertiesCheck>
-                                                        <%-- END TOGGLE OFF PROGRAM ADMISSIONS --%>
 
                                                     <tr valign="top">
                                                         <td colspan="4">

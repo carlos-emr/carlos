@@ -5,21 +5,33 @@
 package io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicSetsDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.ClinicalReports.ReportEvaluator;
+import io.github.carlos_emr.carlos.report.export.ScopedExportDrafts;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Hashtable;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.ResourceBundle;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jsoup.nodes.Document;
@@ -59,6 +71,8 @@ class ClinicalReportsJspIntegrationTest {
     /** Keys are random UUIDs in production; these hold every character an HTML attribute must escape. */
     private static final String FIRST_KEY = "FAKE-key-1\"&<b>x</b>'";
     private static final String SECOND_KEY = "FAKE-key-2&amp;\"";
+    /** The one patient the signed-in user may not open: every lookup is refused, as the manager refuses it. */
+    private static final int LOCKED = 990901;
 
     @TempDir
     static Path directory;
@@ -73,9 +87,21 @@ class ClinicalReportsJspIntegrationTest {
         when(patientSets.findSetNames()).thenReturn(List.of());
         ProviderDataDao providers = mock(ProviderDataDao.class);
         when(providers.findAll(false)).thenReturn(List.of());
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.getReadableDemographicIds(any(), any())).thenAnswer(call -> {
+            Collection<Integer> readable = new LinkedHashSet<>(call.<Collection<Integer>>getArgument(1));
+            readable.remove(LOCKED);
+            return readable;
+        });
+        DemographicManager patients = mock(DemographicManager.class);
+        when(patients.getDemographic(any(), anyInt())).thenAnswer(call -> patient(call.getArgument(1)));
+        when(patients.getDemographic(any(), anyString()))
+                .thenAnswer(call -> patient(Integer.parseInt(call.getArgument(1))));
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
-                .grantRole("doctor", "r")
+                .grantRole("doctor", "r", security)
+                .bean(DemographicManager.class, patients)
+                .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
                 .bean(MeasurementTypeDao.class, measurementTypes)
                 .bean(ValidationsDao.class, mock(ValidationsDao.class))
                 .bean(DemographicSetsDao.class, patientSets)
@@ -219,6 +245,73 @@ class ClinicalReportsJspIntegrationTest {
         assertThat(plain.select("[role=alert]")).isEmpty();
         assertThat(cleared.select("p.clinical-report-unknown")).isEmpty();
         assertThat(runForm(plain)).isNotNull();
+    }
+
+    @Test
+    void shouldLeaveOutThePatient_whenUserMayNotOpenTheRecord() throws Exception {
+        AtomicReference<HttpSession> session = new AtomicReference<>();
+
+        Document html = renderResults(session, "11", "" + LOCKED, "12");
+
+        assertThat(resultRows(html)).containsExactly("FAKE-11 11 true", "FAKE-12 12 true");
+        assertThat(html.html()).doesNotContain("" + LOCKED);
+        Element notice = html.selectFirst("#restrictedPatientsOmitted");
+        assertThat(notice).isNotNull();
+        assertThat(notice.attr("role")).isEqualTo("status");
+        assertThat(notice.text()).isEqualTo(ResourceBundle.getBundle("oscarResources", Locale.ENGLISH)
+                .getString("report.msgRestrictedPatientsOmitted"));
+        // The page is complete and still offers the export, which leaves the same patient out.
+        Element token = html.selectFirst("form[action$=/report/ViewClinicalExport] input[name=exportToken]");
+        assertThat(token).isNotNull();
+        assertThat(ScopedExportDrafts.getClinicalCsv(session.get(), "999998", token.val()).orElseThrow().lines())
+                .hasSize(3)
+                .last().asString().startsWith("FAKE-12,12,true");
+    }
+
+    @Test
+    void shouldShowNoNotice_whenUserMayOpenEveryPatient() throws Exception {
+        Document html = renderResults(new AtomicReference<>(), "11", "12");
+
+        assertThat(resultRows(html)).containsExactly("FAKE-11 11 true", "FAKE-12 12 true");
+        assertThat(html.select("#restrictedPatientsOmitted")).isEmpty();
+    }
+
+    @Test
+    void shouldShowTheNotice_whenUserMayOpenNoPatient() throws Exception {
+        Document html = renderResults(new AtomicReference<>(), "" + LOCKED);
+
+        assertThat(resultRows(html)).isEmpty();
+        assertThat(html.select("#restrictedPatientsOmitted")).hasSize(1);
+    }
+
+    /** The page as {@code RunClinicalReport} forwards to it, with one result row for each patient. */
+    private static Document renderResults(AtomicReference<HttpSession> session, String... patients) throws Exception {
+        ArrayList<Hashtable<String, Object>> rows = new ArrayList<>();
+        for (String patient : patients) {
+            rows.add(new Hashtable<>(Map.of("_demographic_no", patient, "_report_result", "true")));
+        }
+        return server.render(PAGE, request -> {
+            signIn(request, null);
+            request.setAttribute("showfields", new String[] {"lastName"});
+            request.setAttribute("list", rows);
+            session.set(request.getSession());
+        }).assertOk().document();
+    }
+
+    private static List<String> resultRows(Document html) {
+        return html.select("#results_table tr:has(td)").eachText();
+    }
+
+    private static Demographic patient(int number) {
+        if (number == LOCKED) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(number);
+        patient.setLastName("FAKE-" + number);
+        patient.setFirstName("Test");
+        patient.setSex("F");
+        return patient;
     }
 
     /** A run report as the history holds it; the page reads its name, counts and key. */

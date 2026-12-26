@@ -26,7 +26,7 @@ for (const name of ['ManagePharmacy2.jsp', 'SelectPharmacy2.jsp']) {
         assert.equal(released, 2);
     });
 }
-test('discontinuation failure keeps the dialog and explains partial persistence instead of signalling success', () => {
+test('a discontinuation that was rolled back keeps the dialog and says that the drug is still active', () => {
     const source = fs.readFileSync(path.join(dir, 'SearchDrug3.jsp'), 'utf8');
     const start = source.indexOf('function Discontinue2(');
     const code = source.slice(start, source.indexOf('//represcribe long term meds', start))
@@ -35,17 +35,17 @@ test('discontinuation failure keeps the dialog and explains partial persistence 
     const alerts = [];
     const context = {
         ctx: '/carlos', CarlosAjax: {request(url, options) { requests.push(options); }},
-        jsMsg: {discontinueIncomplete: 'review medication and encounter note before retrying'},
+        jsMsg: {discontinueFailed: 'not discontinued, try again'},
         alert: message => alerts.push(message), reportRefusedRequest() {alerts.push('request refused');},
         document: { getElementById() {assert.fail('failure must not hide the dialog or mark the drug discontinued');}},
     };
     vm.runInNewContext(code, context);
     context.Discontinue2('42', 'allergy', 'owned note', 'drug');
-    requests[0].onFailure({status: 500, responseJSON: {error: 'INCOMPLETE_RX_DISCONTINUE'}});
+    requests[0].onFailure({status: 500, responseJSON: {error: 'RX_DISCONTINUE_FAILED'}});
     requests[0].onFailure({status: 403});
     requests[0].onSuccess({status: 200, responseText: '<html>login</html>'});
     requests[0].onSuccess({status: 200, responseText: '{"id":99}'});
-    assert.deepEqual(alerts, ['review medication and encounter note before retrying',
+    assert.deepEqual(alerts, ['not discontinued, try again',
         'request refused', 'request refused', 'request refused']);
 });
 

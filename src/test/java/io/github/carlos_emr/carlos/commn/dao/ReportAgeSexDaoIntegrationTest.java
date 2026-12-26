@@ -22,19 +22,31 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.ReportAgeSex;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.transaction.AfterTransaction;
+import org.springframework.test.context.transaction.BeforeTransaction;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.sql.Connection;
+import java.sql.Statement;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
+import javax.sql.DataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -52,10 +64,38 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Transactional
 public class ReportAgeSexDaoIntegrationTest extends CarlosTestBase {
 
+    private static final String PROVIDER = "994471";
+
     @Autowired
     private ReportAgeSexDao dao;
+    @Autowired
+    private DataSource dataSource;
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
 
     private final DateFormat dfm = new SimpleDateFormat("yyyyMMdd");
+
+    /**
+     * The report's INSERT uses a MariaDB function that H2 lacks. A real MariaDB server has its own.
+     * H2 commits on such a statement, so it stays outside the test's transaction.
+     */
+    @BeforeTransaction
+    void addDateFunction() throws Exception {
+        onH2("CREATE ALIAS IF NOT EXISTS STR_TO_DATE FOR '" + ReportAgeSexDaoIntegrationTest.class.getName() + ".strToDate'");
+    }
+
+    @AfterTransaction
+    void removeDateFunction() throws Exception {
+        onH2("DROP ALIAS IF EXISTS STR_TO_DATE");
+    }
+
+    private void onH2(String ddl) throws Exception {
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            if ("H2".equals(connection.getMetaData().getDatabaseProductName())) {
+                statement.execute(ddl);
+            }
+        }
+    }
 
     @Test
     @Tag("read")
@@ -111,5 +151,110 @@ public class ReportAgeSexDaoIntegrationTest extends CarlosTestBase {
 
         List<ReportAgeSex> newResult = dao.findBeforeReportDate(date1);
         assertThat(newResult).isEmpty();
+    }
+
+    /**
+     * The clinic's clock and the database's can show different days (a server on UTC in the
+     * evening), so rows dated tomorrow can be left from an earlier run.
+     */
+    @Test
+    @Tag("create")
+    @DisplayName("should hold every patient once, at the clinic's date, however often the report is rebuilt")
+    void shouldHoldEveryPatientOnce_whenRebuiltRepeatedly() throws Exception {
+        int patient = patient("1990", "01", "01", "RO", "AC");
+        LocalDate clinicDate = LocalDate.of(2024, 6, 30);
+        ReportAgeSex leftOver = row(null, "AC", null);
+        leftOver.setDemographicNo(patient);
+        leftOver.setReportDate(java.sql.Date.valueOf(LocalDate.now().plusDays(1)));
+        dao.persist(leftOver);
+
+        dao.rebuild(clinicDate);
+        dao.rebuild(clinicDate);
+
+        entityManager.flush();
+        entityManager.clear();
+        List<ReportAgeSex> rows = entityManager.createQuery(
+                "select x from ReportAgeSex x where x.demographicNo=:patient", ReportAgeSex.class)
+                .setParameter("patient", patient).getResultList();
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).getReportDate()).hasToString("2024-06-30");
+        assertThat(rows.get(0).getAge()).as("age on the clinic's date").isEqualTo(34);
+    }
+
+    @ParameterizedTest(name = "roster {0}, status {1}")
+    @CsvSource(value = {"NULL, AC", "'', AC", "NR, AC", "NULL, NULL", "'', ''"}, nullValues = "NULL")
+    @Tag("read")
+    @DisplayName("should count a patient without roster status, patient status or date joined as not rostered")
+    void shouldCountThePatient_whenOptionalFieldsAreEmpty(String roster, String status) {
+        dao.persist(row(roster, status, null));
+
+        assertThat(dao.count_reportagesex_noroster("RO", "%", PROVIDER, 0, 200, null, null)).isEqualTo(1);
+        assertThat(dao.count_reportagesex("%", "%", PROVIDER, 0, 200, null, null)).isEqualTo(1);
+        assertThat(dao.count_reportagesex("%", "M%", PROVIDER, 40, 44, null, null)).isEqualTo(1);
+        assertThat(dao.count_reportagesex("RO", "%", PROVIDER, 0, 200, null, null)).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"OP", "IN", "DE"})
+    @Tag("read")
+    @DisplayName("should leave out patients who are no longer active")
+    void shouldLeaveOutThePatient_forAnInactiveStatus(String status) {
+        dao.persist(row("RO", status, null));
+
+        assertThat(dao.count_reportagesex("%", "%", PROVIDER, 0, 200, null, null)).isZero();
+        assertThat(dao.count_reportagesex_noroster("NR", "%", PROVIDER, 0, 200, null, null)).isZero();
+        assertThat(dao.countWithoutDateJoined("%", PROVIDER)).isZero();
+    }
+
+    @Test
+    @Tag("read")
+    @DisplayName("should apply only the date limits that were given, and count who has no date separately")
+    void shouldApplyOnlyTheGivenLimits_forADateJoinedRange() {
+        dao.persist(row("RO", "AC", "2020-05-01"));
+        dao.persist(row("RO", "AC", "2024-05-01"));
+        dao.persist(row("RO", "AC", null));
+        dao.persist(row(null, "AC", null));
+        dao.persist(row("NR", null, null));
+        java.sql.Date limit = java.sql.Date.valueOf("2022-01-01");
+
+        assertThat(dao.count_reportagesex("RO", "%", PROVIDER, 0, 200, limit, null)).isEqualTo(1);
+        assertThat(dao.count_reportagesex("RO", "%", PROVIDER, 0, 200, null, limit)).isEqualTo(1);
+        assertThat(dao.count_reportagesex("RO", "%", PROVIDER, 0, 200, null, null)).isEqualTo(3);
+        assertThat(dao.countWithoutDateJoined("RO", PROVIDER)).isEqualTo(1);
+        assertThat(dao.countNotRosteredWithoutDateJoined("RO", PROVIDER)).isEqualTo(2);
+        assertThat(dao.countWithoutDateJoined("%", PROVIDER)).isEqualTo(3);
+    }
+
+    private static ReportAgeSex row(String roster, String status, String dateJoined) {
+        ReportAgeSex row = new ReportAgeSex();
+        row.setAge(42);
+        row.setSex("M");
+        row.setProviderNo(PROVIDER);
+        row.setRoster(roster);
+        row.setStatus(status);
+        row.setDateJoined(dateJoined == null ? null : java.sql.Date.valueOf(dateJoined));
+        return row;
+    }
+
+    private int patient(String year, String month, String day, String roster, String status) {
+        Demographic patient = new Demographic();
+        patient.setFirstName("FAKE-Age");
+        patient.setLastName("FAKE-Report");
+        patient.setSex("M");
+        patient.setYearOfBirth(year);
+        patient.setMonthOfBirth(month);
+        patient.setDateOfBirth(day);
+        patient.setProviderNo(PROVIDER);
+        patient.setRosterStatus(roster);
+        patient.setPatientStatus(status);
+        entityManager.persist(patient);
+        entityManager.flush();
+        return patient.getDemographicNo();
+    }
+
+    /** Called by H2 for {@code STR_TO_DATE(text, '%Y-%m-%d')}. */
+    public static java.sql.Date strToDate(String text, String format) {
+        assertThat(format).isEqualTo("%Y-%m-%d");
+        return text == null ? null : java.sql.Date.valueOf(text);
     }
 }

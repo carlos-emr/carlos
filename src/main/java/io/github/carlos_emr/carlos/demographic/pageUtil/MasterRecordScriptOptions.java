@@ -12,6 +12,8 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import org.apache.commons.lang3.StringUtils;
+
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.demographic.DemographicExtensionScript;
 
@@ -29,11 +31,23 @@ import io.github.carlos_emr.carlos.demographic.DemographicExtensionScript;
 public record MasterRecordScriptOptions(boolean validatePostal, boolean checkReferral, boolean isoEnabled,
                                         String defaultProvince, boolean openEncounterInTab, String extensionIntegrity) {
     static MasterRecordScriptOptions from(CarlosProperties properties, boolean openEncounterInTab) {
+        return from(properties, properties.getProperty("demographic.default_province", ""), openEncounterInTab);
+    }
+
+    /** A new patient starts in the clinic's province; a stored record without one is never given it. */
+    static MasterRecordScriptOptions forRegistration(CarlosProperties properties) {
+        String province = StringUtils.firstNonBlank(properties.getProperty("demographic.default_province"),
+                properties.getProperty("hctype"), properties.getProperty("billregion"));
+        return from(properties, StringUtils.trimToEmpty(province), false);
+    }
+
+    private static MasterRecordScriptOptions from(CarlosProperties properties, String defaultProvince,
+                                                  boolean openEncounterInTab) {
         return new MasterRecordScriptOptions(
                 "false".equals(properties.getProperty("skip_postal_code_validation", "false")),
                 !"true".equals(properties.getProperty("SKIP_REFERRAL_NO_CHECK", "false")),
                 "true".equals(properties.getProperty("iso3166.2.enabled", "false")),
-                properties.getProperty("demographic.default_province", ""), openEncounterInTab,
+                defaultProvince, openEncounterInTab,
                 DemographicExtensionScript.from(properties).integrity());
     }
 }

@@ -215,8 +215,8 @@
                                 <a href="javascript:void(0);"
                                    onclick="assignPatientDxLink('<carlos:encode value='<%= dx.getDxresearchCode() %>' context="javaScriptAttribute"/>', '<carlos:encode value='<%= idc9Desc %>' context="javaScriptAttribute"/>')"
                                    title="<carlos:encode value='<%= dx.getDxresearchCode() %>' context="htmlAttribute"/> - <carlos:encode value='<%= idc9Desc %>' context="htmlAttribute"/>">
-                                    <%=dx.getDxresearchCode()%>
-                                    - <%=StringUtils.maxLenString(idc9Desc, 10, 6, StringUtils.ELLIPSIS)%>
+                                    <%= SafeEncode.forHtmlContent(dx.getDxresearchCode()) %>
+                                    - <%= SafeEncode.forHtmlContent(StringUtils.maxLenString(idc9Desc, 10, 6, StringUtils.ELLIPSIS)) %>
                                 </a>
                             </td>
                         </tr>
@@ -248,7 +248,7 @@
             <td style="border-left: 2px solid #A9A9A9;">
 
                 <%if (request.getAttribute("message") != null) { %>
-                <span style="color:red;"><%=request.getAttribute("message") %></span>
+                <span style="color:red;"><carlos:encode value="${message}"/></span>
                 <%} %>
 
                 <form action="${pageContext.request.contextPath}/rx/RxReason" method="post" id="rxReasonForm">
@@ -316,9 +316,9 @@
 
                                     <%for (DrugReason drugReason : drugReasons) { %>
                                     <tr>
-                                        <td><%=drugReason.getCodingSystem() %>
+                                        <td><%= SafeEncode.forHtmlContent(drugReason.getCodingSystem()) %>
                                         </td>
-                                        <td><%=drugReason.getCode() %>
+                                        <td><%= SafeEncode.forHtmlContent(drugReason.getCode()) %>
                                         </td>
                                         <td>
                                             <%
@@ -334,7 +334,7 @@
                                             True
                                             <%}%>
                                         </td>
-                                        <td><%=drugReason.getProviderNo() %>
+                                        <td><%= SafeEncode.forHtmlContent(drugReason.getProviderNo()) %>
                                         </td>
                                         <td><%=drugReason.getDateCoded() %>
                                         </td>
@@ -350,8 +350,8 @@
                                                 <form action="${pageContext.request.contextPath}/rx/RxReason" method="post">
                                                     <fieldset>
                                                         <legend>Archive Coding
-                                                            System: <%=drugReason.getCodingSystem() %>
-                                                            Code: <%=drugReason.getCode() %>
+                                                            System: <%= SafeEncode.forHtmlContent(drugReason.getCodingSystem()) %>
+                                                            Code: <%= SafeEncode.forHtmlContent(drugReason.getCode()) %>
                                                         </legend>
                                                         <input type="hidden" name="method" value="archiveReason"/>
                                                         <input type="hidden" name="reasonId"

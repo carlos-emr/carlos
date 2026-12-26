@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanc
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdTokenCleanupQueueDao;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
@@ -46,10 +47,13 @@ import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter
 import io.github.carlos_emr.carlos.integration.smart.web.SmartBrowser;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import jakarta.servlet.FilterChain;
+import java.net.URI;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -84,9 +88,10 @@ class SmartRevocationAndFilterUnitTest {
         cfg.setSmartEnabled(true);
         cfg.setFhirBaseUrl("https://emr.example.test/carlos/fhir/r4");
         when(authSvc.loadEnabledSmartConfig()).thenReturn(Optional.of(cfg));
-        when(authSvc.resolveFhirBaseUrl(any(), any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
+        when(authSvc.resolveFhirBaseUrl(any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
         when(authSvc.resolveRegisteredCorsOrigins()).thenReturn(Set.of("https://partner.example.test"));
         when(adminSvc.exportPublicJwks()).thenReturn(Map.of("keys", List.of()));
+        when(adminSvc.idTokenSigningAlgorithm()).thenReturn("RS256");
 
         FhirSmartProtocolFilter filter = new FhirSmartProtocolFilter(authSvc, adminSvc, List.of(), FIXED_CLOCK);
         CdsImportMaintenanceFilter maintOff = mock(CdsImportMaintenanceFilter.class);
@@ -132,7 +137,7 @@ class SmartRevocationAndFilterUnitTest {
         cfg.setEnabled(true);
         cfg.setSmartEnabled(true);
         when(authSvc.loadEnabledSmartConfig()).thenReturn(Optional.of(cfg));
-        when(authSvc.resolveFhirBaseUrl(any(), any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
+        when(authSvc.resolveFhirBaseUrl(any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
 
         FhirSmartProtocolFilter filter = new FhirSmartProtocolFilter(authSvc, adminSvc, List.of(), FIXED_CLOCK);
         FilterChain chain = mock(FilterChain.class);
@@ -177,6 +182,152 @@ class SmartRevocationAndFilterUnitTest {
     }
 
     @Test
+    @DisplayName("should hand the nonce of the authorization request on, and refuse a repeated one")
+    void shouldHandOnNonce_ofAuthorizationRequest() throws Exception {
+        SmartAuthorizationService authSvc = enabledAuthorizationService();
+        when(authSvc.stageAuthorizeRequest(any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                any(), any())).thenThrow(new SmartProtocolException(400, "invalid_request", "FAKE stop"));
+        MockHttpServletRequest request = authorizeRequest("GET");
+        signIn(request);
+        request.setParameter("client_id", "FAKE-client");
+        request.setParameter("redirect_uri", "https://partner.example.test/callback");
+        request.setParameter("nonce", "FAKE nonce");
+
+        authorizeFilter(authSvc).doFilter(request, new MockHttpServletResponse(), mock(FilterChain.class));
+
+        verify(authSvc).stageAuthorizeRequest(eq("FAKE-client"), any(), any(), any(), any(), any(), any(), any(), any(),
+                eq("FAKE nonce"), any());
+
+        request.setParameter("nonce", "FAKE one", "FAKE two");
+        MockHttpServletResponse repeated = new MockHttpServletResponse();
+        authorizeFilter(authSvc).doFilter(request, repeated, mock(FilterChain.class));
+        assertThat(repeated.getStatus()).isEqualTo(303);
+        assertThat(repeated.getHeader("Location")).startsWith("https://partner.example.test/callback?error=invalid_request&")
+                .contains("Malformed%20authorization%20parameter");
+    }
+
+    @Test
+    @DisplayName("should ask the browser to come back with GET when a form POST from another site has no session cookie")
+    void shouldRedirectToSameAddress_whenFormPostHasNoSession() throws Exception {
+        SmartAuthorizationService authSvc = enabledAuthorizationService();
+        MockHttpServletRequest request = formPost();
+        request.setParameter("response_type", "code");
+        request.setParameter("scope", "openid fhirUser patient/*.rs");
+        request.setParameter("state", "FAKE+state&x=1#\u00e9\r\nSet-Cookie: FAKE");
+        request.setParameter("aud", "https://emr.example.test/carlos/fhir/r4");
+        request.setParameter("utm_source", "FAKE-not-recognized");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        authorizeFilter(authSvc).doFilter(request, response, mock(FilterChain.class));
+
+        assertThat(response.getStatus()).isEqualTo(303);
+        URI target = URI.create(response.getHeader("Location"));
+        assertThat(target.getScheme()).isNull();
+        assertThat(target.getRawAuthority()).isNull();
+        assertThat(target.getPath()).isEqualTo("/carlos/fhir/r4/smart/authorize");
+        assertThat(Arrays.stream(target.getRawQuery().split("&"))
+                .map(pair -> URLDecoder.decode(pair, StandardCharsets.UTF_8)))
+                .containsExactlyInAnyOrder("response_type=code", "scope=openid fhirUser patient/*.rs",
+                        "state=FAKE+state&x=1#\u00e9\r\nSet-Cookie: FAKE",
+                        "aud=https://emr.example.test/carlos/fhir/r4");
+        assertThat(response.getHeader("Referrer-Policy")).isEqualTo("no-referrer");
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(request.getSession(false)).as("a new session would replace the clinician's own").isNull();
+        verify(authSvc, never()).stageAuthorizeRequest(any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                any(), any());
+    }
+
+    @Test
+    @DisplayName("should still answer login_required to the GET that follows when nobody is signed in")
+    void shouldNotRedirectAgain_whenGetHasNoSession() throws Exception {
+        MockHttpServletRequest request = authorizeRequest("GET");
+        request.setParameter("response_type", "code");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        authorizeFilter(enabledAuthorizationService()).doFilter(request, response, mock(FilterChain.class));
+
+        assertThat(response.getStatus()).isEqualTo(401);
+        assertThat(response.getContentAsString()).contains("login_required");
+        assertThat(response.getHeader("Location")).isNull();
+    }
+
+    @Test
+    @DisplayName("should refuse a form POST that cannot be repeated as a GET")
+    void shouldRefuseFormPost_whenItDoesNotFitAnAddress() throws Exception {
+        MockHttpServletRequest tooLong = formPost();
+        tooLong.setParameter("state", "\u00e9".repeat(400));
+        tooLong.setParameter("scope", "s".repeat(2000));
+        MockHttpServletRequest repeated = formPost();
+        repeated.setParameter("state", "FAKE-1", "FAKE-2");
+        MockHttpServletRequest json = formPost();
+        json.setContentType("application/json");
+
+        for (MockHttpServletRequest request : List.of(tooLong, repeated, json)) {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            authorizeFilter(enabledAuthorizationService()).doFilter(request, response, mock(FilterChain.class));
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getContentAsString()).contains("invalid_request");
+            assertThat(response.getHeader("Location")).isNull();
+        }
+    }
+
+    @Test
+    @DisplayName("should go on without a detour when a form POST brings the session")
+    void shouldStageRequest_whenFormPostHasSession() throws Exception {
+        SmartAuthorizationService authSvc = enabledAuthorizationService();
+        when(authSvc.stageAuthorizeRequest(any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                any(), any())).thenThrow(new SmartProtocolException(400, "invalid_request", "FAKE stop"));
+        MockHttpServletRequest request = formPost();
+        request.setParameter("redirect_uri", "https://partner.example.test/callback");
+        signIn(request);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        authorizeFilter(authSvc).doFilter(request, response, mock(FilterChain.class));
+
+        assertThat(response.getHeader("Location")).startsWith("https://partner.example.test/callback?")
+                .contains("FAKE%20stop");
+    }
+
+    private static MockHttpServletRequest formPost() {
+        MockHttpServletRequest request = authorizeRequest("POST");
+        request.setContentType("application/x-www-form-urlencoded");
+        request.setContent(new byte[1]);
+        return request;
+    }
+
+    private static SmartAuthorizationService enabledAuthorizationService() {
+        SmartAuthorizationService authSvc = mock(SmartAuthorizationService.class);
+        SmartPlatformConfig cfg = new SmartPlatformConfig();
+        cfg.setEnabled(true);
+        cfg.setSmartEnabled(true);
+        when(authSvc.loadEnabledSmartConfig()).thenReturn(Optional.of(cfg));
+        when(authSvc.resolveFhirBaseUrl(any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
+        return authSvc;
+    }
+
+    private static FhirSmartProtocolFilter authorizeFilter(SmartAuthorizationService authSvc) {
+        FhirSmartProtocolFilter filter =
+                new FhirSmartProtocolFilter(authSvc, mock(SmartAdminService.class), List.of(), FIXED_CLOCK);
+        filter.setMaintenanceFilter(mock(CdsImportMaintenanceFilter.class));
+        return filter;
+    }
+
+    private static MockHttpServletRequest authorizeRequest(String method) {
+        MockHttpServletRequest request = new MockHttpServletRequest(method, "/carlos/fhir/r4/smart/authorize");
+        request.setContextPath("/carlos");
+        request.setServletPath("/fhir/r4/smart/authorize");
+        request.setSecure(true);
+        return request;
+    }
+
+    private static void signIn(MockHttpServletRequest request) {
+        Security security = new Security();
+        security.setSecurityNo(42);
+        security.setProviderNo("999998");
+        request.getSession(true).setAttribute(SessionConstants.LOGGED_IN_SECURITY, security);
+    }
+
+    @Test
     void shouldDispatchAuthenticatedBearerRequestToRegisteredFhirDispatcher() throws Exception {
         SmartAuthorizationService authSvc = mock(SmartAuthorizationService.class);
         SmartAdminService adminSvc = mock(SmartAdminService.class);
@@ -184,7 +335,7 @@ class SmartRevocationAndFilterUnitTest {
         cfg.setEnabled(true);
         cfg.setSmartEnabled(true);
         when(authSvc.loadEnabledSmartConfig()).thenReturn(Optional.of(cfg));
-        when(authSvc.resolveFhirBaseUrl(any(), any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
+        when(authSvc.resolveFhirBaseUrl(any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
         var principal = new SmartAuthorizationService.SmartPrincipal(
                 "grant-1", "FAKE-client", "999998", 42, 1001, null, null, "patient/Patient.rs", null, "NATIVE_MFA");
         when(authSvc.authenticateBearerToken(eq("FAKE-bearer-token"), any())).thenReturn(principal);
@@ -316,13 +467,14 @@ class SmartRevocationAndFilterUnitTest {
                 mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
         io.github.carlos_emr.carlos.integration.smart.web.FhirSmartAuthorizeFilter authFilter =
                 new io.github.carlos_emr.carlos.integration.smart.web.FhirSmartAuthorizeFilter(
-                        authSvc, oneIdVerifier, secMgr);
+                        authSvc, oneIdVerifier, secMgr,
+                        mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
         authFilter.setMaintenanceFilter(maintOn);
 
         var pending = new SmartAuthorizationService.PendingConsent(
                 "FAKEhandle012345678901234567890123456789012",
                 "FAKE-client", "FAKE App", "https://partner.example.test/cb",
-                "patient/Patient.rs", List.of("patient/Patient.rs"), "st-1",
+                "patient/Patient.rs", List.of("patient/Patient.rs"), "st-1", null,
                 "FAKE-challenge", 10L, "999998", 42, 1001, null, null, null,
                 io.github.carlos_emr.carlos.integration.smart.model.SmartLaunchContext.AUTH_METHOD_NATIVE_MFA,
                 "https://emr.example.test/carlos/fhir/r4",

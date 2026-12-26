@@ -59,7 +59,8 @@ public class PreventionReadSafetyService {
      * <p>Two inspections decide, and either one finding the table is enough. {@link SqlTableReferences}
      * reads the tables named in MariaDB table positions under MariaDB's own lexical rules; JSqlParser
      * inspects the statement structurally. Neither alone matches MariaDB (issue #6344): JSqlParser
-     * rejects both shipped influenza dashboard queries, and it takes text MariaDB runs, after
+     * rejects both influenza dashboard queries as shipped before their version 12-25-2026, which a
+     * clinic keeps until it imports the template again, and it takes text MariaDB runs, after
      * {@code 1--} or inside an executable comment, for a comment. A definition that names no
      * prevention table in either view keeps its original execution boundary, so an unparseable
      * definition is never refused only because the parser could not read it.</p>

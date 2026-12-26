@@ -50,6 +50,7 @@ import http.client
 import io
 import json
 from pathlib import Path
+import random
 import re
 import shutil
 import signal
@@ -64,7 +65,7 @@ from unittest.mock import patch
 from dataclasses import asdict, dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 import uuid
 
 
@@ -198,6 +199,10 @@ class Case:
     headers: tuple[tuple[str, str], ...] = ()
     forbidden_rules: tuple[str, ...] = ()
     request_content_type: str = "application/x-www-form-urlencoded"
+    # Text of the request that the audit log must not hold, whatever the answer. Unique per case.
+    withheld: tuple[str, ...] = ()
+    # The audit log must hold a record of the request, so that an empty log cannot pass for a clean one.
+    recorded: bool = False
 
 
 def request_case(name, issue, route, field, value, method="POST", extra=(), **kw):
@@ -348,24 +353,403 @@ def olis_reply_cases():
 
 
 def olis_reason_cases(variants, inbound):
-    """OntarioMD OLIS v4.4 consent override reason exclusion (1188) mirroring DHDR."""
+    """The OLIS consent reason exclusions (1184, 1185, 1188) mirroring DHDR.
+
+    The page sends the reason to three addresses: Refuse and Cancel to consentDecision, Continue to
+    consentContext (FHIR), and to the search itself, which repeats it from then on (HL7 and FHIR).
+    """
     cases = []
-    decision = (("demographicNo", "123"), ("decision", "CONTINUE"), ("consentBasis", "EXPRESS_PATIENT_CONSENT"))
-    for i, reason in enumerate(DHDR_REASONS):
-        cases.append(request_case(f"olis-reason-{i + 1}", 7439, OLIS_DECISION, "reason", reason, extra=decision))
+    patient = ("demographicNo", "123")
+    for name, route, field, others in (
+        ("olis-reason", OLIS_DECISION, "reason",
+         (patient, ("decision", "REFUSE"), ("consentBasis", "PATIENT_EXPRESS"))),
+        ("olis-context-reason", "/carlos/olis/consentContext", "reason",
+         (patient, ("blockType", "TEST_REQUEST_320"), ("consentBasis", "PATIENT_EXPRESS"),
+          ("transactionLogId", "7"))),
+        ("olis-query-reason", "/carlos/olis/query", "consentReason",
+         (patient, ("transport", "HL7_SOAP"), ("dateAxis", "specimen.collected"), ("startDate", "2026-01-01"),
+          ("consentOverride", "true"), ("consentBasis", "PATIENT_EXPRESS"))),
+    ):
+        for i, reason in enumerate(DHDR_REASONS):
+            cases.append(request_case(f"{name}-{i + 1}", 7439, route, field, reason, extra=others))
+        for variant, value in variants:
+            cases.append(request_case(f"{name}-{variant}", 7439, route, field, value, extra=others))
+        cases.append(request_case(f"{name}-route-Evil", 7439, route + "Evil", field, RFI, extra=others, **inbound))
+        cases.append(request_case(f"{name}-route-child", 7439, route + "/child", field, RFI, extra=others, **inbound))
+        for wrong_method in ("GET", "PUT"):
+            cases.append(request_case(f"{name}-wrong-{wrong_method}", 7439, route, field, RFI,
+                                      wrong_method, others, **inbound))
+        other = others[1][0]
+        cases.append(request_case(f"{name}-nonprose-{other}", 7439, route, other, RFI,
+                                  extra=((field, "Routine"),), **inbound))
+        cases.append(request_case(f"{name}-xss-still-inspected", 7439, route, field, XSS,
+                                  extra=others, expect="inbound", signatures=("941100", "941110")))
+    return cases
+
+
+EREFERRAL_MESSAGE = "/carlos/ereferral/sendMessage"
+# What a clinician writes to the other side of a referral: five of these were refused before rule 1186.
+EREFERRAL_MESSAGES = (
+    "Results are ready; find attached the CBC and lytes.",
+    "Echo attached; find enclosed ECG from last month.",
+    "Patient moved to Ottawa; who should take over the referral?",
+    "Thank you for seeing her. Please select one of the two dates and order the MRI.",
+    "Seen today.\nMore results pending; will forward when final.",
+    "Wound clean, day 3 post op\nSutures out Friday",
+)
+
+
+def ereferral_message_cases(variants, inbound):
+    """The message box of the eReferral page, exempted by 1186."""
+    cases = []
+    referral = (("serviceRequestId", "fake-request-1"),)
+    for i, message in enumerate(EREFERRAL_MESSAGES):
+        # A browser sends the line breaks of a text box as CR LF.
+        cases.append(request_case(f"ereferral-message-{i + 1}", 7483, EREFERRAL_MESSAGE, "messageText",
+                                  message.replace("\n", "\r\n"), extra=referral))
     for variant, value in variants:
-        cases.append(request_case(f"olis-reason-{variant}", 7439, OLIS_DECISION, "reason", value, extra=decision))
-    cases.append(request_case("olis-reason-route-Evil", 7439, OLIS_DECISION + "Evil", "reason", RFI,
-                              extra=decision, **inbound))
-    cases.append(request_case("olis-reason-route-child", 7439, OLIS_DECISION + "/child", "reason", RFI,
-                              extra=decision, **inbound))
+        cases.append(request_case(f"ereferral-message-{variant}", 7483, EREFERRAL_MESSAGE, "messageText", value,
+                                  extra=referral))
+    for suffix in ("Evil", "/child"):
+        cases.append(request_case(f"ereferral-message-route-{suffix.strip('/')}", 7483, EREFERRAL_MESSAGE + suffix,
+                                  "messageText", RFI, extra=referral, **inbound))
     for wrong_method in ("GET", "PUT"):
-        cases.append(request_case(f"olis-reason-wrong-{wrong_method}", 7439, OLIS_DECISION, "reason", RFI,
-                                  wrong_method, decision, **inbound))
-    cases.append(request_case("olis-reason-nonprose-decision", 7439, OLIS_DECISION, "decision", RFI,
-                              extra=(("reason", "Routine"),), **inbound))
-    cases.append(request_case("olis-reason-xss-still-inspected", 7439, OLIS_DECISION, "reason", XSS,
-                              extra=decision, expect="inbound", signatures=("941100", "941110")))
+        cases.append(request_case(f"ereferral-message-wrong-{wrong_method}", 7483, EREFERRAL_MESSAGE, "messageText",
+                                  RFI, wrong_method, referral, **inbound))
+    cases.append(request_case("ereferral-message-nonprose-serviceRequestId", 7483, EREFERRAL_MESSAGE,
+                              "serviceRequestId", RFI, extra=(("messageText", "Routine"),), **inbound))
+    cases.append(request_case("ereferral-message-xss-still-inspected", 7483, EREFERRAL_MESSAGE, "messageText", XSS,
+                              extra=referral, expect="inbound", signatures=("941100", "941110")))
+    return cases
+
+
+CREDENTIAL_FORMS = (
+    # name, route, the exempt fields of rules 1320 and 1321, a field of the same form that stays inspected
+    ("olis", "/carlos/admin/olis/settings/save", ("truststorePem", "mtlsKeystoreBase64", "wssKeystoreBase64"),
+     ("mtlsPassword", "wssPassword", "customClientSecret"), "soapEndpointUrl"),
+    ("hrm", "/carlos/admin/SaveHrmConfig", ("sshPrivateKeyPem",), ("sshPassphrase",), "sftpHost"),
+)
+# Seeds whose random text the CRS reads as an attack; the rule that did it without the exemption.
+CREDENTIAL_KEY_SEEDS = ((11, "921110"), (60, "932110"), (208, "932100"), (617, "932105"), (623, "932115"),
+                        (272, "932140"), (1198, "941120"))
+# Random 24-character passwords, chosen the same way.
+CREDENTIAL_PASSWORDS = (
+    ("OI,(LKeM9&fDhx|EH,U$$pJ^", "942100"), ("wYY2.lAb{fi,%C~q?{4SLwk]", "932100"),
+    ("&97UUat7j7I|rM,BH:@Ud..q", "932115"), ("W5?3p4OjoT>(o~pYN|.)oBm1", "932130"),
+    ("Y|UFFy~o#VE<?-K2O@pmcP?=", "933100"), ("_^)qsZ?KT]zOK-->V8F)nk$j", "941180"),
+)
+
+PASSWORD_FORMS = (
+    # name, route, the exempt fields of rules 1322 to 1338, a field of the same request that stays inspected
+    ("oneid", "/carlos/admin/oneId/settings", ("signingKeystorePassword", "decryptionKeystorePassword", "gatewayClientSecret", "gatewayMtlsKeystorePassword"), "issuer"),
+    ("ereferral", "/carlos/admin/ereferral/saveSettings", ("partnerCredential",), "otnhubLaunchUrl"),
+    ("smart", "/carlos/admin/smart/saveClient", ("clientSecret",), "displayName"),
+    ("fax", "/carlos/admin/ManageFax", ("faxPassword",), "senderEmail"),
+    ("login", "/carlos/login", ("password",), "username"),
+    ("forced-reset", "/carlos/forcepasswordresetSubmit", ("oldPassword", "newPassword", "confirmPassword"), "username"),
+    ("preferences", "/carlos/provider/UserPreference", ("current_password", "new_password", "confirm_password"), "rxAddress"),
+    ("change-password", "/carlos/provider/ViewProviderUpdatePassword", ("oldpassword", "mypassword", "confirmpassword"), "comment"),
+    ("add-login", "/carlos/admin/SecurityAddSecurity", ("password", "conPassword"), "user_name"),
+    ("edit-login", "/carlos/admin/SecurityUpdate", ("password", "conPassword"), "user_name"),
+    ("oneid-challenge", "/carlos/oneId/directChallenge", ("localPassword", "newPassword", "confirmNewPassword"), "comment"),
+    ("oneid-link", "/carlos/oneId/linkStart", ("localPassword",), "comment"),
+    ("oneid-unlink", "/carlos/oneId/unlink", ("localPassword",), "comment"),
+    ("app-sign-in", "/carlos/ws/oauth/authorize", ("localPassword",), "comment"),
+    ("mcedt", "/carlos/mcedt/kaichpass", ("password", "conPassword"), "comment"),
+    ("teleplan", "/carlos/billing/CA/BC/ManageTeleplan", ("pass", "newpass", "confpass"), "user"),
+    ("ontariomd", "/carlos/setProviderStaleDate", ("dateProperty2.value",), "dateProperty.value"),
+    ("email", "/carlos/email/emailSendAction", ("emailPDFPassword",), "senderAccountId"),
+)
+# No text of a password may refuse it or reach the audit log, so these fields are exempt from every family.
+PASSWORD_TEXTS = CREDENTIAL_PASSWORDS + (("FAKE/../../etc/passwd", "930100"), ("http://127.0.0.1/FAKE?", "931100"))
+
+
+def credential_text(seed, size=2350):
+    """Random bytes as the Base64 lines of a key or certificate file, ended as a browser sends them."""
+    encoded = base64.b64encode(random.Random(seed).randbytes(size)).decode("ascii")
+    return "\r\n".join(encoded[i:i + 64] for i in range(0, len(encoded), 64)) + "\r\n"
+
+
+def credential_cases():
+    """Keys, certificates and passwords of the OLIS and HRM settings pages (1320, 1321).
+
+    They are random, so one in a hundred looks like an attack to the CRS, and that one is refused
+    every time. None of them, and no matched part of one, may reach the audit log.
+    """
+    cases = []
+    for form, route, key_fields, password_fields, other in CREDENTIAL_FORMS:
+        values = [(field, f"{seed}", credential_text(seed), rule)
+                  for field in key_fields for seed, rule in CREDENTIAL_KEY_SEEDS]
+        values += [(field, f"password-{i + 1}", value, rule)
+                   for field in password_fields for i, (value, rule) in enumerate(CREDENTIAL_PASSWORDS)]
+        settings = (("enabled", "true"), ("pollIntervalMinutes", "60"))
+        for field, name, value, rule in values:
+            cases.append(request_case(f"credential-{form}-{field}-{name}", 7483, route, field, value, extra=settings))
+        # The same texts are refused on any other route and in any other field of the form.
+        for field, name, value, rule in values[:len(CREDENTIAL_KEY_SEEDS)]:
+            cases.append(request_case(f"credential-{form}-route-Evil-{name}", 7483, route + "Evil", field, value,
+                                      extra=settings, expect="inbound", signatures=(rule,)))
+        field = password_fields[0]
+        for i, (value, rule) in enumerate(CREDENTIAL_PASSWORDS):
+            cases.append(request_case(f"credential-{form}-nonsecret-{other}-{i + 1}", 7483, route, other, value,
+                                      extra=settings, expect="inbound", signatures=(rule,)))
+        for wrong_method in ("GET", "PUT"):
+            cases.append(request_case(f"credential-{form}-wrong-{wrong_method}", 7483, route, field,
+                                      CREDENTIAL_PASSWORDS[0][0], wrong_method, settings, expect="inbound",
+                                      signatures=("942100",)))
+        # A rule outside the exempt families can still refuse one of these fields; its message repeats the
+        # value, and the audit log must not keep it.
+        refused_text = f"FAKEsecret{form}"
+        cases.append(request_case(f"credential-{form}-refused-not-logged", 7483, route, field, refused_text + "/../../etc/passwd",
+                                  extra=settings, expect="inbound", signatures=("930100", "930110", "930120"),
+                                  withheld=(refused_text,), recorded=True))
+    return cases
+
+
+def password_cases():
+    """Passwords of the sign-in, account and settings pages (1322 to 1338, and the PDF password of 1124).
+
+    One random password in a hundred looks like an attack to the CRS. Its owner could neither set it nor
+    sign in with it, and the audit log kept it.
+    """
+    cases = []
+    for form, route, fields, other in PASSWORD_FORMS:
+        for i, (value, rule) in enumerate(PASSWORD_TEXTS):
+            for field in fields:
+                cases.append(request_case(f"password-{form}-{field}-{i + 1}", 7483, route, field, value))
+        value, rule = PASSWORD_TEXTS[0]
+        for name, where, field, method in (("route-Evil", route + "Evil", fields[0], "POST"), (f"nonsecret-{other}", route, other, "POST"),
+                                           ("wrong-GET", route, fields[0], "GET"), ("wrong-PUT", route, fields[0], "PUT")):
+            cases.append(request_case(f"password-{form}-{name}", 7483, where, field, value, method,
+                                      expect="inbound", signatures=(rule,)))
+    return cases
+
+
+def unlogged_cases():
+    """Requests of a connected app and of a ONE ID sign-in, which the audit log must not hold.
+
+    Their address carries a health card number, a birth date or a sign-in code, their Authorization
+    header a token, and the JSON audit format writes the address whatever audit parts a rule removes.
+    """
+    cases = []
+
+    def unlogged(name, target, withheld_texts, status=401, bearer=True, headers=(), **kw):
+        kw.setdefault("method", "GET")
+        authorization = (("Authorization", f"Bearer FAKE{name}Bearer"),) if bearer else ()
+        cases.append(Case(f"unlogged-{name}", 7483, target=target, response_status=status,
+                          headers=(*authorization, *headers),
+                          withheld=(*withheld_texts, *((f"FAKE{name}Bearer",) if bearer else ())), **kw))
+
+    def patient(name):
+        return (f"/carlos/fhir/r4/Patient?identifier=urn:x%7CFAKEhcn{name}&family=FAKEfamily{name}",
+                (f"FAKEhcn{name}", f"FAKEfamily{name}"))
+
+    for status in (401, 403, 429, 503):
+        unlogged(f"patient{status}", *patient(status), status=status)
+    # Every type that FhirR4RestService answers, a message, and an address nothing answers.
+    for path in ("Appointment", "Communication", "DocumentReference", "HealthcareService", "Location", "Organization",
+                 "Practitioner", "PractitionerRole", "Questionnaire", "QuestionnaireResponse", "ServiceRequest", "Task",
+                 "Bundle", "metadata", "Unknown"):
+        unlogged(path, f"/carlos/fhir/r4/{path}?_id=FAKE{path}Id", (f"FAKE{path}Id",))
+    unlogged("readById", "/carlos/fhir/r4/Location/FAKEreadById", ("FAKEreadById",), status=500)
+    unlogged("authorize", "/carlos/fhir/r4/smart/authorize?state=FAKEstateA&launch=FAKElaunchA",
+             ("FAKEstateA", "FAKElaunchA"), status=400, bearer=False)
+    unlogged("consent", "/carlos/smart/consent?request=FAKEconsentA", ("FAKEconsentA", "FAKEcookieA"), status=400,
+             bearer=False, headers=(("Cookie", "JSESSIONID=FAKEcookieA"),))
+    unlogged("callback", "/carlos/oneId/callback?code=FAKEcodeA&state=FAKEstateB", ("FAKEcodeA", "FAKEstateB"),
+             status=503, bearer=False)
+    # Refused by the rule set, and by the header check that runs before the exclusions are read.
+    refused = {"expect": "inbound", "signatures": ("941100", "941110")}
+    target, withheld_texts = patient("refused")
+    unlogged("refused", target + "&given=" + quote(XSS), withheld_texts, **refused)
+    unlogged("callbackRefused", "/carlos/oneId/callback", ("FAKEcodeB",), bearer=False, method="POST",
+             body=urlencode({"code": "FAKEcodeB" + XSS}), **refused)
+    unlogged("logoutToken", "/carlos/oneId/backchannelLogout", ("FAKElogoutToken",), bearer=False, method="POST",
+             body=urlencode({"logout_token": "FAKElogoutToken" + XSS}), **refused)
+    target, withheld_texts = patient("malformed")
+    unlogged("malformed", target, withheld_texts, headers=(("Content-Type", "application/fhir+json;"),), expect="reject400",
+             signatures=("10091",))
+    # The same answers on other addresses keep their record.
+    for name, target in (("page", "/carlos/tickler/ListTicklers"), ("lookalike", "/carlos/oneIdOther/callback"),
+                         ("consentlookalike", "/carlos/smart/consentOther")):
+        cases.append(Case(f"logged-{name}", 7483, "GET", target, response_status=503, recorded=True,
+                          withheld=("FAKEnowhere",)))
+    return cases
+
+
+FHIR_MESSAGE = "/carlos/fhir/r4/$process-message"
+FHIR_JSON = "application/fhir+json"
+
+
+def fhir_version_cases():
+    """The version parameter FHIR defines for its media type, exempted by 1311 on /carlos/fhir/r4/."""
+    cases = []
+    body = json.dumps({"resourceType": "Bundle", "type": "message"})
+    for label, parameters in (
+        ("plain", "; fhirVersion=4.0"),
+        ("quoted", '; fhirVersion="4.0"'),
+        ("with-charset", ";charset=UTF-8;fhirVersion=4.0"),
+    ):
+        cases.append(Case(f"fhir-version-{label}", 7483, "POST", FHIR_MESSAGE, body,
+                          request_content_type=FHIR_JSON + parameters))
+    # 10091 still checks the form of the header, and 1311 the media type and the address.
+    for label, parameters in (("comma-folded", "; fhirVersion=4.0, text/html"), ("no-value", "; fhirVersion")):
+        cases.append(Case(f"fhir-version-{label}-rejected", 7483, "POST", FHIR_MESSAGE, body, expect="reject400",
+                          signatures=("10091",), request_content_type=FHIR_JSON + parameters))
+    cases.append(Case("fhir-version-other-media-type-blocked", 7483, "POST", FHIR_MESSAGE, body, expect="inbound",
+                      signatures=("920470",), request_content_type="application/x-fake; fhirVersion=4.0"))
+    cases.append(Case("fhir-version-other-route-blocked", 7483, "POST", TICKLERS, body, expect="inbound",
+                      signatures=("920470",), request_content_type=FHIR_JSON + "; fhirVersion=4.0"))
+    cases.append(Case("fhir-version-body-still-inspected", 7483, "POST", FHIR_MESSAGE,
+                      json.dumps({"resourceType": "Bundle", "id": XSS}), expect="inbound",
+                      signatures=("941110", "941160"), request_content_type=FHIR_JSON + "; fhirVersion=4.0"))
+    return cases
+
+
+# The fields of a message in which a person writes sentences: the names the AFTER-CRS pattern exempts.
+FHIR_PROSE = ("narrative", "section", "reason", "statusReason", "businessStatus", "cancelationReason", "note",
+              "reasonCode", "orderDetail", "rationale", "diagnosis", "evidence", "stage", "comment", "description",
+              "patientInstruction", "payload", "payload-title", "document-title", "question", "answer", "choice",
+              "nested-answer", "reaction-description", "reaction-note", "manifestation", "substance", "dosage",
+              "consent-action", "extraDetails", "accessInstructions", "document-label")
+
+
+def fhir_message(wording="Knee pain for three weeks.", only=None, family="FAKE-Test", attachment=""):
+    """A FAKE Ontario eReferral message with the two features the published examples were refused for:
+    every resource names its profile (meta.profile), and the appointment carries an XHTML narrative.
+    ``wording`` fills every prose field, or, unescaped, the one field ``only`` names."""
+    profile = "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-eReferral-profile-"
+
+    def resource(kind, number, **content):
+        return {"fullUrl": f"urn:uuid:00000000-0000-4000-8000-{number:012}", "resource": {
+            "resourceType": kind, "id": f"fake-{number}", "meta": {"profile": [f"{profile}{kind}|1.0.0"]}, **content}}
+
+    def say(field):
+        return wording if only in (None, field) else "Please bring the X-ray."
+
+    def narrative(field):
+        text = say(field) if only == field else html.escape(say(field), quote=False)
+        return {"status": "generated", "div": (
+            '<div xmlns="http://www.w3.org/1999/xhtml"><p><b>status</b>: booked</p>'
+            f'<table class="grid"><tr><td>FAKE Clinic</td></tr></table><p>{text}</p></div>')}
+
+    def titled(field, **content):
+        return {"contentType": "application/pdf", "title": say(field), **content}
+
+    extension = "http://ehealthontario.ca/fhir/StructureDefinition/fake-"
+    return json.dumps({
+        "resourceType": "Bundle", "id": "fake-message", "type": "message",
+        "meta": {"profile": [f"{profile}Bundle|1.0.0"]}, "timestamp": "2026-12-20T10:00:01-05:00",
+        "entry": [
+            resource("MessageHeader", 1, source={"endpoint": "https://referrals.example.test/fhir"},
+                     eventCoding={"system": "https://ehealthontario.ca/fhir/CodeSystem/message-event-code",
+                                  "code": "notify-add-appointment"}, focus=[{"reference": "Appointment/fake-4"}],
+                     reason={"text": say("reason")}),
+            resource("Patient", 2, name=[{"family": family, "given": ["FAKE-Ann"]}], gender="female",
+                     identifier=[{"system": "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-patient-hcn",
+                                  "value": "9876543210"}]),
+            resource("ServiceRequest", 3, status="active", intent="order", note=[{"text": say("note")}],
+                     reasonCode=[{"text": say("reasonCode")}], orderDetail=[{"text": say("orderDetail")}],
+                     supportingInfo=[{"reference": "DocumentReference/fake-9", "display": say("document-label")}],
+                     extension=[{"url": f"{extension}preference", "extension": [
+                         {"url": "Rationale", "valueString": say("rationale")}]}]),
+            resource("Appointment", 4, status="booked", comment=say("comment"), description=say("description"),
+                     patientInstruction=say("patientInstruction"), text=narrative("narrative"),
+                     cancelationReason={"text": say("cancelationReason")}),
+            resource("Task", 5, status="rejected", intent="order", statusReason={"text": say("statusReason")},
+                     businessStatus={"text": say("businessStatus")}),
+            resource("Condition", 6, code={"text": say("diagnosis")}, stage=[{"summary": {"text": say("stage")}}],
+                     evidence=[{"code": [{"text": say("evidence")}]}]),
+            resource("Communication", 7, status="completed", payload=[
+                {"contentString": say("payload")}, {"contentAttachment": titled("payload-title")}]),
+            resource("QuestionnaireResponse", 8, status="completed", item=[{
+                "linkId": "1", "text": say("question"), "answer": [{"valueString": say("answer"), "item": [
+                    {"linkId": "1.1", "answer": [{"valueString": say("nested-answer")}]},
+                    {"linkId": "1.2", "answer": [{"valueCoding": {"code": "a", "display": say("choice")}}]}]}]}]),
+            resource("DocumentReference", 9, status="current", content=[{
+                "attachment": titled("document-title", data=attachment)}]),
+            resource("AllergyIntolerance", 10, reaction=[{
+                "substance": {"text": say("substance")}, "manifestation": [{"text": say("manifestation")}],
+                "description": say("reaction-description"), "note": [{"text": say("reaction-note")}]}]),
+            resource("MedicationStatement", 11, status="active", dosage=[{"text": say("dosage")}]),
+            resource("Consent", 12, status="active", provision={"action": [{"text": say("consent-action")}]}),
+            resource("HealthcareService", 13, extraDetails=say("extraDetails"), extension=[
+                {"url": f"{extension}access-instructions", "valueMarkdown": say("accessInstructions")}]),
+            resource("Composition", 14, status="final", section=[{"text": narrative("section")}]),
+        ]})
+
+
+def fhir_message_cases(variants, inbound):
+    """Standard eReferral messages, admitted by 1315 on POST $process-message only, and the wording in
+    them, which the AFTER-CRS file exempts by field name."""
+    encoded = FHIR_MESSAGE.replace("$", "%24")
+    cases = []
+    for name, target, content_type in (
+        ("dollar", FHIR_MESSAGE, FHIR_JSON), ("encoded-dollar", encoded, FHIR_JSON),
+        ("charset", FHIR_MESSAGE, FHIR_JSON + ";charset=UTF-8"),
+        ("version", FHIR_MESSAGE, FHIR_JSON + "; fhirVersion=4.0"),
+        ("plain-json", FHIR_MESSAGE, "application/json"),
+    ):
+        cases.append(Case(f"fhir-message-{name}", 7483, "POST", target, fhir_message(),
+                          request_content_type=content_type))
+
+    def message(name, body, target=FHIR_MESSAGE, **options):
+        cases.append(Case(f"fhir-message-{name}", 7483, "POST", target, body, request_content_type=FHIR_JSON, **options))
+
+    # What a clinician writes in a referral, a note, an answer or the narrative is accepted.
+    for variant, value in variants:
+        message(f"wording-{variant}", fhir_message(value))
+    for i, reason in enumerate(DHDR_REASONS):
+        message(f"wording-sentence-{i + 1}", fhir_message(reason))
+    message("wording-request-lines", fhir_message("\n".join(value for _, value in SMUGGLING_SHAPES)))
+    # The Base64 of this file reads "+if+...==", which CRS 932140 takes for a Windows IF command.
+    pdf = base64.b64encode(b"%PDF-1.4\n" + base64.b64decode("FAKE+if+FAKE") + b"\n").decode("ascii")
+    message("pdf-attachment", fhir_message(attachment=pdf))
+    message("pdf-attachment-encoded-dollar", fhir_message(attachment=pdf), encoded)
+    cases.append(Case("fhir-message-pdf-attachment-other-route-blocked", 7483, "POST", TICKLERS,
+                      json.dumps({"data": pdf}), expect="inbound", signatures=("932140",),
+                      request_content_type="application/json"))
+    # Script is refused in every one of those fields.
+    script = {"expect": "inbound", "signatures": ("941110", "941160")}
+    for field in FHIR_PROSE:
+        message(f"xss-in-{field}-blocked", fhir_message(XSS, field), **script)
+    # Attack text in any other value is refused by the rule made for it, on both spellings of the address.
+    for name, attack, signatures in (
+        ("xss", XSS, ("941110", "941160")),
+        ("xss-handler", '<img src="x" onerror="alert(1)">', ("941110", "941120", "941160")),
+        ("sqli", "1' OR 1=1--", ("942100",)),
+        ("lfi", "../../../../etc/passwd", ("930110",)),
+        ("file-name", "/etc/passwd", ("930120",)),
+        ("rfi", RFI, ("931100",)),
+        ("rce", "; cat /etc/passwd", ("932100", "932160")),
+        ("php", "<?php system('id'); ?>", ("933100",)),
+    ):
+        for route, target in (("dollar", FHIR_MESSAGE), ("encoded-dollar", encoded)):
+            message(f"{name}-blocked-{route}", fhir_message(family=attack), target,
+                    expect="inbound", signatures=signatures)
+    message("rce-in-attachment-blocked", fhir_message(attachment="; cat /etc/passwd"),
+            expect="inbound", signatures=("932100", "932160"))
+    # The pattern names a field of a message's resource, spelled as FHIR spells it, and no other.
+    for name, entry in (
+        ("outside-resource", {"note": [{"text": RFI}]}), ("upper-case", {"resource": {"NOTE": [{"text": RFI}]}}),
+        ("longer-name", {"resource": {"comments": RFI}}), ("newline", {"resource": {"comment\n": RFI}}),
+        ("extension", {"resource": {"extension": [{"valueString": RFI}]}}),
+        ("nested", {"resource": {"contained": [{"note": [{"text": RFI}]}]}}),
+        ("attachment-url", {"resource": {"content": [{"attachment": {"url": RFI}}]}}),
+        ("coded-term", {"resource": {"code": {"coding": [{"display": RFI}]}}}),
+    ):
+        message(f"other-field-{name}-blocked", json.dumps({"resourceType": "Bundle", "entry": [entry]}), **inbound)
+    message("bundle-note-blocked", json.dumps({"resourceType": "Bundle", "note": [{"text": RFI}]}), **inbound)
+    name_attack = json.dumps({"resourceType": "Bundle", XSS: "x"})
+    cases.append(Case("fhir-message-xss-in-field-name-blocked", 7483, "POST", FHIR_MESSAGE, name_attack,
+                      expect="inbound", signatures=("941100", "941110", "941160"), request_content_type=FHIR_JSON))
+    for name, method, target in (
+        ("wrong-method", "PUT", FHIR_MESSAGE), ("route-suffix", "POST", FHIR_MESSAGE + "Evil"),
+        ("child-route", "POST", FHIR_MESSAGE + "/child"), ("other-fhir-route", "POST", "/carlos/fhir/r4/ServiceRequest"),
+        ("other-escape", "POST", FHIR_MESSAGE.replace("$", "%25")),
+    ):
+        cases.append(Case(f"fhir-message-{name}-blocked", 7483, method, target, fhir_message(), expect="inbound",
+                          signatures=("930120",), request_content_type=FHIR_JSON))
     return cases
 
 
@@ -665,6 +1049,12 @@ def build_cases(phrases, corpus, repo=ROOT):
     cases.extend(dhdr_reason_cases(variants, inbound))
     cases.extend(olis_reply_cases())
     cases.extend(olis_reason_cases(variants, inbound))
+    cases.extend(ereferral_message_cases(variants, inbound))
+    cases.extend(credential_cases())
+    cases.extend(password_cases())
+    cases.extend(unlogged_cases())
+    cases.extend(fhir_version_cases())
+    cases.extend(fhir_message_cases(variants, inbound))
 
     # Exclusion 1117: every free-text box the add-prevention and Rh-injection pages post. The
     # vaccine's lot and the XSS family stay inspected, as does the same text on another route
@@ -1097,6 +1487,15 @@ def build_cases(phrases, corpus, repo=ROOT):
                               extra=(("CSRF-TOKEN", tokens[0]),), **csrf_xss))
     cases.append(request_case("csrf-token-other-argument-inspected", 6509, TICKLERS, "status", XSS,
                               extra=(("CSRF-TOKEN", tokens[0]),), **csrf_xss))
+
+    # Every chart carries a signed random token (ChartProgramContext) in its addresses. In Base64url its
+    # letters could spell a word on a rule's list: a signature starting with "nsr" was the file name
+    # ".nsr" (930120), one with "msdb" a database name (942140), and that chart answered 403. The token
+    # is made of hexadecimal digits and underscores now; no exemption is needed for it.
+    chart_context = "12_0_" + "0123456789abcdef" * 2 + "_" + "fedcba9876543210" * 4
+    for name, route in (("entry", "/carlos/casemgmt/ViewForward?action=view&demographicNo=12"),
+                        ("notes", "/carlos/CaseManagementEntry?method=setUpMainEncounter&demographicNo=12")):
+        cases.append(request_case(f"chart-context-{name}", 7555, route, "chartContext", chart_context, "GET"))
 
     # Issue #6802 (#6891): multi-value parameter (HPP) cardinality, case-sensitive selectors & multiline anchor enforcement
     # across REQUEST-901 form_class rules and REQUEST-900 conditional rules (1402, 1098, 1142, 1096, 1097).
@@ -1770,6 +2169,11 @@ def audit_rules(audit, errors, token):
     return rules, transactions, correlated
 
 
+def logged_withheld(case, audit):
+    """The withheld texts that the audit log holds, by position: a report must not repeat them."""
+    return [index for index, text in enumerate(case.withheld) if text in audit]
+
+
 def assess(case, token, status, body, marker, error, receipts, rules):
     reasons = []
     expected = response_body(case, token)
@@ -1779,7 +2183,7 @@ def assess(case, token, status, body, marker, error, receipts, rules):
     if case.forbidden_rules and rules.intersection(case.forbidden_rules):
         reasons.append("unexpected forbidden rule fired: " + ", ".join(sorted(rules.intersection(case.forbidden_rules))))
     if case.expect == "allow":
-        if status != 200 or error or marker != token or body != expected:
+        if status != case.response_status or error or marker != token or body != expected:
             reasons.append("expected complete, exact upstream response with its unique marker")
         if rules & EVALUATION - {"980130"}:
             reasons.append("unexpected anomaly blocking evaluation")
@@ -1881,6 +2285,18 @@ def run_case(prefix, server, port, case, token, args):
         reasons.append(f"response took {request_elapsed:.3f}s; budget {case.response_budget_seconds}s")
     if not finished:
         reasons.append("missing correlated nginx access-log completion")
+    if case.withheld:
+        # nginx writes the audit record beside the access-log line that ended the wait above.
+        time.sleep(0.05)
+        audit = read_since(paths["audit"])
+        transactions = audit_rules(audit, "", token)[1]
+        for index in logged_withheld(case, audit):
+            reasons.append(f"the audit log holds withheld text {index + 1}")
+        if case.recorded and not transactions:
+            reasons.append("the audit log holds no record of the request")
+        # Whoever looks for the reason of a refusal must find it somewhere.
+        if case.expect in ("inbound", "reject400") and not transactions and "[error]" not in correlated:
+            reasons.append("neither the audit log nor the error log shows the refusal")
     return {
         "case": asdict(case), "transaction_id": token, "passed": not reasons, "reasons": reasons,
         "status": status, "transport_error": error, "rules": sorted(rules),
@@ -2169,6 +2585,26 @@ class MechanicsTests(unittest.TestCase):
             with patch(__name__ + ".perform_request", side_effect=finish_request):
                 result = run_case(prefix, server, 1, case, token, args)
             self.assertEqual(result["audit_transactions"], [{"unique_id": token}])
+
+    def test_withheld_text_in_the_audit_log_fails_a_case_without_being_repeated(self):
+        case = Case("withheld", 0, "GET", "/fixture", withheld=("FAKEfirst", "FAKEsecond"))
+        server = SimpleNamespace(fixtures={}, receipts={})
+        args = SimpleNamespace(request_timeout=1, evidence_timeout=0)
+        for logged, expected in (("nothing", []), ("FAKEsecond", ["the audit log holds withheld text 2"])):
+            with self.subTest(logged=logged), tempfile.TemporaryDirectory() as directory:
+                prefix = Path(directory)
+                (prefix / "logs").mkdir()
+
+                def finish_request(*unused):
+                    (prefix / "logs/modsec_audit.log").write_text(
+                        json.dumps({"transaction": {"unique_id": "t", "request": {"uri": "/x?y=" + logged}}}) + "\n")
+                    (prefix / "logs/access.log").write_text("t 200\n")
+                    server.receipts["t"] = [{"method": "GET", "target": case.target, "body": ""}]
+                    return 200, response_body(case, "t"), "t", ""
+
+                with patch(__name__ + ".perform_request", side_effect=finish_request):
+                    result = run_case(prefix, server, 1, case, "t", args)
+                self.assertEqual(result["reasons"], expected)
 
     def test_audit_and_error_evidence_are_transaction_scoped(self):
         def tx(token, rule):

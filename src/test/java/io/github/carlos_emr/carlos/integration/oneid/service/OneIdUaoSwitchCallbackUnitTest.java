@@ -366,7 +366,7 @@ class OneIdUaoSwitchCallbackUnitTest extends CarlosUnitTestBase {
 
         assertThat(outcome.success()).isFalse();
         assertThat(outcome.reasonCode()).isEqualTo("UAO_NOT_AUTHORIZED");
-        assertThat(outcome.redirectPath()).startsWith("/carlos/oneId/status?code=UAO_NOT_AUTHORIZED");
+        assertThat(outcome.redirectPath()).startsWith("/carlos/oneId/status?reason=UAO_NOT_AUTHORIZED");
         verify(authAttemptDao, never()).persist(any());
     }
 
@@ -453,13 +453,11 @@ class OneIdUaoSwitchCallbackUnitTest extends CarlosUnitTestBase {
         boolean gatewayToken = gatewayEnabled
                 && OneIdAuthorizationFlowService.FLOW_UAO_SWITCH.equals(flowType)
                 && requestedUao != null;
-        // With the gateway on, a request for identity only may still be answered with a token
-        // that names the gateway, so the validator is told to permit it and not to require it.
+        // A request for identity only may still be answered with a token that names the gateway,
+        // so the validator is told to permit it and not to require it.
         OneIdTokenValidator.GatewayAudience gatewayAudience = gatewayToken
                 ? OneIdTokenValidator.GatewayAudience.REQUIRED
-                : gatewayEnabled
-                        ? OneIdTokenValidator.GatewayAudience.PERMITTED
-                        : OneIdTokenValidator.GatewayAudience.REFUSED;
+                : OneIdTokenValidator.GatewayAudience.PERMITTED;
         when(tokenValidator.validateTokenPair(
                 any(), anyLong(), any(), any(), any(), eq(gatewayAudience), any(), any()))
                 .thenReturn(tokens);

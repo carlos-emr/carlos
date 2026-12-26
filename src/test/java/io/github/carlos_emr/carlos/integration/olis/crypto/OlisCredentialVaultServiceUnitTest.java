@@ -30,6 +30,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisHl7AndSoapUnitTest;
@@ -96,7 +97,7 @@ class OlisCredentialVaultServiceUnitTest {
         when(securityInfoManager.hasPrivilege(eq(adminUser), eq("_admin.olis"), eq("w"), eq(null))).thenReturn(false);
 
         OlisCredentialVaultService vault = new OlisCredentialVaultService(
-                configDao, securityInfoManager, () -> true, Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+                configDao, securityInfoManager, hl7Offered(), () -> true, Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
 
         assertThatThrownBy(() -> vault.getStatus(adminUser))
                 .isInstanceOf(SecurityException.class)
@@ -113,7 +114,7 @@ class OlisCredentialVaultServiceUnitTest {
         String ksBase64 = Base64.getEncoder().encodeToString(km.pkcs12Bytes());
 
         OlisCredentialVaultService vault = new OlisCredentialVaultService(
-                configDao, securityInfoManager, () -> true, Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+                configDao, securityInfoManager, hl7Offered(), () -> true, Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
 
         OlisConfigUpdateRequest req = new OlisConfigUpdateRequest();
         req.setEnabled(true);
@@ -158,7 +159,7 @@ class OlisCredentialVaultServiceUnitTest {
     @Test
     void shouldFailClosedBeforeEnabling_whenOneIdProfileUnavailableForFhirOrSoapCertsMissing() {
         OlisCredentialVaultService noOneIdVault = new OlisCredentialVaultService(
-                configDao, securityInfoManager, () -> false, Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+                configDao, securityInfoManager, hl7Offered(), () -> false, Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
 
         OlisConfigUpdateRequest fhirReq = new OlisConfigUpdateRequest();
         fhirReq.setEnabled(true);
@@ -178,5 +179,101 @@ class OlisCredentialVaultServiceUnitTest {
         assertThatThrownBy(() -> noOneIdVault.saveConfigInternal(soapReq, "999998"))
                 .isInstanceOf(OlisCredentialVaultException.class)
                 .hasMessageContaining("mTLS");
+    }
+
+    @Test
+    void shouldSaveFhirOnlyAndKeepStoredHl7Values_whenTheReleaseDoesNotOfferHl7() {
+        OlisConfig older = storedConfig.get();
+        older.setHl7SoapEnabled(true);
+        older.setSoapEndpointUrl("https://olis.example.invalid/HIAL/OLIS");
+        older.setSendingApplication("FAKE-APP");
+        older.setSendingFacility("FAKE-FACILITY");
+        older.setHicId("FAKE-HIC");
+        older.setHicName("FAKE HIC NAME");
+        older.setPollIntervalMinutes(45);
+        older.setMaxResponseBytes(1_000_000);
+        older.setOutageAlertThreshold(7);
+        older.setEncryptedMtlsKeystore("{ENC}FAKE-MTLS");
+        older.setTruststorePem("FAKE-PEM");
+        OlisConfigUpdateRequest posted = new OlisConfigUpdateRequest();
+        posted.setEnabled(true);
+        posted.setFhirEnabled(true);
+        posted.setHl7SoapEnabled(true);
+        posted.setConnectTimeoutSeconds(12);
+        posted.setReadTimeoutSeconds(34);
+        posted.setMtlsKeystoreBase64("not a keystore");
+        posted.setTruststorePem("not a certificate");
+
+        OlisVaultStatus status = releaseVault().saveConfigInternal(posted, "999998");
+
+        assertThat(status.enabled()).isTrue();
+        assertThat(status.fhirEnabled()).isTrue();
+        assertThat(status.hl7SoapEnabled()).isFalse();
+        OlisConfig saved = storedConfig.get();
+        assertThat(saved.isHl7SoapEnabled()).isFalse();
+        assertThat(saved.getConnectTimeoutSeconds()).isEqualTo(12);
+        assertThat(saved.getReadTimeoutSeconds()).isEqualTo(34);
+        assertThat(saved.getSoapEndpointUrl()).isEqualTo("https://olis.example.invalid/HIAL/OLIS");
+        assertThat(saved.getSendingApplication()).isEqualTo("FAKE-APP");
+        assertThat(saved.getSendingFacility()).isEqualTo("FAKE-FACILITY");
+        assertThat(saved.getHicId()).isEqualTo("FAKE-HIC");
+        assertThat(saved.getHicName()).isEqualTo("FAKE HIC NAME");
+        assertThat(saved.getPollIntervalMinutes()).isEqualTo(45);
+        assertThat(saved.getMaxResponseBytes()).isEqualTo(1_000_000);
+        assertThat(saved.getOutageAlertThreshold()).isEqualTo(7);
+        assertThat(saved.getEncryptedMtlsKeystore()).isEqualTo("{ENC}FAKE-MTLS");
+        assertThat(saved.getTruststorePem()).isEqualTo("FAKE-PEM");
+    }
+
+    @Test
+    void shouldRefuseToEnableOlis_whenOnlyTheHl7SwitchIsPosted() {
+        OlisConfigUpdateRequest posted = new OlisConfigUpdateRequest();
+        posted.setEnabled(true);
+        posted.setHl7SoapEnabled(true);
+
+        assertThatThrownBy(() -> releaseVault().saveConfigInternal(posted, "999998"))
+                .isInstanceOf(OlisCredentialVaultException.class)
+                .hasMessageContaining("FHIR R4");
+        assertThat(storedConfig.get().isEnabled()).isFalse();
+    }
+
+    @Test
+    void shouldTreatAStoredHl7SwitchAsOff_whenTheReleaseDoesNotOfferHl7() throws Exception {
+        OlisHl7AndSoapUnitTest.TestKeyMaterial km = OlisHl7AndSoapUnitTest.generateEphemeralTestMaterial();
+        String ksBase64 = Base64.getEncoder().encodeToString(km.pkcs12Bytes());
+        OlisConfigUpdateRequest complete = new OlisConfigUpdateRequest();
+        complete.setEnabled(true);
+        complete.setHl7SoapEnabled(true);
+        complete.setSoapEndpointUrl("https://olis.pst.ehealthontario.ca/HIAL/OLIS");
+        complete.setMtlsKeystoreBase64(ksBase64);
+        complete.setMtlsPassword(km.password());
+        complete.setWssKeystoreBase64(ksBase64);
+        complete.setWssPassword(km.password());
+        complete.setTruststorePem(km.certPem());
+        new OlisCredentialVaultService(configDao, securityInfoManager, hl7Offered(), () -> true,
+                Clock.fixed(FIXED_NOW, ZoneOffset.UTC)).saveConfigInternal(complete, "999998");
+        assertThat(storedConfig.get().isHl7SoapEnabled()).isTrue();
+
+        assertThat(releaseVault().getStatus().hl7SoapEnabled()).isFalse();
+        assertThatThrownBy(() -> releaseVault().loadDecryptedSoapCredentials())
+                .isInstanceOf(OlisCredentialVaultException.class)
+                .hasMessageContaining("not offered");
+    }
+
+    /** The vault as the application wires it on an Ontario site. */
+    private OlisCredentialVaultService releaseVault() {
+        return new OlisCredentialVaultService(
+                configDao, securityInfoManager, new OlisFeatureAvailability(() -> "ON"), () -> true,
+                Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+    }
+
+    /** Opens the closed HL7 transport, so that the code kept behind it stays tested. */
+    private static OlisFeatureAvailability hl7Offered() {
+        return new OlisFeatureAvailability(() -> "ON") {
+            @Override
+            public boolean isHl7TransportOffered() {
+                return true;
+            }
+        };
     }
 }

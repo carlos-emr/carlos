@@ -1,0 +1,115 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.commn.dao.BillingDao;
+import io.github.carlos_emr.carlos.commn.dao.ReportProviderDao;
+import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import org.jsoup.nodes.Document;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** Renders BC Bill Status after its mass edit. */
+@Tag("integration")
+@Tag("billing")
+class BillStatusJspIntegrationTest {
+    private static final String PAGE = "/WEB-INF/jsp/billing/CA/BC/billStatus.jsp";
+
+    @TempDir
+    static Path directory;
+    private static final BillingDao BILLS = mock(BillingDao.class);
+    private static JspRenderServer server;
+
+    @BeforeAll
+    static void startServer() throws Exception {
+        server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("doctor", "r")
+                .bean(BillingmasterDAO.class, mock(BillingmasterDAO.class))
+                .bean(BillingDao.class, BILLS)
+                .bean(BillRecipientsDao.class, mock(BillRecipientsDao.class))
+                .bean(BillingHistoryDao.class, mock(BillingHistoryDao.class))
+                .bean(ReportProviderDao.class, mock(ReportProviderDao.class))
+                .bean(TeleplanC12Dao.class, mock(TeleplanC12Dao.class))
+                .bean(TeleplanS00Dao.class, mock(TeleplanS00Dao.class))
+                .start();
+    }
+
+    @AfterAll
+    static void stopServer() throws Exception {
+        if (server != null) {
+            server.close();
+        }
+    }
+
+    @Test
+    void shouldNameTheBillsThatWereNotSaved_withTheReason() throws Exception {
+        assertThat(alerts(Map.of("9554601", "billing.billingCorrection.alert.validServiceDate"))).containsExactly(
+                "Not saved: invoice 9554601. Enter the billing date as year, month and day, for example 20260131.");
+        assertThat(alerts(Map.of("9554602", "error.refusal.healthNumberMissing"))).singleElement().asString()
+                .startsWith("Not saved: invoice 9554602. The chart names another province");
+        assertThat(alerts(Map.of("9554603", "billing.billingCorrection.alert.wcbForm"))).singleElement().asString()
+                .startsWith("Not saved: invoice 9554603. A WorkSafeBC claim needs one WCB form for this patient");
+    }
+
+    @Test
+    void shouldShowNoNotice_whenEveryBillWasSaved() throws Exception {
+        assertThat(alerts(Map.of())).isEmpty();
+        assertThat(alerts(null)).isEmpty();
+    }
+
+    /** An ICBC claim that an older version set aside (I) is not in the Teleplan file, so it must not look like one that waits. */
+    @Test
+    void shouldTellTheUnsentIcbcClaimsFromTheWaitingOnes_whenBothAreNotSubmitted() throws Exception {
+        when(BILLS.findByManyThings(eq("O"), any(), any(), any(), any(), anyBoolean(), anyBoolean(), anyBoolean(),
+                anyBoolean())).thenReturn(List.of(row(9554701, "O"), row(9554702, "I")), List.<Object[]>of(row(9554701, "O")));
+
+        Document page = notSubmitted();
+
+        assertThat(page.select("#resultsTable tbody tr td:eq(7)").eachText()).containsExactly("NOSUB", "UNSENT");
+        assertThat(page.select("input[name=billCheck]:not([disabled])").eachAttr("value"))
+                .containsExactly("9554701_95547010", "9554702_95547020");
+        assertThat(page.select("[role=alert]").eachText()).singleElement().asString()
+                .startsWith("Claims marked UNSENT are not in the Teleplan file.")
+                // P34: such a claim needs a submission code, and I needs the MVA code Y.
+                .endsWith("If the service was more than 90 days ago, first open it with Edit, choose submission code"
+                        + " I|ICBC Claim and set MVA to Yes.");
+        assertThat(notSubmitted().select("[role=alert]")).isEmpty();
+    }
+
+    private static Document notSubmitted() throws Exception {
+        return server.request(PAGE).parameter("billTypes", "O").render(request -> {
+            request.getSession().setAttribute("userrole", "doctor");
+            request.getSession().setAttribute("user", "999998");
+        }).assertOk().document();
+    }
+
+    /** A row of BillingDao#findByManyThings, in the order of its columns. */
+    private static Object[] row(int invoice, String status) {
+        return new Object[]{invoice, 101, "FAKE,Icbc", null, "ICBC", "O", "", 0, "2026-03-01", "", status, "12.50",
+                "00100", "010", "", "", "999998", "2026-03-01", "", invoice * 10, "FAKE", "Doctor", "1"};
+    }
+
+    private static List<String> alerts(Map<String, String> notSaved) throws Exception {
+        return server.request(PAGE).render(request -> {
+            request.getSession().setAttribute("userrole", "doctor");
+            request.getSession().setAttribute("user", "999998");
+            request.setAttribute(BillingReProcessBill2Action.NOT_SAVED, notSaved);
+        }).assertOk().document().select("[role=alert]").eachText();
+    }
+}

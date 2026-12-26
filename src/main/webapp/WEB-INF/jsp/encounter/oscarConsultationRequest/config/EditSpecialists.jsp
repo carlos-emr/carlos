@@ -35,6 +35,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ page import="java.util.List" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConTitlebar" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed = true;
@@ -91,12 +92,23 @@
             </div>
 
             <div class="col-md-9">
+                <%
+                    // Set after a saved edit, which returns to this list.
+                    String added = (String) request.getAttribute("Added");
+                    if (added != null) {
+                %>
+                <div class="alert alert-success">
+                    <fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.msgSpecialistAdded">
+                        <%-- fmt:message does not escape its parameters; the name is user-entered. --%>
+                        <fmt:param value="<%= SafeEncode.forHtmlContent(added) %>" />
+                    </fmt:message>
+                </div>
+                <% } %>
                 <p><fmt:message key="encounter.oscarConsultationRequest.config.EditSpecialists.msgClickOn"/></p>
 
                 <form action="${pageContext.request.contextPath}/encounter/EditSpecialists" method="post">
-                    <input type="submit" class="btn btn-danger mb-3" name="delete"
-                           value="<fmt:message key="encounter.oscarConsultationRequest.config.EditSpecialists.btnDeleteSpecialist"/>"
-                           onclick="return confirm('Are you sure you want to delete the selected specialists?');"/>
+                    <button type="submit" class="btn btn-danger mb-3" name="delete" value="Delete"
+                           onclick="return confirm('Are you sure you want to delete the selected specialists?');"><fmt:message key="encounter.oscarConsultationRequest.config.EditSpecialists.btnDeleteSpecialist"/></button>
                     <table class="table table-sm table-hover table-bordered">
                         <thead>
                             <tr>

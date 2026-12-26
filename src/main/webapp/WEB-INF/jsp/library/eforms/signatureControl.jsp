@@ -32,6 +32,7 @@
     var TABLET_SIGNATURE_PATH = "/signature_pad/tabletSignature";
     var LEGACY_TABLET_SIGNATURE_PATH = "/signature_pad/tabletSignature.jsp";
     var MAX_DIMENSION_PX = 4096;
+    var MAX_DIMENSION_PERCENT = 999;
 
     function normalizeContextPath(raw) {
         if (!raw || typeof raw !== "string") {
@@ -62,7 +63,16 @@
         }
     }
 
-    function validateSameOriginPath(rawUrl, expectedPath, allowLegacyJspSuffix) {
+    /**
+     * Whether a pathname is the image servlet of another application on this server. A form signed in
+     * OSCAR 19, or before the clinic changed its application path, keeps the path it was signed under.
+     */
+    function isOtherApplicationImagePath(pathname) {
+        return pathname.endsWith(IMAGE_RENDERING_PATH)
+            && /^\/[^\/]+$/.test(pathname.slice(0, -IMAGE_RENDERING_PATH.length));
+    }
+
+    function validateSameOriginPath(rawUrl, expectedPath, allowLegacyJspSuffix, allowOtherApplication) {
         if (typeof rawUrl !== "string") {
             return null;
         }
@@ -94,6 +104,9 @@
             if (parsed.pathname === legacyWithContext || parsed.pathname === LEGACY_TABLET_SIGNATURE_PATH) {
                 pathMatches = true;
             }
+        }
+        if (!pathMatches && allowOtherApplication && isOtherApplicationImagePath(parsed.pathname)) {
+            pathMatches = true;
         }
         if (!pathMatches) {
             return null;
@@ -127,7 +140,14 @@
             + (match[2] ? "&r=" + match[2] : "");
     }
 
-    function storedSignatureUrl(raw) {
+    /**
+     * This server's own address for a stored signature, or null when the text is not one.
+     *
+     * @param {string} raw the address as saved, or as the signature pad reports it
+     * @param {boolean} [isSavedValue] accept a saved form's address under another application path too;
+     *     only its signature id is used, and the server checks that id for the signed-in user
+     */
+    function storedSignatureUrl(raw, isSavedValue) {
         if (typeof raw !== "string") {
             return null;
         }
@@ -135,7 +155,7 @@
         if (normalizedRaw === null) {
             return null;
         }
-        var parsed = validateSameOriginPath(normalizedRaw, IMAGE_RENDERING_PATH, false);
+        var parsed = validateSameOriginPath(normalizedRaw, IMAGE_RENDERING_PATH, false, isSavedValue === true);
         if (!parsed) {
             return null;
         }
@@ -150,22 +170,26 @@
         return parsed.pathname + "?source=signature_stored&digitalSignatureId=" + ids[0] + "&r=" + Date.now();
     }
 
+    // EFormPdfSignatureSplicer reads the same options for the PDF, and asks for approval where only a
+    // browser can tell the place. Change both together, and
+    // scripts/fixtures/eform/signature-position-cases.json, which drives the tests of both.
+    var NUMBER = "(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)";
+    var SIZE = new RegExp("^(" + NUMBER + ")(%?)$");
+    var OFFSET = new RegExp("^(-?)(" + NUMBER + ")(px|%|em|rem|cm|mm|in|pt)?$");
+
     function validateDimension(value) {
         if (value === null || value === undefined || value === "") {
             return null;
         }
-        var text = String(value).trim();
-        if (/^[1-9][0-9]*$/.test(text)) {
-            var px = Number(text);
-            if (px >= 1 && px <= MAX_DIMENSION_PX) {
-                return String(px);
-            }
+        var match = SIZE.exec(String(value).trim());
+        if (!match) {
             return null;
         }
-        if (/^(?:0|[1-9][0-9]{0,2})%$/.test(text)) {
-            return text;
+        var size = Number(match[1]);
+        if (match[2]) {
+            return size > 0 && size <= MAX_DIMENSION_PERCENT ? size + "%" : null;
         }
-        return null;
+        return size >= 1 && size <= MAX_DIMENSION_PX ? String(size) : null;
     }
 
     function normalizeCssOffset(value) {
@@ -173,13 +197,12 @@
             return null;
         }
         var text = String(value).trim();
-        if (/^-?[0-9]+$/.test(text)) {
-            return text + "px";
+        var match = OFFSET.exec(text);
+        if (match) {
+            return match[1] + Number(match[2]) + (match[3] || "px");
         }
-        if (/^-?[0-9]+(?:px|%|em|rem|cm|mm|in|pt)$/.test(text)) {
-            return text;
-        }
-        return null;
+        // Any other offset that the browser knows, such as 5vw or calc(50% - 10px).
+        return text === "auto" || (global.CSS && global.CSS.supports("left", text)) ? text : null;
     }
 
     function notifyUser(message) {
@@ -213,6 +236,13 @@
             return;
         }
         var img = global.document.createElement("img");
+        // Only the server knows whether the signature was imported and belongs to this patient, so a
+        // refusal arrives here. An image that a newer signature has replaced says nothing.
+        img.onerror = function () {
+            if (Array.prototype.indexOf.call(displayEl.children, img) !== -1) {
+                renderPlainNotice(displayEl, MSG_SAVED_NOT_SHOWN, false);
+            }
+        };
         img.src = validatedUrl;
         img.alt = "signature";
         if (widthAttr !== null) {
@@ -318,6 +348,10 @@
     }
 
     var signatureControl = {
+        // Installed forms read both flags as plain values, here and on the object that initialize returns:
+        // whether the pad holds a signature that is not saved, and whether its last signature was saved.
+        isSignatureDirty: false,
+        isSignatureSaved: false,
         initialize: function (options) {
             if (typeof global.jQuery === "undefined") {
                 notifyUser("Signature control requires jQuery.");
@@ -326,14 +360,32 @@
             var $ = global.jQuery;
             var opts = options || {};
             var isEformMode = options === null || options === undefined || Boolean(opts.eform);
-            var state = { isDirty: false, isSaved: false };
-            var controller = {
-                isSignatureDirty: function () {
-                    return state.isDirty;
-                },
-                isSignatureSaved: function () {
-                    return state.isSaved;
-                }
+            var controller = {};
+            var setFlags = function (isDirty, isSaved) {
+                [signatureControl, controller].forEach(function (target) {
+                    target.isSignatureDirty = isDirty;
+                    target.isSignatureSaved = isSaved;
+                });
+            };
+            setFlags(false, false);
+
+            // A form's own handler gets every pad event and shows and keeps the signature itself.
+            var callOwnHandler = function (noticeEl, saveToDbDisabled) {
+                return function (eventData) {
+                    if (eventData) {
+                        setFlags(Boolean(eventData.isDirty), false);
+                        if (eventData.isSave && !saveToDbDisabled) {
+                            var validated = storedSignatureUrl(eventData.storedImageUrl);
+                            if (!validated) {
+                                renderPlainNotice(noticeEl, MSG_NEW_NOT_ADDED, true);
+                                return;
+                            }
+                            eventData = Object.assign({}, eventData, { storedImageUrl: validated });
+                        }
+                        setFlags(Boolean(eventData.isDirty), Boolean(eventData.isSave));
+                    }
+                    opts.signatureHandler(eventData);
+                };
             };
 
             if (isEformMode) {
@@ -367,7 +419,7 @@
                 };
 
                 if (valueEl && valueEl.value && valueEl.value.trim() !== "") {
-                    var initialValidated = storedSignatureUrl(valueEl.value);
+                    var initialValidated = storedSignatureUrl(valueEl.value, true);
                     if (initialValidated) {
                         showAndStore(initialValidated);
                     } else {
@@ -375,22 +427,26 @@
                     }
                 }
 
-                global.signatureHandler = function (eventData) {
+                var showNewSignature = function (eventData) {
                     if (!eventData) {
                         return;
                     }
-                    state.isDirty = Boolean(eventData.isDirty);
+                    setFlags(Boolean(eventData.isDirty), false);
                     if (!eventData.isSave) {
                         return;
                     }
                     var validated = storedSignatureUrl(eventData.storedImageUrl);
                     if (validated) {
-                        state.isSaved = true;
+                        setFlags(Boolean(eventData.isDirty), true);
                         showAndStore(validated);
                     } else {
                         renderPlainNotice(displayEl, MSG_NEW_NOT_ADDED, true);
                     }
                 };
+
+                global.signatureHandler = typeof opts.signatureHandler === "function"
+                    ? callOwnHandler(displayEl, false)
+                    : showNewSignature;
 
                 var eformPadUrl = finalizePadUrl(canonicalPadHref, demographicNo, false);
                 if (!eformPadUrl) {
@@ -441,44 +497,21 @@
                 if (!eventData) {
                     return;
                 }
-                state.isDirty = Boolean(eventData.isDirty);
+                setFlags(Boolean(eventData.isDirty), false);
                 if (eventData.isSave) {
                     var validated = storedSignatureUrl(eventData.storedImageUrl);
                     if (!validated) {
                         renderPlainNotice(targetDisplayEl, MSG_NEW_NOT_ADDED, true);
                         return;
                     }
-                    state.isSaved = true;
+                    setFlags(Boolean(eventData.isDirty), true);
                     var canonicalEvent = Object.assign({}, eventData, { storedImageUrl: validated });
                     refreshCallback(canonicalEvent);
-                } else {
-                    state.isSaved = false;
                 }
             };
 
             global.signatureHandler = typeof opts.signatureHandler === "function"
-                ? function (eventData) {
-                    if (eventData) {
-                        state.isDirty = Boolean(eventData.isDirty);
-                        if (eventData.isSave) {
-                            if (saveToDbDisabled) {
-                                state.isSaved = true;
-                                opts.signatureHandler(eventData);
-                                return;
-                            }
-                            var validated = storedSignatureUrl(eventData.storedImageUrl);
-                            if (!validated) {
-                                renderPlainNotice(targetDisplayEl, MSG_NEW_NOT_ADDED, true);
-                                return;
-                            }
-                            state.isSaved = true;
-                            opts.signatureHandler(Object.assign({}, eventData, { storedImageUrl: validated }));
-                            return;
-                        }
-                        state.isSaved = false;
-                    }
-                    opts.signatureHandler(eventData);
-                }
+                ? callOwnHandler(targetDisplayEl, saveToDbDisabled)
                 : handleSignatureEvent;
 
             mountSignatureIframe(targetInputEl, nonEformPadUrl);

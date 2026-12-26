@@ -163,7 +163,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
         byte[] rtfBytes = handler.getOBXResult(0, 0).getBytes();
         try (ByteArrayInputStream rtfStream = new ByteArrayInputStream(rtfBytes)) {
             //create & open the document we are going to write to and its writer
-            org.openpdf.text.Document document = new org.openpdf.text.Document();
+            document = new org.openpdf.text.Document();
             RtfWriter2 writer = RtfWriter2.getInstance(document, os);
             document.setPageSize(org.openpdf.text.PageSize.LETTER);
             document.addTitle("CARLOS Laboratory Report");
@@ -347,11 +347,16 @@ public class LabPDFCreator extends PdfPageEventHelper {
         float[] mainTableWidths;
         PdfPTable table = null;
 
-        if ((handler instanceof MEDITECHHandler && ((MEDITECHHandler) handler).isReportData())
+        this.isReportData = Boolean.FALSE;
+        if ((handler instanceof MEDITECHHandler meditech && meditech.isReportData() && meditech.isNarrative(header))
                 || (handler instanceof PATHL7Handler && ((PATHL7Handler) handler).isReportData())) {
 
-            table = new PdfPTable(2);
+            // The last column holds only the date beside the first line of the report.
+            table = new PdfPTable(new float[] {50f, 28f, 22f});
             table.setWidthPercentage(100);
+            // A long result starts below the patient information; moved to the next page as a whole, it
+            // would leave a first page that looks like an empty report.
+            table.setSplitLate(false);
             this.isReportData = Boolean.TRUE;
 
 			
@@ -541,7 +546,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
 					cell.setBorderColor( Color.LIGHT_GRAY );
 					cell.setBackgroundColor( Color.WHITE );
 					
-					String obxName = handler.getOBXName(j, k);
+					String obxName = MessageHandler.displayName(handler, j, k, "Unnamed test");
 					
 					boolean isAllowedDuplicate = false;
 					if (handler.getMsgType().equals("PATHL7")){
@@ -552,9 +557,10 @@ public class LabPDFCreator extends PdfPageEventHelper {
 		   				}
 					}
 					// ensure that the result is a real result
-					if ((!handler.getOBXResultStatus(j, k).equals("DNS") && !obxName.isEmpty() && header.equals(handler.getObservationHeader(j, k)))
-							|| (handler.getMsgType().equals("EPSILON") && header.equals(handler.getOBXIdentifier(j, k)) && !obxName.isEmpty())) { // <<-- DNS only needed for
-												// MDS messages
+					// The sections of an Epsilon report are its test codes. DNS is only needed for MDS messages.
+					if (!obxName.isEmpty() && (handler.getMsgType().equals("EPSILON")
+							? header.equals(handler.getOBXIdentifier(j, k))
+							: !handler.getOBXResultStatus(j, k).equals("DNS") && header.equals(MessageHandler.headingOf(handler, j, k)))) {
 						String obrName = handler.getOBRName(j);
 						// add the obrname if necessary
 
@@ -583,36 +589,54 @@ public class LabPDFCreator extends PdfPageEventHelper {
 							obrFlag = true;
 						}
 
+                        // Rows of one test show its name once; without a code only the name tells two tests apart.
+                        boolean anotherName = k > 0 && StringUtils.isBlank(handler.getOBXCode(j, k))
+                                && !obxName.equals(MessageHandler.displayName(handler, j, k - 1, "Unnamed test"));
+
                         // add the obx results and info
                         Font lineFont = new Font(bf, 9, Font.NORMAL, getTextColor(handler, j, k));
 
                         if (this.isReportData) {
-                            cell.setColspan(2);
+                            cell.setColspan(3);
                             cell.setBorder(Rectangle.NO_BORDER);
                             cell.setBorderColor(Color.WHITE);
                             cell.setPadding(0);
                             cell.setPaddingLeft(10);
 
+                            if (handler instanceof MEDITECHHandler && k == 0 && !obxName.equals(header) && !obxName.equals(obrName)) {
+                                cell.setPhrase(PdfFonts.phrase(obxName, boldFont));
+                                table.addCell(cell);
+                            }
                             if (handler instanceof PATHL7Handler &&
                                     StringUtils.isEmpty(((PATHL7Handler) handler).getOBXSubId(j, k))) {
                                 PdfPTable infoTable = new PdfPTable(2);
                                 infoTable.setWidthPercentage(100);
-                                cell.setPhrase(PdfFonts.phrase(handler.getOBXName(j, k).replaceAll("<br\\s*/*>", " "), lineFont));
+                                // A long value may go on over the page; its name is never left alone at the foot of one.
+                                infoTable.setSplitLate(false);
+                                infoTable.setHeaderRows(1);
+                                cell.setPhrase(PdfFonts.phrase(obxName.replaceAll("<br\\s*/*>", " "), lineFont));
                                 infoTable.addCell(cell);
-                                cell.setPhrase(PdfFonts.phrase(resultText(handler, j, k).replaceAll("<br\\s*/*>", " "), lineFont));
+                                cell.setPhrase(PdfFonts.phrase(resultText(handler, j, k).replaceAll("<br\\s*/*>", "\n"), lineFont));
                                 infoTable.addCell(cell);
-                                table.addCell(infoTable);
+                                // The row spans every column: a half-filled last row is never printed.
+                                PdfPCell infoCell = new PdfPCell(infoTable);
+                                infoCell.setBorder(Rectangle.NO_BORDER);
+                                infoCell.setPaddingBottom(4);
+                                infoCell.setColspan(3);
+                                table.addCell(infoCell);
                             } else {
                                 String data = resultText(handler, j, k);
                                 if (data.isEmpty()) {
                                     data = "\n";
                                 }
+                                data = data.replaceAll("<br\\s*/*>", "\n");
                                 int colspan = cell.getColspan();
 
                                 if (j == 0 && k == 0) {
+                                    // Only the first line gives room to the date; the lines below it keep the full width.
+                                    String[] firstLineAndRest = data.split("\n", 2);
                                     cell.setColspan(colspan - 1);
-                                    cell.setNoWrap(true);
-                                    cell.setPhrase(PdfFonts.phrase(data.replaceAll("<br\\s*/*>", "\n"), lineFont));
+                                    cell.setPhrase(PdfFonts.phrase(firstLineAndRest[0], lineFont));
                                     table.addCell(cell);
 
                                     cell.setColspan(1);
@@ -621,9 +645,14 @@ public class LabPDFCreator extends PdfPageEventHelper {
                                     cell.setPhrase(PdfFonts.phrase(handler.getTimeStamp(j, k), lineFont));
                                     table.addCell(cell);
                                     cell.setHorizontalAlignment(ha);
+
+                                    if (firstLineAndRest.length > 1 && !firstLineAndRest[1].isEmpty()) {
+                                        cell.setColspan(colspan);
+                                        cell.setPhrase(PdfFonts.phrase(firstLineAndRest[1], lineFont));
+                                        table.addCell(cell);
+                                    }
                                 } else {
-                                    cell.setNoWrap(false);
-                                    cell.setPhrase(PdfFonts.phrase(data.replaceAll("<br\\s*/*>", "\n"), lineFont));
+                                    cell.setPhrase(PdfFonts.phrase(data, lineFont));
                                     table.addCell(cell);
                                 }
 
@@ -637,7 +666,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
                             cell.setPaddingTop(3);
 
                             if (!"MEDITECH".equalsIgnoreCase(handler.getMsgType())) {
-                                if ((k > 0 && handler.getOBXIdentifier(j, k).equalsIgnoreCase(handler.getOBXIdentifier(j, k - 1)) && (obxCount > 1))
+                                if ((k > 0 && !anotherName && handler.getOBXIdentifier(j, k).equalsIgnoreCase(handler.getOBXIdentifier(j, k - 1)) && (obxCount > 1))
                                         || (obxName.equalsIgnoreCase(obrName))) {
                                     cell.setPhrase(PdfFonts.phrase("", lineFont));
                                     table.addCell(cell);
@@ -686,7 +715,8 @@ public class LabPDFCreator extends PdfPageEventHelper {
                             if (!isAllowedDuplicate
                                     && (obxCount > 1)
                                     && k > 0
-                                    && handler.getOBXIdentifier(j, k).equals(handler.getOBXIdentifier(j, k - 1))
+                                    && !anotherName
+                                    && StringUtils.equals(handler.getOBXCode(j, k), handler.getOBXCode(j, k - 1))
                                     && (handler.getOBXValueType(j, k).equals("TX") || handler.getOBXValueType(j, k).equals("FT"))) {
                                 cell.setPhrase(PdfFonts.phrase("", lineFont));
                                 table.addCell(cell);
@@ -849,7 +879,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
                                     // Only under this OBR's own heading: a two-exam report has a heading per exam, and
                                     // the report text printed once under each of them.
                                     || (handler.getMsgType().equals("MEDITECH") && obxName.isEmpty()
-                                        && handler instanceof MEDITECHHandler meditech && header.equals(meditech.getHeading(j)))
+                                        && header.equals(MessageHandler.headingOf(handler, j, k)))
                     ) {
 
                         cell.setBorder(Rectangle.NO_BORDER);
@@ -861,6 +891,10 @@ public class LabPDFCreator extends PdfPageEventHelper {
                         table.setWidthPercentage(100);
                         cell.setPhrase(PdfFonts.phrase(resultText(handler, j, k).replaceAll("<br\\s*/*>", "\n"), font));
                         table.addCell(cell);
+                        for (int l = 0; l < handler.getOBXCommentCount(j, k); l++) {
+                            cell.setPhrase(PdfFonts.phrase(handler.getOBXComment(j, k, l).replaceAll("<br\\s*/*>", "\n"), font));
+                            table.addCell(cell);
+                        }
 
                         cell.setColspan(1);
                         cell.setBorder(Rectangle.BOTTOM);
@@ -871,7 +905,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
 				}
 
 				// add obr comments
-				if (handler.getObservationHeader(j, 0).equals(header)) {
+				if (header.equals(handler.getOBRCommentHeader(j))) {
 					// Every comment row spans the whole results table. The span is fixed here and
 					// set again on every pass: reading it back from the shared cell shrank it by
 					// one column per comment, so later comments shared rows and drifted.
@@ -882,7 +916,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
 						// the obrName should only be set if it has not been
 						// set already which will only have occured if the
 						// obx name is "" or if it is the same as the obr name
-						if (!obrFlag && handler.getOBXName(j, 0).isEmpty() && !handler.getMsgType().equals("ExcellerisON")) {
+						if (!obrFlag && MessageHandler.displayName(handler, j, 0, "unnamed").isEmpty() && !handler.getMsgType().equals("ExcellerisON")) {
 
                                 cell.setPhrase(PdfFonts.phrase(handler.getOBRName(j),
                                         boldFont));
@@ -927,10 +961,12 @@ public class LabPDFCreator extends PdfPageEventHelper {
                     }
             } // for (j)
 
+        // OpenPDF leaves out an unfinished last row without notice; fill it so nothing is lost.
+        table.getDefaultCell().setBorder(Rectangle.NO_BORDER);
+        table.completeRow();
         document.add(table);
 
     }
-
 
     /** Style the effective flag while leaving the full OBX-8 text available for display. */
     static Color getTextColor(MessageHandler handler, int order, int observation) {
@@ -1065,6 +1101,16 @@ public class LabPDFCreator extends PdfPageEventHelper {
         table = addTableToTable(table, rInfoTable, 1);
         table = addTableToTable(table, clientTable, 2);
 
+        String remark = patientRemark();
+        if (!remark.isEmpty()) {
+            Phrase remarkPhrase = PdfFonts.phrase("Remarks:\n", boldFont);
+            PdfFonts.addText(remarkPhrase, remark, font);
+            cell = new PdfPCell(remarkPhrase);
+            cell.setPadding(5);
+            cell.setColspan(2);
+            table.addCell(cell);
+        }
+
         table.setWidthPercentage(100);
 
         document.add(table);
@@ -1149,10 +1195,27 @@ public class LabPDFCreator extends PdfPageEventHelper {
 
         clientPhrase = new Phrase();
         clientPhrase.add(new Chunk("cc: Client:  ", boldFont));
-        clientPhrase.add(new Chunk(handler.getCCDocs() + "\n\n", font));
+        clientPhrase.add(new Chunk(handler.getCCDocs() + "\n", font));
         patientInfo.add(clientPhrase);
 
+        String remark = patientRemark();
+        if (!remark.isEmpty()) {
+            clientPhrase = new Phrase();
+            clientPhrase.add(new Chunk("Remarks: ", boldFont));
+            clientPhrase.add(new Chunk(remark + "\n", font));
+            patientInfo.add(clientPhrase);
+        }
+        patientInfo.add(new Chunk("\n", font));
+
         document.add(patientInfo);
+    }
+
+    /**
+     * The laboratory's remark about the patient with its line breaks. For an OLIS report it holds the
+     * consent notice, which everyone who reads the report has to see.
+     */
+    private String patientRemark() {
+        return StringUtils.defaultString(handler.getNteForPID()).replaceAll("(?i)<br\\s*/?>", "\n").trim();
     }
 
     /*

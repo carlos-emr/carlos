@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.enumerator.CppCode;
+import io.github.carlos_emr.carlos.demographic.pageUtil.Util;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.CaseManagementIssueConverter;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.NoteExtTo1;
@@ -235,16 +236,16 @@ public class NoteManager {
                     noteExt.setProblemStatus(ext.getValue());
                     break;
                 case EXT_KEY_PROCEDURE_DATE:
-                    noteExt.setProcedureDate(ext.getDateValueStr());
+                    noteExt.setProcedureDate(Util.readPartialDate(ext));
                     break;
                 case EXT_KEY_RELATIONSHIP:
                     noteExt.setRelationship(ext.getValue());
                     break;
                 case EXT_KEY_RESOLUTION_DATE:
-                    noteExt.setResolutionDate(ext.getDateValueStr());
+                    noteExt.setResolutionDate(Util.readPartialDate(ext));
                     break;
                 case EXT_KEY_START_DATE:
-                    noteExt.setStartDate(ext.getDateValueStr());
+                    noteExt.setStartDate(Util.readPartialDate(ext));
                     break;
                 case EXT_KEY_TREATMENT:
                     noteExt.setTreatment(ext.getValue());

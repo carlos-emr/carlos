@@ -115,6 +115,22 @@ class HrmDataLayerIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldListAReportForReview_whenOnlyItsNewVersionIsUnsigned() {
+        HRMDocument original = persistDocument("FAKE-FAC-C", "fake-original.xml", new Date(10_000L), null);
+        HRMDocument amended = persistDocument("FAKE-FAC-C", "fake-amended.xml", new Date(20_000L), original.getId());
+        HRMDocument reviewed = persistDocument("FAKE-FAC-D", "fake-reviewed.xml", new Date(30_000L), null);
+        persistProviderRoute(original.getId(), "999301", 1, null);
+        persistProviderRoute(amended.getId(), "999301", 0, null);
+        persistProviderRoute(reviewed.getId(), "999301", 1, null);
+        entityManager.flush();
+
+        assertThat(hrmDocumentDao.query("999301", false, true, false, 0, 50, "reportDate", "DESC"))
+                .extracting(HRMDocument::getId).containsExactly(original.getId());
+        assertThat(hrmDocumentDao.queryForCount("999301", false, true, false, 0, 50, "reportDate", "DESC"))
+                .isEqualTo(1L);
+    }
+
+    @Test
     void shouldExecuteBulkDeletesWithoutTransientPropertyError_whileHoldingPessimisticWriteLock() {
         HRMDocument doc = persistDocument("FAKE-FAC-LOCK", "fake-lock.xml", new Date(50_000L), null);
         persistDemographicLink(doc.getId(), 501);
@@ -155,9 +171,9 @@ class HrmDataLayerIntegrationTest extends CarlosTestBase {
 
         // Page size 2 across 3 distinct documents -> page 0 has 2 unique docs, page 1 has 1 unique doc
         List<HRMDocumentToProvider> page0 = hrmDocumentToProviderDao.findForInbox(
-                "%", List.of(), null, null, null, 2, 0, true, 0, 2, null);
+                "%", List.of(), null, null, null, 2, 0, true, 0, 2, null, null);
         List<HRMDocumentToProvider> page1 = hrmDocumentToProviderDao.findForInbox(
-                "%", List.of(), null, null, null, 2, 0, true, 1, 2, null);
+                "%", List.of(), null, null, null, 2, 0, true, 1, 2, null, null);
 
         assertThat(page0).hasSize(2);
         assertThat(page1).hasSize(1);
@@ -193,9 +209,52 @@ class HrmDataLayerIntegrationTest extends CarlosTestBase {
 
         PatientSearch byAlias = PatientSearch.of("preferrednick", "fakelast", "98765");
         List<HRMDocumentToProvider> found = hrmDocumentToProviderDao.findForInbox(
-                "999200", List.of(), byAlias, null, null, 2, 0, false, null, null, null);
+                "999200", List.of(), byAlias, null, null, 2, 0, false, null, null, null, null);
         assertThat(found).hasSize(1);
         assertThat(found.get(0).getHrmDocumentId()).isEqualTo(doc.getId());
+    }
+
+    @Test
+    void shouldFindAnUnmatchedReportByItsOwnNameAndHealthNumber_whenSearchingThePatient() {
+        Demographic patient = new Demographic();
+        patient.setFirstName("FAKEAnna");
+        patient.setLastName("FAKEFiled");
+        patient.setSex("F");
+        patient.setYearOfBirth("1985");
+        patient.setMonthOfBirth("05");
+        patient.setDateOfBirth("12");
+        entityManager.persist(patient);
+        HRMDocument unmatched = persistUnmatchedReport("FAKEMartin, FAKEAnna", "1234567897");
+        HRMDocument surnameOnly = persistUnmatchedReport("FAKEMartin", null);
+        HRMDocument unnamed = persistUnmatchedReport(null, null);
+        // Filed under another name: the name of the chart counts, as it does in the row.
+        HRMDocument filed = persistUnmatchedReport("FAKEMartin, FAKEAnna", "1234567897");
+        persistDemographicLink(filed.getId(), patient.getDemographicNo());
+        entityManager.flush();
+
+        assertThat(search(null, "fakemartin", null)).containsExactly(surnameOnly.getId(), unmatched.getId());
+        assertThat(search("fakeanna", null, null)).containsExactly(filed.getId(), unmatched.getId());
+        assertThat(search("fakeanna", "fakemartin", "1234567")).containsExactly(unmatched.getId());
+        assertThat(search(null, null, "1234567897")).containsExactly(unmatched.getId());
+        assertThat(search(null, "fakeanna", null)).isEmpty();
+        // A single stored name does not say which of the two it is.
+        assertThat(search("fakemartin", null, null)).containsExactly(surnameOnly.getId());
+        assertThat(search(null, "FAKEUnknown", null)).isEmpty();
+        assertThat(search(null, null, null)).contains(unnamed.getId());
+    }
+
+    private HRMDocument persistUnmatchedReport(String name, String healthNumber) {
+        HRMDocument doc = persistDocument("FAKE-FAC", "fake-unmatched.xml", new Date(400_000L), null);
+        doc.setFormattedName(name);
+        doc.setHcn(healthNumber);
+        persistProviderRoute(doc.getId(), "999201", 0, null);
+        return doc;
+    }
+
+    private List<Integer> search(String firstName, String lastName, String healthNumber) {
+        return hrmDocumentToProviderDao.findForInbox("999201", List.of(), PatientSearch.of(firstName, lastName, healthNumber),
+                        null, null, 2, 0, false, null, null, null, null).stream()
+                .map(HRMDocumentToProvider::getHrmDocumentId).toList();
     }
 
     @Test
@@ -272,6 +331,64 @@ class HrmDataLayerIntegrationTest extends CarlosTestBase {
                 .isEqualTo(exactRule.getId());
         assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", "OTHER-FAC", "RAD").getId())
                 .isEqualTo(wildcardRule.getId());
+    }
+
+    @Test
+    void shouldNotApplyAnotherHospitalsRule_whenTheSendingHospitalHasNone() {
+        persistRule("FAKE-A", "HD", "FAKE rule of A");
+        persistRule("FAKE-A", null, "FAKE general rule of A");
+        entityManager.flush();
+
+        assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", "FAKE-B", "HD")).isNull();
+        assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", "FAKE-B", null)).isNull();
+        assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", null, "HD")).isNull();
+    }
+
+    @Test
+    void shouldPreferTheHospitalsOwnGeneralRule_overAnyRuleForAllHospitals() {
+        persistRule("FAKE-A", "HD", "FAKE rule of A");
+        persistRule("*", "HD", "FAKE rule for all with mnemonic");
+        persistRule(" ", null, "FAKE general rule for all");
+        persistRule("FAKE-B", null, "FAKE general rule of B");
+        entityManager.flush();
+
+        assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", "FAKE-B", "HD"))
+                .extracting(HrmFacilitySubClassRule::getSubClassDescription).isEqualTo("FAKE general rule of B");
+        assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", "FAKE-C", "HD"))
+                .extracting(HrmFacilitySubClassRule::getSubClassDescription).isEqualTo("FAKE rule for all with mnemonic");
+        assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", "FAKE-C", "ZZ"))
+                .extracting(HrmFacilitySubClassRule::getSubClassDescription).isEqualTo("FAKE general rule for all");
+    }
+
+    @Test
+    void shouldNotBorrowAnotherHospitalsCategory_whenNoHospitalIsNamed() {
+        HRMCategory ofOneHospital = persistCategory("FAKE category of A", "FAKE-HD", "FAKE-A");
+        entityManager.flush();
+        assertThat(hrmCategoryDao.findByFacilityAndMnemonic(null, "FAKE-HD")).isNull();
+
+        HRMCategory general = persistCategory("FAKE category for all", "FAKE-HD", null);
+        entityManager.flush();
+        assertThat(hrmCategoryDao.findByFacilityAndMnemonic(null, "FAKE-HD").getId()).isEqualTo(general.getId());
+        assertThat(hrmCategoryDao.findByFacilityAndMnemonic("FAKE-A", "FAKE-HD").getId()).isEqualTo(ofOneHospital.getId());
+    }
+
+    private void persistRule(String facility, String mnemonic, String description) {
+        HrmFacilitySubClassRule rule = new HrmFacilitySubClassRule();
+        rule.setClassName("Diagnostic Imaging");
+        rule.setSubClassName("CT");
+        rule.setSubClassMnemonic(mnemonic);
+        rule.setSubClassDescription(description);
+        rule.setSendingFacilityId(facility);
+        facilitySubClassRuleRepository.persist(rule);
+    }
+
+    private HRMCategory persistCategory(String name, String mnemonic, String facility) {
+        HRMCategory category = new HRMCategory();
+        category.setCategoryName(name);
+        category.setSubClassNameMnemonic(mnemonic);
+        category.setSendingFacilityId(facility);
+        hrmCategoryDao.persist(category);
+        return category;
     }
 
     private HRMDocument persistDocument(String facility, String file, Date reportDate, Integer parentReport) {

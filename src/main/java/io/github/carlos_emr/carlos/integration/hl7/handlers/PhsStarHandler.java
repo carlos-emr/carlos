@@ -41,6 +41,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
@@ -54,6 +55,8 @@ import io.github.carlos_emr.carlos.phone.MachinePhoneInput;
 import io.github.carlos_emr.carlos.phone.PatientPhoneCompanions;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
+import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -61,12 +64,16 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicExt;
+import io.github.carlos_emr.carlos.commn.model.DemographicExtArchive;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.commn.model.OtherId;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.demographic.FamilyDoctorColumn;
 import io.github.carlos_emr.carlos.integration.hl7.model.PatientId;
 import io.github.carlos_emr.carlos.integration.hl7.model.StaffId;
@@ -94,6 +101,13 @@ public class PhsStarHandler extends BasePhsStarHandler {
     AppointmentArchiveDao appointmentArchiveDao = (AppointmentArchiveDao) SpringUtils.getBean(AppointmentArchiveDao.class);
     ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
     ProgramDao programDao = (ProgramDao) SpringUtils.getBean(ProgramDao.class);
+
+    /** An update names a patient who is not on file. Nothing was changed; it can be applied once the patient is added. */
+    public static final class PatientNotOnFileException extends HL7Exception {
+        PatientNotOnFileException() {
+            super("The patient of the message is not on file");
+        }
+    }
 
     public PhsStarHandler() {
         // default
@@ -277,23 +291,28 @@ public class PhsStarHandler extends BasePhsStarHandler {
             throw new HL7Exception("Could not find the record to update");
         }
 
-        //update the details
-        demo.setLastName(getLastName());
-        demo.setFirstName(getFirstName());
-        demo.setAddress(getAddress());
-        Date dob = this.convertToDate(getDateOfBirth());
-        Calendar cal = Calendar.getInstance();
-        cal.setTime(dob);
-        demo.setBirthDay(cal);
-        demo.setCity(getCity());
-        demo.setPatientStatus("AC");
-        var home = MachinePhoneInput.read("hl7", "demographic", "phone", demo.phoneAsNumber().stored(), extractXtnPhone(13), null);
-        var work = MachinePhoneInput.read("hl7", "demographic", "phone2", demo.phone2AsNumber().stored(), extractXtnPhone(14), null);
+        archiveReplacedVersion(demo);
+
+        // Update the details the message carries. The patient status is the clinic's own and stays as it
+        // is: an update of a deceased or moved patient does not make the patient active.
+        // A chart cannot do without a name and a birth date, so the null of HL7 does not delete them.
+        if (!getLastName().isBlank()) demo.setLastName(getLastName());
+        if (!getFirstName().isBlank()) demo.setFirstName(getFirstName());
+        if (!getDateOfBirth().isBlank()) {
+            Date dob = this.convertToDate(getDateOfBirth());
+            Calendar cal = Calendar.getInstance();
+            cal.setTime(dob);
+            demo.setBirthDay(cal);
+        }
+        updateAddress(demo);
+        var home = MachinePhoneInput.read("hl7", "demographic", "phone", demo.phoneAsNumber().stored(),
+                sentPhone(13, demo.phoneAsNumber().stored()), null);
+        var work = MachinePhoneInput.read("hl7", "demographic", "phone2", demo.phone2AsNumber().stored(),
+                sentPhone(14, demo.phone2AsNumber().stored()), null);
         if (home.changed()) demo.setPhone(home.normalized());
         if (work.changed()) demo.setPhone2(work.normalized());
-        demo.setPostal(getPostalCode());
-        demo.setProvince(getProvince());
-        demo.setSex(getSex());
+        String sex = sentValue("/.PID-8");
+        if (sex != null) demo.setSex(sex);
 
         // The message names the referral doctor only. Keep the family doctor the record already
         // holds beside it, while it fits (OSCAR 19 dropped it here, as its own TODO said).
@@ -313,7 +332,9 @@ public class PhsStarHandler extends BasePhsStarHandler {
         PatientId hc = internalIds.get("JHN");
         if (hc != null) {
             demo.setHin(hc.getId());
-            demo.setHcType(hc.getAuthority());
+            if (hc.getAuthority() != null) {
+                demo.setHcType(hc.getAuthority());
+            }
             String ver = this.getHealthCardVer();
             if (ver != null) {
                 demo.setVer(ver);
@@ -321,7 +342,9 @@ public class PhsStarHandler extends BasePhsStarHandler {
             String renew = this.getHealthCardRenewDate();
             if (renew != null) {
                 Date tmp = this.convertToDate(renew);
-                demo.setHcRenewDate(tmp);
+                if (tmp != null || HL7_NULL.equals(renew)) {
+                    demo.setHcRenewDate(tmp);
+                }
             }
         }
 
@@ -330,18 +353,71 @@ public class PhsStarHandler extends BasePhsStarHandler {
         PatientPhoneCompanions.record(SpringUtils.getBean(DemographicExtDao.class), demo.getDemographicNo(),
                 demo.getProviderNo(), null, List.of(home, work));
 
-        //save temporary MRN (might want to check to see if this key already exists)
+        //save temporary MRN; one that is already stored is kept, another one replaces it
         PatientId tempMrn = internalIds.get("TMR");
-        if (tempMrn != null && OtherIdManager.getDemoOtherId(demographicNo, "TMR") == null) {
-            if (OtherIdManager.getDemoOtherId(demographicNo, "TMR") != null) {
-                OtherIdManager.saveIdDemographic(demographicNo, "TMR", tempMrn.getId());
-            } else {
-                OtherId oid = OtherIdManager.getDemoOtherIdAsOtherId(demographicNo, "TMR");
-                oid.setOtherId(tempMrn.getId());
-                OtherIdManager.merge(oid);
-            }
+        if (tempMrn != null) {
+            OtherIdManager.saveIdDemographic(demographicNo, "TMR", tempMrn.getId());
         }
 
+    }
+
+    /**
+     * Keeps the version of the patient's record that an update is about to replace, with the extension
+     * rows (cell phone, telephone extensions) that the chart's history reads together with it.
+     */
+    private void archiveReplacedVersion(Demographic stored) {
+        Long archiveId = SpringUtils.getBean(DemographicArchiveDao.class).archiveRecord(stored);
+        DemographicExtArchiveDao extensionArchives = SpringUtils.getBean(DemographicExtArchiveDao.class);
+        for (DemographicExt extension : SpringUtils.getBean(DemographicExtDao.class)
+                .getDemographicExtByDemographicNo(stored.getDemographicNo())) {
+            DemographicExtArchive archive = new DemographicExtArchive(extension);
+            archive.setArchiveId(archiveId);
+            extensionArchives.saveEntity(archive);
+        }
+    }
+
+    /**
+     * Writes the parts of the address (PID-11) that the message carries and keeps the others. A null that
+     * comes without any other part stands for the whole field and deletes the whole address. The chart holds
+     * both street lines in one column, so a second line without the first does not replace what is there.
+     */
+    private void updateAddress(Demographic demo) {
+        String street = sentValue("/.PID-11-1");
+        String secondLine = sentValue("/.PID-11-2");
+        String city = sentValue("/.PID-11-3");
+        String province = sentValue("/.PID-11-4");
+        String postal = sentValue("/.PID-11-5");
+        if ("".equals(street) && secondLine == null && city == null && province == null && postal == null) {
+            city = province = postal = "";
+        }
+        if (street != null || secondLine != null && StringUtils.isBlank(demo.getAddress())) {
+            demo.setAddress(getAddress());
+        }
+        if (city != null) demo.setCity(city);
+        if (province != null) demo.setProvince(province);
+        if (postal != null) demo.setPostal(postal);
+    }
+
+    /**
+     * What an update says about a value: {@code null} when the message leaves it out, which keeps the
+     * stored one, and an empty text for the explicit null of HL7, which deletes it.
+     */
+    private String sentValue(String path) {
+        try {
+            String value = get(path);
+            return value == null || value.isBlank() ? null : HL7_NULL.equals(value) ? "" : value;
+        } catch (HL7Exception absent) {
+            return null;
+        } catch (RuntimeException absent) {
+            Hl7Utils.rethrowUnlessHl7AccessFailure(absent);
+            return null;
+        }
+    }
+
+    /** The telephone number of an update, or {@code stored} when the message leaves it out. */
+    private String sentPhone(int field, String stored) throws HL7Exception {
+        String sent = extractXtnPhone(field);
+        return sent.isBlank() && sentValue("/.PID-" + field + "-1") == null ? stored : sent;
     }
 
     /**
@@ -371,7 +447,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
         appt.setCreator("PHS/STAR");
         appt.setDemographicNo(demographicNo);
         appt.setStartTime(getApptStartDate());
-        appt.setEndTime(getApptEndDate());
+        appt.setEndTime(getApptEndDate(provider.getProviderNo()));
         appt.setLocation(getApptLocation());
         appt.setName(demographic.getFormattedName());
         appt.setProviderNo(provider.getProviderNo());
@@ -431,7 +507,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
     /**
      * Reschedule an existing appointment. We match on Temporary Account Number or Account Number.
      *
-     * @throws HL7Exception
+     * @throws HL7Exception also when no appointment matches, so that the file can be sent again after its booking
      */
     public void rescheduleAppointment() throws HL7Exception {
         //find appointment by TAN or AN
@@ -447,15 +523,13 @@ public class PhsStarHandler extends BasePhsStarHandler {
             otherId = OtherIdManager.searchTable(OtherIdManager.APPOINTMENT, "AN", extractPatientAccountNumber().getId());
         }
         if (otherId == null) {
-            logger.warn("Could not find appt to reschedule");
-            return;
+            throw new HL7Exception("Could not find the appointment to reschedule");
         }
 
         Appointment appt = appointmentDao.find(Integer.valueOf(otherId.getTableId()));
 
         if (appt == null) {
-            logger.warn("couldn't load up the appt");
-            return;
+            throw new HL7Exception("Could not load the appointment to reschedule");
         }
 
         Demographic demographic = demographicDao.getClientByDemographicNo(appt.getDemographicNo());
@@ -483,13 +557,16 @@ public class PhsStarHandler extends BasePhsStarHandler {
             }
         }
 
+        // Refuses a duration the message cannot mean, so it too comes before the archive.
+        Date end = getApptEndDate(provider.getProviderNo());
+
         // Keep the replaced version in appointmentArchive before moving the appointment (issue #4589).
         appointmentArchiveDao.archiveAppointment(appt);
 
         appt.setProviderNo(provider.getProviderNo());
         appt.setAppointmentDate(getApptStartDate());
         appt.setStartTime(getApptStartDate());
-        appt.setEndTime(getApptEndDate());
+        appt.setEndTime(end);
         appt.setLocation(getApptLocation());
         appt.setType(getApptType());
         appt.setReason(getApptReason());
@@ -511,12 +588,17 @@ public class PhsStarHandler extends BasePhsStarHandler {
     }
 
     /**
-     * Update the appointment status.
+     * Update the appointment status, when the message matches an appointment. A patient can arrive and
+     * leave without a booking, so a message that matches none is not a failure.
      *
      * @param newStatus
      * @throws HL7Exception
      */
     public void updateAppointmentStatus(String newStatus) throws HL7Exception {
+        updateAppointmentStatus(newStatus, false);
+    }
+
+    private void updateAppointmentStatus(String newStatus, boolean bookingRequired) throws HL7Exception {
         //find appt by TAN/AN
         PatientId id = this.getTemporaryAccountNumber();
         Map<String, PatientId> ids = this.extractInternalPatientIds();
@@ -536,15 +618,13 @@ public class PhsStarHandler extends BasePhsStarHandler {
         }
 
 
-        if (otherId == null) {
-            logger.warn("Could not find appt to reschedule");
-            return;
-        }
-
-        Appointment appt = appointmentDao.find(Integer.parseInt(otherId.getTableId()));
+        Appointment appt = otherId == null ? null : appointmentDao.find(Integer.parseInt(otherId.getTableId()));
 
         if (appt == null) {
-            logger.warn("couldn't load up the appt");
+            if (bookingRequired) {
+                throw new HL7Exception("Could not find the appointment whose status changes");
+            }
+            logger.warn("Could not find the appointment whose status changes");
             return;
         }
 
@@ -769,8 +849,8 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
             Integer demographicNo = this.doKeyMatching(extractInternalPatientIds());
             if (demographicNo == null) {
-                logger.error("Patient not found!");
-                return;
+                logger.warn("PHS/STAR update not applied: the patient is not on file");
+                throw new PatientNotOnFileException();
             }
             updateDemographic(demographicNo);
             logPatientMessage(actor, ipAddress, controlId, msgType, triggerEvent, demographicNo);
@@ -782,6 +862,8 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
             Integer demographicNo = this.doKeyMatching(extractInternalPatientIds());
             if (demographicNo == null) {
+                // A duration the booking is refused for must not leave a new patient behind.
+                statedMinutes(extractOrEmpty("/SCH-9-1"));
                 demographicNo = createDemographic();
             }
 
@@ -816,7 +898,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
         if (msgType.equals("SIU") && triggerEvent.equals("S15")) {
             logger.info("cancel appointment");
             Integer demographicNo = this.doKeyMatching(extractInternalPatientIds());
-            updateAppointmentStatus("C");
+            updateAppointmentStatus("C", true);
             logPatientMessage(actor, ipAddress, controlId, msgType, triggerEvent, demographicNo);
         }
 
@@ -825,8 +907,8 @@ public class PhsStarHandler extends BasePhsStarHandler {
         if (msgType.equals("ADT") && triggerEvent.equals("A04")) {
             Integer demographicNo = this.doKeyMatching(extractInternalPatientIds());
             if (demographicNo == null) {
-                logger.error("Patient not found!");
-                return;
+                logger.warn("PHS/STAR update not applied: the patient is not on file");
+                throw new PatientNotOnFileException();
             }
             updateDemographic(demographicNo);
             updateAppointmentAccountNumber();
@@ -853,12 +935,15 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     /////////// GETTERS ////////////////
 
+    // A path that starts with "/." finds a segment that HAPI may have filed in a group; see get(String).
+    // It can also move the Terser there, so the paths that follow it must be absolute.
+
 
     public String getAddress() {
         try {
-            String address1 = this.extractOrEmpty("PID-11-1");
-            String address2 = this.extractOrEmpty("PID-11-2");
-            return address1 + " " + address2;
+            String address1 = this.extractOrEmpty("/.PID-11-1");
+            String address2 = this.extractOrEmpty("/.PID-11-2");
+            return (address1 + " " + address2).trim();
         } catch (Exception e) {
             return "";
         }
@@ -866,7 +951,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getCity() {
         try {
-            String var = this.extractOrEmpty("PID-11-3");
+            String var = this.extractOrEmpty("/.PID-11-3");
             return var;
         } catch (Exception e) {
             return "";
@@ -875,7 +960,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getProvince() {
         try {
-            String var = this.extractOrEmpty("PID-11-4");
+            String var = this.extractOrEmpty("/.PID-11-4");
             return var;
         } catch (Exception e) {
             return "";
@@ -884,7 +969,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getPostalCode() {
         try {
-            String var = this.extractOrEmpty("PID-11-5");
+            String var = this.extractOrEmpty("/.PID-11-5");
             return var;
         } catch (Exception e) {
             return "";
@@ -893,7 +978,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getCountry() {
         try {
-            String var = this.extractOrEmpty("PID-11-6");
+            String var = this.extractOrEmpty("/.PID-11-6");
             return var;
         } catch (Exception e) {
             return "";
@@ -920,7 +1005,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getDateOfBirth() {
         try {
-            String var = this.extractOrEmpty("PID-7-1");
+            String var = this.extractOrEmpty("/.PID-7-1");
             return var;
         } catch (Exception e) {
             return "";
@@ -929,9 +1014,9 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public PatientId getAccountNumber() {
         try {
-            String id = t.get("PID-18-1");
-            String authority = t.get("PID-18-4");
-            String typeId = t.get("PID-18-5");
+            String id = get("/.PID-18-1");
+            String authority = get("/.PID-18-4");
+            String typeId = get("/.PID-18-5");
 
             if (id == null || authority == null)
                 return null;
@@ -944,9 +1029,9 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public PatientId getTemporaryAccountNumber() {
         try {
-            String id = t.get("PV1-50-1");
-            String authority = t.get("PV1-50-4");
-            String typeId = t.get("PV1-50-5");
+            String id = get("/.PV1-50-1");
+            String authority = get("/.PV1-50-4");
+            String typeId = get("/.PV1-50-5");
 
             if (id == null || authority == null || typeId == null) {
                 //try insurance way
@@ -966,7 +1051,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getApptPractitionerNo() {
         try {
-            String var = this.extractOrEmpty("AIP-3-1");
+            String var = this.extractOrEmpty("/.AIP-3-1");
             return var;
         } catch (Exception e) {
             return "";
@@ -976,7 +1061,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
     public Date getApptStartDate() {
 
         try {
-            String startTimeStr = t.get("SCH-11-4");
+            String startTimeStr = t.get("/SCH-11-4");
             Date startTime = this.convertToDate(startTimeStr);
             return startTime;
         } catch (Exception e) {
@@ -984,28 +1069,49 @@ public class PhsStarHandler extends BasePhsStarHandler {
         }
     }
 
-    public Date getApptEndDate() {
+    /**
+     * The last minute of the appointment.
+     *
+     * @param providerNo the appointment's provider: a message that states no duration, or 0, takes one slot of
+     *                   that provider's schedule
+     * @throws HL7Exception for a negative duration, which would end the visit before it starts
+     */
+    public Date getApptEndDate(String providerNo) throws HL7Exception {
         Date startDate = getApptStartDate();
         String aptDuration = null;
         String aptDurationUnit = null;
 
         try {
-            aptDuration = t.get("SCH-9-1");
-            aptDurationUnit = t.get("SCH-10-1");
+            aptDuration = extractOrEmpty("/SCH-9-1");
+            aptDurationUnit = t.get("/SCH-10-1");
         } catch (Exception e) {
             return null;
         }
 
+        int minutes = statedMinutes(aptDuration);
+        if (minutes == 0) {
+            minutes = ProviderPreference.slotMinutes(SpringUtils.getBean(ProviderPreferenceDao.class).find(providerNo));
+        }
+
         Calendar cal = Calendar.getInstance();
         cal.setTime(startDate);
-        cal.add(Calendar.MINUTE, Integer.parseInt(aptDuration) - 1);
+        cal.add(Calendar.MINUTE, minutes - 1);
 
         return cal.getTime();
     }
 
+    /** The minutes a message states in SCH-9, or 0 when it states none. */
+    private static int statedMinutes(String duration) throws HL7Exception {
+        int minutes = duration.isBlank() ? 0 : Integer.parseInt(duration);
+        if (minutes < 0) {
+            throw new HL7Exception("The appointment duration is negative");
+        }
+        return minutes;
+    }
+
     public String getApptLocation() {
         try {
-            String var = this.extractOrEmpty("AIL-3-9");
+            String var = this.extractOrEmpty("/.AIL-3-9");
             return var;
         } catch (Exception e) {
             return "";
@@ -1050,7 +1156,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getSex() {
         try {
-            String var = this.extractOrEmpty("PID-8");
+            String var = this.extractOrEmpty("/.PID-8");
             return var;
         } catch (Exception e) {
             return "";
@@ -1059,7 +1165,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getFirstName() {
         try {
-            String firstName = this.extractOrEmpty("PID-5-2");
+            String firstName = this.extractOrEmpty("/.PID-5-2");
             return firstName;
         } catch (Exception e) {
             return "";
@@ -1068,7 +1174,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getMiddleName() {
         try {
-            String middleName = this.extractOrEmpty("PID-5-3");
+            String middleName = this.extractOrEmpty("/.PID-5-3");
             //"" populating middleName on update
             if (middleName.equals("\"\"")) {
                 middleName = "";
@@ -1081,7 +1187,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getLastName() {
         try {
-            String lastName = this.extractOrEmpty("PID-5-1");
+            String lastName = this.extractOrEmpty("/.PID-5-1");
             return lastName;
         } catch (Exception e) {
             return "";
@@ -1162,7 +1268,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
     protected void logPatientMessage(LoggedInInfo actor, String ipAddress, String messageId,
                                      String type, String event, int demographicNo) {
         String code = type.matches("[A-Z0-9]{3}") && event.matches("[A-Z0-9]{3}") ? type + "^" + event : "HL7";
-        String correlation = org.apache.commons.lang3.StringUtils.left(messageId, 80);
+        String correlation = StringUtils.left(messageId, 80);
         LogAction.addLog(actor == null ? null : actor.getLoggedInProviderNo(), "incoming_hl7", code,
                 correlation, ipAddress, Integer.toString(demographicNo), null);
     }
@@ -1253,7 +1359,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getProcedureName() {
         try {
-            String var = this.extractOrEmpty("/AIS-3-1");
+            String var = this.extractOrEmpty("/.AIS-3-1");
             return var;
         } catch (Exception e) {/*swallow exception*/}
 

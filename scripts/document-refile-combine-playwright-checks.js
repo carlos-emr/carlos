@@ -28,7 +28,7 @@ const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { masterRecordLink } = require('./lib/master-record-link');
 const {
-  requirePoppler, pdfFacts, sha, directory, ownedPdfDocuments, seedOwnedPdfDocuments,
+  requirePoppler, pdfFacts, sha, directory, ownedPdfDocuments, refiledPdfName, seedOwnedPdfDocuments,
   removeOwnedPdfDocuments, assertOwnedPdfDocumentsRemoved,
 } = require('./lib/stored-pdf-documents');
 
@@ -40,8 +40,7 @@ async function workflow(s) {
   const incoming = directory('INCOMINGDOCUMENT_DIR', 'INCOMINGDOCUMENT_DIR');
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-refile-combine-'));
   const docs = ownedPdfDocuments(store, marker, [{ key: 'A', pages: 2 }, { key: 'B', pages: 3 }]);
-  const refiled = path.join(incoming, '1', 'Refile', `R${marker}-A.pdf`);
-  const owned = { sql, marker, patient, docs, files: [...docs.map(doc => doc.file), refiled] };
+  const owned = { sql, marker, patient, docs, files: docs.map(doc => doc.file) };
   const preferenceWhere = `provider_no=${h.sqlString(provider)} AND name=${h.sqlString(PREFERENCE)}`;
   const preference = sql.rows(`SELECT id,value,IF(value IS NULL,1,0) FROM property WHERE ${preferenceWhere} ORDER BY id`);
   h.assert(preference.length <= 1, 'The test provider has duplicate document-browser preference rows');
@@ -59,6 +58,10 @@ async function workflow(s) {
   });
 
   seedOwnedPdfDocuments({ sql, store, patient, provider, docs });
+  // The refile copy is named after the document number, so it can only be claimed now.
+  const refiled = path.join(incoming, '1', 'Refile', refiledPdfName(docs[0]));
+  h.assert(!fs.existsSync(refiled), 'The refile destination already exists');
+  owned.files.push(refiled);
   if (preference.length) sql.execute(`UPDATE property SET value='yes' WHERE id=${preference[0][0]} AND ${preferenceWhere}`);
   else sql.execute(`INSERT INTO property (provider_no,name,value) VALUES (${h.sqlString(provider)},${h.sqlString(PREFERENCE)},'yes')`);
   const [docA, docB] = docs;

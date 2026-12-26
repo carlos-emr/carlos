@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/launch/service/ContextualLaunchService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 292,
-    "lines": 75.0,
-    "instructions": 74.74,
-    "branches": 46.76,
-    "sourceBlob": "4c50be74505c0035c973545277b8e6665b9f06a5"
+    "executableLines": 264,
+    "lines": 80.3030303030303,
+    "instructions": 83.78812199036918,
+    "branches": 62.234042553191486,
+    "sourceBlob": "3ebab0772b53ec5af4e7e1e3863b0c0d009b83bd"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

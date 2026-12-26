@@ -57,6 +57,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -98,13 +99,16 @@ class OneIdTokenOrganisationUnitTest extends CarlosUnitTestBase {
 
     private OneIdUaoAuthorityDao uaoDao;
     private OneIdBrowserGrantDao grantDao;
+    private OneIdSecurityAuditService auditService;
     private OneIdUaoService uaoService;
 
     @BeforeEach
     void setUp() {
         uaoDao = mock(OneIdUaoAuthorityDao.class);
         grantDao = mock(OneIdBrowserGrantDao.class);
-        uaoService = new OneIdUaoService(uaoDao, grantDao, null, mock(OneIdSecurityAuditService.class), CLOCK);
+        auditService = mock(OneIdSecurityAuditService.class);
+        when(grantDao.transitionStatusConditionally(any(), any(), any(), any())).thenReturn(1);
+        uaoService = new OneIdUaoService(uaoDao, grantDao, null, auditService, CLOCK);
         OneIdUaoAuthority a = authority(ORG_A, "Clinic A");
         OneIdUaoAuthority b = authority(ORG_B, "Clinic B");
         when(uaoDao.findActiveByProviderNo(PROVIDER)).thenReturn(List.of(a, b));
@@ -490,6 +494,24 @@ class OneIdTokenOrganisationUnitTest extends CarlosUnitTestBase {
         assertThat(unnamed.getTokenUaoUpi()).isNull();
         verify(grantDao).merge(matching);
         verify(grantDao).merge(unnamed);
+    }
+
+    @Test
+    @DisplayName("should neither save nor report a choice when the grant has ended since it was read")
+    void shouldRefuseBinding_whenTheGrantEndedMeanwhile() {
+        OneIdBrowserGrant readBeforeTheEnd = pendingGrant();
+        when(grantDao.transitionStatusConditionally(any(), any(), any(), any())).thenReturn(0);
+        OneIdBrowserGrant revoked = pendingGrant();
+        revoked.setStatus("REVOKED");
+
+        for (OneIdBrowserGrant grant : List.of(readBeforeTheEnd, revoked)) {
+            assertThatThrownBy(() -> uaoService.bindSelectedUao(
+                    grant, pickerProfile(), gatewayConfig(), ORG_A, PROVIDER, false, "127.0.0.1"))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThat(grant.getSelectedUaoUpi()).isNull();
+        }
+        verify(grantDao, never()).merge(any());
+        verifyNoInteractions(auditService);
     }
 
     // ---- one organisation, two notations ----

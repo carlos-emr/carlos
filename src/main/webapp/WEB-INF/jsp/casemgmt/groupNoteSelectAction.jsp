@@ -29,6 +29,18 @@
 --%>
 <%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <!DOCTYPE html>
 <html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>"><head><title>Group note saved</title></head>
-<body><p>Group note saved.</p><script>window.addEventListener('load', function () { window.close(); });</script></body></html>
+<body><p>Group note saved.</p><script>
+    window.addEventListener('load', function () {
+        try {
+            // The chart window asks about these charts when its note is saved again.
+            if (window.opener && typeof window.opener.groupNoteShared === 'function') {
+                window.opener.groupNoteShared('${carlos:forJavaScriptBlock(param.groupNoteId)}', '${carlos:forJavaScriptBlock(param.groupNoteCharts)}');
+            }
+        } finally {
+            window.close();
+        }
+    });
+</script></body></html>

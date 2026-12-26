@@ -37,7 +37,7 @@
     <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body class="bg-light">
-<main class="container py-4">
+<main class="container-fluid py-4 px-4">
     <h1 class="h4 mb-3"><fmt:message key="oneid.admin.audit.heading"/></h1>
 
     <div class="row g-3 mb-3">
@@ -62,21 +62,32 @@
     </div>
 
     <form method="get" action="${pageContext.request.contextPath}/admin/oneId/audit" class="row g-2 mb-3">
+        <div class="col-md-4">
+            <label for="auditAccount" class="form-label small mb-1"><fmt:message key="oneid.admin.audit.filterAccount"/></label>
+            <input id="auditAccount" name="securityNo" type="text" class="form-control form-control-sm${oneIdAuditAccountUnknown ? ' is-invalid' : ''}"
+                   <c:if test="${oneIdAuditAccountUnknown}">aria-invalid="true" aria-describedby="auditAccountError"</c:if>
+                   value="<carlos:encode value='${param.securityNo}' context='htmlAttribute'/>"/>
+            <c:if test="${oneIdAuditAccountUnknown}">
+                <div id="auditAccountError" class="invalid-feedback"><fmt:message key="oneid.admin.audit.filterAccountUnknown"/></div>
+            </c:if>
+        </div>
         <div class="col-md-3">
-            <input name="eventType" type="text" class="form-control form-control-sm"
-                   placeholder="<fmt:message key='oneid.admin.audit.filterEventType'/>"
+            <label for="auditEventType" class="form-label small mb-1"><fmt:message key="oneid.admin.audit.filterEventType"/></label>
+            <input id="auditEventType" name="eventType" type="text" class="form-control form-control-sm"
                    value="<carlos:encode value='${param.eventType}' context='htmlAttribute'/>"/>
         </div>
         <div class="col-md-3">
-            <input name="supportRef" type="text" class="form-control form-control-sm"
-                   placeholder="<fmt:message key='oneid.admin.audit.filterSupportRef'/>"
+            <label for="auditSupportRef" class="form-label small mb-1"><fmt:message key="oneid.admin.audit.filterSupportRef"/></label>
+            <input id="auditSupportRef" name="supportRef" type="text" class="form-control form-control-sm"
                    value="<carlos:encode value='${param.supportRef}' context='htmlAttribute'/>"/>
         </div>
-        <div class="col-md-2">
-            <button type="submit" class="btn btn-primary btn-sm"><fmt:message key="oneid.common.filter"/></button>
+        <div class="col-md-2 d-flex align-items-end">
+            <button type="submit" class="btn btn-primary btn-sm w-100"><fmt:message key="oneid.common.filter"/></button>
         </div>
     </form>
 
+    <%-- No list for a login that does not exist: "no events" would sound like an answer about an account. --%>
+    <c:if test="${not oneIdAuditAccountUnknown}">
     <div class="table-responsive">
         <table class="table table-sm table-striped bg-white">
             <thead>
@@ -85,22 +96,53 @@
                     <th><fmt:message key="oneid.admin.audit.colEventType"/></th>
                     <th><fmt:message key="oneid.admin.audit.colOutcome"/></th>
                     <th><fmt:message key="oneid.admin.audit.colReason"/></th>
+                    <th><fmt:message key="oneid.admin.audit.colAccount"/></th>
+                    <th><fmt:message key="oneid.admin.audit.colActor"/></th>
+                    <th><fmt:message key="oneid.admin.audit.colDetails"/></th>
                     <th><fmt:message key="oneid.admin.audit.colSupportRef"/></th>
                 </tr>
             </thead>
             <tbody>
                 <c:forEach var="row" items="${oneIdAuditRows}">
                     <tr>
-                        <td><carlos:encode value="${row.createdAt}" context="html"/></td>
+                        <td><carlos:encode value="${row.eventTime}" context="html"/></td>
                         <td><carlos:encode value="${row.eventType}" context="html"/></td>
                         <td><carlos:encode value="${row.outcome}" context="html"/></td>
                         <td><carlos:encode value="${row.reasonCode}" context="html"/></td>
+                        <td><carlos:encode value="${oneIdAccountNames[row.securityNo]}" context="html"/></td>
+                        <td><carlos:encode value="${oneIdAccountNames[row.actorSecurityNo]}" context="html"/></td>
+                        <td class="text-break"><carlos:encode value="${row.detailSummary}" context="html"/></td>
                         <td><code><carlos:encode value="${row.supportRef}" context="html"/></code></td>
                     </tr>
                 </c:forEach>
+                <c:if test="${empty oneIdAuditRows}">
+                    <tr>
+                        <td colspan="8" class="text-center text-muted py-3"><fmt:message key="oneid.admin.audit.empty"/></td>
+                    </tr>
+                </c:if>
             </tbody>
         </table>
     </div>
+
+    <c:set var="auditFilters">&amp;securityNo=<carlos:encode value="${param.securityNo}" context="uriComponent"/>&amp;eventType=<carlos:encode value="${param.eventType}" context="uriComponent"/>&amp;supportRef=<carlos:encode value="${param.supportRef}" context="uriComponent"/></c:set>
+    <nav aria-label="Pagination" class="d-flex justify-content-between align-items-center small text-muted">
+        <div>
+            <fmt:message key="oneid.admin.gatewayLog.totalLabel"/>:
+            <strong><carlos:encode value="${oneIdAuditTotal}" context="html"/></strong>
+            (<carlos:encode value="${oneIdAuditPage}" context="html"/> / <carlos:encode value="${oneIdAuditTotalPages}" context="html"/>)
+        </div>
+        <div class="d-flex gap-2">
+            <c:if test="${oneIdAuditPage gt 1}">
+                <a class="btn btn-outline-secondary btn-sm"
+                   href="${pageContext.request.contextPath}/admin/oneId/audit?page=${oneIdAuditPage - 1}${auditFilters}"><fmt:message key="oneid.admin.gatewayLog.prev"/></a>
+            </c:if>
+            <c:if test="${oneIdAuditPage lt oneIdAuditTotalPages}">
+                <a class="btn btn-outline-secondary btn-sm"
+                   href="${pageContext.request.contextPath}/admin/oneId/audit?page=${oneIdAuditPage + 1}${auditFilters}"><fmt:message key="oneid.admin.gatewayLog.next"/></a>
+            </c:if>
+        </div>
+    </nav>
+    </c:if>
 </main>
 </body>
 </html>

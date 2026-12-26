@@ -313,6 +313,7 @@
         <action name="olis/search" class="io.github.carlos_emr.carlos.integration.olis.web.ViewOlisSearch2Action">
             <result name="success">/WEB-INF/jsp/olis/search.jsp</result>
         </action>
+        <action name="olis/codes" class="io.github.carlos_emr.carlos.integration.olis.web.SearchOlisCodes2Action"/>
         <action name="olis/query" class="io.github.carlos_emr.carlos.integration.olis.web.ExecuteOlisQuery2Action"/>
         <action name="olis/resume" class="io.github.carlos_emr.carlos.integration.olis.web.ResumeOlisSearch2Action">
             <result name="success">/WEB-INF/jsp/olis/resume.jsp</result>
@@ -325,12 +326,13 @@
         <action name="olis/pdf" class="io.github.carlos_emr.carlos.integration.olis.web.PrintOlisReport2Action"/>
 
         <!-- OntarioMD OLIS v4.4 administration routes (_admin.olis r/w, Ontario-only, available even
-             while OLIS polling is disabled so administrators can configure endpoints and credentials). -->
+             while OLIS is disabled so administrators can configure endpoints and credentials). -->
         <action name="admin/olis/settings" class="io.github.carlos_emr.carlos.integration.olis.web.ViewOlisSettings2Action">
             <result name="success">/WEB-INF/jsp/admin/olis/settings.jsp</result>
         </action>
         <action name="admin/olis/settings/save" class="io.github.carlos_emr.carlos.integration.olis.web.SaveOlisSettings2Action"/>
         <action name="admin/olis/pollNow" class="io.github.carlos_emr.carlos.integration.olis.web.TriggerOlisPoll2Action"/>
+        <action name="admin/olis/alert/acknowledge" class="io.github.carlos_emr.carlos.integration.olis.web.AcknowledgeOlisAlert2Action"/>
         <action name="admin/olis/nomenclature/upload" class="io.github.carlos_emr.carlos.integration.olis.web.UploadOlisNomenclature2Action">
             <result name="input">/WEB-INF/jsp/common/uploadRejected.jsp</result>
         </action>
@@ -365,15 +367,25 @@
         <action name="admin/ereferral/viewSettings" class="io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralSettings2Action">
             <result name="success">/WEB-INF/jsp/integration/ereferral/adminSettings.jsp</result>
         </action>
-        <action name="admin/ereferral/saveSettings" class="io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettings2Action"/>
+        <action name="admin/ereferral/saveSettings" class="io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettings2Action">
+            <result name="invalid">/WEB-INF/jsp/integration/ereferral/adminSettings.jsp</result>
+        </action>
+        <!-- Also open to _admin.smart r: the log covers the SMART applications as well. -->
+        <action name="admin/ereferral/viewAuditLog" class="io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralAuditLog2Action">
+            <result name="success">/WEB-INF/jsp/integration/ereferral/auditLog.jsp</result>
+        </action>
         <action name="admin/ereferral/requeueMessage" class="io.github.carlos_emr.carlos.integration.ereferral.web.RequeueEReferralMessage2Action"/>
 
         <!-- SMART-on-FHIR v2.0 client & signing key admin routes (_admin.smart r/w). -->
         <action name="admin/smart/viewClients" class="io.github.carlos_emr.carlos.integration.smart.web.ViewSmartClients2Action">
             <result name="success">/WEB-INF/jsp/integration/smart/adminClients.jsp</result>
         </action>
-        <action name="admin/smart/saveClient" class="io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClient2Action"/>
+        <action name="admin/smart/saveClient" class="io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClient2Action">
+            <result name="invalid">/WEB-INF/jsp/integration/smart/adminClients.jsp</result>
+        </action>
         <action name="admin/smart/rotateKey" class="io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKey2Action"/>
+        <action name="admin/smart/withdrawKey" class="io.github.carlos_emr.carlos.integration.smart.web.WithdrawSmartSigningKey2Action"/>
+        <action name="admin/smart/setClientEnabled" class="io.github.carlos_emr.carlos.integration.smart.web.SetSmartClientEnabled2Action"/>
         <action name="admin/smart/revokeGrants" class="io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrants2Action"/>
 
     </package>

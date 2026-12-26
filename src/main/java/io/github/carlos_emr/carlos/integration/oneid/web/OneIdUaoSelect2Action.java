@@ -352,8 +352,11 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
         OneIdBrowserGrantDao dao = resolveBean(browserGrantDao, OneIdBrowserGrantDao.class);
         Object pendingDirect = session.getAttribute(OneIdDirectLoginService.SESSION_PENDING_DIRECT_HANDLE);
         if (pendingDirect instanceof String h && !h.isBlank()) {
-            String sha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(h));
-            return dao.findByGrantHandleSha256(sha).map(g -> new GrantBinding(g, true));
+            // LoginFilter lets this page through before sign-in and leaves the check to it: the
+            // organisation comes after the local proof, and never for a sign-in that has ended.
+            return resolveBean(directLoginService, OneIdDirectLoginService.class)
+                    .findGrantAwaitingOrganisation(req, config)
+                    .map(g -> new GrantBinding(g, true));
         }
         // For already-ACTIVE authenticated grants, verify dual-proof session + assurance cookie + link/epoch.
         OneIdStepUpService stepUpSvc = resolveBean(stepUpService, OneIdStepUpService.class);

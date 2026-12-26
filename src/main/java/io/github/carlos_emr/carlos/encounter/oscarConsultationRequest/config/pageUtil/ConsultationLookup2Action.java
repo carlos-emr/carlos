@@ -208,6 +208,8 @@ public class ConsultationLookup2Action extends ActionSupport {
      * Each entry includes the list of service IDs and service names the specialist belongs to.
      *
      * URL: ConsultationLookup2Action?method=getAllSpecialists
+     * A saved request adds &savedServiceId=53, which keeps the specialists of its own service in the list
+     * when that service is no longer in use.
      *
      * Response format:
      * [
@@ -227,7 +229,8 @@ public class ConsultationLookup2Action extends ActionSupport {
      */
     private String getAllSpecialists() {
         try {
-            List<Object[]> results = serviceSpecialistsDao.findAllSpecialistsWithService();
+            List<Object[]> results = serviceSpecialistsDao.findAllSpecialistsWithService(
+                    ConversionUtils.fromIntString(request.getParameter("savedServiceId")));
 
             // Group by specId using a LinkedHashMap to preserve insertion order (already sorted by lastName)
             Map<Integer, SpecialistWithServiceDto> grouped = new LinkedHashMap<>();

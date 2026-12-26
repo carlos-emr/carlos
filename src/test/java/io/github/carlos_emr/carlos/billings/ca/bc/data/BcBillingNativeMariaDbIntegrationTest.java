@@ -157,6 +157,144 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         }
     }
 
+    /** Adjust Bill once stored the date as it was typed, and those forms sort outside the compact dates. */
+    @Test
+    void shouldFindTheBillOfThePeriod_whenItsServiceDateWasStoredAsTyped() {
+        int id = MASTER;
+        for (String typed : java.util.List.of("2026/1/5", "2026-1-5", "2026.1.5", "26/1/5", "26-01-05", "260105")) {
+            master(++id, "O", typed, "10.00");
+        }
+        String[] january = java.util.stream.IntStream.rangeClosed(MASTER + 1, id).mapToObj(String::valueOf).toArray(String[]::new);
+        for (String outside : java.util.List.of("2026/2/8", "260228", "2025/9/3", "251231", "1/5/2026")) {
+            master(++id, "O", outside, "20.00");
+        }
+
+        assertThat(billingDao.findByManyThings("O", "BC54", "2026-01-05", "2026-01-31", null, false, false, false, false))
+                .extracting(row -> String.valueOf(row[19])).containsExactlyInAnyOrder(january);
+        for (String report : java.util.List.of(MSPReconcile.REP_INVOICE, MSPReconcile.REP_ACCOUNT_REC)) {
+            var bills = dao.findBcBills("BC54", "81234", "BC54", "20260105", "20260131",
+                    false, false, false, false, report);
+            assertThat(bills).extracting(BcBillingRows.BillRow::billingmasterNo).containsExactlyInAnyOrder(january);
+            assertThat(bills).extracting(BcBillingRows.BillRow::serviceDate).containsOnly("20260105");
+        }
+        assertThat(dao.findBcBills("BC54", "81234", "BC54", "20260101", "", false, false, false, false,
+                MSPReconcile.REP_INVOICE)).hasSize(january.length + 3);
+        assertThat(dao.findBcBills("BC54", "81234", "BC54", "", "20251231", false, false, false, false,
+                MSPReconcile.REP_INVOICE)).hasSize(2);
+    }
+
+    /** The column kept 2026/01/ of a typed 2026/01/15 and 2026/1/1 of 2026/1/15. The invoice has the whole date. */
+    @Test
+    void shouldTakeTheDayFromTheInvoice_whenTheColumnCutTheTypedDate() {
+        jdbc.update("update billing set billing_date='2026-01-15' where billing_no=?", BILL);
+        master(MASTER + 1, "O", "2026/01/15", "10.00");
+        master(MASTER + 2, "O", "2026/1/15", "10.00");
+        assertThat(jdbc.queryForList("select service_date from billingmaster where billing_no=? order by billingmaster_no",
+                String.class, BILL)).containsExactly("20261015", "2026/01/", "2026/1/1");
+        String[] cut = {String.valueOf(MASTER + 1), String.valueOf(MASTER + 2)};
+
+        for (String[] period : new String[][]{{"2026-01-15", "2026-01-15"}, {"20260101", "20260131"}, {"", "20260115"}}) {
+            assertThat(billingDao.findByManyThings("O", "BC54", period[0], period[1], null, false, false, false, false))
+                    .extracting(row -> String.valueOf(row[19])).containsExactlyInAnyOrder(cut);
+            for (String report : java.util.List.of(MSPReconcile.REP_INVOICE, MSPReconcile.REP_ACCOUNT_REC)) {
+                var bills = dao.findBcBills("BC54", "81234", "BC54", period[0], period[1],
+                        false, false, false, false, report);
+                assertThat(bills).extracting(BcBillingRows.BillRow::billingmasterNo).containsExactlyInAnyOrder(cut);
+                assertThat(bills).extracting(BcBillingRows.BillRow::serviceDate).containsOnly("20260115");
+            }
+        }
+        assertThat(billingDao.findByManyThings("O", "BC54", "20260101", "20260114", null, false, false, false, false)).isEmpty();
+        assertThat(billingDao.findByManyThings("O", "BC54", "20260116", "20260930", null, false, false, false, false)).isEmpty();
+    }
+
+    /** The payment reports select by payment date and print the service date beside it. */
+    @Test
+    void shouldGiveThePaymentReportsTheDay_whenTheServiceDateWasStoredAsTyped() {
+        jdbc.update("update billing set billing_date='2026-01-05' where billing_no=?", BILL);
+        jdbc.update("insert into billing_history (billingmaster_no, creation_date, amount_received, payment_type_id) values (?, ?, ?, ?)",
+                MASTER, "2026-02-10 12:00:00", "12.30", 1);
+        remittance("001001", "20260210");
+        for (String[] stored : new String[][]{{"2026/1/5", "20260105"}, {"260105", "20260105"}, {"2026/01/", "20260105"},
+                {"1/5/2026", "1/5/2026"}, {"00000000", "00000000"}, {"", ""}}) {
+            jdbc.update("update billingmaster set service_date=? where billingmaster_no=?", stored[0], MASTER);
+            jdbc.update("update billing set billingtype='MSP' where billing_no=?", BILL);
+            assertThat(dao.findBcPayments("BC54", "81234", "BC54", "20260201", "20260228", false, false, false, false))
+                    .extracting(BcBillingRows.PaymentRow::serviceDate).containsExactly(stored[1]);
+            assertThat(dao.findBcRemittance("81234", "95546"))
+                    .extracting(BcBillingRows.RemittanceRow::t_servicedate).containsExactly(stored[1]);
+            jdbc.update("update billing set billingtype='Pri' where billing_no=?", BILL);
+            assertThat(dao.findBcPrivatePayments("BC54", "81234", "BC54", "20260201", "20260228"))
+                    .extracting(BcBillingRows.PrivatePaymentRow::serviceDate).containsExactly(stored[1]);
+        }
+    }
+
+    @Test
+    void shouldKeepTheStoredServiceDate_whenTheInvoiceHasNoDate() {
+        for (String invoiceDate : new String[]{null, "0000-00-00"}) {
+            jdbc.update("update billing set billing_date=? where billing_no=?", invoiceDate, BILL);
+            for (String[] stored : new String[][]{{"20261015", "20261015"}, {"2026/1/5", "20260105"}, {"2026/01/", "2026/01/"}}) {
+                jdbc.update("update billingmaster set service_date=? where billingmaster_no=?", stored[0], MASTER);
+                assertThat(dao.findBcBills("BC54", "81234", "BC54", "", "", false, false, false, false, MSPReconcile.REP_INVOICE))
+                        .extracting(BcBillingRows.BillRow::serviceDate).containsExactly(stored[1]);
+            }
+        }
+    }
+
+    /** The whole way from the column to the page, for a bill beside one whose text names no day. */
+    @Test
+    void shouldDownloadEveryPdf_whenServiceDatesWereStoredAsTyped() throws Exception {
+        String day = new java.text.SimpleDateFormat("dd-MMM-yy").format(java.sql.Date.valueOf("2026-01-05"));
+        jdbc.update("update billing set billing_date='2026-01-05' where billing_no=?", BILL);
+        master(MASTER + 1, "O", "1/5/2026", "20.00");
+        remittance("001001", "20260210");
+        jdbc.update("update teleplanS00 set t_exp1='AA', t_exp2='' where s21_id=95546");
+        for (String stored : java.util.List.of("2026/1/5", "260105", "2026/01/")) {
+            jdbc.update("update billingmaster set service_date=? where billingmaster_no=?", stored, MASTER);
+            for (String[] report : new String[][]{{MSPReconcile.REP_INVOICE, "O"}, {MSPReconcile.REP_ACCOUNT_REC, "O"},
+                    {MSPReconcile.REP_REJ, MSPReconcile.REJECTED}, {MSPReconcile.REP_WO, MSPReconcile.BADDEBT},
+                    {MSPReconcile.REP_PAYREF, "O"}, {MSPReconcile.REP_MSPREM, "O"}}) {
+                jdbc.update("update billingmaster set billingstatus=? where billing_no=?", report[1], BILL);
+                assertThat(accountingPdf(report[0])).as("%s, %s", report[0], stored)
+                        .contains("FAKE-5546,BC", day).doesNotContain("null");
+            }
+        }
+        var receivable = new MSPReconcile(true).getBillsByType("BC54", "81234", "BC54", "20260101", "20260131",
+                false, false, false, false, MSPReconcile.REP_ACCOUNT_REC);
+        assertThat(receivable.list).extracting(bill -> ((MSPBill) bill).getServiceDateRange()).containsExactly("4");
+    }
+
+    /** The text of a PDF as the Accounting Reports page downloads it without dates, without its white space. */
+    private String accountingPdf(String report) throws Exception {
+        var request = new MockHttpServletRequest("POST", "/billing/CA/BC/createBillingReportAction");
+        request.setParameter("rano", "95546");
+        var response = new MockHttpServletResponse();
+        var security = Mockito.mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        Mockito.when(security.hasPrivilege(Mockito.any(), Mockito.eq("_billing"), Mockito.eq("r"), Mockito.isNull())).thenReturn(true);
+        try (var context = Mockito.mockStatic(ServletActionContext.class)) {
+            context.when(ServletActionContext::getRequest).thenReturn(request);
+            context.when(ServletActionContext::getResponse).thenReturn(response);
+            context.when(ServletActionContext::getServletContext).thenReturn(request.getServletContext());
+            var action = new io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReport2Action();
+            org.springframework.test.util.ReflectionTestUtils.setField(action, "securityInfoManager", security);
+            action.setDocFormat("pdf");
+            action.setRepType(report);
+            action.setSelAccount("ALL");
+            action.setSelProv("ALL");
+            action.setSelPayee("81234");
+            action.setXml_vdate("");
+            action.setXml_appointment_date("");
+            for (var show : java.util.List.<java.util.function.Consumer<String>>of(action::setShowMSP, action::setShowPRIV,
+                    action::setShowWCB, action::setShowICBC)) {
+                show.accept("true");
+            }
+            action.execute();
+        }
+        assertThat(response.getStatus()).as(report).isEqualTo(200);
+        try (var pdf = org.apache.pdfbox.Loader.loadPDF(response.getContentAsByteArray())) {
+            return new org.apache.pdfbox.text.PDFTextStripper().getText(pdf).replaceAll("\\s+", "");
+        }
+    }
+
     @Test
     void shouldPreservePrivatePaymentSignsAndDateBounds_withoutInternalAdjustments() {
         jdbc.update("update billing set billingtype='Pri' where billing_no=?", BILL);
@@ -178,6 +316,17 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         });
         jdbc.update("update billingmaster set billingstatus='D' where billingmaster_no=?", MASTER);
         assertThat(dao.findBcPrivatePayments("BC54", "81234", "BC54", "", "")).isEmpty();
+    }
+
+    /** The packaged server cuts an overlong value without an error, so the column has to hold the sign as well. */
+    @Test
+    void shouldKeepEveryCharacter_ofALargeDebit() {
+        var history = new BillingHistoryDAO();
+        history.createBillingHistoryArchive(String.valueOf(MASTER), -1234.56, MSPReconcile.PAYTYPE_IA);
+        history.createBillingHistoryArchive(String.valueOf(MASTER), -99999.99, MSPReconcile.PAYTYPE_IA);
+        entityManager.flush();
+        assertThat(jdbc.queryForList("SELECT amount_received FROM billing_history WHERE billingmaster_no=? ORDER BY id",
+                String.class, MASTER)).containsExactly("-1234.56", "-99999.99");
     }
 
     private void remittance(String paid, String paymentDate) {

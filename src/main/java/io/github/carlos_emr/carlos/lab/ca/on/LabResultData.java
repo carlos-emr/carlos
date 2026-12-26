@@ -88,6 +88,7 @@ public class LabResultData implements Comparable<LabResultData> {
     public int finalResultsCount = 0;
     public String lastUpdateDate;
     public String dateTime;
+    private String dateTimeOrder;
     private Date dateTimeObr;
     public String priority;
     public String requestingClient;
@@ -127,6 +128,23 @@ public class LabResultData implements Comparable<LabResultData> {
             labType = Spire;
         }
 
+    }
+
+    /**
+     * Stands in a list for a report whose data are missing or unreadable, so that the gap is visible.
+     *
+     * @param labType the report's lab type
+     * @return a row without details; the caller adds the report's number and routing status
+     */
+    public static LabResultData unavailable(String labType) {
+        LabResultData missing = new LabResultData(labType);
+        missing.label = "Lab report unavailable";
+        missing.description = "";
+        missing.patientName = "";
+        missing.dateTime = "";
+        missing.finalRes = false;
+        missing.setAttachmentUnavailable(true);
+        return missing;
     }
 
     public String getLabPatientId() {
@@ -369,6 +387,16 @@ public class LabResultData implements Comparable<LabResultData> {
             this.requestingClient = prd.findPathnetOrderingProvider(this.segmentID);
         }*/
         return this.requestingClient;
+    }
+
+    /** Sets the full date to sort by when {@link #dateTime} is less than that, such as a year alone. */
+    public void setDateTimeOrder(String dateTimeOrder) {
+        this.dateTimeOrder = dateTimeOrder;
+    }
+
+    /** @return the text of the date to sort by: {@link #getDateTime()} unless another was set */
+    public String getDateTimeOrder() {
+        return dateTimeOrder == null ? getDateTime() : dateTimeOrder;
     }
 
     public Date getDateObj() {

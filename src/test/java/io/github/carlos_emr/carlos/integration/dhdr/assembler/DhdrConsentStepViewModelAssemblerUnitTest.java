@@ -206,7 +206,7 @@ class DhdrConsentStepViewModelAssemblerUnitTest {
         @DisplayName("should word the search that followed with the search assembler")
         void shouldAssembleSearch_whenStepCarriesOne() {
             DhdrSearchResult result = new DhdrSearchResult(DhdrSearchOutcome.NO_RECORDS, DhdrSearchPeriod.daysBack(30),
-                    TODAY.minusDays(30), null, List.of(), null, false, List.of(), DhdrSearchResult.Truncation.NONE,
+                    TODAY.minusDays(30), null, List.of(), null, List.of(), DhdrSearchResult.Truncation.NONE,
                     List.of(), List.of(), List.of(), null, null, false, null, "REF-1", 5L, "FAKE Clinic", NOW,
                     "token-1");
             DhdrSearchResultViewModel searched = mock(DhdrSearchResultViewModel.class);

@@ -61,6 +61,7 @@ import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
+import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -336,6 +337,8 @@ public class DefaultNoteService implements NoteService {
             List<Long> pageNoteIds = new ArrayList<>(localNoteIds);
             pageNoteIds.addAll(groupNoteIds);
             var pageIssues = caseManagementNoteDao.getTimelineIssues(pageNoteIds);
+            Set<Long> supersededGroupNotes = groupNoteIds.isEmpty() ? Set.of()
+                    : caseManagementNoteDao.getSupersededNoteIds(groupNoteIds);
 
             for (EChartNoteEntry entry : slice) {
                 if (entry.getType().equals("local_note")) {
@@ -355,6 +358,7 @@ public class DefaultNoteService implements NoteService {
                             pageIssues.getOrDefault(note.getId(), List.of()));
                     disp.setReadOnly(true);
                     disp.setGroupNote(true);
+                    disp.setNewerRevision(supersededGroupNotes.contains(note.getId()));
                     disp.setLocation(String.valueOf(note.getDemographic_no()));
                     notesToDisplay.add(disp);
                 }
@@ -474,7 +478,10 @@ public class DefaultNoteService implements NoteService {
                 .toList();
     }
 
-    /** Apply the group reader's live role and facility rules before counting or paging entries. */
+    /**
+     * Apply the group reader's facility rule and, with programs on, live role before counting or paging entries.
+     * While programs are off a note carries no reporter role, so whoever may open the chart reads its group notes.
+     */
     private Map<Long, CaseManagementNote> visibleGroupNotes(LoggedInInfo login, String program, List<GroupNoteLink> links) {
         if (links == null || links.isEmpty()) {
             return Map.of();
@@ -484,8 +491,9 @@ public class DefaultNoteService implements NoteService {
         if (ids.isEmpty()) {
             return Map.of();
         }
-        var activeRoles = secUserRoleDao.getUserRoles(login.getLoggedInProviderNo());
-        if (activeRoles == null || activeRoles.isEmpty()) {
+        boolean roleRequired = CarlosProperties.getInstance().isProgramsEnabled();
+        List<SecUserRole> activeRoles = roleRequired ? secUserRoleDao.getUserRoles(login.getLoggedInProviderNo()) : List.of();
+        if (roleRequired && (activeRoles == null || activeRoles.isEmpty())) {
             return Map.of();
         }
         Map<Long, CaseManagementNote> visible = new HashMap<>();
@@ -501,17 +509,22 @@ public class DefaultNoteService implements NoteService {
                 continue;
             }
             for (CaseManagementNote note : caseManagementManager.filterNotes(login, login.getLoggedInProviderNo(), linked, program)) {
-                if (note.getReporter_caisi_role() == null) {
-                    continue;
-                }
-                var reporter = rolesManager.getRole(note.getReporter_caisi_role());
-                if (reporter != null && reporter.getRoleName() != null && activeRoles.stream()
-                        .anyMatch(role -> role.getActive() && reporter.getRoleName().equals(role.getRoleName()))) {
+                if (!roleRequired || holdsReporterRole(activeRoles, note.getReporter_caisi_role())) {
                     visible.put(note.getId(), note);
                 }
             }
         }
         return visible;
+    }
+
+    private boolean holdsReporterRole(List<SecUserRole> activeRoles, String reporterRole) {
+        // 0 means that no role was recorded. The lookup throws for it, which would lose the whole chart for one link.
+        if (reporterRole == null || !reporterRole.matches("[1-9][0-9]{0,8}")) {
+            return false;
+        }
+        var reporter = rolesManager.getRole(reporterRole);
+        return reporter != null && reporter.getRoleName() != null && activeRoles.stream()
+                .anyMatch(role -> role.getActive() && reporter.getRoleName().equals(role.getRoleName()));
     }
 
     private List<EChartNoteEntry> applyProviderFilter(List<EChartNoteEntry> notes, List<String> providerNo) {
@@ -547,7 +560,9 @@ public class DefaultNoteService implements NoteService {
     }
 
     private List<EChartNoteEntry> applyRoleFilter1(List<EChartNoteEntry> notes, List<String> roleId) {
-        if (roleId.isEmpty() || roleId.contains("a")) {
+        // While programs are off a note is saved without a role (role 0), so any chosen role would
+        // hide the notes written since. The choice can still arrive from an open page or the REST API.
+        if (roleId.isEmpty() || roleId.contains("a") || !CarlosProperties.getInstance().isProgramsEnabled()) {
             return notes;
         }
         Collections.sort(roleId);

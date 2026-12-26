@@ -35,6 +35,7 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.text.WordUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -46,6 +47,7 @@ import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.AllergyManager;
 import io.github.carlos_emr.carlos.managers.PrescriptionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementView2Action;
@@ -134,11 +136,7 @@ public class ConsultationClinicalData2Action extends ActionSupport {
 
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_rx", "r");
         requireProgram(loggedInInfo, demographicNo);
-        List<Drug> medications = prescriptionManager.getActiveMedications(loggedInInfo, demographicNo);
-
-        if (medications != null) {
-            medicationToJson(response, medications, "Medications");
-        }
+        medicationToJson(response, currentMedications(loggedInInfo, demographicNo), "Medications");
 
         return null;
     }
@@ -152,22 +150,38 @@ public class ConsultationClinicalData2Action extends ActionSupport {
             logger.warn("fetchLongTermMedications called without demographicNo");
             return null;
         }
-        int demoId;
-        try {
-            demoId = Integer.parseInt(demographicNo);
-        } catch (NumberFormatException e) {
-            logger.warn("fetchLongTermMedications: invalid demographicNo");
-            return null;
-        }
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_rx", "r");
         requireProgram(loggedInInfo, demographicNo);
-        List<Drug> medications = prescriptionManager.getLongTermDrugs(loggedInInfo, demoId);
-
-        if (medications != null) {
-            medicationToJson(response, medications, "LongTermMedications");
-        }
+        requireMedicationList(loggedInInfo, demographicNo);
+        // Chosen among the long-term rows only: a drug prescribed again by searching for it leaves the
+        // earlier row in place, and a newer row without the flag must not hide it.
+        List<Drug> longTerm = UniqueMedicationList.select(
+                prescriptionManager.getLongTermDrugs(loggedInInfo, Integer.valueOf(demographicNo)));
+        medicationToJson(response, longTerm, "LongTermMedications");
 
         return null;
+    }
+
+    /**
+     * The medications that the chart lists as current, one per product and regimen. A long-term
+     * drug stays current after its recorded end date: that date is when the supply runs out, and
+     * it is empty or the written date when no duration was given.
+     */
+    private List<Drug> currentMedications(LoggedInInfo login, String patient) {
+        requireMedicationList(login, patient);
+        return prescriptionManager.getUniqueDrugsByPatient(login, Integer.valueOf(patient)).stream()
+                .filter(UniqueMedicationList::isActive).toList();
+    }
+
+    /**
+     * Refuses a user to whom the prescription manager would answer with no rows: on a referral that
+     * would read as "no medications". The manager asks for the general right, not for this patient's.
+     */
+    private void requireMedicationList(LoggedInInfo login, String patient) {
+        PatientRecordAccess.require(securityInfoManager, login, patient, "_demographic", "r");
+        if (!securityInfoManager.hasPrivilege(login, "_demographic", "r", (String) null)) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
     }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
@@ -356,19 +370,16 @@ public class ConsultationClinicalData2Action extends ActionSupport {
         ObjectNode json = objectMapper.createObjectNode();
         json.put("noteType", notetype);
         StringBuilder stringBuilder = new StringBuilder();
-        String prescription = null;
 
         for (Drug medication : medications) {
+            // A drug without written directions is named, not left out without a word.
+            String line = StringUtils.firstNonBlank(medication.getSpecial(),
+                    medication.isCustom() ? medication.getCustomName() : null,
+                    medication.getBrandName(), medication.getGenericName());
 
-            if (medication.isCurrent()) {
-
-                prescription = medication.getSpecial();
-
-                if (prescription != null) {
-                    prescription = prescription.replace("\n", " ").replace("\r", " ");
-                    stringBuilder.append(WordUtils.capitalizeFully(prescription) + "\n");
-                }
-
+            if (line != null) {
+                line = line.replace("\n", " ").replace("\r", " ");
+                stringBuilder.append(WordUtils.capitalizeFully(line)).append("\n");
             }
         }
 

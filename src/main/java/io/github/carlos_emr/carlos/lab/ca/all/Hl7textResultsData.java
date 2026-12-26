@@ -41,17 +41,20 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.IntPredicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.PATHL7Handler;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
@@ -67,13 +70,18 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisReportMeasurements;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.util.ReferenceRange;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -165,6 +173,12 @@ public class Hl7textResultsData {
         if (own == null) {
             throw new IllegalStateException("Lab report is not stored; its measurements were not filed");
         }
+        if (h instanceof OlisHl7DisplayHandler olis) {
+            Integer patient = patientNumber(demographicNo);
+            return OlisReportMeasurements.filing(olis.getNormalizedReport(), olis, labNo, patient == null ? 0 : patient,
+                    own.getAccessionNumber(), own.getFillerOrderNum(), new Date(), currentMeasurementMapDao(),
+                    Hl7textResultsData::projectableValue);
+        }
         // The service validates the chain, archives and files under its row locks after upload.
         // It rereads a Dynacare projection there because the chart ownership of a prior part can change.
         boolean gdml = h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.GDMLHandler;
@@ -202,8 +216,8 @@ public class Hl7textResultsData {
     public static void populateCurrentVersionMeasurements(String lab_no, String demographic_no) {
         MessageHandler named = requireMeasurementHandler(lab_no);
         String[] matchingLabs = getMatchingLabs(lab_no).split(",");
-        populateMeasurementsTable(
-                currentVersion(matchingLabs, named instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler,
+        populateMeasurementsTable(named instanceof OlisHl7DisplayHandler ? currentOlisVersion(matchingLabs)
+                : currentVersion(matchingLabs, named instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler,
                         usesFirstDelivery(named.getMsgType())),
                 demographic_no);
     }
@@ -211,8 +225,43 @@ public class Hl7textResultsData {
     /** Finds the measurement version of the chain already resolved and locked by patient matching. */
     public static String currentMeasurementVersion(String[] versions) {
         Hl7TextMessage first = versions.length > 1 ? currentMessageDao().find(Integer.parseInt(versions[0])) : null;
+        if (first != null && OlisHl7DisplayHandler.MSG_TYPE.equals(first.getType())) return currentOlisVersion(versions);
         boolean revisionOrdered = first != null && "CML".equals(first.getType());
         return currentVersion(versions, revisionOrdered, first != null && usesFirstDelivery(first.getType()));
+    }
+
+    /** Whether a stored report came from OLIS and not from a laboratory's own feed. */
+    static boolean isOlisReport(int labNo) {
+        Hl7TextMessage report = currentMessageDao().find(labNo);
+        return report != null && OlisHl7DisplayHandler.MSG_TYPE.equals(report.getType());
+    }
+
+    /** Every chart of the patient. A copy that was filed before a merge has its readings in the old one. */
+    static Set<Integer> chartsOfPatient(int chart) {
+        return new DemographicMergeResolver(SpringUtils.getBean(DemographicMergedDao.class)).chartsOf(chart);
+    }
+
+    /**
+     * The current copy of an OLIS report. OLIS states when it released each copy, and an older copy can
+     * be stored after a newer one (from a search result that was left open), so the latest release is
+     * current. When a copy states no readable release time, or is not from OLIS, the one received last is.
+     */
+    static String currentOlisVersion(String[] chain) {
+        String current = currentVersion(chain, false);
+        if (chain.length < 2) return current;
+        Date latest = null;
+        String[] deliveries = Arrays.stream(chain).map(Hl7textResultsData::chainLabNumber).sorted()
+                .map(String::valueOf).toArray(String[]::new);
+        for (String delivery : deliveries) {
+            MessageHandler copy = Factory.getHandler(delivery);
+            Date released = copy instanceof OlisHl7DisplayHandler ? parseObservationDate(copy.getMsgDate()) : null;
+            if (released == null) return currentVersion(chain, false);
+            if (latest == null || !released.before(latest)) {
+                latest = released;
+                current = delivery;
+            }
+        }
+        return current;
     }
 
     private static boolean usesFirstDelivery(String feed) {
@@ -320,6 +369,28 @@ public class Hl7textResultsData {
     }
 
     /**
+     * When a result was observed: its own time or, when it has none that can be read (Epsilon's
+     * general results have no time at all), the date that the chart lists for the whole report.
+     *
+     * <p>Never the date the report was received: an old value filed as observed today would look like
+     * the newest one on flowsheets and graphs and in decision support.</p>
+     *
+     * @return {@code null} when the report gives no date that can be read; the result is then not
+     *         filed as a measurement and stays readable in the report itself
+     */
+    private static Date dateObserved(MessageHandler h, String observationDate, String lab_no, int i, int j) {
+        Date observed = parseObservationDate(observationDate);
+        if (observed == null) {
+            observed = parseObservationDate(h.getServiceDate());
+        }
+        if (observed == null) {
+            logger.warn("No readable observation time or report date for lab " + LogSafe.sanitize(lab_no)
+                    + ", OBX " + i + "-" + j + "; the result is not filed as a measurement");
+        }
+        return observed;
+    }
+
+    /**
      * Builds every viewable result of one report as a measurement to file, with its extension
      * values. Reads the report and the measurement map only; nothing is stored here.
      */
@@ -361,7 +432,9 @@ public class Hl7textResultsData {
                 // only add if there is a result and it is supposed to be viewed
                 String identifier = h.getOBXIdentifier(i, j);
                 String name = h.getOBXName(i, j);
-                boolean missingName = name != null && name.isEmpty() && !(ontario && StringUtils.isNotBlank(identifier));
+                // A test code without a name still says which test it is; a row that the parser hides is no result.
+                boolean missingName = name != null && name.isEmpty() && (StringUtils.isBlank(identifier)
+                        || MessageHandler.displayName(h, i, j, "").isEmpty());
                 if (result.isEmpty() || "DNR".equals(result) || missingName
                         || "DNS".equals(h.getOBXResultStatus(i, j))) {
                     continue;
@@ -374,15 +447,21 @@ public class Hl7textResultsData {
                 String req_datetime = h.getRequestDate(i);
                 String observationDate = h.getTimeStamp(i, j);
 
-                // temporary for Excelleris labs. This method be added to the MessageHandler interface if
-                // it is useful for other HL7 labs
-                if (h instanceof PATHL7Handler) {
-                    observationDate = ((PATHL7Handler) h).getObservationDate(i);
+                // Excelleris sends in OBR-7 when the specimen was collected and in OBX-14 when the result
+                // was completed, which can be days later. The other parsers choose in getTimeStamp.
+                String collected = "";
+                if (h instanceof PATHL7Handler bc) {
+                    collected = bc.getObservationDate(i);
+                } else if (h instanceof ExcellerisOntarioHandler on) {
+                    collected = on.getObservationDate(i);
+                }
+                if (parseObservationDate(collected) != null) {
+                    observationDate = collected;
                 }
 
                 String olis_status = h.getOBXResultStatus(i, j);
                 String sourceFlag = h.getOBXAbnormalFlag(i, j);
-                String[] refRange = splitRefRange(h.getOBXReferenceRange(i, j));
+                String[] refRange = ReferenceRange.split(h.getOBXReferenceRange(i, j));
                 String blocked = h.isTestResultBlocked(i, j) ? "BLOCKED" : null;
                 String comments = "";
                 for (int l = 0; l < h.getOBXCommentCount(i, j); l++) {
@@ -396,7 +475,7 @@ public class Hl7textResultsData {
                 name = StringUtils.trimToEmpty(name);
 
                 if (!identifier.isEmpty() && ontario) {
-                    boolean shared = h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler on
+                    boolean shared = h instanceof ExcellerisOntarioHandler on
                             && on.permitsSharedLoinc(i, j);
                     List<Object[]> target = currentMeasurementMapDao().findOntarioFlowsheet(identifier, isSearchName ? name : null, shared);
                     if (!target.isEmpty()) {
@@ -412,7 +491,8 @@ public class Hl7textResultsData {
                 }
 
                 String value = projectableValue(result, lab_no, i, j);
-                if (value != null) {
+                Date observed = value == null ? null : dateObserved(h, observationDate, lab_no, i, j);
+                if (observed != null) {
                     Measurement m = new Measurement();
                     m.setType(measType);
                     m.setDemographicId(Integer.parseInt(demographic_no));
@@ -425,15 +505,6 @@ public class Hl7textResultsData {
                         m.setCreateDate(new Date());
                     }
 
-                    /*
-                     * This should be the OBR date - not the date the lab or measurement was received.
-                     */
-                    Date observed = parseObservationDate(observationDate);
-                    if (observed == null) {
-                        logger.warn("Unparseable HL7 observation time for lab " + LogSafe.sanitize(lab_no)
-                                + "; filing the measurement as observed now");
-                        observed = new Date();
-                    }
                     m.setDateObserved(observed);
 
                     m.setAppointmentNo(0);
@@ -495,10 +566,10 @@ public class Hl7textResultsData {
 
     /**
      * The value a result is filed as: the text {@code HL7_LAB_MEASUREMENT_FILTER} matches, in the
-     * lab's own case. {@code null} when the filter does not match or the match is longer than a
-     * measurement holds; the full result stays in the report.
+     * lab's own case. {@code null} when the filter does not match the first line or the match is longer
+     * than a measurement holds; the full result stays in the report.
      */
-    private static String projectableValue(String result, String lab, int obr, int obx) {
+    static String projectableValue(String result, String lab, int obr, int obx) {
         return projectableValue(result, "lab " + LogSafe.sanitize(lab) + ", OBX " + obr + "-" + obx);
     }
 
@@ -507,12 +578,24 @@ public class Hl7textResultsData {
     // Locale.ROOT folding is only for the clinic's result filter, never identity or authorization.
     private static String projectableValue(String result, String context) {
         if (result == null || result.isEmpty() || "DNR".equals(result)) return null;
-        String trimmed = StringUtils.trimToEmpty(result).replaceAll("\\<br\\s?/?\\>", "").trim();
+        // The next line of a result is a new word: "5.5" above "6.1" must not be filed as 5.56.1. Only a ruled
+        // block stays in one piece, which is too long for a measurement.
+        List<String> lines = Stream.of(StringUtils.trimToEmpty(result)
+                        .replaceAll("(?<=[-=.]{2})<br\\s?/?>(?=[-=.]{2})", "").split("<br\\s?/?>"))
+                .map(String::trim).filter(line -> !line.isEmpty()).toList();
+        String trimmed = String.join(" ", lines);
         Locale locale = Locale.ROOT;
         String shadow = trimmed.toLowerCase(locale);
         Matcher match = Pattern.compile(CarlosProperties.getInstance()
                 .getProperty("HL7_LAB_MEASUREMENT_FILTER", ".*")).matcher(shadow);
         if (!match.find()) return null;
+        if (lines.size() > 1 && match.end() - match.start() < shadow.length()) {
+            // The value stands on the first line. What the filter finds in a remark below it, such as
+            // "recollected 2026-03-11", is no value; only a filter that takes the whole result files every line.
+            trimmed = lines.getFirst();
+            shadow = trimmed.toLowerCase(locale);
+            if (!match.reset(shadow).find()) return null;
+        }
         int start = originalBoundary(trimmed, shadow, match.start(), locale);
         int end = originalBoundary(trimmed, shadow, match.end(), locale);
         if (start < 0 || end < 0) {
@@ -1239,40 +1322,5 @@ public class Hl7textResultsData {
         }
 
         return labResults;
-    }
-
-    private static String[] splitRefRange(String refRangeTxt) {
-        refRangeTxt = refRangeTxt.trim();
-        String[] refRange = {"", "", ""};
-        String numeric = "-. 0123456789";
-        boolean textual = false;
-        if (refRangeTxt == null || refRangeTxt.length() == 0) return refRange;
-
-        for (int i = 0; i < refRangeTxt.length(); i++) {
-            if (!numeric.contains(refRangeTxt.subSequence(i, i + 1))) {
-                if (i > 0 || (refRangeTxt.charAt(i) != '>' && refRangeTxt.charAt(i) != '<')) {
-                    textual = true;
-                    break;
-                }
-            }
-        }
-        if (textual) {
-            refRange[0] = refRangeTxt;
-        } else {
-            if (refRangeTxt.charAt(0) == '>') {
-                refRange[1] = refRangeTxt.substring(1).trim();
-            } else if (refRangeTxt.charAt(0) == '<') {
-                refRange[2] = refRangeTxt.substring(1).trim();
-            } else {
-                String[] tmp = refRangeTxt.split("-");
-                if (tmp.length == 2) {
-                    refRange[1] = tmp[0].trim();
-                    refRange[2] = tmp[1].trim();
-                } else {
-                    refRange[0] = refRangeTxt;
-                }
-            }
-        }
-        return refRange;
     }
 }

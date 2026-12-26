@@ -495,6 +495,13 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                                                       data-note-action="client" data-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/demographic/DemographicEdit?demographic_no=<%= SafeEncode.forUriComponent(note.getLocation()) %>">client</a>
             </div>
             <%
+                    if (note.hasNewerRevision()) {
+            %>
+            <div class="group-note-newer-version" style="background-color:#33FFCC; text-align:right">
+                <fmt:message key="encounter.groupNote.newerVersion.msg"/>
+            </div>
+            <%
+                    }
                 }
 
                 if (!note.isDocument() && !note.isCpp() && !note.isEformData() && !note.isEncounterForm() && !note.isInvoice() && !note.isEmailNote()) {

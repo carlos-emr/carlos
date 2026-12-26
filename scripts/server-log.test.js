@@ -25,25 +25,31 @@ const BEFORE_FIX = [
   '',
 ].join('\n');
 
-// What a rejected insert logs once clean no longer runs in the failed session.
+// What a rejected insert logs once clean no longer runs in the failed session: the database's own message in
+// Hibernate's warning, and at ERROR the types of the failure and where it arose.
+const UPLOAD = '[lab-upload 00000000-0000-4000-8000-000000000001] ';
 const AFTER_FIX = [
-  `2026-10-08 11:00:01,101 WARN  hibernate.SqlExceptionHelper (SqlExceptionHelper.java:145) - SQL Error: 1644, SQLState: 45000`,
-  `2026-10-08 11:00:01,140 INFO  upload.MessageUploader (MessageUploader.java:662) - Not cleaning up a failed lab upload: its transaction is already rollback-only, so nothing it wrote can commit`,
-  `2026-10-08 11:00:01,141 ERROR handlers.HL7Handler (HL7Handler.java:88) - Could not upload message`,
-  `org.hibernate.exception.GenericJDBCException: could not execute statement [(conn=44) ${PROBE}] [insert into hl7TextInfo (...) values (...)]`,
-  `\tat org.hibernate.exception.internal.StandardSQLExceptionConverter.convert(StandardSQLExceptionConverter.java:63)`,
-  `Caused by: java.sql.SQLException: (conn=44) ${PROBE}`,
+  `2026-10-08 11:00:01,101 WARN  spi.SqlExceptionHelper (SqlExceptionHelper.java:143) - ${UPLOAD}HHH000247: ErrorCode: 1644, SQLState: 45000`,
+  `2026-10-08 11:00:01,102 WARN  spi.SqlExceptionHelper (SqlExceptionHelper.java:144) - ${UPLOAD}(conn=44) ${PROBE}`,
+  `2026-10-08 11:00:01,140 INFO  upload.MessageUploader (MessageUploader.java:662) - ${UPLOAD}Not cleaning up a failed lab upload: its transaction is already rollback-only, so nothing it wrote can commit`,
+  `2026-10-08 11:00:01,141 ERROR handlers.HL7Handler (HL7Handler.java:98) - ${UPLOAD}Could not upload message: `,
+  `org.hibernate.exception.JDBCConnectionException`,
+  `  at org.hibernate.exception.internal.StandardSQLExceptionConverter.convert:34`,
+  `  [remaining frames omitted]`,
+  `Caused by: java.sql.SQLTransientConnectionException`,
+  `  at org.mariadb.jdbc.export.ExceptionFactory.createException:333`,
   '',
 ].join('\n');
 
 test('splitLogEvents keeps stack lines with the event that precedes them', () => {
   const events = splitLogEvents(AFTER_FIX);
   assert.deepEqual(events.map((event) => [event.level, event.logger]), [
-    ['WARN', 'hibernate.SqlExceptionHelper'],
+    ['WARN', 'spi.SqlExceptionHelper'],
+    ['WARN', 'spi.SqlExceptionHelper'],
     ['INFO', 'upload.MessageUploader'],
     ['ERROR', 'handlers.HL7Handler'],
   ]);
-  assert.match(events[2].text, /Caused by: java\.sql\.SQLException/);
+  assert.match(events[3].text, /Caused by: java\.sql\.SQLTransientConnectionException/);
 });
 
 test('splitLogEvents drops text before the first event header', () => {
@@ -56,11 +62,42 @@ test('storageFailureLogProblems reports the pre-fix log: a session assertion and
   const problems = storageFailureLogProblems(BEFORE_FIX, PROBE);
   assert.equal(problems.length, 2);
   assert.match(problems[0], /Hibernate session assertion \(HHH000099\).*hibernate\.AssertionFailure/);
-  assert.match(problems[1], /no ERROR event carries the database's own message/);
+  assert.match(problems[1], /no ERROR event names the database's refusal/);
 });
 
-test('storageFailureLogProblems accepts the fixed log', () => {
+test('storageFailureLogProblems accepts the fixed log, with and without an upload reference', () => {
   assert.deepEqual(storageFailureLogProblems(AFTER_FIX, PROBE), []);
+  // The signed feed's uploads carry no reference.
+  assert.deepEqual(storageFailureLogProblems(AFTER_FIX.replaceAll(UPLOAD, ''), PROBE), []);
+});
+
+test('storageFailureLogProblems refuses an ERROR that quotes the database, which can repeat a value of the report', () => {
+  for (const quoted of [
+    AFTER_FIX.replace('org.hibernate.exception.JDBCConnectionException',
+      `$&: could not execute statement [(conn=44) ${PROBE}] [insert into hl7TextInfo (...) values (...)]`),
+    AFTER_FIX.replace('Caused by: java.sql.SQLTransientConnectionException', `$&: (conn=44) ${PROBE}`),
+    `${AFTER_FIX}2026-10-08 11:00:01,142 ERROR handlers.HL7Handler (HL7Handler.java:99) - ${UPLOAD}${PROBE}\n`,
+  ]) {
+    const problems = storageFailureLogProblems(quoted, PROBE);
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /ERROR event quotes the database's own message/);
+  }
+});
+
+test('storageFailureLogProblems ties the refusal at ERROR to the database message of the same upload', () => {
+  const another = UPLOAD.replace('000001', '000002');
+  const warning = AFTER_FIX.split('\n')[1];
+  for (const unrelated of [
+    AFTER_FIX.replace(PROBE, 'Another refusal'),
+    AFTER_FIX.replace(`${warning}\n`, ''),
+    AFTER_FIX.replace(warning, warning.replace(UPLOAD, another)),
+    AFTER_FIX.replace(warning, warning.replace(UPLOAD, '')),
+    AFTER_FIX.replace(warning, warning.replace('spi.SqlExceptionHelper', 'other.Reader')),
+  ]) {
+    const problems = storageFailureLogProblems(unrelated, PROBE);
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /no refusal at ERROR belongs to the upload/);
+  }
 });
 
 test('storageFailureLogProblems says so when nothing was logged, e.g. the wrong unit was named', () => {
@@ -102,7 +139,7 @@ test('serverLogFromEnvironment reads only what a log file gained after the mark'
     const mark = reader.mark();
     fs.appendFileSync(file, AFTER_FIX);
     const events = splitLogEvents(reader.since(mark));
-    assert.equal(events.length, 3);
+    assert.equal(events.length, 4);
     assert.ok(events.every((event) => !event.text.includes('before the check')));
 
     // A log rotated or truncated below the mark is read from its start rather than skipped.
@@ -127,7 +164,7 @@ test('serverLogFromEnvironment reads a replaced log from its start even when it 
     fs.renameSync(replacement, file);
 
     const events = splitLogEvents(reader.since(mark));
-    assert.equal(events.length, 6, 'the whole replacement log, not the part past the old offset');
+    assert.equal(events.length, 8, 'the whole replacement log, not the part past the old offset');
     assert.deepEqual(storageFailureLogProblems(reader.since(mark), PROBE), []);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -145,7 +182,7 @@ test('serverLogFromEnvironment reads a truncated log from its start even after i
     // copytruncate-style rotation: the same file is emptied and written again beyond its old length.
     fs.writeFileSync(file, `${AFTER_FIX}${AFTER_FIX}`);
 
-    assert.equal(splitLogEvents(reader.since(mark)).length, 6);
+    assert.equal(splitLogEvents(reader.since(mark)).length, 8);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -159,7 +196,7 @@ test('serverLogFromEnvironment keeps reading after the mark when the same log on
     const reader = serverLogFromEnvironment({ LAB_UPLOAD_SERVER_LOG: file });
     const emptyMark = reader.mark();
     fs.appendFileSync(file, AFTER_FIX);
-    assert.equal(splitLogEvents(reader.since(emptyMark)).length, 3, 'a mark taken on an empty log');
+    assert.equal(splitLogEvents(reader.since(emptyMark)).length, 4, 'a mark taken on an empty log');
 
     const mark = reader.mark();
     fs.appendFileSync(file, BEFORE_FIX);

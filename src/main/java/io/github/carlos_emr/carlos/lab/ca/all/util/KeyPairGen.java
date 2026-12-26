@@ -30,9 +30,16 @@
 
 package io.github.carlos_emr.carlos.lab.ca.all.util;
 
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.NoSuchAlgorithmException;
+import java.security.ProviderException;
+import java.security.Signature;
+import java.security.spec.PKCS8EncodedKeySpec;
+import java.security.spec.X509EncodedKeySpec;
 
 import org.apache.commons.codec.binary.Base64;
 import org.apache.logging.log4j.Logger;
@@ -46,6 +53,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 public final class KeyPairGen {
 
     private static Logger logger = MiscUtils.getLogger();
+    private static final byte[] SERVER_KEY_CHECK = "CARLOS lab server key check".getBytes(StandardCharsets.US_ASCII);
 
     /**
      * Creates a new instance of KeyPairGen
@@ -197,13 +205,13 @@ public final class KeyPairGen {
 
     /**
      * Create and store the key pair for a client service (a lab or eData uploader), but only when
-     * the CARLOS ("oscar") key pair already exists.
+     * the CARLOS ("oscar") key pair exists and works.
      *
      * <p>The client needs two keys: its own private key and the CARLOS public key. The CARLOS key
-     * is read first, and nothing is generated or stored without it. A stored client key takes its
-     * service name for good: a retry with the same name is refused as a duplicate, and the Key
-     * Manager cannot delete a key. Storing the client key before finding the CARLOS key missing
-     * therefore left a name that could be neither retried nor removed (issue #6009).</p>
+     * is tried out first, and nothing is generated or stored if the server could not decrypt with it.
+     * A stored client key takes its service name for good: a retry with the same name is refused as a
+     * duplicate, and the Key Manager cannot delete a key. Storing the client key before finding the
+     * CARLOS key missing therefore left a name that could be neither retried nor removed (issue #6009).</p>
      *
      * @param name the client service name; must not be {@code "oscar"}, which names the CARLOS key pair
      * @param type the lab type the service uploads
@@ -230,11 +238,17 @@ public final class KeyPairGen {
         if (carlosKey == null) {
             return new ClientKeys(ClientKeyStatus.CARLOS_KEY_MISSING, null, null);
         }
-        String carlosPublicKey = carlosKey.getPublicKey();
-        if (carlosPublicKey == null || carlosPublicKey.isBlank()) {
+        String storedPublicKey = carlosKey.getPublicKey();
+        if (storedPublicKey == null || storedPublicKey.isBlank()) {
             // The row exists, so it cannot be created again from the page; handing the client an
             // empty public key would only move the failure to its first upload.
             logger.error("The CARLOS key pair is stored without a public key");
+            return new ClientKeys(ClientKeyStatus.FAILED, null, null);
+        }
+
+        String carlosPublicKey = verifiedServerPublicKey(storedPublicKey, carlosKey.getPrivateKey());
+        if (carlosPublicKey == null) {
+            logger.error("The stored CARLOS key pair is damaged");
             return new ClientKeys(ClientKeyStatus.FAILED, null, null);
         }
 
@@ -243,5 +257,31 @@ public final class KeyPairGen {
             return new ClientKeys(ClientKeyStatus.FAILED, null, null);
         }
         return new ClientKeys(ClientKeyStatus.CREATED, clientPrivateKey, carlosPublicKey);
+    }
+
+    /**
+     * Signs a fixed text with the stored private key and checks the signature with the stored public key.
+     *
+     * @return the public key without stray characters, or {@code null} when the two halves are not one working pair
+     */
+    private static String verifiedServerPublicKey(String publicKey, String privateKey) {
+        if (privateKey == null || privateKey.isBlank()) {
+            return null;
+        }
+        try {
+            KeyFactory rsa = KeyFactory.getInstance("RSA");
+            var publicRsa = rsa.generatePublic(new X509EncodedKeySpec(Base64.decodeBase64(publicKey)));
+            var privateRsa = rsa.generatePrivate(new PKCS8EncodedKeySpec(Base64.decodeBase64(privateKey)));
+            Signature proof = Signature.getInstance("SHA256withRSA");
+            proof.initSign(privateRsa);
+            proof.update(SERVER_KEY_CHECK);
+            byte[] signed = proof.sign();
+            proof.initVerify(publicRsa);
+            proof.update(SERVER_KEY_CHECK);
+            return proof.verify(signed) ? Base64.encodeBase64String(publicRsa.getEncoded()) : null;
+        } catch (GeneralSecurityException | IllegalArgumentException | ProviderException e) {
+            // Provider details may include input data. The caller logs only the generic failure.
+            return null;
+        }
     }
 }

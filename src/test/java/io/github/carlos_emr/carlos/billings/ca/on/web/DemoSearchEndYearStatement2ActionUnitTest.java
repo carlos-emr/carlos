@@ -115,7 +115,7 @@ class DemoSearchEndYearStatement2ActionUnitTest extends CarlosUnitTestBase {
         demo.setHin("9876543225");
         demo.setAddress("1 Main");
         demo.setCity("Hamilton");
-        demo.setProvince("ON");
+        demo.setProvince("CA-ON");
         demo.setPhone("555-555-5555");
         demo.setPhone2("");
         when(mockService.findUniquePatient(any(), any(), any(), any())).thenReturn(demo);
@@ -131,6 +131,7 @@ class DemoSearchEndYearStatement2ActionUnitTest extends CarlosUnitTestBase {
         PatientEndYearStatementSummary bean = (PatientEndYearStatementSummary) summary;
         assertThat(bean.getPatientNo()).isEqualTo("CHART1");
         assertThat(bean.getHin()).isEqualTo("9876543225");
+        assertThat(bean.getAddress()).isEqualTo("1 Main Hamilton ON");
     }
 
     @Test

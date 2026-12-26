@@ -27,6 +27,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
 import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdCryptoContext;
@@ -36,8 +37,10 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdStrictJsonReader;
 
+import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Loads the persisted {@link OneIdProfileConfig}, deserializes its active or draft
@@ -179,6 +182,28 @@ public class OneIdProfileRuntimeLoader {
         } catch (Exception e) {
             throw new IllegalStateException("Unable to parse ONE ID registration profile JSON", e);
         }
+    }
+
+    /**
+     * Parses a stored draft for the settings page and the draft checks.
+     *
+     * <p>A draft saved while the broker's bare origin was the default issuer gets the issuer its
+     * environment publishes. No ONE ID token carries the bare origin, so such a draft could never
+     * sign anyone in. The new value was not on the page when the draft was confirmed, so it has to
+     * be confirmed again before activation.</p>
+     *
+     * @param json String serialized draft profile
+     * @return OneIdRegistrationProfile deserialized draft
+     */
+    public static OneIdRegistrationProfile parseDraftProfileJson(String json) {
+        OneIdRegistrationProfile draft = parseProfileJson(json);
+        if (draft.getEnvironment() != null && OneIdEnvironment.isBareBrokerOrigin(draft.getIssuer())) {
+            draft.setIssuer(draft.getEnvironment().getPublishedIssuer());
+            Set<String> provisional = new LinkedHashSet<>(draft.getProvisionalFields());
+            provisional.add("issuer");
+            draft.setProvisionalFields(provisional);
+        }
+        return draft;
     }
 
     /**

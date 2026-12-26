@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.integration.smart.web;
 
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartClient;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
@@ -87,11 +86,34 @@ public class ViewSmartClients2Action extends ActionSupport {
             return NONE;
         }
 
-        List<SmartClient> clients = adminService.listClients(loggedInInfo);
-        request.setAttribute("smartAdminLocale", LocaleUtils.resolveBundleLocale(request));
-        request.setAttribute("smartClients", clients);
-        request.setAttribute("canWriteSmart", Boolean.valueOf(
-                securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null)));
+        fillPage(request, adminService, loggedInInfo,
+                securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null));
+        setOutcome(request);
         return SUCCESS;
+    }
+
+    /** Names what the button did that led back to this page; those actions put it in the address. */
+    private static void setOutcome(HttpServletRequest request) {
+        for (String outcome : List.of("saved", "rotated", "withdrawn")) {
+            if ("1".equals(request.getParameter(outcome))) {
+                request.setAttribute("smartOutcome", "smart.admin.done." + outcome);
+                return;
+            }
+        }
+        String revoked = request.getParameter("revoked");
+        if (revoked != null && revoked.matches("[0-9]{1,9}")) {
+            request.setAttribute("smartOutcome", "smart.admin.done.revoked");
+            request.setAttribute("smartOutcomeCount", Integer.valueOf(revoked));
+        }
+    }
+
+    /** Sets what the page needs, here and where a refused entry shows the page again. */
+    static void fillPage(
+            HttpServletRequest request, SmartAdminService adminService, LoggedInInfo loggedInInfo, boolean canWrite) {
+        request.setAttribute("smartAdminLocale", LocaleUtils.resolveBundleLocale(request));
+        request.setAttribute("smartClients", adminService.listClients(loggedInInfo));
+        request.setAttribute("smartSigningKeys",
+                adminService.listSigningKeys(loggedInInfo).stream().map(SmartSigningKeyDto::of).toList());
+        request.setAttribute("canWriteSmart", canWrite);
     }
 }

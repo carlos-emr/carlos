@@ -465,6 +465,32 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         assertThat(waitingListNotes("Y")).containsExactly("Original note", "First note");
     }
 
+    /** MariaDB before 11.6.2 does not refuse the second save, so the save itself must read the newer row. */
+    @Test
+    @DisplayName("should keep identifiers that another save stored after this transaction first read the patient")
+    void shouldKeepNewerIdentifiers_whenRestUpdateStartedFromAnOlderSnapshot() {
+        TransactionTemplate olderSnapshot = new TransactionTemplate(transactions);
+        olderSnapshot.setIsolationLevel(physicalMariaDb() ? TransactionDefinition.ISOLATION_REPEATABLE_READ
+                : TransactionDefinition.ISOLATION_READ_COMMITTED);
+        TransactionTemplate otherSave = new TransactionTemplate(transactions);
+        otherSave.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        olderSnapshot.executeWithoutResult(status -> {
+            if (physicalMariaDb()) {
+                jdbc.execute("SET SESSION innodb_snapshot_isolation = OFF");
+            }
+            assertThat(patients.getDemographicById(patientId).getSin()).isNotEqualTo("FAKE-NEW-SIN");
+            otherSave.executeWithoutResult(inner -> jdbc.update(
+                    "update demographic set sin = ?, hin = ? where demographic_no = ?",
+                    "FAKE-NEW-SIN", "FAKE-NEW-HIN", patientId));
+            put(restPayload("Second"));
+        });
+
+        assertThat(jdbc.queryForMap("select sin, hin, first_name from demographic where demographic_no = ?", patientId))
+                .containsEntry("sin", "FAKE-NEW-SIN").containsEntry("hin", "FAKE-NEW-HIN")
+                .containsEntry("first_name", "Second");
+    }
+
     @Test
     @DisplayName("should retire the replacement row when removal starts before the REST note write commits")
     void shouldRetireTheLatestWaitingListEntry_whenRemovalOverlapsRestUpdate() {
@@ -1192,6 +1218,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
     private DemographicTo1 put(Writes resource, DemographicTo1 data) {
         try (MockedStatic<SpringUtils> beans = mockStatic(SpringUtils.class)) {
             beans.when(() -> SpringUtils.getBean(WaitingListDao.class)).thenReturn(waitingLists);
+            beans.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
             beans.when(() -> SpringUtils.getBean(DemographicDao.class)).thenReturn(patients);
             beans.when(() -> SpringUtils.getBean(PhoneOriginalDao.class)).thenReturn(phoneOriginals);
             return resource.updateDemographicData(data);

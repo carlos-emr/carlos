@@ -367,6 +367,61 @@
         });
     }
 
+    /** Shows on the open page that the report is in this patient's chart now. */
+    function showLinkedPatient(reportId, patientDisplayName, result) {
+        var idStr = String(reportId);
+        var statusContainer = document.getElementById('demostatus' + idStr);
+        if (statusContainer) {
+            clearChildren(statusContainer);
+            var msgSpan = document.createElement('span');
+            msgSpan.className = 'hrm-demo-status';
+            msgSpan.textContent = result.message || 'Linked';
+            statusContainer.appendChild(msgSpan);
+            statusContainer.appendChild(document.createTextNode(' '));
+            if (patientDisplayName) {
+                statusContainer.appendChild(document.createTextNode(patientDisplayName + ' '));
+            }
+            var unlinkAnchor = document.createElement('a');
+            unlinkAnchor.href = '#';
+            unlinkAnchor.onclick = function (event) {
+                if (event && typeof event.preventDefault === 'function') {
+                    event.preventDefault();
+                }
+                carlosHrmUnlinkPatient(reportId);
+                return false;
+            };
+            unlinkAnchor.appendChild(document.createTextNode('(remove)'));
+            statusContainer.appendChild(unlinkAnchor);
+        }
+        var demoInputEl = document.getElementById('autocompletedemo' + idStr + 'hrm');
+        if (demoInputEl && demoInputEl.style) {
+            demoInputEl.style.display = 'none';
+        }
+        // The notice compared this report's former chart with that of another version.
+        var correction = document.getElementById('carlos-hrm-chart-correction' + idStr);
+        if (correction) {
+            correction.hidden = true;
+        }
+        setPatientActionButtonsEnabled(reportId, true);
+
+        if (Array.isArray(result.providers)) {
+            updateHrmProviderAssignments(reportId, result.providers);
+        } else if (result.mrpRouted === true) {
+            var rootEl = document.getElementById('hrmdoc_' + idStr);
+            var isInline = rootEl && rootEl.getAttribute && rootEl.getAttribute('data-inbox-inline') === 'true';
+            if (!isInline && global.location && typeof global.location.reload === 'function') {
+                global.location.reload();
+            } else {
+                var provStatusEl = document.getElementById('provstatus' + idStr);
+                if (provStatusEl) {
+                    provStatusEl.appendChild(document.createTextNode(
+                        (provStatusEl.textContent ? ' ' : '') + 'Routed to patient MRP.'
+                    ));
+                }
+            }
+        }
+    }
+
     function carlosHrmLinkPatient(reportId) {
         var idStr = String(reportId);
         var demoFindEl = document.getElementById('demofind' + idStr + 'hrm');
@@ -382,63 +437,48 @@
             demographicNo: demographicNo
         }, {
             onSuccess: function (result) {
-                var statusContainer = document.getElementById('demostatus' + idStr);
                 if (!result || result.success !== true) {
+                    var statusContainer = document.getElementById('demostatus' + idStr);
                     if (statusContainer) {
                         ensureDemoStatusSpan(statusContainer).textContent =
                             (result && result.message) || 'Unable to link patient.';
                     }
                     return;
                 }
-                if (statusContainer) {
-                    clearChildren(statusContainer);
-                    var msgSpan = document.createElement('span');
-                    msgSpan.className = 'hrm-demo-status';
-                    msgSpan.textContent = result.message || 'Linked';
-                    statusContainer.appendChild(msgSpan);
-                    statusContainer.appendChild(document.createTextNode(' '));
-                    if (patientDisplayName) {
-                        statusContainer.appendChild(document.createTextNode(patientDisplayName + ' '));
-                    }
-                    var unlinkAnchor = document.createElement('a');
-                    unlinkAnchor.href = '#';
-                    unlinkAnchor.onclick = function (event) {
-                        if (event && typeof event.preventDefault === 'function') {
-                            event.preventDefault();
-                        }
-                        carlosHrmUnlinkPatient(reportId);
-                        return false;
-                    };
-                    unlinkAnchor.appendChild(document.createTextNode('(remove)'));
-                    statusContainer.appendChild(unlinkAnchor);
-                }
-                if (demoInputEl && demoInputEl.style) {
-                    demoInputEl.style.display = 'none';
-                }
-                setPatientActionButtonsEnabled(reportId, true);
-
-                if (Array.isArray(result.providers)) {
-                    updateHrmProviderAssignments(reportId, result.providers);
-                } else if (result.mrpRouted === true) {
-                    var rootEl = document.getElementById('hrmdoc_' + idStr);
-                    var isInline = rootEl && rootEl.getAttribute && rootEl.getAttribute('data-inbox-inline') === 'true';
-                    if (!isInline && global.location && typeof global.location.reload === 'function') {
-                        global.location.reload();
-                    } else {
-                        var provStatusEl = document.getElementById('provstatus' + idStr);
-                        if (provStatusEl) {
-                            provStatusEl.appendChild(document.createTextNode(
-                                (provStatusEl.textContent ? ' ' : '') + 'Routed to patient MRP.'
-                            ));
-                        }
-                    }
-                }
+                showLinkedPatient(reportId, patientDisplayName, result);
             },
             onError: function (message) {
                 var statusContainer = document.getElementById('demostatus' + idStr);
                 if (statusContainer) {
                     ensureDemoStatusSpan(statusContainer).textContent = message;
                 }
+            }
+        });
+    }
+
+    /** Files the open version in the chart that staff moved another version to; the button names that patient. */
+    function carlosHrmFileWithOtherVersion(reportId, button) {
+        var idStr = String(reportId);
+        var demographicNo = button.getAttribute('data-demographic-no');
+        return postModify({
+            method: 'assignDemographic',
+            reportId: idStr,
+            demographicNo: demographicNo
+        }, {
+            onSuccess: function (result) {
+                if (!result || result.success !== true) {
+                    setStatusText('chartcorrectionstatus' + idStr,
+                        (result && result.message) || 'Unable to link patient.');
+                    return;
+                }
+                var demoFindEl = document.getElementById('demofind' + idStr + 'hrm');
+                if (demoFindEl) {
+                    demoFindEl.value = demographicNo;
+                }
+                showLinkedPatient(reportId, button.getAttribute('data-demographic-name'), result);
+            },
+            onError: function (message) {
+                setStatusText('chartcorrectionstatus' + idStr, message);
             }
         });
     }
@@ -511,6 +551,7 @@
                 if (Array.isArray(result.providers)) {
                     updateHrmProviderAssignments(reportId, result.providers);
                 }
+                updateUnknownRecipientNotice(reportId, result);
             },
             onError: function (message) {
                 setStatusText('provstatus' + idStr, message);
@@ -533,9 +574,40 @@
                 if (Array.isArray(result.providers)) {
                     updateHrmProviderAssignments(reportId, result.providers);
                 }
+                updateUnknownRecipientNotice(reportId, result);
             },
             onError: function (message) {
                 setStatusText('provstatus' + idStr, message);
+            }
+        });
+    }
+
+    /** The notice about a recipient CARLOS does not know goes when the server says that nobody is left to find. */
+    function updateUnknownRecipientNotice(reportId, result) {
+        var notice = document.getElementById('carlos-hrm-unknown-recipient' + String(reportId));
+        if (!notice) {
+            return;
+        }
+        notice.hidden = result.unknownRecipients === false;
+        // The report must stay in one inbox: without a provider the server refuses to take it off the list.
+        notice.querySelector('button').hidden = !Array.isArray(result.providers) || result.providers.length === 0;
+    }
+
+    function carlosHrmDismissUnknownRecipient(reportId) {
+        var statusId = 'unknownrecipientstatus' + String(reportId);
+        return postModify({
+            method: 'dismissUnknownRecipients',
+            reportId: String(reportId)
+        }, {
+            onSuccess: function (result) {
+                if (!result || result.success !== true) {
+                    setStatusText(statusId, (result && result.message) || 'Unable to update report.');
+                    return;
+                }
+                updateUnknownRecipientNotice(reportId, result);
+            },
+            onError: function (message) {
+                setStatusText(statusId, message);
             }
         });
     }
@@ -859,8 +931,10 @@
     global.updateHrmProviderAssignments = updateHrmProviderAssignments;
 
     global.carlosHrmLinkPatient = carlosHrmLinkPatient;
+    global.carlosHrmFileWithOtherVersion = carlosHrmFileWithOtherVersion;
     global.carlosHrmUnlinkPatient = carlosHrmUnlinkPatient;
     global.carlosHrmAssignProvider = carlosHrmAssignProvider;
+    global.carlosHrmDismissUnknownRecipient = carlosHrmDismissUnknownRecipient;
     global.carlosHrmActivateSubClass = carlosHrmActivateSubClass;
     global.carlosHrmDetachReport = carlosHrmDetachReport;
     global.carlosHrmPrintReport = carlosHrmPrintReport;

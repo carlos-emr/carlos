@@ -46,9 +46,12 @@ import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
+import io.github.carlos_emr.carlos.commn.model.FaxJob;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
+import io.github.carlos_emr.carlos.consultation.dto.ConsultationFaxRow;
+import io.github.carlos_emr.carlos.fax.core.FaxRecipient;
 import io.github.carlos_emr.carlos.managers.ConsultationSignatureService;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
@@ -73,6 +76,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.openpdf.text.DocumentException;
 import org.springframework.mock.web.MockHttpServletRequest;
 
@@ -200,6 +205,52 @@ class ConsultationPDFCreatorUnitTest extends CarlosUnitTestBase {
         new ConsultationPDFCreator(faxRequest, faxOut).printPdf(new LoggedInInfo());
         try (PDDocument faxPdf = Loader.loadPDF(faxOut.toByteArray())) {
             assertThat(new PDFTextStripper().getText(faxPdf)).contains("telecopy in error");
+        }
+    }
+
+    /** An earlier fax on record is not a copy of this letter, whether it was sent or failed. */
+    @ParameterizedTest
+    @EnumSource(value = FaxJob.STATUS.class, names = {"SENT", "ERROR", "CANCELLED"})
+    void shouldPrintNoCopyLine_whenTheSenderChoseNoCopies(FaxJob.STATUS earlier) throws Exception {
+        stubSimpleConsultation(105, 505, null);
+        when(faxClientLogDao.findConsultationFaxRows(105)).thenReturn(List.of(
+                new ConsultationFaxRow("4165550777", "FAKE Previous Consultant", earlier, new java.util.Date(500L))));
+
+        MockHttpServletRequest submitted = new MockHttpServletRequest();
+        submitted.setAttribute(ConsultationLetterDataAssembler.FAX_TRANSMISSION_ATTRIBUTE, Boolean.TRUE);
+        submitted.setAttribute(ConsultationLetterDataAssembler.FAX_COPY_TO_ATTRIBUTE, List.of());
+        assertThat(letterText(submitted, "105")).contains("telecopy in error").doesNotContain("CC:", "Previous Consultant");
+
+        MockHttpServletRequest previewed = new MockHttpServletRequest();
+        previewed.setParameter("fax", "true");
+        assertThat(letterText(previewed, "105")).contains("telecopy in error").doesNotContain("CC:", "Previous Consultant");
+    }
+
+    @Test
+    void shouldPrintOnlyTheChosenCopies_whenOlderFaxesAreOnRecord() throws Exception {
+        stubSimpleConsultation(106, 506, null);
+        when(faxClientLogDao.findConsultationFaxRows(106)).thenReturn(List.of(new ConsultationFaxRow(
+                "4165550777", "FAKE Previous Consultant", FaxJob.STATUS.SENT, new java.util.Date(500L))));
+
+        MockHttpServletRequest submitted = new MockHttpServletRequest();
+        submitted.setAttribute(ConsultationLetterDataAssembler.FAX_TRANSMISSION_ATTRIBUTE, Boolean.TRUE);
+        submitted.setAttribute(ConsultationLetterDataAssembler.FAX_COPY_TO_ATTRIBUTE,
+                List.of(new FaxRecipient("FAKE Chosen", "416-555-0199")));
+        assertThat(letterText(submitted, "106")).contains("CC:", "FAKE Chosen").doesNotContain("Previous Consultant");
+
+        MockHttpServletRequest previewed = new MockHttpServletRequest();
+        previewed.setParameter("fax", "true");
+        previewed.setParameter("additionalRecipient_name", "FAKE Chosen");
+        previewed.setParameter("additionalRecipient_fax", "416-555-0199");
+        assertThat(letterText(previewed, "106")).contains("CC:", "FAKE Chosen").doesNotContain("Previous Consultant");
+    }
+
+    private static String letterText(MockHttpServletRequest request, String requestId) throws Exception {
+        request.setAttribute("reqId", requestId);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        new ConsultationPDFCreator(request, out).printPdf(new LoggedInInfo());
+        try (PDDocument pdf = Loader.loadPDF(out.toByteArray())) {
+            return new PDFTextStripper().getText(pdf);
         }
     }
 

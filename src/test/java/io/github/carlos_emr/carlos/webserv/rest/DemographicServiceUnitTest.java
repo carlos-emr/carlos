@@ -278,6 +278,81 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             }
         }
 
+        @Test
+        void shouldGiveNumberNameAndTypeOnly_forTheProvidersListedWithAPatient() throws Exception {
+            authorizeRecord();
+            var providers = mock(ProviderDao.class);
+            var roles = mock(SecUserRoleDao.class);
+            injectDependency(service, "providerDao", providers);
+            injectDependency(service, "secUserRoleDao", roles);
+            var role = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
+            role.setProviderNo("FAKE-41");
+            for (String name : List.of("doctor", "nurse", "midwife")) {
+                when(roles.getSecUserRolesByRoleName(name)).thenReturn(List.of(role));
+            }
+            var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+            provider.setProviderNo("FAKE-41");
+            provider.setFirstName("FAKE-Ada");
+            provider.setLastName("FAKE-Nguyen");
+            provider.setProviderType("doctor");
+            provider.setProviderActivity("");
+            provider.setOhipNo("WITHHELD-ohip");
+            provider.setBillingNo("WITHHELD-billing");
+            provider.setAddress("WITHHELD-address");
+            provider.setWorkPhone("WITHHELD-workPhone");
+            provider.setEmail("WITHHELD-email");
+            provider.setComments("WITHHELD-comments");
+            when(providers.getProvider("FAKE-41")).thenReturn(provider);
+
+            String answer = new com.fasterxml.jackson.databind.ObjectMapper()
+                    .writeValueAsString(service.getDemographicData(42, List.of()));
+
+            var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(answer);
+            for (String list : List.of("doctors", "nurses", "midwives")) {
+                assertThat(json.path(list)).as(list).singleElement().satisfies(shown -> {
+                    assertThat(shown.path("providerNo").asText()).isEqualTo("FAKE-41");
+                    assertThat(shown.path("name").asText()).isEqualTo("FAKE-Nguyen, FAKE-Ada");
+                    assertThat(shown.path("providerType").asText()).isEqualTo("doctor");
+                });
+            }
+            assertThat(answer).doesNotContain("WITHHELD");
+        }
+
+        @Test
+        void shouldListEachRoleByItself_whenAPatientIsRead() throws Exception {
+            authorizeRecord();
+            var providers = mock(ProviderDao.class);
+            var roles = mock(SecUserRoleDao.class);
+            injectDependency(service, "providerDao", providers);
+            injectDependency(service, "secUserRoleDao", roles);
+            when(providers.getProvider(any())).thenAnswer(call ->
+                    new io.github.carlos_emr.carlos.commn.model.Provider(call.<String>getArgument(0)));
+            staff(roles, "doctor", "FAKE-1", "FAKE-2");
+            staff(roles, "nurse", "FAKE-3");
+            staff(roles, "midwife", "FAKE-2", "FAKE-4");
+            assertThat(staffLists()).containsExactly(List.of("FAKE-1", "FAKE-2"), List.of("FAKE-3"), List.of("FAKE-2", "FAKE-4"));
+
+            staff(roles, "midwife");
+            assertThat(staffLists()).as("a clinic without midwives")
+                    .containsExactly(List.of("FAKE-1", "FAKE-2"), List.of("FAKE-3"), List.of());
+        }
+
+        private void staff(SecUserRoleDao roles, String role, String... providerNumbers) {
+            when(roles.getSecUserRolesByRoleName(role)).thenReturn(java.util.Arrays.stream(providerNumbers).map(number -> {
+                var assignment = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
+                assignment.setProviderNo(number);
+                return assignment;
+            }).toList());
+        }
+
+        /** The provider numbers of the doctors, nurses and midwives in the answer about the patient. */
+        private List<List<String>> staffLists() throws Exception {
+            var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            var json = mapper.readTree(mapper.writeValueAsBytes(service.getDemographicData(42, List.of())));
+            return java.util.stream.Stream.of("doctors", "nurses", "midwives")
+                    .map(list -> json.path(list).findValuesAsText("providerNo")).toList();
+        }
+
         private void authorizeCategories(String... includes) {
             for (String include : includes) {
                 String securityObject = switch (include) {

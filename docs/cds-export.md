@@ -755,7 +755,7 @@ in the ProblemList scope (read plans `DISEASE_REGISTRY`, `DISEASE_REGISTRY_PRECI
   list shows it (`PartialDateDao.getDatePartial`), and a precision row of another field (the
   registry writes only field 4) names no date the list shows; both stay in the residual. A start
   date that is not a calendar day (MariaDB's zero date, which the packaged non-strict `sql_mode`
-  stores for a date the column cannot hold, as `dxResearchUpdate2Action` saves for a mistyped
+  stores for a date the column cannot hold, as earlier releases of the registry saved for a mistyped
   five-digit year), and a marker with no start date stored, give no OnsetDate, the stored values
   in the residual (rule `STORED_DATE_NOT_A_CALENDAR_DAY_CARRIED_IN_RESIDUAL`). These held the
   patient (`CDS_EXPORT_NATIVE_PROBLEM_REGISTRY_DATE_PRECISION_REQUIRES_REVIEW`,
@@ -893,8 +893,11 @@ note, a discontinued prescription or a shared group note was held (the ON demo d
 - `GroupNoteLink` is `OPERATIONAL` (rule `GROUP_NOTE_RECIPIENT_LINK`; its patient scope is
   removed). A group note is written in one chart and shown read-only in each recipient chart
   a row names (`GroupNoteAction`, `GroupNoteSelect2Action`; `CaseManagementView2Action`
-  shows it only when the facility enables group notes and to a provider with the note's
-  reporter role). The row carries only that linkage (note, recipient, created time,
+  shows it only when the facility enables group notes, to every provider who may open the
+  recipient chart; with programs on, only to one with the note's reporter role). A row names
+  one saved revision. Saving the note again leaves it there, unless the user answers that the
+  other charts get the new version (`GroupNoteCopies`); a recipient chart says when a newer
+  version exists. The row carries only that linkage (note, recipient, created time,
   anonymous placeholder client, active). The note is exported once with the chart that
   wrote it, under its own authorization. Copying it into a recipient's package would
   disclose another chart's note (group notes often name the other members) without that
@@ -1058,7 +1061,8 @@ declared `bin` rather than left undeclared or held. An Add HTML or Add Link docu
 (`AddEditHtml2Action`: status `H`, content in `document.docxml`, no file) is exported as Format
 Text with that HTML as `Content/TextContent` and FileExtensionAndVersion `html`, because the
 chart renders a non-blank `docxml` instead of any file; a link document's stored page carries its
-URL. Media is left out, since nothing in the document records how it was received. Capture reads
+URL. An imported OTN eConsult keeps only the digest of its import in `docxml`
+(`Document.isEconsultImportMarker`), so it is shown and exported as its stored file. Media is left out, since nothing in the document records how it was received. Capture reads
 only the files of live documents whose content is a file (`Plan.DOCUMENT_FILES`). A soft-deleted
 document (`status = 'D'`, `EDocUtil.deleteDocument`) or a deleted patient link is not shown in the
 chart and is not exported, as the legacy exporter exported active documents only; its document
@@ -1314,9 +1318,9 @@ context and schema are now built once):
   parser's routing (`HRMReportParser`) and `HrmProviderRoutingService` write 0; OSCAR 19's
   sign-off screen sent 1 or 0, and the migration copies its rows unchanged.
 - Notes is `[CARLOS HRM report source context]` with the report row (`hrmReport`: description,
-  category id, duplicate count, parent report, recipient, the patient identity the report named,
-  class and subclass names, dates), its patient links, every comment that was not deleted, with
-  its author's public name (`comments`, `providers`), every accompanying subclass with its active
+  category id, duplicate count, parent report, whether it was marked as independent, recipient,
+  the patient identity the report named, class and subclass names, dates), its patient links,
+  every comment that was not deleted, with its author's public name (`comments`, `providers`), every accompanying subclass with its active
   flag (`subClasses`), every sign-off, the message file state and the message values with no
   element (`message`: ReviewedDateTime, ReviewingOHIPPhysicianId, every TransactionInformation
   entry, and any value too long for its element). A comment with `deleted` 1 is not shown in the
@@ -1356,7 +1360,7 @@ still stops the job.
 A message that holds several reports no longer holds the patient
 (`CDS_EXPORT_HRM_REPORT_MULTIPLE_REPORTS_REQUIRES_REVIEW` is gone). The HRM schema allows it
 (`ReportsReceived` is unbounded), the HRM intake stores such a message as any other, and the
-viewer shows its first report. Every report is exported
+viewer shows its first report and says how many the message holds. Every report is exported
 (`CdsExportHospitalReportMapper.map(source, parsed, part, ...)`): the first as the chart's
 record of the message, with everything above and a Notes statement of how many reports the
 message holds; each further one as its own Reports entry from its own message values (content,
@@ -2823,8 +2827,9 @@ FileExtensionAndVersion `pdf`, FilePath of the encrypted attachment (staged as
 `REPORT_ATTACHMENT`, the path native documents use), Class of the record kind, SubClass naming the
 kind (or the form table and "revision n of m"), EventDateTime from the record's own date column at
 its true precision (a date stays a date; a local date-time becomes an offset date-time in the
-clinic zone, or stays a date when that local time is ambiguous or skipped; a missing or zero date
-gives none) and Notes stating that it is a CARLOS data summary. Every captured field of the record
+clinic zone, or stays a date when that local time is ambiguous or skipped; the time of an
+eReferral, which is stored in UTC, is converted to the clinic zone, and the summary marks the stored
+value it prints as UTC; a missing or zero date gives none) and Notes stating that it is a CARLOS data summary. Every captured field of the record
 is assessed `MAPPED` to `Reports/FilePath` (a withheld e-mail credential `OPERATIONAL` under
 `CARLOS_DATA_SUMMARY_CREDENTIAL_WITHHELD`) and checked by `CdsExportNativeFieldAssessmentValidator`;
 the patient inventory expects one Reports identity per planned record. The per-patient
@@ -5519,10 +5524,12 @@ OBX-5.1 payload when ED.5 is empty, decoded by ED.4 (A, Base64, Hex) or, undecla
 base64 when it decodes to a known signature or document length; raw RTF is a binary `.rtf`;
 anything else, including a declared encoding the payload does not satisfy, is a Text report.
 Bytes are staged as `REPORT_ATTACHMENT` at `Reports/<hash>.<ext>`, declared by their own
-signature; Notes carry the stored accession number and the observation's identification, and the
-report's acknowledgements are its ReportReviewed; its EventDateTime is the first of OBX-14 and
-OBR-7 that is a calendar time, and a sent time passed over or written without its offset is
-listed in the Notes JSON as `collectionTimesSent`. The inventory expects one Reports identity per
+signature; Notes carry the stored accession number and the observation's identification, and,
+because Reports has no counterpart of `BlockedTestResult`, say when the document is blocked (a
+`Blocked:` line and `"blocked":true` in the JSON); the report's acknowledgements are its
+ReportReviewed; its EventDateTime is the first of OBX-14 and OBR-7 that is a calendar time, and a
+sent time passed over or written without its offset is listed in the Notes JSON as
+`collectionTimesSent`. The inventory expects one Reports identity per
 document (`hl7TextMessage` + `lab:ordinal`) and names the document as not exported when Reports
 is not selected. A time is written at the precision the laboratory sent
 (`CdsExportNativeLaboratoryMapper.read`): a year, a month or a date as such, and one with hour or

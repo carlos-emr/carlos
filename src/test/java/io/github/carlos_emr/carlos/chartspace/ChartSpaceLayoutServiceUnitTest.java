@@ -81,7 +81,7 @@ class ChartSpaceLayoutServiceUnitTest {
         void shouldLayFamilyPracticeOut_asTheLegacyEchart() {
             ChartSpaceLayout layout = ChartSpacePreset.FAMILY_PRACTICE.layout();
             assertThat(layout.left()).containsExactly("familyDoctor", "preventions", "ticklers", "messenger", "documents",
-                    "labs", "hrm", "measurements", "consultations", "forms", "eforms");
+                    "labs", "hrm", "measurements", "consultations", "econsults", "forms", "eforms");
             assertThat(layout.top()).containsExactly("socialHistory", "medicalHistory", "concerns", "reminders");
             assertThat(layout.right()).containsExactly("diseaseRegistry", "familyHistory", "allergies", "medications",
                     "otherMeds", "riskFactors", "unresolvedIssues", "resolvedIssues", "dsAlerts", "careTeam");

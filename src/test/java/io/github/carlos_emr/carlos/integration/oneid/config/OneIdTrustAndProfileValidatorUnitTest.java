@@ -22,12 +22,16 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.config;
 
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -64,6 +68,73 @@ class OneIdTrustAndProfileValidatorUnitTest {
         profile.setCallbackUri("https://emr.clinic.example.ca/carlos/oneId/callback");
         profile.setPostLogoutRedirectUri("https://emr.clinic.example.ca/carlos/oneId/logoutReturn");
         profile.setActiveSigningKeyAlias("oneid-sign-2026");
+        profile.setProvisionalFields(Set.of());
+        return profile;
+    }
+
+    @ParameterizedTest(name = "{0} publishes {1}")
+    @CsvSource({
+            "PROD, https://login.oneidfederation.ehealthontario.ca/sso/oauth2/realms/root/realms/idaasoidc",
+            "PST, https://login.pst.oneidfederation.ehealthontario.ca/sso/oauth2/realms/root/realms/idaaspstoidc",
+            "PPE, https://login.ppe.oneidfederation.ehealthontario.ca:3443/sso/oauth2/realms/root/realms/idaasppeoidc",
+            "QA, https://login.qa.oneidfederation.ehealthontario.ca:2443/sso/oauth2/realms/root/realms/idaasqaoidc",
+            "DEV, https://login.dev.oneidfederation.ehealthontario.ca:1443/sso/oauth2/realms/root/realms/idaasdevoidc"})
+    @DisplayName("should start a draft with the issuer its environment publishes")
+    void shouldStartWithThePublishedIssuer_forEachEnvironment(OneIdEnvironment environment, String issuer) {
+        assertThat(environment.getPublishedIssuer()).isEqualTo(issuer);
+
+        OneIdRegistrationProfile draft = OneIdRegistrationProfile.defaultDraft("clinic-on-1", environment);
+
+        assertThat(draft.getIssuer()).isEqualTo(issuer);
+        // A built-in value is still one the clinic confirms against its registration.
+        assertThat(draft.getProvisionalFields()).contains("issuer");
+    }
+
+    @ParameterizedTest(name = "a {0} draft holding {1}")
+    @CsvSource({
+            "PST, https://login.pst.oneidfederation.ehealthontario.ca",
+            "PST, https://login.pst.oneidfederation.ehealthontario.ca/",
+            "PROD, https://login.oneidfederation.ehealthontario.ca",
+            // The test service's host in a draft for the production service.
+            "PROD, https://login.pst.oneidfederation.ehealthontario.ca"})
+    @DisplayName("should correct a stored draft that holds a bare host as issuer, and ask for its confirmation again")
+    void shouldCorrectTheIssuer_whenAStoredDraftHoldsABareHost(OneIdEnvironment environment, String storedIssuer) {
+        OneIdRegistrationProfile stored = validPstProfile();
+        stored.setEnvironment(environment);
+        stored.setIssuer(storedIssuer);
+
+        OneIdRegistrationProfile draft = OneIdProfileRuntimeLoader.parseDraftProfileJson(
+                OneIdProfileRuntimeLoader.serializeProfileJson(stored));
+
+        assertThat(draft.getIssuer()).isEqualTo(environment.getPublishedIssuer()).contains("/realms/");
+        assertThat(draft.getProvisionalFields()).containsExactly("issuer");
+        assertThat(validator.validateForIdentityActivation(draft, defaultPstTrustRoots()).errors())
+                .anyMatch(error -> error.contains("provisional") && error.contains("issuer"));
+    }
+
+    @Test
+    @DisplayName("should leave an issuer with a path, a missing one and the confirmations alone when a stored draft is read")
+    void shouldKeepTheIssuer_whenAStoredDraftHoldsAnotherValue() {
+        OneIdRegistrationProfile stored = validPstProfile();
+        for (String issuer : new String[] {
+                "https://login.pst.oneidfederation.ehealthontario.ca/sso/oauth2/realms/root/realms/idaaspstoidc",
+                "https://login.pst.oneidfederation.ehealthontario.ca/fake/registered", null}) {
+            stored.setIssuer(issuer);
+
+            OneIdRegistrationProfile draft = OneIdProfileRuntimeLoader.parseDraftProfileJson(
+                    OneIdProfileRuntimeLoader.serializeProfileJson(stored));
+
+            assertThat(draft.getIssuer()).isEqualTo(issuer);
+            assertThat(draft.getProvisionalFields()).isEmpty();
+        }
+    }
+
+    private static OneIdRegistrationProfile validProdProfile() {
+        OneIdRegistrationProfile profile = OneIdRegistrationProfile.defaultDraft("clinic-on-1", OneIdEnvironment.PROD);
+        profile.setClientId("carlos-prod-client-01");
+        profile.setCallbackUri("https://emr.clinic.example.ca/carlos/oneId/callback");
+        profile.setPostLogoutRedirectUri("https://emr.clinic.example.ca/carlos/oneId/logoutReturn");
+        profile.setActiveSigningKeyAlias("prod-sign-2026");
         profile.setProvisionalFields(Set.of());
         return profile;
     }
@@ -157,6 +228,8 @@ class OneIdTrustAndProfileValidatorUnitTest {
 
         assertThat(defaults.isAllowedGatewayUrl("https://provider.ehealthontario.ca/fhir/Immunization")).isTrue();
         assertThat(defaults.isAllowedGatewayUrl("https://provider.pst.ehealthontario.ca/fhir/Immunization")).isTrue();
+        assertThat(defaults.isAllowedGatewayUrl("https://provider.ontariohealth.ca/fhir/Immunization")).isTrue();
+        assertThat(defaults.isAllowedGatewayUrl("https://provider.pst.ontariohealth.ca/fhir/Immunization")).isTrue();
         assertThat(defaults.isAllowedGatewayUrl("https://evil.example.com/fhir/Immunization")).isFalse();
     }
 
@@ -246,6 +319,39 @@ class OneIdTrustAndProfileValidatorUnitTest {
     }
 
     @Test
+    @DisplayName("should refuse a PROD profile when any one of its addresses or audiences belongs to another environment")
+    void shouldRefuseProdProfile_whenAnAddressBelongsToAnotherEnvironment() {
+        OneIdEnvironment pst = OneIdEnvironment.PST;
+        String pstGateway = pst.getDefaultGatewayOrigin().orElseThrow();
+        Map<String, java.util.function.Consumer<OneIdRegistrationProfile>> strays = new java.util.LinkedHashMap<>();
+        strays.put("issuer", p -> p.setIssuer(pst.getOidcOrigin()));
+        strays.put("authorizeUrl", p -> p.setAuthorizeUrl(pst.getDefaultAuthorizeUrl()));
+        strays.put("tokenUrl", p -> p.setTokenUrl(pst.getDefaultTokenUrl()));
+        strays.put("revocationUrl", p -> p.setRevocationUrl(pst.getDefaultRevocationUrl()));
+        strays.put("jwksUrl", p -> p.setJwksUrl(pst.getDefaultJwksUrl()));
+        strays.put("endSessionUrl", p -> p.setEndSessionUrl(pst.getDefaultEndSessionUrl()));
+        strays.put("discoveryUrl", p -> p.setDiscoveryUrl(pst.getOidcOrigin() + "/.well-known"));
+        strays.put("canonicalAssertionAudience",
+                p -> p.setCanonicalAssertionAudience(pst.getCanonicalAssertionAudience()));
+        strays.put("revocationAssertionAudience",
+                p -> p.setRevocationAssertionAudience(pst.getCanonicalAssertionAudience()));
+        strays.put("gatewayBaseOrigin", p -> p.setGatewayBaseOrigin(pstGateway));
+        strays.put("allowedCoAudiences", p -> p.setAllowedCoAudiences(List.of(pstGateway)));
+
+        assertThat(validator.validateForIdentityActivation(validProdProfile(), defaultPstTrustRoots()).errors())
+                .isEmpty();
+        strays.forEach((field, stray) -> {
+            OneIdRegistrationProfile profile = validProdProfile();
+            stray.accept(profile);
+
+            assertThat(validator.validateForIdentityActivation(profile, defaultPstTrustRoots()).errors())
+                    .as(field)
+                    .singleElement().asString()
+                    .contains("PROD environment cannot reference addresses of another Ontario Health environment");
+        });
+    }
+
+    @Test
     @DisplayName("should validate ONE Access Provider Gateway prerequisites independently from Identity")
     void shouldGateGatewayActivation_whenGatewayFieldsIncompleteOrValid() {
         OneIdRegistrationProfile profile = validPstProfile();
@@ -254,14 +360,15 @@ class OneIdTrustAndProfileValidatorUnitTest {
         // Identity-only activation still passes while gateway-only provisional fields remain.
         assertThat(validator.validateForIdentityActivation(profile, defaultPstTrustRoots()).isValid()).isTrue();
 
-        // Gateway activation fails until gateway origin, client id, secret, mTLS, and 4-part versions are valid.
+        // Gateway activation fails until gateway origin, client id, mTLS, and 4-part versions are valid.
         OneIdRegistrationProfileValidator.ValidationResult failed =
-                validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), false);
+                validator.validateForGatewayActivation(profile, defaultPstTrustRoots());
         assertThat(failed.isValid()).isFalse();
         assertThat(failed.errors())
                 .anyMatch(e -> e.contains("gatewayClientId"))
-                .anyMatch(e -> e.contains("gatewayClientSecret"))
-                .anyMatch(e -> e.contains("gatewayMtlsKeystorePath"));
+                .anyMatch(e -> e.contains("gatewayMtlsKeystorePath"))
+                .as("a registration gives out no client secret (gateway specification 1.1.0, section 3.0)")
+                .noneMatch(e -> e.contains("gatewayClientSecret"));
 
         profile.setProvisionalFields(Set.of());
         profile.setGatewayClientId("gtwy-client-01");
@@ -270,12 +377,12 @@ class OneIdTrustAndProfileValidatorUnitTest {
         profile.setGatewaySubscribedProductVersions(Map.of("DHIR", "1.0.0.1", "DHDR", "2.1.0.0"));
 
         OneIdRegistrationProfileValidator.ValidationResult passed =
-                validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true);
+                validator.validateForGatewayActivation(profile, defaultPstTrustRoots());
         assertThat(passed.isValid()).isTrue();
 
         profile.setGatewaySubscribedProductVersions(Map.of("DHIR", "1.0"));
         OneIdRegistrationProfileValidator.ValidationResult badVersion =
-                validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true);
+                validator.validateForGatewayActivation(profile, defaultPstTrustRoots());
         assertThat(badVersion.isValid()).isFalse();
         assertThat(badVersion.errors()).anyMatch(e -> e.contains("<Major>.<minor>.<revision>.<build>"));
     }
@@ -356,11 +463,11 @@ class OneIdTrustAndProfileValidatorUnitTest {
     @DisplayName("should apply the resource profile checks to gateway activation as well")
     void shouldRefuseGatewayActivation_whenAResourceProfileIsInvalid() {
         OneIdRegistrationProfile profile = validGatewayProfile();
-        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true).isValid()).isTrue();
+        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots()).isValid()).isTrue();
 
         profile.setApprovedResourceProfiles(List.of("not an address"));
 
-        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true).errors())
+        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots()).errors())
                 .anyMatch(e -> e.contains("approvedResourceProfiles"));
     }
 
@@ -373,7 +480,7 @@ class OneIdTrustAndProfileValidatorUnitTest {
             profile.setGatewaySubscribedProductVersions(Map.of(name, "1.0.0.0"));
 
             OneIdRegistrationProfileValidator.ValidationResult result =
-                    validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true);
+                    validator.validateForGatewayActivation(profile, defaultPstTrustRoots());
 
             assertThat(result.isValid()).as("product name '%s'", name).isFalse();
             assertThat(result.errors()).as("product name '%s'", name)
@@ -386,7 +493,7 @@ class OneIdTrustAndProfileValidatorUnitTest {
         for (String name : new String[] {"DHDR", "dhdr", "DHDR-R4", "OLIS_2", "PCOI.v1", "1DHDR", "D".repeat(64)}) {
             OneIdRegistrationProfile profile = validGatewayProfile();
             profile.setGatewaySubscribedProductVersions(Map.of(name, "1.0.0.0"));
-            assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true).isValid())
+            assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots()).isValid())
                     .as("product name '%s'", name).isTrue();
         }
     }
@@ -397,7 +504,7 @@ class OneIdTrustAndProfileValidatorUnitTest {
         OneIdRegistrationProfile profile = validGatewayProfile();
         profile.setGatewaySubscribedProductVersions(Map.of("DHDR", ""));
 
-        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true).errors())
+        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots()).errors())
                 .anyMatch(e -> e.contains("<Major>.<minor>.<revision>.<build> for DHDR"));
     }
 
@@ -410,12 +517,12 @@ class OneIdTrustAndProfileValidatorUnitTest {
             products.put("P" + i, "1.0.0.0");
         }
         profile.setGatewaySubscribedProductVersions(products);
-        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true).errors())
+        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots()).errors())
                 .anyMatch(e -> e.contains("cannot exceed " + OneIdRegistrationProfileValidator.MAX_SUBSCRIBED_PRODUCTS));
 
         products.remove("P0");
         profile.setGatewaySubscribedProductVersions(products);
-        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true).isValid()).isTrue();
+        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots()).isValid()).isTrue();
     }
 
     @Test
@@ -453,7 +560,7 @@ class OneIdTrustAndProfileValidatorUnitTest {
         profile.setUaoSelectionSource(OneIdUaoSelectionSource.BROKER);
 
         // OntarioMD SSO03.01: the organisation is chosen in the EMR, never at Ontario Health's picker.
-        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true).errors())
+        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots()).errors())
                 .anyMatch(e -> e.contains("uaoSelectionSource must be RP_PICKER"));
         // Without the gateway the registered source is still accepted.
         assertThat(validator.validateForIdentityActivation(profile, defaultPstTrustRoots()).isValid()).isTrue();
@@ -467,6 +574,53 @@ class OneIdTrustAndProfileValidatorUnitTest {
         profile.setGatewayMtlsKeyAlias("gtwy-mtls-2026");
         profile.setGatewaySubscribedProductVersions(Map.of("DHDR", "1.0.0.0"));
         return profile;
+    }
+
+    @ParameterizedTest(name = "{0} at {1}")
+    @CsvSource({
+            // Gateway Transport Specification v1.1.0, section 8.0, table 4.
+            "PROD, https://provider.ontariohealth.ca", "PST, https://provider.pst.ontariohealth.ca",
+            // The addresses of its version 1.0, which clinics have stored.
+            "PROD, https://provider.ehealthontario.ca", "PST, https://provider.pst.ehealthontario.ca",
+            "PST, https://Provider.PST.ontariohealth.ca:443/"})
+    @DisplayName("should accept the published and the earlier gateway address of the environment, and know each as that environment's")
+    void shouldAcceptTheGatewayAddress_whenItIsPublishedForTheEnvironment(OneIdEnvironment environment, String address) {
+        OneIdRegistrationProfile profile = validGatewayProfile();
+        profile.useEnvironment(environment);
+        profile.setGatewayBaseOrigin(address);
+        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots()).errors()).isEmpty();
+
+        OneIdEnvironment other = environment == OneIdEnvironment.PROD ? OneIdEnvironment.PST : OneIdEnvironment.PROD;
+        profile.useEnvironment(other);
+        assertThat(OneIdRegistrationProfileValidator.holdsAddressOfAnotherEnvironment(profile)).isFalse();
+        profile.setGatewayBaseOrigin(address);
+        assertThat(OneIdRegistrationProfileValidator.holdsAddressOfAnotherEnvironment(profile)).isTrue();
+    }
+
+    @ParameterizedTest(name = "idle {0}, longest {1}: usable {2}")
+    @CsvSource({"900,3600,true", "60,300,true", "300,300,true", "59,3600,false", "0,3600,false", "-1,3600,false",
+            "60,299,false", "3601,3600,false"})
+    @DisplayName("should accept only limits that a connection is really given")
+    void shouldCheckTheLimitsOfAConnection_whenTheProfileIsValidated(int idle, int longest, boolean usable) {
+        OneIdRegistrationProfile profile = validPstProfile();
+        profile.setMaxIdleSeconds(idle);
+        profile.setMaxGrantLifetimeSeconds(longest);
+        List<String> errors = validator.validateForIdentityActivation(profile, defaultPstTrustRoots()).errors();
+        if (usable) {
+            assertThat(errors).isEmpty();
+        } else {
+            assertThat(errors).containsExactly("oneid.admin.settings.error.connectionLimits");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/fhir", "/?tenant=1", "#gateway"})
+    @DisplayName("should refuse a gateway address that holds more than the host")
+    void shouldRefuseTheGatewayAddress_whenItHoldsMoreThanTheHost(String rest) {
+        OneIdRegistrationProfile profile = validGatewayProfile();
+        profile.setGatewayBaseOrigin("https://provider.pst.ontariohealth.ca" + rest);
+        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots()).errors())
+                .containsExactly("oneid.admin.settings.error.gatewayOriginPath");
     }
 
     @Test

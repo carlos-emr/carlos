@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/OlisFailureCause.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 70,
+    "lines": 97.14285714285714,
+    "instructions": 97.24517906336088,
+    "branches": 88.33333333333333,
+    "sourceBlob": "69c253eb15a27953f1c4f3218e9db16731a40287"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

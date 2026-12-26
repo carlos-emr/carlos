@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -58,8 +59,11 @@ public class GroupNoteSelect2Action extends ActionSupport {
     private String demographicNo;
     private String programId;
     private String chartContext;
+    private String groupNoteId;
+    private int groupNoteCharts;
 
-    public record Member(String id, String name, boolean anonymous) { }
+    /** @param earlierVersion the chart still shows a version older than the one open now */
+    public record Member(String id, String name, boolean anonymous, boolean earlierVersion) { }
 
     @Override
     public String execute() throws Exception {
@@ -74,14 +78,21 @@ public class GroupNoteSelect2Action extends ActionSupport {
             request.setAttribute("groupNoteUnsaved", true);
             return SUCCESS;
         }
-        List<GroupNoteLink> existing = links.findLinksByNoteId(Integer.parseInt(selection.noteId()));
+        List<GroupNoteLink> existing = links.findLinksOfEveryRevision(Integer.parseInt(selection.noteId()));
         List<Member> members = members(selection, existing);
         List<Member> current = new ArrayList<>();
+        Set<Integer> listed = new HashSet<>();
+        Set<Integer> upToDate = new HashSet<>();
+        for (var link : existing) {
+            if (selection.noteId().equals(String.valueOf(link.getNoteId()))) upToDate.add(link.getDemographicNo());
+        }
         for (var link : existing) {
             if (!link.isActive() || !canRead(selection.login(), link.getDemographicNo())) continue;
+            // A patient linked on two revisions of the note is one member of the group.
+            if (!listed.add(link.getDemographicNo())) continue;
             Demographic client = demographics.getDemographic(String.valueOf(link.getDemographicNo()));
             if (client != null) current.add(new Member(String.valueOf(link.getDemographicNo()),
-                    client.getFormattedName(), link.isAnonymous()));
+                    client.getFormattedName(), link.isAnonymous(), !upToDate.contains(link.getDemographicNo())));
         }
         request.setAttribute("groupNoteMembers", members);
         request.setAttribute("groupNoteCurrentMembers", current);
@@ -106,7 +117,7 @@ public class GroupNoteSelect2Action extends ActionSupport {
             if (Integer.parseInt(count) != 0) return refuse(response, 400, null);
         }
         Set<String> available = new LinkedHashSet<>();
-        List<GroupNoteLink> existing = links.findLinksByNoteId(Integer.parseInt(selection.noteId()));
+        List<GroupNoteLink> existing = links.findLinksOfEveryRevision(Integer.parseInt(selection.noteId()));
         for (Member member : members(selection, existing)) available.add(member.id());
         Set<String> selected = new LinkedHashSet<>();
         String[] posted = request.getParameterValues("group_client_id");
@@ -134,6 +145,8 @@ public class GroupNoteSelect2Action extends ActionSupport {
             }
         }
         saveGroupNote(selection.login(), detached, programId);
+        groupNoteId = selection.noteId();
+        groupNoteCharts = selected.size();
         // Do not publish over another editor which became current while the persistence call ran.
         synchronized (WebUtils.getSessionMutex(request.getSession())) {
             if (request.getSession().getAttribute(selection.formKey()) == selection.form()
@@ -232,7 +245,7 @@ public class GroupNoteSelect2Action extends ActionSupport {
             if (patient == null || demographicNo.equals(patient.toString())
                     || !canRead(selection.login(), patient) || !canWriteRecipient(selection.login(), patient)) continue;
             Demographic client = demographics.getDemographic(patient.toString());
-            if (isNamedRecipient(client)) result.add(new Member(patient.toString(), client.getFormattedName(), false));
+            if (isNamedRecipient(client)) result.add(new Member(patient.toString(), client.getFormattedName(), false, false));
         }
         return result;
     }
@@ -256,13 +269,7 @@ public class GroupNoteSelect2Action extends ActionSupport {
     }
 
     private boolean canWriteRecipient(LoggedInInfo login, int patient) {
-        String target = Integer.toString(patient);
-        String provider = login.getLoggedInProviderNo();
-        return security.isAllowedAccessToPatientRecord(login, patient)
-                && security.hasPrivilege(login, "_eChart", "w", target)
-                && security.hasPrivilege(login, "_casemgmt.notes", "w", target)
-                && !notes.hasAccessRight("note-read-only", "access", provider, target, programId)
-                && notes.isClientInProgramDomain(provider, target);
+        return GroupNoteCopies.mayWriteIn(security, notes, login, patient, programId);
     }
 
     private static String positive(String value) {
@@ -294,4 +301,7 @@ public class GroupNoteSelect2Action extends ActionSupport {
     public String getDemographicNo() { return demographicNo; }
     public String getProgramId() { return programId; }
     public String getChartContext() { return chartContext; }
+    public String getGroupNoteId() { return groupNoteId; }
+    /** How many other charts the note was just entered in, for the chart window that asks about them on its next save. */
+    public int getGroupNoteCharts() { return groupNoteCharts; }
 }

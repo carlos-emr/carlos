@@ -30,9 +30,12 @@ import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.DateSearchType;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.Filter;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.Operation;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.PatientCount;
+import io.github.carlos_emr.carlos.commn.dao.LegacyLabInboxDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
 import io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxPatientFilter;
+import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -43,6 +46,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.IntPredicate;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.TransactionException;
@@ -82,6 +86,7 @@ public class CategoryData {
 
     private InboxPatientFilter patientFilter;
     private IntPredicate hrmPatientReadable;
+    private HrmVersionService hrmVersions;
 
     private DateSearchType activeDateSearchType;
     private boolean populated;
@@ -194,6 +199,15 @@ public class CategoryData {
     }
 
     /**
+     * Configures the version choice of the HRM list, so that a report counts once, as its newest version.
+     *
+     * @param versions HrmVersionService version service; {@code null} counts every stored version
+     */
+    public void setHrmVersions(HrmVersionService versions) {
+        this.hrmVersions = versions;
+    }
+
+    /**
      * Validates date bounds, resolves the configured date-search mode once, executes all
      * applicable category count queries, and publishes aggregated totals and sorted patient summaries.
      *
@@ -220,15 +234,13 @@ public class CategoryData {
                     : dao.count(filter, Operation.DOCUMENT_PATIENT, null);
             int matchedDocs = mergePatientCounts(assembledPatients, documentPatients, Operation.DOCUMENT_PATIENT);
 
-            Counts labPatients = patientFilter != null
-                    ? dao.count(filter, Operation.LAB_PATIENT, null, patientFilter::prepareLabs)
-                    : dao.count(filter, Operation.LAB_PATIENT, null);
+            Counts labPatients = countLabs(dao, filter, Operation.LAB_PATIENT, null);
             int matchedLabs = mergePatientCounts(assembledPatients, labPatients, Operation.LAB_PATIENT);
 
             boolean skipHrm = ABNORMAL_ONLY.equals(abnormalStatus);
             int matchedHrm = 0;
             if (!skipHrm) {
-                Counts hrmPatients = dao.count(filter, Operation.HRM_PATIENT, null);
+                Counts hrmPatients = countHrmPatients(dao, filter);
                 matchedHrm = mergePatientCounts(assembledPatients, hrmPatients, Operation.HRM_PATIENT);
             }
 
@@ -239,9 +251,7 @@ public class CategoryData {
                 nextUnmatchedDocs = (patientFilter != null
                         ? dao.count(filter, Operation.DOCUMENT_UNMATCHED, null, patientFilter::prepareDocuments)
                         : dao.count(filter, Operation.DOCUMENT_UNMATCHED, null)).total();
-                nextUnmatchedLabs = (patientFilter != null
-                        ? dao.count(filter, Operation.LAB_UNMATCHED, null, patientFilter::prepareLabs)
-                        : dao.count(filter, Operation.LAB_UNMATCHED, null)).total();
+                nextUnmatchedLabs = countLabs(dao, filter, Operation.LAB_UNMATCHED, null).total();
                 if (!skipHrm) {
                     nextUnmatchedHrm = dao.count(filter, Operation.HRM_UNMATCHED, null).total();
                 }
@@ -486,7 +496,7 @@ public class CategoryData {
         validateDateBounds();
         try {
             Filter filter = buildFilter(resolveOrReuseDateSearchType());
-            Counts counts = resolveCategoryDao().count(filter, Operation.HRM_PATIENT, null);
+            Counts counts = countHrmPatients(resolveCategoryDao(), filter);
             return mergePatientCounts(this.patients, counts, Operation.HRM_PATIENT);
         } catch (DataAccessException | PersistenceException | TransactionException failure) {
             throw new SQLException("Failed to execute inbox category count", failure);
@@ -503,6 +513,33 @@ public class CategoryData {
         return executeSingleOperation(Operation.HRM_UNMATCHED, null);
     }
 
+    /** Unmatched reports need no such choice: only reports filed to the same patients are versions of one another. */
+    private Counts countHrmPatients(InboxCategoryDao dao, Filter filter) throws SQLException {
+        Set<Integer> superseded = hrmVersions == null
+                ? Set.of()
+                : HRMResultsData.inboxVersions(hrmVersions, providerSearch ? targetProviderNo : null, status).superseded();
+        return superseded.isEmpty()
+                ? dao.count(filter, Operation.HRM_PATIENT, null)
+                : dao.count(filter, Operation.HRM_PATIENT, null,
+                        ids -> (patient, report) -> !superseded.contains(report));
+    }
+
+    /** Adds up HL7 labs and the lab types with tables of their own, for the types the inbox lists. */
+    private Counts countLabs(InboxCategoryDao dao, Filter filter, Operation operation, String demographicNo) throws SQLException {
+        Counts hl7 = patientFilter != null
+                ? dao.count(filter, operation, demographicNo, patientFilter::prepareLabs)
+                : dao.count(filter, operation, demographicNo);
+        int total = hl7.total();
+        List<PatientCount> patientCounts = new ArrayList<>(hl7.patients());
+        for (LegacyLabInboxDao.Source source : LegacyLabInboxDao.Source.listed()) {
+            Counts counts = SpringUtils.getBean(LegacyLabInboxDao.class).count(source, filter, operation,
+                    patientFilter == null ? null : ids -> patientFilter.prepareLabs(ids, source.labType()));
+            total += counts.total();
+            patientCounts.addAll(counts.patients());
+        }
+        return new Counts(total, patientCounts);
+    }
+
     private int executeSingleOperation(Operation operation, String demographicNo) throws SQLException {
         validateDateBounds();
         try {
@@ -512,11 +549,11 @@ public class CategoryData {
             if ((operation == Operation.DOCUMENT_PATIENT || operation == Operation.DOCUMENT_UNMATCHED)
                     && patientFilter != null) {
                 counts = dao.count(filter, operation, demographicNo, patientFilter::prepareDocuments);
-            } else if ((operation == Operation.LAB_PATIENT
+            } else if (operation == Operation.LAB_PATIENT
                     || operation == Operation.LAB_UNMATCHED
                     || operation == Operation.ABNORMAL
-                    || operation == Operation.NORMAL) && patientFilter != null) {
-                counts = dao.count(filter, operation, demographicNo, patientFilter::prepareLabs);
+                    || operation == Operation.NORMAL) {
+                counts = countLabs(dao, filter, operation, demographicNo);
             } else {
                 counts = dao.count(filter, operation, demographicNo);
             }

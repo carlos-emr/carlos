@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/fhir/OlisFhirConsentDetector.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 122,
-    "lines": 72.95,
-    "instructions": 76.75,
-    "branches": 52.9,
-    "sourceBlob": "a2894962998189efeac9af03b69202e208885fa6"
+    "executableLines": 103,
+    "lines": 78.64077669902913,
+    "instructions": 83.1896551724138,
+    "branches": 60.526315789473685,
+    "sourceBlob": "d6212a0ee0a93319c5c7fcdd24000f1eaf78a47f"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

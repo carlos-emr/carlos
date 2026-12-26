@@ -65,7 +65,7 @@ public final class EFormBrowserRenderPageServlet extends HttpServlet {
     private static final String BROWSER_RENDER_CSP_PREFIX =
             "default-src 'self' data:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
             + "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; "
-            + "frame-src 'none'; child-src 'none'; worker-src 'none'; "
+            + "child-src 'none'; worker-src 'none'; "
             + "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
             + "font-src 'self' data:; connect-src ";
 
@@ -225,20 +225,31 @@ public final class EFormBrowserRenderPageServlet extends HttpServlet {
         response.setHeader("X-Content-Type-Options", "nosniff");
         if (browserRender) {
             String connectSource = buildLoopbackConnectSource(request, effectiveContextPath);
-            response.setHeader("Content-Security-Policy", BROWSER_RENDER_CSP_PREFIX + connectSource);
+            // An eForm may show a page of the eForm image folder in a frame. Only the servlet that serves those files
+            // is named: it checks that this form refers to the file and sandboxes the page. 'self' would let a form
+            // frame every other address of the server.
+            String frameSource = buildLoopbackSource(
+                    request, effectiveContextPath + EFormPdfAssetUrlRewriter.IMAGE_SERVLET_PATH);
+            response.setHeader("Content-Security-Policy",
+                    BROWSER_RENDER_CSP_PREFIX + connectSource + "; frame-src " + frameSource);
         } else {
             response.setHeader("Content-Security-Policy", SESSION_CSP);
         }
     }
 
+    /** The CSP {@code connect-src} endpoint: the APCache bridge; see {@link #buildLoopbackSource}. */
+    static String buildLoopbackConnectSource(
+            HttpServletRequest request, String effectiveContextPath) {
+        return buildLoopbackSource(request, effectiveContextPath + APCACHE_SERVLET_PATH);
+    }
+
     /**
-     * Derives the CSP {@code connect-src} endpoint from the request's loopback-validated
+     * Derives the CSP source for one path of this server from the request's loopback-validated
      * {@code serverName}/{@code serverPort}, falling back to {@code localAddr}/{@code localPort}
      * only when {@code serverName} is blank or {@code serverPort} is outside {@code 1..65535}.
      * Refuses any non-loopback host by returning {@code 'none'}.
      */
-    static String buildLoopbackConnectSource(
-            HttpServletRequest request, String effectiveContextPath) {
+    private static String buildLoopbackSource(HttpServletRequest request, String path) {
         String rawScheme = request.getScheme();
         if (rawScheme == null) {
             return "'none'";
@@ -276,7 +287,6 @@ public final class EFormBrowserRenderPageServlet extends HttpServlet {
             return "'none'";
         }
 
-        String path = effectiveContextPath + APCACHE_SERVLET_PATH;
         String candidate = scheme + "://" + host + ":" + port + path;
         if (candidate.indexOf(';') >= 0 || candidate.indexOf('\r') >= 0
                 || candidate.indexOf('\n') >= 0 || candidate.indexOf(' ') >= 0) {

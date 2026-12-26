@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -231,6 +232,31 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
                 assertThat(archived.get(0).getFileName().toString()).startsWith("LabUpload.original.hl7.");
                 assertThat(archived.get(0)).hasBinaryContent("MSH|fixture CML content".getBytes(StandardCharsets.UTF_8));
             }
+        }
+    }
+
+    @Test
+    void shouldReadEveryLetter_whenTheLabIsNotWrittenInUtf8() throws Exception {
+        Path uploaded = Files.writeString(root.resolve("french.txt"), "FAKEH\u00c9BERT 80 \u00b5mol/L",
+                Charset.forName("windows-1252"));
+        Path documentDir = Files.createDirectory(root.resolve("document-store"));
+        AtomicReference<String> read = new AtomicReference<>();
+        try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class, CALLS_REAL_METHODS);
+             MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
+             MockedStatic<FileUploadCheck> checksums = mockStatic(FileUploadCheck.class, CALLS_REAL_METHODS);
+             MockedConstruction<ABCDParser> parsers = mockConstruction(ABCDParser.class, (parser, context) ->
+                     doAnswer(invocation -> {
+                         read.set(invocation.<BufferedReader>getArgument(0).readLine());
+                         return null;
+                     }).when(parser).parse(any(BufferedReader.class)))) {
+            stubAuthorizedUpload(paths, configuration, uploaded, documentDir);
+            checksums.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class))).thenReturn(false);
+            checksums.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998"))).thenReturn(1);
+
+            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
+
+            assertThat(read).hasValue("FAKEH\u00c9BERT 80 \u00b5mol/L");
+            assertThat(request.getAttribute("outcome")).isEqualTo("uploaded");
         }
     }
 

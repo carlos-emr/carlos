@@ -40,7 +40,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Collections;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -187,13 +193,204 @@ class OlisLabPdfComposerUnitTest {
         }
     }
 
+    @Test
+    void shouldPrintWhatTheRequisitionSaidApart_afterTheLaboratorysResults() throws Exception {
+        OlisHl7DisplayHandler handler = new OlisHl7DisplayHandler();
+        handler.init("MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|FAKE-CLINIC|20261220100000-0500||ORU^R01|FAKE-PDF-Z-1|P|2.5.1\r"
+                + "PID|1||9999999988^ON^^JHN^ON||FAKE-HANDLER^FAKE-PT||19800101|F\r"
+                + "ORC|RE|FAKE-P1|FAKE-F1|FAKE-PGN-Z1||CM\r"
+                + "OBR|1|FAKE-P1|FAKE-F1|TR10001-1^FAKE Panel^HL79901|||20261220080000-0500|||||||||||||||20261220090000-0500||CH|F\r"
+                + "OBX|1|NM|3142-7^FAKE Weight stated^LN|1|70|kg||N|||Z\r"
+                + "OBX|2|NM|14749-6^FAKE Glucose^LN|1|5.1|mmol/L|3.6 - 6.0|N|||F\r");
+
+        try (PdfReader reader = new PdfReader(composer.composeFromHandler(handler, Instant.parse("2026-12-20T16:00:00Z")))) {
+            assertThat(new PdfTextExtractor(reader).getTextFromPage(1).replaceAll("\\s+", " ")).containsSubsequence(
+                    "FAKE Glucose", "Information given with the order", "FAKE Weight stated");
+        }
+    }
+
+    @Test
+    void shouldPrintClinicTimes_whenTheReportStatesUtc() throws Exception {
+        TestRequestRecord timed = new TestRequestRecord(
+                "TR10001-1", "FAKE Timed", "HL79901", "FAKE-F-1", "FAKE-P-1",
+                "2026-12-18T02:15:00Z", "2026-12-18T04:45:00Z", "Serum", "", "F", "R",
+                false, "FAKE-LAB", "FAKE-LAB", List.of(), List.of());
+        OlisNormalizedReport report = new OlisNormalizedReport(
+                "FAKE-PGN-UTC", "FAKE-F-1", "FAKE-PGN-UTC", ReportStatus.FINAL,
+                "2026-12-18T13:00:00Z", "2026-12-18T13:00:00Z", SourceTransport.FHIR_R4, "CH",
+                PatientSnapshot.EMPTY, null, null, null, List.of(), null, null, null, null, null,
+                List.of(timed), List.of(), false, false, null);
+
+        try (PdfReader reader = new PdfReader(composer.compose(report, Instant.parse("2026-12-20T17:00:00Z")))) {
+            DateTimeFormatter clinic =
+                    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
+            assertThat(new PdfTextExtractor(reader).getTextFromPage(1).replaceAll("\\s+", " "))
+                    .contains("Issued: " + clinic.format(Instant.parse("2026-12-18T13:00:00Z")))
+                    .contains("Collected: " + clinic.format(Instant.parse("2026-12-18T02:15:00Z")))
+                    .contains("Received: " + clinic.format(Instant.parse("2026-12-18T04:45:00Z")));
+        }
+    }
+
+    @Test
+    void shouldLeaveOutAnAttachedPdf_whenTheResultIsBlocked() throws Exception {
+        byte[] printed = composer.compose(
+                attachmentReport(true, composer.compose(buildRichSyntheticReport(true), Instant.now())), Instant.now());
+
+        try (PdfReader reader = new PdfReader(printed)) {
+            assertThat(reader.getNumberOfPages()).isEqualTo(1);
+            assertThat(new PdfTextExtractor(reader).getTextFromPage(1).replaceAll("\\s+", " "))
+                    .contains(OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER)
+                    .doesNotContain("appended", "FAKE-TREMBLAY");
+        }
+    }
+
+    @Test
+    void shouldPrintTheReportAndSayWhatIsMissing_whenAnAttachmentCannotBePrinted() throws Exception {
+        for (byte[] content : List.of(
+                "%PDF-1.7 FAKE damaged file".getBytes(StandardCharsets.US_ASCII),
+                "FAKE image bytes".getBytes(StandardCharsets.US_ASCII))) {
+            byte[] printed = composer.compose(attachmentReport(false, content), Instant.now());
+
+            try (PdfReader reader = new PdfReader(printed)) {
+                assertThat(reader.getNumberOfPages()).isEqualTo(1);
+                assertThat(new PdfTextExtractor(reader).getTextFromPage(1).replaceAll("\\s+", " "))
+                        .contains("FAKE-PATHOLOGY", "attached document could not be printed")
+                        .doesNotContain("appended");
+            }
+        }
+    }
+
+    @Test
+    void shouldPrintEachReportOnItsOwnPages_withItsAttachmentBehindIt() throws Exception {
+        OlisNormalizedReport plain = buildRichSyntheticReport(true);
+        OlisNormalizedReport withDocument = attachmentReport(false, composer.compose(plain, Instant.now()));
+
+        byte[] printed = composer.compose(List.of(plain, withDocument, plain, plain, withDocument), false, Instant.now());
+
+        try (PdfReader reader = new PdfReader(printed)) {
+            List<String> pages = new ArrayList<>();
+            for (int page = 1; page <= reader.getNumberOfPages(); page++) {
+                String text = new PdfTextExtractor(reader).getTextFromPage(page);
+                pages.add(text.contains("FAKE-PGN-ED") ? "with document"
+                        : text.contains("FAKE-PGN-PDF-001") ? "plain" : "unknown");
+            }
+            // The attached document of the example is a print of the plain report.
+            assertThat(pages).containsExactly(
+                    "plain", "with document", "plain", "plain", "plain", "with document", "plain");
+        }
+    }
+
+    @Test
+    void shouldSayWhoseReportItIs_onEveryPage() throws Exception {
+        PatientSnapshot anna = new PatientSnapshot(
+                "9999999905", "AB", "FAKE-MRN-5", "FAKE-HOSP",
+                "FAKE-ÉLAN", "FAKE-Anna", "", "1986-04-12", "F", false, List.of());
+        PatientSnapshot mei = new PatientSnapshot(
+                "9999999906", "", "FAKE-MRN-6", "FAKE-HOSP",
+                "FAKE-Li", "FAKE-美", "", "1991-10-03", "F", false, List.of());
+
+        byte[] printed = composer.compose(
+                List.of(longReport("FAKE-PGN-ANNA", anna), longReport("FAKE-PGN-MEI", mei)), false,
+                Instant.now());
+
+        try (PdfReader reader = new PdfReader(printed)) {
+            List<String> pages = new ArrayList<>();
+            for (int page = 1; page <= reader.getNumberOfPages(); page++) {
+                pages.add(new PdfTextExtractor(reader).getTextFromPage(page).replaceAll("\\s+", " "));
+            }
+            assertThat(pages).hasSize(6);
+            assertThat(pages.subList(0, 3)).allSatisfy(text -> assertThat(text)
+                    .contains("FAKE-Anna FAKE-ÉLAN", "1986-04-12", "9999999905 AB", "FAKE-PGN-ANNA", "2026-12-18 08:00:00")
+                    .doesNotContain("FAKE-PGN-MEI", "9999999906"));
+            assertThat(pages.subList(3, 6)).allSatisfy(text -> assertThat(text)
+                    .contains("美 FAKE-Li", "1991-10-03", "9999999906", "FAKE-PGN-MEI", "2026-12-18 08:00:00")
+                    .doesNotContain("FAKE-PGN-ANNA", "9999999905"));
+            // Each report counts its own pages; its first page has the whole block about the patient instead.
+            assertThat(pages).extracting(text -> text.replaceAll(".*(Page \\d+ of this report).*", "$1"))
+                    .satisfies(lines -> assertThat(List.of(lines.get(1), lines.get(2), lines.get(4), lines.get(5)))
+                            .containsExactly("Page 2 of this report", "Page 3 of this report",
+                                    "Page 2 of this report", "Page 3 of this report"));
+            assertThat(List.of(pages.get(0), pages.get(3)))
+                    .allSatisfy(text -> assertThat(text).doesNotContain("of this report"));
+        }
+    }
+
+    @Test
+    void shouldSayOnTheFirstPage_thatTheListIsIncomplete() throws Exception {
+        OlisNormalizedReport plain = buildRichSyntheticReport(true);
+        OlisNormalizedReport withDocument = attachmentReport(false, composer.compose(plain, Instant.now()));
+
+        byte[] printed = composer.compose(List.of(withDocument, plain, plain), true, Instant.now());
+
+        try (PdfReader reader = new PdfReader(printed)) {
+            List<Boolean> said = new ArrayList<>();
+            for (int page = 1; page <= reader.getNumberOfPages(); page++) {
+                said.add(new PdfTextExtractor(reader).getTextFromPage(page).contains("INCOMPLETE LIST"));
+            }
+            assertThat(said).containsExactly(true, false, false, false);
+            assertThat(new PdfTextExtractor(reader).getTextFromPage(1)).contains("FAKE-PGN-ED");
+        }
+    }
+
+    @Test
+    void shouldNotCopyTheFonts_forEveryReport() {
+        OlisNormalizedReport report = buildRichSyntheticReport(true);
+
+        int one = composer.compose(report, Instant.now()).length;
+        int twenty = composer.compose(Collections.nCopies(20, report), false, Instant.now()).length;
+
+        // One search can return 2000 reports, so the size of a print must follow the text and not the fonts.
+        assertThat(twenty).isLessThan(2 * one);
+    }
+
+    @Test
+    void shouldRefuseAPrint_withoutAnyReport() {
+        assertThatThrownBy(() -> composer.compose(List.of(), false, Instant.now()))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** A report with more results than two pages hold. */
+    private static OlisNormalizedReport longReport(String number, PatientSnapshot patient) {
+        List<ObservationRecord> results = IntStream.rangeClosed(1, 75).mapToObj(line -> new ObservationRecord(
+                "FAKE-" + line, "FAKE Count", "LN", "1", "NM", "4.5", "g/L", "3.5 - 5.5", "", "F",
+                "2026-12-18 08:00:00", "FAKE-LAB", false, false, List.of(), List.of())).toList();
+        TestRequestRecord request = new TestRequestRecord(
+                "TR10004-1", "FAKE Blood count", "HL79901", "FAKE-F-LONG", "FAKE-P-LONG",
+                "2026-12-18 07:00:00", "2026-12-18 07:30:00", "Blood", "", "F", "R",
+                false, "FAKE-LAB", "FAKE-LAB", results, List.of());
+        return new OlisNormalizedReport(
+                number, "FAKE-F-LONG", number, ReportStatus.FINAL,
+                "2026-12-18 08:00:00", "2026-12-18 08:00:00", SourceTransport.FHIR_R4, "HEM",
+                patient, null, null, null, List.of(), null, null, null, null, null,
+                List.of(request), List.of(), false, false, null);
+    }
+
+    private static OlisNormalizedReport attachmentReport(boolean blocked, byte[] content) {
+        ObservationRecord attached = new ObservationRecord(
+                "60567-5", "FAKE-PATHOLOGY", "LN", "1", "ED",
+                "^TEXT^PDF^Base64^" + Base64.getEncoder().encodeToString(content), "", "", "", "F",
+                "2026-12-20T09:00:00Z", "FAKE-LAB", blocked, false, List.of(), List.of());
+        TestRequestRecord request = new TestRequestRecord(
+                "TR10003-1", "FAKE Pathology", "HL79901", "FAKE-F-ED", "FAKE-P-ED",
+                "2026-12-20T08:00:00Z", "2026-12-20T09:00:00Z", "Tissue", "", "F", "R",
+                false, "FAKE-LAB", "FAKE-LAB", List.of(attached), List.of());
+        PatientSnapshot patient = new PatientSnapshot(
+                "9999999904", "ON", "FAKE-MRN-4", "FAKE-HOSP",
+                "FAKE-ATTACHED", "FAKE-PT", "", "1986-04-12", "F", false, List.of());
+        return new OlisNormalizedReport(
+                "FAKE-PGN-ED", "FAKE-F-ED", "FAKE-PGN-ED", ReportStatus.FINAL,
+                "2026-12-20T10:00:00Z", "2026-12-20T10:00:00Z", SourceTransport.FHIR_R4, "SP",
+                patient, null, null, null, List.of(), null, null, null, null, null,
+                List.of(request), List.of(), blocked, false, null);
+    }
+
     private static OlisNormalizedReport buildRichSyntheticReport(boolean overrideApplied) {
         PatientSnapshot patient = new PatientSnapshot(
                 "9999999901", "ON", "FAKE-MRN-1", "FAKE-HOSP",
                 "FAKE-TREMBLAY", "FAKE-ÉLODIE", "", "1984-05-14", "F", false,
                 List.of("FAKE-PID-NOTE: Multilingual note — Évaluation / 臨床メモ"));
         PractitionerInfo ordering = new PractitionerInfo(
-                "FAKE-1001", "MDL", "FAKE-DR-ORDER", "FAKE-ALEX", "", "Dr.", "", "MD", "");
+                "FAKE-1001", "MDL", "FAKE-DR-ORDER", "FAKE-ALEX", "", "Dr.", "", "MD", "", "ON");
         OrganizationInfo reportingLab = new OrganizationInfo("5003", "FAKE-ONTARIO-REF-LAB", "REPORTING");
 
         ObservationRecord abnormalObs = new ObservationRecord(

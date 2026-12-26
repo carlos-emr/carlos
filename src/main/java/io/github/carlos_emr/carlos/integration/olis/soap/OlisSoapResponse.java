@@ -27,11 +27,11 @@ package io.github.carlos_emr.carlos.integration.olis.soap;
  *
  * <p>{@link #toString()} strictly omits {@code hl7ResponsePayload} to protect patient privacy.</p>
  *
- * @param success            boolean {@code true} if a non-fault HIAL response was received
+ * @param success            boolean {@code true} if a signed HL7 answer was received and its signature checked
  * @param httpStatus         Integer HTTP status code if available (nullable)
- * @param serverTransactionId String HIAL response correlation transaction ID (nullable)
- * @param hl7ResponsePayload String extracted HL7 v2.5.1 ER7 response payload (nullable on fault)
- * @param faultCode          String SOAP Fault code if a SOAP Fault was returned (nullable)
+ * @param serverTransactionId String transaction ID of the server; the HL7 interface sends none (nullable)
+ * @param hl7ResponsePayload String extracted HL7 ER7 response payload ({@code null} unless {@code success})
+ * @param faultCode          String SOAP fault code or diagnostic code of the refusal (nullable)
  * @param faultCategory      String fixed non-PHI fault/error category (nullable)
  * @param durationMs          long elapsed round-trip milliseconds
  * @param transactionLogId    Long persisted {@code olis_transaction_log.id} (nullable)
@@ -50,10 +50,10 @@ public record OlisSoapResponse(
     /**
      * Backwards-compatible constructor omitting {@code transactionLogId}.
      *
-     * @param success             boolean {@code true} if a non-fault HIAL response was received
+     * @param success             boolean {@code true} if a signed HL7 answer was received and its signature checked
      * @param httpStatus          Integer HTTP status code
      * @param serverTransactionId String HIAL response correlation transaction ID
-     * @param hl7ResponsePayload  String extracted HL7 v2.5.1 ER7 response payload
+     * @param hl7ResponsePayload  String extracted HL7 ER7 response payload
      * @param faultCode           String SOAP Fault code
      * @param faultCategory       String fixed non-PHI fault/error category
      * @param durationMs          long elapsed round-trip milliseconds

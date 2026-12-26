@@ -1,0 +1,250 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.oneid.web;
+
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdSupervisedLinkService.WaitingLink;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
+import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletRequest;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/**
+ * What the two pages of a supervised ONE ID link show: the clinician's confirmation page while
+ * another person's confirmation is missing and after it came, and the recovery page where that
+ * person gives it. FAKE data only.
+ */
+@Tag("integration")
+@Tag("oneid")
+@DisplayName("ONE ID link pages with another person's confirmation")
+class OneIdSupervisedLinkJspIntegrationTest {
+
+    private static final String CONFIRM_PAGE = "/WEB-INF/jsp/provider/oneIdLinkConfirm.jsp";
+    private static final String RECOVERY_PAGE = "/WEB-INF/jsp/admin/oneid/recovery.jsp";
+    private static final String ADMINISTRATION_PAGE = "/WEB-INF/jsp/administration/index.jsp";
+    /** The schedule's menu decides with this fragment whether it offers Administration. */
+    private static final String MENU_GATE_PAGE = "/WEB-INF/jsp/fakeMenu.jsp";
+    private static final Date ENDS_AT = Date.from(Instant.parse("2026-12-05T15:05:00Z"));
+
+    @TempDir
+    static Path directory;
+    private static JspRenderServer server;
+
+    @BeforeAll
+    static void start() throws Exception {
+        server = JspRenderServer.builder(directory).jsp(CONFIRM_PAGE, RECOVERY_PAGE, ADMINISTRATION_PAGE)
+                .file(MENU_GATE_PAGE, """
+                        <%@ page contentType="text/html; charset=UTF-8" %>
+                        <% String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user"); %>
+                        <%@ include file="/WEB-INF/jspf/administration-menu-gate.jspf" %>
+                        <c:if test="${canOpenAdministration}"><a id="admin-panel">Administration</a></c:if>
+                        """)
+                .bean(SecObjPrivilegeDao.class, onlyOneIdRecovery("receptionist"))
+                .bean(SecurityInfoManager.class, liveRoles())
+                .start();
+    }
+
+    @AfterAll
+    static void stop() throws Exception {
+        if (server != null) {
+            server.close();
+        }
+    }
+
+    @Test
+    @DisplayName("should show the check code and no Confirm button while another person has to confirm")
+    void shouldAskForAnotherPerson_whileTheLinkNeedsOne() throws Exception {
+        Document html = server.render(CONFIRM_PAGE, request -> stagedLink(request, true)).assertOk().document();
+
+        assertThat(html.selectFirst(".alert-info").text())
+                .contains("Another person must confirm this link first")
+                .contains("A1B2-C3D4");
+        assertThat(html.select("button[name=decision]").eachAttr("value")).containsExactly("cancel");
+        assertThat(html.select("a.btn").eachAttr("href"))
+                .singleElement().asString().endsWith("/oneId/linkConfirm");
+    }
+
+    @Test
+    @DisplayName("should offer Confirm and leave the instructions out when nothing is missing")
+    void shouldOfferConfirm_whenTheLinkNeedsNobodyElse() throws Exception {
+        Document html = server.render(CONFIRM_PAGE, request -> stagedLink(request, false)).assertOk().document();
+
+        assertThat(html.select(".alert-info")).isEmpty();
+        assertThat(html.select("button[name=decision]").eachAttr("value")).containsExactly("confirm", "cancel");
+    }
+
+    @Test
+    @DisplayName("should offer one form for each waiting person and none for a person already confirmed")
+    void shouldOfferAForm_forEachWaitingPerson() throws Exception {
+        Document html = server.render(RECOVERY_PAGE, request -> request.setAttribute("oneIdWaitingLinks", List.of(
+                new WaitingLink(7L, "fakeclinician", "FAKE-<b>Clinician</b>, FAKE", "ONEID", ENDS_AT, null, false),
+                new WaitingLink(8L, "fakenurse", "FAKE-Nurse, FAKE", null, ENDS_AT,
+                        "fake.nurse@example.invalid", false),
+                new WaitingLink(9L, "fakedone", "FAKE-Done, FAKE", null, ENDS_AT, null, true))))
+                .assertOk().document();
+
+        List<Element> forms = html.select("form:has(input[value=confirmLink])");
+        assertThat(forms).extracting(form -> form.selectFirst("input[name=attemptId]").val())
+                .containsExactly("7", "8");
+        assertThat(forms).allSatisfy(form -> {
+            assertThat(form.attr("method")).isEqualTo("post");
+            assertThat(form.attr("action")).endsWith("/admin/oneId/recovery");
+            assertThat(form.select("input[required]").eachAttr("name"))
+                    .containsExactly("checkCode", "notificationEmail", "ownOneIdSeen");
+            assertThat(form.selectFirst("input[name=checkCode]").val()).isEmpty();
+            assertThat(form.select("label[for]")).allSatisfy(
+                    label -> assertThat(form.getElementById(label.attr("for"))).isNotNull());
+        });
+        assertThat(forms).extracting(form -> form.selectFirst("input[name=notificationEmail]").val())
+                .containsExactly("", "fake.nurse@example.invalid");
+        assertThat(html.text()).contains("FAKE-<b>Clinician</b>, FAKE (fakeclinician)")
+                .contains("FAKE-Done, FAKE (fakedone)")
+                .contains("Confirmed. This person can now finish the link.");
+    }
+
+    @Test
+    @DisplayName("should say that nobody waits, and why a confirmation was refused, in the user's language")
+    void shouldSayWhyAndThatNobodyWaits_forEachLanguage() throws Exception {
+        for (String language : List.of("en", "fr", "es", "pl", "pt-BR")) {
+            Document html = server.request(RECOVERY_PAGE).header("Accept-Language", language)
+                    .render(request -> request.setAttribute(
+                            "oneIdRecoveryErrorKey", "oneid.admin.recovery.linkRequest.wrongCode"))
+                    .assertOk().document();
+
+            assertThat(html.select("form:has(input[value=confirmLink])")).as(language).isEmpty();
+            assertThat(html.selectFirst(".alert-danger").text()).as(language).isNotBlank().doesNotContain("???");
+            assertThat(html.text()).as(language).doesNotContain("???");
+        }
+    }
+
+    @Test
+    @DisplayName("should not claim that nobody waits when the requests cannot be read")
+    void shouldSayThatTheRequestsCannotBeRead_whenTheyCannot() throws Exception {
+        Document html = server.render(RECOVERY_PAGE,
+                request -> request.setAttribute("oneIdWaitingLinksUnreadable", true)).assertOk().document();
+
+        assertThat(html.text()).contains("The requests cannot be read at the moment.")
+                .doesNotContain("Nobody is waiting for a confirmation.");
+    }
+
+    @Test
+    @DisplayName("should list the notices that were not sent, each with a button that sends it again")
+    void shouldOfferToSendAgain_forEachUnsentNotice() throws Exception {
+        Document html = server.render(RECOVERY_PAGE, request -> request.setAttribute("oneIdUnsentNotices", List.of(
+                Map.of("outboxId", 71L, "securityNo", 4201, "eventType", "ACCOUNT_LINKED",
+                        "createdAt", ENDS_AT, "lastTriedAt", ENDS_AT),
+                Map.of("outboxId", 72L, "securityNo", 4202, "eventType", "SELF_UNLINKED",
+                        "createdAt", ENDS_AT, "lastTriedAt", ENDS_AT))))
+                .assertOk().document();
+
+        List<Element> forms = html.select("form:has(input[value=retryNotification])");
+        assertThat(forms).extracting(form -> form.selectFirst("input[name=outboxId]").val()).containsExactly("71", "72");
+        assertThat(forms).allSatisfy(form -> {
+            assertThat(form.attr("method")).isEqualTo("post");
+            assertThat(form.attr("action")).endsWith("/admin/oneId/recovery");
+            assertThat(form.select("button[type=submit]")).hasSize(1);
+        });
+        assertThat(html.text()).contains("4201").contains("4202");
+    }
+
+    @Test
+    @DisplayName("should lead from the schedule menu to the recovery page with the recovery right alone")
+    void shouldLeadToTheRecoveryPage_forARoleWithOnlyTheRecoveryRight() throws Exception {
+        assertThat(server.render(MENU_GATE_PAGE, request -> signedInAs(request, "receptionist"))
+                .assertOk().document().select("#admin-panel")).hasSize(1);
+        assertThat(server.render(MENU_GATE_PAGE, request -> signedInAs(request, "nurse"))
+                .assertOk().document().select("#admin-panel")).isEmpty();
+
+        Document administration = server.render(ADMINISTRATION_PAGE, request -> signedInAs(request, "receptionist"))
+                .assertOk().document();
+        assertThat(administration.select("a.xlink").eachAttr("rel")).containsExactly("/carlos/admin/oneId/recovery");
+    }
+
+    /** Signs a user in whose provider number names the role, so that {@link #liveRoles} can tell it. */
+    private static void signedInAs(HttpServletRequest request, String role) {
+        Provider provider = new Provider();
+        provider.setProviderNo("fake-" + role);
+        LoggedInInfo login = new LoggedInInfo();
+        login.setLoggedInProvider(provider);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+        request.getSession().setAttribute("userrole", role);
+        request.getSession().setAttribute("user", provider.getProviderNo());
+    }
+
+    private static SecurityInfoManager liveRoles() {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.getRoles(any())).thenAnswer(call -> {
+            Secuserrole role = new Secuserrole();
+            role.setRoleName(call.<LoggedInInfo>getArgument(0).getLoggedInProviderNo().substring("fake-".length()));
+            return List.of(role);
+        });
+        return security;
+    }
+
+    private static SecObjPrivilegeDao onlyOneIdRecovery(String role) {
+        SecObjPrivilege grant = new SecObjPrivilege();
+        grant.setId(new SecObjPrivilegePrimaryKey(role, "_admin.oneid.recovery"));
+        grant.setPrivilege("w");
+        grant.setPriority(0);
+        SecObjPrivilegeDao privileges = mock(SecObjPrivilegeDao.class);
+        when(privileges.findByObjectNames(any())).thenAnswer(call -> {
+            Collection<String> objectNames = call.getArgument(0);
+            return objectNames.contains("_admin.oneid.recovery") ? List.of(grant) : List.of();
+        });
+        return privileges;
+    }
+
+    private static void stagedLink(HttpServletRequest request, boolean needsOperator) {
+        request.setAttribute("oneIdLocalUserName", "fakeclinician");
+        request.setAttribute("oneIdLocalProviderName", "FAKE-Clinician, FAKE");
+        request.setAttribute("oneIdSubjectFingerprint", "a1b2c3d4" + "0".repeat(56));
+        request.setAttribute("oneIdFormSubmissionToken", "token");
+        request.setAttribute("oneIdLinkNeedsOperator", needsOperator);
+        request.setAttribute("oneIdLinkCheckCode", "A1B2-C3D4");
+        request.setAttribute("oneIdLinkEndsAt", ENDS_AT);
+    }
+}

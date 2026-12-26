@@ -23,8 +23,8 @@
  */
 
 /**
- * Displays or updates a non-blocking dismissible banner reporting AP database
- * lookup keys that could not be resolved by the server.
+ * Displays or updates a dismissible banner over the top of the page that names the
+ * AP database lookup keys the server could not resolve, whose fields stay blank.
  *
  * @param {string} failedKeys Comma-separated or formatted failure key summary
  * @since 2026-12-19
@@ -46,11 +46,14 @@ function showLookupFailureNotice(failedKeys) {
         banner.id = bannerId;
         banner.className = "DoNotPrint";
         banner.setAttribute("role", "alert");
-        banner.style.position = "sticky";
+        // Laid over the page: a notice with room of its own would move a scanned page away from
+        // the fields that are placed on it.
+        banner.style.position = "fixed";
         banner.style.top = "0";
+        banner.style.left = "0";
+        banner.style.right = "0";
         banner.style.zIndex = "9999";
         banner.style.padding = "8px 12px";
-        banner.style.margin = "0 0 8px 0";
         banner.style.backgroundColor = "#fff3cd";
         banner.style.border = "1px solid #ffecb5";
         banner.style.color = "#664d03";
@@ -61,8 +64,16 @@ function showLookupFailureNotice(failedKeys) {
         banner.style.justifyContent = "space-between";
         banner.style.gap = "12px";
 
+        // Browsers print a fixed box on every page, and the display set above wins over a form's own
+        // DoNotPrint rule. The style sits inside the notice, so that it goes away with it.
+        var printStyle = document.createElement("style");
+        printStyle.textContent = "@media print { #" + bannerId + " { display: none !important; } }";
+        banner.appendChild(printStyle);
+
         var messageEl = document.createElement("span");
         messageEl.className = "carlos-apcache-lookup-failure-message";
+        // The names come joined without a space; unbroken they would push the button out of the window.
+        messageEl.style.overflowWrap = "anywhere";
         banner.appendChild(messageEl);
 
         var dismissBtn = document.createElement("button");
@@ -86,7 +97,8 @@ function showLookupFailureNotice(failedKeys) {
     var textTarget = typeof banner.querySelector === "function"
         ? banner.querySelector(".carlos-apcache-lookup-failure-message")
         : null;
-    var summary = "Some eForm fields could not be loaded: " + String(failedKeys);
+    var summary = "These fields could not be filled in and are blank: " + String(failedKeys)
+        + ". Check them before you save.";
     if (textTarget) {
         textTarget.textContent = summary;
     } else {

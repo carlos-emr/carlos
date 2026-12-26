@@ -214,7 +214,7 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         doReturn("HRM Documents").when(action).getText(anyString());
 
         try (MockedStatic<HRMUtil> hrmUtilMock = mockStatic(HRMUtil.class)) {
-            hrmUtilMock.when(() -> HRMUtil.listHRMDocuments(eq(loggedInInfo), eq("report_date"), eq(false), eq("4242"), eq(true)))
+            hrmUtilMock.when(() -> HRMUtil.listHRMDocumentsWithUnreadable(eq(loggedInInfo), eq("report_date"), eq(false), eq("4242")))
                     .thenReturn(docs);
 
             boolean ok = action.getInfo(bean, request, dao);

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMCategoryDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 21,
-    "lines": 28.57,
-    "instructions": 25.27,
-    "branches": 6.25,
-    "sourceBlob": "3ffac9709e0afc4246aff94f69aab1fe331c923a"
+    "executableLines": 18,
+    "lines": 88.88888888888889,
+    "instructions": 87.05882352941177,
+    "branches": 75.0,
+    "sourceBlob": "1de637692c9e93e12b925a4a2d0188e709b53f56"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

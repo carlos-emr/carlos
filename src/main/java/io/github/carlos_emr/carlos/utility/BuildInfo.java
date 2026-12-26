@@ -42,6 +42,7 @@ public final class BuildInfo {
     static final String DATE_KEY = "build.date";
     static final String JOB_KEY = "build.job";
     static final String NUMBER_KEY = "build.number";
+    static final String ASSETS_KEY = "build.assets";
 
     /** Rendered when no version could be determined at all. */
     static final String UNKNOWN = "unknown";
@@ -56,6 +57,7 @@ public final class BuildInfo {
     private final String buildDate;
     private final String jobName;
     private final String buildNumber;
+    private final String assetChecksum;
     private final String assetVersion;
 
     BuildInfo(Properties properties) {
@@ -63,7 +65,9 @@ public final class BuildInfo {
         this.buildDate = clean(properties.getProperty(DATE_KEY));
         this.jobName = clean(properties.getProperty(JOB_KEY));
         this.buildNumber = clean(properties.getProperty(NUMBER_KEY));
-        this.assetVersion = DigestUtils.sha256Hex(getBuildTag() + '|' + this.buildDate)
+        this.assetChecksum = clean(properties.getProperty(ASSETS_KEY));
+        this.assetVersion = DigestUtils.sha256Hex(
+                        this.assetChecksum.isEmpty() ? getBuildTag() + '|' + this.buildDate : this.assetChecksum)
                 .substring(0, ASSET_TOKEN_LENGTH);
     }
 
@@ -109,9 +113,10 @@ public final class BuildInfo {
     }
 
     /**
-     * Ten lowercase hex characters derived from this artifact's build tag and build date, used as a
-     * query-string cache buster ({@code ?v=...}) for static JS and CSS so every build gets a fresh
-     * URL while allowing browsers to reuse immutable assets across loads.
+     * Ten lowercase hex characters derived from the checksum of all scripts and style sheets of this
+     * artifact, used as a query-string cache buster ({@code ?v=...}) for static JS and CSS: a build with
+     * a changed file gets a fresh URL while browsers may reuse immutable assets across loads. An
+     * artifact built without that checksum falls back to its build tag and build date.
      *
      * @return ten lowercase hex characters; never {@code null}
      */
@@ -134,14 +139,15 @@ public final class BuildInfo {
      * browser keep the answer for good: during an upgrade a page of the one build can ask the other
      * build for a script, and the bytes it gets are not the ones its address names.
      *
-     * <p>A build without a date never says so. Its token is the same for every build of its version,
-     * so its addresses do not tell one build's files from another's.</p>
+     * <p>A build without a checksum of its scripts and style sheets never says so. Another build with
+     * other files can have the same tag and date, because {@code dpkg-buildpackage} sets the date of
+     * every build to that of the changelog entry, so such addresses do not tell their files apart.</p>
      *
      * @param queryString the request's raw query string, or {@code null}
      * @return whether the address names this build
      */
     public boolean isAssetQuery(String queryString) {
-        return !buildDate.isEmpty() && ("v=" + assetVersion).equals(queryString);
+        return !assetChecksum.isEmpty() && ("v=" + assetVersion).equals(queryString);
     }
 
     /**

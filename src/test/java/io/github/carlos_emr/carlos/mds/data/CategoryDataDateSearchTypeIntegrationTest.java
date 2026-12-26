@@ -77,8 +77,8 @@ class CategoryDataDateSearchTypeIntegrationTest {
             // the same calendar days as midnight timestamps. LegacyLabNativeMariaDbIntegrationTest
             // covers the physical DATE column.
             ddl.execute("CREATE TABLE document (document_no INT PRIMARY KEY, observationdate TIMESTAMP,"
-                    + " contentdatetime TIMESTAMP, abnormal INT)");
-            ddl.execute("CREATE TABLE HRMDocument (id INT PRIMARY KEY, timeReceived TIMESTAMP)");
+                    + " contentdatetime TIMESTAMP, abnormal INT, status CHAR(1))");
+            ddl.execute("CREATE TABLE HRMDocument (id INT PRIMARY KEY, reportDate TIMESTAMP, timeReceived TIMESTAMP)");
             ddl.execute("CREATE TABLE HRMDocumentToProvider (id INT AUTO_INCREMENT PRIMARY KEY, providerNo VARCHAR(20),"
                     + " hrmDocumentId INT, signedOff INT)");
             ddl.execute("CREATE TABLE HRMDocumentToDemographic (id INT AUTO_INCREMENT PRIMARY KEY, demographicNo INT,"
@@ -95,9 +95,10 @@ class CategoryDataDateSearchTypeIntegrationTest {
         document(51, PATIENT, "2026-01-10", "2026-03-05 10:00:00");
         document(52, PATIENT, "2025-12-01", "2026-01-10 09:00:00");
         document(53, -1, "2026-03-05", "2026-01-10 08:00:00");
-        // HRM counts compare the received time in both modes: one matched, one unmatched report.
-        insert("INSERT INTO HRMDocument VALUES (61, '2026-01-12 10:00:00')");
-        insert("INSERT INTO HRMDocument VALUES (62, '2026-01-13 10:00:00')");
+        // Hospital reports: 61 dated in December, received in January; 62 is unmatched, dated late on
+        // the last day of January, received in March.
+        insert("INSERT INTO HRMDocument VALUES (61, '2025-12-20 09:00:00', '2026-01-12 10:00:00')");
+        insert("INSERT INTO HRMDocument VALUES (62, '2026-01-31 22:15:00', '2026-03-02 10:00:00')");
         insert("INSERT INTO HRMDocumentToProvider (providerNo, hrmDocumentId, signedOff) VALUES (?, 61, 0)", PROVIDER);
         insert("INSERT INTO HRMDocumentToProvider (providerNo, hrmDocumentId, signedOff) VALUES (?, 62, 0)", PROVIDER);
         insert("INSERT INTO HRMDocumentToDemographic (demographicNo, hrmDocumentId) VALUES (?, 61)", PATIENT);
@@ -125,10 +126,15 @@ class CategoryDataDateSearchTypeIntegrationTest {
     }
 
     private void document(int documentNo, int moduleId, String observed, String created) throws SQLException {
-        insert("INSERT INTO document VALUES (?, ?, ?, 0)", documentNo, observed, created);
+        document(documentNo, moduleId, observed, created, "A", "N");
+    }
+
+    private void document(int documentNo, int moduleId, String observed, String created, String status, String route)
+            throws SQLException {
+        insert("INSERT INTO document VALUES (?, ?, ?, 0, ?)", documentNo, observed, created, status);
         insert("INSERT INTO ctl_document VALUES ('demographic', ?, ?, 'A')", moduleId, documentNo);
-        insert("INSERT INTO providerLabRouting (provider_no, lab_no, status, lab_type) VALUES (?, ?, 'N', 'DOC')",
-                PROVIDER, documentNo);
+        insert("INSERT INTO providerLabRouting (provider_no, lab_no, status, lab_type) VALUES (?, ?, ?, 'DOC')",
+                PROVIDER, documentNo, route);
     }
 
     private void insert(String sql, Object... values) throws SQLException {
@@ -175,6 +181,32 @@ class CategoryDataDateSearchTypeIntegrationTest {
                 "N", "all", "2026-01-01", "2026-01-31");
     }
 
+    private CategoryData inbox(String status, String start, String end) {
+        return new CategoryData(dao, new InboxDateSearchTypeResolver(preferences), "", "", "", false, true, PROVIDER,
+                status, "all", start, end);
+    }
+
+    /** The document list leaves the same rows out, so a count with them could never reach zero. */
+    @Test
+    void shouldLeaveOutDeletedAndUnroutedDocuments_likeTheList() throws SQLException {
+        document(54, PATIENT, "2026-01-10", "2026-01-10 09:00:00", "D", "N");
+        document(55, -1, "2026-01-10", "2026-01-10 09:00:00", "D", "N");
+        document(56, PATIENT, "2026-01-10", "2026-01-10 09:00:00", "A", "X");
+        document(57, -1, "2026-01-10", "2026-01-10 09:00:00", "A", "X");
+        document(58, PATIENT, "2026-01-10", "2026-01-10 09:00:00", null, "N");
+
+        // Without dates: 51, 52 and 58 belong to the patient, 53 to nobody.
+        for (String status : new String[] {"N", ""}) {
+            assertThat(inbox(status, "", "").getDocumentCountForPatientSearch()).as("status '%s'", status).isEqualTo(3);
+            assertThat(inbox(status, "", "").getDocumentCountForUnmatched()).as("status '%s'", status).isEqualTo(1);
+        }
+        assertThat(inbox("N", "2026-01-01", "2026-01-31").getDocumentCountForPatientSearch()).isEqualTo(2);
+        assertThat(inbox("N", "2026-01-01", "2026-01-31").getDocumentCountForUnmatched()).isZero();
+        // A user who asks for the removed links sees them in the list, and in the count.
+        assertThat(inbox("X", "", "").getDocumentCountForPatientSearch()).isEqualTo(1);
+        assertThat(inbox("X", "", "").getDocumentCountForUnmatched()).isEqualTo(1);
+    }
+
     private void verifyPreferenceReads(int reads) {
         verify(preferences, times(reads))
                 .findPreferenceByName(SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS.inboxDateSearchType);
@@ -187,21 +219,21 @@ class CategoryDataDateSearchTypeIntegrationTest {
 
         data.populateCountsAndPatients();
 
-        // Lab 41 (matched) and 43 (unmatched); document 51; HRM 61 and 62.
+        // Lab 41 (matched) and 43 (unmatched); document 51; HRM 62 (unmatched).
         assertThat(data.getTotalLabs()).isEqualTo(2);
         assertThat(data.getUnmatchedLabs()).isEqualTo(1);
         assertThat(data.getUnmatchedDocs()).isZero();
-        assertThat(data.getMatchedHRMCount()).isEqualTo(1);
+        assertThat(data.getMatchedHRMCount()).isZero();
         assertThat(data.getUnmatchedHRMCount()).isEqualTo(1);
-        assertThat(data.getTotalDocs()).isEqualTo(3);
+        assertThat(data.getTotalDocs()).isEqualTo(2);
         assertThat(data.getAbnormalCount()).isEqualTo(2);
         assertThat(data.getNormalCount()).isZero();
         assertThat(data.getDateSearchType()).isEqualTo(OBSERVATION);
         assertThat(data.getPatientList()).singleElement().satisfies(patient -> {
             assertThat(patient.getId()).isEqualTo(PATIENT);
             assertThat(patient.getLabCount()).isEqualTo(1);
-            assertThat(patient.getDocCount()).isEqualTo(2); // document 51 plus HRM 61
-            assertThat(patient.getHrmCount()).isEqualTo(1);
+            assertThat(patient.getDocCount()).isEqualTo(1); // document 51
+            assertThat(patient.getHrmCount()).isZero();
         });
         verifyPreferenceReads(1);
     }
@@ -213,11 +245,13 @@ class CategoryDataDateSearchTypeIntegrationTest {
 
         data.populateCountsAndPatients();
 
-        // Lab 42 (matched, normal); documents 52 and 53; HRM 61 and 62.
+        // Lab 42 (matched, normal); documents 52 and 53; HRM 61 (matched).
         assertThat(data.getTotalLabs()).isEqualTo(1);
         assertThat(data.getUnmatchedLabs()).isZero();
         assertThat(data.getUnmatchedDocs()).isEqualTo(1);
-        assertThat(data.getTotalDocs()).isEqualTo(4);
+        assertThat(data.getMatchedHRMCount()).isEqualTo(1);
+        assertThat(data.getUnmatchedHRMCount()).isZero();
+        assertThat(data.getTotalDocs()).isEqualTo(3);
         assertThat(data.getAbnormalCount()).isZero();
         assertThat(data.getNormalCount()).isEqualTo(1);
         assertThat(data.getDateSearchType()).isEqualTo(RECEIVED);
@@ -238,7 +272,7 @@ class CategoryDataDateSearchTypeIntegrationTest {
         data.populateCountsAndPatients();
 
         assertThat(data.getTotalLabs()).isEqualTo(1);
-        assertThat(data.getTotalDocs()).isEqualTo(4);
+        assertThat(data.getTotalDocs()).isEqualTo(3);
         assertThat(data.getAbnormalCount()).isZero();
         assertThat(data.getNormalCount()).isEqualTo(1);
         verifyPreferenceReads(1);
@@ -247,7 +281,7 @@ class CategoryDataDateSearchTypeIntegrationTest {
         data.populateCountsAndPatients();
 
         assertThat(data.getTotalLabs()).isEqualTo(2);
-        assertThat(data.getTotalDocs()).isEqualTo(3);
+        assertThat(data.getTotalDocs()).isEqualTo(2);
         assertThat(data.getAbnormalCount()).isEqualTo(2);
         assertThat(data.getNormalCount()).isZero();
         assertThat(data.getDateSearchType()).isEqualTo(OBSERVATION);

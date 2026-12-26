@@ -49,11 +49,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -68,7 +70,6 @@ import javax.xml.validation.Validator;
 
 import org.apache.commons.codec.binary.Base64;
 import org.apache.commons.lang3.RandomStringUtils;
-import org.apache.commons.text.WordUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
@@ -84,6 +85,7 @@ import io.github.carlos_emr.carlos.commn.dao.ContactDao;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.Icd10Dao;
 import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
+import io.github.carlos_emr.carlos.commn.dao.IchppccodeDao;
 import io.github.carlos_emr.carlos.commn.dao.SnomedCoreDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicContactDao;
@@ -99,6 +101,7 @@ import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.commn.model.AbstractCodeSystemModel;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
@@ -117,6 +120,7 @@ import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.PharmacyInfo;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentCommentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
@@ -185,8 +189,8 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ImportExport
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.Measurements;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
-import io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
+import io.github.carlos_emr.carlos.prevention.PreventionTypeAliases;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import io.github.carlos_emr.carlos.report.data.DemographicSets;
 import io.github.carlos_emr.carlos.report.data.RptDemographicQueryBuilder;
@@ -343,14 +347,16 @@ public class DemographicExportAction42Action extends ActionSupport {
      *
      * <p>Replaces the previous {@code Class.forName()} reflection lookup (CWE-470) with
      * a static, compile-time-safe map. Keys are lowercase coding system identifiers.
-     * Values read from {@code dxresearch.coding_system} are normalized to lowercase
-     * before lookup, so database casing differences do not break the mapping.</p>
+     * Values read from {@code dxresearch.coding_system} and {@code Episode.codingSystem} are
+     * normalized to lowercase before lookup, so database casing differences do not break the
+     * mapping.</p>
      *
      * @since 2026-04-14
      */
     static final Map<String, Class<? extends AbstractCodeSystemDao>> ALLOWED_CODE_SYSTEM_DAOS = Map.of(
             "icd9", Icd9Dao.class,
             "icd10", Icd10Dao.class,
+            "ichppccode", IchppccodeDao.class,
             "snomedcore", SnomedCoreDao.class,
             "msp", DiagnosticCodeDao.class
     );
@@ -368,6 +374,25 @@ public class DemographicExportAction42Action extends ActionSupport {
     HashMap<String, Integer> entries = new HashMap<String, Integer>();
     CarlosProperties oscarProperties = CarlosProperties.getInstance();
 
+
+    /**
+     * Adds the description that the installed code table gives for a diagnosis code. A code of a
+     * system without a table is exported as it is stored, without a description.
+     */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private static void describeDiagnosis(cdsDt.StandardCoding diagnosis, String codingSystem, String code) {
+        Class<? extends AbstractCodeSystemDao> daoClass = codingSystem == null ? null
+                : ALLOWED_CODE_SYSTEM_DAOS.get(codingSystem.toLowerCase(java.util.Locale.ROOT));
+        if (daoClass == null) {
+            logger.warn("Unknown coding system: {}", LogSafe.sanitize(codingSystem));
+            return;
+        }
+        AbstractCodeSystemModel<?> result = SpringUtils.getBean(daoClass).findByCode(code);
+        if (result != null) {
+            diagnosis.setStandardCodeDescription(result.getDescription());
+        }
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
@@ -1493,20 +1518,7 @@ public class DemographicExportAction42Action extends ActionSupport {
                                     String code = dx.getCodingSystem().equalsIgnoreCase("icd9") ? Util.formatIcd9(dx.getDxresearchCode()) : dx.getDxresearchCode();
                                     diagnosis.setStandardCode(code);
 
-                                    String codingSystem = dx.getCodingSystem();
-                                    Class<? extends AbstractCodeSystemDao> daoClass =
-                                            codingSystem == null ? null
-                                                    : ALLOWED_CODE_SYSTEM_DAOS.get(codingSystem.toLowerCase());
-                                    AbstractCodeSystemDao dao = (daoClass == null) ? null : SpringUtils.getBean(daoClass);
-                                    if (dao == null) {
-                                        logger.warn("Unknown coding system: {}", LogSafe.sanitize(codingSystem));
-                                    }
-                                    if (dao != null) {
-                                        AbstractCodeSystemModel result = dao.findByCode(dx.getDxresearchCode());
-                                        if (result != null) {
-                                            diagnosis.setStandardCodeDescription(result.getDescription());
-                                        }
-                                    }
+                                    describeDiagnosis(diagnosis, dx.getCodingSystem(), dx.getDxresearchCode());
                                     //pList.setProblemDescription(arg0);
                                     //pList.setProblemStatus(arg0);
                                     addOneEntry(PROBLEMLIST);
@@ -1529,16 +1541,10 @@ public class DemographicExportAction42Action extends ActionSupport {
                                 }
                                 cdsDt.StandardCoding diagnosis = pList.addNewDiagnosisCode();
                                 diagnosis.setStandardCodingSystem(episode.getCodingSystem());
-                                String code = episode.getCodingSystem().equalsIgnoreCase("icd9") ? Util.formatIcd9(episode.getCode()) : episode.getCode();
+                                String code = "icd9".equalsIgnoreCase(episode.getCodingSystem()) ? Util.formatIcd9(episode.getCode()) : episode.getCode();
                                 diagnosis.setStandardCode(code);
 
-                                AbstractCodeSystemDao dao = (AbstractCodeSystemDao) SpringUtils.getBean(WordUtils.uncapitalize(episode.getCodingSystem()) + "Dao");
-                                if (dao != null) {
-                                    AbstractCodeSystemModel result = dao.findByCode(episode.getCode());
-                                    if (result != null) {
-                                        diagnosis.setStandardCodeDescription(result.getDescription());
-                                    }
-                                }
+                                describeDiagnosis(diagnosis, episode.getCodingSystem(), episode.getCode());
                                 //pList.setProblemDescription(arg0);
                                 //pList.setProblemStatus(arg0);
                                 addOneEntry(PROBLEMLIST);
@@ -1727,22 +1733,28 @@ public class DemographicExportAction42Action extends ActionSupport {
                                 if (StringUtils.filled((String) extraData.get("comments")))
                                     immu.setNotes((String) extraData.get("comments"));
 
-                                prevType = Util.getImmunizationType(prevType);
+                                String storedType = (String) prevMap.get("type");
+                                prevType = Util.getImmunizationType(storedType);
+                                if (StringUtils.empty(prevType)) {
+                                    // A row can still carry a code that was renamed since.
+                                    prevType = Util.getImmunizationType(PreventionTypeAliases.current(storedType));
+                                }
                                 if (cdsDt.ImmunizationType.Enum.forString(prevType) != null) {
                                     immu.setImmunizationType(cdsDt.ImmunizationType.Enum.forString(prevType));
                                 } else {
-                                    exportError.add("Error! No matching type for Immunization " + prevMap.get("type") + " for Patient " + demoNo + " (" + (cnt) + ")");
+                                    exportError.add("Error! No matching type for Immunization " + storedType + " for Patient " + demoNo + " (" + (cnt) + ")");
                                 }
 
-                                if (StringUtils.filled((String) extraData.get("name")))
-                                    immu.setImmunizationName((String) extraData.get("name"));
-                                else {
-                                    exportError.add("Error! No Name for Immunization " + prevType + " for Patient " + demoNo + " (" + (cnt) + ")");
-                                    if (StringUtils.filled(prevType)) {
-                                        immu.setImmunizationName(prevType);
-                                        imSummary = Util.addSummary("Immunization Name", prevType);
-                                    } else immu.setImmunizationName("");
+                                // CDS requires a name. PreventionData answers the product, or the name a CDS import
+                                // stored. Without either the vaccine keeps its type or, for a type the catalogue
+                                // does not know, the code the chart shows.
+                                String immunizationName = Stream.of((String) extraData.get("name"), prevType, storedType)
+                                        .filter(StringUtils::filled).findFirst().orElse("");
+                                if (StringUtils.empty((String) extraData.get("name"))) {
+                                    exportError.add("Error! No Name for Immunization " + storedType + " for Patient " + demoNo + " (" + (cnt) + ")");
                                 }
+                                immu.setImmunizationName(immunizationName);
+                                imSummary = Util.addSummary(imSummary, "Immunization Name", immunizationName);
                                 addOneEntry(IMMUNIZATION);
 
                                 String refused = (String) prevMap.get("refused");
@@ -2255,7 +2267,8 @@ public class DemographicExportAction42Action extends ActionSupport {
                                         // The file exists but could not be read or parsed. That used to
                                         // count as "no reports" and the report was left out without a word.
                                         exportError.add("Error! HRM report (HRM document id " + hrmDocumentId + ") for Patient "
-                                                + demoNo + " was NOT exported: its file could not be read");
+                                                + demoNo + " was NOT exported: its file "
+                                                + (hrm.isTooLarge() ? "is larger than 64 MB" : "could not be read"));
                                         markIncomplete(demoNo);
                                         logger.error("Legacy export could not read HRM document {} of chart {}",
                                                 LogSafe.sanitize(hrmDocumentId), LogSafe.sanitize(demoNo));
@@ -4221,6 +4234,10 @@ public class DemographicExportAction42Action extends ActionSupport {
                         // ED value getOBXResult is the empty source application, not the document.
                         exportLabDocument(patientRec, buildLabValues(hl7TextMessage, hl7TxtInfo, h, testNameReportedByLab, h.getOBXEmbeddedDocumentData(i, j), comments, i, j), demoNo);
                     } else if (StringUtils.filled(result) || StringUtils.filled(comments)) {
+                        // The parsers mark a line break for the lab views; another EMR would show the marker.
+                        if (result != null) {
+                            result = result.replaceAll("(?i)<br\\s*/?>", "\n");
+                        }
                         exportLabResult(patientRec, hl7TextMessage, hl7TxtInfo, h, testNameReportedByLab, result, comments, demoNo, i, j);
                     }
                 }
@@ -4337,29 +4354,22 @@ public class DemographicExportAction42Action extends ActionSupport {
 	}
 
 	/**
-	 * Looks up the provider who acknowledged a lab.
+	 * Looks up the provider who acknowledged a lab first. A lab is usually routed to several
+	 * providers; one who was only sent it, or filed it, has not reviewed it and is not named.
 	 *
-	 * @return the review, or {@code null} when the lab is unclaimed or not yet reviewed
+	 * @return the review, or {@code null} when nobody has acknowledged the lab
 	 */
 	private LabReview findLabReview(String labNo, Integer labTable) {
-		HashMap<String, Object> labRoutingInfo = new HashMap<String, Object>();
-		if (labTable.equals(CaseManagementNoteLink.LABTEST))
-			labRoutingInfo.putAll(ProviderLabRouting.getInfo(labNo, "HL7"));
-		else
-			labRoutingInfo.putAll(ProviderLabRouting.getInfo(labNo, "CML"));
-
-		// No routing row (a lab filed without one) means no reviewer; the former inline lookup
-		// dereferenced the missing timestamp and aborted the patient's export.
-		Object timestamp = labRoutingInfo.get("timestamp");
-		Date reviewed = timestamp instanceof Date date ? date
-				: timestamp == null ? null : UtilDateUtilities.StringToDate(timestamp.toString(), "yyyy-MM-dd HH:mm:ss");
-		String labProviderNo = (String) labRoutingInfo.get("provider_no");
-
-		// ProviderLabRoutingDao assigns UNCLAIMED_PROVIDER = "0"
-		if (reviewed == null || labProviderNo == null || "0".equals(labProviderNo) || "".equals(labProviderNo)) {
-			return null;
-		}
-		return new LabReview(reviewed, new ProviderData(labProviderNo));
+		String labType = labTable.equals(CaseManagementNoteLink.LABTEST) ? "HL7" : "CML";
+		// The rows come in no particular order, so the choice is made here. "0" is the unclaimed inbox.
+		return SpringUtils.getBean(ProviderLabRoutingDao.class)
+				.findAllLabRoutingByIdandType(ConversionUtils.fromIntString(labNo), labType).stream()
+				.filter(route -> "A".equals(route.getStatus()) && route.getTimestamp() != null)
+				.filter(route -> StringUtils.filled(route.getProviderNo()) && !"0".equals(route.getProviderNo()))
+				.min(Comparator.comparing(ProviderLabRoutingModel::getTimestamp)
+						.thenComparing(ProviderLabRoutingModel::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+				.map(route -> new LabReview(route.getTimestamp(), new ProviderData(route.getProviderNo())))
+				.orElse(null);
 	}
 
     private void exportLabResult(HashMap<String, String> labMea, LaboratoryResults labResults, String demoNo) {

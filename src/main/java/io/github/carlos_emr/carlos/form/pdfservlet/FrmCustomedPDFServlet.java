@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.form.pdfservlet;
 
 import io.github.carlos_emr.carlos.phone.PhoneNumber;
 import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
+import io.github.carlos_emr.carlos.commn.ISO36612;
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
 
 import java.io.*;
@@ -126,9 +127,9 @@ public class FrmCustomedPDFServlet extends HttpServlet {
     private static final float PATIENT_HEADER_TOP_OFFSET = 110f;
     /** Historical distance from the page top to the narrow-page pharmacy block. */
     private static final float NARROW_PHARMACY_TOP_OFFSET = 170f;
-    /** Vertical clearance kept between the patient heading and a displaced pharmacy block. */
+    /** Vertical clearance kept between the patient heading and what a long heading displaces. */
     private static final float NARROW_PHARMACY_GAP = 5f;
-    /** Prescription body top margin when no narrow-page pharmacy block is reserved. */
+    /** Prescription body top margin when no narrow-page pharmacy block and no long patient heading reach it. */
     private static final float DEFAULT_BODY_TOP_MARGIN = 185f;
     private final FaxConfigDao faxConfigDao = SpringUtils.getBean(FaxConfigDao.class);
     private final FaxJobDao faxJobDao = SpringUtils.getBean(FaxJobDao.class);
@@ -930,13 +931,14 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         }
 
         /**
-         * Top margin for the prescription body. Wide pages keep the fixed default; on A6 and
-         * half-letter the pharmacy sits below the patient heading, so the body starts beneath
-         * the pharmacy block's measured bottom.
+         * Top margin for the prescription body. It keeps the fixed default unless the measured patient
+         * heading reaches further down. On A6 and half-letter the pharmacy sits below the patient
+         * heading, so there the body starts beneath the pharmacy block's measured bottom.
          */
         private float bodyTopMargin(Rectangle page) throws DocumentException, IOException {
             if (pharmacyInfo == null || page.getWidth() >= 400f) {
-                return DEFAULT_BODY_TOP_MARGIN;
+                float patientBottom = PATIENT_HEADER_TOP_OFFSET + createPatientHeadingTable().getTotalHeight();
+                return Math.max(DEFAULT_BODY_TOP_MARGIN, patientBottom + NARROW_PHARMACY_GAP);
             }
             // Same clearance below the pharmacy as the historical 185/170 pair left.
             return narrowPharmacyTopOffset() + createPharmacyTable(page).getTotalHeight()
@@ -1423,7 +1425,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         String first = demographic.getFirstName() == null ? "" : demographic.getFirstName();
         String surname = demographic.getLastName() == null ? "" : demographic.getLastName();
         String city = demographic.getCity() == null ? "" : demographic.getCity();
-        String province = demographic.getProvince() == null ? "" : demographic.getProvince();
+        String province = demographic.getProvince() == null ? "" : ISO36612.forAddress(demographic.getProvince());
         String postal = demographic.getPostal() == null ? "" : demographic.getPostal();
         String phone = demographic.getPhone() == null ? "" : demographic.getPhone();
         Date dob = demographic.getBirthDay() == null ? null : demographic.getBirthDay().getTime();

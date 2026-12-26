@@ -240,6 +240,84 @@ class OneIdAccountLinkAndOutboxUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should link the clinician who finishes the link after another person confirmed them")
+    void shouldLinkTheClinician_whenAnotherPersonConfirmedThem() {
+        arrangeLinkableAccount();
+
+        OneIdAccountLink created = linkService.confirmAndCreateLink(supervised(42, 100));
+
+        assertThat(created.getSecurityNo()).isEqualTo(42);
+        assertThat(created.getVerifiedBySecurityNo()).isEqualTo(100);
+        assertThat(created.getEnrollmentVerificationMode())
+                .isEqualTo(OneIdAccountLinkService.VERIFICATION_SUPERVISED_RECOVERY);
+    }
+
+    @Test
+    @DisplayName("should refuse the link when the person who confirms it is the account holder, unknown or a stranger to it")
+    void shouldRefuseTheLink_whenNoOtherPersonConfirmedIt() {
+        arrangeLinkableAccount();
+
+        for (OneIdAccountLinkService.LinkConfirmationRequest request :
+                List.of(supervised(42, 42), supervised(42, null), supervised(7, 100))) {
+            assertThatThrownBy(() -> linkService.confirmAndCreateLink(request))
+                    .isInstanceOf(OneIdAccountLinkException.class)
+                    .extracting("reason")
+                    .isEqualTo(OneIdAccountLinkException.Reason.AMBIENT_SSO_VERIFICATION_REQUIRED);
+        }
+        verify(linkDao, never()).persist(any());
+    }
+
+    @Test
+    @DisplayName("should name what the link still needs before the clinician confirms it")
+    void shouldNameWhatIsMissing_beforeTheLinkIsConfirmed() {
+        when(epochDao.findBySecurityNo(42)).thenReturn(Optional.empty());
+        OneIdAccountLinkService.LinkConfirmationRequest alone = new OneIdAccountLinkService.LinkConfirmationRequest(
+                "clinic-on-1", 42, NOW.minusSeconds(30), false, null,
+                profileWithAuthTimeTrusted(false), sampleTokens(NOW.minusSeconds(10)), "192.0.2.10");
+        OneIdAccountLinkService.LinkConfirmationRequest freshSignIn =
+                new OneIdAccountLinkService.LinkConfirmationRequest(
+                        "clinic-on-1", 42, NOW.minusSeconds(30), false, null,
+                        profileWithAuthTimeTrusted(true), sampleTokens(NOW.minusSeconds(10)), "192.0.2.10");
+
+        assertThat(linkService.findMissingVerification(alone))
+                .contains(OneIdAccountLinkException.Reason.AMBIENT_SSO_VERIFICATION_REQUIRED);
+        assertThat(linkService.findMissingVerification(supervised(42, 100)))
+                .contains(OneIdAccountLinkException.Reason.VERIFIED_CONTACT_REQUIRED);
+        assertThat(linkService.findMissingVerification(freshSignIn))
+                .contains(OneIdAccountLinkException.Reason.VERIFIED_CONTACT_REQUIRED);
+
+        when(epochDao.findBySecurityNo(42)).thenReturn(Optional.of(epochWithContact()));
+
+        assertThat(linkService.findMissingVerification(supervised(42, 100))).isEmpty();
+        assertThat(linkService.findMissingVerification(freshSignIn)).isEmpty();
+    }
+
+    private void arrangeLinkableAccount() {
+        Security security = new Security();
+        security.setSecurityNo(42);
+        security.setProviderNo("999998");
+        when(securityDao.findForUpdate(42)).thenReturn(security);
+        when(epochDao.findBySecurityNoForUpdate(42)).thenReturn(Optional.of(epochWithContact()));
+        when(linkDao.findByDeploymentAndSecurityNo(any(), eq(42))).thenReturn(Optional.empty());
+        when(linkDao.findByDeploymentAndIdentity(any(), any(), any())).thenReturn(Optional.empty());
+        when(outboxDao.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+    }
+
+    private static OneIdSecurityEpoch epochWithContact() {
+        OneIdSecurityEpoch epoch = new OneIdSecurityEpoch();
+        epoch.setSecurityNo(42);
+        epoch.setVerifiedNotificationEmail("clinician@clinic.example.ca");
+        return epoch;
+    }
+
+    /** The link of account 42, finished by {@code actor} after {@code operator} confirmed it. */
+    private static OneIdAccountLinkService.LinkConfirmationRequest supervised(Integer actor, Integer operator) {
+        return new OneIdAccountLinkService.LinkConfirmationRequest(
+                "clinic-on-1", 42, actor, NOW.minusSeconds(30), true, operator,
+                profileWithAuthTimeTrusted(false), sampleTokens(null), "192.0.2.10");
+    }
+
+    @Test
     @DisplayName("should return 409 LINK_CONFLICT when account or ONE ID subject is already linked")
     void shouldReturn409Conflict_whenAlreadyLinked() {
         Security security = new Security();
@@ -373,7 +451,7 @@ class OneIdAccountLinkAndOutboxUnitTest extends CarlosUnitTestBase {
         assertThat(row.getStatus()).isEqualTo(OneIdNotificationOutboxService.STATUS_EXHAUSTED);
 
         when(outboxDao.find(7L)).thenReturn(row);
-        assertThat(outboxService.requeueExhaustedNotification(7L)).isTrue();
+        assertThat(outboxService.requeueExhaustedNotification("clinic-on-1", 7L)).contains(42);
         assertThat(row.getStatus()).isEqualTo(OneIdNotificationOutboxService.STATUS_PENDING);
         assertThat(row.getAttemptCount()).isZero();
     }

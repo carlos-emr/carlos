@@ -6,8 +6,7 @@
  * User path: Schedule ▸ Search ▸ Master Record (opened here once the audit-row
  * cleanup is registered, then reloaded once more); Schedule ▸ Administration ▸ System Reports ▸ Security Log
  * Report (admin/LogReport in the administration iframe) ▸ provider, content,
- * start/end date ▸ Run Report; Administration ▸ Data Management ▸ Purge Audit
- * Log (page and client-side guards only, never a purge).
+ * start/end date ▸ Run Report.
  *
  * Asserted: every Master Record open writes one read/demographic row to `log`
  * for the owned patient by the test provider; the report with empty dates is
@@ -18,9 +17,7 @@
  * all-providers report labels each row with the provider name and matches the
  * log rows of the providers it offers (the user's site under _site_access_privacy,
  * where any unlabelled out-of-site row fails) or of every provider id otherwise;
- * opening the purge tool sends no POST and leaves the rows a purge would erase
- * intact, and when the tool renders its form (it currently does not, reported)
- * the empty-date alert and the confirm cancel are driven. Parity assertions
+ * the panel offers no way to delete audit rows. Parity assertions
  * tolerate rows other parallel checks add or remove between the snapshots.
  *
  * Fixtures: the harness's owned synthetic patient (given a synthetic HIN here).
@@ -36,8 +33,6 @@ const {openMasterRecord} = require('./master-record-tabs-playwright-checks');
 
 const TIMEOUT = 20000;
 const DATE_EMPTY_ALERT = 'Please set Start and End Dates.';
-const PURGE_EMPTY_ALERT = 'Please fill in a date';
-const PURGE_CONFIRM = 'Are you sure you want to continue?';
 
 function multiset(list) {
   const counts = new Map();
@@ -231,51 +226,10 @@ async function workflow(s) {
     h.assert(!text.includes(hin) && !text.includes(marker), 'The all-providers report rendered the owned patient HIN or name');
   });
 
-  const purgeLink = admin.getByRole('link', {name: 'Purge Audit Log', exact: true, includeHidden: true});
-  if (await purgeLink.count() === 0) {
-    console.log('  Purge Audit Log is not offered to this login: purge guards not probed');
-  } else {
-    await s.step('opening the purge tool posts nothing and leaves the audit rows a purge would erase intact', async () => {
-      // Attributable evidence a purge dated today would erase: every row dated
-      // before today and this run's own read rows. The global count is not used
-      // because parallel checks append and remove their own rows concurrently.
-      const evidence = `SELECT CONCAT((SELECT COUNT(*) FROM log WHERE dateTime<CURDATE()), '|', (SELECT COUNT(*) FROM log WHERE ${readRows}))`;
-      const total = sql.value(evidence);
-      const counter = countPosts('/admin/AuditLogPurge');
-      try {
-        const purge = await openSection('Purge Audit Log', '/admin/AuditLogPurge', 'h3');
-        h.assert((await purge.title()) === 'Audit Log Purge Tool'
-          && (await purge.locator('h3').first().innerText()).trim() === 'Audit Log Purge Tool', 'The purge tool did not open');
-        if (await purge.locator('#dateBegin').count() === 0) {
-          // The tool answers its opening GET with "No date parameter was sent"
-          // instead of the form (reported); the guards cannot be driven until fixed.
-          console.log('  Purge form not rendered on open: date and confirm guards not probed');
-        } else {
-          const text = await purge.locator('body').innerText();
-          h.assert(text.includes('log.purge.minDays'), 'The purge page does not state its minimum-age window');
-          const empty = await h.withExpectedDialogs(admin, async () => {
-            await purge.locator('input[type="submit"]').click();
-            await purge.locator('#dateBegin').waitFor({timeout: TIMEOUT});
-          });
-          h.assert(empty.length === 1 && empty[0].text === PURGE_EMPTY_ALERT, 'The empty-date alert did not fire exactly once');
-          const cancelled = await h.withExpectedDialogs(admin, async () => {
-            await purge.locator('#dateBegin').fill(today);
-            // The form renders on open since #6133, and focusing the date opens its flatpickr calendar
-            // over Purge. Close it as a clinician would, by clicking outside it (with allowInput the
-            // calendar ignores Escape in the field), then press Purge.
-            await purge.locator('h3').first().click();
-            await purge.locator('.flatpickr-calendar.open').waitFor({state: 'hidden', timeout: TIMEOUT});
-            await purge.locator('input[type="submit"]').click();
-            await purge.locator('#dateBegin').waitFor({timeout: TIMEOUT});
-          }, {accept: false});
-          h.assert(cancelled.length === 1 && cancelled[0].type === 'confirm' && cancelled[0].text === PURGE_CONFIRM, 'The purge confirm did not appear exactly once');
-          h.assert(await purge.locator('#dateBegin').inputValue() === today, 'Cancelling the purge confirm discarded the typed date');
-        }
-        h.assert(counter.posts === 0, 'Opening the purge tool posted a purge');
-      } finally { counter.stop(); }
-      h.assert(sql.value(evidence) === total, 'Audit rows that a purge would erase changed during the purge probe');
-    });
-  }
+  await s.step('the administration panel offers no way to delete audit rows', async () => {
+    const purge = admin.locator('a[rel*="AuditLogPurge"], a[href*="AuditLogPurge"]');
+    h.assert(await purge.count() === 0, 'The administration panel offers an audit log purge');
+  });
   if (admin !== s.schedule && !admin.isClosed()) await admin.close();
 }
 

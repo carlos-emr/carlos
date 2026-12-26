@@ -73,6 +73,8 @@ jobs:
         run: python3 -m unittest discover -s scripts/ci -p test_run_cds_native_tier.py -v
       - name: Run non-skipping physical database contracts
         run: python3 scripts/ci/run-cds-native-tier.py --maven /workspace/.github/actions/dev-container/bin/mvn
+      - name: Repeat them on the oldest supported MariaDB line
+        run: python3 scripts/ci/run-cds-native-tier.py --oldest-supported-server --maven /workspace/.github/actions/dev-container/bin/mvn
       - name: Preserve sanitized native contract reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

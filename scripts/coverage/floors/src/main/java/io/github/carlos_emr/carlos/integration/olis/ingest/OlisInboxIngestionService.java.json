@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/ingest/OlisInboxIngestionService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 466,
-    "lines": 90.56,
-    "instructions": 90.0,
-    "branches": 64.07,
-    "sourceBlob": "3a7181ee3531aebb151019804792d23aef205a59"
+    "executableLines": 514,
+    "lines": 94.55252918287938,
+    "instructions": 96.36363636363636,
+    "branches": 83.16582914572864,
+    "sourceBlob": "be1fa9d96c4be719deb72409bf8e515ff103d8a1"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

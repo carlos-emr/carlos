@@ -28,6 +28,8 @@ import java.util.List;
 /**
  * Immutable ViewModel rendered by {@code /WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp}.
  *
+ * @param unknownRecipients String recipients that keep the report on the unclaimed list, {@code ""} when none do
+ * @param chartCorrection   ChartCorrection what a user did with another version of the report, or {@code null}
  * @since 2026-12-19
  */
 public record HrmReportDisplayViewModel(
@@ -57,7 +59,9 @@ public record HrmReportDisplayViewModel(
         String linkedDemographicName,
         boolean currentProviderSignedOff,
         boolean notLatestVersion,
+        int reportCount,
         BinaryPreviewKind binaryPreviewKind,
+        boolean printable,
         String fileExtension,
         String downloadHash,
         String reportTextContent,
@@ -67,6 +71,8 @@ public record HrmReportDisplayViewModel(
         Integer assignedCategoryId,
         String assignedCategoryName,
         String unmatchedProviders,
+        String unknownRecipients,
+        ChartCorrection chartCorrection,
         String inboxProviderNo,
         String inboxStatus,
         String todayIsoDate,
@@ -146,6 +152,17 @@ public record HrmReportDisplayViewModel(
     }
 
     /**
+     * Another version of the report that a user took out of this patient's chart. The new version is filed by the
+     * hospital's details all the same, so the reader has to check the chart.
+     *
+     * @param moved           boolean whether that version is in another chart now
+     * @param demographicNo   String the patient of that chart, {@code ""} when none or not open to the reader
+     * @param demographicName String that patient's name, {@code ""} likewise
+     */
+    public record ChartCorrection(boolean moved, String demographicNo, String demographicName) {
+    }
+
+    /**
      * Non-deleted comment row rendered in {@code #commentBox}.
      */
     public record CommentRow(
@@ -187,9 +204,9 @@ public record HrmReportDisplayViewModel(
                 true, false, inboxInline, inWindow, reportId,
                 "", "", "", "", "", "", "", "", "",
                 "", "", "", "", "", "", "",
-                false, "", "", false, false,
-                BinaryPreviewKind.NONE, "", "", "", "",
-                255, "", null, "", "", "", "", "", false,
+                false, "", "", false, false, 0,
+                BinaryPreviewKind.NONE, false, "", "", "", "",
+                255, "", null, "", "", "", null, "", "", "", false,
                 List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
     }
 
@@ -206,9 +223,9 @@ public record HrmReportDisplayViewModel(
                 false, true, inboxInline, inWindow, reportId,
                 "", "", "", "", "", "", "", "", "",
                 "", "", "", "", "", "", "",
-                false, "", "", false, false,
-                BinaryPreviewKind.NONE, "", "", "", "",
-                255, "", null, "", "", "", "", "", false,
+                false, "", "", false, false, 0,
+                BinaryPreviewKind.NONE, false, "", "", "", "",
+                255, "", null, "", "", "", null, "", "", "", false,
                 List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
     }
 }

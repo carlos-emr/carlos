@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/LabFileText.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 44,
+    "lines": 97.72727272727273,
+    "instructions": 98.37133550488599,
+    "branches": 91.37931034482759,
+    "sourceBlob": "a57d443647794c699f7cc7d26213007267d6ffdc"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

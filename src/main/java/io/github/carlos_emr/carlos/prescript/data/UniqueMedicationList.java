@@ -112,8 +112,11 @@ public final class UniqueMedicationList {
                 || StringUtils.isNotBlank(drug.getRegionalIdentifier());
     }
 
-    /** Unarchived, and long-term or not yet past its end date. */
-    private static boolean isActive(Drug drug) {
+    /**
+     * Whether the patient is on this drug: unarchived, and long-term or not yet past its end date.
+     * An imported row follows the state the sending system recorded instead.
+     */
+    public static boolean isActive(Drug drug) {
         if (drug.getCdsCurrentness() != null) {
             return !drug.isArchived() && "CURRENT".equals(drug.getCdsCurrentness());
         }

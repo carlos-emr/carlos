@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/dto/DhdrBundlePage.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 12,
-    "lines": 83.33,
-    "instructions": 76.0,
-    "branches": 50.0,
-    "sourceBlob": "07a8013c4b0a1d84d194a9e994a1c497f55eb92b"
+    "executableLines": 13,
+    "lines": 84.61538461538461,
+    "instructions": 79.03225806451613,
+    "branches": 62.5,
+    "sourceBlob": "119e0c122c2741aa0c08764794934ffc8804f0e1"
   },
-  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

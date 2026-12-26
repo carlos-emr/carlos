@@ -64,6 +64,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanClaimFields;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager.BillingItem;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSessionBean;
@@ -113,6 +114,7 @@ public class QuickBillingBCHandler {
     private Properties oscarProperties;
     private BillingBillingManager bmanager;
     private int numberSaved;
+    private final ArrayList<String> unsavedBills = new ArrayList<>();
 
     /**
      * Default constructor.
@@ -389,45 +391,59 @@ public class QuickBillingBCHandler {
     }
 
     /**
-     * Triggers existing class: BillingSaveBillingAction to recursively save the bills array list.
+     * Saves the queued bills, each as one unit. A bill that cannot be saved stays queued and does not
+     * keep the others from being saved; {@link #getUnsavedBills()} names it.
      *
-     * @return true if bills were saved successfully
+     * @return true if every bill was saved
      */
     public boolean saveBills() {
         setNumberSaved(0);
+        unsavedBills.clear();
         ArrayList<BillingSessionBean> invoices = quickBillingBCFormBean.beginBillingSave();
         if (invoices == null) {
             return true;
         }
         ArrayList<BillingSessionBean> saved = new ArrayList<>();
         try {
-            if (invoices.isEmpty()) {
-                return true;
-            }
-            QuickBillingBCInvoicePersister persister = SpringUtils.getBean(QuickBillingBCInvoicePersister.class);
-            String dataCenterId = oscarProperties.getProperty("dataCenterId");
             for (BillingSessionBean invoice : invoices) {
-                // Build all lines before writing anything. A bad date must never reuse a previous patient's bill.
-                Billing header = getBillingObj(invoice, BILL_ACCOUNT_STATUS);
-                ArrayList<Billingmaster> lines = new ArrayList<>();
-                for (BillingItem item : invoice.getBillItem()) {
-                    lines.add(saveBill(0, header.getStatus(), dataCenterId, item.getDispLineTotal(),
-                            PAYMENT_MODE, invoice, String.valueOf(item.getUnit()), item.getServiceCode()));
+                try {
+                    saveInvoice(invoice);
+                    saved.add(invoice);
+                    setNumberSaved(saved.size());
+                } catch (ParseException | RuntimeException e) {
+                    log.error("Unable to save a BC quick billing invoice", e);
+                    unsavedBills.add(invoice.getPatientName());
                 }
-                if (lines.isEmpty()) {
-                    throw new IllegalArgumentException("Quick billing invoice has no service lines");
-                }
-                persister.saveInvoice(header, lines, invoice.getCreator(), invoice.getMessageNotes());
-                saved.add(invoice);
-                setNumberSaved(saved.size());
             }
-            return true;
-        } catch (ParseException | RuntimeException e) {
-            log.error("Unable to save BC quick billing invoices", e);
-            return false;
+            return unsavedBills.isEmpty();
         } finally {
             quickBillingBCFormBean.finishBillingSave(saved);
         }
+    }
+
+    private void saveInvoice(BillingSessionBean invoice) throws ParseException {
+        // Build all lines before writing anything. A bad date must never reuse a previous patient's bill.
+        Billing header = getBillingObj(invoice, BILL_ACCOUNT_STATUS);
+        ArrayList<Billingmaster> lines = new ArrayList<>();
+        for (BillingItem item : invoice.getBillItem()) {
+            lines.add(saveBill(0, header.getStatus(), oscarProperties.getProperty("dataCenterId"),
+                    item.getDispLineTotal(), PAYMENT_MODE, invoice, String.valueOf(item.getUnit()),
+                    item.getServiceCode()));
+        }
+        if (lines.isEmpty()) {
+            throw new IllegalArgumentException("Quick billing invoice has no service lines");
+        }
+        SpringUtils.getBean(QuickBillingBCInvoicePersister.class)
+                .saveInvoice(header, lines, invoice.getCreator(), invoice.getMessageNotes());
+    }
+
+    /**
+     * The patients whose bills the last {@link #saveBills()} could not save, in the order of the list.
+     *
+     * @return the patients' names as the page lists them, separated by semicolons
+     */
+    public String getUnsavedBills() {
+        return String.join("; ", unsavedBills);
     }
 
     /**
@@ -559,7 +575,7 @@ public class QuickBillingBCHandler {
 
         bill.setPaymentMethod(Integer.parseInt(bean.getPaymentType()));
 
-        if (!bean.getPatientHCType().trim().equals(bean.getBillRegion().trim())) {
+        if (TeleplanClaimFields.namesOtherInsurer(bean.getPatientHCType(), bean.getBillRegion())) {
 
             bill.setOinInsurerCode(bean.getPatientHCType());
             bill.setOinRegistrationNo(bean.getPatientPHN());

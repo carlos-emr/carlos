@@ -56,7 +56,10 @@ async function workflow(s) {
     // literal for the sub-class autocomplete on the document list and the Edit popup; queue names fill the
     // queue selects of both upload pages.
     seed.insert('ctl_doc_class', { reportclass: P('document report class', 60), subclass: P('document subclass', 60) }, { key: 'id' });
-    seed.insert('queue', { name: P('document queue name', 40) }, { key: 'id' });
+    const queue = seed.insert('queue', { name: P('document queue name', 40) }, { key: 'id' });
+    // ViewDocumentUploader lists only the queues this user may use.
+    seed.insert('secObjPrivilege', { roleUserGroup: me, objectName: `_queue.${Number(queue)}`, privilege: 'x', priority: 0, provider_no: me },
+      { where: `roleUserGroup='${Number(me)}' AND objectName='_queue.${Number(queue)}'` });
   });
   const f = new Findings(s.recorder);
   const step = f.stepper(s);

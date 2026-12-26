@@ -197,6 +197,7 @@ public final class LoginCredentialCache {
         private final String pin;
         private final String nextPage;
         private final Integer securityNo;
+        private final String providerNo;
         private final String credentialVersion;
 
         /**
@@ -206,16 +207,26 @@ public final class LoginCredentialCache {
          * @param nextPage         post-auth redirect target, validated by caller (may be null)
          */
         public LoginCredentials(String userName, String encodedPassword, String pin, String nextPage) {
-            this(userName, encodedPassword, pin, nextPage, null, null);
+            this(userName, encodedPassword, pin, nextPage, null, null, null);
         }
 
+        /**
+         * @param userName          validated alphanumeric username
+         * @param encodedPassword   password hash (never plaintext)
+         * @param pin               validated PIN, four to six digits (may be empty but not null)
+         * @param nextPage          post-auth redirect target, validated by caller (may be null)
+         * @param securityNo        login that passed the credential check
+         * @param providerNo        provider that owns the login
+         * @param credentialVersion state of the login when its credentials were checked
+         */
         public LoginCredentials(String userName, String encodedPassword, String pin, String nextPage,
-                                Integer securityNo, String credentialVersion) {
+                                Integer securityNo, String providerNo, String credentialVersion) {
             this.userName = userName;
             this.encodedPassword = encodedPassword;
             this.pin = pin;
             this.nextPage = nextPage;
             this.securityNo = securityNo;
+            this.providerNo = providerNo;
             this.credentialVersion = credentialVersion;
         }
 
@@ -237,6 +248,10 @@ public final class LoginCredentialCache {
 
         public Integer getSecurityNo() {
             return securityNo;
+        }
+
+        public String getProviderNo() {
+            return providerNo;
         }
 
         public String getCredentialVersion() {

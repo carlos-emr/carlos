@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/tickler/TicklerCreator.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 26,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "132d6df095fe630cf48e8167f021dd4bf0f68cf7"
+    "executableLines": 12,
+    "lines": 100.0,
+    "instructions": 98.64864864864865,
+    "branches": 75.0,
+    "sourceBlob": "e083c53ddeb84ad03f21269037eb23f770357452"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

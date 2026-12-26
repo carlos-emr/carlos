@@ -14,7 +14,9 @@ assert.ok(start > 0 && end > start);
 
 function harness() {
   const updates = []; const panels = []; const alerts = [];
-  const fields = { unresolvedIssues: {}, newIssueId: { value: '42' }, issueAutocomplete: { value: 'fixture' } };
+  // The date field stands for the fields that every answered edit request brings.
+  const fields = { unresolvedIssues: {}, newIssueId: { value: '42' }, issueAutocomplete: { value: 'fixture' },
+    observationDate: { value: 'date' } };
   const context = {
     caseNote: 'editor1', noteEditRequest: 0, demographicNo: '123', ctx: '/carlos', chartContext: '', savingNoteError: 'save failed',
     document: { forms: { caseManagementEntryForm: { method: {}, ajax: {} } } },
@@ -198,6 +200,7 @@ for (const [name, argument, boundary] of [
       h.fields.editor1 = { value: 'unsaved' };
       h.context.Event = { stop: () => events.push('stop') };
       h.context.teardown = () => events.push('teardown');
+      h.context.notesFirstPageLoading = false;
       const from = source.indexOf(`    function ${name}(`);
       const to = source.indexOf(boundary, from);
       assert.ok(from > 0 && to > from);
@@ -239,7 +242,7 @@ function switchHarness() {
     $F: id => h.fields[id]?.value, validDate: () => true,
     clearAutoSaveTimer: () => effects.push('pause autosave'), setTimer: () => effects.push('resume autosave'),
     finishChangeToView: () => effects.push('teardown'),
-    noteLockLostError: 'lock lost', sessionExpiredError: 'session expired', invalidObservationDateError: 'invalid encounter date; draft retained',
+    askToReplaceGroupNoteCopies: () => false, noteLockLostError: 'lock lost', sessionExpiredError: 'session expired', invalidObservationDateError: 'invalid encounter date; draft retained',
   });
   h.context.CarlosAjax.request = (url, options) => h.updates.push(options);
   for (const [name, next] of [['changeToView', 'finishChangeToView'], ['ajaxSaveNote', 'saveNoteAjax']]) {

@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrDisplayDates;
 import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrMessages;
 import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrRegulatoryBodies;
 import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrText;
+import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrEventPatient;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrEventRow;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrFilterOptions;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrNotice;
@@ -61,6 +62,7 @@ import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -118,19 +120,22 @@ public class DhdrSearchResultViewModelAssembler {
         Objects.requireNonNull(result, "result");
         DhdrSearchOutcome outcome = result.outcome();
         String at = DhdrDisplayDates.dateTime(result.completedAt(), zone);
-        boolean answered = outcome == DhdrSearchOutcome.RESULTS || outcome == DhdrSearchOutcome.NO_RECORDS;
+        // A consent block may withhold only some records: the others are listed too.
+        boolean listed = outcome == DhdrSearchOutcome.RESULTS || outcome == DhdrSearchOutcome.NO_RECORDS
+                || !result.events().isEmpty();
 
         // The CARLOS identity is read for every outcome: the page replaces its identity table with the
         // reply's, and a reply without it would blank the CARLOS row the page showed before the search.
         // The CARLOS medicines are read only when there is a DHDR list to show them beside.
         DhdrPatientIdentity emrPatient = identityLoader.load(demographicNo).orElse(null);
-        List<EmrMedicationRecord> medications = answered ? medicationLoader.load(demographicNo) : List.of();
+        List<EmrMedicationRecord> medications = listed ? medicationLoader.load(demographicNo) : List.of();
 
         List<DhdrEventRow> drugs = new ArrayList<>();
         List<DhdrEventRow> services = new ArrayList<>();
         int index = 0;
         for (DhdrDispenseEvent event : result.events()) {
-            DhdrEventRow row = row("e" + index++, event, bundle);
+            DhdrEventRow row = row("e" + index++, event,
+                    DhdrIdentityComparisons.eventPatient(emrPatient, event.patient(), bundle, today), bundle);
             (event.pharmacyService() ? services : drugs).add(row);
         }
 
@@ -147,7 +152,7 @@ public class DhdrSearchResultViewModelAssembler {
                 periodText(period, periodFrom, periodTo, bundle),
                 at,
                 Objects.toString(result.organisationName(), ""),
-                notices(result, at, bundle),
+                notices(result, Stream.concat(drugs.stream(), services.stream()).toList(), at, bundle),
                 DhdrIdentityComparisons.compare(emrPatient, result.dhdrPatient(), !result.events().isEmpty(),
                         bundle, today),
                 drugs,
@@ -155,8 +160,8 @@ public class DhdrSearchResultViewModelAssembler {
                 filters(drugs),
                 filters(services),
                 medications.stream().map(record -> medicationRow(record, bundle)).toList(),
-                drugs.size(),
-                services.size(),
+                counted(drugs),
+                counted(services),
                 result.isTruncated(),
                 outcome == DhdrSearchOutcome.CONSENT_BLOCKED,
                 outcome.isReconnect(),
@@ -169,11 +174,18 @@ public class DhdrSearchResultViewModelAssembler {
 
     // ------------------------------------------------------------------ notices
 
-    private List<DhdrNotice> notices(DhdrSearchResult result, String at, ResourceBundle bundle) {
+    private List<DhdrNotice> notices(
+            DhdrSearchResult result, List<DhdrEventRow> rows, String at, ResourceBundle bundle) {
         List<DhdrNotice> notices = new ArrayList<>();
         DhdrNotice main = outcomeNotice(result, at, bundle);
         if (main != null) {
             notices.add(main);
+        }
+        if (result.outcome() == DhdrSearchOutcome.CONSENT_BLOCKED && !result.events().isEmpty()) {
+            // The mandated message alone reads as if nothing had been returned.
+            notices.add(new DhdrNotice("BLOCKED_PARTIAL", DhdrNotice.WARNING,
+                    text(bundle, "msg.blockedPartial", String.valueOf(result.events().size())),
+                    "", "", "", at, List.of(), List.of()));
         }
         if (result.isTruncated()) {
             List<String> why = new ArrayList<>();
@@ -186,8 +198,22 @@ public class DhdrSearchResultViewModelAssembler {
                     text(bundle, "msg.partial", String.valueOf(result.events().size())),
                     "", "", Objects.toString(result.supportRef(), ""), at, why, List.of()));
         }
-        if (result.patientsDiffer()) {
-            notices.add(new DhdrNotice("PATIENTS_DIFFER", DhdrNotice.WARNING, text(bundle, "msg.patientsDiffer"),
+        if (result.unreadEntries() > 0 && result.outcome() != DhdrSearchOutcome.UNREADABLE_RESPONSE) {
+            notices.add(new DhdrNotice("UNREAD_RECORDS", DhdrNotice.WARNING,
+                    text(bundle, "msg.unreadRecords", String.valueOf(result.unreadEntries())),
+                    "", "", Objects.toString(result.supportRef(), ""), at, List.of(), List.of()));
+        }
+        List<DhdrEventPatient> patients = rows.stream().map(DhdrEventRow::patient).filter(Objects::nonNull).toList();
+        long others = patients.stream().filter(patient -> DhdrNotice.DANGER.equals(patient.level())).count();
+        long notGiven = patients.stream().filter(patient -> patient.items().isEmpty()).count();
+        addPatientNotice(notices, "PATIENTS_DIFFER", DhdrNotice.DANGER, "msg.patientsDiffer", others, at, bundle);
+        addPatientNotice(notices, "PATIENT_DETAILS_DIFFER", DhdrNotice.WARNING, "msg.patientDetailsDiffer",
+                patients.size() - others - notGiven, at, bundle);
+        addPatientNotice(notices, "PATIENT_NOT_GIVEN", DhdrNotice.WARNING, "msg.patientNotGiven", notGiven, at, bundle);
+        long notCompleted = result.events().stream().filter(DhdrDispenseEvent::notCompleted).count();
+        if (notCompleted > 0) {
+            notices.add(new DhdrNotice("NOT_COMPLETED", DhdrNotice.WARNING,
+                    text(bundle, "msg.notCompleted", String.valueOf(notCompleted)),
                     "", "", "", at, List.of(), List.of()));
         }
         for (DhdrOutcomeIssue issue : result.issues()) {
@@ -207,6 +233,15 @@ public class DhdrSearchResultViewModelAssembler {
                     List.of(), List.of()));
         }
         return notices;
+    }
+
+    /** Says how many events are marked for one reason. Each is marked in the list and stays in it (DHDR03.01). */
+    private static void addPatientNotice(List<DhdrNotice> notices, String kind, String level, String key, long events,
+            String at, ResourceBundle bundle) {
+        if (events > 0) {
+            notices.add(new DhdrNotice(kind, level, text(bundle, key, String.valueOf(events)), "", "", "", at,
+                    List.of(), List.of()));
+        }
     }
 
     /** The notice that says how the search ended (plan section 12), or none for results. */
@@ -232,7 +267,7 @@ public class DhdrSearchResultViewModelAssembler {
                     notice(outcome, DhdrNotice.WARNING, message(outcome, bundle), ref, at, List.of(CONNECT));
             case AUTHORITY_PENDING -> notice(outcome, DhdrNotice.WARNING, message(outcome, bundle), ref, at,
                     List.of(PICK_ORGANISATION));
-            case CONNECTION_CHANGED, BUSY, OUT_OF_TIME ->
+            case PATIENT_NOT_FOUND, CONNECTION_CHANGED, BUSY, OUT_OF_TIME ->
                     notice(outcome, DhdrNotice.WARNING, message(outcome, bundle), ref, at, List.of(TRY_AGAIN));
             case MISSING_PATIENT_DATA -> new DhdrNotice(outcome.name(), DhdrNotice.WARNING, message(outcome, bundle),
                     "", "", ref, at,
@@ -303,7 +338,8 @@ public class DhdrSearchResultViewModelAssembler {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static DhdrEventRow row(String id, DhdrDispenseEvent event, ResourceBundle bundle) {
+    private static DhdrEventRow row(
+            String id, DhdrDispenseEvent event, DhdrEventPatient patient, ResourceBundle bundle) {
         DhdrPrescriber prescriber = event.prescriber();
         DhdrPharmacy pharmacy = event.pharmacy();
         List<DhdrDosage> dosages = event.dosages();
@@ -323,18 +359,24 @@ public class DhdrSearchResultViewModelAssembler {
                 Objects.toString(event.groupKey(), id),
                 event.pharmacyService(),
                 category,
+                statusText(event.status(), bundle),
+                event.notCompleted(),
                 event.dispensed() == null ? "" : clean(event.dispensed().display()),
                 event.dispensed() == null ? "" : DhdrDisplayDates.date(event.dispensed().date()),
                 event.dispensedSortKey(),
                 event.pickedUp() == null ? "" : clean(event.pickedUp().display()),
                 genericName,
                 genericSort.toLowerCase(Locale.ROOT),
+                clean(event.productName()),
+                joined(event.ingredients()),
                 clean(event.strength()),
                 event.strengthIsProductDescription(),
                 clean(event.dosageForm()),
                 dosageColumn(dosageLines, 0),
                 dosageColumn(dosageLines, 1),
                 dosageColumn(dosageLines, 2),
+                dosageColumn(dosageLines, 3),
+                dosageColumn(dosageLines, 4),
                 daysSupply(event.daysSupply(), bundle),
                 amount(event.quantity()),
                 clean(event.refillsRemaining()),
@@ -356,7 +398,21 @@ public class DhdrSearchResultViewModelAssembler {
                 clean(event.pharmacistName()),
                 pharmacy == null ? "" : clean(pharmacy.phone()),
                 clean(event.serviceType()),
-                clean(event.serviceDescription()));
+                clean(event.serviceDescription()),
+                patient);
+    }
+
+    /** How an event is marked; a completed dispense is not marked. */
+    private static String statusText(DhdrDispenseEvent.DispenseStatus status, ResourceBundle bundle) {
+        if (status == DhdrDispenseEvent.DispenseStatus.COMPLETED) {
+            return "";
+        }
+        return text(bundle, "label.status." + (status == null ? "NOT_GIVEN" : status.name()));
+    }
+
+    /** The events that count: a reversed or uncompleted one is listed, but not as something the patient received. */
+    private static int counted(List<DhdrEventRow> rows) {
+        return (int) rows.stream().filter(row -> !row.notCompleted()).count();
     }
 
     /**
@@ -478,19 +534,69 @@ public class DhdrSearchResultViewModelAssembler {
     }
 
     /**
-     * Each dosage instruction as its dose, frequency and directions, in that order. An instruction
-     * with none of the three is left out, and so is an exact repeat of an earlier one.
+     * Each dosage instruction as its dose, frequency, directions, route and instruction for the
+     * patient, in that order. An instruction with none of them is left out, and so is an exact
+     * repeat of an earlier one.
      */
     private static List<List<String>> dosageLines(List<DhdrDosage> dosages, ResourceBundle bundle) {
         Set<List<String>> lines = new LinkedHashSet<>();
         for (DhdrDosage dosage : dosages) {
-            List<String> line = List.of(clean(dosage.dose()), clean(frequencyText(dosage.frequency(), bundle)),
-                    clean(dosage.text()));
+            List<String> line = List.of(doseText(dosage, bundle), timing(dosage, bundle), directions(dosage),
+                    clean(dosage.route()), patientInstruction(dosage));
             if (line.stream().anyMatch(value -> !value.isEmpty())) {
                 lines.add(line);
             }
         }
         return List.copyOf(lines);
+    }
+
+    /** The dose, a single limit worded as one ("up to 4 tablet"), then the maximum dose. */
+    private static String doseText(DhdrDosage dosage, ResourceBundle bundle) {
+        String dose = clean(dosage.dose());
+        if (!dose.isEmpty() && dosage.doseLimit() != null) {
+            dose = text(bundle, "label.dose." + dosage.doseLimit().name(), dose);
+        }
+        String maximum = clean(dosage.maximumDose());
+        if (maximum.isEmpty()) {
+            return dose;
+        }
+        String worded = text(bundle, "label.dose.maximum", maximum);
+        return dose.isEmpty() ? worded : dose + ", " + worded;
+    }
+
+    /** The frequency, then "as needed" for an instruction so marked: without it a fixed schedule is read. */
+    private static String timing(DhdrDosage dosage, ResourceBundle bundle) {
+        String frequency = clean(frequencyText(dosage.frequency(), bundle));
+        if (!dosage.asNeeded()) {
+            return frequency;
+        }
+        String asNeeded = text(bundle, "label.frequency.asNeeded");
+        return frequency.isEmpty() ? asNeeded : frequency + ", " + asNeeded;
+    }
+
+    /** The instruction for the patient, unless it only repeats the pharmacy's wording, as it often does. */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private static String patientInstruction(DhdrDosage dosage) {
+        String instruction = clean(dosage.patientInstruction());
+        String text = clean(dosage.text());
+        return instruction.replaceAll("\\s+", " ").equalsIgnoreCase(text.replaceAll("\\s+", " ")) ? "" : instruction;
+    }
+
+    /** The pharmacy's wording, then in brackets the additional instructions it does not already contain. */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private static String directions(DhdrDosage dosage) {
+        String text = clean(dosage.text());
+        String folded = text.toLowerCase(Locale.ROOT);
+        String more = dosage.additionalInstructions().stream()
+                .map(DhdrSearchResultViewModelAssembler::clean)
+                .filter(value -> !value.isEmpty() && !folded.contains(value.toLowerCase(Locale.ROOT)))
+                .distinct().collect(Collectors.joining(", "));
+        if (text.isEmpty() || more.isEmpty()) {
+            return text + more;
+        }
+        return text + " (" + more + ")";
     }
 
     /**

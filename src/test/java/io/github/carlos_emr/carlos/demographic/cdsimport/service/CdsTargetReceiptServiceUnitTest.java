@@ -32,8 +32,12 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeBaselineCodec;
+import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest;
+import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowState;
 import io.github.carlos_emr.carlos.demographic.cds.security.CdsNativeBaselineTestKeys;
+import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportReceiptDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportException;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import jakarta.persistence.EntityManager;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -47,6 +51,7 @@ import org.hibernate.Session;
 import org.hibernate.jdbc.ReturningWork;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -55,12 +60,16 @@ import org.springframework.test.util.ReflectionTestUtils;
  * columns make it.
  */
 @Tag("unit")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class CdsTargetReceiptServiceUnitTest {
     private static final String RUN = "11111111-1111-4111-8111-111111111111";
     private static final String UNIT = "c".repeat(64);
 
     /** Every statement the receipt service prepares, in order. */
     private final List<String> statements = new ArrayList<>();
+
+    /** The first column names of a table, where a test needs real ones. */
+    private final Map<String, List<String>> named = new LinkedHashMap<>();
 
     @Test
     void shouldNameOnlyTheRowsTheUnitWrote_whenOtherDateRowsCarryTheDrugId() throws Exception {
@@ -123,6 +132,55 @@ class CdsTargetReceiptServiceUnitTest {
                 .hasMessage("TARGET_COLUMN_COUNT_REQUIRES_REVIEW");
     }
 
+    @Test
+    void shouldLeaveOutTheColumnsKeptFromOscar_whenTheDatabaseWasImported() throws Exception {
+        // The export leaves these columns out of its witness, so a receipt that counted them
+        // would hold every chart CDS import wrote on such a database.
+        named.put("drugs", List.of("drugid", "import_archived_pharmacyId", "import_archived_clinicField"));
+        var service = service(Map.of("drugs", 3));
+        var receipt = service.capture(Map.of("drugs", "81"), RUN, UNIT);
+
+        assertThat(witness(receipt).rows()).singleElement().satisfies(row ->
+                assertThat(row.columns()).extracting(CdsNativeRowDigest.Column::name)
+                        .containsExactly("drugid", "import_archived_clinicField"));
+        assertThat(statements).noneMatch(sql -> sql.contains("import_archived_pharmacyId"));
+        assertThat(service.verify(receipt)).isTrue();
+
+        // The same row on a database without the preserved column has the same receipt.
+        named.put("drugs", List.of("drugid", "import_archived_clinicField"));
+        assertThat(service(Map.of("drugs", 2)).capture(Map.of("drugs", "81"), RUN, UNIT).targetReferences())
+                .isEqualTo(receipt.targetReferences());
+    }
+
+    @Test
+    void shouldVerifyAnEarlierReceipt_thatCountedTheColumnsKeptFromOscar() throws Exception {
+        named.put("drugs", List.of("drugid", "import_archived_pharmacyId"));
+        var service = service(Map.of("drugs", 2));
+        var written = service.capture(Map.of("drugs", "81"), RUN, UNIT);
+        var kept = witness(written).rows().getFirst();
+        var columns = new ArrayList<>(kept.columns().subList(0, 1));
+        columns.add(new CdsNativeRowDigest.Column("import_archived_pharmacyId", "INT", 10, 0));
+        var row = new CdsNativeRowState(
+                "drugs", "81", columns, List.of(kept.cells().getFirst(), kept.cells().getFirst()));
+        String references = new ObjectMapper().writeValueAsString(Map.of(
+                "protocol", 2,
+                "refs", List.of(new CdsTargetReceiptService.Reference("drugs", "81", row.digest()))));
+        String digest = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                .digest(references.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        var earlier = new CdsImportReceiptDto(references, digest, false, CdsNativeBaselineCodec.seal(
+                references, digest, List.of(row), CdsNativeBaselineTestKeys.keys()));
+
+        assertThat(service.verify(earlier)).isTrue();
+    }
+
+    private static CdsNativeBaselineCodec.Document witness(CdsImportReceiptDto receipt) throws Exception {
+        return CdsNativeBaselineCodec.unseal(
+                receipt.nativeBaseline(),
+                receipt.targetReferences(),
+                receipt.targetDigest(),
+                CdsNativeBaselineTestKeys.keys());
+    }
+
     /** A receipt service over a mocked owning connection whose tables have these widths. */
     private CdsTargetReceiptService service(Map<String, Integer> widths) throws Exception {
         statements.clear();
@@ -152,10 +210,13 @@ class CdsTargetReceiptServiceUnitTest {
             when(metadata.getColumnCount()).thenReturn(width);
             when(metadata.getColumnName(anyInt()))
                     .thenAnswer(
-                            call ->
-                                    String.format(
-                                            "locally_added_clinic_column_%04d",
-                                            (Integer) call.getArgument(0)));
+                            call -> {
+                                int column = call.getArgument(0);
+                                var names = named.getOrDefault(table, List.of());
+                                return column <= names.size()
+                                        ? names.get(column - 1)
+                                        : String.format("locally_added_clinic_column_%04d", column);
+                            });
             when(metadata.getColumnTypeName(anyInt())).thenReturn("INT");
             when(metadata.getPrecision(anyInt())).thenReturn(10);
         } else if (sql.startsWith("SELECT `")) {

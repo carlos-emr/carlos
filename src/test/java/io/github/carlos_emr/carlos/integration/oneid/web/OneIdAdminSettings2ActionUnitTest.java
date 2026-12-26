@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.integration.oneid.config.OneIdResponseMode;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdUaoSelectionSource;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfileValidator;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileConfigService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileConfigService.ConfigActionOutcome;
@@ -82,6 +83,10 @@ class OneIdAdminSettings2ActionUnitTest {
 
     private static final String CONFIG = "_admin.oneid.config";
     private static final String DEPLOYMENT = "fake-deployment";
+    private static final String PST_ISSUER =
+            "https://login.pst.oneidfederation.ehealthontario.ca/sso/oauth2/realms/root/realms/idaaspstoidc";
+    private static final String PROD_ISSUER =
+            "https://login.oneidfederation.ehealthontario.ca/sso/oauth2/realms/root/realms/idaasoidc";
 
     private final OneIdProfileConfigService configService = mock(OneIdProfileConfigService.class);
     private final OneIdProfileRuntimeLoader runtimeLoader = mock(OneIdProfileRuntimeLoader.class);
@@ -464,7 +469,7 @@ class OneIdAdminSettings2ActionUnitTest {
 
             assertThat(draft.getDeploymentId()).isEqualTo(DEPLOYMENT);
             assertThat(draft.getEnvironment()).isEqualTo(OneIdEnvironment.PST);
-            assertThat(draft.getIssuer()).isEqualTo(OneIdEnvironment.PST.getOidcOrigin());
+            assertThat(draft.getIssuer()).isEqualTo(PST_ISSUER);
         }
     }
 
@@ -482,6 +487,95 @@ class OneIdAdminSettings2ActionUnitTest {
         }
     }
 
+    @Test
+    @DisplayName("should hand the page the published issuer when the stored draft holds the bare host")
+    void shouldShowThePublishedIssuer_whenTheStoredDraftHoldsTheBareHost() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
+            scenario.grantOnly(CONFIG, "r");
+            OneIdRegistrationProfile stored = OneIdRegistrationProfile.defaultDraft(DEPLOYMENT, OneIdEnvironment.PST);
+            stored.setIssuer("https://login.pst.oneidfederation.ehealthontario.ca");
+            stored.setProvisionalFields(java.util.Set.of());
+            when(storedConfig.getDraftProfileJson()).thenReturn(
+                    OneIdProfileRuntimeLoader.serializeProfileJson(stored));
+
+            action(scenario).execute();
+
+            OneIdRegistrationProfile shown =
+                    (OneIdRegistrationProfile) scenario.request.getAttribute("oneIdDraft");
+            assertThat(shown.getIssuer()).isEqualTo(PST_ISSUER);
+            assertThat(shown.getProvisionalFields()).containsExactly("issuer");
+        }
+    }
+
+    @Test
+    @DisplayName("should show the issuer on the page in a field of its own that is saved with the draft")
+    void shouldOfferTheIssuerAsAField_onTheSettingsPage() throws Exception {
+        String page = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/webapp/WEB-INF/jsp/admin/oneid/settings.jsp"));
+        String draftForm = page.substring(page.indexOf("value=\"saveDraft\""), page.indexOf("oneid.admin.settings.saveDraftButton"));
+
+        assertThat(draftForm).containsPattern("<input id=\"issuer\" name=\"issuer\"[^>]*>?")
+                .contains("<carlos:encode value='${oneIdDraft.issuer}' context='htmlAttribute'/>")
+                .contains("<label class=\"form-label\" for=\"issuer\">");
+    }
+
+    @ParameterizedTest(name = "issuer posted as {0}")
+    @CsvSource(value = {"NULL", "' '", PST_ISSUER, "https://login.pst.oneidfederation.ehealthontario.ca"},
+            nullValues = "NULL")
+    @DisplayName("should take the new environment's issuer, unconfirmed, when the environment changes and the issuer was not")
+    void shouldResetTheIssuer_whenTheEnvironmentChanges(String postedIssuer) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            OneIdRegistrationProfile stored = OneIdRegistrationProfile.defaultDraft(DEPLOYMENT, OneIdEnvironment.PST);
+            stored.setIssuer(PST_ISSUER);
+            stored.setClientId("fake-client");
+            stored.setProvisionalFields(java.util.Set.of());
+            when(storedConfig.getDraftProfileJson()).thenReturn(
+                    OneIdProfileRuntimeLoader.serializeProfileJson(stored));
+            scenario.request.setParameter("environment", "PROD");
+            if (postedIssuer != null) {
+                scenario.request.setParameter("issuer", postedIssuer);
+            }
+            // The page this came from still showed the test service's issuer beside the tick.
+            scenario.request.setParameter("confirmOnboardingFields", "true");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getEnvironment()).isEqualTo(OneIdEnvironment.PROD);
+            assertThat(draft.getIssuer()).isEqualTo(PROD_ISSUER);
+            assertThat(draft.getProvisionalFields()).contains("issuer");
+        }
+    }
+
+    @Test
+    @DisplayName("should keep an issuer typed together with a new environment, and confirm it with the tick")
+    void shouldKeepATypedIssuer_whenTheEnvironmentChanges() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("environment", "PROD");
+            scenario.request.setParameter("issuer", "https://login.oneidfederation.ehealthontario.ca/fake/registered");
+            scenario.request.setParameter("confirmOnboardingFields", "true");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getIssuer()).isEqualTo("https://login.oneidfederation.ehealthontario.ca/fake/registered");
+            assertThat(draft.getProvisionalFields()).doesNotContain("issuer");
+        }
+    }
+
+    @Test
+    @DisplayName("should keep and confirm the shown issuer when the environment stays the same")
+    void shouldConfirmTheIssuer_whenTheEnvironmentStaysTheSame() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("environment", "PST");
+            scenario.request.setParameter("issuer", PST_ISSUER);
+            scenario.request.setParameter("confirmOnboardingFields", "true");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getIssuer()).isEqualTo(PST_ISSUER);
+            assertThat(draft.getProvisionalFields()).doesNotContain("issuer");
+        }
+    }
+
     @ParameterizedTest(name = "environment=\"{0}\" gives {1}")
     @CsvSource({"QA,QA", "PROD,PROD", "' QA ',QA", "NOPE,PST", "qa,PST"})
     @DisplayName("should take a posted environment by its exact name and keep the current one for any other value")
@@ -492,6 +586,141 @@ class OneIdAdminSettings2ActionUnitTest {
             OneIdRegistrationProfile draft = savedDraft(scenario);
 
             assertThat(draft.getEnvironment()).isEqualTo(expected);
+        }
+    }
+
+    private static void assertAddressesOf(OneIdRegistrationProfile draft, OneIdEnvironment environment) {
+        assertThat(draft.getEnvironment()).isEqualTo(environment);
+        assertThat(draft.getIssuer()).isEqualTo(environment.getPublishedIssuer());
+        assertThat(draft.getAuthorizeUrl()).isEqualTo(environment.getDefaultAuthorizeUrl());
+        assertThat(draft.getTokenUrl()).isEqualTo(environment.getDefaultTokenUrl());
+        assertThat(draft.getCanonicalAssertionAudience()).isEqualTo(environment.getCanonicalAssertionAudience());
+        assertThat(draft.getRevocationUrl()).isEqualTo(environment.getDefaultRevocationUrl());
+        assertThat(draft.getRevocationAssertionAudience()).isEqualTo(environment.getCanonicalAssertionAudience());
+        assertThat(draft.getEndSessionUrl()).isEqualTo(environment.getDefaultEndSessionUrl());
+        assertThat(draft.getJwksUrl()).isEqualTo(environment.getDefaultJwksUrl());
+        assertThat(draft.getDiscoveryUrl()).isNull();
+        assertThat(draft.getGatewayBaseOrigin()).isEqualTo(environment.getDefaultGatewayOrigin().orElse(null));
+        assertThat(draft.getAllowedCoAudiences()).isEqualTo(environment.getGatewayOrigins());
+    }
+
+    private void storeADraft(OneIdRegistrationProfile stored) {
+        when(storedConfig.getDraftProfileJson())
+                .thenReturn(OneIdProfileRuntimeLoader.serializeProfileJson(stored));
+    }
+
+    @ParameterizedTest(name = "{0} to {1}")
+    @CsvSource({"PST,PROD", "PROD,PST", "PST,QA"})
+    @DisplayName("should change every address and audience with the environment, though the page posts the old gateway origin")
+    void shouldRefillEveryAddress_whenTheEnvironmentChanges(OneIdEnvironment from, OneIdEnvironment to)
+            throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            OneIdRegistrationProfile stored = OneIdRegistrationProfile.defaultDraft(DEPLOYMENT, from);
+            stored.setClientId("fake-client");
+            stored.setDiscoveryUrl(from.getOidcOrigin() + "/.well-known/openid-configuration");
+            storeADraft(stored);
+            scenario.request.setParameter("environment", to.name());
+            // The page shows this field and sends it back as it was; it has no field for the others.
+            scenario.request.setParameter("gatewayBaseOrigin", from.getDefaultGatewayOrigin().orElseThrow());
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertAddressesOf(draft, to);
+            assertThat(draft.getClientId()).isEqualTo("fake-client");
+        }
+    }
+
+    @Test
+    @DisplayName("should save a production draft that passes the gateway checks once the page's own fields and the shown issuer are confirmed")
+    void shouldSaveAValidProductionDraft_whenOnlyThePageFieldsArePosted() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            java.util.Map<String, String> page = java.util.Map.ofEntries(
+                    java.util.Map.entry("environment", "PROD"),
+                    java.util.Map.entry("clientId", "fake-client"),
+                    java.util.Map.entry("callbackUri", "https://emr.fake.example/carlos/oneId/callback"),
+                    java.util.Map.entry("postLogoutRedirectUri", "https://emr.fake.example/carlos/oneId/logoutReturn"),
+                    java.util.Map.entry("signingKeystorePath", "fake-sign.p12"),
+                    java.util.Map.entry("activeSigningKeyAlias", "fake-sign"),
+                    java.util.Map.entry("gatewayClientId", "fake-gateway-client"),
+                    java.util.Map.entry("gatewayMtlsKeystorePath", "fake-mtls.p12"),
+                    java.util.Map.entry("gatewayMtlsKeyAlias", "fake-mtls"),
+                    java.util.Map.entry("gatewayBaseOrigin",
+                            OneIdEnvironment.PST.getDefaultGatewayOrigin().orElseThrow()),
+                    java.util.Map.entry("confirmOnboardingFields", "true"));
+            page.forEach(scenario.request::setParameter);
+            OneIdRegistrationProfile first = savedDraft(scenario);
+            assertThat(first.getProvisionalFields()).as("the page still showed the test service's issuer")
+                    .containsExactly("issuer");
+
+            // The page now shows the production issuer, and the administrator confirms that one.
+            storeADraft(first);
+            org.mockito.Mockito.clearInvocations(configService);
+            scenario.request.setParameter("issuer", first.getIssuer());
+            scenario.request.setParameter("gatewayBaseOrigin", first.getGatewayBaseOrigin());
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            java.util.Properties server = new java.util.Properties();
+            server.setProperty(OneIdDeploymentTrustRoots.PROP_DEPLOYMENT_ID, DEPLOYMENT);
+            server.setProperty(OneIdDeploymentTrustRoots.PROP_PUBLIC_BASE_URL, "https://emr.fake.example");
+            server.setProperty(OneIdDeploymentTrustRoots.PROP_DEDICATED_ORIGIN_CONFIRMED, "true");
+            server.setProperty(OneIdDeploymentTrustRoots.PROP_ALLOWED_OIDC_ORIGINS,
+                    OneIdEnvironment.PROD.getOidcOrigin());
+            assertThat(new OneIdRegistrationProfileValidator().validateForGatewayActivation(
+                    draft, OneIdDeploymentTrustRoots.fromProperties(server)).errors()).isEmpty();
+            assertAddressesOf(draft, OneIdEnvironment.PROD);
+        }
+    }
+
+    @Test
+    @DisplayName("should correct a stored draft that is named PROD but holds test addresses when it is saved again")
+    void shouldRefillEveryAddress_whenTheStoredDraftHoldsThoseOfAnotherEnvironment() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            OneIdRegistrationProfile stored = OneIdRegistrationProfile.defaultDraft(DEPLOYMENT, OneIdEnvironment.PST);
+            stored.setEnvironment(OneIdEnvironment.PROD);
+            stored.setGatewayBaseOrigin(OneIdEnvironment.PROD.getDefaultGatewayOrigin().orElseThrow());
+            storeADraft(stored);
+            scenario.request.setParameter("environment", "PROD");
+            // The page shows the stored issuer and sends it back as it was.
+            scenario.request.setParameter("issuer", stored.getIssuer());
+            scenario.request.setParameter("gatewayBaseOrigin", stored.getGatewayBaseOrigin());
+
+            assertAddressesOf(savedDraft(scenario), OneIdEnvironment.PROD);
+        }
+    }
+
+    @Test
+    @DisplayName("should keep the addresses that are posted together with a change of environment")
+    void shouldKeepPostedAddresses_whenTheEnvironmentChanges() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("environment", "PROD");
+            scenario.request.setParameter("jwksUrl", "https://fake.example/jwks");
+            scenario.request.setParameter("gatewayBaseOrigin", "https://gateway.fake.example");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getJwksUrl()).isEqualTo("https://fake.example/jwks");
+            assertThat(draft.getTokenUrl()).isEqualTo(OneIdEnvironment.PROD.getDefaultTokenUrl());
+            assertThat(draft.getGatewayBaseOrigin()).isEqualTo("https://gateway.fake.example");
+            assertThat(draft.getAllowedCoAudiences()).containsExactly("https://gateway.fake.example");
+        }
+    }
+
+    @Test
+    @DisplayName("should let the co-audience follow the gateway origin and keep the other stored addresses and audiences")
+    void shouldFollowTheGatewayOrigin_withTheCoAudience() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            OneIdRegistrationProfile stored = OneIdRegistrationProfile.defaultDraft(DEPLOYMENT, OneIdEnvironment.PST);
+            stored.setTokenUrl("https://broker.fake.example/token");
+            stored.setAllowedCoAudiences(List.of(stored.getGatewayBaseOrigin(), "fake-other-audience"));
+            storeADraft(stored);
+            scenario.request.setParameter("environment", "PST");
+            scenario.request.setParameter("gatewayBaseOrigin", "https://gateway.fake.example");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getTokenUrl()).isEqualTo("https://broker.fake.example/token");
+            assertThat(draft.getAllowedCoAudiences())
+                    .containsExactlyInAnyOrder("https://gateway.fake.example", "fake-other-audience");
         }
     }
 
@@ -1037,7 +1266,7 @@ class OneIdAdminSettings2ActionUnitTest {
             OneIdRegistrationProfile draft = savedDraft(scenario);
 
             assertThat(draft.getEnvironment()).isEqualTo(OneIdEnvironment.PST);
-            assertThat(draft.getIssuer()).isEqualTo(OneIdEnvironment.PST.getOidcOrigin());
+            assertThat(draft.getIssuer()).isEqualTo(PST_ISSUER);
         }
     }
 }

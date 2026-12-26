@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/HrmInboxListAndCategory2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 390,
-    "lines": 69.74,
-    "instructions": 74.36,
-    "branches": 51.38,
-    "sourceBlob": "93974cbc99b5cb7664be243231667d476a1a8bab"
+    "executableLines": 391,
+    "lines": 80.05115089514067,
+    "instructions": 83.99029714978775,
+    "branches": 58.275862068965516,
+    "sourceBlob": "3a302f64f62317d51ac49f830387c7d3b80e9a9d"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

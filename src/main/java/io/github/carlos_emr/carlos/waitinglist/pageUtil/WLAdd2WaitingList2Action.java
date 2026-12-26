@@ -25,6 +25,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.List;
+import java.util.ResourceBundle;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -97,6 +98,11 @@ public final class WLAdd2WaitingList2Action extends ActionSupport {
         List<String> noteErrors = WLWaitingListUtil.noteLengthErrors(waitingListNote);
         if (!noteErrors.isEmpty()) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, String.join(" ", noteErrors));
+            return NONE;
+        }
+        if (WLWaitingListUtil.isInvalidOnListSince(onListSince)) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, ResourceBundle.getBundle("oscarResources", request.getLocale())
+                    .getString("oscarwaitinglist.displayWaitingList.invalidDate"));
             return NONE;
         }
 

@@ -29,10 +29,15 @@
 
 package io.github.carlos_emr.carlos.tickler;
 
+import java.util.Comparator;
+import java.util.Date;
 import java.util.List;
+import java.util.function.Predicate;
 
+import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.commn.model.CustomFilter;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
+import io.github.carlos_emr.carlos.commn.model.TicklerUpdate;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -77,14 +82,15 @@ public class TicklerCreator {
 
 
     /**
-     * Returns true if a tickler with the specified parameters exists
+     * Returns true if an active tickler with the specified parameters exists, whatever its service date: one that a
+     * user postponed is still there.
      *
      * @param demoNo  String
      * @param message String
      * @return boolean
      */
     public boolean ticklerExists(LoggedInInfo loggedInInfo, String demoNo, String message) {
-        CustomFilter filter = new CustomFilter();
+        CustomFilter filter = new CustomFilter(true);
         filter.setDemographicNo(demoNo);
         filter.setMessage(message);
         filter.setStatus("A");
@@ -93,12 +99,42 @@ public class TicklerCreator {
     }
 
     /**
-     * resolveTicklers
+     * Whether a user completed a tickler with this text for the patient at or after {@code since}, whoever it was
+     * assigned to.
+     *
+     * @param demoNo String the patient
+     * @param message String the whole text of the tickler
+     * @param since Date the earliest completion that counts
+     * @return boolean
+     */
+    public boolean completedSince(LoggedInInfo loggedInInfo, String demoNo, String message, Date since) {
+        CustomFilter filter = new CustomFilter(true);
+        filter.setDemographicNo(demoNo);
+        filter.setMessage(message);
+        filter.setStatus("C");
+        return ticklerManager.getTicklers(loggedInInfo, filter, 0, TicklerDao.MAX_LIST_RETURN_SIZE,
+                false, true, false, false).stream().anyMatch(tickler -> !completedOn(tickler).before(since));
+    }
+
+    // The tickler's own date does not move when it is completed; its history has the time. A tickler that came from
+    // another system may have no history.
+    private static Date completedOn(Tickler tickler) {
+        return tickler.getUpdates().stream()
+                .filter(update -> update.getStatus() == Tickler.STATUS.C)
+                .map(TicklerUpdate::getUpdateDate)
+                .max(Comparator.naturalOrder()).orElse(tickler.getUpdateDate());
+    }
+
+    /**
+     * Closes the active ticklers of these patients whose text contains {@code remString}, except those that
+     * {@code keep} accepts.
      *
      * @param cdmPatientNos Vector (strings)
      * @param remString     String
+     * @param keep          Predicate the ticklers to leave alone
      */
-    public void resolveTicklers(LoggedInInfo loggedInInfo, String providerNo, List<String> cdmPatientNos, String remString) {
-        ticklerManager.resolveTicklers(loggedInInfo, providerNo, cdmPatientNos, remString);
+    public void resolveTicklersExcept(LoggedInInfo loggedInInfo, String providerNo, List<String> cdmPatientNos,
+                                      String remString, Predicate<Tickler> keep) {
+        ticklerManager.resolveTicklersExcept(loggedInInfo, providerNo, cdmPatientNos, remString, keep);
     }
 }

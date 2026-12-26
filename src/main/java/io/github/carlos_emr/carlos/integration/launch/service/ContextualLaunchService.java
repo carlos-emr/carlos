@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.integration.cms.service.CmsEndpointResolver;
 import io.github.carlos_emr.carlos.integration.cms.service.CmsUserContextLoader;
 import io.github.carlos_emr.carlos.integration.cms.service.ContextManagementService;
 import io.github.carlos_emr.carlos.integration.cms.support.CmsResourceIds;
+import io.github.carlos_emr.carlos.integration.cms.support.OntarioHealthCards;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchRequest;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchTarget;
@@ -54,7 +55,9 @@ import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchService;
+import io.github.carlos_emr.carlos.integration.smart.web.SmartBrowser;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -93,8 +96,10 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li><strong>Zero PHI in browser URLs or logs:</strong> patient HIN (OID
  *       {@code 2.16.840.1.113883.4.59}) and practitioner CPSO/CNO/MINC identifiers flow exclusively
  *       over server-to-server CMS and FHIR channels, never in query parameters.</li>
- *   <li><strong>Step-up recovery:</strong> when no active ONE ID gateway grant exists, stages only
- *       non-PHI resume state in the session and returns {@link OneIdReturnDestination#ECONSULT_RESUME}.</li>
+ *   <li><strong>Step-up recovery:</strong> when no active ONE ID gateway grant exists, returns
+ *       {@link OneIdReturnDestination#ECONSULT_RESUME}. Nothing about the patient is kept in the session,
+ *       which several eConsult windows share: each window notes its own launch
+ *       ({@code econsult-resume.js}) and asks for it again after ONE ID.</li>
  * </ul>
  *
  * @since 2026-12-21
@@ -116,26 +121,6 @@ public class ContextualLaunchService {
     /** Medical Identification Number for Canada (MINC) naming system URI. */
     public static final String MINC_SYSTEM = "https://fhir.infoway-inforoute.ca/NamingSystem/ca-minc";
 
-    /** Session key holding non-PHI pending demographic id across ONE ID step-up reconnect. */
-    public static final String SESSION_RESUME_DEMOGRAPHIC_NO =
-            ContextualLaunchService.class.getName() + ".resumeDemographicNo";
-
-    /** Session key holding non-PHI pending launch target code across ONE ID step-up reconnect. */
-    public static final String SESSION_RESUME_TARGET =
-            ContextualLaunchService.class.getName() + ".resumeTarget";
-
-    /** Session key holding non-PHI pending encounter id across ONE ID step-up reconnect. */
-    public static final String SESSION_RESUME_ENCOUNTER_ID =
-            ContextualLaunchService.class.getName() + ".resumeEncounterId";
-
-    /** Session key holding non-PHI pending ServiceRequest id across ONE ID step-up reconnect. */
-    public static final String SESSION_RESUME_SERVICE_REQUEST_ID =
-            ContextualLaunchService.class.getName() + ".resumeServiceRequestId";
-
-    /** Session key holding validated HTTPS partner target override across ONE ID step-up reconnect. */
-    public static final String SESSION_RESUME_TARGET_URL =
-            ContextualLaunchService.class.getName() + ".resumeTargetUrl";
-
     private static final String DEFAULT_CMS_TOOLBAR_KEY = "hub.url";
     private static final Duration CMS_WHOLE_CALL = Duration.ofSeconds(5);
     private static final Duration CMS_REQUEST_BUDGET = Duration.ofSeconds(15);
@@ -155,6 +140,7 @@ public class ContextualLaunchService {
     private final SecurityInfoManager securityInfoManager;
     private final SmartAuditService auditService;
     private final Clock clock;
+    private SmartAuthorizationService authorizationService;
 
     /**
      * Constructs the OntarioMD Contextual Launch service (backward-compatible 14-arg constructor).
@@ -232,14 +218,27 @@ public class ContextualLaunchService {
     }
 
     /**
+     * Sets the SMART authorization server, which knows the applications that ask for the clinician's consent.
+     *
+     * @param authorizationService SmartAuthorizationService authorization server of this CARLOS
+     */
+    public void setAuthorizationService(SmartAuthorizationService authorizationService) {
+        this.authorizationService = authorizationService;
+    }
+
+    /**
      * Prepares a contextual launch for the requested target and patient chart.
+     *
+     * <p>Runs in no transaction of its own: each read and write below has a short one. Provincial
+     * calls are made on the way, and a surrounding transaction would hold a database connection
+     * while they last and would not see the context topic that is stored for this connection
+     * meanwhile.</p>
      *
      * @param httpRequest   HttpServletRequest current authenticated browser request
      * @param loggedInInfo  LoggedInInfo authenticated clinician session
      * @param launchRequest ContextualLaunchRequest target workflow and patient context
      * @return ContextualLaunchResult validated launch URL, step-up recovery directive, or refusal
      */
-    @Transactional
     public ContextualLaunchResult prepareLaunch(
             HttpServletRequest httpRequest,
             LoggedInInfo loggedInInfo,
@@ -299,13 +298,11 @@ public class ContextualLaunchService {
         OneIdGrantEnforcementService.GatewayGrantDecision gatewayDecision =
                 oneIdGrantEnforcementService.resolveGatewayGrant(httpRequest);
         if (gatewayDecision.isAuthoritySelectionPending()) {
-            stageNonPhiResumeNote(httpRequest, launchRequest);
             recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "PENDING",
                     launchRequest.correlationId(), "ONEID_AUTHORITY_PENDING");
             return ContextualLaunchResult.authorityPending(gatewayDecision.refusalReason());
         }
         if (!gatewayDecision.isVerified()) {
-            stageNonPhiResumeNote(httpRequest, launchRequest);
             recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "STEP_UP_REQUIRED",
                     launchRequest.correlationId(), gatewayDecision.refusalReason());
             return ContextualLaunchResult.stepUpRequired(
@@ -315,7 +312,6 @@ public class ContextualLaunchService {
         OneIdGrantEnforcementService.VerifiedGatewayGrant verified = gatewayDecision.verified();
         Optional<OneIdLaunchContext> launchContextOpt = oneIdLaunchContextResolver.resolve(verified);
         if (launchContextOpt.isEmpty()) {
-            stageNonPhiResumeNote(httpRequest, launchRequest);
             recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "STEP_UP_REQUIRED",
                     launchRequest.correlationId(), "ONEID_LAUNCH_CONTEXT_UNREADABLE");
             return ContextualLaunchResult.stepUpRequired(
@@ -323,21 +319,34 @@ public class ContextualLaunchService {
         }
         OneIdLaunchContext oneIdContext = launchContextOpt.get();
 
-        // Synchronize OntarioMD CMS user + patient context when CMS toolbar endpoint is available.
-        String cmsHubTopic = synchronizeCmsContext(
-                httpRequest, providerNo, demographicNo, verified, oneIdContext, launchRequest.correlationId());
-
-        // Mint short-lived opaque SMART EHR launch token bound to clinician, patient, and Direct
-        // ONE ID primary browser grant whenever the primary session is Direct ONE ID (including
-        // hybrid Direct ONE ID + Step-Up gateway sessions).
+        // The SMART launch token below is bound to the Direct ONE ID primary browser grant whenever the primary
+        // session is Direct ONE ID (including hybrid Direct ONE ID + Step-Up gateway sessions).
         DirectGrantResolution grantResolution = resolveDirectOneIdGrantId(httpRequest, verified);
         if (grantResolution.unresolved()) {
-            stageNonPhiResumeNote(httpRequest, launchRequest);
             recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "STEP_UP_REQUIRED",
                     launchRequest.correlationId(), "ONEID_PRIMARY_GRANT_UNRESOLVED");
             return ContextualLaunchResult.stepUpRequired(
                     OneIdReturnDestination.ECONSULT_RESUME, "ONEID_PRIMARY_GRANT_UNRESOLVED");
         }
+        if (grantResolution.grantId() == null && !SmartBrowser.isNativeMfaVerified(loggedInInfo)
+                && authorizationService != null
+                && authorizationService.resolveRegisteredCorsOrigins().contains(canonicalOrigin)) {
+            // This application comes back for the consent of a clinician who signed in with MFA. Say so now,
+            // before the patient is sent anywhere. Other launch targets never ask for that consent.
+            recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "DENIED",
+                    launchRequest.correlationId(), ContextualLaunchResult.MFA_REQUIRED);
+            return ContextualLaunchResult.unavailable(ContextualLaunchResult.MFA_REQUIRED);
+        }
+
+        // Synchronize OntarioMD CMS user + patient context when CMS toolbar endpoint is available.
+        CmsContextOutcome cmsContext = synchronizeCmsContext(
+                httpRequest, loggedInInfo, demographicNo, verified, oneIdContext, launchRequest.correlationId());
+        if (cmsContext.refusal() != null) {
+            return cmsContext.refusal();
+        }
+        String cmsHubTopic = cmsContext.hubTopic();
+
+        // Mint short-lived opaque SMART EHR launch token bound to clinician, patient and that grant.
         SmartEhrLaunchService.IssuedLaunch issuedLaunch = ehrLaunchService.createEhrLaunch(
                 loggedInInfo,
                 demographicNo,
@@ -354,7 +363,6 @@ public class ContextualLaunchService {
                 oneIdContext.uaoUpi(),
                 cmsHubTopic);
 
-        clearResumeNote(httpRequest);
         recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "SUCCESS",
                 launchRequest.correlationId(), null);
         return ContextualLaunchResult.ready(
@@ -410,38 +418,6 @@ public class ContextualLaunchService {
     }
 
     /**
-     * Reads any non-PHI pending resume target previously stored in the session before ONE ID step-up.
-     *
-     * @param request HttpServletRequest resumed request on {@code /econsult/resume}
-     * @return Optional&lt;ContextualLaunchRequest&gt; pending launch request without PHI
-     */
-    public Optional<ContextualLaunchRequest> readPendingResumeRequest(HttpServletRequest request, String correlationId) {
-        if (request == null) {
-            return Optional.empty();
-        }
-        HttpSession session = request.getSession(false);
-        if (session == null) {
-            return Optional.empty();
-        }
-        Object demObj = session.getAttribute(SESSION_RESUME_DEMOGRAPHIC_NO);
-        if (!(demObj instanceof Integer demographicNo) || demographicNo <= 0) {
-            return Optional.empty();
-        }
-        Object targetObj = session.getAttribute(SESSION_RESUME_TARGET);
-        ContextualLaunchTarget target = targetObj instanceof String raw
-                ? ContextualLaunchTarget.parseOrDefault(raw)
-                : ContextualLaunchTarget.OTNHUB_ECONSULT;
-        String encounterId = session.getAttribute(SESSION_RESUME_ENCOUNTER_ID) instanceof String s && !s.isBlank()
-                ? s : null;
-        String serviceRequestId = session.getAttribute(SESSION_RESUME_SERVICE_REQUEST_ID) instanceof String s && !s.isBlank()
-                ? s : null;
-        String targetUrlOverride = session.getAttribute(SESSION_RESUME_TARGET_URL) instanceof String s && !s.isBlank()
-                ? s : null;
-        return Optional.of(new ContextualLaunchRequest(
-                target, demographicNo, encounterId, serviceRequestId, targetUrlOverride, correlationId));
-    }
-
-    /**
      * Resolves the canonical Ontario practitioner identifier system URI for a CARLOS {@link Provider}.
      *
      * @param provider Provider CARLOS practitioner entity
@@ -466,6 +442,7 @@ public class ContextualLaunchService {
     /**
      * Builds a CMS-compliant {@link CmsPatientContext} from a CARLOS {@link Demographic} using the
      * 10-digit Ontario HIN (OID {@value #ONTARIO_HIN_OID}) and a hashed non-sequential resource id.
+     * A number whose card type is not Ontario counts as missing.
      *
      * @param demographic Demographic CARLOS patient record
      * @return CmsPatientContext validated patient context
@@ -473,7 +450,6 @@ public class ContextualLaunchService {
     public static CmsPatientContext buildCmsPatientContext(Demographic demographic) {
         Objects.requireNonNull(demographic, "demographic");
         String resourceId = CmsResourceIds.of("patient", String.valueOf(demographic.getDemographicNo()));
-        String rawHin = demographic.getHin() == null ? null : demographic.getHin().replaceAll("[^0-9]", "");
         List<String> givenNames = demographic.getFirstName() != null && !demographic.getFirstName().isBlank()
                 ? List.of(demographic.getFirstName().trim())
                 : List.of();
@@ -481,28 +457,67 @@ public class ContextualLaunchService {
         LocalDate birthDate = extractBirthDate(demographic);
         return new CmsPatientContext(
                 resourceId,
-                rawHin,
+                OntarioHealthCards.numberOf(demographic),
                 givenNames,
                 demographic.getLastName(),
                 gender,
                 birthDate);
     }
 
-    private String synchronizeCmsContext(
+    /**
+     * What the context service knows before the launch.
+     *
+     * @param hubTopic String the topic that holds this patient, or {@code null} to launch without one
+     * @param refusal  ContextualLaunchResult why the launch must stop, or {@code null} when it may go on
+     */
+    private record CmsContextOutcome(String hubTopic, ContextualLaunchResult refusal) {
+
+        private static final CmsContextOutcome WITHOUT_TOPIC = new CmsContextOutcome(null, null);
+
+        private static CmsContextOutcome refused(ContextualLaunchResult refusal) {
+            return new CmsContextOutcome(null, refusal);
+        }
+
+        /** Connecting to ONE ID again can help against a missing answer, but not against a missing setting. */
+        private static CmsContextOutcome notConfirmed(CmsEventResult event) {
+            return refused(event.outcome() == CmsEventResult.Outcome.NOT_SET_UP
+                    ? ContextualLaunchResult.contextServiceNotSetUp(ContextualLaunchResult.GATEWAY_SETTINGS)
+                    : ContextualLaunchResult.unavailable(ContextualLaunchResult.PATIENT_CONTEXT_NOT_CONFIRMED));
+        }
+    }
+
+    /**
+     * Sends the user and the patient to the context service. Once a topic exists the launched
+     * application shows the patient it holds, which may be the one of an earlier launch, so the
+     * topic is handed over only when the service has confirmed this patient on it. When the service
+     * does not confirm the user or the patient, or cannot be called, the launch stops and the user is
+     * told why (CM08.02). It goes on without a topic only when the connection names no context service.
+     */
+    private CmsContextOutcome synchronizeCmsContext(
             HttpServletRequest httpRequest,
-            String providerNo,
+            LoggedInInfo loggedInInfo,
             int demographicNo,
             OneIdGrantEnforcementService.VerifiedGatewayGrant verified,
             OneIdLaunchContext oneIdContext,
             String correlationId) {
         if (httpRequest == null || cmsEndpointResolver == null
                 || contextManagementService == null || cmsUserContextLoader == null) {
-            return null;
+            return CmsContextOutcome.WITHOUT_TOPIC;
         }
         CmsEndpoint endpoint = cmsEndpointResolver.resolve(DEFAULT_CMS_TOOLBAR_KEY, oneIdContext.parameters());
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
         if (!endpoint.isUsable()) {
-            return null;
+            if (endpoint.problem() == CmsEndpoint.Problem.ADDRESS_MISSING) {
+                return CmsContextOutcome.WITHOUT_TOPIC;
+            }
+            recordAudit(providerNo, demographicNo, "CMS_ENDPOINT", "FAILED",
+                    correlationId, endpoint.problem().name());
+            return CmsContextOutcome.refused(
+                    ContextualLaunchResult.contextServiceNotSetUp(endpoint.problem().name()));
         }
+        // The gateway checks one right for every call: the one this user is launching under.
+        String clinicalObject = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, "r", null)
+                ? SmartPrivileges.EREFERRAL : "_con";
         Instant now = clock.instant();
         CmsCallScope scope = new CmsCallScope(
                 httpRequest,
@@ -510,7 +525,7 @@ public class ContextualLaunchService {
                 verified.profile().getGatewayClientId(),
                 CMS_WHOLE_CALL,
                 providerNo,
-                SmartPrivileges.EREFERRAL,
+                clinicalObject,
                 "r",
                 endpoint,
                 now.plus(CMS_REQUEST_BUDGET),
@@ -519,27 +534,38 @@ public class ContextualLaunchService {
         CmsUserContext userCtx = cmsUserContextLoader.load(providerNo, oneIdContext, locale);
         CmsEventResult userResult = contextManagementService.establishUserContext(scope, userCtx);
         if (!userResult.isAcknowledged() || userResult.hubTopic() == null) {
-            recordAudit(providerNo, demographicNo, "CMS_ESTABLISH_USER", "DEGRADED",
+            recordAudit(providerNo, demographicNo, "CMS_ESTABLISH_USER", "FAILED",
                     correlationId, userResult.outcome().name());
-            return null;
+            return userResult.outcome() == CmsEventResult.Outcome.MISSING_DATA
+                    ? CmsContextOutcome.refused(ContextualLaunchResult.userContextIncomplete(userResult.missingItems()))
+                    : CmsContextOutcome.notConfirmed(userResult);
         }
         String hubTopic = userResult.hubTopic();
         Demographic demographic = demographicDao.getDemographicById(demographicNo);
-        if (demographic != null) {
-            CmsPatientContext patientCtx = buildCmsPatientContext(demographic);
-            if (patientCtx.missingItems().isEmpty()) {
-                CmsEventResult openResult = contextManagementService.patientOpen(
-                        scope, hubTopic, patientCtx, demographicNo, CmsAttempts.STANDARD);
-                if (!openResult.isAcknowledged()) {
-                    recordAudit(providerNo, demographicNo, "CMS_PATIENT_OPEN", "DEGRADED",
-                            correlationId, openResult.outcome().name());
-                }
-            }
+        if (demographic == null) {
+            recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "FAILED",
+                    correlationId, "INVALID_PATIENT_CONTEXT");
+            return new CmsContextOutcome(null, ContextualLaunchResult.unavailable("INVALID_PATIENT_CONTEXT"));
+        }
+        CmsPatientContext patientCtx = buildCmsPatientContext(demographic);
+        if (!patientCtx.missingItems().isEmpty()) {
+            // This patient cannot take the place of the one of an earlier launch, who must not stay open.
+            contextManagementService.closeOpenPatient(scope, hubTopic, CmsAttempts.STANDARD);
+            recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "FAILED",
+                    correlationId, ContextualLaunchResult.PATIENT_CONTEXT_INCOMPLETE);
+            return new CmsContextOutcome(null, ContextualLaunchResult.patientContextIncomplete(
+                    patientCtx.missingItems().stream().map(Enum::name).toList()));
+        }
+        CmsEventResult openResult = contextManagementService.switchPatient(scope, hubTopic, patientCtx, demographicNo);
+        if (!openResult.isAcknowledged()) {
+            recordAudit(providerNo, demographicNo, "CMS_PATIENT_OPEN", "FAILED",
+                    correlationId, openResult.outcome().name());
+            return CmsContextOutcome.notConfirmed(openResult);
         }
         // Touch provider lookup only for non-PHI verification if needed by CMS user context.
         Provider provider = providerDao.getProvider(providerNo);
         resolvePractitionerIdentifierSystem(provider);
-        return hubTopic;
+        return new CmsContextOutcome(hubTopic, null);
     }
 
     private String resolveRawTargetUrl(SmartPlatformConfig config, ContextualLaunchRequest req) {
@@ -607,47 +633,6 @@ public class ContextualLaunchService {
         }
         return io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter
                 .deriveValidatedRequestFhirBaseUrl(request);
-    }
-
-    private static void stageNonPhiResumeNote(
-            HttpServletRequest request, ContextualLaunchRequest launchRequest) {
-        if (request == null || launchRequest == null) {
-            return;
-        }
-        HttpSession session = request.getSession(false);
-        if (session != null) {
-            session.setAttribute(SESSION_RESUME_DEMOGRAPHIC_NO, Integer.valueOf(launchRequest.demographicNo()));
-            session.setAttribute(SESSION_RESUME_TARGET, launchRequest.target().getCode());
-            if (launchRequest.encounterId() != null && !launchRequest.encounterId().isBlank()) {
-                session.setAttribute(SESSION_RESUME_ENCOUNTER_ID, launchRequest.encounterId());
-            } else {
-                session.removeAttribute(SESSION_RESUME_ENCOUNTER_ID);
-            }
-            if (launchRequest.serviceRequestId() != null && !launchRequest.serviceRequestId().isBlank()) {
-                session.setAttribute(SESSION_RESUME_SERVICE_REQUEST_ID, launchRequest.serviceRequestId());
-            } else {
-                session.removeAttribute(SESSION_RESUME_SERVICE_REQUEST_ID);
-            }
-            if (launchRequest.targetUrlOverride() != null && !launchRequest.targetUrlOverride().isBlank()) {
-                session.setAttribute(SESSION_RESUME_TARGET_URL, launchRequest.targetUrlOverride());
-            } else {
-                session.removeAttribute(SESSION_RESUME_TARGET_URL);
-            }
-        }
-    }
-
-    private static void clearResumeNote(HttpServletRequest request) {
-        if (request == null) {
-            return;
-        }
-        HttpSession session = request.getSession(false);
-        if (session != null) {
-            session.removeAttribute(SESSION_RESUME_DEMOGRAPHIC_NO);
-            session.removeAttribute(SESSION_RESUME_TARGET);
-            session.removeAttribute(SESSION_RESUME_ENCOUNTER_ID);
-            session.removeAttribute(SESSION_RESUME_SERVICE_REQUEST_ID);
-            session.removeAttribute(SESSION_RESUME_TARGET_URL);
-        }
     }
 
     private static String mapFhirGender(String sex) {

@@ -27,19 +27,21 @@ import io.github.carlos_emr.carlos.commn.model.EFormValue;
 import io.github.carlos_emr.carlos.eform.actions.DisplayImage2Action;
 import io.github.carlos_emr.carlos.eform.data.EForm;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
-import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.jsoup.nodes.Attribute;
 import org.jsoup.nodes.DataNode;
 import org.jsoup.nodes.Document;
@@ -62,6 +64,16 @@ final class EFormPdfRenderGrantScanner {
     private static final String PROVIDER_STAMP_MISSING_MARKER =
             "<div id=\"carlos-provider-stamp-missing\" style=\"display:none\"></div>";
     private static final String APCACHE_SCRIPT_NAME = "apcache.js";
+
+    /** A string literal of program text that can be a file name, with or without folders before it. */
+    private static final Pattern QUOTED_FILE_NAME =
+            Pattern.compile("(?<=([\"'`]))[^\"'`\\\\$<>?:\\r\\n]{1,200}(?=\\1)");
+    private static final int MAX_NAMES_IN_SCRIPTS = 256;
+
+    /** The start of a stamp's name, with the folder between it and the start of its address or literal. */
+    private static final Pattern STAMP_FOLDER = Pattern.compile(
+            "([=\"'`])((?:[^=\"'`\\\\$<>?&:\\r\\n]{1,200}/)?)" + CONSULT_SIG_PREFIX);
+    private static final int MAX_FOLDERS_IN_SCRIPTS = 16;
 
     private static final int MAX_AP_KEY_LENGTH = 128;
     private static final int MAX_AP_KEYS = 256;
@@ -89,13 +101,35 @@ final class EFormPdfRenderGrantScanner {
             EForm eForm,
             List<EFormValue> values,
             EFormRenderTokenService.RenderToken renderToken) {
+        return populateRenderGrants(html, eForm, values, Set.of(), renderToken);
+    }
+
+    /**
+     * The same with {@code inputFiles}, the files whose addresses stand in input values and in the
+     * blank template. An input value itself never adds a grant, because it may have been typed.
+     */
+    static String populateRenderGrants(
+            String html,
+            EForm eForm,
+            List<EFormValue> values,
+            Set<String> inputFiles,
+            EFormRenderTokenService.RenderToken renderToken) {
         Document document = EFormRichTextLetterSanitizer.parseHtmlPreservingStructure(html);
         Set<String> assets = new LinkedHashSet<>();
+        Set<String> valueAssets = new LinkedHashSet<>(inputFiles);
         Set<String> clinicScriptFiles = new LinkedHashSet<>();
 
-        extractReferencedAssets(document, assets, clinicScriptFiles);
+        extractReferencedAssets(document, assets, valueAssets, clinicScriptFiles);
+        List<String> programTexts = programTexts(document);
+        Set<String> openFolders = foldersOfOpenAddresses(programTexts);
+        collectNamesAddedAtRunTime(programTexts, openFolders, assets);
 
-        boolean stampMissing = resolveConditionalProviderStamp(html, eForm, values, assets);
+        // A list of doctors' stamps does not show the signer's own, so that one is still looked up.
+        // When there is none, the form may show the chosen stamp of the list instead.
+        boolean stampMissing = resolveConditionalProviderStamp(html, eForm, values,
+                () -> stampFolders(document, programTexts, openFolders), assets)
+                && !namesProviderStamp(valueAssets);
+        assets.addAll(valueAssets);
         String resultHtml = html;
         if (stampMissing) {
             document.select("#StampSignature").remove();
@@ -133,21 +167,31 @@ final class EFormPdfRenderGrantScanner {
         return keys;
     }
 
+    /** The eForm files that the addresses, scripts and styles of a rewritten document name. */
+    static Set<String> referencedAssets(Document document) {
+        Set<String> assets = new LinkedHashSet<>();
+        extractReferencedAssets(document, assets, assets, new LinkedHashSet<>());
+        return assets;
+    }
+
     private static void extractReferencedAssets(
-            Document document, Set<String> assets, Set<String> clinicScriptFiles) {
+            Document document, Set<String> assets, Set<String> valueAssets, Set<String> clinicScriptFiles) {
         for (Element element : document.getAllElements()) {
             String tag = element.tagName().toLowerCase(Locale.ROOT);
             for (Attribute attr : element.attributes()) {
                 String lowerKey = attr.getKey().toLowerCase(Locale.ROOT);
-                if (!EFormPdfAssetUrlRewriter.isResourceOrEventAttribute(lowerKey)) {
-                    continue;
-                }
                 String value = attr.getValue();
                 if (value == null || value.isEmpty()) {
                     continue;
                 }
+                boolean isAuthoredAddress = EFormPdfAssetUrlRewriter.isAuthoredAddressAttribute(element, lowerKey)
+                        && EFormPdfAssetUrlRewriter.isWholeAssetAddress(value);
+                if (!isAuthoredAddress && !EFormPdfAssetUrlRewriter.isResourceOrEventAttribute(lowerKey)) {
+                    continue;
+                }
                 boolean isScriptSrc = "script".equals(tag) && "src".equals(lowerKey);
-                collectAssetsFromText(value, assets, isScriptSrc ? clinicScriptFiles : null);
+                collectAssetsFromText(value, isAuthoredAddress ? valueAssets : assets,
+                        isScriptSrc ? clinicScriptFiles : null);
             }
             if ("script".equals(tag) || "style".equals(tag)) {
                 for (DataNode dataNode : element.dataNodes()) {
@@ -155,6 +199,106 @@ final class EFormPdfRenderGrantScanner {
                 }
             }
         }
+    }
+
+    /** The scripts and event handlers of the page. Field values and data blocks may hold what a user typed. */
+    private static List<String> programTexts(Document document) {
+        List<String> programTexts = new ArrayList<>();
+        for (Element element : document.getAllElements()) {
+            if ("script".equals(element.normalName()) && EFormAssetReferences.isExecutableScript(element)) {
+                element.dataNodes().forEach(node -> programTexts.add(node.getWholeData()));
+            }
+            for (Attribute attr : element.attributes()) {
+                if (EFormPdfAssetUrlRewriter.isEventHandler(attr.getKey().toLowerCase(Locale.ROOT))) {
+                    programTexts.add(attr.getValue());
+                }
+            }
+        }
+        return programTexts;
+    }
+
+    /**
+     * Adds the pictures whose names a script puts behind the image address when it runs. The address
+     * alone then names no file, so the names are taken from the page's own program text: a string
+     * literal that names a picture in the folder at which an address ends. A provider's signature stamp
+     * is never taken from here; {@link #resolveConditionalProviderStamp} decides about it.
+     */
+    private static void collectNamesAddedAtRunTime(
+            List<String> programTexts, Set<String> openFolders, Set<String> assets) {
+        if (openFolders.isEmpty()) {
+            return;
+        }
+        Set<String> names = new LinkedHashSet<>();
+        for (String text : programTexts) {
+            Matcher literal = QUOTED_FILE_NAME.matcher(text);
+            while (literal.find() && names.size() < MAX_NAMES_IN_SCRIPTS) {
+                String name = decodeQueryComponent(literal.group());
+                if (name != null && !EFormAssetResolver.fileNameOf(name).startsWith(CONSULT_SIG_PREFIX)
+                        && EFormAssetContentType.forFilename(name).filter(type -> type.startsWith("image/")).isPresent()) {
+                    openFolders.stream().map(folder -> folder + name).forEach(names::add);
+                }
+            }
+        }
+        names.stream().filter(EFormAssetReferences::isServableAsset).forEach(assets::add);
+    }
+
+    /**
+     * The folders of the image addresses that leave the file name to the running script: empty text for
+     * the image folder itself, otherwise the part up to the last slash, such as {@code clinic/}.
+     */
+    private static Set<String> foldersOfOpenAddresses(List<String> programTexts) {
+        Set<String> folders = new LinkedHashSet<>();
+        for (String text : programTexts) {
+            int searchFrom = 0;
+            int idx;
+            while (folders.size() < MAX_FOLDERS_IN_SCRIPTS && (idx = EFormPdfAssetUrlRewriter.indexOfIgnoreCase(
+                    text, IMAGE_SERVLET_MARKER, searchFrom)) >= 0) {
+                int queryStart = idx + IMAGE_SERVLET_MARKER.length();
+                int queryEnd = findReferenceQueryEnd(text, queryStart);
+                String fileName = extractImageFileValue(text.substring(queryStart, queryEnd));
+                if (fileName != null && EFormAssetContentType.forFilename(fileName).isEmpty()) {
+                    String decoded = decodeQueryComponent(fileName);
+                    if (decoded != null) {
+                        folders.add(decoded.substring(0, decoded.lastIndexOf('/') + 1));
+                    }
+                }
+                searchFrom = queryEnd;
+            }
+        }
+        return folders;
+    }
+
+    /**
+     * The folders in which the form looks for the provider's stamp. The folder stands before the
+     * {@code consult_sig_} of the address or, when the name is a string literal of its own, in the
+     * addresses that leave the file name open.
+     */
+    private static Set<String> stampFolders(
+            Document document, List<String> programTexts, Set<String> openFolders) {
+        List<String> texts = new ArrayList<>(programTexts);
+        for (Element element : document.getAllElements()) {
+            for (Attribute attr : element.attributes()) {
+                if (EFormPdfAssetUrlRewriter.RESOURCE_ATTRIBUTES.contains(attr.getKey().toLowerCase(Locale.ROOT))) {
+                    texts.add(attr.getValue());
+                }
+            }
+        }
+        Set<String> folders = new LinkedHashSet<>();
+        for (String text : texts) {
+            Matcher stamp = STAMP_FOLDER.matcher(text);
+            while (stamp.find() && folders.size() < MAX_FOLDERS_IN_SCRIPTS) {
+                String folder = decodeQueryComponent(stamp.group(2));
+                if (folder == null) {
+                    continue;
+                }
+                if ("=".equals(stamp.group(1)) || openFolders.isEmpty()) {
+                    folders.add(folder);
+                } else {
+                    openFolders.stream().map(open -> open + folder).forEach(folders::add);
+                }
+            }
+        }
+        return folders.isEmpty() ? Set.of("") : folders;
     }
 
     private static void collectAssetsFromText(
@@ -174,8 +318,8 @@ final class EFormPdfRenderGrantScanner {
                 String decoded = decodeQueryComponent(rawFileName);
                 if (decoded != null) {
                     try {
-                        String validated = PathValidationUtils.validatePathComponent(decoded, "imagefile");
-                        if (!CONSULT_SIG_PREFIX.equals(validated)) {
+                        String validated = EFormAssetResolver.validateName(decoded);
+                        if (!CONSULT_SIG_PREFIX.equals(EFormAssetResolver.fileNameOf(validated))) {
                             assets.add(validated);
                             if (scriptFilesOut != null && isScannableClinicScript(validated)) {
                                 scriptFilesOut.add(validated);
@@ -193,8 +337,10 @@ final class EFormPdfRenderGrantScanner {
     private static int findReferenceQueryEnd(String text, int start) {
         for (int i = start; i < text.length(); i++) {
             char c = text.charAt(i);
-            if (c == '"' || c == '\'' || c == ')' || c == '<' || c == '>'
-                    || c == '#' || Character.isWhitespace(c)) {
+            // The backslash belongs to an escaped quote of a script's string literal, never to the name;
+            // a backtick or ${ ends the literal part of a template.
+            if (c == '"' || c == '\'' || c == '`' || c == '\\' || c == ')' || c == '<' || c == '>'
+                    || c == '#' || Character.isWhitespace(c) || text.startsWith("${", i)) {
                 return i;
             }
         }
@@ -228,41 +374,37 @@ final class EFormPdfRenderGrantScanner {
     }
 
     private static boolean isScannableClinicScript(String fileName) {
-        String lower = fileName.toLowerCase(Locale.ROOT);
+        String lower = EFormAssetResolver.fileNameOf(fileName).toLowerCase(Locale.ROOT);
         return lower.endsWith(".js") && !APCACHE_SCRIPT_NAME.equals(lower);
     }
 
     private static boolean resolveConditionalProviderStamp(
-            String html, EForm eForm, List<EFormValue> values, Set<String> assets) {
+            String html, EForm eForm, List<EFormValue> values, Supplier<Set<String>> folders, Set<String> assets) {
         if (html == null || !html.contains(CONSULT_SIG_PREFIX)) {
             return false;
         }
-        for (String existing : assets) {
-            if (existing.startsWith(CONSULT_SIG_PREFIX)
-                    && existing.length() > CONSULT_SIG_PREFIX.length()
-                    && EFormAssetContentType.forFilename(existing).isPresent()) {
-                return false;
-            }
+        if (namesProviderStamp(assets)) {
+            return false;
         }
         String providerDigits = resolveStampProviderDigits(eForm, values);
         if (providerDigits == null) {
             return true;
         }
-        String candidateName = CONSULT_SIG_PREFIX + providerDigits + ".png";
-        try {
-            String validated = PathValidationUtils.validatePathComponent(candidateName, "imagefile");
-            File stampFile = DisplayImage2Action.getImageFile(validated);
-            if (stampFile != null && stampFile.isFile() && stampFile.length() > 0L) {
-                assets.add(validated);
-                return false;
+        boolean missing = true;
+        for (String folder : folders.get()) {
+            String stamp = folder + CONSULT_SIG_PREFIX + providerDigits + ".png";
+            if (EFormAssetReferences.isServableAsset(stamp)) {
+                assets.add(stamp);
+                missing = false;
             }
-            return true;
-        } catch (SecurityException _) {
-            // Fail closed on path-validation or security errors: never authorize an unvalidated stamp.
-            return true;
-        } catch (Exception _) {
-            return true;
         }
+        return missing;
+    }
+
+    private static boolean namesProviderStamp(Set<String> assets) {
+        return assets.stream().map(EFormAssetResolver::fileNameOf).anyMatch(asset -> asset.startsWith(CONSULT_SIG_PREFIX)
+                && asset.length() > CONSULT_SIG_PREFIX.length()
+                && EFormAssetContentType.forFilename(asset).isPresent());
     }
 
     private static String resolveStampProviderDigits(EForm eForm, List<EFormValue> values) {
@@ -295,25 +437,13 @@ final class EFormPdfRenderGrantScanner {
                 break;
             }
             try {
-                String validated = PathValidationUtils.validatePathComponent(fileName, "imagefile");
-                File scriptFile = DisplayImage2Action.getImageFile(validated);
-                if (scriptFile == null) {
-                    continue;
-                }
-                Path path = scriptFile.toPath();
-                if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
-                    continue;
-                }
-                long fileSize = Files.size(path);
-                if (fileSize <= 0L || fileSize > MAX_SINGLE_SCRIPT_BYTES) {
-                    continue;
-                }
-                if (totalBytesRead + fileSize > MAX_TOTAL_SCRIPT_BYTES) {
-                    continue;
-                }
                 byte[] bytes;
-                try (InputStream in = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
-                    bytes = in.readNBytes(MAX_SINGLE_SCRIPT_BYTES + 1);
+                try (EFormAssetResolver.OpenAsset script = openClinicScript(fileName)) {
+                    if (script == null || script.size() <= 0L || script.size() > MAX_SINGLE_SCRIPT_BYTES
+                            || totalBytesRead + script.size() > MAX_TOTAL_SCRIPT_BYTES) {
+                        continue;
+                    }
+                    bytes = script.content().readNBytes(MAX_SINGLE_SCRIPT_BYTES + 1);
                 }
                 if (bytes.length > MAX_SINGLE_SCRIPT_BYTES) {
                     continue;
@@ -333,6 +463,21 @@ final class EFormPdfRenderGrantScanner {
                 // Directory unavailable — skip without widening the grant.
             }
         }
+    }
+
+    /** The script file, or {@code null} when there is none or it is a link. */
+    private static EFormAssetResolver.OpenAsset openClinicScript(String fileName) throws Exception {
+        String validated = EFormAssetResolver.validateName(fileName);
+        if (EFormAssetResolver.isInSubfolder(validated)) {
+            return EFormAssetResolver.openInSubfolder(validated).orElse(null);
+        }
+        File scriptFile = DisplayImage2Action.getImageFile(validated);
+        if (scriptFile == null || !Files.isRegularFile(scriptFile.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            return null;
+        }
+        Path path = scriptFile.toPath();
+        long size = Files.size(path);
+        return new EFormAssetResolver.OpenAsset(Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS), size);
     }
 
     private static void scanLookupCalls(String source, Set<String> keys) {

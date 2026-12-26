@@ -51,8 +51,10 @@
 %>
 <%@page import="java.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.util.UtilMisc" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.entities.BillHistory" %>
+<%@ page import="io.github.carlos_emr.carlos.billing.CA.BC.model.BcBillingConstants" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingViewBean" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO" %>
@@ -60,9 +62,9 @@
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.privateBilling.BcPayeeAndClinicDisplayResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
 <%@ page import="io.github.carlos_emr.carlos.clinic.ClinicData" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.ISO36612" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -71,6 +73,8 @@
 <%
     double totalPayments = 0;
     double totalRefunds = 0;
+    double totalAdjustments = 0;
+    boolean hasAdjustments = false;
     String color = "", colorflag = "";
     BillingHistoryDAO dao = new BillingHistoryDAO();
     // This request's invoice (BillingView2Action), never the one viewed last in any window (#4673).
@@ -150,7 +154,7 @@
         <script language="JavaScript">
 
             function editInvoice(billNo) {
-                popupPage(700, 750, '<%= request.getContextPath() %>/billing/CA/BC/reprocessBill?billingmaster_no=' + billNo);
+                popupPage(700, 750, '${carlos:forJavaScript(pageContext.request.contextPath)}/billing/CA/BC/reprocessBill?billingmaster_no=' + billNo);
             }
 
             function printInvoiceWithoutNotes() {
@@ -256,11 +260,11 @@
 
             function scriptAttach(elementName) {
                 var d = elementName;
-                popupPage('600', '700', '<%= request.getContextPath() %>/billing/CA/BC/ViewOnSearch3rdBillAddr');
+                popupPage('600', '700', '${carlos:forJavaScript(pageContext.request.contextPath)}/billing/CA/BC/ViewOnSearch3rdBillAddr');
             }
 
         </script>
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/billing/billing.css" type="text/css">
+        <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/billing.css" type="text/css">
         <style type="text/css">
             <!--
             .style1 {
@@ -312,7 +316,7 @@
                                                                     String fmtDate = fmt.format(new java.util.Date());
                                                                 %>
                                                                 <td class="secHead" align="right"> Date:
-                                                                    <%=fmtDate%>
+                                                                    <carlos:encode value='<%= fmtDate %>' context="html"/>
                                                                 </td>
                                                             </tr>
                                                         </table>
@@ -334,13 +338,13 @@
                                                 </tr>
                                                 <tr>
                                                     <td class="address"> Telephone:
-                                                        <%=vecPhones.size() >= 1 ? vecPhones.elementAt(0) : SafeEncode.forHtmlContent(clinic.getClinicPhone())%>
+                                                        <carlos:encode value='<%= vecPhones.size() >= 1 ? (String) vecPhones.elementAt(0) : clinic.getClinicPhone() %>' context="html"/>
                                                     </td>
                                                     <td class="address" id="clinicPhone">&nbsp;</td>
                                                 </tr>
                                                 <tr>
                                                     <td class="address"> Fax:
-                                                        <%=vecFaxes.size() >= 1 ? vecFaxes.elementAt(0) : SafeEncode.forHtmlContent(clinic.getClinicFax())%>
+                                                        <carlos:encode value='<%= vecFaxes.size() >= 1 ? (String) vecFaxes.elementAt(0) : clinic.getClinicFax() %>' context="html"/>
                                                     </td>
                                                     <td class="address" id="clinicFax">&nbsp;</td>
                                                 </tr>
@@ -399,10 +403,11 @@
                                                             </tr>
                                                             <tr>
                                                                 <td>
-                                                                    <strong>Postal:</strong></td>
+                                                                    <strong><label for="recipientPostal">Postal:</label></strong></td>
                                                                 <td>
-                                                                    <input type="text" class="billTo" maxlength="6"
-                                                                               name="recipientPostal" size="50"
+                                                                    <%-- Room for the space of A1A 1A1. It is stored without the space. --%>
+                                                                    <input type="text" class="billTo" maxlength="7"
+                                                                               name="recipientPostal" id="recipientPostal" size="50"
                                                                                value="${carlos:forHtmlAttribute(billingViewForm.recipientPostal)}"/>
                                                                 </td>
                                                             </tr>
@@ -429,13 +434,13 @@
                                                         <div style="padding-left: 5px;">
                                                             <carlos:encode value='<%= demo.getAddress() %>' context="html"/><br>
                                                             <carlos:encode value='<%= demo.getCity() %>' context="html"/>,
-                                                            <%=demo.getProvince()%><br>
+                                                            <carlos:encode value='<%= ISO36612.forAddress(demo.getProvince()) %>' context="html"/><br>
                                                             <carlos:encode value='<%= demo.getPostal() %>' context="html"/>
                                                         </div>
                                                         <strong>Gender:</strong>
-                                                        <%=demo.getSex()%>                              <br>
+                                                        <carlos:encode value='<%= demo.getSex() %>' context="html"/>                              <br>
                                                         <strong>Birth Date :</strong>
-                                                        <%=DemographicData.getDob(demo, "-")%>
+                                                        <carlos:encode value='<%= DemographicData.getDob(demo, "-") %>' context="html"/>
                                                     </td>
                                                 </tr>
                                             </table>
@@ -503,15 +508,15 @@
                                                                onClick="popupPage(300,450,'viewReceivePaymentAction?lineNo=<carlos:encode value='<%= String.valueOf(bi.getLineNo()) %>' context="javaScriptAttribute"/>&amp;billNo=<carlos:encode value='${__enc_1}' context="javaScriptAttribute"/>')">Receive Payment</a>
                                                             </span>
                                                     </td>
-                                                    <td><%=bi.getLineNo()%>
+                                                    <td><carlos:encode value='<%= String.valueOf(bi.getLineNo()) %>' context="html"/>
                                                     </td>
                                                     <td><carlos:encode value='<%= bi.getDescription() %>' context="html"/>
                                                     </td>
-                                                    <td><%=bi.getServiceCode()%>
+                                                    <td><carlos:encode value='<%= bi.getServiceCode() %>' context="html"/>
                                                     </td>
-                                                    <td><%=bi.getUnit()%>
+                                                    <td><carlos:encode value='<%= String.valueOf(bi.getUnit()) %>' context="html"/>
                                                     </td>
-                                                    <td align="right"><%=bean.getDx1()%>&nbsp;<%=bean.getDx2()%>&nbsp;<%=bean.getDx3()%>
+                                                    <td align="right"><carlos:encode value='<%= bean.getDx1() %>' context="html"/>&nbsp;<carlos:encode value='<%= bean.getDx2() %>' context="html"/>&nbsp;<carlos:encode value='<%= bean.getDx3() %>' context="html"/>
                                                     </td>
                                                     <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(unitTotal).replace('$', ' ') %>" context="html"/>
                                                     </td>
@@ -523,31 +528,34 @@
                                                     List trans = dao.getBillHistory(num);
                                                     for (Iterator iter = trans.iterator(); iter.hasNext(); ) {
                                                         BillHistory item = (BillHistory) iter.next();
-                                                        int paymentType = Integer.parseInt(item.getPaymentTypeId());
-                                                        if (paymentType != 10) {
-                                                            double amtReceived = item.getAmountReceived();
+                                                        // An internal adjustment changes what is owed, like the Bill Status page
+                                                        // counts it, but nobody paid it.
+                                                        boolean adjustment = BcBillingConstants.PAYTYPE_IA.equals(item.getPaymentTypeId());
+                                                        double amtReceived = item.getAmountReceived();
 
-                                                            if (amtReceived != 0) {
-                                                                String label = "";
-                                                                if (amtReceived < 0) {
-                                                                    label = "Refund";
-                                                                    totalRefunds += amtReceived;
-                                                                } else {
-                                                                    label = "Payment";
-                                                                    totalPayments += amtReceived;
-                                                                }
+                                                        if (amtReceived != 0) {
+                                                            String label = "";
+                                                            if (adjustment) {
+                                                                hasAdjustments = true;
+                                                                totalAdjustments += amtReceived;
+                                                            } else if (amtReceived < 0) {
+                                                                label = "Refund";
+                                                                totalRefunds += amtReceived;
+                                                            } else {
+                                                                label = "Payment";
+                                                                totalPayments += amtReceived;
+                                                            }
                                                 %>
                                                 <tr align="center">
                                                     <td colspan="4">&nbsp;</td>
-                                                    <td><%=label%>(<%=item.getPaymentTypeDesc()%>)</td>
-                                                    <td colspan="2"><%=item.getArchiveDate()%>
+                                                    <td><% if (adjustment) { %><fmt:message key="billing.bc.invoice.adjustment"/><% } else { %><carlos:encode value='<%= label %>' context="html"/>(<carlos:encode value='<%= item.getPaymentTypeDesc() %>' context="html"/>)<% } %></td>
+                                                    <td colspan="2"><carlos:encode value='<%= Objects.toString(item.getArchiveDate(), "") %>' context="html"/>
                                                     </td>
 
                                                     <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(amtReceived * -1.0).replace('$', ' ') %>" context="html"/>
                                                     </td>
                                                 </tr>
                                                 <%
-                                                            }
                                                         }
                                                     }
                                                 %>
@@ -564,7 +572,7 @@
                                                     </td>
                                                 </tr>
                                                 <tr valign="top">
-                                                    <td colspan="6" rowspan="6">
+                                                    <td colspan="6" rowspan="<carlos:encode value='<%= hasAdjustments ? "7" : "6" %>' context="htmlAttribute"/>">
                                                         <table class="payTo" width="100%" border="0">
                                                             <tr>
                                                                 <td align="right"></td>
@@ -618,6 +626,13 @@
                                                     <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(totalRefunds).replace('$', ' ') %>" context="html"/>
                                                     </td>
                                                 </tr>
+                                                <% if (hasAdjustments) { %>
+                                                <tr>
+                                                    <td align="right"><fmt:message key="billing.bc.invoice.adjustments"/></td>
+                                                    <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(totalAdjustments).replace('$', ' ') %>" context="html"/>
+                                                    </td>
+                                                </tr>
+                                                <% } %>
                                                 <tr>
                                                     <td>
                                                         <div align="right" class="style2">
@@ -625,14 +640,15 @@
                                                             :
                                                         </div>
                                                     </td>
-                                                    <%double gtotal = bean.calculateTotal() - totalPayments - totalRefunds;%>
+                                                    <%-- What MSPReconcile.getAmountOwing gives for the same bills. --%>
+                                                    <%double gtotal = UtilMisc.toCurrencyDouble(bean.calculateTotal() - totalPayments - totalRefunds - totalAdjustments);%>
                                                     <td align="right">
                                                         <strong><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(gtotal).replace('$', ' ') %>" context="html"/>
                                                         </strong></td>
                                                 </tr>
                                                 <tr>
-                                                    <td>&nbsp;</td>
-                                                    <td>&nbsp;</td>
+                                                    <%-- A saved bill does not keep the tax apart from its amount, so only this much is known. --%>
+                                                    <td colspan="2" align="right"><fmt:message key="billing.bc.invoice.amountsIncludeGst"/></td>
                                                 </tr>
                                             </table>
                                             <table width="100%" border="0" cellspacing="1" cellpadding="1">

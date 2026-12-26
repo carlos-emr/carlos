@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Attribute;
@@ -45,7 +46,9 @@ import org.jsoup.parser.Parser;
  * <p>Decodes stored {@code saveRTL()} entities, hardens the body fragment against inline event
  * handlers, active containers, and unsafe URL schemes while preserving {@code <script>} elements
  * needed by signature initialization and clinic fixups, anchors local signature servlet references,
- * and wraps the fragment in a printable HTML document with validated {@code @page} margin rules.</p>
+ * and wraps the fragment in a printable HTML document with validated {@code @page} margin rules. An
+ * {@code object} gives way to the content it holds; visible content that had to be removed is counted
+ * in {@code #carlos-letter-content-removed}, so that the PDF is not delivered without approval.</p>
  *
  * @since 2026-12-19
  */
@@ -66,6 +69,18 @@ final class EFormRichTextLetterSanitizer {
     private static final Set<String> REMOVED_ELEMENTS = Set.of(
             "base", "embed", "object", "animate", "set");
 
+    /** Elements whose address brings visible content; losing it leaves a gap in the letter. */
+    private static final Set<String> CONTENT_ELEMENTS = Set.of(
+            "audio", "feimage", "image", "img", "input", "source", "use", "video");
+
+    /** Server, port and the rest of an address that names its server in full. */
+    private static final Pattern SERVER_ADDRESS = Pattern.compile(
+            "(https?)://(\\[[0-9a-f:.]+\\]|[^/?#:@\\\\\\s]+)(?::(\\d{1,5}))?(/.*)?", Pattern.CASE_INSENSITIVE);
+
+    /** A picture of the clinic's image folder (for example a signature stamp) on whatever server. */
+    private static final Pattern CLINIC_IMAGE_ON_A_SERVER = Pattern.compile(
+            "https?://[^?#]*/eform/displayImage(?:\\.do)?(?:[?#].*)?", Pattern.CASE_INSENSITIVE);
+
     private static final Set<String> SAFE_DATA_IMAGE_PREFIXES = Set.of(
             "data:image/png",
             "data:image/jpeg",
@@ -75,6 +90,13 @@ final class EFormRichTextLetterSanitizer {
             "data:image/bmp",
             "data:image/x-icon",
             "data:image/vnd.microsoft.icon");
+
+    /** Browsers run no script of an SVG picture and load nothing for it, but only in an {@code img} element. */
+    private static final Set<String> SAFE_IMG_DATA_PREFIXES = Set.of("data:image/svg+xml");
+
+    /** What can stand in for an embedded file that is not printed. */
+    private static final String VISIBLE_CONTENT =
+            "img, svg, canvas, input, table, hr, object[data], embed[src], iframe, video";
 
     private EFormRichTextLetterSanitizer() {
     }
@@ -161,11 +183,18 @@ final class EFormRichTextLetterSanitizer {
         configureDocumentOutput(fragmentDoc);
 
         Element body = fragmentDoc.body();
-        sanitizeSubtree(body, effectiveContextPath);
+        int removedContent = sanitizeSubtree(body, effectiveContextPath);
+        if (removedContent > 0) {
+            // The page check of the PDF service reads this and asks before it prints an incomplete letter.
+            body.appendElement("div").id("carlos-letter-content-removed")
+                    .attr("style", "display:none").attr("data-count", Integer.toString(removedContent));
+        }
         return body.html();
     }
 
-    private static void sanitizeSubtree(Element root, String effectiveContextPath) {
+    /** Hardens the elements below {@code root} and returns how many pieces of visible content that removed. */
+    private static int sanitizeSubtree(Element root, String effectiveContextPath) {
+        int removedContent = 0;
         List<Element> toRemove = new ArrayList<>();
         for (Element element : root.getAllElements()) {
             if (element == root) {
@@ -173,15 +202,32 @@ final class EFormRichTextLetterSanitizer {
             }
             if (shouldRemoveElement(element)) {
                 toRemove.add(element);
+                if (showedContent(element)) {
+                    removedContent++;
+                }
                 continue;
             }
-            sanitizeAttributes(element, effectiveContextPath);
+            removedContent += sanitizeAttributes(element, effectiveContextPath);
         }
         for (Element element : toRemove) {
-            if (element.hasParent()) {
+            if (element.normalName().equals("object")) {
+                // What an object holds is what the reader sees when its file is not shown.
+                element.unwrap();
+            } else if (element.hasParent()) {
                 element.remove();
             }
         }
+        return removedContent;
+    }
+
+    private static boolean showedContent(Element removed) {
+        return switch (removed.normalName()) {
+            case "object" -> !removed.attr("data").isBlank()
+                    && !removed.hasText() && removed.children().select(VISIBLE_CONTENT).isEmpty();
+            case "embed" -> !removed.attr("src").isBlank();
+            case "iframe" -> true;
+            default -> false;
+        };
     }
 
     private static boolean shouldRemoveElement(Element element) {
@@ -214,7 +260,9 @@ final class EFormRichTextLetterSanitizer {
         return false;
     }
 
-    private static void sanitizeAttributes(Element element, String effectiveContextPath) {
+    /** Hardens the attributes of one element and returns how many addresses of visible content that removed. */
+    private static int sanitizeAttributes(Element element, String effectiveContextPath) {
+        int removedContent = 0;
         List<String> keysToRemove = new ArrayList<>();
         for (Attribute attr : element.attributes()) {
             String key = attr.getKey();
@@ -225,10 +273,21 @@ final class EFormRichTextLetterSanitizer {
             }
             if (URL_ATTRIBUTES.contains(lowerKey)) {
                 String rawValue = attr.getValue();
-                if (!isSafeAttributeUrl(rawValue)) {
+                boolean imageAddress = lowerKey.equals("src") && element.normalName().equals("img");
+                if (!isSafeAttributeUrl(rawValue)
+                        && !(imageAddress && hasDataPrefix(stripControlAndWhitespace(rawValue), SAFE_IMG_DATA_PREFIXES))) {
                     keysToRemove.add(key);
+                    if (CONTENT_ELEMENTS.contains(element.normalName())) {
+                        removedContent++;
+                    }
                 } else {
-                    String anchored = anchorSignatureReference(rawValue, effectiveContextPath);
+                    String local = withoutOwnServer(rawValue.trim(), effectiveContextPath);
+                    if (imageAddress && CLINIC_IMAGE_ON_A_SERVER.matcher(local).matches()) {
+                        // The renderer reaches no other server, and only this count reports the missing stamp.
+                        removedContent++;
+                    }
+                    String anchored = anchorSignatureReference(local.equals(rawValue.trim()) ? rawValue : local,
+                            effectiveContextPath);
                     if (!anchored.equals(rawValue)) {
                         element.attr(key, anchored);
                     }
@@ -238,6 +297,46 @@ final class EFormRichTextLetterSanitizer {
         for (String key : keysToRemove) {
             element.removeAttr(key);
         }
+        return removedContent;
+    }
+
+    /**
+     * Drops the server from the address of a stored signature or clinic picture of this installation.
+     * A browser writes the server into the address of a picture that is pasted in the letter, but the
+     * renderer loads the letter from the loopback address and asks no other server. An address on a
+     * server that this installation is not known by is returned as it is.
+     */
+    private static String withoutOwnServer(String address, String effectiveContextPath) {
+        Matcher parts = SERVER_ADDRESS.matcher(address);
+        if (!parts.matches() || parts.group(4) == null) {
+            return address;
+        }
+        String path = parts.group(4);
+        boolean ownPicture = matchesPathBoundary(path, effectiveContextPath + LEGACY_IMAGE_RENDER_PATH)
+                || matchesPathBoundary(path, effectiveContextPath + "/eform/displayImage")
+                || matchesPathBoundary(path, effectiveContextPath + "/eform/displayImage.do");
+        return ownPicture && isOwnServer(parts) ? path : address;
+    }
+
+    private static boolean isOwnServer(Matcher address) {
+        String baseUrl = CarlosProperties.getInstance().getProperty("carlosBaseUrl");
+        Matcher base = SERVER_ADDRESS.matcher(baseUrl == null ? "" : baseUrl.trim());
+        if (base.matches() && base.group(2).equalsIgnoreCase(address.group(2)) && port(base) == port(address)) {
+            return true;
+        }
+        // The packaged installation gives its public name to the service; nginx answers on the usual ports.
+        String serverName = System.getenv("CARLOS_SERVER_NAME");
+        return serverName != null && !"localhost".equalsIgnoreCase(serverName.trim())
+                && serverName.trim().equalsIgnoreCase(address.group(2))
+                && port(address) == defaultPort(address);
+    }
+
+    private static int port(Matcher address) {
+        return address.group(3) == null ? defaultPort(address) : Integer.parseInt(address.group(3));
+    }
+
+    private static int defaultPort(Matcher address) {
+        return "http".equalsIgnoreCase(address.group(1)) ? 80 : 443;
     }
 
     private static boolean isSafeAttributeUrl(String rawValue) {
@@ -253,7 +352,7 @@ final class EFormRichTextLetterSanitizer {
             return true;
         }
         if (lower.startsWith("data:")) {
-            return isSafeRasterDataUri(lower);
+            return hasDataPrefix(lower, SAFE_DATA_IMAGE_PREFIXES);
         }
         if (hasExplicitScheme(lower)) {
             return false;
@@ -282,13 +381,13 @@ final class EFormRichTextLetterSanitizer {
         return !lower.startsWith("//");
     }
 
-    private static boolean isSafeRasterDataUri(String lowerCompactUri) {
-        for (String prefix : SAFE_DATA_IMAGE_PREFIXES) {
-            if (lowerCompactUri.startsWith(prefix)) {
-                if (lowerCompactUri.length() == prefix.length()) {
+    private static boolean hasDataPrefix(String compactUri, Set<String> prefixes) {
+        for (String prefix : prefixes) {
+            if (compactUri.regionMatches(true, 0, prefix, 0, prefix.length())) {
+                if (compactUri.length() == prefix.length()) {
                     return true;
                 }
-                char next = lowerCompactUri.charAt(prefix.length());
+                char next = compactUri.charAt(prefix.length());
                 if (next == ';' || next == ',') {
                     return true;
                 }
@@ -326,7 +425,8 @@ final class EFormRichTextLetterSanitizer {
      * Anchors bare {@code /imageRenderingServlet}, relative {@code ../imageRenderingServlet},
      * and {@code <effectiveContextPath>/imageRenderingServlet} references onto
      * {@code <effectiveContextPath>/EFormSignatureViewForPdfGenerationServlet}
-     * without double-prefixing or widening foreign context prefixes.
+     * without double-prefixing. A stored-signature address under another application path, as an
+     * imported letter keeps it, is anchored too; any other image address there is left as it is.
      */
     private static String anchorSignatureReference(String rawUrl, String effectiveContextPath) {
         String trimmed = rawUrl.trim();
@@ -343,7 +443,9 @@ final class EFormRichTextLetterSanitizer {
                 return targetPrefix + trimmed.substring(ctxLegacy.length());
             }
         }
-        return rawUrl;
+        String storedSignature =
+                EFormPdfSignatureSplicer.normalizePdfSignatureUrl(trimmed, effectiveContextPath);
+        return storedSignature != null ? storedSignature : rawUrl;
     }
 
     private static boolean matchesPathBoundary(String value, String prefix) {

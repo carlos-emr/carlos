@@ -19,6 +19,8 @@ catch_all_answer() runs against nginx's $host and $server_addr values.
     (Debian's stock default site already does; two on one port stop nginx).
     A Host naming the server's own address, IPv4 or bracketed IPv6, is sent
     to HTTPS on that address with the request's path and query.
+  * HTTPS answers an unknown Host with 444 from a catch-all of its own; the
+    configured name, any IP address and localhost reach the application.
   * The HTTPS redirect is built from $server_name, never the client's Host.
   * JavaMelody (/carlos/monitoring and below) is refused at the edge.
   * A raw path segment that Tomcat would empty or collapse (`;x`, `.;x`,
@@ -45,9 +47,10 @@ LIMITS = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-limits.co
 SITE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-site-http.conf"
 ONEID_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-oneid-http.conf"
 SMART_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-smart-http.conf"
+MOBILE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-mobile-http.conf"
 STATIC_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-static-http.conf"
 PROXY_PARAMS = ROOT / "debian" / "assets" / "nginx" / "proxy-params.conf"
-HTTP_FILES = (LIMITS, SITE_HTTP, ONEID_HTTP, SMART_HTTP, STATIC_HTTP)
+HTTP_FILES = (LIMITS, SITE_HTTP, ONEID_HTTP, SMART_HTTP, MOBILE_HTTP, STATIC_HTTP)
 
 
 def http_text():
@@ -130,10 +133,31 @@ def includes(block):
     return [args[0] for args in directives(block, "include")]
 
 
+def https_servers():
+    return [s for s in servers() if LISTEN_HTTPS in includes(s)]
+
+
 def https_server():
-    matches = [s for s in servers() if LISTEN_HTTPS in includes(s)]
-    assert len(matches) == 1, "exactly one HTTPS server block"
+    matches = [s for s in https_servers() if SERVER_NAME in includes(s)]
+    assert len(matches) == 1, "exactly one named HTTPS server block"
     return matches[0]
+
+
+def https_server_for(raw_host, configured="emr.clinic.example"):
+    """The HTTPS server nginx hands a request to (ngx_http_find_virtual_server):
+    the one with the exact name, else the first with a matching regex name, else
+    the first server on the listeners. configured is what server-name.conf holds."""
+    host = nginx_host(raw_host, "")
+    named = [(n, s) for s in https_servers()
+             for n in ([configured] if SERVER_NAME in includes(s) else [])
+             + [a for args in directives(s, "server_name") for a in args]]
+    for name, server in named:
+        if name == host:
+            return server
+    for name, server in named:
+        if name.startswith("~") and re.search(name[1:], host):
+            return server
+    return https_servers()[0]
 
 
 def redirect_server():
@@ -281,7 +305,7 @@ def run_rewrite(block, variables):
         elif name == "return":
             return (args[0], expand(args[1], variables) if len(args) > 1 else None)
         else:
-            assert name in ("include", "listen", "server_name", "server_tokens"), (
+            assert name in ("access_log", "include", "listen", "server_name", "server_tokens"), (
                 f"catch_all_answer() does not model the {name} directive")
     return None
 
@@ -318,6 +342,86 @@ class TestPlainHttpRedirect(unittest.TestCase):
             if re.match(r"\s*return\s+30\d", line):
                 with self.subTest(line=line.strip()):
                     self.assertNotRegex(line, r"\$(host|http_host)\b")
+
+
+def blocks(items):
+    """Every block below `items`, however deep, with its own directives."""
+    for _, _, children in items:
+        if children is not None:
+            yield children
+            yield from blocks(children)
+
+
+class TestQueryFreeAccessLog(unittest.TestCase):
+    """Search values and sign-in codes travel in the query string. nginx.conf
+    logs the whole request line for a server that names no access log itself."""
+
+    def test_every_server_names_the_query_free_access_log(self):
+        self.assertEqual(len(servers()), 4)
+        for server in servers():
+            with self.subTest(includes=includes(server)):
+                self.assertEqual(directives(server, "access_log"),
+                                 [["/var/log/nginx/carlos-emr-access.log", "carlos_query_free"]])
+
+    def test_no_location_goes_back_to_another_access_log(self):
+        for server in servers():
+            for block in blocks(server):
+                for args in directives(block, "access_log"):
+                    self.assertIn(args[-1], ("carlos_query_free", "off"))
+
+    def test_the_format_holds_neither_query_string_nor_referrer(self):
+        formats = [args for name, args, _ in parse(tokenize(http_text()))[0]
+                   if name == "log_format" and args[0] == "carlos_query_free"]
+        self.assertEqual(len(formats), 1)
+        self.assertNotRegex("".join(formats[0][1:]),
+                            r"\$(request|request_uri|args|query_string|http_referer|arg_\w+)\b")
+
+
+class TestRefusalsLeaveNoAddressInTheErrorLog(unittest.TestCase):
+    """nginx writes the whole request line of a request its rate or connection
+    limit refuses to the error log, at the level these directives name. The log
+    takes `error` and above by default, so `warn` keeps the line out of it."""
+
+    LEVELS = {"limit_req_log_level": [["warn"]], "limit_conn_log_level": [["warn"]]}
+
+    def assert_levels(self, path, expected):
+        body = route(path)[2]
+        with self.subTest(path=path):
+            self.assertTrue(directives(body, "limit_req"))
+            self.assertEqual({name: directives(body, name) for name in expected}, expected)
+
+    def test_connected_app_and_one_id_refusals_stay_out(self):
+        for path in ("/carlos/fhir/r4/Patient", "/carlos/fhir/r4/metadata", "/carlos/fhir/r4/$process-message",
+                     "/carlos/fhir/r4/.well-known/smart-configuration", "/carlos/fhir/r4/smart/jwks",
+                     "/carlos/fhir/r4/smart/authorize", "/carlos/fhir/r4/smart/token", "/carlos/fhir/r4",
+                     "/carlos/oneId/callback", "/carlos/oneId/backchannelLogout", "/carlos/oneId/login"):
+            self.assert_levels(path, self.LEVELS)
+
+    def test_soap_refusals_keep_the_entry_the_operator_guide_names(self):
+        guide = (ROOT / "docs" / "soap-token-lifecycle.md").read_text(encoding="utf-8")
+        self.assertIn("`limiting requests`", guide)
+        for path in ("/carlos/ws/ScheduleService", "/carlos/ws/LoginService"):
+            self.assert_levels(path, dict.fromkeys(self.LEVELS, []))
+
+    def test_the_readme_names_the_error_log_as_sensitive(self):
+        readme = " ".join((ROOT / "debian" / "carlos-emr.README.Debian").read_text(encoding="utf-8").split())
+        self.assertIn("nginx's own error log (/var/log/nginx/error.log) can hold whole addresses, "
+                      "query string included", readme)
+
+
+class TestOneIdBodyLimit(unittest.TestCase):
+
+    def test_one_id_routes_take_a_token_not_an_upload(self):
+        # Anyone can reach these routes without signing in. The largest body the
+        # application takes there is a logout notice, up to 32 KiB
+        # (OneIdProtocolBoundaryFilter.MAX_LOGOUT_BYTES).
+        for path in ("/carlos/oneId/backchannelLogout", "/carlos/oneId/callback", "/carlos/oneId/login",
+                     "/carlos/oneId/directChallenge", "/carlos;x=1/oneId;y/connect"):
+            with self.subTest(path=path):
+                self.assertEqual(directives(route(path)[2], "client_max_body_size"), [["32k"]])
+
+    def test_the_settings_page_with_its_keystores_keeps_the_ordinary_limit(self):
+        self.assertEqual(directives(route("/carlos/admin/oneId/settings")[2], "client_max_body_size"), [])
 
 
 class TestUnknownHostCatchAll(unittest.TestCase):
@@ -386,6 +490,50 @@ class TestUnknownHostCatchAll(unittest.TestCase):
         names = [n for args in directives(servers()[0], "server_name") for n in args]
         self.assertEqual(len(names), 1)
         self.assertTrue(names[0].endswith(".invalid"), names)
+
+
+class TestUnknownHttpsHostCatchAll(unittest.TestCase):
+
+    def test_an_invented_host_never_reaches_the_application(self):
+        for host in ("evil.example", "emr.clinic.example.evil.example", "xemr.clinic.example",
+                     "localhost.evil.example", "192.0.2.10.evil.example", "1.2.3", "[evil.example]",
+                     "", None):
+            with self.subTest(host=host):
+                server = https_server_for(host)
+                self.assertEqual(directives(server, "return"), [["444"]])
+                self.assertFalse([d for d, _, _ in server if d in ("location", "proxy_pass")])
+
+    def test_the_configured_name_and_every_documented_address_reach_the_application(self):
+        # README.Debian section 5: a clinic may use the server's IP address,
+        # also through a router that forwards port 443 to it.
+        for host in ("emr.clinic.example", "EMR.clinic.example:443", "emr.clinic.example.",
+                     "192.168.1.10", "192.0.2.10:443", "127.0.0.1", "[2001:db8::5]", "[2001:DB8::5]:443",
+                     "[::1]", "[::ffff:192.0.2.10]", "localhost"):
+            with self.subTest(host=host):
+                self.assertIn(SERVER_NAME, includes(https_server_for(host)))
+
+    def test_https_catch_all_name_cannot_match_or_collide_with_another_server(self):
+        names = [n for args in directives(https_servers()[0], "server_name") for n in args]
+        self.assertEqual(len(names), 1)
+        self.assertTrue(names[0].endswith(".invalid"), names)
+        self.assertNotIn(names, directives(servers()[0], "server_name"))
+
+    def test_https_catch_all_repeats_what_nginx_takes_from_the_default_server(self):
+        # Without a TLS server name (every client given an IP address) nginx
+        # uses the default server's certificate, TLS settings and header buffers.
+        catch_all, main = https_servers()[0], https_server()
+        self.assertNotIn(SERVER_NAME, includes(catch_all))
+        settings = sorted({d for d, _, _ in main if d.startswith("ssl_")} | {"large_client_header_buffers"})
+        self.assertIn("ssl_protocols", settings)
+        for name in settings:
+            with self.subTest(directive=name):
+                self.assertEqual(directives(catch_all, name), directives(main, name))
+        # A query can carry a sign-in code, whatever the Host.
+        self.assertEqual(directives(catch_all, "access_log"), directives(main, "access_log"))
+
+    def test_an_operator_can_add_a_name_without_editing_the_site(self):
+        # A pattern that matches nothing is not an error, so the file is optional.
+        self.assertIn("/etc/carlos-emr/nginx/https-names[.]conf", includes(https_server()))
 
 
 class TestMonitoringIsRefused(unittest.TestCase):
@@ -658,7 +806,7 @@ class TestRouterModel(unittest.TestCase):
 
 class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
     """Pins the #6777 IPv6 /64 rate-limit key mapping and #6642 enforcing
-    form-action CSP policy in carlos-emr-site-http.conf and carlos-emr-headers.conf,
+    form-action CSP policy in carlos-emr-smart-http.conf and carlos-emr-headers.conf,
     and every zone in either http-level file keying on the mapped address."""
 
     HEADERS = ROOT / "debian" / "assets" / "nginx" / "snippets" / "carlos-emr-headers.conf"
@@ -746,6 +894,7 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
             site_http_path = Path(tmp) / "carlos-emr-site-http.conf"
             oneid_http_path = Path(tmp) / "carlos-emr-oneid-http.conf"
             smart_http_path = Path(tmp) / "carlos-emr-smart-http.conf"
+            mobile_http_path = Path(tmp) / "carlos-emr-mobile-http.conf"
             missing_path = Path(tmp) / "carlos-emr-limits-missing.conf"
             state_path = Path(tmp) / "preinst-nginx-limit-zones"
             env = {
@@ -755,6 +904,7 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
                 "CARLOS_NGINX_SITE_HTTP_CONF": str(site_http_path),
                 "CARLOS_NGINX_ONEID_HTTP_CONF": str(oneid_http_path),
                 "CARLOS_NGINX_SMART_HTTP_CONF": str(smart_http_path),
+                "CARLOS_NGINX_MOBILE_HTTP_CONF": str(mobile_http_path),
                 "CARLOS_NGINX_LIMITS_MISSING_CONF": str(missing_path),
                 "CARLOS_NGINX_LIMITS_STATE": str(state_path),
             }
@@ -844,6 +994,21 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
                 capture_output=True, text=True, env=env, check=False,
             )
             self.assertEqual(probe5.returncode, 0, "a key change in carlos-emr-oneid-http.conf restarts nginx")
+
+            # Case 6: and so are those in carlos-emr-mobile-http.conf.
+            for text, expected in ((MOBILE_HTTP.read_text(encoding="utf-8"), 0),
+                                   (MOBILE_HTTP.read_text(encoding="utf-8"), 1),
+                                   (MOBILE_HTTP.read_text(encoding="utf-8").replace(
+                                       "$carlos_rate_limit_key", "$binary_remote_addr"), 0)):
+                pre6 = subprocess.run(["/bin/sh", str(preinst), "upgrade", "2026.09.0"],
+                                      capture_output=True, text=True, env=env, check=False)
+                self.assertEqual(pre6.returncode, 0, pre6.stderr)
+                mobile_http_path.write_text(text, encoding="utf-8")
+                probe6 = subprocess.run(
+                    ["/bin/sh", "-c", fn_match.group(0) + "\nnginx_limit_zones_changed\n"],
+                    capture_output=True, text=True, env=env, check=False,
+                )
+                self.assertEqual(probe6.returncode, expected)
 
 
 class TestStaticAssetCompressionAndCaching(unittest.TestCase):

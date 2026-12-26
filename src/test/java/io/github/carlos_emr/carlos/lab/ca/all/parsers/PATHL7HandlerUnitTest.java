@@ -39,9 +39,11 @@ import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
+import io.github.carlos_emr.carlos.lab.ca.all.LabReportPages;
 import org.apache.commons.io.IOUtils;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -194,5 +196,30 @@ class PATHL7HandlerUnitTest {
     void shouldPassAuditCheck(String hl7Body) throws HL7Exception {
         PATHL7Handler handler = createHandler(hl7Body);
         assertThat(handler.audit()).isNotNull();
+    }
+
+    /** The inbox marks a report as abnormal, and the upload accepts it, by the results that are counted here. */
+    @Test
+    @DisplayName("should count the only result of an order when it has no code")
+    void shouldCountTheOnlyResultOfAnOrder_whenItHasNoCode() throws HL7Exception {
+        PATHL7Handler handler = createHandler(LabReportPages.singleResultWithoutCode("PATHL7"));
+
+        assertThat(handler.getOBXCount(0)).isEqualTo(1);
+        assertThat(handler.getOBXCount(1)).isEqualTo(1);
+        assertThat(MessageHandler.hasCurrentAbnormalResult(handler)).isTrue();
+    }
+
+    /** Looking for a result that was not sent makes the message object hold an empty one. */
+    @Test
+    @DisplayName("should count no result when the order holds only a comment")
+    void shouldCountNoResult_whenTheOrderHoldsOnlyAComment() throws HL7Exception {
+        String report = LabReportPages.singleResultWithoutCode("PATHL7");
+        PATHL7Handler handler = createHandler(
+                report.substring(0, report.lastIndexOf("OBX|")) + "NTE|1|L|FAKE sample not received\r");
+
+        assertThat(handler.getOBXCount(1)).isZero();
+        assertThat(handler.getOBXResult(1, 0)).isEmpty();
+        assertThat(handler.getOBXCount(1)).isZero();
+        assertThat(handler.getOBRComment(1, 0)).isEqualTo("FAKE sample not received");
     }
 }

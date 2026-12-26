@@ -18,10 +18,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * The OTN eConsult import stores the caller's description HTML-encoded in document.docdesc, a
- * utf8mb4 VARCHAR(255) that the packaged database cut at 255 characters without a word, possibly
- * in the middle of an entity ("&am"). An unmodified API client keeps working: its description is
- * shortened before encoding to what fits, never leaving part of an entity or a surrogate pair.
+ * The OTN eConsult import stores the caller's description as written in document.docdesc: every page
+ * encodes a description when it shows it, so an encoded one would show its entities to the reader.
+ * The column is a utf8mb4 VARCHAR(255) that the packaged database cuts at 255 characters without a
+ * word, so a longer description is shortened to what fits, never leaving half a surrogate pair.
  */
 @Tag("unit")
 @DisplayName("OtnEconsultConverter description")
@@ -42,13 +42,9 @@ class OtnEconsultConverterUnitTest {
     }
 
     @Test
-    void shouldStoreWholeEntities_whenTheEncodedDescriptionIsLongerThanTheColumn() throws Exception {
-        // "x&" encodes to six characters: 42 pairs (252) fit, and the 43rd "x" makes 253 before an
-        // "&amp;" that would no longer fit.
-        String stored = convert("x&".repeat(100)).getDocdesc();
-
-        assertThat(stored).isEqualTo("x&amp;".repeat(42) + "x");
-        assertThat(stored.codePointCount(0, stored.length())).isLessThanOrEqualTo(MAX);
+    void shouldStoreAsMuchTextAsTheColumnHolds_whenTheDescriptionIsLonger() throws Exception {
+        assertThat(convert("x&".repeat(100)).getDocdesc()).isEqualTo("x&".repeat(100));
+        assertThat(convert("x<".repeat(200)).getDocdesc()).isEqualTo("x<".repeat(127) + "x");
     }
 
     @Test
@@ -61,8 +57,9 @@ class OtnEconsultConverterUnitTest {
     }
 
     @Test
-    void shouldStoreTheEncodedDescriptionUnchanged_whenItFits() throws Exception {
-        assertThat(convert("Cardiology reply & plan").getDocdesc()).isEqualTo("Cardiology reply &amp; plan");
+    void shouldStoreTheDescriptionAsWritten_whenItFits() throws Exception {
+        assertThat(convert("Skin & nail <b> reply").getDocdesc()).isEqualTo("Skin & nail <b> reply");
         assertThat(convert(null).getDocdesc()).isEqualTo("OTN eConsult Consultation");
+        assertThat(convert("  ").getDocdesc()).isEqualTo("OTN eConsult Consultation");
     }
 }

@@ -121,11 +121,14 @@ public class DrugPriceLookup {
 	}
 
 	/**
-	 * Resolves the formulary {@link InputStream} from the configured source.
+	 * Opens the ODB formulary from the first source that is available. {@link LimitedUseLookup} reads the
+	 * same file, so prices and limited use codes always come from one source.
 	 * <p>
 	 * Resolution order:
 	 * <ol>
-	 *   <li>{@code odb_formulary_file} property → file system path</li>
+	 *   <li>{@code odb_formulary_file} property → file system path; a file that is missing or cannot be
+	 *       opened is logged and the next source is used, so a wrong path never leaves prescribers
+	 *       without prices and limited use codes</li>
 	 *   <li>Active {@link ResourceStorage#LU_CODES} record → byte array</li>
 	 *   <li>Classpath resource {@code oscar/oscarRx/data_extract_20250730.xml}</li>
 	 * </ol>
@@ -133,21 +136,21 @@ public class DrugPriceLookup {
 	 * @param resourceStorageDao ResourceStorageDao the DAO used to look up database-stored formulary data
 	 * @return InputStream an open stream positioned at the beginning of the XML formulary,
 	 *         or {@code null} if no source is available
-	 * @throws IOException if the file-system source cannot be opened
 	 * @since 2026-03-22
 	 */
 	// FindSecBugs PATH_TRAVERSAL_IN: path derived from trusted configuration/constant/DB value, not user-controllable input
 	@SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path derived from trusted configuration/constant/DB value, not user-controllable input")
-	private static InputStream resolveOdbInputStream(ResourceStorageDao resourceStorageDao) throws IOException {
+	static InputStream resolveOdbInputStream(ResourceStorageDao resourceStorageDao) {
 		String fileName = CarlosProperties.getInstance().getProperty("odb_formulary_file");
 		if (fileName != null && !fileName.isEmpty()) {
-			java.io.File formularyFile = new java.io.File(fileName);
 			try {
-				formularyFile = PathValidationUtils.validateExistingPath(formularyFile, formularyFile.getParentFile());
+				InputStream configured = new BufferedInputStream(new FileInputStream( // NOSONAR java:S2095 - returned; the caller closes it
+						PathValidationUtils.validateConfiguredFile(fileName, "odb_formulary_file")));
 				log.info("loading odb file from property");
-				return new BufferedInputStream(new FileInputStream(formularyFile));
-			} catch (SecurityException e) {
-				log.error("Formulary file path validation failed, skipping property source: {}", LogSafe.exceptionTrace(e));
+				return configured;
+			} catch (SecurityException | IOException e) {
+				log.warn("odb_formulary_file {} cannot be opened ({}); using the stored or bundled formulary instead",
+						LogSafe.sanitize(fileName, 1024), e.getClass().getSimpleName());
 			}
 		}
 

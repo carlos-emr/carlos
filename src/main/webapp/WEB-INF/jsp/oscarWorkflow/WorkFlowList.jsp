@@ -145,11 +145,17 @@
                     //WorkFlowState workFlow = new WorkFlowState();
                     WorkFlowFactory flowFactory = new WorkFlowFactory();
                     WorkFlow flow = flowFactory.getWorkFlow(workflowType);
-                    ArrayList workList = flow.getActiveWorkFlowList();
+                    ArrayList<Hashtable> activeList = flow.getActiveWorkFlowList();
 
-                    if (workList != null && workList.size() > 0) {
+                    if (activeList != null && activeList.size() > 0) {
                         DemographicNameAgeString deName = DemographicNameAgeString.getInstance();
+                        List<Hashtable> workList = deName.readableRows(LoggedInInfo.getLoggedInInfoFromSession(request), activeList, "demographic_no");
+                        if (workList.size() < activeList.size()) {
                 %>
+                <div class="alert alert-warning" role="status" id="restrictedPatientsOmitted">
+                    <fmt:message key="report.msgRestrictedPatientsOmitted"/>
+                </div>
+                <%      } %>
 
                 <table class="sortable tabular_list results" id="results_table">
                     <thead>
@@ -167,7 +173,7 @@
                         WorkFlowDS wfDS = flow.getWorkFlowDS();
 
                         for (int j = 0; j < workList.size(); j++) {
-                            Hashtable h = (Hashtable) workList.get(j);
+                            Hashtable h = workList.get(j);
                           Map<String, String> demoHash = deName.getNameAgeSexHashtable(LoggedInInfo.getLoggedInInfoFromSession(request), ""+h.get("demographic_no"));
                             String colour = "";
 

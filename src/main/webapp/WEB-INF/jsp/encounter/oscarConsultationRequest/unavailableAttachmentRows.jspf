@@ -1,0 +1,25 @@
+<%--
+    SPDX-License-Identifier: AGPL-3.0-or-later
+    Copyright (C) 2026 CARLOS Contributors
+
+    Rows for stored attachments whose record is unavailable. Each keeps posting its number, so a save
+    leaves the attachment on the referral until someone removes the row.
+    Reads: unavailableField (docNo or eFormNo) and unavailableRecords (record number to name).
+--%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<c:forEach items="${unavailableRecords}" var="unavailableRecord">
+    <tr id="entry_${unavailableField}${unavailableRecord.key}">
+        <td>
+            ${carlos:forHtml(unavailableRecord.value)}
+            <em><fmt:message key="consultation.hrm.unavailable"/></em>
+            <input name="${unavailableField}" value="${unavailableRecord.key}"
+                   id="delegate_${unavailableField}${unavailableRecord.key}"
+                   class="delegateAttachment" type="hidden">
+            <button type="button" class="btn btn-sm btn-outline-secondary"
+                    onclick="this.closest('tr').remove()"><fmt:message key="admin.eformReportTool.remove"/></button>
+        </td>
+    </tr>
+</c:forEach>

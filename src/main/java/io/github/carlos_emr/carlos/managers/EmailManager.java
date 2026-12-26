@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.managers;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -37,6 +38,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 
+import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
@@ -56,7 +58,9 @@ import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
+import io.github.carlos_emr.carlos.email.core.EmailConsentRefusedException;
 import io.github.carlos_emr.carlos.email.core.EmailData;
+import io.github.carlos_emr.carlos.email.core.EmailFailureMessage;
 import io.github.carlos_emr.carlos.email.core.EmailAttachmentSettings;
 import io.github.carlos_emr.carlos.email.core.EmailFieldLengthException;
 import io.github.carlos_emr.carlos.email.core.EmailFieldLengthValidator;
@@ -64,6 +68,7 @@ import io.github.carlos_emr.carlos.email.core.EmailSender;
 import io.github.carlos_emr.carlos.email.core.EmailStatusResult;
 import io.github.carlos_emr.carlos.email.util.EmailNoteUtil;
 import io.github.carlos_emr.carlos.utility.EmailSendingException;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -125,6 +130,8 @@ public class EmailManager {
     private ProviderManager2 providerManager;
     @Autowired
     private SecurityInfoManager securityInfoManager;
+    @Autowired
+    private EmailComposeManager emailComposeManager;
 
     /**
      * Sends an email with optional encryption and creates a corresponding email log entry.
@@ -136,12 +143,16 @@ public class EmailManager {
      *
      * The method performs the following steps:
      * 1. Validates user has _email WRITE privilege
-     * 2. Sanitizes email data fields and rejects any that would not fit the email log
+     * 2. Sanitizes email data fields and rejects any that would not fit the email log, then refuses
+     *    an email to a patient whose chart says that they refused email
      * 3. Creates an email log entry in UNCONFIRMED status
      * 4. Encrypts message and/or attachments if requested
      * 5. Sends email via configured email server
-     * 6. Updates log status to SUCCESS or FAILED
-     * 7. Creates chart note if configured for WITH_FULL_NOTE display
+     * 6. Updates log status to SUCCESS or FAILED, or leaves it UNCONFIRMED when the mail service got
+     *    the email and did not say whether it accepted it
+     * 7. Creates chart note if configured for WITH_FULL_NOTE display. The email has been delivered by
+     *    then, so a note that cannot be written is reported by {@link EmailLog#isChartNoteMissing()}
+     *    and not by an exception, which would read as a failed send and invite a second one.
      *
      * @param loggedInInfo LoggedInInfo the logged-in user session information
      * @param emailData EmailData containing email subject, body, recipients, attachments, and configuration options
@@ -149,6 +160,7 @@ public class EmailManager {
      * @throws RuntimeException if user lacks _email WRITE privilege
      * @throws EmailFieldLengthException if a field is too long for the email log; nothing is
      *         persisted or sent in that case
+     * @throws EmailConsentRefusedException if the patient refused email; nothing is persisted or sent
      */
     public EmailLog sendEmail(LoggedInInfo loggedInInfo, EmailData emailData) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_email", SecurityInfoManager.WRITE, null)) {
@@ -163,22 +175,58 @@ public class EmailManager {
         if (!violations.isEmpty()) {
             throw new EmailFieldLengthException(violations);
         }
+        // Read here and not from the request: the window can be a copy of an older email, or was opened
+        // before the patient refused.
+        if (emailComposeManager.hasRefusedEmail(loggedInInfo, emailData.getDemographicNo())) {
+            LogAction.addLog(loggedInInfo, "EmailManager.sendEmail", "Email", "refused: patient consent",
+                    String.valueOf(emailData.getDemographicNo()), "");
+            throw new EmailConsentRefusedException();
+        }
         EmailLog emailLog = prepareEmailForOutbox(loggedInInfo, emailData);
+        List<Path> madeFiles = new ArrayList<>();
         try {
             if (emailData.getIsEncrypted()) {
-                encryptEmail(emailData);
+                encryptEmail(emailData, madeFiles);
             }
             EmailSender emailSender = new EmailSender(loggedInInfo, emailLog.getEmailConfig(), emailData);
             emailSender.send();
             updateEmailStatus(loggedInInfo, emailLog, EmailStatus.SUCCESS, "");
             if (emailLog.getChartDisplayOption().equals(ChartDisplayOption.WITH_FULL_NOTE)) {
-                addEmailNote(loggedInInfo, emailLog);
+                addNoteOfDeliveredEmail(loggedInInfo, emailLog);
             }
         } catch (EmailSendingException e) {
-            updateEmailStatus(loggedInInfo, emailLog, EmailStatus.FAILED, e.getMessage());
-            logger.error("Failed to send email", e);
+            EmailStatus status = e.getReason() == EmailSendingException.Reason.UNCONFIRMED
+                    ? EmailStatus.UNCONFIRMED : EmailStatus.FAILED;
+            updateEmailStatus(loggedInInfo, emailLog, status, EmailFailureMessage.ofSend(loggedInInfo.getLocale(), e));
+            // The trace leaves the messages out: a mail server's reply can name the patient's address.
+            logger.error("Email {} ended {} ({}, code {}): {}",
+                    emailLog.getId(), status, e.getReason(), e.getReplyCode(), LogSafe.exceptionTrace(e));
+        } finally {
+            // One of them is the message in the clear. A resend makes its own.
+            deleteFiles(madeFiles);
         }
         return emailLog;
+    }
+
+    private void deleteFiles(List<Path> files) {
+        for (Path file : files) {
+            try {
+                Files.deleteIfExists(file);
+            } catch (IOException | RuntimeException e) {
+                logger.warn("A file made for an email could not be deleted; causeType={}", e.getClass().getName());
+            }
+        }
+    }
+
+    private void addNoteOfDeliveredEmail(LoggedInInfo loggedInInfo, EmailLog emailLog) {
+        try {
+            addEmailNote(loggedInInfo, emailLog);
+        } catch (RuntimeException e) {
+            emailLog.setChartNoteMissing(true);
+            // The trace leaves the message out: a database error can quote the text of the note.
+            logger.error("Email {} was sent, but its chart note could not be written: {}",
+                    emailLog.getId(), LogSafe.exceptionTrace(e));
+        }
     }
 
     /**
@@ -208,6 +256,8 @@ public class EmailManager {
         if (emailData.getSenderConfigId() == null) {
             throw new IllegalArgumentException("Sender email configuration ID is required");
         }
+        // An account entered since the last start of CARLOS still has its password in plain text.
+        emailConfigDao.encryptCredentials(emailData.getSenderConfigId());
         EmailConfig emailConfig = emailConfigDao.findActiveEmailConfigById(emailData.getSenderConfigId());
         if (emailConfig == null) {
             throw new IllegalArgumentException("No active email configuration found for ID " + emailData.getSenderConfigId());
@@ -397,7 +447,10 @@ public class EmailManager {
         String programId = new EctProgram(loggedInInfo.getSession()).getProgram(providerNo);
         Date creationDate = new Date();
 
-        ProgramProvider programProvider = programManager.getProgramProvider(providerNo, programId);
+        // Program 0 is where a clinic without programs files its notes. Nobody is a member of it, and
+        // the lookup refuses it, so such a note gets the doctor role like any other without a member.
+        ProgramProvider programProvider = NumberUtils.toLong(programId) > 0
+                ? programManager.getProgramProvider(providerNo, programId) : null;
         SecRole doctorRole = caseManagementManager.getSecRoleByRoleName("doctor");
         String role = programProvider != null ? String.valueOf(programProvider.getRoleId()) : String.valueOf(doctorRole.getId());
 
@@ -508,21 +561,20 @@ public class EmailManager {
      * 5. Append password clue to email body
      *
      * @param emailData EmailData the email data containing content to encrypt
+     * @param madeFiles List&lt;Path&gt; receives every file made here, for deletion after the send
      * @throws EmailSendingException if PDF encryption fails
      */
-    private void encryptEmail(EmailData emailData) throws EmailSendingException {
+    private void encryptEmail(EmailData emailData, List<Path> madeFiles) throws EmailSendingException {
         // Encrypt message and attachment
         List<EmailAttachment> encryptableAttachments = new ArrayList<>();
         if (!StringUtils.isNullOrEmpty(emailData.getEncryptedMessage())) {
-            encryptableAttachments.add(createMessageAttachment(emailData));
+            encryptableAttachments.add(createMessageAttachment(emailData, madeFiles));
         }
         if (emailData.getIsAttachmentEncrypted() && !emailData.getAttachments().isEmpty()) {
             encryptableAttachments.addAll(emailData.getAttachments());
         }
-        encryptAttachments(encryptableAttachments, emailData.getPassword());
-
-        List<EmailAttachment> emailAttachments = new ArrayList<>();
-        emailAttachments.addAll(encryptableAttachments);
+        List<EmailAttachment> emailAttachments =
+                encryptAttachments(encryptableAttachments, emailData.getPassword(), madeFiles);
         if (!emailData.getIsAttachmentEncrypted() && !emailData.getAttachments().isEmpty()) {
             emailAttachments.addAll(emailData.getAttachments());
         }
@@ -539,10 +591,11 @@ public class EmailManager {
      * The text is OWASP-encoded for security and newlines are converted to HTML breaks.
      *
      * @param emailData EmailData containing the encrypted message text
+     * @param madeFiles List&lt;Path&gt; receives the message PDF
      * @return EmailAttachment a new attachment with the message PDF, or null if message is empty
      * @throws EmailSendingException if the message cannot be converted to PDF
      */
-    private EmailAttachment createMessageAttachment(EmailData emailData) throws EmailSendingException {
+    private EmailAttachment createMessageAttachment(EmailData emailData, List<Path> madeFiles) throws EmailSendingException {
         if (StringUtils.isNullOrEmpty(emailData.getEncryptedMessage())) {
             return null;
         }
@@ -553,6 +606,7 @@ public class EmailManager {
             // saveAsTempPDF returns null when the conversion fails. This message is stored in the email log, so it names no content.
             throw new EmailSendingException("Encrypted message could not be converted to PDF");
         }
+        madeFiles.add(encryptedMessagePDF);
         EmailAttachment emailAttachment = new EmailAttachment("message.pdf", encryptedMessagePDF.toString(), DocumentType.DOC, -1);
         return emailAttachment;
     }
@@ -561,26 +615,33 @@ public class EmailManager {
      * Encrypts a list of PDF attachments with password protection.
      *
      * This method iterates through attachments and encrypts each PDF file using the
-     * provided password. The encrypted file replaces the original file path in the
-     * attachment metadata.
+     * provided password. The given attachments keep the paths of their own files, which
+     * the caller deletes.
      *
      * @param encryptableAttachments List&lt;EmailAttachment&gt; the attachments to encrypt
      * @param password String the password to protect the PDFs with
+     * @param madeFiles List&lt;Path&gt; receives the encrypted files
+     * @return List&lt;EmailAttachment&gt; the same attachments with the encrypted files
      * @throws EmailSendingException if PDF encryption fails for any attachment
      */
     // FindSecBugs PATH_TRAVERSAL_IN: path derived from trusted configuration/constant/DB value, not user-controllable input
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path derived from trusted configuration/constant/DB value, not user-controllable input")
-    private void encryptAttachments(List<EmailAttachment> encryptableAttachments, String password) throws EmailSendingException {
+    private List<EmailAttachment> encryptAttachments(List<EmailAttachment> encryptableAttachments, String password,
+            List<Path> madeFiles) throws EmailSendingException {
+        List<EmailAttachment> encryptedAttachments = new ArrayList<>();
         for (EmailAttachment attachment : encryptableAttachments) {
             try {
                 Path attachmentPDFPath = PathValidationUtils.resolveTrustedPath(new File(attachment.getFilePath())).toPath();
                 attachmentPDFPath = PDFEncryptionUtil.encryptPDF(attachmentPDFPath, password);
-                attachment.setFilePath(attachmentPDFPath.toString());
+                madeFiles.add(attachmentPDFPath);
+                encryptedAttachments.add(new EmailAttachment(attachment.getFileName(), attachmentPDFPath.toString(),
+                        attachment.getDocumentType(), attachment.getDocumentId()));
             } catch (IOException e) {
                 logger.error("Failed to create encrypted email attachments", e);
                 throw new EmailSendingException("Failed to create encrypted email attachments", e);
             }
         }
+        return encryptedAttachments;
     }
 
     /**
@@ -629,7 +690,8 @@ public class EmailManager {
             EmailStatusResult emailStatusResult = new EmailStatusResult(result.getId(), result.getSubject(), emailConfig.getSenderFirstName(),
                     emailConfig.getSenderLastName(), result.getFromEmail(), demographic.getFirstName(),
                     demographic.getLastName(), String.join(", ", result.getToEmail()), provider.getFirstName(), provider.getLastName(),
-                    result.getIsEncrypted(), result.getPassword(), result.getStatus(), result.getErrorMessage(), result.getTimestamp());
+                    result.getIsEncrypted(), result.getStatus(), result.getErrorMessage(), result.getTimestamp());
+            emailStatusResult.setStillSending(result.isStillSending());
             emailStatusResults.add(emailStatusResult);
         }
         Collections.sort(emailStatusResults);

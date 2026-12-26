@@ -49,7 +49,7 @@ class DhdrResultCacheServiceUnitTest {
     private final DhdrResultCacheService cache = new DhdrResultCacheService(nanos::get);
 
     private static DhdrSearchResult result() {
-        return new DhdrSearchResult(DhdrSearchOutcome.NO_RECORDS, null, null, null, List.of(), null, false,
+        return new DhdrSearchResult(DhdrSearchOutcome.NO_RECORDS, null, null, null, List.of(), null,
                 List.of(), null, List.of(), List.of(), List.of(), null, null, false, null, null, null, null,
                 Instant.parse("2026-12-08T15:00:00Z"), null);
     }

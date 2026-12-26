@@ -47,6 +47,8 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -193,6 +195,100 @@ class InboxDocumentResultsDaoIntegrationTest extends CarlosTestBase {
                 provider, String.valueOf(noHinPatient.getDemographicNo()), "", "", "", "", false, 0, 10, false, null, null, null, null);
         assertThat(receivedMode).hasSize(1);
         assertThat(receivedMode.get(0).dateTime).isEqualTo("2026-11-12 09:30:00");
+    }
+
+    @Test
+    void shouldListASharedDocument_forEachOfItsPatients() {
+        String provider = "720003";
+        Demographic first = createPatient(provider, "FAKE-Anna", "FAKE-Alpha", "9000000001");
+        Demographic second = createPatient(provider, "FAKE-Bert", "FAKE-Beta", null);
+        Document shared = routedDoc(provider, "2026-11-10");
+        entityManager.persist(createCtlDocument("demographic", first.getDemographicNo(), shared.getDocumentNo(), "A"));
+        entityManager.persist(createCtlDocument("demographic", second.getDemographicNo(), shared.getDocumentNo(), "A"));
+        Document own = routedDoc(provider, "2026-11-09");
+        entityManager.persist(createCtlDocument("demographic", first.getDemographicNo(), own.getDocumentNo(), "A"));
+        Document unmatched = routedDoc(provider, "2026-11-08");
+        entityManager.persist(createCtlDocument("demographic", -1, unmatched.getDocumentNo(), "A"));
+        entityManager.flush();
+        entityManager.clear();
+
+        String alpha = shared.getDocumentNo() + " FAKE-Alpha, FAKE-Anna";
+        String beta = shared.getDocumentNo() + " FAKE-Beta, FAKE-Bert";
+        String alphaOnly = own.getDocumentNo() + " FAKE-Alpha, FAKE-Anna";
+        String nobody = unmatched.getDocumentNo() + " Not, Assigned";
+        String firstNo = String.valueOf(first.getDemographicNo());
+        String secondNo = String.valueOf(second.getDemographicNo());
+
+        assertThat(inbox(provider, firstNo, "", "", "")).containsExactly(alpha, alphaOnly);
+        assertThat(inbox(provider, secondNo, "", "", "")).containsExactly(beta);
+        assertThat(inbox(provider, null, "", "fake-alpha", "")).containsExactly(alpha, alphaOnly);
+        assertThat(inbox(provider, null, "anna", "", "")).containsExactly(alpha, alphaOnly);
+        assertThat(inbox(provider, null, "", "", "9000000001")).containsExactly(alpha, alphaOnly);
+        assertThat(inbox(provider, null, "", "fake-beta", "")).containsExactly(beta);
+        // One row for a document, whichever of its patients match, so that a page holds as many as asked for.
+        assertThat(inbox(provider, null, "", "fake-", "")).containsExactly(beta, alphaOnly);
+        assertThat(inbox(provider, null, "", "", "")).containsExactly(beta, alphaOnly, nobody);
+        assertThat(inbox(provider, "0", "", "", "")).containsExactly(nobody);
+        assertThat(inboxResultsDao.readDocumentResults(provider, null, "", "fake-", "", "N", true, 1, 1, false,
+                null, null, null, null).items())
+                .extracting(LabResultData::getSegmentID).containsExactly(String.valueOf(own.getDocumentNo()));
+    }
+
+    /** The Inbox Hub passes the midnight that starts the last day, the classic inbox the end of that day. */
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-11-10 00:00:00", "2026-11-10 23:59:59.999"})
+    void shouldIncludeTheWholeLastDay_inBothDateModes(String end) {
+        String provider = "720004";
+        Document firstMinute = routedDoc(provider, "2026-11-10", "2026-11-10 00:00:00");
+        Document evening = routedDoc(provider, "2026-11-10", "2026-11-10 23:59:59");
+        Document nextDay = routedDoc(provider, "2026-11-11", "2026-11-11 00:00:00");
+        Document dayBefore = routedDoc(provider, "2026-11-09", "2026-11-09 23:59:59");
+        entityManager.flush();
+        entityManager.clear();
+        Date start = Timestamp.valueOf("2026-11-10 00:00:00");
+
+        assertThat(documentsBetween(provider, start, Timestamp.valueOf(end)))
+                .containsExactlyInAnyOrder(firstMinute.getDocumentNo(), evening.getDocumentNo());
+
+        searchByDateReceived();
+
+        assertThat(documentsBetween(provider, start, Timestamp.valueOf(end)))
+                .containsExactly(evening.getDocumentNo(), firstMinute.getDocumentNo());
+        assertThat(documentsBetween(provider, null, java.sql.Date.valueOf("2026-11-10")))
+                .containsExactly(evening.getDocumentNo(), firstMinute.getDocumentNo(), dayBefore.getDocumentNo());
+        assertThat(documentsBetween(provider, start, null))
+                .containsExactly(nextDay.getDocumentNo(), evening.getDocumentNo(), firstMinute.getDocumentNo());
+    }
+
+    private List<Integer> documentsBetween(String provider, Date start, Date end) {
+        return inboxResultsDao.readDocumentResults(provider, null, "", "", "", "N", false, 0, 20, false,
+                        null, start, end, null).items().stream()
+                .map(item -> Integer.valueOf(item.getSegmentID())).toList();
+    }
+
+    private List<String> inbox(String provider, String patient, String firstName, String lastName, String hin) {
+        return inboxResultsDao.readDocumentResults(provider, patient, firstName, lastName, hin, "N", false, 0, 20, false,
+                        null, null, null, null).items().stream()
+                .map(item -> item.getSegmentID() + " " + item.patientName).toList();
+    }
+
+    private Document routedDoc(String provider, String observed) {
+        return routedDoc(provider, observed, observed + " 09:00:00");
+    }
+
+    private Document routedDoc(String provider, String observed, String received) {
+        Timestamp receivedAt = Timestamp.valueOf(received);
+        Document doc = persistDoc("FAKE report", "lab", 'A', false, java.sql.Date.valueOf(observed), receivedAt, receivedAt);
+        entityManager.persist(new ProviderLabRoutingModel(provider, doc.getDocumentNo(), "N", "", receivedAt, "DOC"));
+        return doc;
+    }
+
+    private void searchByDateReceived() {
+        entityManager.createQuery("DELETE FROM SystemPreferences p WHERE p.name = :name")
+                .setParameter("name", "inboxDateSearchType").executeUpdate();
+        entityManager.persist(new SystemPreferences("inboxDateSearchType", "receivedCreated"));
+        entityManager.flush();
+        entityManager.clear();
     }
 
     @Test

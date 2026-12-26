@@ -149,11 +149,8 @@ public class FrmRourkeRecord extends FrmRecord {
                             value = Misc.getString(rs, i);
                         }
 
-                        if (i <= 6) {
-                            name = name.substring(2);
-                        } else {
-                            name = name.substring(3);
-                        }
+                        // The charts know a column by its name without the page prefix (c_, p1_, p2_, p3_).
+                        name = name.substring(name.indexOf('_') + 1);
 
                         if (value != null) {
                             props.setProperty(name, value);

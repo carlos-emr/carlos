@@ -64,6 +64,7 @@
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPBillingNote" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanClaimFields" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeData" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingNote" %>
@@ -138,7 +139,7 @@
     int curMonth = (now.get(Calendar.MONTH) + 1);
     int curDay = now.get(Calendar.DAY_OF_MONTH);
 
-    String codes[] = {"W", "O", "P", "N", "X", "T", "D", "I"};
+    String codes[] = {"W", "O", "P", "N", "X", "T", "D"};
     request.setAttribute("codes", codes);
     String serviceLocation = allFields.getProperty("serviceLocation");
 
@@ -341,6 +342,23 @@
                 alert("<fmt:message key='billing.billingCorrection.alert.validBillingUnit'/>");
                 return false;
             }
+            // The server refuses the same dates. An old bill can keep a text that nobody changes.
+            var serviceDate = document.getElementById('serviceDate');
+            if (serviceDate.value !== serviceDate.defaultValue && !namesOneDay(serviceDate.value.trim())) {
+                alert("<fmt:message key='billing.billingCorrection.alert.validServiceDate'/>");
+                return false;
+            }
+        }
+
+        // Year, month and day in that order, together or with one kind of separator.
+        function namesOneDay(typed) {
+            var parts = /^(\d{4})([-\/.])(\d{1,2})\2(\d{1,2})$/.exec(typed) || /^(\d{4})()(\d{2})(\d{2})$/.exec(typed);
+            if (!parts || parts[1] === '0000') {
+                return false;
+            }
+            var day = new Date(0);
+            day.setUTCFullYear(Number(parts[1]), Number(parts[3]) - 1, Number(parts[4]));
+            return day.getUTCMonth() === Number(parts[3]) - 1 && day.getUTCDate() === Number(parts[4]);
         }
 
         function popup(height, width, url, windowName) {
@@ -519,8 +537,13 @@
     visittype = bill.getVisitType();
 
     BillType = allFields.getProperty("billingstatus");
-    if (BillType.equalsIgnoreCase("O") && bill.getBillingtype().equalsIgnoreCase("ICBC")) {
-        BillType = "I";
+    // The status list calls every waiting claim "Bill MSP" and has no text for the ICBC claims that are not sent.
+    if (MSPReconcile.ICBCUNSENT.equals(BillType)) {
+        request.setAttribute("billTypeKey", "billing.billingCorrection.msgIcbcUnsent");
+    } else if (MSPReconcile.NOTSUBMITTED.equals(BillType) && MSPReconcile.BILLTYPE_ICBC.equals(bill.getBillingtype())) {
+        request.setAttribute("billTypeKey", "billing.billingCorrection.msgIcbcNotSubmitted");
+    } else if (MSPReconcile.NOTSUBMITTED.equals(BillType) && MSPReconcile.BILLTYPE_WCB.equals(bill.getBillingtype())) {
+        request.setAttribute("billTypeKey", "billing.billingCorrection.msgWcbNotSubmitted");
     }
     Demographic d = demographicDao.getDemographic(DemoNo);
     if (d != null) {
@@ -532,7 +555,7 @@
         DemoPostal = d.getPostal();
         // A patient with no date of birth on record shows none; this failed with HTTP 500 before, as in OSCAR 19.
         DemoDOB = MyDateFormat.getStandardDateOrEmpty(d.getYearOfBirth(), d.getMonthOfBirth(), d.getDateOfBirth());
-        hin = d.getHin() + d.getVer();
+        hin = Objects.toString(d.getHin(), "") + Objects.toString(d.getVer(), "");
         if (d.getFamilyDoctor() == null) {
             r_doctor = "N/A";
             r_doctor_ohip = "000000";
@@ -541,7 +564,7 @@
             r_doctor_ohip = SxmlMisc.getXmlContent(d.getFamilyDoctor(), "rdohip") == null ? "" : SxmlMisc.getXmlContent(d.getFamilyDoctor(), "rdohip");
         }
 
-        HCTYPE = d.getHcType() == null ? "" : d.getHcType();
+        HCTYPE = TeleplanClaimFields.billedCardType(d.getHcType(), d.getHin(), billingmaster);
         if ("M".equals(DemoSex)) HCSex = "1";
         if ("F".equals(DemoSex)) HCSex = "2";
         roster_status = d.getRosterStatus();
@@ -578,7 +601,7 @@
                 <input type="hidden" name="demo_name" value="<carlos:encode value='<%= DemoName %>' context="htmlAttribute"/>">
             </td>
             <td width="46%" class="bCellData">Health# :
-                <% if (HCTYPE != null && HCTYPE.equals("BC")) { %>
+                <% if (!TeleplanClaimFields.namesOtherInsurer(HCTYPE, billRegion)) { %>
                 <carlos:encode value='<%= allFields.getProperty("phn", "") %>' context="html"/>
                 <%} else {%>
                 <carlos:encode value='<%= allFields.getProperty("oinRegistrationNo", "") %>' context="html"/>

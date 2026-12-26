@@ -41,6 +41,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.StringJoiner;
 
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
@@ -197,7 +198,8 @@ public class MDSResultsData {
                 lbData.labType = LabResultData.CML;
                 lbData.segmentID = "" + lpp.getId();
 
-                if (demographicNo == null && !providerNo.equals("0")) {
+                // A lab read by its number comes without a routing row.
+                if (demographicNo == null && !providerNo.equals("0") && o.length > 1) {
                     ProviderLabRoutingModel m = (ProviderLabRoutingModel) o[1];
                     lbData.acknowledgedStatus = m.getStatus();
                 } else {
@@ -437,14 +439,15 @@ public class MDSResultsData {
         }
 
         labResults = new ArrayList<LabResultData>();
-        String seqId = null;  //for debugging purposes
 
         try {
             ProviderLabRoutingDao dao = SpringUtils.getBean(ProviderLabRoutingDao.class);
             List<Object[]> searchResult = null;
 
-            if (labNo != null && labNo.intValue() > 0 && demographicNo != null) {
-                searchResult = dao.findMdsResultResultDataByDemographicNoAndLabNo(Integer.parseInt(demographicNo), labNo);
+            if (labNo != null && labNo.intValue() > 0) {
+                searchResult = demographicNo == null
+                        ? dao.findMdsResultResultDataByLabNo(labNo)
+                        : dao.findMdsResultResultDataByDemographicNoAndLabNo(Integer.parseInt(demographicNo), labNo);
             } else {
                 if (demographicNo == null) {
                     searchResult = dao.findMdsResultResultDataByManyThings(status, providerNo, patientLastName, patientFirstName, patientHealthNumber);
@@ -455,111 +458,110 @@ public class MDSResultsData {
 
             // Both provider searches and selected-patient-lab queries include routing status.
             boolean hasRoutingStatus = demographicNo == null || (labNo != null && labNo > 0);
-            int offset = hasRoutingStatus ? 1 : 0;
-            for (Object[] o : searchResult) {
-                Integer mshSegmentId = ((Number) o[0]).intValue();
-                String accessionNum = String.valueOf(o[1]);
-                String providerLabRoutingStatus = hasRoutingStatus ? NativeQueryValues.asString(o[2]) : null;
-                String mdsPIDpatientName = NativeQueryValues.asString(o[2 + offset]);
-                String mdsPIDhealthNumber = NativeQueryValues.asString(o[3 + offset]);
-                String mdsPIDsex = NativeQueryValues.asString(o[4 + offset]);
-                String abnormalFlag = NativeQueryValues.asString(o[5 + offset]);
-                Date mdsMSHdateTime = NativeQueryValues.asDate(o[6 + offset]);
-                String mdsOBRquantityTiming = NativeQueryValues.asString(o[7 + offset]);
-                String mdsPV1refDoctor = NativeQueryValues.asString(o[8 + offset]);
-                String reportFormStatus = NativeQueryValues.asString(o[9 + offset]);
-                String mdsZRGreportGroupDesc = NativeQueryValues.asString(o[10 + offset]);
-
-                LabResultData lData = new LabResultData(LabResultData.MDS);
-                lData.segmentID = "" + mshSegmentId;
-                seqId = lData.segmentID;
-
-                if (demographicNo == null && !providerNo.equals("0")) {
-                    lData.acknowledgedStatus = providerLabRoutingStatus;
-                } else {
-                    lData.acknowledgedStatus = "U";
+            boolean showRoutingStatus = demographicNo == null && !providerNo.equals("0");
+            for (Object[] row : searchResult) {
+                String segmentId = String.valueOf(row[0]);
+                String acknowledgedStatus = showRoutingStatus ? NativeQueryValues.asString(row[2]) : "U";
+                LabResultData report;
+                try {
+                    report = readMdsReport(row, hasRoutingStatus ? 1 : 0);
+                } catch (RuntimeException e) {
+                    // One unreadable report must not hide the reports after it, nor its own absence.
+                    logger.error("Could not read MDS lab, segment # {} ({})", LogSafe.sanitize(segmentId), e.getClass().getSimpleName());
+                    report = LabResultData.unavailable(LabResultData.MDS);
                 }
-
-                lData.healthNumber = mdsPIDhealthNumber;
-                lData.patientName = beautifyName(mdsPIDpatientName);
-                lData.sex = mdsPIDsex;
-                lData.resultStatus = abnormalFlag;
-                if (lData.resultStatus == null) {
-                    lData.resultStatus = "0";
-                }
-                lData.dateTime = ConversionUtils.toDateString(mdsMSHdateTime, ConversionUtils.DEFAULT_TS_PATTERN);
-
-
-                lData.setDateObj(UtilDateUtilities.getDateFromString(lData.dateTime, "yyyy-MM-dd HH:mm:ss"));
-
-                if (lData.getDateObj() == null) {
-                    lData.setDateObj(UtilDateUtilities.getDateFromString(lData.dateTime, "yyyy-MM-dd"));
-                }
-
-                String quantityTimimg = mdsOBRquantityTiming;
-                if (quantityTimimg != null) {
-                    switch (quantityTimimg.charAt(0)) {
-                        case 'C':
-                            lData.priority = "Critical";
-                            break;
-                        case 'S':
-                            lData.priority = "Stat/Urgent";
-                            break;
-                        case 'U':
-                            lData.priority = "Unclaimed";
-                            break;
-                        case 'A':
-                            if (quantityTimimg.startsWith("AL")) {
-                                lData.priority = "Alert";
-                            } else {
-                                lData.priority = "ASAP";
-                            }
-                            break;
-                        default:
-                            lData.priority = "Routine";
-                            break;
-                    }
-                } else {
-                    lData.priority = "Routine";
-                }
-
-                lData.requestingClient = ProviderData.beautifyProviderName(mdsPV1refDoctor);
-                lData.reportStatus = reportFormStatus;
-
-                if (lData.reportStatus != null && lData.reportStatus.equals("0")) {
-                    lData.finalRes = false;
-                } else {
-                    lData.finalRes = true;
-                }
-
-
-                if (!lData.resultStatus.equals("0")) {
-                    lData.abn = true;
-                }
-                String reportGroupDesc = mdsZRGreportGroupDesc;
-
-                if (reportGroupDesc != null && reportGroupDesc.startsWith("MICRO")) {
-                    lData.discipline = "Microbiology";
-                } else if (reportGroupDesc != null && reportGroupDesc.startsWith("DIAGNOSTIC IMAGING")) {
-                    lData.discipline = "Diagnostic Imaging";
-                } else {
-                    lData.discipline = "Hem/Chem/Other";
-                }
-
-                lData.accessionNumber = justGetAccessionNumber(accessionNum);
-
-                // must reverse the order of the labs based on the final result count when
-                // being sorted so subtract from a large integer
-                lData.finalResultsCount = 100 - Integer.parseInt(accessionNum.substring(accessionNum.lastIndexOf("-")));
-                //lData.multiLabId = getMatchingLabs(lData.segmentID);
-                labResults.add(lData);
+                report.segmentID = segmentId;
+                report.acknowledgedStatus = acknowledgedStatus;
+                labResults.add(report);
             }
         } catch (Exception e) {
-            logger.error("Error processing MDS lab, segment # " + seqId);
             logger.error("exception in MDSResultsData ({})", e.getClass().getSimpleName());
 
         }
         return labResults;
+    }
+
+    /** Reads one row of the MDS queries; {@code offset} is 1 when the row carries a routing status. */
+    private LabResultData readMdsReport(Object[] o, int offset) {
+        String accessionNum = NativeQueryValues.asString(o[1]);
+        String mdsPIDpatientName = NativeQueryValues.asString(o[2 + offset]);
+        String mdsPIDhealthNumber = NativeQueryValues.asString(o[3 + offset]);
+        String mdsPIDsex = NativeQueryValues.asString(o[4 + offset]);
+        String abnormalFlag = NativeQueryValues.asString(o[5 + offset]);
+        Date mdsMSHdateTime = NativeQueryValues.asDate(o[6 + offset]);
+        String quantityTiming = NativeQueryValues.asString(o[7 + offset]);
+        String mdsPV1refDoctor = NativeQueryValues.asString(o[8 + offset]);
+        String reportFormStatus = NativeQueryValues.asString(o[9 + offset]);
+        String reportGroupDesc = NativeQueryValues.asString(o[10 + offset]);
+
+        if (mdsMSHdateTime == null) {
+            // Every stored message has a date: this link has lost its message, so there is nothing to read.
+            return LabResultData.unavailable(LabResultData.MDS);
+        }
+
+        LabResultData lData = new LabResultData(LabResultData.MDS);
+        lData.healthNumber = mdsPIDhealthNumber;
+        lData.patientName = mdsPIDpatientName == null ? "" : beautifyName(mdsPIDpatientName);
+        lData.sex = mdsPIDsex;
+        lData.resultStatus = abnormalFlag;
+        if (lData.resultStatus == null) {
+            lData.resultStatus = "0";
+        }
+        lData.dateTime = ConversionUtils.toDateString(mdsMSHdateTime, ConversionUtils.DEFAULT_TS_PATTERN);
+        lData.setDateObj(UtilDateUtilities.getDateFromString(lData.dateTime, "yyyy-MM-dd HH:mm:ss"));
+
+        if (lData.getDateObj() == null) {
+            lData.setDateObj(UtilDateUtilities.getDateFromString(lData.dateTime, "yyyy-MM-dd"));
+        }
+
+        if (quantityTiming != null && !quantityTiming.isEmpty()) {
+            switch (quantityTiming.charAt(0)) {
+                case 'C':
+                    lData.priority = "Critical";
+                    break;
+                case 'S':
+                    lData.priority = "Stat/Urgent";
+                    break;
+                case 'U':
+                    lData.priority = "Unclaimed";
+                    break;
+                case 'A':
+                    if (quantityTiming.startsWith("AL")) {
+                        lData.priority = "Alert";
+                    } else {
+                        lData.priority = "ASAP";
+                    }
+                    break;
+                default:
+                    lData.priority = "Routine";
+                    break;
+            }
+        } else {
+            lData.priority = "Routine";
+        }
+
+        lData.requestingClient = ProviderData.beautifyProviderName(mdsPV1refDoctor);
+        lData.reportStatus = reportFormStatus;
+        lData.finalRes = !"0".equals(lData.reportStatus);
+
+        if (!lData.resultStatus.equals("0")) {
+            lData.abn = true;
+        }
+
+        if (reportGroupDesc != null && reportGroupDesc.startsWith("MICRO")) {
+            lData.discipline = "Microbiology";
+        } else if (reportGroupDesc != null && reportGroupDesc.startsWith("DIAGNOSTIC IMAGING")) {
+            lData.discipline = "Diagnostic Imaging";
+        } else {
+            lData.discipline = "Hem/Chem/Other";
+        }
+
+        // must reverse the order of the labs based on the final result count when
+        // being sorted so subtract from a large integer
+        int versionStart = accessionNum == null ? -1 : accessionNum.lastIndexOf('-');
+        lData.accessionNumber = accessionNum == null ? null : justGetAccessionNumber(accessionNum);
+        lData.finalResultsCount = 100 - (versionStart < 0 ? 0 : Integer.parseInt(accessionNum.substring(versionStart)));
+        return lData;
     }
     //////
 

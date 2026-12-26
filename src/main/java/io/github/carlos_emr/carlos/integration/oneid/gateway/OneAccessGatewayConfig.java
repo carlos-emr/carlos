@@ -40,8 +40,7 @@ import java.util.regex.Pattern;
  * <p>Enforces:</p>
  * <ul>
  *   <li>Base origin strictly validated against {@code oneid.gateway.allowedOrigins}
- *       ({@code https://provider.ehealthontario.ca} for PROD,
- *       {@code https://provider.pst.ehealthontario.ca} for PST).</li>
+ *       (by default the gateways of PROD and PST, see {@code OneIdEnvironment#getGatewayOrigins()}).</li>
  *   <li>4-part API product version strings ({@code <Major>.<minor>.<revision>.<build>}, §6.1).</li>
  *   <li>Bounded connect timeout ({@code 5s} default), bounded read timeout ({@code 15s} default,
  *       strictly capped at {@code <= 65s} to accommodate §5.1's {@code 60s} backend SLA without
@@ -101,7 +100,8 @@ public final class OneAccessGatewayConfig {
      *
      * @param gatewayBaseOrigin         String canonical HTTPS origin validated against server trust roots
      * @param gatewayClientId           String {@code X-Gtwy-Client-Id}
-     * @param gatewayClientSecret       String optional {@code X-Gtwy-Client-Secret} (mandatory for confidential profiles)
+     * @param gatewayClientSecret       String {@code X-Gtwy-Client-Secret} of an earlier registration, or {@code null};
+     *                                  gateway specification v1.1.0 no longer has it
      * @param mtlsKeystorePath          String PKCS#12 path inside {@code oneid.keystore.dir}
      * @param mtlsKeyAlias              String mTLS client certificate alias
      * @param mtlsKeystorePassword      String mTLS keystore password

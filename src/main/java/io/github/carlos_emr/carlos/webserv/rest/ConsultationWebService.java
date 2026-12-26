@@ -116,6 +116,7 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.FaxConfigTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.LetterheadTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.OtnEconsult;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ProfessionalSpecialistTo1;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestAuditIdentifiers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -237,6 +238,8 @@ public class ConsultationWebService extends AbstractServiceImpl {
         } else {
             requirePatientConsultRead(demographicId);
             request.setDemographicId(demographicId);
+            // Only a new request starts with the caller; a stored one keeps the provider who referred.
+            request.setProviderNo(getLoggedInInfo().getLoggedInProviderNo());
 
             RxInformation rx = new RxInformation();
             String info = rx.getAllergies(getLoggedInInfo(), demographicId.toString());
@@ -249,7 +252,6 @@ public class ConsultationWebService extends AbstractServiceImpl {
         request.setFaxList(getFaxList());
         request.setServiceList(serviceConverter.getAllAsTransferObjects(getLoggedInInfo(), consultationManager.getConsultationServices()));
         request.setSendToList(providerDao.getActiveTeams());
-        request.setProviderNo(getLoggedInInfo().getLoggedInProviderNo());
 
         if (datesAsTimestamp) {
             // Converts the dates to dates that appear as unix timestamps when returned
@@ -468,8 +470,13 @@ public class ConsultationWebService extends AbstractServiceImpl {
             requirePatientConsultRead(demographicNo);
             response = responseConverter.getAsTransferObject(getLoggedInInfo(), responseD);
 
-            ProfessionalSpecialist referringDoctorD = consultationManager.getProfessionalSpecialist(responseD.getReferringDocId());
-            response.setReferringDoctor(specialistConverter.getAsTransferObject(getLoggedInInfo(), referringDoctorD));
+            // Older rows can name no referring doctor, or one that no longer exists.
+            Integer referringDocId = responseD.getReferringDocId();
+            ProfessionalSpecialist referringDoctorD = referringDocId == null
+                    ? null : consultationManager.getProfessionalSpecialist(referringDocId);
+            if (referringDoctorD != null) {
+                response.setReferringDoctor(specialistConverter.getAsTransferObject(getLoggedInInfo(), referringDoctorD));
+            }
 
             response.setAttachments(getResponseAttachments(responseId, demographicNo, ConsultationAttachmentTo1.ATTACHED));
         } else {
@@ -565,6 +572,10 @@ public class ConsultationWebService extends AbstractServiceImpl {
         // Serialize with eForm revisions before changing the response or locking its links.
         if (demographicDao.findForUpdate(patient) == null) {
             throw new IllegalArgumentException("Unknown consultation response patient");
+        }
+        Integer referringDocId = data.getReferringDoctor() == null ? null : data.getReferringDoctor().getId();
+        if (referringDocId == null || consultationManager.getProfessionalSpecialist(referringDocId) == null) {
+            throw new IllegalArgumentException("Unknown referring doctor of the consultation response");
         }
 
         ConsultationResponse response = stored == null
@@ -1162,6 +1173,8 @@ public class ConsultationWebService extends AbstractServiceImpl {
                 || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
             throw new WebApplicationException(Response.status(Response.Status.FORBIDDEN).build());
         }
+        // The audit row must name this patient; the parameter of the call can be another one.
+        RestAuditIdentifiers.patientOpened(demographicNo);
     }
 
     private void markAttachmentSaveFailure(List<ConsultationAttachmentTo1> attachments,

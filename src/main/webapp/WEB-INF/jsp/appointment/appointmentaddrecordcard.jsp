@@ -96,6 +96,8 @@
                 }
 
                 Integer savedApptId;
+                // The name on the card comes from the visit saved here. Another patient can have the same time.
+                String patientname;
                 try {
                     AppointmentPatientAccess.require(actor, SpringUtils.getBean(SecurityInfoManager.class), demographicNo, "w");
 
@@ -127,6 +129,7 @@
                     a.setReasonCode(Integer.parseInt(request.getParameter("reasonCode")));
                     schedule.addAppointment(actor, actor.getLoggedInSecurity(), a);
                     savedApptId = a.getId();
+                    patientname = a.getName();
                 } else {
                     Appointment updated = schedule.updateAppointment(actor, Integer.valueOf(request.getParameter("appointment_no")),
                             AppointmentEditConflict.submittedVersion(request), appt -> {
@@ -156,6 +159,7 @@
                         appt.setReasonCode(Integer.parseInt(request.getParameter("reasonCode")));
                     });
                     savedApptId = updated.getId();
+                    patientname = updated.getName();
                 }
                 } catch (AppointmentUpdateException conflict) {
                     AppointmentEditConflict.refuse(request, response);
@@ -167,18 +171,6 @@
                 }
 
                 if (savedApptId != null) {
-
-                    String patientname = "";
-
-
-                    List<Appointment> appts = appointmentDao.search_appt(ConversionUtils.fromDateString(request.getParameter("appointment_date")), request.getParameter("provider_no"),
-                            ConversionUtils.fromTimeStringNoSeconds(request.getParameter("start_time")), ConversionUtils.fromTimeStringNoSeconds(request.getParameter("start_time")),
-                            ConversionUtils.fromTimeStringNoSeconds(request.getParameter("end_time")), ConversionUtils.fromTimeStringNoSeconds(request.getParameter("end_time")),
-                            ConversionUtils.fromTimeStringNoSeconds(request.getParameter("start_time")), ConversionUtils.fromTimeStringNoSeconds(request.getParameter("end_time")),
-                            Integer.parseInt((String) request.getSession().getAttribute("programId_oscarView")));
-                    if (appts.size() > 0) {
-                        patientname = appts.get(0).getName();
-                    }
             %>
             <p>
             <h3><fmt:message key="appointment.addappointment.msgAddSuccess"/></h3>

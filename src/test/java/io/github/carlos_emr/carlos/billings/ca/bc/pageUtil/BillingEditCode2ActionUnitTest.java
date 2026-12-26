@@ -38,6 +38,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -48,8 +49,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -145,6 +149,49 @@ class BillingEditCode2ActionUnitTest extends CarlosUnitTestBase {
 
         verify(billingServices).merge(code);
         assertThat(code.getValue()).isEqualTo("99.99");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" ", "12,50", "12.5.0", "-1", "12.345", "1e3", "NaN", "123456.78"})
+    void shouldSaveNothingAndSayWhy_whenThePriceIsNotAnAmount(String price) throws Exception {
+        request.setMethod("POST");
+        grantBillingWrite(true);
+        codeUpdate();
+        request.removeParameter("val");
+        if (price != null) {
+            request.setParameter("val", price);
+        }
+        BillingService code = new BillingService();
+        code.setBillingserviceNo(12);
+        when(billingServices.find(12)).thenReturn(code);
+        BillingEditCode2Action action = spy(new BillingEditCode2Action());
+        doReturn("FAKE price message").when(action).getText("billing.bc.fee.invalidPrice");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        verify(billingServices, never()).merge(any());
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString())
+                .get("error").asText()).isEqualTo("FAKE price message");
+    }
+
+    @Test
+    void shouldRefuseThePriceToo_whenTheWholeCodeIsEdited() throws Exception {
+        request.setMethod("POST");
+        grantBillingWrite(true);
+        when(billingServices.find(12)).thenReturn(new BillingService());
+        BillingEditCode2Action action = spy(new BillingEditCode2Action());
+        doReturn("FAKE price message").when(action).getText("billing.bc.fee.invalidPrice");
+        action.setSubmitButton("Edit");
+        action.setCodeId("12");
+        action.setCode("FAKE1");
+        action.setValue("12,50");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        verify(billingServices, never()).merge(any());
+        assertThat(response.getStatus()).isEqualTo(400);
     }
 
     @Test

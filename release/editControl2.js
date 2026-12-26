@@ -146,6 +146,20 @@ function sanitizeHtml(html, config) {
 	return null;
 }
 
+/**
+ * Sanitizes the HTML of a letter and turns ${oscar_image_path} in its pictures into the cfg_isrc
+ * address. The HTML is cleaned before the image helper parses it, and once more afterwards, so that
+ * the last step before the editor is the sanitizer. The second pass also takes off the helper's
+ * "template" note: a letter is stored with the relative address of a picture, not with the marker.
+ *
+ * @param {string} html - Raw HTML of a saved letter, a template or the source view
+ * @returns {string|null} Sanitized HTML string, or null if DOMPurify is unavailable
+ */
+function sanitizeLetterHtml(html) {
+	var safeHtml = sanitizeHtml(html);
+	return safeHtml === null ? null : sanitizeHtml(jQuery().convertImagePaths(safeHtml, cfg_isrc));
+}
+
 function insertEditControl() {
 	// The main initialising function which writes the edit control as per passed variables
 	// ...OR... if it fails, degrades nicely by supplying a text area with the same ID (cfg_editorname)
@@ -337,11 +351,8 @@ function seteditControlContents(editorname, value, isStoredContent, keepPendingS
 	measureTemplateRevision++;
 	if (!keepPendingSourceView) { pendingMeasureSourceView = null; }
 
-	// Converting image paths with template style tag to URL format using 'cfg_isrc' using imageControl library.
-	value = jQuery().convertImagePaths(value, cfg_isrc);
-
-	// Sanitize HTML via centralized helper; null means DOMPurify unavailable → fail closed with textContent.
-	var sanitized = sanitizeHtml(value);
+	// null means DOMPurify unavailable → fail closed with textContent.
+	var sanitized = sanitizeLetterHtml(value);
 
 	// Get the editor iframe's document — designMode is set on the iframe, not the top-level document
 	var editorDoc;
@@ -358,6 +369,7 @@ function seteditControlContents(editorname, value, isStoredContent, keepPendingS
 		} else {
 		    editorDoc.body.textContent = value;
 		}
+		bindStampFallbacks(editorDoc, isStoredContent);
 		return
 	} else {
 		// Fallback for a browser without designMode, where createEditControl() built a plain
@@ -586,6 +598,7 @@ function loadTemplate(selectname){
 		measureInitialTemplateLoading = true;
 		pendingMeasureSourceView = null;
 		showLetterStatus('rtl-template-lookup-status', '', false);
+		showLetterStatus('rtl-signature-stamp-status', '', false);
 		var previousDocument = document.getElementById(cfg_editorname).contentDocument;
 		[pendingMeasureBatch, activeMeasureBatch].concat(measureRequestQueue).forEach(function(batch) {
 			if (batch && batch.document === previousDocument && batch.marker.parentNode) {
@@ -768,12 +781,16 @@ function doHtml(value) {
 }
 
 /**
- * Attaches the stamps.js / stamp.png fallback to a freshly inserted provider stamp.
+ * Watches a freshly inserted signature stamp for a picture that cannot be shown.
  *
- * pickStamp() marks a per-provider stamp with STAMP_MARKER_ATTRIBUTE. The handler cannot be an
- * inline onerror: doHtml() runs every insertion through DOMPurify, which strips event-handler
- * attributes, so it is bound here instead — after insertion, in the same task, before the image can
- * finish loading.
+ * pickStamp() marks every stamp with STAMP_MARKER_ATTRIBUTE. A per-provider stamp whose file is
+ * missing is replaced once by the clinic's stamps.js / stamp.png picture. When that is missing too,
+ * the picture is taken out of the letter and the clinician is told, because a letter must not be
+ * sent with a broken picture where the signature belongs.
+ *
+ * The handler cannot be an inline onerror: every insertion goes through DOMPurify, which strips
+ * event-handler attributes, so it is bound here instead, after insertion, in the same task, before
+ * the image can finish loading.
  *
  * This is what makes the fallback a guarantee rather than a race. probeProviderStamp() usually
  * answers first and pickStamp() then emits the right URL outright, but on a form_html that predates
@@ -782,37 +799,55 @@ function doHtml(value) {
  * keep a broken image and the documented fallback would never run.
  *
  * SECURITY: the marker carries no data. The fallback FILENAME is held in carlosPendingStampFallback
- * and never round-trips through the DOM, because this scans the whole editor document — which after
+ * and never round-trips through the DOM, because this scans the whole editor document, which after
  * a reopen holds the restored saved letter, i.e. stored, user-authored HTML. DOMPurify permits
  * data-* attributes, so a filename read back out of an attribute would be attacker-influenced DOM
  * text flowing into an image URL (CodeQL js/html-constructed-from-input). Keeping the value in
  * module state means the URL is only ever built from legacyStampFile(), the same trusted
  * ImgArray/APCache source pickStamp() has always used. The marker is removed as it is consumed, so
  * it never reaches the stored letter either.
+ *
+ * @param {Document} editorDoc - The editor document that holds the new stamp
+ * @param {boolean} [isStoredContent] - true for a saved letter: it only loses a marker left in it,
+ *   and keeps its picture as it was saved
  */
-function bindStampFallbacks(editorDoc) {
+function bindStampFallbacks(editorDoc, isStoredContent) {
 	if (!editorDoc || !editorDoc.querySelectorAll) { return; }
+	// Not cleared here: a second insertion can come from the cache, without a new pickStamp().
 	var fallback = carlosPendingStampFallback;
-	carlosPendingStampFallback = "";
 	var stamps = editorDoc.querySelectorAll('img[' + STAMP_MARKER_ATTRIBUTE + ']');
+	// A message about an earlier stamp says nothing about the one that is loading now.
+	if (stamps.length > 0) { showLetterStatus('rtl-signature-stamp-status', '', false); }
 	for (var index = 0; index < stamps.length; index++) {
 		(function (image) {
 			image.removeAttribute(STAMP_MARKER_ATTRIBUTE);
-			// Defence in depth: a stray marker on restored content has no pending fallback, and a
-			// filename is a plain basename or it is not used.
-			if (!/^[\w.\- ]+$/.test(fallback)) { return; }
-			// Closure flag, not an attribute: the guard must not leave a marker in the stored
-			// letter, and swapping src can itself fire another error event.
-			var swapped = false;
-			var swap = function () {
-				if (swapped) { return; }
-				swapped = true;
-				console.log('editControl: stored signature unavailable; falling back to ' + fallback);
-				image.src = stampImageSrc(fallback);
+			if (isStoredContent) { return; }
+			// Defence in depth: a filename is a plain basename or it is not used. The remaining
+			// fallback is kept in the closure, not in an attribute, so that nothing about it can
+			// reach the stored letter.
+			var remaining = /^[\w.\- ]+$/.test(fallback) ? fallback : "";
+			var replaceMissing = function () {
+				// An error event of the first picture can still be waiting after the swap. Only a
+				// picture that is broken now, in a letter that still has it, needs an answer.
+				if (!image.complete || image.naturalWidth !== 0 || !image.parentNode) { return; }
+				if (remaining) {
+					var file = remaining;
+					remaining = "";
+					console.log('editControl: stored signature unavailable; falling back to ' + file);
+					image.src = stampImageSrc(file);
+					return;
+				}
+				var inLetter = image.isConnected;
+				image.parentNode.removeChild(image);
+				// The closing can be deleted again while its picture is still loading.
+				if (!inLetter) { return; }
+				showLetterStatus('rtl-signature-stamp-status', 'The signature stamp picture is missing, '
+					+ 'so it was left out of this letter. Sign the letter another way, or ask your '
+					+ 'administrator to add the stamp.', true);
 			};
-			image.addEventListener('error', swap);
+			image.addEventListener('error', replaceMissing);
 			// The image may already have failed from cache before this ran.
-			if (image.complete && image.naturalWidth === 0) { swap(); }
+			replaceMissing();
 		})(stamps[index]);
 	}
 }
@@ -945,22 +980,21 @@ function viewsource(source) {
 	} else {
 		// Read the raw HTML source text that was being edited in source view
 		var sourceText = document.getElementById(cfg_editorname).contentWindow.document.body.textContent;
-		var convertedHtml = jQuery().convertImagePaths(sourceText);
-		var safeConvertedHtml = sanitizeHtml(convertedHtml);
+		var safeHtml = sanitizeLetterHtml(sourceText);
 		// Use DOMParser to reconstruct the DOM from the source view HTML, preventing
 		// DOM text from being reinterpreted as HTML without going through a parser context
 		var editorBody = document.getElementById(cfg_editorname).contentWindow.document.body;
 		editorBody.textContent = '';
-		if (safeConvertedHtml !== null) {
+		if (safeHtml !== null) {
 			var parser = new DOMParser();
-			var parsedDoc = parser.parseFromString('<!DOCTYPE html><html><body>' + safeConvertedHtml + '</body></html>', 'text/html');
+			var parsedDoc = parser.parseFromString('<!DOCTYPE html><html><body>' + safeHtml + '</body></html>', 'text/html');
 			var fragment = document.getElementById(cfg_editorname).contentWindow.document.createDocumentFragment();
 			Array.prototype.forEach.call(parsedDoc.body.childNodes, function (node) {
 				fragment.appendChild(editorBody.ownerDocument.importNode(node, true));
 			});
 			editorBody.appendChild(fragment);
 		} else {
-			editorBody.textContent = convertedHtml;
+			editorBody.textContent = sourceText;
 		}
 		document.getElementById("control1").style.visibility="visible";
 		document.getElementById("control2").style.visibility="visible";
@@ -1263,10 +1297,39 @@ function submitFaxButton() {
 		}
 	});
 
+	/**
+	 * The name of a provider with the credential recorded for that provider.
+	 *
+	 * The credential must belong to the name before it. Signers are not all physicians: nurse
+	 * practitioners and midwives sign their own letters, and the MRP can be one of them. The
+	 * server derives it from the College type recorded for the provider. When that names no
+	 * credential the value is empty, and the letter claims none either.
+	 *
+	 * @param {string} nameKey - AP key of the name
+	 * @param {string} credentialKey - AP key of the same provider's credential
+	 * @returns {string} The name, with the credential when one is recorded; empty without a name
+	 */
+	function nameWithCredential(nameKey, credentialKey) {
+		if (cache.isEmpty(nameKey)) { return ""; }
+		return cache.get(nameKey) + (cache.isEmpty(credentialKey) ? "" : ", " + cache.get(credentialKey));
+	}
+
+	// For a letter template that ends with the main provider's name instead of the closing below.
+	// A template cannot hold the credential's own key: a field without a value makes the editor ask
+	// the clinician for one, and many providers have no credential recorded.
+	cache.addMapping({
+		name: "_ProviderNameWithCredential",
+		values: ["provider_name_first_init", "doctor_credentials"],
+		storeInCacheHandler: function() {
+			cache.put(this.name, nameWithCredential("provider_name_first_init", "doctor_credentials"));
+		}
+	});
+
 	cache.addMapping({
 		name: "_ClosingSalutation", 
 		values: ["provider_name_first_init", "current_user_fname_lname", "doctor", "current_user",
-			"current_user_id", "current_user_ohip_no", "doctor_provider_no"],	
+			"current_user_id", "current_user_ohip_no", "doctor_provider_no",
+			"current_user_credentials", "doctor_credentials"],	
 		storeInCacheHandler: function (key,value) {		
 			// The identity may only have arrived with this lookup (a form_html predating the hidden
 			// inputs), so re-run the existence probe now that it is known.
@@ -1290,14 +1353,10 @@ function submitFaxButton() {
 					}
 				}
 			}
-			var signerName = "";
-			if (signsAsCurrentUser && !cache.isEmpty("current_user_fname_lname")) {
-				signerName = cache.get("current_user_fname_lname");
-			} else if (!cache.isEmpty("provider_name_first_init")) {
-				signerName = cache.get("provider_name_first_init");
-			}
-			var salutation = signerName.length > 0 ? (frag + signerName + ", MD") : frag;
-			cache.put(this.name, salutation);
+			var signerName = signsAsCurrentUser && !cache.isEmpty("current_user_fname_lname")
+				? nameWithCredential("current_user_fname_lname", "current_user_credentials")
+				: nameWithCredential("provider_name_first_init", "doctor_credentials");
+			cache.put(this.name, frag + signerName);
 		},
 		cacheResponseHandler:function () {
 			if (checkKeyResponse(this.name)) {				
@@ -1384,6 +1443,30 @@ function submitFaxButton() {
 		}
 	}
 	
+	/**
+	 * Gives the stored signatures of a saved letter the address this server shows them at. A letter
+	 * signed in OSCAR 19, or before the clinic changed its application path, keeps the path it was
+	 * signed under. A letter without such a signature is returned exactly as it was saved.
+	 *
+	 * @param {string} html - Decoded HTML of the saved letter
+	 * @returns {string} The same letter with its signature addresses mapped
+	 */
+	function mapSavedSignatures(html) {
+		// The library is not loaded in a form without signatures, and is empty when they are switched off.
+		if (typeof storedSignatureUrl !== 'function') { return html; }
+		// A parsed document outside the page loads no image, so the old address is never requested.
+		var letter = new DOMParser().parseFromString(html, 'text/html');
+		var mapped = false;
+		Array.prototype.forEach.call(letter.querySelectorAll('img[src*="digitalSignatureId="]'), function(image) {
+			var address = storedSignatureUrl(image.getAttribute('src'), true);
+			if (address && !storedSignatureUrl(image.getAttribute('src'))) {
+				image.setAttribute('src', address);
+				mapped = true;
+			}
+		});
+		return mapped ? letter.head.innerHTML + letter.body.innerHTML : html;
+	}
+
 	/**
 	 * Initializes the Rich Text Letter editor on page load.
 	 * Called from <body onload="Start()"> in the DB-stored form_html.
@@ -1479,6 +1562,7 @@ function submitFaxButton() {
 				contents = contents.replace(/&lt;/g, "<");
 				contents = contents.replace(/&quot;/g, '"');
 				contents = contents.replace(/&amp;/g, "&");
+				contents = mapSavedSignatures(contents);
 				// designMode MUST be enabled BEFORE the contents are written.
 				// seteditControlContents() only writes into the iframe when its document is
 				// already in designMode, and otherwise falls through to a branch that assigns
@@ -1655,10 +1739,11 @@ function submitFaxButton() {
 	}
 
 	/**
-	 * Valueless marker pickStamp() puts on a per-provider stamp, and the fallback filename that goes
-	 * with it. The filename lives here rather than in the markup on purpose — see
-	 * {@link bindStampFallbacks}, which scans the whole editor document including restored saved
-	 * letters, so anything read back out of an attribute is attacker-influenced DOM text.
+	 * Valueless marker pickStamp() puts on every stamp, and the picture to use instead when the
+	 * marked one is missing ("" when nothing is left to try). The filename lives here rather than in
+	 * the markup on purpose — see {@link bindStampFallbacks}, which scans the whole editor document
+	 * including restored saved letters, so anything read back out of an attribute is
+	 * attacker-influenced DOM text.
 	 */
 	var STAMP_MARKER_ATTRIBUTE = "data-carlos-stamp";
 	var carlosPendingStampFallback = "";
@@ -1721,12 +1806,14 @@ function submitFaxButton() {
 		// was signed with the same stamp.png.
 		var file = providerStampFile();
 		if (file === "" || (carlosProviderStampProbe.file === file && carlosProviderStampProbe.missing)) {
-			return '<img src="' + stampImageSrc(legacyStampFile()) + '" width="200" height="100" />';
+			file = legacyStampFile();
+			carlosPendingStampFallback = "";
+		} else {
+			// The per-provider file is the intended stamp, but the probe may not have answered yet.
+			// The fallback filename rides module state, not the markup: see bindStampFallbacks().
+			carlosPendingStampFallback = legacyStampFile();
 		}
-		// The per-provider file is the intended stamp, but the probe may not have answered yet.
 		// bindStampFallbacks() turns the marker into a load-error handler once this is inserted.
-		// The fallback filename rides module state, not the markup: see bindStampFallbacks().
-		carlosPendingStampFallback = legacyStampFile();
 		return '<img src="' + stampImageSrc(file) + '" ' + STAMP_MARKER_ATTRIBUTE
 			+ '="1" width="200" height="100" />';
 	}
@@ -2232,9 +2319,7 @@ function collapseFooter() {
 
             var request = new XMLHttpRequest();
 
-            //professionalSpecialists  2020-Nov-04
-            //request.open('GET', '../encounter/oscarConsultationRequest/searchprofessionalSpecialists.json?keyword=' + term, true);
-            request.open('GET', '../encounter/oscarConsultationRequest/searchProfessionalSpecialist.json?keyword='+encodeURIComponent(term), true);
+            request.open('GET', '../eform/searchLetterAddressee?keyword='+encodeURIComponent(term), true);
             request.setRequestHeader("Content-Type", "application/json");
             request.onload = function() {
 
@@ -2262,9 +2347,15 @@ function collapseFooter() {
                             ul.className = 'custom-dropdown';
                             for (var idx = 0; idx < data.length; idx++) {
                                 var li = document.createElement('li');
+                                // A clinic may be recorded with one name only, and an address or a fax number may be missing.
+                                var addressLines = [
+                                    [data[idx].firstName, data[idx].lastName].filter(Boolean).join(' '),
+                                    data[idx].streetAddress,
+                                    data[idx].fax ? 'Fax: ' + data[idx].fax : ''
+                                ];
                                 li.setAttribute('data-id', String(data[idx].id).trim());
-                                li.setAttribute('data-address', data[idx].firstName + ' ' + data[idx].lastName + '\r\n' + data[idx].streetAddress + ' \r\nFax: ' + data[idx].fax);
-                                li.textContent = data[idx].lastName + ', ' + data[idx].firstName;
+                                li.setAttribute('data-address', addressLines.filter(Boolean).join('\r\n'));
+                                li.textContent = [data[idx].lastName, data[idx].firstName].filter(Boolean).join(', ');
                                 li.addEventListener('click', function() { populateInputField(this, 'consultant'); });
                                 ul.appendChild(li);
                             }
@@ -2284,7 +2375,9 @@ function collapseFooter() {
                     console.error('Consultant search failed with status: ' + request.status);
                     var tempBin = document.getElementById('tempBin');
                     tempBin.style.display = 'block';
-                    tempBin.textContent = 'Search failed. Please try again.';
+                    tempBin.textContent = request.status === 403
+                        ? 'You do not have access to the consultant list. Type the name and address instead.'
+                        : 'Search failed. Please try again.';
                 }
 
             }; // end onload

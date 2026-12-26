@@ -22,6 +22,9 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
@@ -33,43 +36,68 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 /**
  * {@code GET /ereferral/viewWorkqueue}: read-only clinician eReferral and eConsult workqueue
- * displaying outbound/inbound requests, Task statuses, and revoked tombstones ({@code _con r}).
+ * displaying outbound/inbound requests and Task statuses ({@code _con r}).
+ *
+ * <p>Lists every open referral of the patients the clinician may open, the last changed first, a
+ * page at a time. {@code includeClosed=true} adds the completed referrals and the tombstones of
+ * revoked ones after the open ones.</p>
  *
  * @since 2026-12-21
  */
 public class ViewEReferralWorkqueue2Action extends ActionSupport {
 
     private static final long serialVersionUID = 1L;
-    private static final int DEFAULT_LIMIT = 50;
+    private static final int PAGE_SIZE = 50;
+
+    /** The place of the last row of a page: its section, its last change and its id. */
+    private static final Pattern POSITION =
+            Pattern.compile("(open|closed)_([0-9T:.-]{16,29})_([1-9][0-9]{0,17})");
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
     private final transient EReferralRequestDao requestDao;
+    private final transient EReferralCommunicationDao communicationDao;
+    private final transient DemographicDao demographicDao;
 
     private String demographicNo;
+    private boolean includeClosed;
+    private String after;
 
     public ViewEReferralWorkqueue2Action() {
         this(
                 SpringUtils.getBean(SecurityInfoManager.class),
                 SpringUtils.getBean(SmartFeatureAvailability.class),
-                SpringUtils.getBean(EReferralRequestDao.class));
+                SpringUtils.getBean(EReferralRequestDao.class),
+                SpringUtils.getBean(EReferralCommunicationDao.class),
+                SpringUtils.getBean(DemographicDao.class));
     }
 
     public ViewEReferralWorkqueue2Action(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
-            EReferralRequestDao requestDao) {
+            EReferralRequestDao requestDao,
+            EReferralCommunicationDao communicationDao,
+            DemographicDao demographicDao) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
+        this.communicationDao = Objects.requireNonNull(communicationDao, "communicationDao");
+        this.demographicDao = Objects.requireNonNull(demographicDao, "demographicDao");
     }
 
     public String getDemographicNo() {
@@ -81,6 +109,24 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
         this.demographicNo = demographicNo;
     }
 
+    public boolean isIncludeClosed() {
+        return includeClosed;
+    }
+
+    @StrutsParameter
+    public void setIncludeClosed(boolean includeClosed) {
+        this.includeClosed = includeClosed;
+    }
+
+    public String getAfter() {
+        return after;
+    }
+
+    @StrutsParameter
+    public void setAfter(String after) {
+        this.after = after;
+    }
+
     @Override
     public String execute() throws IOException {
         HttpServletRequest request = ServletActionContext.getRequest();
@@ -88,6 +134,7 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, null)) {
+            EReferralAccessAudit.noRight(loggedInInfo, null, EReferralAccessAudit.WORKQUEUE, "_con");
             throw new SecurityException("missing required sec object (_con)");
         }
         if (!availability.isOntarioBillingRegion()) {
@@ -100,28 +147,98 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
             return NONE;
         }
 
-        List<EReferralRequest> rows;
-        int demoId = parsePositiveInt(demographicNo);
-        if (demoId > 0) {
-            if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, demoId)) {
-                throw new SecurityException("missing required sec object (_demographic)");
+        Position start = null;
+        if (after != null && !after.isBlank()) {
+            start = Position.parse(after);
+            if (start == null || (start.closed() && !includeClosed)) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
             }
-            rows = requestDao.findByDemographicNo(demoId, DEFAULT_LIMIT);
-        } else {
-            rows = requestDao.findRecent(DEFAULT_LIMIT).stream()
-                    .filter(row -> row != null
-                            && row.getDemographicNo() != null
-                            && row.getDemographicNo() > 0
-                            && SmartPrivileges.hasPatientChartAccess(
-                                    securityInfoManager, loggedInInfo, row.getDemographicNo()))
-                    .toList();
         }
 
+        int demoId = parsePositiveInt(demographicNo);
+        if (demoId > 0 && !SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, demoId)) {
+            EReferralAccessAudit.chartClosed(loggedInInfo, null, demoId, EReferralAccessAudit.WORKQUEUE);
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
+
+        Page page = readPage(loggedInInfo, demoId > 0 ? demoId : null, start);
+
         request.setAttribute("ereferralLocale", LocaleUtils.resolveBundleLocale(request));
-        request.setAttribute("ereferralRequests", rows);
+        request.setAttribute("ereferralRequests", page.rows());
+        request.setAttribute("ereferralNeedsToBeSeenIds", communicationDao.findNeedsToBeSeen(
+                page.rows().stream().filter(row -> !row.isRevoked()).map(EReferralRequest::getId).toList()));
+        request.setAttribute("ereferralPatients", patientsOf(page.rows()));
+        request.setAttribute("ereferralDemographicNo", demoId > 0 ? demoId : null);
+        request.setAttribute("ereferralIncludeClosed", includeClosed);
+        request.setAttribute("ereferralContinued", start != null);
+        request.setAttribute("ereferralNextAfter", page.next() != null ? page.next().toString() : null);
         request.setAttribute("ereferralCanWrite",
                 Boolean.valueOf(securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, null)));
+        EReferralAccessAudit.listed(loggedInInfo, demoId > 0 ? demoId : null, page.rows());
         return SUCCESS;
+    }
+
+    /**
+     * Reads on until the page is full of rows the clinician may see and one more shows that
+     * another page follows. Access is decided per patient in code, so a limit in the query alone
+     * would leave rows out unnoticed.
+     */
+    private Page readPage(LoggedInInfo loggedInInfo, Integer patient, Position start) {
+        List<EReferralRequest> rows = new ArrayList<>();
+        Position last = null;
+        Position read = start;
+        boolean closed = start != null && start.closed();
+        while (true) {
+            List<EReferralRequest> batch = requestDao.findForWorkqueue(patient, closed,
+                    read != null ? read.changed() : null, read != null ? read.id() : null, PAGE_SIZE + 1);
+            for (EReferralRequest row : readable(loggedInInfo, batch)) {
+                if (rows.size() == PAGE_SIZE) {
+                    return new Page(rows, last);
+                }
+                rows.add(row);
+                last = Position.of(row, closed);
+            }
+            if (batch.size() > PAGE_SIZE) {
+                read = Position.of(batch.getLast(), closed);
+            } else if (includeClosed && !closed) {
+                closed = true;
+                read = null;
+            } else {
+                return new Page(rows, null);
+            }
+        }
+    }
+
+    /** The rows whose patient's chart the clinician may open, from one read of the privileges. */
+    private List<EReferralRequest> readable(LoggedInInfo loggedInInfo, List<EReferralRequest> batch) {
+        List<EReferralRequest> rows = batch.stream()
+                .filter(row -> row.getDemographicNo() != null && row.getDemographicNo() > 0)
+                .toList();
+        List<String> objects = new ArrayList<>();
+        objects.add(SmartPrivileges.DEMOGRAPHIC);
+        for (EReferralRequest row : rows) {
+            objects.add(SmartPrivileges.DEMOGRAPHIC + "$" + row.getDemographicNo());
+            objects.add("_eChart$" + row.getDemographicNo());
+        }
+        SecurityInfoManager.PrivilegeSnapshot access =
+                securityInfoManager.readOnlySnapshot(loggedInInfo, objects);
+        // A failed read is thrown: leaving the rows out would look like there are no referrals.
+        return rows.stream()
+                .filter(row -> access.hasPrivilegeOrThrow(SmartPrivileges.DEMOGRAPHIC,
+                                SecurityInfoManager.READ, String.valueOf(row.getDemographicNo()))
+                        && access.isAllowedAccessToPatientRecord(row.getDemographicNo()))
+                .toList();
+    }
+
+    /** The patients of the rows to show, all of them already found readable, by demographic number. */
+    private Map<Integer, EReferralPatientDto> patientsOf(List<EReferralRequest> rows) {
+        List<Integer> ids = rows.stream().map(EReferralRequest::getDemographicNo).distinct().toList();
+        Map<Integer, EReferralPatientDto> patients = new HashMap<>();
+        for (Demographic patient : demographicDao.getDemographics(ids)) {
+            patients.put(patient.getDemographicNo(), EReferralPatientDto.of(patient));
+        }
+        return patients;
     }
 
     private static int parsePositiveInt(String raw) {
@@ -132,6 +249,39 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
             return Integer.parseInt(raw.trim());
         } catch (NumberFormatException ignored) {
             return -1;
+        }
+    }
+
+    /** The rows of one page, and where it ended when more follow. */
+    private record Page(List<EReferralRequest> rows, Position next) {
+    }
+
+    /**
+     * The place of a row in the queue. The next page starts after that of the last row shown, so a
+     * referral that did not change is never skipped when others change or close in the meantime.
+     */
+    private record Position(boolean closed, LocalDateTime changed, long id) {
+
+        static Position of(EReferralRequest row, boolean closed) {
+            return new Position(closed, row.getLastUpdateDate(), row.getId());
+        }
+
+        static Position parse(String text) {
+            Matcher matcher = POSITION.matcher(text);
+            if (!matcher.matches()) {
+                return null;
+            }
+            try {
+                return new Position("closed".equals(matcher.group(1)),
+                        LocalDateTime.parse(matcher.group(2)), Long.parseLong(matcher.group(3)));
+            } catch (DateTimeParseException malformed) {
+                return null;
+            }
+        }
+
+        @Override
+        public String toString() {
+            return (closed ? "closed_" : "open_") + changed + "_" + id;
         }
     }
 }

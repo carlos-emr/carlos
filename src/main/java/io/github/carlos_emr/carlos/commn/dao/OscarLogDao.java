@@ -117,9 +117,8 @@ public interface OscarLogDao extends AbstractDao<OscarLog> {
      *
      * @param startDate Date inclusive lower bound for the log timestamp
      * @param endDateExclusive Date exclusive upper bound, normally midnight after the selected end date
-     * @param content String raw SQL LIKE parameter for the content column, bound exactly as supplied by the caller;
-     *                plain values such as {@code admin} and {@code login} therefore behave as exact matches,
-     *                while callers may pass wildcards such as {@code %}
+     * @param content String {@code %} or {@code null} for every entry, including the many that store no content;
+     *                any other value is a SQL LIKE pattern, so {@code admin} and {@code login} are exact matches
      * @param providerNo String specific provider number to filter by, or {@code null} for all providers
      * @param siteProviderNos List<String> provider numbers allowed by site-access privacy, or {@code null} when unrestricted;
      *                        an empty list short-circuits to an empty result (fail-closed for site-restricted users)
@@ -127,7 +126,5 @@ public interface OscarLogDao extends AbstractDao<OscarLog> {
      */
     public List<OscarLog> findForReport(Date startDate, Date endDateExclusive, String content, String providerNo,
                                         List<String> siteProviderNos);
-
-    public int purgeLogEntries(Date maxDateToRemove);
 
 }

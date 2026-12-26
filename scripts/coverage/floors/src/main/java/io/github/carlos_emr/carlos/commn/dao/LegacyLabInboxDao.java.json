@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/LegacyLabInboxDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 131,
+    "lines": 98.47328244274809,
+    "instructions": 97.89473684210526,
+    "branches": 93.05555555555556,
+    "sourceBlob": "ba05bf4c8b63c73ba8e7a593b133d3cdb18e73a6"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

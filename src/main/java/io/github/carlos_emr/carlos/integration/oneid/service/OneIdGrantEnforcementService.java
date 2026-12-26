@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdSecurityEpoch;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdUaoAuthority;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdUaoIdentifier;
+import io.github.carlos_emr.carlos.integration.oneid.session.CarlosInactivityLimit;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdAssuranceCookie;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdCorrelationCookie;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
@@ -56,7 +57,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.Logger;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -64,6 +68,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
@@ -77,13 +82,16 @@ import java.util.regex.Pattern;
  *   <li><strong>CDS maintenance barrier checked first</strong>: checks
  *       {@link CdsImportMaintenanceService#isClinicalAccessBlocked()} before touching any
  *       {@code oneid_*} table so {@code CdsJdbcAdmissionGuard} stays untouched.</li>
+ *   <li><strong>A failed read decides nothing</strong>: when the barrier or the grant cannot be read,
+ *       the request is refused but the session stays, so a brief database outage does not sign a
+ *       clinician out in the middle of a note. The next request checks again.</li>
  *   <li><strong>Fail-closed cross-node revocation</strong>: validates status, idle/absolute/broker
  *       expiry, profile/mode/account/link generations, active {@link Security} + {@link Provider},
  *       confirmed facility (except {@code /select_facility} during {@code PENDING_FACILITY}), and
  *       {@code _oneid.use r}.</li>
  *   <li><strong>Genuine-activity idle advancement only</strong>: advances {@code idle_expires_at}
  *       atomically and monotonically only when {@code status = 'ACTIVE'} and neither
- *       {@code autoRefresh=true} nor {@link LoginFilter#isExemptFromInactivityTimer(String, String)}
+ *       {@code autoRefresh=true} nor {@link LoginFilter#isExemptFromInactivityTimer(HttpServletRequest, String, String)}
  *       applies.</li>
  * </ul>
  *
@@ -106,6 +114,9 @@ public class OneIdGrantEnforcementService {
             "/oneid/status",
             "/oneid/jwks");
 
+    /** The idle time is written again only when it moves by this much, or by a tenth of a short limit. */
+    private static final long MAX_IDLE_STEP_SECONDS = 60;
+
     /** Enforcement verdict for {@link io.github.carlos_emr.carlos.integration.oneid.filter.OneIdGrantEnforcementFilter}. */
     public enum EnforcementAction {
         /** Request may continue normally down the filter chain. */
@@ -113,7 +124,9 @@ public class OneIdGrantEnforcementService {
         /** Direct ONE ID session was invalidated on {@code /status/SessionHeartbeat}; let action return {@code {"valid":false}}. */
         HEARTBEAT_INVALIDATED,
         /** Direct ONE ID session was invalidated; caller must reject via {@code UnauthenticatedRejectionResolver}. */
-        REJECT_UNAUTHENTICATED
+        REJECT_UNAUTHENTICATED,
+        /** The session could not be checked and was kept; caller must answer 503 and serve nothing. */
+        TEMPORARILY_UNAVAILABLE
     }
 
     /** Result of validating an active browser grant for a ONE Access Gateway call. */
@@ -199,6 +212,7 @@ public class OneIdGrantEnforcementService {
     private final CdsImportMaintenanceService cdsMaintenanceService;
     private final OneIdUaoAuthorityDao uaoAuthorityDao;
     private final Clock clock;
+    private final PlatformTransactionManager transactionManager;
 
     /**
      * Constructs the multi-node grant enforcement service (compatibility constructor without UAO DAO).
@@ -219,7 +233,8 @@ public class OneIdGrantEnforcementService {
     }
 
     /**
-     * Constructs the multi-node grant enforcement service with live UAO authority revalidation.
+     * Constructs the multi-node grant enforcement service with live UAO authority revalidation and
+     * without a transaction manager: every step then runs in the caller's transaction, if there is one.
      */
     public OneIdGrantEnforcementService(
             OneIdProfileRuntimeLoader profileLoader,
@@ -233,6 +248,29 @@ public class OneIdGrantEnforcementService {
             CdsImportMaintenanceService cdsMaintenanceService,
             OneIdUaoAuthorityDao uaoAuthorityDao,
             Clock clock) {
+        this(profileLoader, browserGrantDao, accountLinkDao, securityEpochDao, denyLatch, securityDao,
+                providerDao, securityInfoManager, cdsMaintenanceService, uaoAuthorityDao, clock, null);
+    }
+
+    /**
+     * Constructs the service as the application context does.
+     *
+     * @param transactionManager PlatformTransactionManager runs the check of a grant and the move of
+     *                           its idle end in transactions of their own; {@code null} only in tests
+     */
+    public OneIdGrantEnforcementService(
+            OneIdProfileRuntimeLoader profileLoader,
+            OneIdBrowserGrantDao browserGrantDao,
+            OneIdAccountLinkDao accountLinkDao,
+            OneIdSecurityEpochDao securityEpochDao,
+            OneIdFederatedDenyLatch denyLatch,
+            SecurityDao securityDao,
+            ProviderDao providerDao,
+            SecurityInfoManager securityInfoManager,
+            CdsImportMaintenanceService cdsMaintenanceService,
+            OneIdUaoAuthorityDao uaoAuthorityDao,
+            Clock clock,
+            PlatformTransactionManager transactionManager) {
         this.profileLoader = Objects.requireNonNull(profileLoader, "profileLoader");
         this.browserGrantDao = Objects.requireNonNull(browserGrantDao, "browserGrantDao");
         this.accountLinkDao = Objects.requireNonNull(accountLinkDao, "accountLinkDao");
@@ -244,18 +282,19 @@ public class OneIdGrantEnforcementService {
         this.cdsMaintenanceService = cdsMaintenanceService;
         this.uaoAuthorityDao = uaoAuthorityDao;
         this.clock = clock != null ? clock : Clock.systemUTC();
+        this.transactionManager = transactionManager;
     }
 
     /**
-     * Evaluates a Direct ONE ID primary session on every request. Runs strictly inside a short
-     * transaction that completes <em>before</em> the filter calls {@code chain.doFilter} so no DB
-     * transaction is ever held open across downstream Struts/servlet execution.
+     * Evaluates a Direct ONE ID primary session on every request. Its short transactions complete
+     * <em>before</em> the filter calls {@code chain.doFilter} so no DB transaction is ever held open
+     * across downstream Struts/servlet execution.
      *
      * @param request  HttpServletRequest incoming request
      * @param response HttpServletResponse current response
-     * @return EnforcementAction allow, heartbeat-invalidated, or reject-unauthenticated
+     * @return EnforcementAction allow, heartbeat-invalidated, reject-unauthenticated, or
+     *         temporarily-unavailable when a read failed and nothing was decided about the session
      */
-    @Transactional
     public EnforcementAction enforceDirectPrimarySession(
             HttpServletRequest request, HttpServletResponse response) {
         HttpSession session = request.getSession(false);
@@ -285,67 +324,116 @@ public class OneIdGrantEnforcementService {
 
             // 2. Check CDS maintenance / startup barrier BEFORE touching any oneid_* table!
             boolean maintenanceOrStartupPending = isStartupPending(request);
+            boolean barrierUnreadable = false;
             if (!maintenanceOrStartupPending && cdsMaintenanceService != null) {
                 try {
                     maintenanceOrStartupPending = cdsMaintenanceService.isClinicalAccessBlocked();
                 } catch (RuntimeException barrierUnavailable) {
-                    maintenanceOrStartupPending = true;
+                    logger.warn("Maintenance state unreadable; Direct ONE ID request refused, session kept: {}",
+                            barrierUnavailable.getClass().getSimpleName());
+                    barrierUnreadable = true;
                 }
             }
-            if (maintenanceOrStartupPending) {
+            if (maintenanceOrStartupPending || barrierUnreadable) {
                 if ("/oauth2/consent".equals(relPath) || "/smart/consent".equals(relPath)) {
                     // Let MobileStaff / FhirSmartAuthorizeFilter redirect with temporarily_unavailable without touching oneid_* tables.
                     return EnforcementAction.ALLOW;
                 }
-                return invalidateAndDecide(request, response, session, isHeartbeat, "CDS_MAINTENANCE_ACTIVE");
+                return barrierUnreadable
+                        ? EnforcementAction.TEMPORARILY_UNAVAILABLE
+                        : invalidateAndDecide(request, response, session, isHeartbeat, "CDS_MAINTENANCE_ACTIVE");
             }
 
-            Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = profileLoader.loadActiveProfile();
-            if (loadedOpt.isEmpty() || !loadedOpt.get().config().isDirectLoginEnabled()) {
-                return invalidateAndDecide(request, response, session, isHeartbeat, "DIRECT_MODE_DISABLED");
+            // 3. Check the grant, then move its idle end, each in a transaction of its own.
+            DirectSessionCheck check = runInNewTransaction(true,
+                    () -> checkDirectSession(handleSha, isSelectFacility, isHeartbeat));
+            if (check.failure() == null && isGenuineUserActivity(request) && !moveIdleEnd(check.grant())) {
+                // Another write to this grant came first. A second request of the same page moving the
+                // same time is harmless, a revocation ends the session: the grant says which it was.
+                check = runInNewTransaction(true,
+                        () -> checkDirectSession(handleSha, isSelectFacility, isHeartbeat));
             }
-            OneIdProfileConfig config = loadedOpt.get().config();
-            OneIdRegistrationProfile profile = loadedOpt.get().profile();
-
-            Optional<OneIdBrowserGrant> grantOpt = browserGrantDao.findByGrantHandleSha256(handleSha);
-            if (grantOpt.isEmpty()) {
-                return invalidateAndDecide(request, response, session, isHeartbeat, "GRANT_NOT_FOUND");
-            }
-            OneIdBrowserGrant grant = grantOpt.get();
-            if (denyLatch.isSecurityNoDeniedForGeneration(grant.getSecurityNo(), grant.getAccountGeneration())) {
-                return invalidateAndDecide(request, response, session, isHeartbeat, "ACCOUNT_DENY_LATCH");
-            }
-
-            Instant now = clock.instant();
-            String failure = validateDirectGrantCore(config, grant, isSelectFacility, isHeartbeat, now);
-            if (failure != null) {
-                return invalidateAndDecide(request, response, session, isHeartbeat, failure);
-            }
-
-            // Advance idle_expires_at atomically and monotonically ONLY while ACTIVE so concurrent
-            // logout revocation can NEVER be overwritten and out-of-order requests never shorten idle.
-            if (isGenuineUserActivity(request)
-                    && PrimarySessionCompletionService.GRANT_STATUS_ACTIVE.equals(grant.getStatus())) {
-                Instant nextIdle = now.plusSeconds(profile.getMaxIdleSeconds());
-                Instant cap = grant.getAbsoluteExpiresAt();
-                if (grant.getBrokerExpiresAt() != null && grant.getBrokerExpiresAt().isBefore(cap)) {
-                    cap = grant.getBrokerExpiresAt();
-                }
-                Instant boundedIdle = nextIdle.isAfter(cap) ? cap : nextIdle;
-                if (grant.getId() != null) {
-                    int updated = browserGrantDao.advanceIdleExpiryIfActive(grant.getId(), boundedIdle, now);
-                    if (updated > 0 && (grant.getIdleExpiresAt() == null || boundedIdle.isAfter(grant.getIdleExpiresAt()))) {
-                        grant.setIdleExpiresAt(boundedIdle);
-                        grant.setUpdatedAt(now);
-                    }
-                }
-            }
-
-            return EnforcementAction.ALLOW;
+            return check.failure() == null
+                    ? EnforcementAction.ALLOW
+                    : invalidateAndDecide(request, response, session, isHeartbeat, check.failure());
         } catch (RuntimeException ex) {
-            logger.warn("Fail-closed Direct ONE ID grant enforcement error: {}", ex.getClass().getSimpleName());
-            return invalidateAndDecide(request, response, session, isHeartbeat, "STORE_ERROR");
+            logger.warn("Direct ONE ID grant unreadable; request refused, session kept: {}",
+                    ex.getClass().getSimpleName());
+            return EnforcementAction.TEMPORARILY_UNAVAILABLE;
         }
+    }
+
+    /** What reading the grant says about its session: the reason it must end, or the live grant. */
+    private record DirectSessionCheck(String failure, OneIdBrowserGrant grant) {
+    }
+
+    private DirectSessionCheck checkDirectSession(String handleSha, boolean isSelectFacility, boolean isHeartbeat) {
+        Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = profileLoader.loadActiveProfile();
+        if (loadedOpt.isEmpty() || !loadedOpt.get().config().isDirectLoginEnabled()) {
+            return new DirectSessionCheck("DIRECT_MODE_DISABLED", null);
+        }
+        Optional<OneIdBrowserGrant> grantOpt = browserGrantDao.findByGrantHandleSha256(handleSha);
+        if (grantOpt.isEmpty()) {
+            return new DirectSessionCheck("GRANT_NOT_FOUND", null);
+        }
+        OneIdBrowserGrant grant = grantOpt.get();
+        if (denyLatch.isSecurityNoDeniedForGeneration(grant.getSecurityNo(), grant.getAccountGeneration())) {
+            return new DirectSessionCheck("ACCOUNT_DENY_LATCH", null);
+        }
+        String failure = validateDirectGrantCore(
+                loadedOpt.get().config(), grant, isSelectFacility, isHeartbeat, clock.instant());
+        return new DirectSessionCheck(failure, failure == null ? grant : null);
+    }
+
+    /**
+     * Moves the end of the idle time, at most about once a minute: a page's scripts, images and
+     * panels arrive together, and one write serves them all.
+     *
+     * <p>The conditional update must be the first statement of its transaction. In a transaction
+     * that has read the row before, MariaDB (from 11.6.2, {@code innodb_snapshot_isolation}) answers
+     * the later of two overlapping requests with error 1020 and rolls its transaction back.</p>
+     *
+     * @return boolean {@code false} when a due move was not made, because another write to the grant
+     *         came first or the store failed; the caller then has to read the grant again
+     */
+    private boolean moveIdleEnd(OneIdBrowserGrant grant) {
+        if (grant.getId() == null
+                || !PrimarySessionCompletionService.GRANT_STATUS_ACTIVE.equals(grant.getStatus())) {
+            return true;
+        }
+        Instant now = clock.instant();
+        long limitSeconds = CarlosInactivityLimit.seconds();
+        Instant sessionEnd = grant.getAbsoluteExpiresAt();
+        if (grant.getBrokerExpiresAt() != null && grant.getBrokerExpiresAt().isBefore(sessionEnd)) {
+            sessionEnd = grant.getBrokerExpiresAt();
+        }
+        Instant nextIdle = now.plusSeconds(limitSeconds);
+        Instant idleEnd = nextIdle.isAfter(sessionEnd) ? sessionEnd : nextIdle;
+        // With a limit of a few minutes a whole minute would be too much of it to leave out.
+        long stepSeconds = Math.min(MAX_IDLE_STEP_SECONDS, limitSeconds / 10);
+        if (idleEnd.isBefore(grant.getIdleExpiresAt().plusSeconds(stepSeconds))) {
+            return true;
+        }
+        try {
+            // The update itself moves the time only forward, and only while the grant is ACTIVE.
+            return runInNewTransaction(false,
+                    () -> browserGrantDao.advanceIdleExpiryIfActive(grant.getId(), idleEnd, now)) > 0;
+        } catch (RuntimeException notMoved) {
+            logger.warn("Idle time of a Direct ONE ID session not moved; checking its grant again: {}",
+                    notMoved.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /** Commits before it returns, so a failure can be caught by the caller and the next step starts afresh. */
+    private <T> T runInNewTransaction(boolean readOnly, Supplier<T> work) {
+        if (transactionManager == null) {
+            return work.get();
+        }
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        template.setReadOnly(readOnly);
+        return template.execute(status -> work.get());
     }
 
     /**
@@ -816,7 +904,7 @@ public class OneIdGrantEnforcementService {
         if ("true".equalsIgnoreCase(request.getParameter("autoRefresh"))) {
             return false;
         }
-        return !LoginFilter.isExemptFromInactivityTimer(request.getRequestURI(), request.getContextPath());
+        return !LoginFilter.isExemptFromInactivityTimer(request, request.getRequestURI(), request.getContextPath());
     }
 
     private static String normalizePath(HttpServletRequest request) {

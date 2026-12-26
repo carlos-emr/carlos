@@ -161,8 +161,8 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldAllowTableSelectionWithOnlyReportReadPrivilege() throws Exception {
         request.setMethod("POST");
-        ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
-        request.setParameter("submit", bundle.getString("report.reportFormConfig.button.go"));
+        request.addPreferredLocale(java.util.Locale.forLanguageTag("pl"));
+        request.setParameter("submit", "Go");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(true);
 
         assertThat(new ReportFormConfig2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
@@ -223,6 +223,35 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
              MockedConstruction<RptReportConfigData> configData = mockConstruction(RptReportConfigData.class)) {
             assertThat(new ReportFormDemoConfig2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
             verify(configData.constructed().getFirst()).insertRecordWithOrder();
+        }
+    }
+
+    @Test
+    @DisplayName("The report field pages delete the chosen field in every language")
+    void shouldDeleteTheChosenField_inEveryLanguage() throws Exception {
+        for (String language : new String[]{"pl", "fr", "en"}) {
+            for (ActionSupport action : new ActionSupport[]{new ReportFormConfig2Action(), new ReportFormDemoConfig2Action()}) {
+                request = new MockHttpServletRequest("POST", "/report/ViewReportFormConfig");
+                request.addPreferredLocale(java.util.Locale.forLanguageTag(language));
+                servletContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+                LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
+                when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(true);
+                request.setParameter("submit", "Delete");
+                request.setParameter("id", "7");
+                request.setParameter("tableName", "demographic");
+                request.setParameter("selConfig", "City|city");
+
+                try (MockedConstruction<RptTableFieldNameCaption> validator = mockConstruction(
+                        RptTableFieldNameCaption.class, (mock, ctx) -> {
+                            when(mock.isAllowedTable("demographic")).thenReturn(true);
+                            when(mock.isAllowedColumn("demographic", "city")).thenReturn(true);
+                        });
+                     MockedConstruction<RptReportConfigData> configData = mockConstruction(RptReportConfigData.class)) {
+                    assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+                    assertThat(configData.constructed()).as("%s in %s", action.getClass().getSimpleName(), language).hasSize(1);
+                    verify(configData.constructed().getFirst()).deleteRecord();
+                }
+            }
         }
     }
 

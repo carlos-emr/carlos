@@ -283,7 +283,8 @@ class ScheduleMovePersisterIntegrationTest {
     @DisplayName("should refuse a move whose appointment changed after the page drew it, nothing stored")
     void shouldRefuseTheMove_whenTheAppointmentChangedSinceTheCheck() {
         int moving = appointment(FROM, DAY, LocalTime.of(10, 0), LocalTime.of(10, 14), "t");
-        var outdated = new ScheduleMoveValidator.Move(moving, "1000", FROM, null, TARGET, NINE, Set.of());
+        var outdated = new ScheduleMoveValidator.Move(moving, "1000", FROM, null, TARGET, NINE, Set.of(),
+                Set.of());
 
         assertThatThrownBy(() -> store(clientA, outdated)).isInstanceOf(AppointmentUpdateException.class)
                 .extracting(failure -> ((AppointmentUpdateException) failure).getReason())
@@ -296,7 +297,8 @@ class ScheduleMovePersisterIntegrationTest {
     @DisplayName("should refuse a move to a column whose provider is no longer on file")
     void shouldRefuseTheMove_whenTheTargetProviderIsNotOnFile() {
         int moving = appointment(FROM, DAY, LocalTime.of(10, 0), LocalTime.of(10, 14), "t");
-        var gone = new ScheduleMoveValidator.Move(moving, version(moving), FROM, null, "FAKE09", NINE, Set.of());
+        var gone = new ScheduleMoveValidator.Move(moving, version(moving), FROM, null, "FAKE09", NINE, Set.of(),
+                Set.of());
 
         ScheduleMovePersister.Outcome outcome = store(clientA, gone);
 
@@ -315,7 +317,7 @@ class ScheduleMovePersisterIntegrationTest {
 
     private ScheduleMoveValidator.Move move(int appointmentNo, Set<String> acknowledged) {
         return new ScheduleMoveValidator.Move(appointmentNo, version(appointmentNo), FROM, null, TARGET, NINE,
-                acknowledged);
+                acknowledged, Set.of());
     }
 
     private int appointment(String providerNo, LocalDate date, LocalTime start, LocalTime end, String status) {

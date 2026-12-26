@@ -232,6 +232,23 @@ class ViewInrBillingGeneration2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldBillTheHealthNumberAlone_whenTheCardHasNoVersion() throws Exception {
+        BillingInr inr = lockedRow(7, "O", null);
+        stubBillableRow(inr);
+        Demographic imported = makeDemo();
+        imported.setVer(null);
+        when(mockBillingInrDao.search_inrbilling_dt_billno(7))
+                .thenReturn(Collections.<Object[]>singletonList(new Object[]{inr, imported}));
+        postBatchFor(7);
+
+        newAction().execute();
+
+        ArgumentCaptor<Billing> bill = ArgumentCaptor.forClass(Billing.class);
+        verify(mockBillingDao).persist(bill.capture());
+        assertThat(bill.getValue().getHin()).isEqualTo("9876543225");
+    }
+
+    @Test
     void shouldAttachTheDetailToTheNewBill_whenThePatientHasAnotherAppointmentZeroBill() throws Exception {
         stubBillableRow(lockedRow(7, "O", null));
         persistAssignsBillId(501);

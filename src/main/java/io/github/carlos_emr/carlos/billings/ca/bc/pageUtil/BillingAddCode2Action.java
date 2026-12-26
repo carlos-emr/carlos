@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeData;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
@@ -77,7 +78,11 @@ public final class BillingAddCode2Action extends ActionSupport {
         BillingCodeData bcd = new BillingCodeData();
         List list = bcd.findBillingCodesByCode(code, 1);
 
-        if (list.size() == 0) {
+        value = StringUtils.trimToEmpty(value);
+        if (!BillingCodeData.isPrice(value)) {
+            added = false;
+            returnMessage = getText("billing.bc.fee.invalidPrice");
+        } else if (list.size() == 0) {
             bcd.addBillingCode(code, desc, value);
             returnMessage = "Code Added Successfully";
         } else {

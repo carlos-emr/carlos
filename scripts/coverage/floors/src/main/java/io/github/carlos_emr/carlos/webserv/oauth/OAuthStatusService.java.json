@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuthStatusService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 35,
-    "lines": 17.14,
-    "instructions": 13.92,
-    "branches": 0.0,
-    "sourceBlob": "07c68f01a17b69871b0aaeb2fdbc1e2606ad8535"
+    "executableLines": 7,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "fa5fa8775ccb1686b733423d13284bb81a0d2711"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

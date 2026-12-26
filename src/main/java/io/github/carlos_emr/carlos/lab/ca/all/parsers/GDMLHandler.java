@@ -53,6 +53,7 @@ import java.util.Set;
 import java.util.HashSet;
 import java.nio.charset.StandardCharsets;
 
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.logging.log4j.Logger;
@@ -322,7 +323,6 @@ public class GDMLHandler implements MessageHandler {
             Segment obxSeg = ((obrSegMap.get(obrSegKeySet.get(i))).get(j));
             String ident = getString(getComponent(obxSeg, 3, 0, 1));
 
-            logger.debug("returning obx identifier: " + ident);
             return (ident);
         } catch (Exception e) {
             logger.error("error returning obx identifier", e);
@@ -341,6 +341,12 @@ public class GDMLHandler implements MessageHandler {
         }
 
         return ret;
+    }
+
+    /** A comment row (value type FT) has no name; the views print its text elsewhere or as plain text. */
+    @Override
+    public boolean isOBXNameWithheld(int i, int j) {
+        return "FT".equals(getOBXValueType(i, j));
     }
 
     public String getOBXName(int i, int j) {
@@ -381,7 +387,8 @@ public class GDMLHandler implements MessageHandler {
         String result = "";
         try {
 
-            result = getString(getComponent(((obrSegMap.get(obrSegKeySet.get(i))).get(j)), 5, 0, 1));
+            Segment obx = getOBXSegment(i, j);
+            result = TextObservationValue.read(obx, repetition -> getComponent(obx, 5, repetition, 1), this::getString);
 
             // format the result
             if (result.endsWith("."))
@@ -625,7 +632,7 @@ public class GDMLHandler implements MessageHandler {
 
     public String getDOB() {
         try {
-            return (formatDateTime(getString(msg.getRESPONSE().getPATIENT().getPID().getDateOfBirth().getTimeOfAnEvent().getValue())).substring(0, 10));
+            return DefaultGenericHandler.birthDateAsSent(msg.getRESPONSE().getPATIENT().getPID().getDateOfBirth().getTimeOfAnEvent().getValue());
         } catch (Exception e) {
             logger.error("Exception retrieving DOB", e);
             return ("");
@@ -635,6 +642,10 @@ public class GDMLHandler implements MessageHandler {
     public String getAge() {
         String age = "N/A";
         String dob = getDOB();
+        // The parser of dates would read "10-05-1980" as a day in the year 10.
+        if (!dob.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            return age;
+        }
         try {
             // Some examples
             DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
@@ -642,7 +653,7 @@ public class GDMLHandler implements MessageHandler {
             java.util.Date serviceDate = formatter.parse(getServiceDate());
             age = UtilDateUtilities.calcAgeAtDate(dobDate, serviceDate);
         } catch (ParseException e) {
-            logger.error("Could not get age", e);
+            logger.error("Could not get age: {}", LogSafe.exceptionTrace(e));
 
         }
         return age;
@@ -1037,14 +1048,16 @@ public class GDMLHandler implements MessageHandler {
         return field;
     }
 
+    /** The remarks about the patient as a whole: NTE-3 of each note after the PID segment, numbered, one to a line. */
     public String getNteForPID() {
         try {
-            String comments = new String();
-            int commentCount = msg.getRESPONSE().getPATIENT().getNTEReps();
-            for (int i = 0; i < commentCount; i++) {
-                comments += (i + 1) + "-" + msg.getRESPONSE().getPATIENT().getNTE().getSourceOfComment().getValue() + ". ";
+            var patient = msg.getRESPONSE().getPATIENT();
+            List<String> remarks = new ArrayList<>();
+            for (int i = 0; i < patient.getNTEReps(); i++) {
+                String remark = MessageHandler.commentText(patient.getNTE(i).getComment()).trim();
+                if (!remark.isEmpty()) remarks.add((remarks.size() + 1) + "-" + remark);
             }
-            return comments;
+            return String.join("<br />", remarks);
         } catch (Exception e) {
             logger.error("Could not generate nte segment for patient", e);
             return "";

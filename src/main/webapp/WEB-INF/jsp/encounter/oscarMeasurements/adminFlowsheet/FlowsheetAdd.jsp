@@ -34,6 +34,8 @@
 
 
 
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -143,6 +145,8 @@
                     jQuery('#theForm').serialize(),
                     function (data) {
                         location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetManager';
+                    }).fail(function () {
+                        document.getElementById('save-error').hidden = false;
                     });
             }
 
@@ -164,6 +168,7 @@
     <body>
     <h2>Add New Custom Flowsheet</h2>
     <br/>
+    <p id="save-error" role="alert" hidden><fmt:message key="flowsheet.addError"/></p>
     <form id="theForm">
         <table style="width:30%" class="table table-striped table-hover table-sm">
 

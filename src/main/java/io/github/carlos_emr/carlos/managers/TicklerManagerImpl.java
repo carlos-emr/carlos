@@ -40,6 +40,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Predicate;
 
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
@@ -652,6 +653,13 @@ public class TicklerManagerImpl implements TicklerManager {
     @Transactional
     public void resolveTicklersBySubstring(LoggedInInfo loggedInInfo, String providerNo, List<String> demographicIds,
                                            String remString) {
+        resolveTicklersExcept(loggedInInfo, providerNo, demographicIds, remString, tickler -> false);
+    }
+
+    @Override
+    @Transactional
+    public void resolveTicklersExcept(LoggedInInfo loggedInInfo, String providerNo, List<String> demographicIds,
+                                      String remString, Predicate<Tickler> keep) {
         checkPrivilege(loggedInInfo, PRIVILEGE_UPDATE);
 
         List<Integer> tmp = new ArrayList<Integer>();
@@ -659,6 +667,7 @@ public class TicklerManagerImpl implements TicklerManager {
             tmp.add(Integer.parseInt(str));
         }
         List<Tickler> ticklers = new ArrayList<>(ticklerDao.findActiveByMessageForPatients(tmp, remString));
+        ticklers.removeIf(keep);
         ticklers.sort(java.util.Comparator.comparing(Tickler::getId));
         for (Tickler t : ticklers) {
             deleteTickler(loggedInInfo, t.getId(), providerNo);

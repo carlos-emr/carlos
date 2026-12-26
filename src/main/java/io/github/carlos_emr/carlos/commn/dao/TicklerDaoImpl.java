@@ -43,6 +43,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import jakarta.persistence.EntityNotFoundException;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.JoinType;
@@ -99,28 +101,44 @@ public class TicklerDaoImpl extends AbstractDaoImpl<Tickler> implements TicklerD
     public Tickler lockForAttachmentSync(Integer ticklerNo) {
         // SELECT ... FOR UPDATE on the parent row: a second attachment sync for the same
         // tickler blocks here until the first commits, then reads its rows.
-        return entityManager.find(Tickler.class, ticklerNo, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        return lockCurrentTickler(ticklerNo);
+    }
+
+    /** Locks the row and reads it as committed now, or returns {@code null} when there is none. */
+    private Tickler lockCurrentTickler(Integer id) {
+        if (id == null) {
+            return null;
+        }
+        Tickler tickler = entityManager.find(Tickler.class, id);
+        if (tickler != null && entityManager.getLockMode(tickler) != LockModeType.PESSIMISTIC_WRITE) {
+            // Take the lock with the refresh, not before it: Hibernate leaves FOR UPDATE out of a refresh when
+            // it already holds the lock, and under REPEATABLE READ an ordinary read still returns the state from
+            // before a colleague's save. A row this transaction locked here has its current state already.
+            try {
+                entityManager.refresh(tickler, LockModeType.PESSIMISTIC_WRITE);
+            } catch (EntityNotFoundException deletedBeforeLock) {
+                return null;
+            }
+        }
+        return tickler;
     }
 
     @Override
     public Tickler findForUpdate(Integer id) {
-        if (id == null) {
-            return null;
-        }
-        Tickler tickler = entityManager.find(Tickler.class, id, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        Tickler tickler = lockCurrentTickler(id);
         if (tickler == null) {
             return null;
         }
-        // find() only locks an instance this persistence context had already loaded. Read the row
-        // again under the lock so MariaDB REPEATABLE READ also returns the committed state.
-        entityManager.refresh(tickler, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         // Load what an edit reads on this instance, so the caller needs no later detail query. It
         // must not run find(Integer) on a locked tickler: that query join-fetches the program, and
         // for a tickler stored with program_id 0 (added outside a program; the id names no row)
         // Hibernate then tries to fill the program reference this load created from the all-NULL
-        // joined row and fails with a PropertyAccessException.
-        Hibernate.initialize(tickler.getComments());
-        Hibernate.initialize(tickler.getUpdates());
+        // joined row and fails with a PropertyAccessException. Locking reads, so that the comments and
+        // the history are the committed ones too, like the row.
+        entityManager.createQuery("select t from Tickler t left join fetch t.comments where t.id = :id", Tickler.class)
+                .setParameter("id", id).setLockMode(LockModeType.PESSIMISTIC_WRITE).getSingleResult();
+        entityManager.createQuery("select t from Tickler t left join fetch t.updates where t.id = :id", Tickler.class)
+                .setParameter("id", id).setLockMode(LockModeType.PESSIMISTIC_WRITE).getSingleResult();
         return tickler;
     }
 

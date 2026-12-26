@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/ObservationTime.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 12,
-    "lines": 91.67,
-    "instructions": 97.22222222222223,
-    "branches": 87.5,
-    "sourceBlob": "3727be8e13fa4c5c519ca5f91093ac83b2bbb8b9"
+    "executableLines": 33,
+    "lines": 100.0,
+    "instructions": 98.98477157360406,
+    "branches": 92.85714285714286,
+    "sourceBlob": "279a1d506fbf51127521cef97dc7b5affbba204a"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

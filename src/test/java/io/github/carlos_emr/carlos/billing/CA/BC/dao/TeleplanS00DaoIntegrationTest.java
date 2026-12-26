@@ -246,16 +246,17 @@ public class TeleplanS00DaoIntegrationTest extends CarlosTestBase {
 
     @Test
     @Tag("read")
-    @DisplayName("should search S01 records by s21Id, excluding type, matching practitioner")
-    void shouldReturnFilteredRecords_forSearchTaS01() throws Exception {
-        TeleplanS00 match = createEntity("CTL1", "OFF1", "PR200", 20, "S01");
-        TeleplanS00 excluded = createEntity("CTL2", "OFF2", "PR200", 20, "SKIP");
-        dao.persist(match);
-        dao.persist(excluded);
+    @DisplayName("should list only the lines paid as billed for the page of those claims")
+    void shouldReturnOnlyLinesPaidAsBilled_forSearchTaS01() throws Exception {
+        TeleplanS00 paidAsBilled = createEntity("CTL1", "OFF1", "PR200", 20, "S01");
+        TeleplanS00 paidWithExplanation = createEntity("CTL2", "OFF2", "PR200", 20, "S02");
+        TeleplanS00 otherRemittance = createEntity("CTL3", "OFF3", "PR200", 21, "S01");
+        dao.persist(paidAsBilled);
+        dao.persist(paidWithExplanation);
+        dao.persist(otherRemittance);
 
-        // search_taS01 has same query as search_taS00
-        List<TeleplanS00> results = dao.search_taS01(20, "SKIP", "PR200");
-        assertThat(results).hasSize(1);
-        assertThat(results.get(0).getS00Type()).isEqualTo("S01");
+        assertThat(dao.search_taS01(20, "S01", "PR200")).containsExactly(paidAsBilled);
+        // Detail lists what the page of claims paid as billed leaves out, so the two pages together are complete.
+        assertThat(dao.search_taS00(20, "S01", "PR200")).containsExactly(paidWithExplanation);
     }
 }

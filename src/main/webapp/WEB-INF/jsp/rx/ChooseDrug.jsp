@@ -61,6 +61,7 @@
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %><%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxDrugData" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>
 <%-- No bean for the request's patient (none named and none open, a patient whose Rx is not open,
      or a malformed/conflicting demographicNo): redirect and stop here, before any scriptlet below
@@ -190,7 +191,7 @@
     </head>
     <body topmargin="0" leftmargin="0" vlink="#0000FF">
     <% if (drugSearch != null && drugSearch.failed) {
-        out.write(drugSearch.errorMessage);
+        out.write(SafeEncode.forHtmlContent(drugSearch.errorMessage));
     } %>
 
 
@@ -304,8 +305,8 @@
                                                 <tr>
                                                     <td bgcolor="<%=bgColor%>">
                                                         <a href="<%= request.getContextPath() %>/rx/searchDrug?genericSearch=<carlos:encode value='<%= t.pKey %>' context="uriComponent"/>&demographicNo=<carlos:encode value='<%= demoNo %>' context="uriComponent"/>"
-                                                           title="<%=t.name%>">
-                                                            <%= getMaxVal(t.name)%>
+                                                           title="<%= SafeEncode.forHtmlAttribute(t.name) %>">
+                                                            <%= SafeEncode.forHtmlContent(getMaxVal(t.name)) %>
                                                         </a>
                                                         <span>&nbsp;&nbsp;(<a
                                                                 href="${pageContext.request.contextPath}/rx/drugInfo?GN=<carlos:encode value='<%= t.name %>' context="uriComponent"/>" onclick="ShowDrugInfoGN('<carlos:encode value='<%= t.name %>' context="javaScriptAttribute"/>'); return false;"><fmt:message key="ChooseDrug.msgInfo"/></a>)</span>
@@ -402,7 +403,7 @@
                                     <tr>
                                         <td bgcolor="<%=bgColor%>">
                                             <a href="<%= request.getContextPath() %>/rx/searchDrug?genericSearch=<carlos:encode value='<%= t.pKey %>' context="uriComponent"/>&demographicNo=<carlos:encode value='<%= demoNo %>' context="uriComponent"/>">
-                                                <%= t.name%>
+                                                <%= SafeEncode.forHtmlContent(t.name) %>
                                             </a>
                                             <span>&nbsp;&nbsp;(<a
                                                     href="${pageContext.request.contextPath}/rx/drugInfo?BN=<carlos:encode value='<%= t.pKey %>' context="uriComponent"/>" onclick="ShowDrugInfo('<carlos:encode value='<%= t.pKey %>' context="javaScriptAttribute"/>'); return false;"><fmt:message key="ChooseDrug.msgInfo"/></a>)</span>

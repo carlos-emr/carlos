@@ -113,6 +113,15 @@ class ViewAdministrationIndex2ActionTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should open Administration for a person who only confirms ONE ID links")
+    void shouldOpenAdminShell_whenOnlyOneIdRecoveryIsGranted() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.oneid.recovery"), eq("r"), isNull()))
+                .thenReturn(true);
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(mockResponse.getStatus()).isEqualTo(200);
+    }
+
+    @Test
     @DisplayName("should throw when caller holds no admin privileges at all")
     void shouldThrow_whenNoAdminPrivs() {
         assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class)

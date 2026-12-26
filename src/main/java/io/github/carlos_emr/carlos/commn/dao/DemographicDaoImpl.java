@@ -66,6 +66,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.demographic.data.DobSearchPattern;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeSearch;
+import io.github.carlos_emr.carlos.demographic.data.DemographicIdentitySearch;
 import io.github.carlos_emr.carlos.demographic.data.DemographicListSearch;
 import io.github.carlos_emr.carlos.demographic.dto.DemographicHeaderDTO;
 import io.github.carlos_emr.carlos.commn.dao.projection.DemographicName;
@@ -824,6 +825,65 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         var query = entityManager().createQuery(queryString, Demographic.class);
         parameters.forEach(query::setParameter);
         return query.setFirstResult(search.offset()).setMaxResults(search.limit() + 1).getResultList();
+    }
+
+    @Override
+    // The fragments contain fixed identifiers and parameter names; all patient values are bound.
+    @SuppressWarnings("java:S2077")
+    public List<Integer> findNumbersByIdentity(DemographicIdentitySearch search) {
+        if (search.asksNothing() || (search.among() != null && search.among().isEmpty())) {
+            return List.of();
+        }
+        Map<String, Object> parameters = new HashMap<>();
+        String queryString = "SELECT d.demographicNo FROM Demographic d WHERE 1=1"
+                + nameBeginnings("d.lastName", FIELD_LAST_NAME, search.lastNames(), parameters)
+                + nameBeginnings("d.firstName", "firstName", search.firstNames(), parameters)
+                + birthDateAlternatives(search.birthDates(), parameters);
+        if (search.among() == null) {
+            queryString += EXCLUDE_MERGED_JPQL;
+        } else {
+            queryString += " AND d.demographicNo IN (:among)";
+            parameters.put("among", search.among());
+        }
+        queryString += " ORDER BY d.lastName, d.firstName, d.demographicNo";
+        var query = entityManager().createQuery(queryString, Integer.class);
+        parameters.forEach(query::setParameter);
+        return query.getResultList();
+    }
+
+    private static String nameBeginnings(
+            String column, String parameter, List<String> beginnings, Map<String, Object> parameters) {
+        List<String> alternatives = new ArrayList<>();
+        for (String beginning : beginnings) {
+            String name = parameter + parameters.size();
+            parameters.put(name, escapeLike(beginning) + "%");
+            alternatives.add(column + " LIKE :" + name + " ESCAPE '!'");
+        }
+        return alternatives.isEmpty() ? "" : " AND (" + String.join(" OR ", alternatives) + ")";
+    }
+
+    private static String birthDateAlternatives(
+            List<DemographicIdentitySearch.BirthDate> birthDates, Map<String, Object> parameters) {
+        List<String> alternatives = new ArrayList<>();
+        for (DemographicIdentitySearch.BirthDate date : birthDates) {
+            String year = "year" + parameters.size();
+            parameters.put(year, "%04d".formatted(date.year()));
+            alternatives.add("(d.yearOfBirth = :" + year
+                    + twoDigits("d.monthOfBirth", PARAM_MONTH, date.month(), parameters)
+                    + twoDigits("d.dateOfBirth", "day", date.day(), parameters) + ")");
+        }
+        return alternatives.isEmpty() ? "" : " AND (" + String.join(" OR ", alternatives) + ")";
+    }
+
+    /** Some charts hold a month or a day without the leading zero. */
+    private static String twoDigits(
+            String column, String parameter, Integer number, Map<String, Object> parameters) {
+        if (number == null) {
+            return "";
+        }
+        String name = parameter + parameters.size();
+        parameters.put(name, List.of(String.valueOf(number), "%02d".formatted(number)));
+        return " AND " + column + " IN (:" + name + ")";
     }
 
     private static String patientListPredicate(DemographicListSearch search, java.util.Map<String, Object> parameters) {

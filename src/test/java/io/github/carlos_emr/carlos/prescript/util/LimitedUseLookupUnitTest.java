@@ -6,17 +6,21 @@ package io.github.carlos_emr.carlos.prescript.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.ResourceStorageDao;
 import io.github.carlos_emr.carlos.commn.model.ResourceStorage;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Hashtable;
+import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -125,6 +129,57 @@ class LimitedUseLookupUnitTest extends CarlosUnitTestBase {
         assertThat(notes.get(1).getType()).isEqualTo("R");
         assertThat(notes.get(1).getTxt()).isEqualTo("LU Authorization Period: 1 year");
         assertThat(LimitedUseLookup.getLUInfoForDin("00000000")).isNull();
+    }
+
+    @Test
+    void shouldReadNotesFromResourceStorage_whenConfiguredFileIsMissing() {
+        CarlosProperties.getInstance().setProperty(PROPERTY, directory.resolve("missing.xml").toString());
+        ResourceStorage stored = mock(ResourceStorage.class);
+        when(stored.getFileContents()).thenReturn(FORMULARY.getBytes(StandardCharsets.UTF_8));
+        when(resourceStorageDao.findActive(ResourceStorage.LU_CODES)).thenReturn(stored);
+
+        assertFakeNotes(LimitedUseLookup.getLUInfoForDin("90000001"));
+    }
+
+    @Test
+    void shouldLoadBundledFormularyOnce_whenConfiguredFileIsMissing() {
+        CarlosProperties.getInstance().setProperty(PROPERTY, directory.resolve("missing.xml").toString());
+
+        try (LogCapture logs = LogCapture.forLogger(DrugPriceLookup.class)) {
+            assertThat(LimitedUseLookup.getLUInfoForDin("02024152")).hasSize(2);
+            assertThat(LimitedUseLookup.getLUInfoForDin("02024152")).hasSize(2);
+
+            assertThat(logs.events()).filteredOn(event -> event.getLevel().isMoreSpecificThan(Level.WARN))
+                    .singleElement().satisfies(event -> assertThat(event.getMessage().getFormattedMessage()).contains(PROPERTY));
+        }
+        verify(resourceStorageDao, times(1)).findActive(ResourceStorage.LU_CODES);
+    }
+
+    @Test
+    void shouldReadNotesFromBundledFormulary_whenStoredResourceHasNoContents() {
+        ResourceStorage empty = mock(ResourceStorage.class);
+        when(resourceStorageDao.findActive(ResourceStorage.LU_CODES)).thenReturn(empty);
+
+        assertThat(LimitedUseLookup.getLUInfoForDin("02024152")).hasSize(2);
+    }
+
+    @Test
+    void shouldKeepOtherDrugs_whenOneDrugHasNoId() throws Exception {
+        Path file = directory.resolve("formulary.xml");
+        Files.writeString(file, FORMULARY.replace("<drug id='90000001'/>", "<drug/>"));
+        CarlosProperties.getInstance().setProperty(PROPERTY, file.toString());
+
+        assertFakeNotes(LimitedUseLookup.getLUInfoForDin("90000002"));
+    }
+
+    @Test
+    void shouldLeaveLookupEmpty_whenFormularyElementIsMissing() throws Exception {
+        Path file = directory.resolve("no-formulary.xml");
+        Files.writeString(file, "<extract/>");
+        CarlosProperties.getInstance().setProperty(PROPERTY, file.toString());
+
+        assertThat(LimitedUseLookup.getLUInfoForDin("90000001")).isNull();
+        assertThat(LimitedUseLookup.loaded).isFalse();
     }
 
     @Test

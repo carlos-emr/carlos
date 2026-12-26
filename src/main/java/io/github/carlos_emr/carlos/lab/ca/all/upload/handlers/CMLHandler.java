@@ -43,6 +43,7 @@ import java.util.ArrayList;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -93,8 +94,7 @@ public class CMLHandler implements MessageHandler {
             }
         } catch (Exception e) {
             MessageUploader.clean(fileId);
-            logger.error("Could not upload message: ", e);
-            MiscUtils.getLogger().error("Error", e);
+            logger.error("Could not upload message: {}", LogSafe.exceptionTrace(e));
             return null;
         }
         return ("success");

@@ -21,9 +21,11 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all.web;
 
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.model.Lab;
 import io.github.carlos_emr.carlos.commn.model.LabTest;
 import io.github.carlos_emr.carlos.lab.ca.all.util.CMLLabHL7Generator;
+import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -42,6 +44,7 @@ import org.mockito.MockedStatic;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 
 /**
@@ -210,6 +213,55 @@ class SubmitLabByForm2ActionTest extends CarlosWebTestBase {
                     // request values they were built from (DOB, accession, billing number).
                     .doesNotContain("private-sender", "BAR260403100000", "Test^Patient", "1234567890",
                             "19900101", "555-0100", "X1234567890", "1990-01-01", "ACC001", "B001");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            // A note line that is not a segment: the CML parser refuses the whole message.
+            "OBX|1|ST|7941^Test 1^|GENERAL|value 1|unit 1||N|||F||||20260403100000\nNTE|1|L|NOTE: first\nsecond line\n",
+            // The value is cut at a separator.
+            "OBX|1|ST|7941^Test 1^|GENERAL|value^ 1|unit 1||N|||F||||20260403100000\n",
+            // The abnormal flag is lost.
+            "OBX|1|ST|7941^Test 1^|GENERAL|value 1|unit 1|||||F||||20260403100000\n",
+            // The result is lost.
+            ""})
+    void shouldRefuseAndKeepTheForm_whenTheMessageCannotBeReadBack(String results) throws Exception {
+        cmlGeneratorMock = mockStatic(CMLLabHL7Generator.class);
+        cmlGeneratorMock.when(() -> CMLLabHL7Generator.generate(any())).thenReturn(
+                "MSH|^~\\&|CML|CML|OSCAR|OSCAR|20260403100000||ORU^R01|BAR1|P|2.3|||ER|AL\n"
+                        + "PID||||1234567890|Test^Patient||19900101|M|||||555-0100||||||X1234567890\n"
+                        + "ORC|RE|ACC001|||F|||||||B001^Doc^Test|||20260403100000\n"
+                        + "OBR|1|||UR^General Lab^L1^GENERAL LAB||20260403100000|20260403100000|||||||||B001^Doc^Test||||||||LAB|F\n"
+                        + results);
+
+        try (MockedStatic<Utilities> storage = mockStatic(Utilities.class)) {
+            assertThat(executeActionMethod(action, "saveManage")).isEqualTo("manage");
+
+            storage.verifyNoInteractions();
+        }
+        assertThat(action.getActionErrors()).containsExactly("The lab was not saved because CARLOS could not read "
+                + "back every result. Review the results and notes, then submit again.");
+        assertThat((int[]) mockRequest.getAttribute("submittedLabRows")).containsExactly(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CML", "GDML", "MDS"})
+    void shouldStoreTheLab_whenEveryResultIsReadBack(String labType) throws Exception {
+        replaceSpringUtilsBean(Hl7TextInfoDao.class, mock(Hl7TextInfoDao.class));
+        mockRequest.setParameter("labname", labType);
+        addTestRow(2);
+        mockRequest.setParameter("test_num", "2");
+        mockRequest.setParameter("test_1.codeVal", " 10^5  CFU. ");
+        mockRequest.setParameter("test_1.flag", "");
+        mockRequest.setParameter("test_1.labnotes", "first\r\nsecond | line");
+        mockRequest.setParameter("test_2.codeVal", "");
+
+        try (MockedStatic<Utilities> storage = mockStatic(Utilities.class)) {
+            // No path means that the file was not written, which ends the submission at this boundary.
+            executeActionMethod(action, "saveManage");
+
+            storage.verify(() -> Utilities.saveFile(any(), any()));
         }
     }
 }

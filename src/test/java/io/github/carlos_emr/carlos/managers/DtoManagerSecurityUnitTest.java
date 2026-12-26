@@ -349,7 +349,7 @@ public class DtoManagerSecurityUnitTest extends CarlosUnitTestBase {
         verify(dao).findDocumentDTOsByDemographicNo(DEMO_NO);
         logActionMock.verify(() -> LogAction.addLogSynchronous(
                 eq(mockLoggedInInfo), eq("DocumentManager.getDocumentDTOs"),
-                contains("demographicNo=" + DEMO_NO)));
+                isNull(), isNull(), eq(String.valueOf(DEMO_NO)), contains("demographicNo=" + DEMO_NO)));
     }
 
     @Test

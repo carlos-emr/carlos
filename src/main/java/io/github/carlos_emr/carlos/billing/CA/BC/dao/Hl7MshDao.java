@@ -100,10 +100,10 @@ public class Hl7MshDao extends AbstractDaoImpl<Hl7Msh> {
 		 * */
 	    String sql =  "SELECT new io.github.carlos_emr.carlos.billing.CA.BC.util.PathNetLabResults( msh, pid, orc, obr, patientLabRouting, " + PathNetLabResults.REPORT_STATUS_HQL + " )" +
                 "FROM Hl7Msh msh, Hl7Pid pid, Hl7Orc orc, Hl7Obr obr, PatientLabRouting patientLabRouting " +
-                "WHERE patientLabRouting.labNo = pid.id " +
+                "WHERE patientLabRouting.labNo = pid.messageId " +
                 "AND pid.id = orc.pidId " +
                 "AND pid.id = obr.pidId " +
-                "AND msh.messageId = pid.id " +
+                "AND msh.messageId = pid.messageId " +
                 "AND patientLabRouting.labType = :labType " +
                 "AND patientLabRouting.demographicNo = :demographicNo " +
                 "GROUP BY pid.id";
@@ -115,7 +115,7 @@ public class Hl7MshDao extends AbstractDaoImpl<Hl7Msh> {
     }
 
     public List<Integer> getLabResultsSince(Integer demographicNo, Date updateDate) {
-        String query = "select m.id from Hl7Msh m, PatientLabRouting p WHERE m.id = p.labNo and p.labType='BCP' and p.demographicNo = ?1 and (m.dateTime > ?2 or p.dateModified > ?3) ";
+        String query = "select m.messageId from Hl7Msh m, PatientLabRouting p WHERE m.messageId = p.labNo and p.labType='BCP' and p.demographicNo = ?1 and (m.dateTime > ?2 or p.dateModified > ?3) ";
         Query q = entityManager.createQuery(query);
 
         q.setParameter(1, demographicNo);

@@ -38,6 +38,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
@@ -146,7 +147,7 @@ public class EFormReportToolManagerImpl implements EFormReportToolManager {
             }
 
             Date dateStarted = new Date();
-
+            Set<String> tableColumns = eformReportToolDao.getColumnNames(eft);
 
             for (Object[] data : fdidList) {
                 Integer fdid = (Integer) data[0];
@@ -159,7 +160,7 @@ public class EFormReportToolManagerImpl implements EFormReportToolManager {
                     continue;
                 }
 
-                eformReportToolDao.populateReportTableItem(eft, values, fdid, demographicNo, dateFormCreated, providerNo);
+                eformReportToolDao.populateReportTableItem(eft, tableColumns, values, fdid, demographicNo, dateFormCreated, providerNo);
 
                 logger.debug("Added fdid " + fdid + " to table " + eft.getTableName());
             }

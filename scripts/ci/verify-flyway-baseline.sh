@@ -147,6 +147,16 @@ if [ "${PROV}" = "on" ]; then
     exit 1
   fi
 fi
+# measurementType.validation has no foreign key: a rule id the seed never created is taken later by
+# whatever rule the application adds first, which then refuses every reading of that type.
+DANGLING_RULES="SELECT GROUP_CONCAT(t.type ORDER BY t.type) FROM measurementType t LEFT JOIN validations v ON v.id=t.validation WHERE v.id IS NULL"
+UNBOUND_TYPES=$($MYSQL -N carlos_${PROV} -e "${DANGLING_RULES}")
+if [ "${UNBOUND_TYPES}" != "NULL" ]; then
+  echo "::error::measurement types name a validation rule that does not exist after migrate for ${PROV}: ${UNBOUND_TYPES}"
+  exit 1
+fi
+# The same migration on installs that already gave the ids away, on disposable schemas of this server.
+MYSQL_HOST=127.0.0.1 MYSQL_USER=root python3 ../../scripts/test-measurement-validation-migration.py
 PHCP_GROUPS=$($MYSQL -N carlos_${PROV} -e "SELECT COUNT(*) FROM dxphcpgroup")
 if [ "${PHCP_GROUPS:-0}" -lt 1 ]; then
   echo "::error::PHCP diagnosis grouping reference data missing after migrate for ${PROV}"
@@ -338,6 +348,12 @@ if [ "${PROV}" = "on" ]; then
     echo "::error::CARLOS EMR Ontario billing filename unique indexes are missing or malformed after adopted migrate"
     exit 1
   fi
+fi
+
+ADOPT_UNBOUND_TYPES=$($MYSQL -N "${ADOPT_DB}" -e "${DANGLING_RULES}")
+if [ "${ADOPT_UNBOUND_TYPES}" != "NULL" ]; then
+  echo "::error::measurement types name a validation rule that does not exist after adopted migrate for ${PROV}: ${ADOPT_UNBOUND_TYPES}"
+  exit 1
 fi
 
 ADOPT_TABLES=$($MYSQL -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${ADOPT_DB}' AND table_name<>'flyway_schema_history'")

@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.commn.dao.CdsImportUnitDao;
 import io.github.carlos_emr.carlos.demographic.cds.security.CdsNativeBaselineTestKeys;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportRetainedIndexService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportActorDto;
+import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportJobDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportReceiptDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportException;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionInitializer;
@@ -417,6 +418,181 @@ class CdsImportAbandonMariaDbIntegrationTest {
         assertThat(generation()).isEqualTo(released);
         assertThat(maintenance.isClinicalAccessBlocked()).isFalse();
         assertThat(ledger.status(census.run()).state()).isEqualTo("ABANDONED");
+    }
+
+    /**
+     * A file that cannot be read stops its run before anything is written, and the clinic stays
+     * closed because the operator may still resume it. Cancelling it is the operator's decision
+     * not to, and opens CARLOS again.
+     */
+    @Test
+    void shouldOpenCarlosAgain_whenARunThatWroteNothingIsCancelled() throws Exception {
+        for (String state : List.of("REVIEW_REQUIRED", "FAILED_BEFORE_WRITE")) {
+            String run = stoppedBeforeWriting(state);
+            activateStaleMaintenance();
+            worker().execute(run);
+            assertThat(maintenance.isClinicalAccessBlocked()).isTrue();
+            var stopped = ledger.summary(run);
+
+            ledger.cancel(run);
+            var cancelled = ledger.summary(run);
+            worker().execute(run);
+
+            assertThat(maintenance.isClinicalAccessBlocked()).isFalse();
+            assertThat(stopped).containsEntry("maintenanceActive", true);
+            // The operator sees that the release is under way, never that nothing is outstanding.
+            assertThat(cancelled)
+                    .containsEntry("maintenanceActive", true)
+                    .containsEntry("maintenanceReleaseState", "RELEASE_PENDING")
+                    .containsEntry("operationTerminal", false);
+            assertThat(ledger.status(run).state()).isEqualTo("CANCELLED_BEFORE_WRITE");
+            assertThat(ledger.summary(run))
+                    .containsEntry("maintenanceActive", false)
+                    .containsEntry("maintenanceReleaseState", "RELEASED")
+                    .containsEntry("maintenanceReleasePending", false)
+                    .containsEntry("cleanComplete", false);
+            assertThat(events(run)).contains("MAINTENANCE_RELEASE_VERIFIED");
+        }
+    }
+
+    @Test
+    void shouldKeepCarlosClosedAndSaySo_whenACancelledRunHasWrittenAChart() throws Exception {
+        Seeded census = census(chart("FAKE-CANCEL-WRITTEN"), OPERATOR.operator());
+        String unwritten = stoppedBeforeWriting("FAILED_BEFORE_WRITE");
+        activateStaleMaintenance();
+        long generation = generation();
+
+        ledger.cancel(census.run());
+        worker().execute(census.run());
+
+        assertThat(maintenance.isClinicalAccessBlocked()).isTrue();
+        assertThat(generation()).isEqualTo(generation);
+        assertThat(ledger.summary(census.run()))
+                .containsEntry("maintenanceActive", true)
+                .containsEntry("maintenanceReleaseState", "NOT_APPLICABLE");
+
+        // Cancelling another run that wrote nothing cannot open CARLOS over the held chart either.
+        ledger.cancel(unwritten);
+        worker().releaseCancelled(unwritten);
+        assertThat(maintenance.isClinicalAccessBlocked()).isTrue();
+        assertThat(ledger.summary(unwritten))
+                .containsEntry("maintenanceActive", true)
+                .containsEntry("maintenanceReleaseState", "RELEASE_DEFERRED");
+
+        abandon.abandon(census.run(), OPERATOR, census.run(), "cannot be completed");
+        assertThat(maintenance.isClinicalAccessBlocked()).isFalse();
+        assertThat(ledger.summary(unwritten))
+                .containsEntry("maintenanceActive", false)
+                .containsEntry("maintenanceReleaseState", "RELEASE_DEFERRED");
+
+        // Another cancel clears the old request and never takes the open window again.
+        long opened = generation();
+        ledger.cancel(unwritten);
+        worker().execute(unwritten);
+        assertThat(generation()).isEqualTo(opened);
+        assertThat(ledger.summary(unwritten))
+                .containsEntry("maintenanceActive", false)
+                .containsEntry("maintenanceReleaseState", "RELEASED")
+                .containsEntry("maintenanceReleasePending", false);
+    }
+
+    @Test
+    void shouldOpenCarlosAgain_whenTheWorkerOfACancelledRunDied() throws Exception {
+        String run = stoppedBeforeWriting("PLANNING");
+        activateStaleMaintenance();
+        ledger.cancel(run);
+        doAnswer(
+                        delivered -> {
+                            execute(
+                                    "UPDATE cds_import_run SET report_state='DELIVERED',"
+                                            + "cleanup_state='COMPLETE' WHERE id=?",
+                                    run);
+                            return null;
+                        })
+                .when(results)
+                .generate(eq(run), anyLong());
+
+        worker().superviseFatal(run);
+
+        // The supervisor only records the request; the dispatcher finds the run in the queue.
+        assertThat(ledger.status(run).state()).isEqualTo("FAILED_BEFORE_WRITE");
+        assertThat(ledger.summary(run))
+                .containsEntry("maintenanceActive", true)
+                .containsEntry("maintenanceReleaseState", "RELEASE_PENDING");
+        assertThat(ledger.pending("", 16)).extracting(CdsImportJobDto::id).contains(run);
+        worker().execute(run);
+        assertThat(maintenance.isClinicalAccessBlocked()).isFalse();
+        assertThat(ledger.summary(run)).containsEntry("maintenanceReleaseState", "RELEASED");
+    }
+
+    @Test
+    void shouldLeaveCarlosClosedForALaterFailure_whenTheReleasedRunOnlyDeliversItsReports()
+            throws Exception {
+        String released = stoppedBeforeWriting("REVIEW_REQUIRED");
+        activateStaleMaintenance();
+        ledger.cancel(released);
+        worker().execute(released);
+        assertThat(maintenance.isClinicalAccessBlocked()).isFalse();
+        assertThat(ledger.hasPendingReport(released)).isTrue();
+
+        String failed = stoppedBeforeWriting("FAILED_BEFORE_WRITE");
+        activateStaleMaintenance();
+        worker().execute(released);
+        assertThat(maintenance.isClinicalAccessBlocked()).isTrue();
+
+        ledger.cancel(failed);
+        worker().execute(failed);
+        assertThat(maintenance.isClinicalAccessBlocked()).isFalse();
+    }
+
+    /** The import worker with this database's real ledger, coordinator lock and window. */
+    private static CdsImportExecutionService worker() throws Exception {
+        var jobs = mock(CdsImportJobService.class);
+        var source = mock(CdsImportJobService.ReadContext.class);
+        when(jobs.loadContext(anyString())).thenReturn(source);
+        when(source.document())
+                .thenReturn(
+                        new io.github.carlos_emr.carlos.demographic.cdsimport.dto
+                                .CdsImportJobDocumentDto(
+                                null, OPERATOR, null, null, Path.of("/nonexistent")));
+        return new CdsImportExecutionService(
+                ledger,
+                mock(CdsImportUnitService.class),
+                jobs,
+                mock(CdsImportPlanningService.class),
+                mock(CdsImportNativeService.class),
+                mock(CdsImportAccessService.class),
+                context.getBean(CdsImportConfigurationService.class),
+                maintenance,
+                results,
+                context.getBean(CdsImportCoordinatorService.class),
+                mock(CdsImportFileVerificationService.class),
+                context.getBean(CdsImportTargetSafetyService.class),
+                mock(CdsImportFailureEvidenceService.class),
+                new CdsFieldParser());
+    }
+
+    /** A run whose source could not be read: no sealed plan, no chart and no unit. */
+    private static String stoppedBeforeWriting(String state) throws Exception {
+        String run = UUID.randomUUID().toString();
+        execute(
+                "INSERT INTO cds_import_run (id,submission_key,dry_run,report_state,"
+                        + "cleanup_state,safe_error_code,review_version,discovery_complete,"
+                        + "discovered_files,patient_xml_files,source_bytes,operator,provider_no,"
+                        + "source_namespace,profile,source_digest,options_digest,ruleset_digest,"
+                        + "snapshot_location,state,expected_patients,expected_units,owner_epoch,"
+                        + "cancel_requested,report_generation,created_at,updated_at,"
+                        + "resume_requested) VALUES (?,?,1,'DELIVERED','COMPLETE',"
+                        + "'CDS_XML_INVALID',0,0,1,1,100,?,'999998','census','omd-5.2',?,?,?,"
+                        + "'/nonexistent/job.json',?,0,0,2,0,1,NOW(6),NOW(6),0)",
+                run,
+                UUID.randomUUID().toString(),
+                OPERATOR.operator(),
+                hash("source", run),
+                hash("options", run),
+                hash("rules", run),
+                state);
+        return run;
     }
 
     @Test

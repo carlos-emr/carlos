@@ -217,7 +217,7 @@ class HrmConformanceHarnessUnitTest extends CarlosUnitTestBase {
         List<String> mrProviders = env.providerNosFor(mrDoc.getId());
         assertThat(mrProviders).containsExactlyInAnyOrder("999100", "999200");
 
-        // 3. Version chain (initial P -> amended C -> cancelled D) linked to initial root ID
+        // 3. Version chain (preliminary P -> changed and signed S -> cancelled C) linked to initial root ID
         List<HRMDocument> versionChain = env.documents.stream()
                 .filter(d -> "FAKE-VER-8001".equals(d.getSourceFacilityReportNo()))
                 .toList();
@@ -229,7 +229,7 @@ class HrmConformanceHarnessUnitTest extends CarlosUnitTestBase {
         assertThat(HrmReportStatusBanner.classify(versionChain.get(0).getReportStatus()).kind())
                 .isEqualTo(StatusKind.PRELIMINARY);
         assertThat(HrmReportStatusBanner.classify(versionChain.get(1).getReportStatus()).kind())
-                .isEqualTo(StatusKind.AMENDED);
+                .isEqualTo(StatusKind.FINAL);
         assertThat(HrmReportStatusBanner.classify(versionChain.get(2).getReportStatus()).kind())
                 .isEqualTo(StatusKind.CANCELLED);
 
@@ -662,9 +662,9 @@ class HrmConformanceHarnessUnitTest extends CarlosUnitTestBase {
             Provider np = new Provider();
             np.setProviderNo("999300");
             np.setPractitionerNoType("CNO");
-            when(providerDao.getProviderByPractitionerNo("123456")).thenReturn(p1);
-            when(providerDao.getProviderByPractitionerNo("654321")).thenReturn(p2);
-            when(providerDao.getProviderByPractitionerNo("87654321")).thenReturn(np);
+            when(providerDao.getProvidersByPractitionerNo("123456")).thenReturn(List.of(p1));
+            when(providerDao.getProvidersByPractitionerNo("654321")).thenReturn(List.of(p2));
+            when(providerDao.getProvidersByPractitionerNo("87654321")).thenReturn(List.of(np));
 
             DemographicDao demoDao = mock(DemographicDao.class);
             Demographic fakePatient = new Demographic();
@@ -699,8 +699,8 @@ class HrmConformanceHarnessUnitTest extends CarlosUnitTestBase {
             when(configDao.findSingletonForUpdate()).thenAnswer(inv -> Optional.of(config));
 
             HrmPollLockDao lockDao = mock(HrmPollLockDao.class);
-            when(lockDao.tryAcquireLease(anyString(), anyString(), any(), any(), anyString())).thenReturn(true);
-            when(lockDao.renewLease(anyString(), anyString(), any(), any(), anyString())).thenReturn(true);
+            when(lockDao.tryAcquireLease(anyString(), anyString(), any(), anyString())).thenReturn(true);
+            when(lockDao.renewLease(anyString(), anyString(), any(), anyString())).thenReturn(true);
             when(lockDao.releaseLease(anyString(), anyString(), any(), anyString())).thenReturn(true);
 
             HrmPollRunDao runDao = mock(HrmPollRunDao.class);

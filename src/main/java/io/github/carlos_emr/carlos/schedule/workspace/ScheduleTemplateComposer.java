@@ -132,6 +132,23 @@ public class ScheduleTemplateComposer {
     }
 
     /**
+     * The site a provider works at on a date, for the site rule of a move. Read from the same row, and at the
+     * same two moments, as {@link #codesInForce}.
+     *
+     * @param providerNo the provider
+     * @param date       the date
+     * @return the text the schedule setup stored with a working day: a site's name in a multisite clinic, its
+     *         placeholder {@code NONE}, or any other reason; {@code null} for a day not worked or without one
+     */
+    public String siteInForce(String providerNo, LocalDate date) {
+        ScheduleDate day = scheduleDateDao.findByProviderNoAndDate(providerNo, ScheduleWallClock.date(date));
+        if (!ScheduleShiftLoader.available(day) || day.getReason() == null || day.getReason().isBlank()) {
+            return null;
+        }
+        return day.getReason().trim();
+    }
+
+    /**
      * The slice that holds a minute: the same slicing as the strip drawn by {@link #events}, so the
      * rule checked is the one shown. That is the last slice whose drawn start
      * ({@code i * 1440 / length}, rounded down) is at or before the minute. For a length that divides

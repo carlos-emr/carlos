@@ -25,9 +25,11 @@ package io.github.carlos_emr.carlos.integration.ereferral.messaging;
 import ca.uhn.fhir.context.FhirContext;
 import io.github.carlos_emr.carlos.integration.fhir.utils.FhirJsonCompatibility;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.hl7.fhir.instance.model.api.IBaseResource;
 import org.hl7.fhir.r4.model.Appointment;
@@ -37,6 +39,7 @@ import org.hl7.fhir.r4.model.CodeableConcept;
 import org.hl7.fhir.r4.model.Coding;
 import org.hl7.fhir.r4.model.Communication;
 import org.hl7.fhir.r4.model.Extension;
+import org.hl7.fhir.r4.model.IdType;
 import org.hl7.fhir.r4.model.MessageHeader;
 import org.hl7.fhir.r4.model.OperationOutcome;
 import org.hl7.fhir.r4.model.Patient;
@@ -61,8 +64,14 @@ public final class EReferralMessageBundleBuilder {
     /** Shared thread-safe HAPI FHIR R4 context. */
     public static final FhirContext FHIR_R4 = FhirContext.forR4();
 
-    private static final String WORKFLOW_CODE_SYSTEM =
-            "http://ehealthontario.ca/fhir/CodeSystem/process-request-code";
+    private static final String TASK_PROFILE =
+            "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-eReferral-profile-Task";
+
+    private static final String UUID_ADDRESS = "urn:uuid:";
+
+    /** The people, organizations and places a referral names. */
+    private static final Set<String> SENT_WITH_REFERRAL = Set.of(
+            "Patient", "PractitionerRole", "Practitioner", "Organization", "Location", "HealthcareService");
 
     private EReferralMessageBundleBuilder() {
     }
@@ -139,31 +148,153 @@ public final class EReferralMessageBundleBuilder {
             String workflowKind,
             String statusReasonText,
             boolean needToBeSeen) {
+        return buildTaskBundle(
+                eventCode, messageHeaderId, inResponseToMessageHeaderId, sourceEndpoint, destinationEndpoint,
+                fhirServiceRequestId, taskStatus, workflowKind, statusReasonText,
+                needToBeSeen ? EReferralEventCode.NEED_TO_BE_SEEN_EXTENSION_URL : null);
+    }
+
+    /**
+     * Same as above for a reply to a partner: the guide versions publish the need-to-be-seen extension under different
+     * addresses, and the partner only recognises its own.
+     *
+     * @param needToBeSeenExtensionUrl String address to state "needs to be seen" under, or {@code null} to say nothing
+     */
+    public static Bundle buildTaskBundle(
+            EReferralEventCode eventCode,
+            String messageHeaderId,
+            String inResponseToMessageHeaderId,
+            String sourceEndpoint,
+            String destinationEndpoint,
+            String fhirServiceRequestId,
+            Task.TaskStatus taskStatus,
+            String workflowKind,
+            String statusReasonText,
+            String needToBeSeenExtensionUrl) {
         requireFamily(eventCode, EReferralEventCode.BundleFamily.TASK);
         Task task = new Task();
         task.setId("task-" + UUID.randomUUID());
+        task.getMeta().addProfile(TASK_PROFILE);
         task.setStatus(taskStatus != null ? taskStatus : Task.TaskStatus.RECEIVED);
-        task.setIntent(Task.TaskIntent.ORDER);
-        String codeVal = "ECONSULT".equals(workflowKind) ? "eConsult" : "eReferral";
-        task.setCode(new CodeableConcept().addCoding(new Coding(WORKFLOW_CODE_SYSTEM, codeVal, codeVal)));
+        // Fixed to this in guide 1.0.0 and left open in the earlier versions.
+        task.setIntent(Task.TaskIntent.PROPOSAL);
+        boolean econsult = "ECONSULT".equals(workflowKind);
+        // The versions of the guide give the codes different displays, so the name for people to read is the text.
+        task.setCode(new CodeableConcept()
+                .addCoding(new Coding()
+                        .setSystem(EReferralEventCode.TASK_CODE_SYSTEM)
+                        .setCode(econsult
+                                ? EReferralEventCode.TASK_CODE_ECONSULT : EReferralEventCode.TASK_CODE_EREFERRAL))
+                .setText(econsult ? "eConsult" : "eReferral"));
         if (fhirServiceRequestId != null && !fhirServiceRequestId.isBlank()) {
-            task.setFocus(new Reference("ServiceRequest/" + fhirServiceRequestId));
+            // The guide has the referral in basedOn; receivers such as CARLOS itself also look for it in focus.
+            String referral = "ServiceRequest/" + fhirServiceRequestId;
+            task.addBasedOn(new Reference(referral)).setFocus(new Reference(referral));
         }
         if (statusReasonText != null && !statusReasonText.isBlank()) {
             task.setStatusReason(new CodeableConcept().setText(statusReasonText));
         }
-        if (needToBeSeen) {
-            task.addExtension(new Extension(
-                    EReferralEventCode.NEED_TO_BE_SEEN_EXTENSION_URL, new BooleanType(true)));
+        if (needToBeSeenExtensionUrl != null) {
+            task.addExtension(new Extension(needToBeSeenExtensionUrl, new BooleanType(true)));
         }
         task.setAuthoredOn(new Date());
 
-        String taskRef = "Task/" + task.getIdElement().getIdPart();
         Bundle bundle = newBundle(
                 eventCode, messageHeaderId, sourceEndpoint, destinationEndpoint,
-                taskRef, inResponseToMessageHeaderId);
+                fullUrl(task), inResponseToMessageHeaderId);
         bundle.addEntry().setFullUrl(fullUrl(task)).setResource(task);
         return bundle;
+    }
+
+    /**
+     * Adds to a Task message the referral it is about, with the patient and the people and places the referral names, as
+     * the guide's Task bundle has them. Other entries, for example form answers and files, stay out.
+     *
+     * <p>The referral itself is sent as it was received, with its notes and with what is contained in it. So pass only
+     * a message of the partner this one goes to.</p>
+     *
+     * <p>In the result every reference leads to an entry of the message or to an address outside it. A {@code urn:}
+     * reference to something that is not sent is removed, because nobody could follow it.</p>
+     *
+     * @param taskMessage     Bundle built by {@code buildTaskBundle}
+     * @param referral        ServiceRequest the referral, an entry of {@code referralMessage}
+     * @param referralMessage Bundle the message the referral came in; its resources are changed, so pass a copy
+     */
+    public static void addReferral(Bundle taskMessage, ServiceRequest referral, Bundle referralMessage) {
+        List<Bundle.BundleEntryComponent> sent = new ArrayList<>();
+        referralMessage.getEntry().stream().filter(entry -> entry.getResource() == referral).forEach(sent::add);
+        // The list grows while it is read: a role brings its person and organization.
+        for (int i = 0; i < sent.size(); i++) {
+            for (Reference reference : referencesIn(sent.get(i).getResource())) {
+                Bundle.BundleEntryComponent named = findEntry(referralMessage, reference);
+                if (named != null && SENT_WITH_REFERRAL.contains(named.getResource().fhirType())
+                        && !sent.contains(named)) {
+                    sent.add(named);
+                }
+            }
+        }
+        for (Bundle.BundleEntryComponent entry : sent) {
+            if (!entry.hasFullUrl()) {
+                entry.setFullUrl(fullUrl(entry.getResource()));
+            }
+        }
+        for (Bundle.BundleEntryComponent entry : sent) {
+            for (Reference reference : referencesIn(entry.getResource())) {
+                Bundle.BundleEntryComponent named = findEntry(referralMessage, reference);
+                if (sent.contains(named)) {
+                    pointTo(reference, named.getFullUrl());
+                } else if (reference.hasReference() && reference.getReference().trim().startsWith("urn:")) {
+                    pointTo(reference, null);
+                }
+            }
+            if (entry.getResource() == referral) {
+                taskMessage.getEntry().stream().map(Bundle.BundleEntryComponent::getResource)
+                        .filter(Task.class::isInstance).map(Task.class::cast)
+                        .forEach(task -> {
+                            pointTo(task.getBasedOnFirstRep(), entry.getFullUrl());
+                            pointTo(task.getFocus(), entry.getFullUrl());
+                        });
+            }
+        }
+        sent.forEach(entry -> taskMessage.addEntry().setFullUrl(entry.getFullUrl()).setResource(entry.getResource()));
+    }
+
+    private static List<Reference> referencesIn(Resource resource) {
+        return FHIR_R4.newTerser().getAllPopulatedChildElementsOfType(resource, Reference.class);
+    }
+
+    /** @param address String the new address, or null to keep only what else the reference says, for example a name */
+    private static void pointTo(Reference reference, String address) {
+        // The library writes the address of a resource it linked while reading, so that link has to go first.
+        reference.setResource(null);
+        reference.setReference(address);
+    }
+
+    /** The entry a reference leads to, or null. As in the guide, a UUID may be in either case. */
+    private static Bundle.BundleEntryComponent findEntry(Bundle message, Reference reference) {
+        if (!reference.hasReference()) {
+            return null;
+        }
+        String address = reference.getReference().trim();
+        for (Bundle.BundleEntryComponent entry : message.getEntry()) {
+            if (entry.hasResource() && address.equalsIgnoreCase(entry.getFullUrl())) {
+                return entry;
+            }
+        }
+        // Some senders name the id of the resource instead, as Type/id or, in the samples of guide 1.0.0, as a UUID.
+        boolean uuid = address.regionMatches(true, 0, UUID_ADDRESS, 0, UUID_ADDRESS.length());
+        IdType id = new IdType(uuid ? address.substring(UUID_ADDRESS.length()) : address);
+        if (!id.hasIdPart() || !uuid && (id.isAbsolute() || !id.hasResourceType())) {
+            return null;
+        }
+        for (Bundle.BundleEntryComponent entry : message.getEntry()) {
+            if (entry.hasResource() && id.getIdPart().equalsIgnoreCase(entry.getResource().getIdElement().getIdPart())
+                    && (uuid ? SENT_WITH_REFERRAL.contains(entry.getResource().fhirType())
+                            : id.getResourceType().equals(entry.getResource().fhirType()))) {
+                return entry;
+            }
+        }
+        return null;
     }
 
     /**
@@ -309,12 +440,12 @@ public final class EReferralMessageBundleBuilder {
         String id = rawId != null ? rawId.trim() : "";
         if (!id.isEmpty()) {
             try {
-                return "urn:uuid:" + UUID.fromString(id);
+                return UUID_ADDRESS + UUID.fromString(id);
             } catch (IllegalArgumentException ignored) {
                 // Non-UUID resource id: derive deterministic RFC 4122 UUID v3.
             }
         }
         String seed = (resourceType != null ? resourceType : "Resource") + "/" + (id.isEmpty() ? UUID.randomUUID() : id);
-        return "urn:uuid:" + UUID.nameUUIDFromBytes(seed.getBytes(StandardCharsets.UTF_8));
+        return UUID_ADDRESS + UUID.nameUUIDFromBytes(seed.getBytes(StandardCharsets.UTF_8));
     }
 }

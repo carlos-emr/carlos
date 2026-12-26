@@ -139,6 +139,8 @@ class DemographicIdentifierPreservationMariaDbIntegrationTest {
     @Test
     void shouldReportConflict_withoutOverwritingAnOlderTransactionSnapshot() {
         assertThatThrownBy(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            // The default since MariaDB 11.6.2. DemographicUpdateDaoTransactionIntegrationTest covers servers without it.
+            jdbc.execute("SET SESSION innodb_snapshot_isolation = ON");
             Demographic cached = patients.getDemographicById(patientId);
             assertThat(cached.getSin()).isEqualTo("FAKE-SIN");
             try (var connection = source.getConnection();

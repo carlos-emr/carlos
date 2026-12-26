@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportPatientTableReadSupport.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 835,
+    "executableLines": 836,
     "lines": 99.04191616766467,
     "instructions": 98.81010594947026,
     "branches": 86.20102214650767,
-    "sourceBlob": "96afb6b3594ae29936590874ed5f2ae9e8f51681"
+    "sourceBlob": "fcf80bb48eeddb4eabcae25e10bfc44ac38610ce"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

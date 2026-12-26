@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.WcbContactPhone;
 
 import java.sql.ResultSet;
 import java.util.List;
+import java.util.Objects;
 
 import io.github.carlos_emr.Misc;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -710,7 +711,7 @@ public class TeleplanCorrectionFormWCB {
                 demo.getPostal(),
                 phone.area(),
                 phone.number(),
-                demo.getHin() + demo.getVer(),
+                Objects.toString(demo.getHin(), "") + Objects.toString(demo.getVer(), ""),
                 Misc.mysqlEscape(this.w_empname),
                 Misc.mysqlEscape(this.w_emparea),
                 Misc.mysqlEscape(this.w_empphone),

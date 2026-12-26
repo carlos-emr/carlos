@@ -64,7 +64,7 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <link rel="stylesheet" href="<%= request.getContextPath() %>/billing/billing.css">
-    <title>Teleplan Reconcilliation</title>
+    <title>Teleplan Reconcilliation - <fmt:message key="billing.bc.remittance.paidWithExplanation"/></title>
     <script language="JavaScript">
 
         function popupPage(vheight, vwidth, varpage) { //open a new popup window
@@ -89,7 +89,7 @@
         <th align='LEFT'><input type='button' name='print' value='Print'
                                 onClick='window.print()'></th>
         <th align='CENTER'><font face="Arial, Helvetica, sans-serif"
-                                 color="#FFFFFF">Teleplan Reconcilliation - Billed Report</font></th>
+                                 color="#FFFFFF">Teleplan Reconcilliation - <fmt:message key="billing.bc.remittance.paidWithExplanation"/></font></th>
         <th align='RIGHT'><input type='button' name='close' value='Close'
                                  onClick='window.close()'></th>
     </tr>

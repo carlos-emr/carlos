@@ -62,7 +62,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Core SMART-on-FHIR v2.0 OAuth2/OIDC Authorization Server orchestration service.
@@ -84,8 +88,20 @@ public class SmartAuthorizationService {
     /** Maximum lifetime of a single-use authorization code (60 seconds). */
     public static final Duration AUTH_CODE_TTL = Duration.ofSeconds(60);
 
+    /** Longest lifetime of an access token and of the identity token issued with it, whatever is configured. */
+    static final long MAX_ACCESS_TOKEN_SECONDS = 3600;
+
     /** Maximum lifetime of a staged browser consent handle (5 minutes). */
     public static final Duration CONSENT_STAGE_TTL = Duration.ofMinutes(5);
+
+    /** Longest state of an authorization request that is accepted and sent back. */
+    public static final int MAX_STATE_LENGTH = 512;
+
+    /** Keeps an authorization code that carries the nonce within the length the token endpoint accepts. */
+    private static final int MAX_NONCE_LENGTH = 512;
+
+    /** Leaves room for the longest list of scopes that a refresh may put into its access token. */
+    private static final int MAX_ACCESS_TOKEN_LENGTH = 2048;
 
     private static final String ERR_INVALID_REQUEST = "invalid_request";
     private static final String ERR_INVALID_GRANT = "invalid_grant";
@@ -102,6 +118,7 @@ public class SmartAuthorizationService {
     private static final String SCOPE_OFFLINE_ACCESS = "offline_access";
     private static final String REASON_ONEID_GRANT_MISSING = "ONEID_GRANT_MISSING";
     private static final String REASON_ACCOUNT_NOT_LIVE = "ACCOUNT_NOT_LIVE";
+    private static final String REASON_CLIENT_CHANGED = "CLIENT_CHANGED";
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final TypeReference<List<String>> STRING_LIST_TYPE = new TypeReference<>() {
@@ -116,6 +133,7 @@ public class SmartAuthorizationService {
             String grantedScopes,
             List<String> scopeList,
             String state,
+            String nonce,
             String codeChallenge,
             Long launchContextId,
             String providerNo,
@@ -153,7 +171,6 @@ public class SmartAuthorizationService {
             String clientAssertionType,
             String clientAssertion,
             String authorizationHeader,
-            String requestBaseUrl,
             String scope) {
 
         /** Backward-compatible constructor omitting the optional RFC 6749 §6 {@code scope} parameter. */
@@ -166,10 +183,9 @@ public class SmartAuthorizationService {
                 String clientIdParam,
                 String clientAssertionType,
                 String clientAssertion,
-                String authorizationHeader,
-                String requestBaseUrl) {
+                String authorizationHeader) {
             this(grantType, code, redirectUri, codeVerifier, refreshToken,
-                    clientIdParam, clientAssertionType, clientAssertion, authorizationHeader, requestBaseUrl, null);
+                    clientIdParam, clientAssertionType, clientAssertion, authorizationHeader, null);
         }
 
         @Override
@@ -211,6 +227,7 @@ public class SmartAuthorizationService {
     private final Clock clock;
     private final Cache<String, PendingConsent> pendingConsents;
     private AccountLivenessResolver accountLivenessResolver;
+    private TransactionOperations grantTransaction = TransactionOperations.withoutTransaction();
 
     /**
      * Constructs the SMART-on-FHIR v2.0 authorization server service with an inline fallback
@@ -293,6 +310,17 @@ public class SmartAuthorizationService {
     }
 
     /**
+     * Injects the transaction manager for the part of the token exchange that reads and writes the grant.
+     *
+     * @param transactionManager PlatformTransactionManager Spring bean
+     */
+    public void setTransactionManager(PlatformTransactionManager transactionManager) {
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        this.grantTransaction = template;
+    }
+
+    /**
      * Reports whether Ontario SMART-on-FHIR is enabled (zero SQL outside Ontario).
      *
      * @return Optional&lt;SmartPlatformConfig&gt; enabled configuration row or empty when disabled
@@ -311,18 +339,20 @@ public class SmartAuthorizationService {
     }
 
     /**
-     * Resolves the canonical FHIR R4 base URL ({@code <baseUrl>/fhir/r4}) from configuration or fallback.
+     * Resolves the canonical FHIR R4 base URL ({@code <baseUrl>/fhir/r4}) from the configuration. There is
+     * no fallback to the address of the request: whoever sends the request chooses that one, and the
+     * audience of a client assertion is compared with this URL.
      *
-     * @param config         SmartPlatformConfig active platform config
-     * @param requestBaseUrl String fallback base URL derived from incoming HTTPS request
+     * @param config SmartPlatformConfig active platform config
      * @return String canonical FHIR R4 base URL without trailing slash
+     * @throws SmartProtocolException 503 while no base URL is configured
      */
-    public String resolveFhirBaseUrl(SmartPlatformConfig config, String requestBaseUrl) {
+    public String resolveFhirBaseUrl(SmartPlatformConfig config) {
         String configured = config != null ? config.getFhirBaseUrl() : null;
-        String base = (configured != null && !configured.isBlank()) ? configured.trim() : requestBaseUrl;
-        if (base == null || base.isBlank()) {
+        if (configured == null || configured.isBlank()) {
             throw new SmartProtocolException(503, "temporarily_unavailable", "FHIR base URL not configured");
         }
+        String base = configured.trim();
         return base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
     }
 
@@ -352,8 +382,45 @@ public class SmartAuthorizationService {
     }
 
     /**
+     * Checks that the application may connect and that the address is registered for it, so that every
+     * further answer to the authorization request can go to that address.
+     *
+     * @param clientId    String client identifier of the request
+     * @param redirectUri String redirect address of the request
+     * @throws SmartProtocolException 400 when either is missing or not registered
+     */
+    @Transactional(readOnly = true)
+    public void requireRegisteredCallback(String clientId, String redirectUri) {
+        requireEnabledSmartConfig();
+        clientOfCallback(clientId, redirectUri);
+    }
+
+    private SmartClient clientOfCallback(String clientId, String redirectUri) {
+        SmartClient client = clientDao.findByClientId(clientId)
+                .filter(SmartClient::isEnabled)
+                .orElseThrow(() -> new SmartProtocolException(400, "unauthorized_client", "Unknown or disabled SMART client"));
+        if (redirectUri == null || !parseRedirectUris(client.getRedirectUrisJson()).contains(redirectUri)) {
+            throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "redirect_uri does not match registered URI");
+        }
+        originValidator.validateHttpsUri(redirectUri, "redirect_uri");
+        return client;
+    }
+
+    /** The same for a request without a {@code nonce}. */
+    @Transactional(readOnly = true)
+    public PendingConsent stageAuthorizeRequest(
+            String clientId, String redirectUri, String responseType, String scope, String state, String aud,
+            String launchToken, String codeChallenge, String codeChallengeMethod, String correlationId) {
+        return stageAuthorizeRequest(clientId, redirectUri, responseType, scope, state, aud, launchToken,
+                codeChallenge, codeChallengeMethod, null, correlationId);
+    }
+
+    /**
      * Validates an incoming {@code GET|POST /fhir/r4/smart/authorize} EHR-launch request and stages
      * an opaque consent handle for {@code /smart/consent}.
+     *
+     * @param nonce String optional value the application wants back in the identity token
+     *              (OpenID Connect Core 3.1.2.1)
      */
     @Transactional(readOnly = true)
     public PendingConsent stageAuthorizeRequest(
@@ -366,31 +433,25 @@ public class SmartAuthorizationService {
             String launchToken,
             String codeChallenge,
             String codeChallengeMethod,
-            String requestBaseUrl,
+            String nonce,
             String correlationId) {
         SmartPlatformConfig config = requireEnabledSmartConfig();
-        String expectedAud = resolveFhirBaseUrl(config, requestBaseUrl);
+        String expectedAud = resolveFhirBaseUrl(config);
+        SmartClient client = clientOfCallback(clientId, redirectUri);
 
         if (!"code".equals(responseType)) {
             throw new SmartProtocolException(400, "unsupported_response_type", "Only response_type=code is supported");
         }
-        if (state == null || state.isBlank() || state.length() > 512) {
+        if (state == null || state.isBlank() || state.length() > MAX_STATE_LENGTH) {
             throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "Valid state parameter is required");
+        }
+        if (nonce != null && nonce.length() > MAX_NONCE_LENGTH) {
+            throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "nonce parameter is too long");
         }
         if (aud == null || !normalizeUrl(aud).equals(normalizeUrl(expectedAud))) {
             throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "Invalid aud parameter");
         }
         SmartPkceValidator.validateChallenge(codeChallenge, codeChallengeMethod);
-
-        SmartClient client = clientDao.findByClientId(clientId)
-                .filter(SmartClient::isEnabled)
-                .orElseThrow(() -> new SmartProtocolException(400, "unauthorized_client", "Unknown or disabled SMART client"));
-
-        List<String> registeredRedirects = parseRedirectUris(client.getRedirectUrisJson());
-        if (redirectUri == null || !registeredRedirects.contains(redirectUri)) {
-            throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "redirect_uri does not match registered URI");
-        }
-        originValidator.validateHttpsUri(redirectUri, "redirect_uri");
 
         List<SmartScopeParser.ParsedScope> validatedScopes =
                 SmartScopeParser.validateAgainstAllowlist(scope, client.getAllowedScopes());
@@ -438,6 +499,10 @@ public class SmartAuthorizationService {
             throw new SmartProtocolException(401, "login_required", "Clinician account is no longer active");
         }
 
+        if (asksForIdToken(canonicalScope)) {
+            idTokenIssuer.requireSigningKey();
+        }
+
         String handle = SmartSecretHasher.generateOpaqueToken();
         PendingConsent staged = new PendingConsent(
                 handle,
@@ -447,6 +512,7 @@ public class SmartAuthorizationService {
                 canonicalScope,
                 scopeTokens,
                 state,
+                nonce,
                 codeChallenge,
                 launchCtx.getId(),
                 launchCtx.getProviderNo(),
@@ -498,6 +564,20 @@ public class SmartAuthorizationService {
     }
 
     /**
+     * Ends a staged consent request that CARLOS itself refuses, before or in place of the clinician's
+     * decision, and records why.
+     *
+     * @param handle        String opaque consent handle
+     * @param providerNo    String provider signed in now, who need not be the one the launch belongs to
+     * @param reason        String fixed reason for the audit log
+     * @param correlationId String correlation id of the request
+     */
+    public void refuseConsent(String handle, String providerNo, String reason, String correlationId) {
+        abandonPendingConsent(handle).ifPresent(staged -> recordAudit(providerNo, staged.demographicNo(),
+                OP_CONSENT_DECISION, staged.clientId(), OUTCOME_DENIED, correlationId, reason));
+    }
+
+    /**
      * Processes a clinician's approve/deny consent submission at {@code POST /smart/consent},
      * verifying clinician identity, #3903 patient-chart authorization, single-use launch consumption,
      * and issuing a single-use authorization code (&lt;= 60s TTL).
@@ -516,6 +596,8 @@ public class SmartAuthorizationService {
         if (staff == null || staff.getLoggedInSecurity() == null || staff.getLoggedInProviderNo() == null) {
             throw new SmartProtocolException(403, ERR_ACCESS_DENIED, "Authenticated clinician required");
         }
+        // The entry of the application may have changed while the clinician was asked.
+        clientOfCallback(staged.clientId(), staged.redirectUri());
         boolean identityMatches = Objects.equals(staff.getLoggedInSecurity().getSecurityNo(), staged.securityNo())
                 && Objects.equals(staff.getLoggedInProviderNo(), staged.providerNo());
         boolean chartAuthorized = identityMatches
@@ -556,7 +638,7 @@ public class SmartAuthorizationService {
             return new ConsentOutcome(staged.redirectUri(), staged.state(), null, ERR_ACCESS_DENIED);
         }
 
-        String rawCode = SmartSecretHasher.generateOpaqueToken();
+        String rawCode = newToken(staged.nonce());
         SmartAuthorization auth = new SmartAuthorization();
         auth.setGrantId(UUID.randomUUID().toString());
         auth.setClientId(staged.clientId());
@@ -587,14 +669,58 @@ public class SmartAuthorizationService {
     /**
      * Handles {@code POST /fhir/r4/smart/token} for {@code authorization_code} and
      * {@code refresh_token} grants.
+     *
+     * <p>The client is authenticated before the transaction begins: that step may ask the partner's server
+     * for its keys, and a request that waits for it must not hold a database connection meanwhile.</p>
+     *
+     * <p>The grant runs at {@code READ_COMMITTED}: {@link SmartReplayProtectionService} uses up the code in a
+     * transaction of its own, and this one then writes the same row. On the default repeatable
+     * snapshot MariaDB 11.8 refuses that second write with error 1020
+     * ({@code innodb_snapshot_isolation}).</p>
      */
-    @Transactional
     public Map<String, Object> exchangeToken(TokenRequest request, String correlationId) {
         SmartPlatformConfig config = requireEnabledSmartConfig();
-        String fhirBaseUrl = resolveFhirBaseUrl(config, request.requestBaseUrl());
+        String fhirBaseUrl = resolveFhirBaseUrl(config);
         String tokenEndpoint = fhirBaseUrl + "/smart/token";
         SmartClient client = authenticateClient(request, tokenEndpoint);
+        try {
+            return grantTransaction.execute(
+                    status -> exchangeGrant(config, fhirBaseUrl, client, request, correlationId));
+        } catch (RefreshTokenGoneException gone) {
+            throw refuseUsedRefreshToken(gone.prior, client, correlationId);
+        }
+    }
 
+    /**
+     * Ends the family of a refresh token that another request used up or revoked first. This runs after the
+     * exchange has been rolled back: it changes the rows that the exchange may still have locked.
+     */
+    private SmartProtocolException refuseUsedRefreshToken(
+            SmartAuthorization prior, SmartClient client, String correlationId) {
+        boolean revoked = authorizationDao.findByGrantId(prior.getGrantId())
+                .map(current -> SmartAuthorization.STATUS_REVOKED.equals(current.getStatus()))
+                .orElse(true);
+        String reason = revoked ? "CONCURRENT_REVOCATION" : "REFRESH_TOKEN_REUSE";
+        revokeEntireGrant(prior, reason, clock.instant());
+        recordAudit(prior.getProviderNo(), prior.getDemographicNo(), "SMART_REFRESH_ROTATE",
+                client.getClientId(), OUTCOME_DENIED, correlationId, reason);
+        return new SmartProtocolException(400, ERR_INVALID_GRANT,
+                revoked ? "Refresh grant was concurrently revoked" : "Refresh token already rotated");
+    }
+
+    /** Another request used up or revoked this refresh token first; rolls the exchange back. */
+    private static final class RefreshTokenGoneException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+        private final transient SmartAuthorization prior;
+
+        private RefreshTokenGoneException(SmartAuthorization prior) {
+            super("refresh token already used or revoked", null, false, false);
+            this.prior = prior;
+        }
+    }
+
+    private Map<String, Object> exchangeGrant(SmartPlatformConfig config, String fhirBaseUrl, SmartClient client,
+            TokenRequest request, String correlationId) {
         if ("authorization_code".equals(request.grantType())) {
             return handleAuthorizationCodeGrant(config, fhirBaseUrl, client, request, correlationId);
         }
@@ -618,7 +744,7 @@ public class SmartAuthorizationService {
         if (loadEnabledSmartConfigInternal().isEmpty()) {
             throw new SmartProtocolException(404, ERR_NOT_FOUND, "SMART FHIR server is disabled");
         }
-        if (rawAccessToken == null || rawAccessToken.isBlank() || rawAccessToken.length() > 512) {
+        if (rawAccessToken == null || rawAccessToken.isBlank() || rawAccessToken.length() > MAX_ACCESS_TOKEN_LENGTH) {
             throw new SmartProtocolException(401, ERR_INVALID_TOKEN, "Missing or malformed bearer token");
         }
         Instant now = clock.instant();
@@ -656,6 +782,7 @@ public class SmartAuthorizationService {
                     auth.getClientId(), OUTCOME_DENIED, correlationId, REASON_ACCOUNT_NOT_LIVE);
             throw new SmartProtocolException(401, ERR_INVALID_TOKEN, "Clinician account is no longer active");
         }
+        String narrowedScopes = carriedText(rawAccessToken);
         return new SmartPrincipal(
                 auth.getGrantId(),
                 auth.getClientId(),
@@ -664,7 +791,7 @@ public class SmartAuthorizationService {
                 auth.getDemographicNo(),
                 auth.getEncounterId(),
                 auth.getServiceRequestId(),
-                auth.getGrantedScopes(),
+                narrowedScopes != null ? narrowedScopes : auth.getGrantedScopes(),
                 auth.getOneIdBrowserGrantId(),
                 auth.getAuthMethod());
     }
@@ -701,6 +828,7 @@ public class SmartAuthorizationService {
         }
 
         SmartPkceValidator.verify(request.codeVerifier(), auth.getCodeChallenge());
+        requireStillRegistered(client, auth, OP_TOKEN_EXCHANGE, now, correlationId);
 
         // Evaluate all pre-issuance checks BEFORE claiming the code so any REQUIRES_NEW revocation
         // executes while outer TX1 holds zero row locks on fhir_smart_authorization.
@@ -737,16 +865,19 @@ public class SmartAuthorizationService {
             throw new SmartProtocolException(400, ERR_INVALID_GRANT, "Clinician account is no longer active");
         }
 
-        long accessTtlSec = boundedTtl(config.getAccessTokenTtlSeconds(), 60, 3600);
-        long refreshTtlSec = boundedTtl(config.getRefreshTokenTtlSeconds(), 300, 86400);
+        long accessTtlSec = boundedTtl(config.getAccessTokenTtlSeconds(), 60, MAX_ACCESS_TOKEN_SECONDS);
         Instant accessExp = capExpiry(now.plusSeconds(accessTtlSec), cap);
         Instant grantExp = requestsOffline
-                ? capExpiry(now.plusSeconds(refreshTtlSec), cap)
+                ? capExpiry(now.plus(maximumGrantLifetime(config, auth.getGrantedScopes())), cap)
                 : accessExp;
         if (!accessExp.isAfter(now)) {
             revokeEntireGrant(auth, "ONEID_GRANT_EXPIRED", now);
             throw new SmartProtocolException(400, ERR_INVALID_GRANT, "Bound session lifetime exhausted");
         }
+
+        // Signed before the code is used up: a signing problem must not cost the clinician the launch.
+        String idToken = issueIdToken(
+                auth, auth.getGrantedScopes(), carriedText(request.code()), fhirBaseUrl, now, accessExp);
 
         int claimed = replayProtectionService.consumeCodeAtomically(auth.getId(), now);
         if (claimed != 1) {
@@ -778,7 +909,8 @@ public class SmartAuthorizationService {
 
         recordAudit(auth.getProviderNo(), auth.getDemographicNo(), "SMART_TOKEN_ISSUED",
                 client.getClientId(), OUTCOME_SUCCESS, correlationId, null);
-        return buildTokenResponse(auth, fhirBaseUrl, rawAccessToken, rawRefreshToken, now, accessExp);
+        return buildTokenResponse(
+                auth, auth.getGrantedScopes(), idToken, rawAccessToken, rawRefreshToken, now, accessExp);
     }
 
     private Map<String, Object> handleRefreshTokenGrant(
@@ -815,14 +947,17 @@ public class SmartAuthorizationService {
         if (!now.isBefore(prior.getExpiresAt())) {
             throw new SmartProtocolException(400, ERR_INVALID_GRANT, "Refresh token expired");
         }
+        requireStillRegistered(client, prior, "SMART_REFRESH_ROTATE", now, correlationId);
 
-        // RFC 6749 §6: optional scope parameter may narrow granted scopes, never escalate them.
-        String effectiveScopes = prior.getGrantedScopes();
-        if (request.scope() != null && !request.scope().isBlank()) {
-            List<SmartScopeParser.ParsedScope> narrowed =
-                    SmartScopeParser.validateAgainstAllowlist(request.scope(), prior.getGrantedScopes());
-            effectiveScopes = SmartScopeParser.format(narrowed);
+        // RFC 6749 section 6: a refresh may ask for fewer scopes than were approved, never for more. That
+        // narrows this access token only; the refresh token keeps what the clinician approved.
+        boolean narrows = request.scope() != null && !request.scope().isBlank();
+        if (narrows && !SmartScopeParser.covers(prior.getGrantedScopes(), request.scope())) {
+            throw new SmartProtocolException(400, "invalid_scope", "Requested scope exceeds the approved scopes");
         }
+        String effectiveScopes = narrows
+                ? SmartScopeParser.format(SmartScopeParser.parse(request.scope()))
+                : prior.getGrantedScopes();
 
         if (!isNativeAccountLive(prior.getSecurityNo(), prior.getProviderNo())) {
             revokeEntireGrant(prior, REASON_ACCOUNT_NOT_LIVE, now);
@@ -831,15 +966,18 @@ public class SmartAuthorizationService {
             throw new SmartProtocolException(400, ERR_INVALID_GRANT, "Clinician account is no longer active");
         }
 
-        int rotated = replayProtectionService.consumeRefreshAtomically(prior.getId(), now);
-        if (rotated != 1) {
-            revokeEntireGrant(prior, "REFRESH_TOKEN_REUSE", now);
-            throw new SmartProtocolException(400, ERR_INVALID_GRANT, "Refresh token already rotated");
+        long accessTtlSec = boundedTtl(config.getAccessTokenTtlSeconds(), 60, MAX_ACCESS_TOKEN_SECONDS);
+        Instant accessExp = capExpiry(now.plusSeconds(accessTtlSec), prior.getExpiresAt());
+        String idToken = issueIdToken(prior, effectiveScopes, null, fhirBaseUrl, now, accessExp);
+
+        // First the old token, then the renewed grant, in this one transaction. A revocation from elsewhere
+        // either came first, and nothing is left to use up here, or it waits for this row and then finds the
+        // renewed grant as well.
+        if (authorizationDao.consumeRefreshAtomically(prior.getId(), now) != 1) {
+            throw new RefreshTokenGoneException(prior);
         }
 
-        long accessTtlSec = boundedTtl(config.getAccessTokenTtlSeconds(), 60, 3600);
-        Instant accessExp = capExpiry(now.plusSeconds(accessTtlSec), prior.getExpiresAt());
-        String newAccessToken = SmartSecretHasher.generateOpaqueToken();
+        String newAccessToken = newToken(narrows ? effectiveScopes : null);
         String newRefreshToken = SmartSecretHasher.generateOpaqueToken();
 
         SmartAuthorization next = new SmartAuthorization();
@@ -853,7 +991,7 @@ public class SmartAuthorizationService {
         next.setOneIdBrowserGrantId(null);
         next.setAuthMethod(prior.getAuthMethod());
         next.setRedirectUri(prior.getRedirectUri());
-        next.setGrantedScopes(effectiveScopes);
+        next.setGrantedScopes(prior.getGrantedScopes());
         next.setCodeChallenge(prior.getCodeChallenge());
         next.setAccessTokenHash(SmartSecretHasher.sha256Hex(newAccessToken));
         next.setAccessExpiresAt(accessExp);
@@ -866,21 +1004,28 @@ public class SmartAuthorizationService {
         next.setLastUpdateDate(now);
         authorizationDao.persist(next);
 
-        // Guard against concurrent revocation racing with rotation: if prior was concurrently
-        // revoked or the account became inactive before commit, revoke the family and fail closed.
-        boolean concurrentlyRevoked = authorizationDao.findByGrantId(prior.getGrantId())
-                .map(rechecked -> SmartAuthorization.STATUS_REVOKED.equals(rechecked.getStatus()))
-                .orElse(false);
-        if (concurrentlyRevoked || !isNativeAccountLive(prior.getSecurityNo(), prior.getProviderNo())) {
-            revokeEntireGrant(next, "CONCURRENT_REVOCATION", now);
-            recordAudit(prior.getProviderNo(), prior.getDemographicNo(), "SMART_REFRESH_ROTATE",
-                    client.getClientId(), OUTCOME_DENIED, correlationId, "CONCURRENT_REVOCATION");
-            throw new SmartProtocolException(400, ERR_INVALID_GRANT, "Refresh grant was concurrently revoked");
-        }
-
         recordAudit(prior.getProviderNo(), prior.getDemographicNo(), "SMART_REFRESH_ROTATED",
                 client.getClientId(), OUTCOME_SUCCESS, correlationId, null);
-        return buildTokenResponse(next, fhirBaseUrl, newAccessToken, newRefreshToken, now, accessExp);
+        return buildTokenResponse(next, effectiveScopes, idToken, newAccessToken, newRefreshToken, now, accessExp);
+    }
+
+    /**
+     * Refuses a grant that goes beyond what is registered for the application today. A save that takes
+     * something away ends the grants of that moment, but not a consent page that a clinician has still open.
+     * The scopes are not quietly reduced: a renewed refresh token must have the scope of the one it replaces
+     * (RFC 6749 section 6).
+     */
+    private void requireStillRegistered(
+            SmartClient client, SmartAuthorization auth, String operation, Instant now, String correlationId) {
+        if (SmartScopeParser.covers(client.getAllowedScopes(), auth.getGrantedScopes())
+                && parseRedirectUris(client.getRedirectUrisJson()).contains(auth.getRedirectUri())) {
+            return;
+        }
+        revokeEntireGrant(auth, REASON_CLIENT_CHANGED, now);
+        recordAudit(auth.getProviderNo(), auth.getDemographicNo(), operation,
+                client.getClientId(), OUTCOME_DENIED, correlationId, REASON_CLIENT_CHANGED);
+        throw new SmartProtocolException(
+                400, ERR_INVALID_GRANT, "The registration of the client no longer allows this grant");
     }
 
     private SmartClient authenticateClient(TokenRequest request, String tokenEndpoint) {
@@ -943,9 +1088,41 @@ public class SmartAuthorizationService {
         return providerNo == null || providerNo.isBlank() || accountLivenessResolver.isProviderLive(providerNo);
     }
 
+    private static boolean asksForIdToken(String scopes) {
+        return SmartScopeParser.containsScope(scopes, "openid");
+    }
+
+    /** The signed identity token, or null when these scopes do not ask for one. */
+    private String issueIdToken(SmartAuthorization auth, String scopes, String nonce, String fhirBaseUrl,
+            Instant now, Instant accessExp) {
+        return asksForIdToken(scopes)
+                ? idTokenIssuer.issueIdToken(
+                        fhirBaseUrl, auth.getClientId(), auth.getProviderNo(),
+                        SmartScopeParser.containsScope(scopes, "fhirUser"), nonce, now, accessExp)
+                : null;
+    }
+
+    /**
+     * An authorization code or an access token: a random part and, after a dot, a text that belongs to this
+     * one token. A code carries the nonce of the launch, an access token the scopes of a refresh that asked
+     * for fewer than were approved. The application brings the text back with the token, so that a restart
+     * in between loses nothing. It cannot change it, because a token is found only by the hash of the whole.
+     */
+    private static String newToken(String carried) {
+        String random = SmartSecretHasher.generateOpaqueToken();
+        return carried == null ? random : random + "."
+                + Base64.getUrlEncoder().withoutPadding().encodeToString(carried.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String carriedText(String token) {
+        int dot = token.indexOf('.');
+        return dot < 0 ? null : new String(Base64.getUrlDecoder().decode(token.substring(dot + 1)), StandardCharsets.UTF_8);
+    }
+
     private Map<String, Object> buildTokenResponse(
             SmartAuthorization auth,
-            String fhirBaseUrl,
+            String scopes,
+            String idToken,
             String rawAccessToken,
             String rawRefreshToken,
             Instant now,
@@ -954,14 +1131,12 @@ public class SmartAuthorizationService {
         resp.put("access_token", rawAccessToken);
         resp.put("token_type", "Bearer");
         resp.put("expires_in", Math.max(1L, Duration.between(now, accessExp).getSeconds()));
-        resp.put("scope", auth.getGrantedScopes());
+        resp.put("scope", scopes);
         if (rawRefreshToken != null) {
             resp.put("refresh_token", rawRefreshToken);
         }
-        if (SmartScopeParser.containsScope(auth.getGrantedScopes(), "openid")
-                && SmartScopeParser.containsScope(auth.getGrantedScopes(), "fhirUser")) {
-            resp.put("id_token", idTokenIssuer.issueIdToken(
-                    fhirBaseUrl, auth.getClientId(), auth.getProviderNo(), now, accessExp));
+        if (idToken != null) {
+            resp.put("id_token", idToken);
         }
         if (auth.getDemographicNo() != null) {
             resp.put("patient", String.valueOf(auth.getDemographicNo()));
@@ -1033,6 +1208,20 @@ public class SmartAuthorizationService {
         } catch (Exception e) {
             throw new SmartProtocolException(401, ERR_INVALID_CLIENT, "Malformed client_assertion");
         }
+    }
+
+    /**
+     * Tells how long a grant with these scopes can last. Renewing the access does not extend it, and
+     * the end of a ONE ID session ends it earlier.
+     *
+     * @param config        SmartPlatformConfig configured token lifetimes
+     * @param grantedScopes String space-delimited scopes of the grant
+     * @return Duration longest lifetime, counted from the token exchange
+     */
+    public static Duration maximumGrantLifetime(SmartPlatformConfig config, String grantedScopes) {
+        return Duration.ofSeconds(SmartScopeParser.containsScope(grantedScopes, SCOPE_OFFLINE_ACCESS)
+                ? boundedTtl(config.getRefreshTokenTtlSeconds(), 300, 86400)
+                : boundedTtl(config.getAccessTokenTtlSeconds(), 60, MAX_ACCESS_TOKEN_SECONDS));
     }
 
     private static long boundedTtl(int configured, long minSec, long maxSec) {

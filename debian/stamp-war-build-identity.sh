@@ -11,7 +11,7 @@
 # CARLOS_WAR skipped that step and shipped with whatever identity it was built
 # under -- usually none -- so a package built that way could not be told apart
 # from a bare source build. This rewrites the two keys in place; every other
-# key (build.version, build.date) is left as the WAR's own build wrote it.
+# key (build.version, build.date, build.assets) is left as the WAR's own build wrote it.
 #
 # Usage: stamp-war-build-identity.sh <war> <job-name> <build-number>
 set -eu

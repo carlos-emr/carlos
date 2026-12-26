@@ -22,4 +22,11 @@
 package io.github.carlos_emr.carlos.commn.dto;
 
 /** One current review projection; pending remains capped at two as in the paged view. */
-public record CdsImportReviewSummaryDto(String id, String state, String errorCode, long pending, long inactiveDrafts) { }
+public record CdsImportReviewSummaryDto(String id, String state, String errorCode, long pending, long inactiveDrafts) {
+    /** What a reader needs to know is "none", "one" or "more than one". */
+    private static final long PENDING_CAP = 2;
+
+    public CdsImportReviewSummaryDto {
+        pending = Math.min(pending, PENDING_CAP);
+    }
+}

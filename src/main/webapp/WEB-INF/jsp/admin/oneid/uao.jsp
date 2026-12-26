@@ -43,6 +43,9 @@
     <c:if test="${oneIdUaoSuccess eq true}">
         <div class="alert alert-success" role="status"><fmt:message key="oneid.admin.uao.savedSuccess"/></div>
     </c:if>
+    <c:if test="${not empty oneIdUaoErrorKey}">
+        <div class="alert alert-danger" role="alert"><fmt:message key="${oneIdUaoErrorKey}"/></div>
+    </c:if>
     <c:if test="${not empty oneIdUaoError}">
         <div class="alert alert-danger" role="alert"><carlos:encode value="${oneIdUaoError}" context="html"/></div>
     </c:if>
@@ -52,6 +55,8 @@
         <div class="card-body">
             <form method="post" action="${pageContext.request.contextPath}/admin/oneId/uao">
                 <input type="hidden" name="operation" value="save"/>
+                <%-- No maxlength on these fields: the browser would drop the extra digit without a
+                     word, and the rest can be another clinician's number. The server refuses it. --%>
                 <div class="row g-3">
                     <div class="col-md-3">
                         <label class="form-label" for="providerNo"><fmt:message key="oneid.admin.uao.providerNo"/></label>

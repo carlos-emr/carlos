@@ -26,10 +26,11 @@ package io.github.carlos_emr.carlos.hospitalReportManager;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.OmdCds;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.xml.bind.JAXBException;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.text.SimpleDateFormat;
-import java.util.Calendar;
+import java.util.Locale;
 import javax.xml.parsers.ParserConfigurationException;
 import org.xml.sax.SAXException;
 
@@ -40,6 +41,12 @@ import org.xml.sax.SAXException;
  * @since 2026-12-19
  */
 public final class HRMReportParser {
+
+    /**
+     * Largest stored report that CARLOS opens or exports (64 MiB, as the CDS export). It is more than the
+     * largest report accepted from HRM, because earlier versions stored larger ones.
+     */
+    public static final int MAX_STORED_REPORT_BYTES = 64 * 1024 * 1024;
 
     private static final String DATE_TIME_PATTERN = "yyyy-MM-dd HH:mm:ss";
 
@@ -52,31 +59,18 @@ public final class HRMReportParser {
      * Respiratory reports, falling back to the primary report event timestamp.
      *
      * @param report HRMReport parsed report (may be {@code null})
-     * @return String formatted timestamp in the observation/event calendar's time zone, or {@code ""}
+     * @return String formatted timestamp in the clinic's time zone, as the report page shows it; only the year or
+     *         {@code YYYY-MM} when the hospital gave no more; {@code ""} when it gave no date
      */
     public static String getAppropriateDateStringFromReport(HRMReport report) {
-        if (report == null) {
+        HRMReport.StatedDate stated = report == null ? null : report.getStatedDate();
+        if (stated == null) {
             return "";
         }
-        Calendar resolved = null;
-        String reportClass = report.getFirstReportClass();
-        if (isImagingOrCardioClass(reportClass)) {
-            for (HRMReport.AccompanyingObservation obs : report.getAccompanyingObservations()) {
-                if (obs.observationTime() != null) {
-                    resolved = obs.observationTime();
-                    break;
-                }
-            }
+        if (stated.partial() != null) {
+            return stated.partial();
         }
-        if (resolved == null) {
-            resolved = report.getFirstReportEventTime();
-        }
-        if (resolved == null) {
-            return "";
-        }
-        SimpleDateFormat formatter = new SimpleDateFormat(DATE_TIME_PATTERN);
-        formatter.setTimeZone(resolved.getTimeZone());
-        return formatter.format(resolved.getTime());
+        return new SimpleDateFormat(DATE_TIME_PATTERN, Locale.ROOT).format(stated.start().getTime());
     }
 
     /**
@@ -89,6 +83,28 @@ public final class HRMReportParser {
      */
     public static HRMReport parseReport(LoggedInInfo loggedInInfo, String hrmReportFileLocation) {
         return HrmXmlReader.readAndParseFile(hrmReportFileLocation);
+    }
+
+    /**
+     * Tells why {@link #parseReport} returned {@code null}: whether the stored file is there and exceeds
+     * {@link #MAX_STORED_REPORT_BYTES}.
+     *
+     * @param hrmReportFileLocation String filename or stored path of the XML report
+     * @return boolean {@code false} also when the file is missing, or lies outside {@code DOCUMENT_DIR}
+     */
+    public static boolean isTooLarge(String hrmReportFileLocation) {
+        return HrmXmlReader.isTooLarge(hrmReportFileLocation);
+    }
+
+    /**
+     * Tells whether {@link #parseReport} would find a file with content for a stored location. The file is not read.
+     *
+     * @param hrmReportFileLocation String filename or stored path of the XML report
+     * @param documentDirectory     File the {@code DOCUMENT_DIR} to look in
+     * @return boolean {@code false} also when the location is blank or lies outside the directory
+     */
+    public static boolean isStored(String hrmReportFileLocation, File documentDirectory) {
+        return HrmXmlReader.isStored(hrmReportFileLocation, documentDirectory);
     }
 
     /**

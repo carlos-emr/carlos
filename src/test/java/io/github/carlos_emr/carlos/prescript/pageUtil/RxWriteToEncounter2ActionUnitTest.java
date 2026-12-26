@@ -502,6 +502,34 @@ class RxWriteToEncounter2ActionUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(tmpDao);
     }
 
+    /** Such text waits beside the editor until its provider discards it; nothing can be saved on that version. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldWriteToTheChartAndKeepTheDraft_whenItWasTypedForAnOlderVersion(boolean unsignedVisitNote) throws Exception {
+        CaseManagementTmpSave draft = referencedDraft();
+        CaseManagementNote older = new CaseManagementNote();
+        older.setId(7L);
+        older.setDemographic_no("42");
+        older.setProviderNo("999998");
+        older.setSigned(true);
+        older.setUpdate_date(new Date(0));
+        when(notes.getNote("7")).thenReturn(older);
+        when(notes.getTmpSave("999998", "42", "0")).thenReturn(draft);
+        when(notes.getNewerRevision(draft)).thenReturn(new CaseManagementNote());
+        note.setId(9L);
+        if (!unsignedVisitNote) when(notes.getLastSaved("0", "42", "999998")).thenReturn(null);
+
+        new RxWriteToEncounter2Action().execute();
+
+        assertThat(response.getHeader("X-Carlos-Encounter-Write")).isEqualTo("written");
+        if (unsignedVisitNote) {
+            assertThat(submittedRevision().getNote()).isEqualTo("existing text\nexact prescription text");
+        } else {
+            verify(notes).saveNoteSimple(argThat(saved -> saved.getNote().endsWith("\n\nexact prescription text")));
+        }
+        verify(tmpDao, never()).removeCaptured(anyInt());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"newer-note", "unknown-note-time", "unknown-draft-time"})
     void shouldPreserveBothVersions_whenReferencedNoteIsNewerThanDraftOrCannotBeCompared(String state) throws Exception {
@@ -639,7 +667,7 @@ class RxWriteToEncounter2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(persistedDrafts).containsExactlyEntriesOf(Map.of(18, "newer autosaved text"));
         assertThat(submittedRevision().getNote()).isEqualTo("draft text\nexact prescription text");
         verify(tmpDao).removeCaptured(17);
-        verify(tmpDao, never()).remove(anyString(), anyInt(), anyInt());
+        verifyNoMoreInteractions(tmpDao);
     }
 
     @Test

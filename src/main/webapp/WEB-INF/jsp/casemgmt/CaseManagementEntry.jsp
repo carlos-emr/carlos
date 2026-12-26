@@ -40,9 +40,12 @@
 <%-- Updated by Eugene Petruhin on 24 dec 2008 while fixing #2459538 --%>
 <%-- Updated by Eugene Petruhin on 09 jan 2009 while fixing #2482832 & #2494061 --%>
 
+<%@ page import="io.github.carlos_emr.carlos.casemgmt.web.GroupNoteCopies"%>
 <%@ page import="io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean"%>
 
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -53,6 +56,7 @@
 <fmt:message var="draftSaveFailedLabel" key="encounter.draftSaveFailed.msg"/>
 <fmt:message var="draftSaveConflictLabel" key="encounter.draftSaveConflict.msg"/>
 <fmt:message var="draftSavedLabel" key="encounter.draftSaved.msg"/>
+<fmt:message var="groupNoteReplaceText" key="encounter.groupNote.replaceCopies.msg"/>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
 
@@ -177,9 +181,16 @@
             if (!validateSignStatus()) {
                 if (!confirm(str4)) return false;
             }
-
+            askToReplaceGroupNoteCopies(document.caseManagementEntryForm.replaceGroupNote);
 
             return true;
+        }
+
+        // The other charts a group note was entered in keep their version unless the user chooses otherwise at this save.
+        function askToReplaceGroupNoteCopies(answer) {
+            if (!answer) return;
+            var charts = Number(answer.dataset.groupNoteCharts);
+            answer.value = String(charts > 0 && confirm(answer.dataset.question.replace('{0}', charts)));
         }
 
         function toggleGroupNote(el) {
@@ -194,6 +205,15 @@
         var legacyAutosavePending = false;
         var legacyAutosaveStopped = false;
         var legacyAutosaveSuspended = false;
+        // Opened by a plain link, the note is not locked yet and no draft of it is kept. The first
+        // change sends a draft at once, which takes the lock.
+        var legacyEditing = true;
+
+        function startLegacyEditing() {
+            if (legacyEditing) return;
+            legacyEditing = true;
+            autoSave();
+        }
 
         function showLegacyAutosaveStatus(state, text) {
             var status = document.getElementById('legacyAutosaveStatus');
@@ -217,7 +237,7 @@
 
         function autoSave() {
             clearTimeout(legacyAutosaveTimer);
-            if (legacyAutosavePending || legacyAutosaveStopped) return;
+            if (!legacyEditing || legacyAutosavePending || legacyAutosaveStopped) return;
             XMLHttpRequestObject = window.XMLHttpRequest ? new XMLHttpRequest()
                 : window.ActiveXObject ? new ActiveXObject("Microsoft.XMLHTTP") : false;
             if (XMLHttpRequestObject) {
@@ -290,6 +310,10 @@
         });
 
         function init() {
+            var form = document.caseManagementEntryForm;
+            legacyEditing = form.dataset.lockPending !== 'true';
+            form.addEventListener('input', startLegacyEditing);
+            form.addEventListener('change', startLegacyEditing);
             setTimer();
             window.opener.location.reload(true);
         }
@@ -309,8 +333,11 @@
         //get programId
         String pId = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.resolve(request);
         if (pId == null) pId = "";
+        pageContext.setAttribute("groupNoteCharts", GroupNoteCopies.chartsToAskAbout(
+                LoggedInInfo.getLoggedInInfoFromSession(request), form.getCaseNote(), pId));
     %>
-    <form name="caseManagementEntryForm" id="caseManagementEntryForm" action="<%=request.getContextPath() %>/CaseManagementEntry" method="post">
+    <%@ include file="/WEB-INF/jsp/casemgmt/outdatedDraft.jspf" %>
+    <form name="caseManagementEntryForm" id="caseManagementEntryForm" data-lock-pending="${carlos:forHtmlAttribute(caseManagementEntryForm.lockPending)}" action="<%=request.getContextPath() %>/CaseManagementEntry" method="post">
         <% if (io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) != null) { %>
         <input type="hidden" name="chartContext" value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>"/>
         <% } %>
@@ -324,10 +351,15 @@
         </c:if>
         <input type="hidden" name="caseNote.program_no" value="<carlos:encode value='<%= pId %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="method" value="save"/>
+        <input type="hidden" name="replaceGroupNote" value="false" data-group-note-charts="${groupNoteCharts}"
+               data-question="${carlos:forHtmlAttribute(groupNoteReplaceText)}"/>
         <input type="hidden" name="noteId" value="<carlos:encode value='<%= String.valueOf(form.getCaseNote().getId() == null || form.getCaseNote().getId() <= 0 ? 0 : form.getCaseNote().getId()) %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="encounterDraftId" value="${carlos:forHtmlAttribute(encounterDraftId)}">
     <input type="hidden" name="encounterDraftEditor"
            value="<carlos:encode value='<%= java.util.UUID.randomUUID().toString() %>' context="htmlAttribute"/>">
+        <%-- A second click on Save and Exit is answered like the first one, which has stored the note. --%>
+        <input type="hidden" name="carlosFormSubmission"
+               value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.CHART_NOTE_EXIT, request.getParameter("demographicNo")) %>' context="htmlAttribute"/>">
         <c:if test="${param.from=='casemgmt'||requestScope.from=='casemgmt'}">
             <input type="hidden" name="from" value="casemgmt"/>
         </c:if>

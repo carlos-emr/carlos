@@ -95,7 +95,7 @@ public class MDSLabHL7Generator {
 	 */
 	private static void buildMSH(StringBuilder sb, String billingNo, String accession, String nowDateTime) {
 		sb.append("MSH|^~\\&|MDS||||").append(nowDateTime).append("||ORU|")
-			.append(billingNo).append("-").append(accession).append("-1")
+			.append(escapeText(billingNo)).append("-").append(escapeText(accession)).append("-1")
 			.append("|P^|2.3.0|||NE|ER\n");
 	}
 
@@ -110,7 +110,7 @@ public class MDSLabHL7Generator {
 	 * @param accession accession string whose first two characters are used as the lab code (default "LA")
 	 */
 	private static void buildZLB(StringBuilder sb, String accession) {
-		sb.append("ZLB||").append(accession.length() > 2 ? accession.substring(0, 2) : "LA")
+		sb.append("ZLB||").append(accession.length() > 2 ? escapeText(accession.substring(0, 2)) : "LA")
 			.append("||55 QUEEN ST TORONTO M5C 1R6 1(877)849-3637|30||MDS|MDS\n");
 	}
 
@@ -153,17 +153,17 @@ public class MDSLabHL7Generator {
 				: testCode;
 
 			String testName = safeWithDefault(test.getName(), "TEST");
-			String units = safe(test.getCodeUnit());
-			String value = safe(test.getCodeValue());
+			String units = escapeText(test.getCodeUnit());
+			String value = escapeText(test.getCodeValue());
 			String refRange = buildMDSReferenceRange(test);
-			String flag = safe(test.getFlag());
+			String flag = escapeText(test.getFlag());
 
-			sb.append("ZMN||").append(testName.toUpperCase().replaceAll("\\s+", ""))
-				.append("||").append(testName)
+			sb.append("ZMN||").append(escapeText(testName.toUpperCase().replaceAll("\\s+", "")))
+				.append("||").append(escapeText(testName))
 				.append("|").append(units)
 				.append("|").append(value)
-				.append("|").append(refRange)
-				.append("|").append(zmnCode)
+				.append("|").append(escapeText(refRange))
+				.append("|").append(escapeText(zmnCode))
 				.append("|").append(flag)
 				.append("|1000\n"); // Group 1000 matches ZRG above
 
@@ -212,12 +212,12 @@ public class MDSLabHL7Generator {
 	 * @param nowYear the four-digit year used as the prefix for the patient identifier
 	 */
 	private static void buildPID(StringBuilder sb, Lab lab, String accession, String nowYear) {
-		sb.append("PID|||").append(nowYear).append("-").append(accession)
-			.append("|-|").append(safeUpper(lab.getLastName())).append("^")
-			.append(safeUpper(lab.getFirstName())).append("^||")
-			.append(formatDob(lab.getDob())).append("|").append(safe(lab.getSex()))
-			.append("|||||").append(safe(lab.getPhone()))
-			.append("||||||X").append(safe(lab.getHin())).append("\n");
+		sb.append("PID|||").append(nowYear).append("-").append(escapeText(accession))
+			.append("|-|").append(escapeText(safeUpper(lab.getLastName()))).append("^")
+			.append(escapeText(safeUpper(lab.getFirstName()))).append("^||")
+			.append(formatDob(lab.getDob())).append("|").append(escapeText(lab.getSex()))
+			.append("|||||").append(escapeText(lab.getPhone()))
+			.append("||||||X").append(escapeText(lab.getHin())).append("\n");
 	}
 
 	// PV1 segment - Field 8 (referring), Field 9 (CC if exists), Field 17 (admitting)
@@ -234,19 +234,19 @@ public class MDSLabHL7Generator {
 	 * @param providerFullName full name of the primary ordering provider (already formatted/uppercased)
 	 */
 	private static void buildPV1(StringBuilder sb, Lab lab, String billingNo, String providerFullName) {
-		sb.append("PV1||R|^^^^^^^^|||||-").append(billingNo).append("^")
-			.append(providerFullName).append("^^^^DR.|");
+		sb.append("PV1||R|^^^^^^^^|||||-").append(escapeText(billingNo)).append("^")
+			.append(escapeText(providerFullName)).append("^^^^DR.|");
 
 		if (lab.getCc() != null && !lab.getCc().isEmpty()) {
 			String firstCc = lab.getCc().split(";")[0].trim();
 			if (!firstCc.isEmpty()) {
 				CCDoctor doctor = parseCCDoctor(firstCc);
-				sb.append("-").append(doctor.billing).append("^").append(doctor.name).append("^^^^DR.^^^^^^^-1");
+				sb.append("-").append(escapeText(doctor.billing)).append("^").append(escapeText(doctor.name)).append("^^^^DR.^^^^^^^-1");
 			}
 		}
 
-		sb.append("||||||||-").append(billingNo).append("^")
-			.append(providerFullName).append("^^^^DR.^^^^^^^-0||||||||||||||||||||||||1|||")
+		sb.append("||||||||-").append(escapeText(billingNo)).append("^")
+			.append(escapeText(providerFullName)).append("^^^^DR.^^^^^^^-0||||||||||||||||||||||||1|||")
 			.append(formatDate(lab.getLabReqDate())).append("\n");
 	}
 
@@ -268,7 +268,7 @@ public class MDSLabHL7Generator {
 	 * @param accession the accession identifier to insert (expected without year prefix)
 	 */
 	private static void buildZCT(StringBuilder sb, String accession) {
-		sb.append("ZCT||").append(accession).append("||").append(accession).append("|||\n");
+		sb.append("ZCT||").append(escapeText(accession)).append("||").append(escapeText(accession)).append("|||\n");
 	}
 
 	// OBR and OBX segments for each test
@@ -319,7 +319,7 @@ public class MDSLabHL7Generator {
 	 */
 	private static void appendObr(StringBuilder sb, int obrCounter, String testCode, String testDate) {
 		sb.append("OBR||").append(100 + obrCounter).append("||")
-			.append(testCode).append("|||")
+			.append(escapeText(testCode)).append("|||")
 			.append(testDate).append("|||||||").append(testDate)
 			.append("||||||MDS^MDS|||||||R\n");
 	}
@@ -340,30 +340,30 @@ public class MDSLabHL7Generator {
 		String obxSubId = testCode;
 
 		sb.append("OBX|1|")
-			.append(safeWithDefault(test.getCodeType(), "ST")).append("|")
-			.append(obxIdentifier).append("^")
-			.append(safeUpper(test.getName(), "TEST"))
+			.append(escapeText(safeWithDefault(test.getCodeType(), "ST"))).append("|")
+			.append(escapeText(obxIdentifier)).append("^")
+			.append(escapeText(safeUpper(test.getName(), "TEST")))
 			.append("^L|")
-			.append(obxSubId)
+			.append(escapeText(obxSubId))
 			.append("|")
-			.append(safe(test.getCodeValue()))
-			.append("|").append(safe(test.getCodeUnit()))
-			.append("|").append(refRange)
-			.append("|").append(safe(test.getFlag()))
-			.append("|||").append(safeWithDefault(test.getStat(), "F"))
+			.append(escapeText(test.getCodeValue()))
+			.append("|").append(escapeText(test.getCodeUnit()))
+			.append("|").append(escapeText(refRange))
+			.append("|").append(escapeText(test.getFlag()))
+			.append("|||").append(escapeText(safeWithDefault(test.getStat(), "F")))
 			.append("||").append(getBlockedStatus(test))
 			.append("|||10^100 INTERNATIONAL BLVD TORONTO M9W 6J6 1(877)849-3637^L\n");
 	}
 
 	/**
-	 * Appends an NTE segment for the test's notes when present.
+	 * Appends one NTE segment for each line of the test's notes.
 	 *
-	 * @param sb the StringBuilder to append the segment to
-	 * @param test the LabTest whose notes will be written as an NTE segment
+	 * @param sb the StringBuilder to append the segments to
+	 * @param test the LabTest whose notes will be written as NTE segments
 	 */
 	private static void appendNotesNte(StringBuilder sb, LabTest test) {
-		if (test.getNotes() != null && !test.getNotes().isEmpty()) {
-			sb.append("NTE||L|^").append(test.getNotes()).append("\n");
+		for (String line : noteLines(test.getNotes())) {
+			sb.append("NTE||L|^").append(escapeText(line)).append("\n");
 		}
 	}
 
@@ -376,7 +376,7 @@ public class MDSLabHL7Generator {
 	 * @param accession the accession identifier to include in the ZCT fields
 	 */
 	private static void appendZctForAccession(StringBuilder sb, String accession) {
-		sb.append("ZCT||").append(accession).append("||").append(accession).append("|||\n");
+		sb.append("ZCT||").append(escapeText(accession)).append("||").append(escapeText(accession)).append("|||\n");
 	}
 
 	// Add ZPD segment if any test is BLOCKED
@@ -486,7 +486,7 @@ public class MDSLabHL7Generator {
 	 */
 	private static void appendZclForDoctor(StringBuilder sb, String billing, String name, String ccFlag) {
 		sb.append("ZCL||-")
-			.append(billing).append("^").append(name)
+			.append(escapeText(billing)).append("^").append(escapeText(name))
 			.append("^^^^DR.^^^^^^^LP||||01|2|LP||||").append(ccFlag)
       		.append("\n");
 	}

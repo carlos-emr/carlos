@@ -427,6 +427,17 @@ un-indexed names (`comments`, `labnotes`, `note`) still block on the same
 shapes, and a measurement saved from the browser with such a comment lands in
 the `measurements` table intact.
 
+The JSON body of an Ontario eReferral message
+(`POST /carlos/fhir/r4/$process-message`) has the same difficulty: a note arrives
+as `json.entry.array_3.resource.note.array_0.text`. One more anchored pattern in
+that file exempts the fields in which people write sentences (among them notes,
+reasons, comments, descriptions, allergic reactions, dosages, consent
+instructions, attachment titles, the narrative, communications, form questions
+and answers) from the six families that misread prose, with the same trade-off.
+The other values of a message (names, addresses, coded terms, links, the data of
+an attachment), and XSS in every field, stay inspected.
+`scripts/waf/check-clinical-policy.py` pins both sides (`fhir-message-*`).
+
 Everything the survey, the per-row patterns and the form list exempt keeps the
 CRS **XSS** family inspected: those rules did not fire on any measured prose
 shape at paranoia level 1, and legacy views still render some stored values
@@ -1152,7 +1163,7 @@ export EDOC_NAV_DOCUMENT_STORE=/var/lib/carlos-emr/CarlosDocument/carlos/documen
 # privileges in the test DB; lab-upload-signed-feed finds its decrypted copies here by content.
 export LAB_UPLOAD_DOCUMENT_STORE=/var/lib/carlos-emr/CarlosDocument/carlos/document
 # With the journal unit named, those two checks also read the server log for their injected failure and
-# assert it shows the database's own error at ERROR and no Hibernate HHH000099 (#4436). Unset,
+# assert it names the database's refusal at ERROR, by type only, and no Hibernate HHH000099 (#4436). Unset,
 # both fault checks require server-log proof. Needs a user who can read the
 # journal (root in the VM).
 export LAB_UPLOAD_JOURNAL_UNIT=carlos-emr
@@ -1996,7 +2007,7 @@ for ordinary Print and Paste after any signature event or recovery.
 
 **A "timed-out" save with a clean application log usually means the WAF ate the
 request.** A ModSecurity block returns nginx's 403 page and the request **never
-reaches Tomcat**, so it appears in `/var/log/nginx/access.log` and in
+reaches Tomcat**, so it appears in `/var/log/nginx/carlos-emr-access.log` and in
 `/var/log/carlos-emr/modsec/modsec_audit.log` (JSON, one transaction per line —
 the matched rule ids, the argument, and the matched bytes are all in
 `messages[].details`) but not in Tomcat's access log. `carlos-ctl waf tail`

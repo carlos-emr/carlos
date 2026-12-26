@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
+# test_oauth_access_tokens_remain_live_with_their_original_credentials, by José Martínez Ríos
+# (#5395), was contributed under AGPL-3.0-only and stays under it.
+# See docs/legal/relicensing/outside-authors-2026-12-24.md.
 """Integrity contract for the generated OSCAR 19 import manifests.
 
 These tests gate what the manifest is allowed to ship: every table
@@ -799,6 +802,20 @@ class TestPropsManifest(unittest.TestCase):
             if spec["d"] == "translate":
                 self.assertIn(spec.get("t"), ("docpath", "drugref"), key)
 
+    def test_tickler_email_settings_are_reported_instead_of_carried(self):
+        """CARLOS has no tickler e-mail. A clinic that used it in OSCAR 19 must
+        read so in the import report, and its other tickler settings still come over."""
+        dropped = ("tickler_email_enabled", "tickler_email_from_address", "tickler_email_subject",
+                   "tickler_email_provider_enabled", "tickler_email_provider_from_address",
+                   "tickler_email_provider_subject")
+        carried = ("tickler_warn_period", "tickler_default_assigned_provider", "tickler.default_sort_order")
+        # each value differs from the OSCAR 19 default, so that no baseline comparison hides the key
+        entries = [(key, "FAKE-setting") for key in dropped + carried]
+        translated = o19props.translate_all(entries, documents_root="/tmp/example")
+        self.assertEqual({k: d for k, d, _ in translated["rows"]},
+                         {**dict.fromkeys(dropped, "dropped-flag"), **dict.fromkeys(carried, "carry")})
+        self.assertEqual(sorted(k for k, _ in translated["fragment"]), sorted(carried))
+
     def test_ldap_prefix_escalates(self):
         rules = dict(o19map_props.PREFIX_RULES)
         self.assertEqual(rules["ldap."]["advisory"], "ldap")
@@ -1301,6 +1318,22 @@ class TestAdaptiveAndHeldColumns(unittest.TestCase):
                                   for c in entry.get("renames", {}).values())
                     self.assertFalse(
                         {c.lower() for c in adaptive | held} & mapped)
+
+    def test_every_carlos_column_the_map_leaves_unfilled_is_ruled(self):
+        for province, data in self.profiles():
+            for table, entry in data["TABLES"].items():
+                if entry["class"] not in ("copy", "merge"):
+                    continue
+                with self.subTest(province=province, table=table):
+                    ruled = {c.lower() for part in ("cols", "value_exprs",
+                                                    "dropped", "adaptive",
+                                                    "held")
+                             for c in entry.get(part, ())}
+                    ruled.update(c.lower()
+                                 for c in entry.get("renames", {}).values())
+                    self.assertEqual(
+                        [], [c for c in data["CARLOS_COLUMNS"][table]
+                             if c.lower() not in ruled])
 
     def test_every_adaptive_rule_names_a_type_and_its_origin(self):
         for province, data in self.profiles():

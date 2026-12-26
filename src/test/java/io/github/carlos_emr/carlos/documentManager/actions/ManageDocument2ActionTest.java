@@ -364,6 +364,68 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
+    /** Uploads and received faxes are stored with patient -1; the viewer posts "no patient yet" as 0. */
+    @ParameterizedTest @CsvSource({"ajax,-1", "legacy,-1", "ajax,0", "legacy,0"})
+    void shouldAssignTheChosenPatient_whenDocumentHasNoPatientYet(String entry, int storedOwner) {
+        Document document = prepareMetadata();
+        var history = createAndRegisterMock(io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory.class);
+        var ownership = storedOwnership(storedOwner);
+
+        request.setParameter("filedPatient", "0");
+        request.setParameter("demog", "20");
+        metadata(entry);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(ownership).singleElement().satisfies(link -> assertThat(link.getId().getModuleId()).isEqualTo(20));
+        verify(history).record(any(), eq(document), eq(java.util.Set.of()), eq(20), eq(true));
+        assertThat(metadataTransactions.commits).isOne();
+    }
+
+    @ParameterizedTest @CsvSource({"ajax,-1", "legacy,-1", "ajax,0", "legacy,0"})
+    void shouldSaveMetadataOnly_whenNoPatientIsChosenForAnUnassignedDocument(String entry, String chosen) {
+        prepareMetadata();
+        var ownership = storedOwnership(-1);
+
+        request.setParameter("filedPatient", "0");
+        request.setParameter("demog", chosen);
+        metadata(entry);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(ownership).singleElement().satisfies(link -> assertThat(link.getId().getModuleId()).isEqualTo(-1));
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"ajax", "legacy"})
+    void shouldRefuseTheAssignment_whenAnotherUserAssignedTheDocumentFirst(String entry) {
+        prepareMetadata();
+        var ownership = storedOwnership(-1);
+        // The other user's save commits while this one waits for the document row.
+        Document document = documentDao.find(42);
+        when(documentDao.findForPageMutation(42)).thenAnswer(call -> {
+            ownership.set(0, patientLink(10));
+            return document;
+        });
+
+        request.setParameter("filedPatient", "0");
+        request.setParameter("demog", "20");
+        metadata(entry);
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(ownership).singleElement().satisfies(link -> assertThat(link.getId().getModuleId()).isEqualTo(10));
+        assertThat(metadataTransactions.rollbacks).isOne();
+        assertNoMetadataWrites();
+    }
+
+    /** Keeps the document's one patient link in a list that persist and remove really change. */
+    private List<CtlDocument> storedOwnership(int owner) {
+        var ownership = new java.util.ArrayList<>(List.of(patientLink(owner)));
+        when(ctlDocumentDao.findByDocumentNoAndModule(42, "demographic")).thenAnswer(call -> List.copyOf(ownership));
+        when(ctlDocumentDao.getCtrlDocument(42)).thenAnswer(call -> ownership.getFirst());
+        Mockito.doAnswer(call -> { ownership.add(call.getArgument(0)); return null; }).when(ctlDocumentDao).persist(any());
+        when(ctlDocumentDao.remove(any(CtlDocumentPK.class))).thenAnswer(call ->
+                ownership.removeIf(link -> link.getId().equals(call.getArgument(0))));
+        return ownership;
+    }
+
     @ParameterizedTest @CsvSource({"ajax,missing", "legacy,missing", "ajax,merged", "legacy,merged"})
     void unavailableDestinationPreservesTheFormerChartRoutingAndHistory(String entry, String reason) {
         Document document = prepareMetadata();
@@ -470,6 +532,67 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(document.getDocdesc()).isEqualTo(description);
+        assertThat(metadataTransactions.commits).isEqualTo(1);
+    }
+
+    /**
+     * The viewer's date box is free text. The save is refused before the transaction, so a day that
+     * does not exist is never stored as a day of the next month, and a date nobody can read is never
+     * answered as saved.
+     */
+    @ParameterizedTest
+    @CsvSource({"ajax,2026-02-30", "legacy,2026-02-30", "fallback,2026-02-30", "ajax,2026-06-31", "ajax,2025/02/29",
+            "ajax,2026-13-45", "ajax,02-15-2026", "ajax,26-2-1", "ajax,Jan 5 2026", "ajax,''", "legacy,'  '", "ajax,"})
+    void shouldRefuseTheWholeMetadataSave_whenTheObservationDateIsNotARealDay(String route, String typed) throws Exception {
+        Document document = prepareMetadata();
+        var stored = java.sql.Date.valueOf("2026-01-09");
+        document.setObservationdate(stored);
+        if (typed == null) request.removeParameter("observationDate");
+        else request.setParameter("observationDate", typed);
+        request.setParameter("flagproviders", "999998");
+
+        metadata(route);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertNoMetadataWrites();
+        verify(documentDao, Mockito.never()).findForPageMutation(anyInt());
+        assertThat(metadataTransactions.commits + metadataTransactions.rollbacks).isZero();
+        assertThat(document.getObservationdate()).isEqualTo(stored);
+        var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
+        assertThat(json.path("success").asBoolean(true)).isFalse();
+        assertThat(json.path("accepted").asBoolean(true)).isFalse();
+        assertThat(json.path("observationDateInvalid").asBoolean()).isTrue();
+        assertThat(json.path("document").asInt()).isEqualTo(42);
+        assertThat(json.path("error").asText()).isEqualTo(java.util.ResourceBundle
+                .getBundle("oscarResources", request.getLocale()).getString("dms.error.observationDateInvalid"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ajax,2026-02-03", "ajax,2026/02/03", "legacy,2026/02/03", "ajax,2026/2/3", "ajax,' 2026-2-3 '"})
+    void shouldStoreTheTypedObservationDate_withDashesOrSlashes(String route, String typed) {
+        Document document = prepareMetadata();
+        request.setParameter("observationDate", typed);
+
+        metadata(route);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(document.getObservationdate()).hasSameTimeAs(java.sql.Date.valueOf("2026-02-03"));
+        assertThat(metadataTransactions.commits).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ajax,''", "ajax,'  '", "ajax,", "legacy,''"})
+    void shouldKeepTheStoredType_whenNoTypeIsPosted(String route, String posted) {
+        Document document = prepareMetadata();
+        document.setDoctype("Received Fax");
+        if (posted == null) request.removeParameter("docType");
+        else request.setParameter("docType", posted);
+
+        metadata(route);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(document.getDoctype()).isEqualTo("Received Fax");
+        assertThat(document.getDocdesc()).isEqualTo("Updated description");
         assertThat(metadataTransactions.commits).isEqualTo(1);
     }
 
@@ -1083,6 +1206,36 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldServeTheStoredPdf_whenTheDocumentIsAnImportedEconsult() throws Exception {
+        prepareDisplayOfPatientDocument();
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", tempDir.toString());
+        var econsult = new io.github.carlos_emr.carlos.webserv.rest.to.model.OtnEconsult();
+        econsult.setContents(new byte[] {1});
+        Document imported = new io.github.carlos_emr.carlos.webserv.rest.conversion.OtnEconsultConverter()
+                .getAsDomainObject(null, econsult);
+        assertThat(imported.getDocxml()).isNotBlank();
+        documentDao.getDocument("42").setDocxml(imported.getDocxml());
+
+        action.display();
+
+        assertThat(response.getContentType()).isEqualTo("application/pdf");
+        assertThat(response.getContentAsString()).isEqualTo("%PDF-1.4 synthetic");
+        assertThat(response.getHeader("Content-Disposition")).startsWith("inline");
+    }
+
+    @Test
+    void shouldShowTheStoredHtml_whenItOnlyBeginsLikeAnImportedEconsult() throws Exception {
+        prepareDisplayOfPatientDocument();
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", tempDir.toString());
+        documentDao.getDocument("42").setDocxml("<otn-import sha256=\"" + "0".repeat(64) + "\"/><p>FAKE note</p>");
+
+        action.display();
+
+        assertThat(response.getContentType()).startsWith("text/html");
+        assertThat(response.getContentAsString()).contains("FAKE note");
+    }
+
+    @Test
     void shouldWriteOneReadRowNamingThePatient_whenADocumentIsDisplayed() throws Exception {
         prepareDisplayOfPatientDocument();
 
@@ -1096,6 +1249,74 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsByteArray()).startsWith("%PDF".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1));
         // One view is one audit event, under the one content spelling ("document") that the inbox's
         // "has this provider read it" lookup uses, filed under the patient the document belongs to.
+        logActionMock.verify(() -> LogAction.addLog("999998", LogConst.READ, LogConst.CON_DOCUMENT, "42",
+                request.getRemoteAddr(), "10"));
+        logActionMock.verifyNoMoreInteractions();
+    }
+
+    /** The split page and the multi-page viewer write no row of their own: only these images record who looked. */
+    @ParameterizedTest
+    @ValueSource(strings = {"showPage", "view", "viewDocPage"})
+    void shouldWriteOneReadRowNamingThePatient_whenAPageImageIsServed(String method) throws Exception {
+        prepareDisplayOfPatientDocument();
+        Files.write(tempDir.resolve("stored.pdf_1.png"), new byte[] {9});
+        request.setParameter("method", method);
+        request.setParameter("page", "1");
+        request.setParameter("curPage", "1");
+
+        try (MockedStatic<PathValidationUtils> paths = cachePaths()) {
+            action.execute();
+        }
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsByteArray()).containsExactly((byte) 9);
+        logActionMock.verify(() -> LogAction.addLog("999998", LogConst.READ, LogConst.CON_DOCUMENT, "42",
+                request.getRemoteAddr(), "10"));
+        logActionMock.verifyNoMoreInteractions();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"showPage", "viewDocPage"})
+    void shouldWriteOneReadRowWithoutAPatient_whenThePageImageBelongsToAProviderDocument(String method) throws Exception {
+        prepareDisplayOfPatientDocument();
+        CtlDocument providerLink = new CtlDocument();
+        providerLink.setId(new CtlDocumentPK("provider", 999998, 42));
+        when(ctlDocumentDao.getCtrlDocument(42)).thenReturn(providerLink);
+        when(ctlDocumentDao.findByDocumentNoAndModule(42, "demographic")).thenReturn(List.of());
+        Files.write(tempDir.resolve("stored.pdf_1.png"), new byte[] {9});
+        request.setParameter("method", method);
+        request.setParameter("page", "1");
+        request.setParameter("curPage", "1");
+
+        try (MockedStatic<PathValidationUtils> paths = cachePaths()) {
+            action.execute();
+        }
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        logActionMock.verify(() -> LogAction.addLog("999998", LogConst.READ, LogConst.CON_DOCUMENT, "42",
+                request.getRemoteAddr()));
+        logActionMock.verifyNoMoreInteractions();
+    }
+
+    /** A scan that is not a PDF is handed to {@code display()}, which writes the row. */
+    @Test
+    void shouldWriteOneReadRowNamingThePatient_whenThePageOfAnImageDocumentIsServed() throws Exception {
+        prepareDisplayOfPatientDocument();
+        Document picture = documentDao.getDocument("42");
+        picture.setDocfilename("stored.png");
+        picture.setContenttype("image/png");
+        Files.write(tempDir.resolve("stored.png"), new byte[] {9});
+        request.setParameter("method", "viewDocPage");
+        request.setParameter("curPage", "1");
+
+        try (MockedStatic<PathValidationUtils> paths = cachePaths()) {
+            paths.when(() -> PathValidationUtils.validateExistingPath(any(File.class), any(File.class)))
+                    .thenReturn(tempDir.resolve("stored.png").toFile());
+            action.execute();
+        }
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsByteArray()).containsExactly((byte) 9);
         logActionMock.verify(() -> LogAction.addLog("999998", LogConst.READ, LogConst.CON_DOCUMENT, "42",
                 request.getRemoteAddr(), "10"));
         logActionMock.verifyNoMoreInteractions();
@@ -1710,6 +1931,84 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         assertThat(payload.path("descriptionTooLong").asBoolean()).isTrue();
         assertThat(payload.path("error").asText()).isEqualTo(java.util.ResourceBundle
                 .getBundle("oscarResources", request.getLocale()).getString("dms.error.descriptionTooLong"));
+        assertThat(Files.readString(sourceFile)).isEqualTo("source-content");
+        assertThat(listStoredDocuments()).isEmpty();
+        assertThat(action.pageCountRequests).isZero();
+        verifyNoInteractions(providerInboxRoutingDao);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldNameThePatientInTheAuditRow_whenAnIncomingDocumentIsFiled() throws Exception {
+        Path incomingDir = configureIncomingDocumentDirectories();
+        createIncomingSource(incomingDir, "scan.pdf", "source-content");
+        setupSuccessfulAddIncomingRequest("scan.pdf");
+
+        try (MockedStatic<EDocUtil> edocUtil = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
+            edocUtil.when(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class))).thenReturn("42");
+            assertThat(action.addIncomingDocument()).isEqualTo("nextIncomingDoc");
+        }
+
+        String provider = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo();
+        logActionMock.verify(() -> LogAction.addLog(provider, LogConst.ADD, LogConst.CON_DOCUMENT, "42",
+                request.getRemoteAddr(), "100"));
+        logActionMock.verifyNoMoreInteractions();
+    }
+
+    /** The date box of Incoming Documents accepts both separators, so filing must read both. */
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-02-03", "2026/02/03", "2026/2/3"})
+    void shouldFileTheIncomingDocumentUnderTheTypedDate_withDashesOrSlashes(String typed) throws Exception {
+        Path incomingDir = configureIncomingDocumentDirectories();
+        createIncomingSource(incomingDir, "dated.pdf", "source-content");
+        setupSuccessfulAddIncomingRequest("dated.pdf");
+        request.setParameter("observationDate", typed);
+        org.mockito.ArgumentCaptor<EDoc> filed = org.mockito.ArgumentCaptor.forClass(EDoc.class);
+
+        try (MockedStatic<EDocUtil> edocUtil = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
+            edocUtil.when(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class))).thenReturn("42");
+            assertThat(action.addIncomingDocument()).isEqualTo("nextIncomingDoc");
+            edocUtil.verify(() -> EDocUtil.addDocumentSQL(filed.capture()));
+        }
+
+        assertThat(filed.getValue().getObservationDate()).isEqualTo("2026/02/03");
+    }
+
+    /** A document filed without a date sinks to the end of the chart's list, so it is not filed at all. */
+    @ParameterizedTest
+    @CsvSource({"true,2026-02-30", "true,03-02-2026", "true,yesterday", "true,''", "true,", "false,2026-02-30"})
+    void shouldRefuseIncomingFilingBeforeMovingAnything_whenTheObservationDateIsNotARealDay(boolean contract, String typed)
+            throws Exception {
+        Path incomingDir = configureIncomingDocumentDirectories();
+        Path sourceFile = createIncomingSource(incomingDir, "undated.pdf", "source-content");
+        setupSuccessfulAddIncomingRequest("undated.pdf");
+        if (contract) request.addHeader("X-Carlos-Incoming-Filing", "bounded-v1");
+        if (typed == null) request.removeParameter("observationDate");
+        else request.setParameter("observationDate", typed);
+        request.setParameter("flagproviders", "999998");
+
+        try (MockedStatic<EDocUtil> edocUtil = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
+            edocUtil.when(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class))).thenReturn("42");
+            assertThat(action.addIncomingDocument()).isEqualTo(ActionSupport.NONE);
+            edocUtil.verify(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class)), Mockito.never());
+        }
+
+        assertThat(response.getStatus()).isEqualTo(422);
+        String message = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale())
+                .getString("dms.error.observationDateInvalid");
+        if (contract) {
+            var payload = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
+            assertThat(payload.path("success").asBoolean(true)).isFalse();
+            assertThat(payload.path("accepted").asBoolean(true)).isFalse();
+            assertThat(payload.path("retryable").asBoolean(true)).isFalse();
+            assertThat(payload.path("observationDateInvalid").asBoolean()).isTrue();
+            assertThat(payload.path("error").asText()).isEqualTo(message);
+        } else {
+            var html = org.jsoup.Jsoup.parse(response.getContentAsString());
+            assertThat(html.select("p[role=alert]").text()).isEqualTo(message);
+            assertThat(html.select("form,input,script")).isEmpty();
+            assertThat(html.select("a").attr("href")).contains("/documentManager/ViewIncomingDocs?queueId=1&pdfDir=Fax");
+        }
         assertThat(Files.readString(sourceFile)).isEqualTo("source-content");
         assertThat(listStoredDocuments()).isEmpty();
         assertThat(action.pageCountRequests).isZero();

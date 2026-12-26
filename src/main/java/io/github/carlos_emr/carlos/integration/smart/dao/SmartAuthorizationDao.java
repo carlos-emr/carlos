@@ -117,6 +117,29 @@ public class SmartAuthorizationDao extends AbstractDaoImpl<SmartAuthorization> {
     }
 
     /**
+     * Revokes what an application holds now: its authorization codes and the grants it can still use. The
+     * refresh tokens it has used up are left out, so that the number counts connections.
+     *
+     * @param clientId String registered client identifier
+     * @param reason   String bounded reason code
+     * @param now      Instant current UTC instant
+     * @return int number of revoked rows
+     */
+    public int revokeByClientId(String clientId, String reason, Instant now) {
+        return entityManager.createQuery(
+                "UPDATE SmartAuthorization a SET a.status = :revoked, a.revokedAt = :now, "
+                        + "a.revocationReason = :reason, a.lastUpdateDate = :now "
+                        + "WHERE a.clientId = :clientId AND a.status IN (:issued, :active)")
+                .setParameter("clientId", clientId)
+                .setParameter("issued", SmartAuthorization.STATUS_CODE_ISSUED)
+                .setParameter("active", SmartAuthorization.STATUS_ACTIVE)
+                .setParameter("revoked", SmartAuthorization.STATUS_REVOKED)
+                .setParameter("reason", reason)
+                .setParameter("now", now)
+                .executeUpdate();
+    }
+
+    /**
      * Atomically consumes an active refresh token during rotation via compare-and-set.
      *
      * @param id  Long row primary key
@@ -183,7 +206,6 @@ public class SmartAuthorizationDao extends AbstractDaoImpl<SmartAuthorization> {
                 .setParameter("now", now)
                 .executeUpdate();
     }
-
     public int revokeByOneIdBrowserGrantId(Long oneIdBrowserGrantId, String reason, Instant now) {
         return entityManager.createQuery(
                 "UPDATE SmartAuthorization a SET a.status = :revoked, a.revokedAt = :now, "

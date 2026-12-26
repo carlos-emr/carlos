@@ -34,6 +34,8 @@ import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
+import org.apache.hc.core5.http.NameValuePair;
+import org.apache.hc.core5.net.WWWFormCodec;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
@@ -42,6 +44,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.LinkedHashMap;
@@ -54,7 +57,7 @@ import java.util.Set;
  * {@code RootEntryRedirectFilter} and <em>before</em> {@code CSRFGuard} ({@code REQUEST}
  * dispatcher only).
  *
- * <p>Protects all {@code /oneId/*} routes with three mandatory invariants (§7.1):</p>
+ * <p>Protects all {@code /oneId/*} routes with four mandatory invariants (§7.1):</p>
  * <ol>
  *   <li>Strips/blocks legacy CARLOS authentication and locale query/form parameters
  *       ({@code token}, {@code request_token}, {@code oauth_token}, {@code forcedpasswordchange},
@@ -70,6 +73,9 @@ import java.util.Set;
  *       {@code GET /oneId/logoutReturn} in {@link SessionCreationForbiddenRequestWrapper} so
  *       neither {@code CarlosCsrfGuardFilter}, {@code LogoutBroadcastFilter}, {@code LoginFilter},
  *       nor Struts can create a session or emit {@code Set-Cookie: JSESSIONID=...}.</li>
+ *   <li>Refuses a body that is no form on {@code POST /oneId/callback} and
+ *       {@code POST /oneId/backchannelLogout}, and a logout notice over 32 KiB. Anyone can call these
+ *       two routes, and the filters and Struts behind this one would read up to 50 MB first.</li>
  * </ol>
  *
  * <p>This filter executes strictly zero SQL queries and performs no Spring lookups.</p>
@@ -95,6 +101,12 @@ public class OneIdProtocolBoundaryFilter implements Filter {
 
     /** Maximum bytes buffered for raw {@code form_post} capture (+1 sentinel byte to detect overflow). */
     private static final int MAX_CAPTURE_BYTES = OneIdAuthorizationFlowService.MAX_CALLBACK_BYTES + 1;
+
+    /**
+     * Largest logout notice read: a {@code logout_token} of 16 KiB, its name and the other values that
+     * OpenID Connect Back-Channel Logout 1.0 (2.5) allows beside it. The packaged nginx takes the same.
+     */
+    private static final int MAX_LOGOUT_BYTES = 32 * 1024;
 
     @Override
     public void init(FilterConfig filterConfig) throws ServletException {
@@ -127,6 +139,16 @@ public class OneIdProtocolBoundaryFilter implements Filter {
         HttpServletRequest current = httpReq;
         String method = httpReq.getMethod();
 
+        if ("POST".equalsIgnoreCase(method) && (isCallbackPath || isBackchannelLogoutPath)
+                && hasBodyThatIsNoForm(httpReq)) {
+            if (isBackchannelLogoutPath) {
+                refuseLogoutNotice(httpResp);
+            } else {
+                httpResp.setStatus(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE);
+            }
+            return;
+        }
+
         // Capture raw bounded form_post body BEFORE any filter/servlet reads parameters.
         if (isCallbackPath && "POST".equalsIgnoreCase(method) && isFormUrlEncoded(httpReq.getContentType())) {
             byte[] captured = readBoundedBytes(httpReq.getInputStream(), MAX_CAPTURE_BYTES);
@@ -134,6 +156,14 @@ public class OneIdProtocolBoundaryFilter implements Filter {
                 httpReq.setAttribute(OneIdAuthorizationFlowService.ATTR_CAPTURED_FORM_POST_BODY, captured);
                 current = new CachedBodyHttpServletRequestWrapper(current, captured);
             }
+        }
+        if (isBackchannelLogoutPath && "POST".equalsIgnoreCase(method) && isFormUrlEncoded(httpReq.getContentType())) {
+            byte[] notice = readBoundedBytes(httpReq.getInputStream(), MAX_LOGOUT_BYTES + 1);
+            if (notice.length > MAX_LOGOUT_BYTES) {
+                refuseLogoutNotice(httpResp);
+                return;
+            }
+            current = new FormBodyRequestWrapper(current, notice);
         }
 
         current = new StrippedLegacyParamsRequestWrapper(current, !isCallbackPath);
@@ -238,13 +268,27 @@ public class OneIdProtocolBoundaryFilter implements Filter {
         return out.toString(StandardCharsets.UTF_8);
     }
 
+    /** Whether the request brings a body of another type than a url-encoded form. */
+    private static boolean hasBodyThatIsNoForm(HttpServletRequest request) {
+        String contentType = request.getContentType();
+        return contentType == null ? request.getContentLengthLong() > 0 : !isFormUrlEncoded(contentType);
+    }
+
+    /** Answers 400, which Back-Channel Logout 1.0 (2.8) requires for every invalid logout request. */
+    private static void refuseLogoutNotice(HttpServletResponse response) throws IOException {
+        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        response.setContentType("application/json;charset=UTF-8");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.getOutputStream().write("{\"error\":\"invalid_request\"}".getBytes(StandardCharsets.UTF_8));
+    }
+
     private static boolean isFormUrlEncoded(String contentType) {
         if (contentType == null) {
             return false;
         }
-        String lower = contentType.toLowerCase(Locale.ROOT).trim();
-        return lower.equals("application/x-www-form-urlencoded")
-                || lower.startsWith("application/x-www-form-urlencoded;");
+        int parameters = contentType.indexOf(';');
+        String type = parameters < 0 ? contentType : contentType.substring(0, parameters);
+        return type.trim().toLowerCase(Locale.ROOT).equals("application/x-www-form-urlencoded");
     }
 
     private static byte[] readBoundedBytes(InputStream in, int maxBytes) throws IOException {
@@ -321,6 +365,54 @@ public class OneIdProtocolBoundaryFilter implements Filter {
         @Override
         public BufferedReader getReader() {
             return new BufferedReader(new InputStreamReader(getInputStream(), StandardCharsets.UTF_8));
+        }
+    }
+
+    /**
+     * A captured form with its parameters. The servlet container parses no form whose stream was read
+     * already, so this wrapper adds the fields of the body to the parameters of the address.
+     */
+    private static final class FormBodyRequestWrapper extends HttpServletRequestWrapper {
+
+        private final Map<String, String[]> parameters;
+
+        FormBodyRequestWrapper(HttpServletRequest request, byte[] body) {
+            super(new CachedBodyHttpServletRequestWrapper(request, body));
+            Map<String, String[]> all = new LinkedHashMap<>(request.getParameterMap());
+            for (NameValuePair field : WWWFormCodec.parse(
+                    new String(body, StandardCharsets.UTF_8), StandardCharsets.UTF_8)) {
+                String[] value = {field.getValue() == null ? "" : field.getValue()};
+                all.merge(field.getName(), value, FormBodyRequestWrapper::append);
+            }
+            this.parameters = Collections.unmodifiableMap(all);
+        }
+
+        private static String[] append(String[] earlier, String[] added) {
+            String[] joined = Arrays.copyOf(earlier, earlier.length + added.length);
+            System.arraycopy(added, 0, joined, earlier.length, added.length);
+            return joined;
+        }
+
+        @Override
+        public String getParameter(String name) {
+            String[] values = parameters.get(name);
+            return values == null ? null : values[0];
+        }
+
+        @Override
+        public String[] getParameterValues(String name) {
+            String[] values = parameters.get(name);
+            return values == null ? null : values.clone();
+        }
+
+        @Override
+        public Map<String, String[]> getParameterMap() {
+            return parameters;
+        }
+
+        @Override
+        public Enumeration<String> getParameterNames() {
+            return Collections.enumeration(parameters.keySet());
         }
     }
 

@@ -571,6 +571,27 @@ public class OscarAppointmentDaoFindIntegrationTest extends CarlosTestBase {
         }
 
         @Test
+        @DisplayName("should return the visit of the day before that runs past midnight into the day")
+        void shouldReturnTheVisitOfTheNightBefore_whenItRunsPastMidnight() {
+            Date evening = java.sql.Time.valueOf("18:00:00");
+            Date night = java.sql.Time.valueOf("01:00:00");
+            Appointment overnight = createAndPersistWithTimes(yesterday, PROVIDER_NO, 123, "A", evening, night);
+            createAndPersistWithTimes(yesterday, PROVIDER_NO, 124, "A", time0900, time1000);
+            createAndPersistWithTimes(yesterday, PROVIDER_NO, 125, "C", evening, night);
+            createAndPersistWithTimes(yesterday, PROVIDER_NO, 126, "N", evening, night);
+            createAndPersistWithTimes(yesterday, PROVIDER_NO, 127, "D", evening, night);
+            createAndPersistWithTimes(yesterday, PROVIDER_NO_2, 128, "A", evening, night);
+            Appointment own = createAndPersist(today, PROVIDER_NO, 129, "A");
+            entityManager.clear();
+
+            assertThat(oscarAppointmentDao.getByProviderAndDay(yesterday, PROVIDER_NO)).extracting(Appointment::getId)
+                    .contains(overnight.getId()).doesNotContain(own.getId());
+            assertThat(oscarAppointmentDao.getByProviderAndDay(today, PROVIDER_NO)).extracting(Appointment::getId)
+                    .containsExactlyInAnyOrder(overnight.getId(), own.getId());
+            assertThat(oscarAppointmentDao.getByProviderAndDay(tomorrow, PROVIDER_NO)).isEmpty();
+        }
+
+        @Test
         @DisplayName("should return empty for different day")
         void shouldReturnEmpty_whenDifferentDay() {
             // Given

@@ -77,6 +77,9 @@
     <% if (Boolean.TRUE.equals(request.getAttribute("invalidConsent"))) { %>
         <p role="alert"><fmt:message key="demographic.consent.invalidChoice"/></p>
         <button type="button" data-record-click="back"><fmt:message key="global.btnBack"/></button>
+    <% } else if (Boolean.TRUE.equals(request.getAttribute("invalidWaitingListDate"))) { %>
+        <p role="alert"><fmt:message key="oscarwaitinglist.displayWaitingList.invalidDate"/></p>
+        <button type="button" data-record-click="back"><fmt:message key="global.btnBack"/></button>
     <% } else if (fieldLengthValidationErrors != null && !fieldLengthValidationErrors.isEmpty()) { %>
     <span style="color:red;">One or more demographic fields exceed the maximum allowed length.</span><br><br>
     <ul>

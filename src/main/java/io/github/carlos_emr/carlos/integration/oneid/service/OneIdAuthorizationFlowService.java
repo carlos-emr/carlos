@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationPro
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdResponseMode;
 import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdCryptoContext;
 import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdEnvelopeCipher;
+import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdEnvelopeException;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAuthAttemptDao;
 import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdVerifiedTokens;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdAuthAttempt;
@@ -47,12 +48,15 @@ import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdUaoIdentifier
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdCorrelationCookie;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdPickerReturn;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -65,7 +69,6 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
-import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
@@ -80,6 +83,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -127,12 +131,16 @@ public class OneIdAuthorizationFlowService {
     /** Authorization attempt TTL in seconds (matches {@link OneIdCorrelationCookie#MAX_AGE_SECONDS}). */
     public static final int ATTEMPT_TTL_SECONDS = 300;
 
+    /** Field of the sealed link payload that names the person who confirmed the sign-in. */
+    private static final String VERIFIED_BY_OPERATOR = "verifiedByOperatorSecurityNo";
+
     /** Maximum permitted callback query/body payload size in bytes (16 KiB). */
     public static final int MAX_CALLBACK_BYTES = 16 * 1024;
 
     private static final Set<String> KNOWN_CALLBACK_KEYS = Set.of(
             "code", "state", "iss", "client_id", "error", "error_description", "error_uri");
 
+    private static final Logger logger = MiscUtils.getLogger();
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final HexFormat LOWER_HEX = HexFormat.of();
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -161,6 +169,12 @@ public class OneIdAuthorizationFlowService {
     /**
      * Decrypted staged link confirmation payload stored on {@code oneid_auth_attempt} for
      * {@code GET|POST /oneId/linkConfirm}.
+     *
+     * @param expiresAt                    Instant when the link can no longer be finished: the end of the
+     *                                     staged sign-in, or of the time the local password entered
+     *                                     before it is good for, whichever comes first
+     * @param verifiedByOperatorSecurityNo Integer the {@code security_no} of the person who confirmed this
+     *                                     sign-in on the recovery page; {@code null} while nobody has
      */
     public record StagedLinkIdentity(
             Long attemptId,
@@ -174,7 +188,18 @@ public class OneIdAuthorizationFlowService {
             List<String> amrValues,
             Instant brokerIat,
             Instant brokerAuthTime,
-            Instant expiresAt) {
+            Instant expiresAt,
+            Integer verifiedByOperatorSecurityNo) {
+
+        /**
+         * A short code for this ONE ID that one person can read out to another.
+         *
+         * @return String the first eight characters of the fingerprint in two groups ({@code A1B2-C3D4})
+         */
+        public String checkCode() {
+            return subjectFingerprint.substring(0, 4).toUpperCase(Locale.ROOT) + "-"
+                    + subjectFingerprint.substring(4, 8).toUpperCase(Locale.ROOT);
+        }
     }
 
     private final OneIdProfileRuntimeLoader profileLoader;
@@ -472,23 +497,19 @@ public class OneIdAuthorizationFlowService {
     /**
      * Says what the access token of a callback may say about the gateway as an audience.
      *
-     * <p>A token asked for as the gateway's must name the gateway. With the gateway on, the
-     * token of a request that asked for identity only (a sign-in, or the first trip of a connect
-     * by a user with several organisations) may name it: CARLOS sends no {@code aud}, and the
-     * specification makes the gateway the default audience. With the gateway off a token that
-     * names it is refused.</p>
+     * <p>A token asked for as the gateway's must name the gateway. The token of a request that
+     * asked for identity only (a sign-in, or the first trip of a connect by a user with several
+     * organisations) may name it: CARLOS sends no {@code aud}, and the specification makes the
+     * gateway the default audience. That holds for a clinic that does not use the gateway too,
+     * and it gives such a token no use there: only a token asked for as the gateway's is kept.</p>
      *
-     * @param config       OneIdProfileConfig active deployment config
      * @param gatewayToken boolean whether the request asked for the gateway's token
      * @return OneIdTokenValidator.GatewayAudience the rule the validator applies
      */
-    static OneIdTokenValidator.GatewayAudience gatewayAudience(OneIdProfileConfig config, boolean gatewayToken) {
-        if (gatewayToken) {
-            return OneIdTokenValidator.GatewayAudience.REQUIRED;
-        }
-        return config.isGatewayEnabled()
-                ? OneIdTokenValidator.GatewayAudience.PERMITTED
-                : OneIdTokenValidator.GatewayAudience.REFUSED;
+    static OneIdTokenValidator.GatewayAudience gatewayAudience(boolean gatewayToken) {
+        return gatewayToken
+                ? OneIdTokenValidator.GatewayAudience.REQUIRED
+                : OneIdTokenValidator.GatewayAudience.PERMITTED;
     }
 
     /**
@@ -727,9 +748,18 @@ public class OneIdAuthorizationFlowService {
                 || !Arrays.equals(attempt.getDeploymentId(), config.getDeploymentId())
                 || !FLOW_LINK.equals(attempt.getFlowType())
                 || !STATUS_PENDING_LINK_CONFIRM.equals(attempt.getStatus())
-                || !Objects.equals(securityNo, attempt.getIntendedSecurityNo())
-                || !clock.instant().isBefore(attempt.getExpiresAt())
-                || attempt.getEncryptedStagedPayload() == null) {
+                || !Objects.equals(securityNo, attempt.getIntendedSecurityNo())) {
+            return Optional.empty();
+        }
+        return openStagedLinkIdentity(attempt, config);
+    }
+
+    private Optional<StagedLinkIdentity> openStagedLinkIdentity(OneIdAuthAttempt attempt, OneIdProfileConfig config) {
+        // The attempt is created in the request that checked the local password.
+        Instant passwordGoodUntil = attempt.getCreatedAt().plus(OneIdAccountLinkService.MAX_LOCAL_REAUTH_AGE);
+        Instant endsAt = passwordGoodUntil.isBefore(attempt.getExpiresAt())
+                ? passwordGoodUntil : attempt.getExpiresAt();
+        if (!clock.instant().isBefore(endsAt) || attempt.getEncryptedStagedPayload() == null) {
             return Optional.empty();
         }
         String deploymentId = config.getDeploymentIdAsString();
@@ -764,10 +794,63 @@ public class OneIdAuthorizationFlowService {
                     List.copyOf(amr),
                     brokerIat,
                     brokerAuthTime,
-                    attempt.getExpiresAt()));
+                    endsAt,
+                    root.has(VERIFIED_BY_OPERATOR) ? root.get(VERIFIED_BY_OPERATOR).asInt() : null));
         } catch (Exception e) {
             return Optional.empty();
         }
+    }
+
+    /**
+     * Lists the ONE ID sign-ins of this deployment that wait for the user to confirm the link.
+     *
+     * @param config OneIdProfileConfig active config
+     * @return List&lt;StagedLinkIdentity&gt; staged identities, oldest first
+     */
+    public List<StagedLinkIdentity> findStagedLinkIdentities(OneIdProfileConfig config) {
+        return authAttemptDao.findUnexpired(
+                        config.getDeploymentId(), FLOW_LINK, STATUS_PENDING_LINK_CONFIRM, clock.instant())
+                .stream()
+                .map(attempt -> openStagedLinkIdentity(attempt, config))
+                .flatMap(Optional::stream)
+                .toList();
+    }
+
+    /**
+     * Reads one staged link sign-in for the person who is about to confirm it, and keeps its row
+     * locked until the caller's transaction ends.
+     *
+     * @param attemptId Long staged attempt id
+     * @param config    OneIdProfileConfig active config
+     * @return Optional&lt;StagedLinkIdentity&gt; the staged identity while it still waits
+     */
+    public Optional<StagedLinkIdentity> lockStagedLinkIdentity(Long attemptId, OneIdProfileConfig config) {
+        return authAttemptDao.findForUpdate(attemptId)
+                .filter(attempt -> Arrays.equals(attempt.getDeploymentId(), config.getDeploymentId())
+                        && FLOW_LINK.equals(attempt.getFlowType())
+                        && STATUS_PENDING_LINK_CONFIRM.equals(attempt.getStatus()))
+                .flatMap(attempt -> openStagedLinkIdentity(attempt, config));
+    }
+
+    /**
+     * Writes into the sealed sign-in who confirmed it. The name travels inside the encrypted and
+     * authenticated payload, so it holds for exactly this ONE ID and ends with this sign-in.
+     *
+     * @param staged             StagedLinkIdentity the sign-in from {@link #lockStagedLinkIdentity}
+     * @param operatorSecurityNo Integer {@code security_no} of the confirming person
+     * @param config             OneIdProfileConfig active config
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordOperatorVerification(
+            StagedLinkIdentity staged, Integer operatorSecurityNo, OneIdProfileConfig config) {
+        OneIdAuthAttempt attempt = authAttemptDao.findForUpdate(staged.attemptId()).orElseThrow();
+        OneIdCryptoContext context = attemptContext(config.getDeploymentIdAsString(), attempt.getStateSha256(),
+                "encrypted_staged_payload", "staged_link");
+        ObjectNode payload = (ObjectNode) OneIdStrictJsonReader.parseStrictObject(
+                cipher.open(context, attempt.getEncryptedStagedPayload()));
+        payload.put(VERIFIED_BY_OPERATOR, operatorSecurityNo);
+        attempt.setEncryptedStagedPayload(cipher.seal(context, payload.toString()));
+        authAttemptDao.merge(attempt);
     }
 
     /**
@@ -781,7 +864,9 @@ public class OneIdAuthorizationFlowService {
         if (attemptId == null) {
             return;
         }
-        OneIdAuthAttempt attempt = authAttemptDao.find(attemptId);
+        // Another person may be confirming this sign-in at the same moment. Without the lock MariaDB
+        // refuses the later of the two updates, and the sign-in would stay open.
+        OneIdAuthAttempt attempt = authAttemptDao.findForUpdate(attemptId).orElse(null);
         if (attempt == null) {
             return;
         }
@@ -839,10 +924,27 @@ public class OneIdAuthorizationFlowService {
                 attemptContext(deploymentId, attempt.getStateSha256(), "encrypted_nonce", "oidc_nonce"),
                 attempt.getEncryptedNonce());
 
-        OneIdProfileRuntimeLoader.ProfileSecrets secrets = profileLoader.decryptSecrets(config);
-        RSAPrivateKey signingKey = loadSigningPrivateKey(profile, secrets);
-        SSLContext oidcMtls = loadOptionalOidcMtls(profile, secrets);
-        Map<String, RSAPrivateKey> decryptionKeys = loadOptionalDecryptionKeys(profile, secrets);
+        OneIdProfileRuntimeLoader.ProfileSecrets secrets;
+        try {
+            secrets = profileLoader.decryptSecrets(config);
+        } catch (RuntimeException unreadable) {
+            return keyFailure(request, deploymentId, attempt, remoteIp, "KEY_PASSPHRASES_UNREADABLE",
+                    "saved key file passphrases could not be decrypted", unreadable);
+        }
+        RSAPrivateKey signingKey;
+        SSLContext oidcMtls;
+        Map<String, RSAPrivateKey> decryptionKeys;
+        String keyFile = "signing keystore";
+        try {
+            signingKey = loadSigningPrivateKey(profile, secrets);
+            keyFile = "OIDC mTLS keystore";
+            oidcMtls = loadOptionalOidcMtls(profile, secrets);
+            keyFile = "decryption keystore";
+            decryptionKeys = loadOptionalDecryptionKeys(profile, secrets);
+        } catch (RuntimeException unusable) {
+            return keyFailure(request, deploymentId, attempt, remoteIp, "KEY_FILE_UNUSABLE",
+                    "configured key file could not be opened: " + keyFile, unusable);
+        }
 
         // The same answer the launch gave: it decided which scopes were requested.
         boolean gatewayToken = asksForGatewayToken(config, attempt.getFlowType(), attempt.getRequestedUaoUpi());
@@ -899,7 +1001,7 @@ public class OneIdAuthorizationFlowService {
                     exchangeResult,
                     expectedNonce,
                     params.get("code"),
-                    gatewayAudience(config, gatewayToken),
+                    gatewayAudience(gatewayToken),
                     decryptionKeys,
                     oidcMtls);
         } catch (OneIdTokenValidationException validationError) {
@@ -1323,20 +1425,7 @@ public class OneIdAuthorizationFlowService {
         }
         char[] ksPass = toChars(secrets.decryptionKeystorePassword());
         char[] keyPass = secrets.decryptionKeyPassword() != null ? toChars(secrets.decryptionKeyPassword()) : ksPass;
-        KeyStore ks = keystoreAccess.loadPkcs12(profile.getDecryptionKeystorePath(), ksPass);
-        Map<String, RSAPrivateKey> map = new LinkedHashMap<>();
-        if (profile.getActiveDecryptionKeyAlias() != null && !profile.getActiveDecryptionKeyAlias().isBlank()) {
-            OneIdKeystoreAccess.LoadedRsaKeyEntry entry =
-                    keystoreAccess.extractValidatedRsaKey(ks, profile.getActiveDecryptionKeyAlias(), keyPass);
-            map.put(entry.alias(), entry.privateKey());
-        }
-        for (String prev : profile.getPreviousDecryptionKeyAliases()) {
-            if (prev != null && !prev.isBlank() && !map.containsKey(prev)) {
-                OneIdKeystoreAccess.LoadedRsaKeyEntry entry = keystoreAccess.extractValidatedRsaKey(ks, prev, keyPass);
-                map.put(entry.alias(), entry.privateKey());
-            }
-        }
-        return map;
+        return keystoreAccess.loadDecryptionKeys(profile, ksPass, keyPass);
     }
 
     private String sealCallbackPayload(String deploymentId, String stateSha, Map<String, String> params) {
@@ -1388,6 +1477,32 @@ public class OneIdAuthorizationFlowService {
                 node.toString());
     }
 
+    /**
+     * Ends a callback whose keys cannot be loaded. The user gets the reference to the audit row;
+     * the settings page's Validate shows the administrator the same cause.
+     */
+    private CallbackOutcome keyFailure(
+            HttpServletRequest request,
+            String deploymentId,
+            OneIdAuthAttempt attempt,
+            String remoteIp,
+            String reasonCode,
+            String detail,
+            RuntimeException failure) {
+        // The exception's text can hold the path and the alias, so only its kind is logged.
+        logger.error("ONE ID callback ended, {}: {}", detail, kindOf(failure));
+        persistAttemptStatus(attempt, STATUS_FAILED, null, null);
+        return failureOutcome(request, deploymentId, attempt.getIntendedSecurityNo(), reasonCode, remoteIp, detail);
+    }
+
+    private static String kindOf(RuntimeException failure) {
+        String kind = failure.getClass().getSimpleName();
+        if (failure instanceof OneIdEnvelopeException envelope) {
+            return kind + " " + envelope.getReason();
+        }
+        return failure.getCause() == null ? kind : kind + " / " + failure.getCause().getClass().getSimpleName();
+    }
+
     private CallbackOutcome failureOutcome(
             HttpServletRequest request,
             String deploymentId,
@@ -1405,7 +1520,7 @@ public class OneIdAuthorizationFlowService {
     private static CallbackOutcome statusRedirectOutcome(
             HttpServletRequest request, String reasonCode, String supportRef) {
         String base = OneIdReturnDestination.ONEID_STATUS.resolvePath(request.getContextPath());
-        StringBuilder sb = new StringBuilder(base).append("?code=")
+        StringBuilder sb = new StringBuilder(base).append("?reason=")
                 .append(URLEncoder.encode(reasonCode != null ? reasonCode : "ONEID_ERROR", StandardCharsets.UTF_8));
         if (supportRef != null && !supportRef.isBlank()) {
             sb.append("&ref=").append(URLEncoder.encode(supportRef, StandardCharsets.UTF_8));

@@ -595,16 +595,39 @@
             }
         }
 
-        function loadRecentDemo(thisdemoid, thisDemoName) {
+        // An MRP on the provider list belongs to the chosen patient and leaves with that patient.
+        // Providers picked by hand stay.
+        function choosePatient(demographicNo, label, MRPNo, MRPName) {
             var demogObj = document.getElementById('demofind');
-            var autodemoObj = document.getElementById('autocompletedemo');
-            var saveObj = document.getElementById('save');
+            if (demogObj.value !== demographicNo) {
+                removeMRP();
+            }
+            demogObj.value = demographicNo;
+            document.getElementById('MRPNo').value = MRPNo;
+            document.getElementById('MRPName').value = MRPName;
 
-            demogObj.value = thisdemoid;
-            autodemoObj.value = thisDemoName;
-            saveObj.disabled = false;
+            document.getElementById('autocompletedemo').value = label;
+            selectedDemos.push(label);
+
+            document.getElementById('save').disabled = false;
             syncSaveTooltip();
 
+            if (document.PdfInfoForm.pdfDir.value != "File" && MRPNo.length > 0) {
+                flagMRP();
+            }
+        }
+
+        function removeMRP() {
+            document.getElementById('providerList').querySelectorAll('[data-mrp]').forEach(function (line) {
+                line.remove();
+            });
+        }
+
+        function flagMRP() {
+            removeMRP();
+            var line = addflagprovider(document.getElementById('MRPName').value,
+                "(<fmt:message key="dms.incomingDocs.MRP"/>)", document.getElementById('MRPNo').value);
+            line.dataset.mrp = 'true';
         }
 
         function getWidth() {
@@ -884,14 +907,13 @@
 
 
         function addMRP() {
-            var MRPName = document.getElementById('MRPName').value;
             var MRPNo = document.getElementById('MRPNo').value;
             var demo = document.getElementById('demofind').value;
             if (demo == "-1") {
                 alert("<fmt:message key="dms.incomingDocs.selectDemographicFirst"/>");
             } else {
                 if (MRPNo != null && MRPNo.length > 0) {
-                    addflagprovider(MRPName, "(<fmt:message key="dms.incomingDocs.MRP"/>)", MRPNo);
+                    flagMRP();
                 } else {
                     alert("<fmt:message key="dms.incomingDocs.noMRP"/>");
                 }
@@ -1228,11 +1250,12 @@
                                             valueid = LastPatientsBean.get(counter).toString();
                                             Demographic demo = demographicDao.getDemographic(valueid);
                                             if (demo != null) {
+                                                Provider mrp = demo.getProvider();
                                 %>
                                     <input type="button"
                                            value="<carlos:encode value='<%= demo.getLastName() + ", " + demo.getFirstName() + " (" + demo.getYearOfBirth() + "-" + demo.getMonthOfBirth() + "-" + demo.getDateOfBirth() + ")" %>' context="htmlAttribute"/>"
                                            id="demvalueid<carlos:encode value='<%= valueid %>' context="htmlAttribute"/>"
-                                           onclick="loadRecentDemo('<carlos:encode value='<%= valueid %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= demo.getLastName() + ", " + demo.getFirstName() + " (" + demo.getYearOfBirth() + "-" + demo.getMonthOfBirth() + "-" + demo.getDateOfBirth() + ")" %>' context="javaScriptAttribute"/>')"/>
+                                           onclick="choosePatient('<carlos:encode value='<%= valueid %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= demo.getLastName() + ", " + demo.getFirstName() + " (" + demo.getYearOfBirth() + "-" + demo.getMonthOfBirth() + "-" + demo.getDateOfBirth() + ")" %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= demo.getProviderNo() %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= mrp == null ? "" : mrp.getFormattedName() %>' context="javaScriptAttribute"/>')"/>
                                     <%
 
                                                 }
@@ -1378,28 +1401,14 @@
                 wrapper.appendChild(hidden);
                 wrapper.appendChild(link);
                 document.getElementById('providerList').appendChild(wrapper);
+                return wrapper;
             }
 
             if (document.getElementById("autocompletedemo") && document.getElementById("autocomplete_choices")) {
                 initDemographicAutocomplete("#autocompletedemo", "<%=request.getContextPath()%>",
                     function (demographicNo, formattedName, formattedDob, status, item) {
-                        document.getElementById('demofind').value = demographicNo;
-                        document.getElementById('MRPNo').value = item.providerNo || '';
-                        document.getElementById('MRPName').value = item.providerName || '';
-
-                        document.getElementById('autocompletedemo').value = formattedName + " (" + formattedDob + ")";
-                        selectedDemos.push(document.getElementById('autocompletedemo').value);
-
-                        document.getElementById('save').disabled = false;
-                        syncSaveTooltip();
-
-                        if (document.PdfInfoForm.pdfDir.value != "File") {
-                            var MRPName = document.getElementById('MRPName').value;
-                            var MRPNo = document.getElementById('MRPNo').value;
-                            if (MRPNo != null && MRPNo.length > 0) {
-                                addflagprovider(MRPName, "(<fmt:message key="dms.incomingDocs.MRP"/>)", MRPNo);
-                            }
-                        }
+                        choosePatient(demographicNo, formattedName + " (" + formattedDob + ")",
+                            item.providerNo || '', item.providerName || '');
                     });
             }
         </script>

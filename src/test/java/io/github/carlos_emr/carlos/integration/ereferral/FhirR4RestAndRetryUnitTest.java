@@ -26,9 +26,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -40,9 +42,11 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestEndpointDispatcher;
 import io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestService;
+import io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4SearchPageService;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
@@ -55,15 +59,20 @@ import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -91,6 +100,7 @@ class FhirR4RestAndRetryUnitTest {
         patientA.setFirstName("FAKE-Alice");
         patientA.setLastName("FAKE-PatientA");
         patientA.setHin("9991112222");
+        patientA.setHcType("ON");
         patientA.setSex("F");
         when(demoDao.getDemographicById(1001)).thenReturn(patientA);
         when(demoDao.searchByHealthCard("9991112222")).thenReturn(List.of(patientA));
@@ -133,6 +143,9 @@ class FhirR4RestAndRetryUnitTest {
 
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.readOnlySnapshot(any(), any())).thenCallRealMethod();
+        when(sec.hasPrivilegeReadOnly(any(), eq("_con"), eq("r"), any())).thenReturn(true);
+        when(sec.hasPrivilegeReadOnly(any(), eq("_edoc"), eq("r"), any())).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
 
         FhirR4RestService restService = new FhirR4RestService(
@@ -224,6 +237,7 @@ class FhirR4RestAndRetryUnitTest {
         EReferralMessageLogDao msgDao = mock(EReferralMessageLogDao.class);
         when(msgDao.findDueRetries(any(), anyInt())).thenReturn(List.of(pending));
         when(msgDao.claimForDelivery(any(), any(), any())).thenReturn(1);
+        when(msgDao.finishDelivery(any(), any())).thenReturn(1);
         when(msgDao.find(77L)).thenReturn(pending);
         SmartAuditService audit = mock(SmartAuditService.class);
 
@@ -255,6 +269,24 @@ class FhirR4RestAndRetryUnitTest {
     }
 
     @Test
+    void shouldSweepAgain_afterAJavaErrorEndedASweep() {
+        SmartFeatureAvailability onAvail = mock(SmartFeatureAvailability.class);
+        when(onAvail.isOntarioBillingRegion()).thenReturn(true);
+        EReferralRetryWorkerService worker = mock(EReferralRetryWorkerService.class);
+        when(worker.processDueRetries()).thenThrow(new NoClassDefFoundError("FAKE missing class"))
+                .thenReturn(new EReferralRetryWorkerService.RetrySweepSummary(0, 0, 0, 0));
+        EReferralRetryScheduler scheduler = new EReferralRetryScheduler(onAvail, worker, Duration.ofMillis(1));
+
+        try (LogCapture log = LogCapture.forLogger(EReferralRetryScheduler.class)) {
+            scheduler.start();
+            verify(worker, timeout(10_000).atLeast(2)).processDueRetries();
+            assertThat(log.messages()).singleElement().asString().contains("NoClassDefFoundError");
+        } finally {
+            scheduler.stop();
+        }
+    }
+
+    @Test
     void shouldEnforceDocumentReferenceOwnershipFailClosedGuardsAndServeAll13FhirTypes() throws Exception {
         SmartFeatureAvailability onAvail = mock(SmartFeatureAvailability.class);
         when(onAvail.isOntarioBillingRegion()).thenReturn(true);
@@ -271,6 +303,9 @@ class FhirR4RestAndRetryUnitTest {
         EReferralQuestionnaireResponseDao qrDao = mock(EReferralQuestionnaireResponseDao.class);
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.readOnlySnapshot(any(), any())).thenCallRealMethod();
+        when(sec.hasPrivilegeReadOnly(any(), eq("_con"), eq("r"), any())).thenReturn(true);
+        when(sec.hasPrivilegeReadOnly(any(), eq("_edoc"), eq("r"), any())).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
 
         // Phase C B2: Document 500 belongs to Patient 2002; Document 501 belongs to Patient 1001; Document 502 unlinked
@@ -309,7 +344,7 @@ class FhirR4RestAndRetryUnitTest {
         orphanQr.setEreferralRequestId(999L);
         when(qrDao.findByFhirQrId("fake-orphan-qr")).thenReturn(Optional.of(orphanQr));
 
-        // Clinic & Appointment & Questionnaire fixtures for M5
+        // Clinic & Questionnaire fixtures for M5
         var clinic = new io.github.carlos_emr.carlos.commn.model.Clinic();
         clinic.setId(1);
         clinic.setClinicName("FAKE Ontario Clinic");
@@ -319,18 +354,18 @@ class FhirR4RestAndRetryUnitTest {
         clinic.setClinicPostal("M5V 1A1");
         when(clinicDao.getClinic()).thenReturn(clinic);
 
-        EReferralRequest bookedReq = new EReferralRequest();
-        bookedReq.setId(20L);
-        bookedReq.setFhirServiceRequestId("fake-sr-booked");
-        bookedReq.setDemographicNo(1001);
-        bookedReq.setProviderNo("999998");
-        bookedReq.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
-        bookedReq.setStatus("booked");
-        bookedReq.setTaskStatus("accepted");
-        bookedReq.setRevoked(false);
-        when(reqDao.findByFhirServiceRequestId("fake-sr-booked")).thenReturn(Optional.of(bookedReq));
-        when(reqDao.searchActive(eq(1001), eq(null), eq(null), eq(null), eq(null), eq(0), anyInt()))
-                .thenReturn(List.of(bookedReq));
+        EReferralRequest activeReq = new EReferralRequest();
+        activeReq.setId(20L);
+        activeReq.setFhirServiceRequestId("fake-sr-active");
+        activeReq.setDemographicNo(1001);
+        activeReq.setProviderNo("999998");
+        activeReq.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
+        activeReq.setStatus("active");
+        activeReq.setTaskStatus("accepted");
+        activeReq.setRevoked(false);
+        when(reqDao.findByFhirServiceRequestId("fake-sr-active")).thenReturn(Optional.of(activeReq));
+        when(reqDao.searchActive(eq(EReferralRequestCriteria.ofPatient(1001)), eq(0), anyInt()))
+                .thenReturn(List.of(activeReq));
 
         var qrRow = new io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse();
         qrRow.setId(30L);
@@ -341,7 +376,8 @@ class FhirR4RestAndRetryUnitTest {
         when(qrDao.findByEReferralRequestId(20L)).thenReturn(List.of(qrRow));
 
         FhirR4RestService rest = new FhirR4RestService(
-                onAvail, demoDao, provDao, docDao, ctlDocDao, clinicDao, reqDao, commDao, qrDao, sec, null);
+                onAvail, demoDao, provDao, docDao, ctlDocDao, clinicDao, reqDao, commDao, qrDao, sec, null,
+                new FhirR4SearchPageService());
 
         SmartAuthorizationService.SmartPrincipal pat1001 = new SmartAuthorizationService.SmartPrincipal(
                 "g-b2", "smart-app", "999998", 1, 1001, null, null,
@@ -380,18 +416,17 @@ class FhirR4RestAndRetryUnitTest {
 
         // B2: null SecurityInfoManager fails closed
         FhirR4RestService noSecRest = new FhirR4RestService(
-                onAvail, demoDao, provDao, docDao, ctlDocDao, clinicDao, reqDao, commDao, qrDao, null, null);
+                onAvail, demoDao, provDao, docDao, ctlDocDao, clinicDao, reqDao, commDao, qrDao, null, null,
+                new FhirR4SearchPageService());
         assertThatThrownBy(() -> noSecRest.readResource(pat1001, "DocumentReference", "501", "corr-nosec"))
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(403));
 
         // M5: newly added Appointment, Questionnaire, Organization, Location, HealthcareService read & search
-        assertThat(io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder.encode(
-                rest.readResource(pat1001, "Appointment", "appt-fake-sr-booked", "corr-m5-1")))
-                .contains("\"Appointment\"").contains("booked");
-        assertThat(io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder.encode(
-                rest.searchResources(pat1001, "Appointment", java.util.Map.of(), "https://emr.example.test/carlos/fhir/r4", "corr-m5-2")))
-                .contains("\"Appointment\"");
+        var appointments = rest.searchResources(
+                pat1001, "Appointment", java.util.Map.of(), "https://emr.example.test/carlos/fhir/r4", "corr-m5-2");
+        assertThat(appointments.getType()).isEqualTo(org.hl7.fhir.r4.model.Bundle.BundleType.SEARCHSET);
+        assertThat(appointments.getTotal()).isZero();
         assertThat(io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder.encode(
                 rest.readResource(pat1001, "Questionnaire", "q-ontario-ereferral-intake", "corr-m5-3")))
                 .contains("\"Questionnaire\"").contains("Ontario eReferral");
@@ -412,6 +447,60 @@ class FhirR4RestAndRetryUnitTest {
                 .contains("\"HealthcareService\"").contains("FAKE Ontario Clinic");
     }
 
+    @ParameterizedTest(name = "referral {0}, task {1}")
+    @CsvSource(nullValues = "null", value = {
+            "active, requested", "active, rejected", "active, accepted", "null, null", "draft, requested",
+            "on-hold, on-hold", "completed, completed", "booked, accepted", "revoked, cancelled"})
+    @DisplayName("should give no appointment for a referral, whatever its status, because none was made")
+    void shouldGiveNoAppointment_forAReferralWithoutOne(String status, String taskStatus) {
+        SmartFeatureAvailability onAvail = mock(SmartFeatureAvailability.class);
+        when(onAvail.isOntarioBillingRegion()).thenReturn(true);
+        SecurityInfoManager sec = mock(SecurityInfoManager.class);
+        when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.readOnlySnapshot(any(), any())).thenCallRealMethod();
+        when(sec.hasPrivilegeReadOnly(any(), eq("_con"), eq("r"), any())).thenReturn(true);
+        when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
+        EReferralRequest referral = new EReferralRequest();
+        referral.setId(20L);
+        referral.setFhirServiceRequestId("fake-sr-20");
+        referral.setDemographicNo(1001);
+        referral.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
+        referral.setStatus(status);
+        referral.setTaskStatus(taskStatus);
+        referral.setRevoked("revoked".equals(status));
+        EReferralRequestDao reqDao = mock(EReferralRequestDao.class);
+        when(reqDao.findByFhirServiceRequestId("fake-sr-20")).thenReturn(Optional.of(referral));
+        when(reqDao.searchActive(any(), anyInt(), anyInt())).thenReturn(List.of(referral));
+        FhirR4RestService rest = new FhirR4RestService(
+                onAvail, mock(DemographicDao.class), mock(ProviderDao.class), mock(DocumentDao.class),
+                reqDao, mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class),
+                sec, null);
+        SmartAuthorizationService.SmartPrincipal token = new SmartAuthorizationService.SmartPrincipal(
+                "g-appt", "smart-app", "999998", 1, 1001, null, null, "patient/Appointment.rs", null, "NATIVE_MFA");
+
+        for (var criteria : List.of(
+                java.util.Map.<String, String>of(),
+                java.util.Map.of("patient", "Patient/1001"),
+                java.util.Map.of("status", "booked"),
+                java.util.Map.of("based-on", "ServiceRequest/fake-sr-20"))) {
+            var found = rest.searchResources(
+                    token, "Appointment", criteria, "https://emr.example.test/carlos/fhir/r4", "corr-appt");
+            assertThat(found.getTotal()).as("total for %s", criteria).isZero();
+            assertThat(found.getEntry()).as("entries for %s", criteria).isEmpty();
+        }
+        for (String id : List.of("appt-fake-sr-20", "fake-sr-20", "appt-fake-sr-unknown")) {
+            assertThatThrownBy(() -> rest.readResource(token, "Appointment", id, "corr-appt"))
+                    .isInstanceOf(SmartProtocolException.class)
+                    .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(404));
+        }
+        // An empty answer must not replace the refusal to search another patient.
+        assertThatThrownBy(() -> rest.searchResources(
+                token, "Appointment", java.util.Map.of("patient", "2002"),
+                "https://emr.example.test/carlos/fhir/r4", "corr-appt"))
+                .isInstanceOf(SmartProtocolException.class)
+                .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(403));
+    }
+
     @Test
     void shouldFilterWorkqueuePerRowBy3903_stageOutboundComm_validateSettings_andWireRetryAdapters() throws Exception {
         SmartFeatureAvailability onAvail = mock(SmartFeatureAvailability.class);
@@ -423,6 +512,8 @@ class FhirR4RestAndRetryUnitTest {
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("2002"))).thenReturn(false);
+        when(sec.readOnlySnapshot(any(), any())).thenCallRealMethod();
+        when(sec.hasPrivilegeReadOnlyOrThrow(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
 
         EReferralRequest rowAllowed = new EReferralRequest();
         rowAllowed.setId(1L);
@@ -434,7 +525,7 @@ class FhirR4RestAndRetryUnitTest {
         rowRestricted.setDemographicNo(2002);
 
         EReferralRequestDao reqDao = mock(EReferralRequestDao.class);
-        when(reqDao.findRecent(50)).thenReturn(List.of(rowAllowed, rowRestricted));
+        when(reqDao.findForWorkqueue(null, false, null, null, 51)).thenReturn(List.of(rowAllowed, rowRestricted));
         when(reqDao.findByFhirServiceRequestId("fake-sr-1001")).thenReturn(Optional.of(rowAllowed));
 
         io.github.carlos_emr.carlos.utility.LoggedInInfo staff = new io.github.carlos_emr.carlos.utility.LoggedInInfo();
@@ -452,7 +543,8 @@ class FhirR4RestAndRetryUnitTest {
             org.apache.struts2.ServletActionContext.setResponse(wqResp);
 
             var wqAction = new io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueue2Action(
-                    sec, onAvail, reqDao);
+                    sec, onAvail, reqDao, mock(EReferralCommunicationDao.class),
+                    mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
             assertThat(wqAction.execute()).isEqualTo("success");
             @SuppressWarnings("unchecked")
             List<EReferralRequest> visible = (List<EReferralRequest>) wqReq.getAttribute("ereferralRequests");
@@ -493,8 +585,10 @@ class FhirR4RestAndRetryUnitTest {
             org.apache.struts2.ServletActionContext.setResponse(saveResp1);
 
             var saveAction = new io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettings2Action(
-                    sec, onAvail, cfgDao,
+                    sec, onAvail, cfgDao, msgLogDao,
+                    mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService.class),
                     new io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator(),
+                    mock(io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService.class),
                     null, fixedClock);
             saveAction.setPccgEndpointUrl("http://insecure.example.test/pccg");
             saveAction.execute();
@@ -594,7 +688,8 @@ class FhirR4RestAndRetryUnitTest {
         EReferralMessageLogDao msgLogDao = mock(EReferralMessageLogDao.class);
         when(msgLogDao.findDueRetries(any(), anyInt())).thenReturn(List.of(sharedLog));
         when(msgLogDao.claimForDelivery(any(), any(), any())).thenReturn(1);
-        when(msgLogDao.findByMessageHeaderId("mh-single-inc-88")).thenReturn(Optional.of(sharedLog));
+        when(msgLogDao.finishDelivery(any(), any())).thenReturn(1);
+        when(msgLogDao.findOutbound("mh-single-inc-88")).thenReturn(Optional.of(sharedLog));
 
         var realTransport = new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport(
                 onAvail, cfgDao, null, null, msgLogDao, null, fixedClock);
@@ -620,7 +715,7 @@ class FhirR4RestAndRetryUnitTest {
             assertThat(sharedLog.getRetryCount()).isEqualTo(1);
             assertThat(sharedLog.isDeadLettered()).isFalse();
             assertThat(sharedLog.getNextRetryAt()).isEqualTo(now.plusSeconds(60));
-            verify(msgLogDao, never()).findByMessageHeaderId(any());
+            verify(msgLogDao, never()).findOutbound(any());
         }
     }
 
@@ -750,6 +845,8 @@ class FhirR4RestAndRetryUnitTest {
         when(onAvail.isOntarioBillingRegion()).thenReturn(true);
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.readOnlySnapshot(any(), any())).thenCallRealMethod();
+        when(sec.hasPrivilegeReadOnly(any(), eq("_con"), eq("r"), any())).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
 
         EReferralRequest olderMatch1 = new EReferralRequest();
@@ -771,8 +868,8 @@ class FhirR4RestAndRetryUnitTest {
         olderMatch2.setRevoked(false);
 
         EReferralRequestDao reqDao = mock(EReferralRequestDao.class);
-        when(reqDao.countActive(1001, "active", null, null, "EXT-OLD-150")).thenReturn(125L);
-        when(reqDao.searchActive(1001, "active", null, null, "EXT-OLD-150", 120, 2))
+        when(reqDao.countActive(argThat(FhirR4RestAndRetryUnitTest::asksForTheOldReferral))).thenReturn(125L);
+        when(reqDao.searchActive(argThat(FhirR4RestAndRetryUnitTest::asksForTheOldReferral), eq(120), eq(2)))
                 .thenReturn(List.of(olderMatch1, olderMatch2));
 
         FhirR4RestService rest = new FhirR4RestService(
@@ -827,9 +924,18 @@ class FhirR4RestAndRetryUnitTest {
                 .contains("identifier=urn%3Afake%7CEXT-OLD-150&patient=Patient%2F1001&status=active&_count=2&_offset=120")
                 .contains("identifier=urn%3Afake%7CEXT-OLD-150&patient=Patient%2F1001&status=active&_count=2&_offset=122");
 
-        verify(reqDao, org.mockito.Mockito.times(2)).countActive(1001, "active", null, null, "EXT-OLD-150");
-        verify(reqDao, org.mockito.Mockito.times(2)).searchActive(1001, "active", null, null, "EXT-OLD-150", 120, 2);
+        verify(reqDao, org.mockito.Mockito.times(2))
+                .countActive(argThat(FhirR4RestAndRetryUnitTest::asksForTheOldReferral));
+        verify(reqDao, org.mockito.Mockito.times(2))
+                .searchActive(argThat(FhirR4RestAndRetryUnitTest::asksForTheOldReferral), eq(120), eq(2));
         verify(reqDao, never()).findByDemographicNo(anyInt(), anyInt());
-        verify(reqDao, never()).findRecent(anyInt());
+    }
+
+    private static boolean asksForTheOldReferral(EReferralRequestCriteria wanted) {
+        // "active" stands for every stored word that has no status of its own, and for none.
+        return wanted != null && Integer.valueOf(1001).equals(wanted.demographicNo())
+                && wanted.status().others() && wanted.status().blank() && !wanted.status().words().contains("active")
+                && wanted.taskStatus() == null && wanted.workflowKinds() == null
+                && Set.of("EXT-OLD-150").equals(wanted.identifiers());
     }
 }

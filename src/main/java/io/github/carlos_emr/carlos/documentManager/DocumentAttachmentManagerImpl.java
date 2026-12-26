@@ -529,6 +529,12 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
     @Override
     public void verifyConsultAttachments(LoggedInInfo loggedInInfo, Integer requestId, Integer demographicNo,
                                          Map<DocumentType, String[]> attachmentsByType) {
+        verifyConsultAttachments(loggedInInfo, requestId, demographicNo, attachmentsByType, false);
+    }
+
+    @Override
+    public void verifyConsultAttachments(LoggedInInfo loggedInInfo, Integer requestId, Integer demographicNo,
+                                         Map<DocumentType, String[]> attachmentsByType, Boolean editOnOcean) {
         boolean attachesRecords = false;
         if (attachmentsByType != null) {
             for (String[] ids : attachmentsByType.values()) {
@@ -539,7 +545,7 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
         if (attachmentsByType == null) {
             return;
         }
-        DocumentAttach documentAttach = new DocumentAttach(loggedInInfo, demographicNo, false);
+        DocumentAttach documentAttach = new DocumentAttach(loggedInInfo, demographicNo, editOnOcean);
         for (Map.Entry<DocumentType, String[]> entry : attachmentsByType.entrySet()) {
             documentAttach.verifyConsultAttachments(entry.getValue(), entry.getKey(), requestId);
         }
@@ -827,7 +833,7 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
         try {
             pdfDocumentList.add(consultationFormPDFPath.toString());
             List<String> attachmentsNotIncluded = ConsultationAttachmentsNotIncluded.describe(consultationManager,
-                    loggedInInfo, Integer.parseInt(requestId), attachedForms, attachedHRMs, readerLocale);
+                    loggedInInfo, Integer.parseInt(requestId), attachedEDocs, attachedEForms, attachedForms, attachedHRMs, readerLocale);
             request.setAttribute(ConsultationAttachmentsNotIncluded.REQUEST_ATTRIBUTE, attachmentsNotIncluded);
             attachLabsNotIncludedNotice(labsNotIncluded, readerLocale, pdfDocumentList);
             attachAttachmentsNotIncludedNotice(attachmentsNotIncluded, readerLocale, pdfDocumentList);

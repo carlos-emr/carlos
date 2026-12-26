@@ -128,6 +128,7 @@ Ontario, Canada
 <%@ page import="io.github.carlos_emr.carlos.appt.ApptData" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.SiteChoice" %>
+<%@ page import="io.github.carlos_emr.carlos.providers.ProviderNameResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -149,13 +150,12 @@ Ontario, Canada
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 
-<jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
-
 <%
 
     String DONOTBOOK = "Do_Not_Book";
     String curProvider_no = request.getParameter("provider_no");
     String curDoctor_no = request.getParameter("doctor_no") != null ? request.getParameter("doctor_no") : "";
+    ProviderNameResolver recordedNames = ProviderNameResolver.forPage(request);
     String curUser_no = (String) session.getAttribute("user");
     String userfirstname = (String) session.getAttribute("userfirstname");
     String userlastname = (String) session.getAttribute("userlastname");
@@ -948,8 +948,8 @@ Ontario, Canada
 
             boolean bDnb = false;
             for (Appointment a : appts) {
-                String apptName = a.getName();
-                if (apptName.equalsIgnoreCase(DONOTBOOK)) bDnb = true;
+                // Another program can leave the name empty.
+                if (DONOTBOOK.equalsIgnoreCase(a.getName())) bDnb = true;
             }
 
 
@@ -1430,7 +1430,7 @@ Ontario, Canada
                             <label class="col-sm-4 col-form-label" for="mrp"><fmt:message key="Appointment.formDoctor"/>:</label>
                             <div class="col-sm-8">
                                 <input type="text" id="mrp" class="form-control form-control-sm"
-                                       value="<%=bFirstDisp ? "" : SafeEncode.forHtmlAttribute(providerBean.getProperty(curDoctor_no,""))%>" readonly="readonly">
+                                       value="<%=bFirstDisp ? "" : SafeEncode.forHtmlAttribute(recordedNames.label(curDoctor_no))%>" readonly="readonly">
                             </div>
                         </div>
                         <div class="mb-2 row">

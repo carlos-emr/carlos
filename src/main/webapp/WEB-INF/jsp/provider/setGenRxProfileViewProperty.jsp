@@ -93,7 +93,7 @@
                 <form action="${pageContext.request.contextPath}/setProviderStaleDate" method="post">
                     <input type="hidden" name="method" value="${carlos:forHtmlAttribute(method)}">
                     <c:forEach var="viewChoice" items="${viewChoices}">
-                        <input type="checkbox" name="valueArray" value="${carlos:forHtmlAttribute(viewChoice.value)}"/> ${carlos:forHtml(viewChoice.label)}
+                        <label><input type="checkbox" name="rxProfileViewProperty.valueArray" value="${carlos:forHtmlAttribute(viewChoice.value)}"<c:forEach var="shownView" items="${rxProfileViewProperty.valueArray}"><c:if test="${shownView eq viewChoice.value}"> checked</c:if></c:forEach>/> ${carlos:forHtml(viewChoice.label)}</label>
                     </c:forEach>
                     <br/>
                     <input type="submit" value="<%=bundle.getString(providerbtnSubmit)%>"/>

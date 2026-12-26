@@ -45,6 +45,7 @@
 <%@page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao" %>
+<%@page import="io.github.carlos_emr.carlos.schedule.workspace.ScheduleWallClock" %>
 <%@page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
 <%
     ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
@@ -228,21 +229,20 @@
                     for="flipViewProvider" class="flipview-hidden"><fmt:message key="provider.appointmentProviderAdminDay.provider"/></label><select
                     id="flipViewProvider" name="provider_no" onChange="selectprovider(this)">
                 <%
-
-
-                    if (bMultisites) {
-                        Provider p = providerDao.getProvider(curProvider_no);
-                        if (p != null) {
+                    // The times below are this provider's: the list names them first, also when they are not in
+                    // the user's group. Without a selected entry a browser would show another provider's name.
+                    Provider shownProvider = providerDao.getProvider(curProvider_no);
+                    String shownName = shownProvider == null ? curProvider_no
+                            : Misc.getShortStr(shownProvider.getLastName() + "," + shownProvider.getFirstName(), "", 12);
                 %>
-                <option value="<carlos:encode value='<%= p.getProviderNo() %>' context="htmlAttribute"/>" <%=p.getProviderNo().equals(curProvider_no) ? "selected" : ""%>><carlos:encode value='<%= Misc.getShortStr(p.getFormattedName(), "", 12) %>' context="html"/>
+                <option value="<carlos:encode value='<%= curProvider_no %>' context="htmlAttribute"/>" selected><carlos:encode value='<%= shownName %>' context="html"/>
                 </option>
                 <%
-                    }
-                } else {
-                    List<MyGroup> mgs = myGroupDao.getGroupByGroupNo(mygroupno);
-                    for (MyGroup mg : mgs) {
+                    if (!bMultisites) {
+                        for (MyGroup mg : myGroupDao.getGroupByGroupNo(mygroupno)) {
+                            if (mg.getId().getProviderNo().equals(curProvider_no)) continue;
                 %>
-                <option value="<carlos:encode value='<%= mg.getId().getProviderNo() %>' context="htmlAttribute"/>" <%=mg.getId().getProviderNo().equals(curProvider_no) ? "selected" : ""%>><carlos:encode value='<%= Misc.getShortStr(mg.getLastName() + "," + mg.getFirstName(), "", 12) %>' context="html"/>
+                <option value="<carlos:encode value='<%= mg.getId().getProviderNo() %>' context="htmlAttribute"/>"><carlos:encode value='<%= Misc.getShortStr(mg.getLastName() + "," + mg.getFirstName(), "", 12) %>' context="html"/>
                 </option>
                 <%
                         }
@@ -271,34 +271,44 @@
             param[1] = startDate;
             param[2] = cal.get(Calendar.YEAR) + "-" + (cal.get(Calendar.MONTH) + 1) + "-" + cal.get(Calendar.DATE);
 
-            for (Appointment a : appointmentDao.search_appt(ConversionUtils.fromDateString(startDate), ConversionUtils.fromDateString(cal.get(Calendar.YEAR) + "-" + (cal.get(Calendar.MONTH) + 1) + "-" + cal.get(Calendar.DATE)), curProvider_no)) {
+            // From the day before: a visit that runs past midnight also takes the next morning.
+            Calendar dayBefore = (Calendar) now.clone();
+            dayBefore.add(Calendar.DATE, -1);
+
+            for (Appointment a : appointmentDao.search_appt(dayBefore.getTime(), ConversionUtils.fromDateString(cal.get(Calendar.YEAR) + "-" + (cal.get(Calendar.MONTH) + 1) + "-" + cal.get(Calendar.DATE)), curProvider_no)) {
 
                 // A cancelled visit (C, CS, CV) or a deleted one (D) holds no time. One with no status does.
                 String apptStatus = a.getStatus() == null ? "" : a.getStatus().trim();
                 if (apptStatus.startsWith("C") || apptStatus.equals("D")) continue;
 
-                starttime = Integer.parseInt(ConversionUtils.toTimeString(a.getStartTime()).substring(0, 2)) * 60 + Integer.parseInt(ConversionUtils.toTimeString(a.getStartTime()).substring(3, 5));
-                endtime = Integer.parseInt(ConversionUtils.toTimeString(a.getEndTime()).substring(0, 2)) * 60 + Integer.parseInt(ConversionUtils.toTimeString(a.getEndTime()).substring(3, 5));
+                java.time.LocalDate visitDate = ScheduleWallClock.localDate(a.getAppointmentDate());
+                for (java.time.LocalDate day : List.of(visitDate, visitDate.plusDays(1))) {
+                    ScheduleWallClock.Interval taken = ScheduleWallClock.occupied(day, visitDate,
+                            ScheduleWallClock.localTime(a.getStartTime()), ScheduleWallClock.localTime(a.getEndTime())).orElse(null);
+                    if (taken == null) continue; // it ended on its own day
+                    starttime = taken.firstMinute();
+                    endtime = taken.lastMinute();
 
-                for (int k = nStartTime * 60; k < (nEndTime + 1) * 60; k += nStep) {
-                    if (starttime > k) continue;
-                    else {
-                        if (endtime > k) {
-                            hour = k / 60;
-                            min = k % 60;
-                            hourmin = new StringBuffer(ConversionUtils.toDateString(a.getAppointmentDate()) + (hour < 10 ? "0" : "") + hour + (min < 10 ? ":0" : ":") + min + ":00");
+                    for (int k = nStartTime * 60; k < (nEndTime + 1) * 60; k += nStep) {
+                        if (starttime > k) continue;
+                        else {
+                            if (endtime > k) {
+                                hour = k / 60;
+                                min = k % 60;
+                                hourmin = new StringBuffer(day + (hour < 10 ? "0" : "") + hour + (min < 10 ? ":0" : ":") + min + ":00");
 
-                            if (DateTimeCodeBean.get(hourmin.toString()) == null) {
-                                //DateTimeCodeBean.put(hourmin.toString(), "-");
-                                DateTimeCodeBean.put(hourmin.toString(), 1);
-                            } else {
-                                numOfAppts = (Integer) DateTimeCodeBean.get(hourmin.toString());
-                                ++numOfAppts;
-                                DateTimeCodeBean.put(hourmin.toString(), numOfAppts);
-                            }
+                                if (DateTimeCodeBean.get(hourmin.toString()) == null) {
+                                    //DateTimeCodeBean.put(hourmin.toString(), "-");
+                                    DateTimeCodeBean.put(hourmin.toString(), 1);
+                                } else {
+                                    numOfAppts = (Integer) DateTimeCodeBean.get(hourmin.toString());
+                                    ++numOfAppts;
+                                    DateTimeCodeBean.put(hourmin.toString(), numOfAppts);
+                                }
 
-                            continue;
-                        } else break; //e<=k
+                                continue;
+                            } else break; //e<=k
+                        }
                     }
                 }
             }
@@ -424,7 +434,7 @@
                 <table role="presentation" class="flipview-slotbox">
                     <tr>
                         <td rowspan="2" style="vertical-align:middle;"><button type="button" class="flipview-slot"
-                                                                          onclick="t(<%=cal.get(Calendar.YEAR)%>,<%=cal.get(Calendar.MONTH)+1%>,<%=cal.get(Calendar.DATE)%>,'<%=(hour<10?"0":"")+hour+":"+(min<10?"0":"")+min %>','<%=appointmentTime.get(Calendar.HOUR_OF_DAY)%>:<%=appointmentTime.get(Calendar.MINUTE)%>','<carlos:encode value='<%= DateTimeCodeBean.get("duration"+temp.toString()) != null ? String.valueOf(DateTimeCodeBean.get("duration"+temp.toString())) : "" %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= DateTimeCodeBean.get("confirm"+scheduleCode) != null ? String.valueOf(DateTimeCodeBean.get("confirm"+scheduleCode)) : "" %>' context="javaScriptAttribute"/>','<%=allowDay%>','<%=allowWeek%>');">
+                                                                          onclick="t(<%=cal.get(Calendar.YEAR)%>,<%=cal.get(Calendar.MONTH)+1%>,<%=cal.get(Calendar.DATE)%>,'<%=(hour<10?"0":"")+hour+":"+(min<10?"0":"")+min %>','<%=appointmentTime.get(Calendar.HOUR_OF_DAY)%>:<%=appointmentTime.get(Calendar.MINUTE)%>','<carlos:encode value='<%= DateTimeCodeBean.get("duration"+scheduleCode) != null ? String.valueOf(DateTimeCodeBean.get("duration"+scheduleCode)) : "" %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= DateTimeCodeBean.get("confirm"+scheduleCode) != null ? String.valueOf(DateTimeCodeBean.get("confirm"+scheduleCode)) : "" %>' context="javaScriptAttribute"/>','<%=allowDay%>','<%=allowWeek%>');">
                             <%= "&nbsp;".equals(temp.toString()) ? "&nbsp;" : SafeEncode.forHtml(temp.toString()) %>
                         </button></td>
                         <td title="<fmt:message key="schedule.scheduleflipview.msgbookings"/>"

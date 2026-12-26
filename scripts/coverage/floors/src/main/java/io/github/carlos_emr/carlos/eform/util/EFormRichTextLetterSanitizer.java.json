@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRichTextLetterSanitizer.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 162,
-    "lines": 80.86,
-    "instructions": 84.01,
-    "branches": 62.12,
-    "sourceBlob": "6a71ef55b40b849502fa8a0ae4137000c2d844e5"
+    "executableLines": 207,
+    "lines": 92.27053140096618,
+    "instructions": 93.05103148751357,
+    "branches": 78.21782178217822,
+    "sourceBlob": "cc16830de4f0e1e076473ee120396c3960b25428"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

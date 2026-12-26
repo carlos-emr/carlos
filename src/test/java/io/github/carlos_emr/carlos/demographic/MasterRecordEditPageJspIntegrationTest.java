@@ -15,6 +15,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
+import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.commn.dao.ContactDao;
 import io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao;
@@ -34,22 +35,30 @@ import io.github.carlos_emr.carlos.commn.dao.ProfessionalContactDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
+import io.github.carlos_emr.carlos.commn.model.Consent;
+import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.Contact;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
+import io.github.carlos_emr.carlos.commn.model.LookupList;
+import io.github.carlos_emr.carlos.commn.model.LookupListItem;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.web.Contact2Action;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
 import io.github.carlos_emr.carlos.demographic.data.ProvinceNames;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.pageUtil.CareTeamProviderOptions;
+import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEditHelper;
 import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEditVersion;
+import io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordCountries;
 import io.github.carlos_emr.carlos.demographic.pageUtil.Util;
 import io.github.carlos_emr.carlos.managers.AppointmentManager;
 import io.github.carlos_emr.carlos.managers.DayWorkSchedule;
@@ -58,6 +67,7 @@ import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.ScheduleManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServlet;
@@ -67,13 +77,17 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Calendar;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.FormElement;
@@ -83,6 +97,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 
 /**
  * Renders the whole Master Record page ({@code edit.jsp}, the {@code success} result of
@@ -130,6 +147,10 @@ class MasterRecordEditPageJspIntegrationTest {
     private static final String NURSE = "999997";
     private static final String MIDWIFE = "999996";
     private static final int CONTACT_ID = 7001;
+    /** A title no list offers, with the markup that must stay text. The column holds ten characters. */
+    private static final String UNLISTED_TITLE = "<i>\"Dr&";
+    private static final List<MasterRecordCountries.Option> COUNTRIES = List.of(
+            new MasterRecordCountries.Option("CA", "FAKE Canada"), new MasterRecordCountries.Option("US", "FAKE States"));
 
     private static final String POSTAL = hostile("postal");
     private static final String RESIDENTIAL_POSTAL = hostile("residential-postal");
@@ -157,8 +178,8 @@ class MasterRecordEditPageJspIntegrationTest {
     private static final String MRP_LAST = hostile("mrp");
     private static final String NURSE_LAST = hostile("nurse");
     private static final String MIDWIFE_LAST = hostile("midwife");
-    /** The MRP's display name in the session's providerBean, which the read view prints. */
-    private static final String MRP_DISPLAY = hostile("mrp-display");
+    /** How the read view names the MRP, who has left the clinic: as the edit form's list does. */
+    private static final String MRP_DISPLAY = MRP_LAST + ", FAKE (Inactive)";
 
     /**
      * Configuration this class pins: three custom fields (a select whose template default comes
@@ -231,20 +252,22 @@ class MasterRecordEditPageJspIntegrationTest {
                         response.getWriter().write("<div id=\"stand-in-patient-search\"></div>");
                     }
                 })
-                .grantRole("doctor", "x", access)
+                .bean(SecurityInfoManager.class, holdingBothRoles(access))
+                .bean(SecObjPrivilegeDao.class, rights())
                 .bean(CdsSourceFieldPresenceResolver.class, mock(CdsSourceFieldPresenceResolver.class))
                 .bean(AppointmentManager.class, appointments)
                 .bean(DemographicMergedDao.class, merged)
                 .bean(RecycleBinDao.class, mock(RecycleBinDao.class))
                 .bean(ScheduleManager.class, schedules)
                 .bean(PartialDateDao.class, mock(PartialDateDao.class))
+                .bean(ProgramManager.class, servicePrograms())
                 // Contact2Action's nine static fields.
                 .bean(ContactDao.class, contacts)
                 .bean(ProfessionalContactDao.class, mock(ProfessionalContactDao.class))
                 .bean(DemographicContactDao.class, demographicContacts)
                 .bean(DemographicDao.class, mock(DemographicDao.class))
                 .bean(DemographicManager.class, mock(DemographicManager.class))
-                .bean(ProviderDao.class, mock(ProviderDao.class))
+                .bean(ProviderDao.class, recordedProviders())
                 .bean(ProfessionalSpecialistDao.class, mock(ProfessionalSpecialistDao.class))
                 .bean(ContactSpecialtyDao.class, mock(ContactSpecialtyDao.class))
                 .bean(CtlRelationshipsDao.class, mock(CtlRelationshipsDao.class))
@@ -356,6 +379,155 @@ class MasterRecordEditPageJspIntegrationTest {
         assertInputValue(form, "FAKE_Language_NoteOrig", LANGUAGE_NOTE);
     }
 
+    /**
+     * An import or an older list leaves values the page's lists do not offer. A browser posts the first
+     * option of a list in which none is selected, so each such value needs an option of its own.
+     */
+    @Test
+    void shouldPostEveryStoredValueBack_whenTheListsDoNotOfferIt() throws Exception {
+        FormElement form = editForm(patient -> {
+            patient.setTitle(UNLISTED_TITLE);
+            patient.setOfficialLanguage("Inuktitut");
+            patient.setHcType("ZZ");
+            patient.setCountryOfOrigin("YU");
+            patient.setNewsletter("Zed");
+            patient.setRosterTerminationReason("99");
+        });
+
+        assertThat(posted(form, "title")).containsExactly(UNLISTED_TITLE);
+        assertThat(posted(form, "official_lang")).containsExactly("Inuktitut");
+        assertThat(posted(form, "hc_type")).containsExactly("ZZ");
+        assertThat(posted(form, "countryOfOrigin")).containsExactly("YU");
+        assertThat(posted(form, "newsletter")).containsExactly("Zed");
+        assertThat(posted(form, "roster_termination_reason")).containsExactly("99");
+        assertSelected(form, "title", UNLISTED_TITLE, UNLISTED_TITLE);
+        assertSelected(form, "hc_type", "ZZ", "ZZ");
+    }
+
+    @Test
+    void shouldOfferAStoredValueOnce_whenTheListsHaveIt() throws Exception {
+        FormElement form = editForm(patient -> {
+            patient.setTitle("Mr");
+            patient.setOfficialLanguage("French");
+            patient.setHcType("US-AK");
+            patient.setCountryOfOrigin("CA");
+            patient.setNewsletter("Paper");
+            patient.setRosterTerminationReason("44");
+        });
+
+        assertSelected(form, "title", "MR", "Mr");
+        assertSelected(form, "official_lang", "French", "French");
+        assertSelected(form, "hc_type", "US-AK", "US-AK-Alaska");
+        assertSelected(form, "countryOfOrigin", "CA", "FAKE Canada");
+        assertSelected(form, "newsletter", "Paper", "Paper");
+        assertSelected(form, "roster_termination_reason", "44", "Physician ended patient enrolment");
+        for (String list : List.of("title", "official_lang", "hc_type", "countryOfOrigin", "newsletter",
+                "roster_termination_reason")) {
+            assertThat(form.select("select[name=" + list + "] option").eachAttr("value")).as(list).doesNotHaveDuplicates();
+        }
+    }
+
+    /** The save keeps the stored value of exactly these controls when they are missing; a new one belongs on its list. */
+    @Test
+    void shouldLeaveOutOnlyControlsTheSaveCanMiss_whenTheClinicTurnsTheirSectionsOff() throws Exception {
+        List<String> controls = editForm(patient -> { }).select("[name]").eachAttr("name");
+        CarlosProperties properties = CarlosProperties.getInstance();
+        List<String> sections = List.of("DEMOGRAPHIC_PATIENT_CLINIC_STATUS", "DEMOGRAPHIC_PATIENT_ROSTERING");
+        try {
+            sections.forEach(section -> properties.setProperty(section, "false"));
+            controls.removeAll(editForm(patient -> { }).select("[name]").eachAttr("name"));
+        } finally {
+            sections.forEach(section -> properties.setProperty(section, PINNED_PROPERTIES.get(section)));
+        }
+
+        assertThat(controls).containsExactlyInAnyOrder("provider_no", "nurse", "midwife", "resident", "r_doctor",
+                "r_doctor_ohip", "initial_rosterstatus", "roster_status", "roster_enrolled_to",
+                "roster_date_year", "roster_date_month", "roster_date_day", "roster_termination_date_year",
+                "roster_termination_date_month", "roster_termination_date_day", "roster_termination_reason");
+    }
+
+    /** An empty control in the list's place would post a blank, which clears the stored unit. */
+    @Test
+    void shouldPostNoPublicHealthUnit_whenTheClinicHidesIt() throws Exception {
+        assertThat(healthUnitForm("true", "2226", healthUnits(true)).select("[name=PHU]")).isEmpty();
+        assertThat(healthUnitForm("false", "2226", healthUnits(true)).select("select[name=PHU]")).hasSize(1);
+    }
+
+    /** The list offers active units only. One the clinic switched off, or an import brought, needs an option of its own. */
+    @Test
+    void shouldPostTheStoredHealthUnitBack_whetherTheListOffersItOrNot() throws Exception {
+        String imported = hostile("health-unit");
+
+        FormElement active = healthUnitForm("false", "2226", healthUnits(true));
+        FormElement switchedOff = healthUnitForm("false", "2226", healthUnits(false));
+        FormElement unknown = healthUnitForm("false", imported, healthUnits(true));
+        FormElement withoutList = healthUnitForm("false", "2226", null);
+
+        for (FormElement form : List.of(active, switchedOff, withoutList)) {
+            assertThat(posted(form, "PHU")).containsExactly("2226");
+            assertThat(form.select("select[name=PHU] option[value=2226]")).hasSize(1);
+        }
+        assertSelected(active, "PHU", "2226", "FAKE Unit 2226");
+        assertSelected(switchedOff, "PHU", "2226", "FAKE Unit 2226 (Inactive)");
+        assertThat(switchedOff.select("select[name=PHU] option[data-retired=true]").eachAttr("value")).containsExactly("2226");
+        assertThat(posted(unknown, "PHU")).containsExactly(imported);
+        assertSelected(unknown, "PHU", imported, imported);
+        assertThat(unknown.select("select[name=PHU] .fake-injected")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void shouldOfferOnlyTheActiveHealthUnits_whenNoneIsStored(String stored) throws Exception {
+        FormElement form = healthUnitForm("false", stored, healthUnits(false));
+
+        assertThat(posted(form, "PHU")).containsExactly("");
+        assertThat(form.select("select[name=PHU] option").eachAttr("value")).containsExactly("", "2236");
+    }
+
+    /** The two lists the page writes out are repeated in DemographicEditHelper; an option missing there shows twice. */
+    @Test
+    void shouldKnowEveryOption_ofTheTitleAndHealthCardTypeLists() throws Exception {
+        FormElement form = editForm(patient -> { });
+
+        assertThat(form.select("select[name=title] option").eachAttr("value")).hasSizeGreaterThan(20)
+                .allSatisfy(title -> assertThat(DemographicEditHelper.unlistedTitle(title)).isNull());
+        assertThat(form.select("select[name=hc_type] option").eachAttr("value")).filteredOn(type -> !type.isEmpty())
+                .containsExactlyInAnyOrderElementsOf(DemographicEditHelper.healthCardTypes(ProvinceNames.getInstance()));
+    }
+
+    /** Ontario billing reads an empty type as an Ontario card and "Other" as another province. */
+    @ParameterizedTest
+    @NullAndEmptySource
+    void shouldPostNoHealthCardType_whenNoneIsStored(String stored) throws Exception {
+        FormElement form = editForm(patient -> patient.setHcType(stored));
+
+        assertThat(posted(form, "hc_type")).containsExactly("");
+        assertSelected(form, "hc_type", "", "-Not Set-");
+        assertSelected(editForm(patient -> patient.setHcType("OT")), "hc_type", "OT", "Other");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void shouldPostNoOfficialLanguage_whenNoneIsStored(String stored) throws Exception {
+        FormElement form = editForm(patient -> patient.setOfficialLanguage(stored));
+
+        assertThat(posted(form, "official_lang")).containsExactly("");
+        assertSelected(form, "official_lang", "", "-Not Set-");
+    }
+
+    /** The last one was stored while the list itself was read in the wrong character set. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"French (Canada) | French (Canada)", "french | french", "Cree | Cree",
+            "Bokm\u00e5l, Norwegian | Bokm\u00e5l, Norwegian", "Bokm\u00c3\u00a5l, Norwegian | Bokm\u00e5l, Norwegian"})
+    void shouldPostTheSpokenLanguageBack_whetherTheListOffersItOrNot(String stored, String expected) throws Exception {
+        FormElement form = editForm(patient -> patient.setSpokenLanguage(stored));
+
+        assertThat(posted(form, "spoken_lang")).containsExactly(expected);
+        assertSelected(form, "spoken_lang", expected, expected);
+        assertThat(form.select("select[name=spoken_lang] option").eachAttr("value"))
+                .contains("").doesNotContain("Bokm\u00c3\u00a5l, Norwegian").doesNotHaveDuplicates();
+    }
+
     @Test
     void shouldReopenAConfiguredCustomSelect_onTheSavedOption() throws Exception {
         Element form = openMasterRecord().getElementById("updatedelete");
@@ -382,6 +554,46 @@ class MasterRecordEditPageJspIntegrationTest {
 
         assertThat(html.select("#alert, .record-alert-row, [data-sections=alert]")).isEmpty();
         assertThat(html.select("textarea[name=alert]")).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            en    | Consented: 2026-12-01                    | Opted Out: 2026-12-02
+            fr    | Consentement donn\u00e9 : 2026-12-01      | Consentement refus\u00e9 : 2026-12-02
+            pl    | Zgoda udzielona: 2026-12-01              | Odmowa zgody: 2026-12-02
+            pt-BR | Consentimento concedido: 2026-12-01      | Consentimento recusado: 2026-12-02
+            """)
+    void shouldShowTheConsentStatusInTheUsersLanguage_inTheReadViewAndTheEditForm(
+            String language, String consented, String optedOut) throws Exception {
+        Document html = server.request(PAGE).parameter("demographic_no", PATIENT)
+                .header("Accept-Language", language).render(request -> {
+                    prepareMasterRecord(request);
+                    List<Consent> consents = List.of(consent(1, false), consent(2, true));
+                    request.setAttribute("patientConsents", consents);
+                    request.setAttribute("consentTypes", consents.stream().map(Consent::getConsentType).toList());
+                }).assertOk().document();
+
+        // The space before a French colon does not break; jsoup's text() gives it as a plain space.
+        assertThat(html.getElementById("viewDemographics2").select("span.info[style]").eachText())
+                .containsExactly(consented, optedOut);
+        assertThat(html.select("#consentDate_fake_type_1, #consentDate_fake_type_2").eachText())
+                .containsExactly(consented, optedOut);
+    }
+
+    /** Nothing saves an admission from this page, so it offers no program to choose. */
+    @Test
+    void shouldOfferNoProgramAdmission_whenTheClinicTurnsTheSectionOn() throws Exception {
+        CarlosProperties properties = CarlosProperties.getInstance();
+        try {
+            properties.setProperty("DEMOGRAPHIC_PROGRAM_ADMISSIONS", "true");
+            Document html = openMasterRecord();
+
+            assertThat(html.getElementById("updatedelete").select("[name=sp], [name=rps]")).isEmpty();
+            // The admissions of the past stay readable.
+            assertThat(html.getElementById("programs")).isNotNull();
+        } finally {
+            properties.remove("DEMOGRAPHIC_PROGRAM_ADMISSIONS");
+        }
     }
 
     @Test
@@ -477,6 +689,20 @@ class MasterRecordEditPageJspIntegrationTest {
     }
 
     @Test
+    void shouldNameThePatientsProviders_whenTheyAreNotInTheSessionList() throws Exception {
+        Document html = openMasterRecord();
+        String nurse = NURSE_LAST + ", FAKE";
+        String midwife = MIDWIFE_LAST + ", FAKE (Inactive)";
+
+        assertThat(infoTexts(html.getElementById("patientClinicStatus")))
+                .startsWith(MRP_DISPLAY, nurse, midwife, MRP_DISPLAY);
+        // The workflow section names them again: the doctor, then resident, midwife and nurse.
+        assertThat(html.select("#viewDemographics2 li:contains(Alt. Provider) > b").eachText())
+                .containsExactly(MRP_DISPLAY, midwife, nurse);
+        assertThat(html.select(".fake-injected")).isEmpty();
+    }
+
+    @Test
     void shouldUseTheSameProgramConsentDecision_inTheSummaryAndEditor() throws Exception {
         Document excluded = openMasterRecord();
         assertThat(excluded.select("#privacyConsent, #informedConsent, [name=usSignedOrig]")).isEmpty();
@@ -505,6 +731,101 @@ class MasterRecordEditPageJspIntegrationTest {
         }
     }
 
+    @Test
+    void shouldLeaveOutThePatientSearchAndItsButton_whenTheUserMayNotSearch() throws Exception {
+        assertThat(openMasterRecord().select("#stand-in-patient-search, #masterRecordSearch")).hasSize(2);
+
+        // The search refuses a user without the right with an error page, which would show inside this one.
+        Document page = server.request(PAGE).parameter("demographic_no", PATIENT)
+                .render(request -> {
+                    prepareMasterRecord(request);
+                    request.getSession().setAttribute("userrole", "receptionist");
+                }).assertOk().document();
+        assertThat(page.select("#stand-in-patient-search, #searchTable, #masterRecordSearch")).isEmpty();
+        assertThat(page.select("#updatedelete, #editBtn, #toggleEmptyFields")).hasSize(3);
+    }
+
+    /** Both roles hold every right, except that a receptionist may not search patients, as the seed has it. */
+    private static SecObjPrivilegeDao rights() {
+        SecObjPrivilegeDao doctor = JspRenderServer.privilegeDaoGranting("doctor", "x");
+        SecObjPrivilegeDao receptionist = JspRenderServer.privilegeDaoGranting("receptionist", "x");
+        SecObjPrivilegeDao rights = mock(SecObjPrivilegeDao.class);
+        when(rights.findByObjectNames(any())).thenAnswer(call -> {
+            Collection<String> names = call.getArgument(0);
+            List<SecObjPrivilege> rows = new ArrayList<>(doctor.findByObjectNames(names));
+            if (!names.contains("_search")) rows.addAll(receptionist.findByObjectNames(names));
+            return rows;
+        });
+        return rights;
+    }
+
+    private static SecurityInfoManager holdingBothRoles(SecurityInfoManager access) {
+        List<Secuserrole> held = Stream.of("doctor", "receptionist").map(role -> {
+            Secuserrole assignment = new Secuserrole();
+            assignment.setRoleName(role);
+            return assignment;
+        }).toList();
+        when(access.getRoles(any())).thenReturn(held);
+        return access;
+    }
+
+    /** The Update Record form for the FAKE patient after {@code change} was made to the stored row. */
+    private static FormElement editForm(Consumer<Demographic> change) throws Exception {
+        Document html = server.request(PAGE).parameter("demographic_no", PATIENT).render(request -> {
+            prepareMasterRecord(request);
+            Demographic patient = (Demographic) request.getAttribute("demographic");
+            change.accept(patient);
+            // As DemographicEdit2Action resolves the country on offer.
+            request.setAttribute("selectedCountry", COUNTRIES.stream()
+                    .filter(country -> country.countryId().equals(patient.getCountryOfOrigin())).findFirst().orElse(null));
+        }).assertOk().document();
+        return (FormElement) html.getElementById("updatedelete");
+    }
+
+    /** The Update Record form with phu.hide set to {@code hide}, for a patient with this stored health unit. */
+    private static FormElement healthUnitForm(String hide, String stored, LookupList units) throws Exception {
+        CarlosProperties properties = CarlosProperties.getInstance();
+        Object before = properties.get("phu.hide");
+        try {
+            properties.setProperty("phu.hide", hide);
+            Document html = server.request(PAGE).parameter("demographic_no", PATIENT).render(request -> {
+                prepareMasterRecord(request);
+                Map<String, String> values = extensions();
+                values.put("PHU", stored);
+                request.setAttribute("demoExt", values);
+                request.setAttribute("phuLookupList", units);
+            }).assertOk().document();
+            return (FormElement) html.getElementById("updatedelete");
+        } finally {
+            if (before == null) {
+                properties.remove("phu.hide");
+            } else {
+                properties.put("phu.hide", before);
+            }
+        }
+    }
+
+    /** A list of two units; the first, 2226, may be switched off. */
+    private static LookupList healthUnits(boolean firstIsActive) {
+        LookupList list = new LookupList();
+        list.setItems(List.of(healthUnit("2226", firstIsActive), healthUnit("2236", true)));
+        return list;
+    }
+
+    private static LookupListItem healthUnit(String value, boolean active) {
+        LookupListItem item = new LookupListItem();
+        item.setValue(value);
+        item.setLabel("FAKE Unit " + value);
+        item.setActive(active);
+        return item;
+    }
+
+    /** What a browser posts for a control when the form is sent as it was opened. */
+    private static List<String> posted(FormElement form, String name) {
+        return form.formData().stream().filter(field -> field.key().equals(name))
+                .map(org.jsoup.Connection.KeyVal::value).toList();
+    }
+
     private static Document openMasterRecord() throws Exception {
         return server.request(PAGE)
                 .parameter("demographic_no", PATIENT)
@@ -527,8 +848,10 @@ class MasterRecordEditPageJspIntegrationTest {
         LoggedInInfo login = new LoggedInInfo();
         login.setLoggedInProvider(provider(PROVIDER, MRP_LAST));
         LoggedInInfo.setLoggedInInfoIntoSession(session, login);
+        // The schedule fills this once, with the providers active at login. It holds nobody named here:
+        // the MRP and the midwife have left, and the nurse joined later.
         Properties providerNames = new Properties();
-        providerNames.setProperty(PROVIDER, MRP_DISPLAY);
+        providerNames.setProperty("999001", "FAKE-Somebody, Else");
         session.setAttribute("providerBean", providerNames);
 
         Demographic patient = patient();
@@ -578,7 +901,7 @@ class MasterRecordEditPageJspIntegrationTest {
         request.setAttribute("residentOptions", CareTeamProviderOptions.of(doctors, cust.getResident(), no -> null));
         request.setAttribute("enrolledToOptions",
                 CareTeamProviderOptions.of(doctors, patient.getRosterEnrolledTo(), no -> null));
-        request.setAttribute("countryList", List.of());
+        request.setAttribute("countryList", COUNTRIES);
         request.setAttribute("hasImportExtra", Boolean.FALSE);
         request.setAttribute("usSigned", "");
         request.setAttribute("privacyConsent", "");
@@ -625,6 +948,49 @@ class MasterRecordEditPageJspIntegrationTest {
         request.setAttribute("admissionManager", mock(AdmissionManager.class));
         request.setAttribute("ccDAO", mock(CountryCodeDao.class));
         request.setAttribute("providerDao", mock(ProviderDao.class));
+    }
+
+    /** An answer to a FAKE consent type: agreed on 1 December, or refused on 2 December. */
+    private static Consent consent(int type, boolean optedOut) {
+        ConsentType consentType = new ConsentType();
+        consentType.setId(type);
+        consentType.setType("fake_type_" + type);
+        consentType.setName("FAKE consent " + type);
+        consentType.setDescription("FAKE description");
+        consentType.setActive(true);
+        Consent consent = new Consent();
+        consent.setConsentType(consentType);
+        consent.setOptout(optedOut);
+        consent.setConsentDate(java.sql.Date.valueOf("2026-12-01"));
+        consent.setOptoutDate(java.sql.Date.valueOf("2026-12-02"));
+        return consent;
+    }
+
+    /** The provider records: a nurse who works here, and an MRP and a midwife who have left. */
+    private static ProviderDao recordedProviders() {
+        Provider mrp = provider(PROVIDER, MRP_LAST);
+        mrp.setStatus("0");
+        Provider nurse = provider(NURSE, NURSE_LAST);
+        nurse.setStatus("1");
+        Provider midwife = provider(MIDWIFE, MIDWIFE_LAST);
+        midwife.setStatus("0");
+        ProviderDao providers = mock(ProviderDao.class);
+        when(providers.getProvider(PROVIDER)).thenReturn(mrp);
+        when(providers.getProvider(NURSE)).thenReturn(nurse);
+        when(providers.getProvider(MIDWIFE)).thenReturn(midwife);
+        return providers;
+    }
+
+    /** A clinic with one service program, which PROVIDER may use. */
+    private static ProgramManager servicePrograms() {
+        Program program = new Program();
+        program.setId(5);
+        program.setName("FAKE Program");
+        program.setProgramStatus("active");
+        ProgramManager programs = mock(ProgramManager.class);
+        when(programs.getServicePrograms()).thenReturn(List.of(program));
+        when(programs.getProgramDomain(PROVIDER)).thenReturn(List.of(program));
+        return programs;
     }
 
     private static Demographic patient() {

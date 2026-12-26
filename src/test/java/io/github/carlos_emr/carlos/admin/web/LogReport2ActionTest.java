@@ -51,6 +51,7 @@ import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -88,6 +89,7 @@ class LogReport2ActionTest extends CarlosUnitTestBase {
     private LoggedInInfo loggedInInfo;
 
     private MockHttpServletRequest request;
+    private MockHttpServletResponse response;
 
     private ProviderData createProvider(String providerNo, String firstName, String lastName) {
         ProviderData provider = new ProviderData();
@@ -103,6 +105,7 @@ class LogReport2ActionTest extends CarlosUnitTestBase {
         MockitoAnnotations.openMocks(this);
 
         request = new MockHttpServletRequest();
+        response = new MockHttpServletResponse();
         request.setMethod("POST");
         request.setParameter("submit", "true");
         request.setParameter("startDate", "2026-04-01");
@@ -115,6 +118,7 @@ class LogReport2ActionTest extends CarlosUnitTestBase {
 
         servletActionContextMock = mockStatic(ServletActionContext.class);
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -330,5 +334,50 @@ class LogReport2ActionTest extends CarlosUnitTestBase {
         assertThat(new LogReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
 
         verify(oscarLogDao).findForReport(any(), any(), eq(expected), isNull(), isNull());
+    }
+
+    @Test
+    @DisplayName("should say that the report failed instead of showing it as a period without activity")
+    void shouldReportTheFailure_whenTheLogQueryFails() throws Exception {
+        request.setParameter("providerNo", "*");
+        when(providerDataDao.findAllOrderByLastName()).thenReturn(new ArrayList<>());
+        when(oscarLogDao.findForReport(any(), any(), any(), any(), any()))
+                .thenThrow(new IllegalStateException("FAKE query cancelled"));
+
+        assertThat(new LogReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute("reportFailed")).isEqualTo(Boolean.TRUE);
+        assertThat(request.getAttribute("vec")).isNull();
+        assertThat(response.getStatus()).isEqualTo(500);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    @DisplayName("should say that the report failed when the providers it may show cannot be read")
+    void shouldReportTheFailure_whenTheProviderListFails(boolean siteRestricted) throws Exception {
+        request.setParameter("providerNo", "*");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_site_access_privacy", "r", null)).thenReturn(siteRestricted);
+        when(providerDataDao.findByProviderSite(any())).thenThrow(new IllegalStateException("FAKE connection lost"));
+        when(providerDataDao.findAllOrderByLastName()).thenThrow(new IllegalStateException("FAKE connection lost"));
+
+        assertThat(new LogReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute("reportFailed")).isEqualTo(Boolean.TRUE);
+        assertThat(response.getStatus()).isEqualTo(500);
+        verifyNoInteractions(oscarLogDao);
+    }
+
+    @Test
+    @DisplayName("should not report a failure for a period without activity")
+    void shouldNotReportAFailure_forAPeriodWithoutActivity() throws Exception {
+        request.setParameter("providerNo", "*");
+        when(providerDataDao.findAllOrderByLastName()).thenReturn(new ArrayList<>());
+        when(oscarLogDao.findForReport(any(), any(), any(), any(), any())).thenReturn(List.of());
+
+        assertThat(new LogReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute("reportFailed")).isNull();
+        assertThat(request.getAttribute("vec")).isEqualTo(new Vector<Properties>());
+        assertThat(response.getStatus()).isEqualTo(200);
     }
 }

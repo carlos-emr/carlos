@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Repository;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
+import io.github.carlos_emr.carlos.utility.TimeOfDay;
 import org.hibernate.ScrollMode;
 import org.hibernate.ScrollableResults;
 
@@ -103,6 +104,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         if (!java.util.Set.of("start_time", "name", "phone", "sex", "hin", "ver", "chart_no", "roster_status").contains(sort)) {
             throw new IllegalArgumentException("Invalid day-sheet sort");
         }
+        // CAST gives the exact byte comparison and is understood by the CDS SQL parser.
         String sql = "SELECT concat(d.year_of_birth,'/',d.month_of_birth,'/',d.date_of_birth), d.family_doctor,"
                 + " CAST(a.appointment_date AS CHAR), a.provider_no, CAST(a.start_time AS CHAR), CAST(a.end_time AS CHAR),"
                 + " a.reason, a.name, a.bookingSource, p.last_name, p.first_name, d.sex, d.hin, d.ver, d.provider_no,"
@@ -110,10 +112,11 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
                 + " FROM appointment a JOIN provider p ON a.provider_no=p.provider_no"
                 + " LEFT JOIN demographic d ON a.demographic_no=d.demographic_no"
                 + " LEFT JOIN provider p2 ON d.provider_no=p2.provider_no WHERE "
-                + (newOnly ? "a.appointment_date=:start AND a.status LIKE BINARY 't'"
+                + (newOnly ? "a.appointment_date=:start AND a.status LIKE CAST('t' AS BINARY)"
                         : "a.appointment_date>=:start AND a.appointment_date<=:end AND a.start_time>=:fromTime"
                                 + " AND a.end_time<:untilTime"
-                                + " AND (a.status IS NULL OR (BINARY a.status NOT LIKE 'C%' AND BINARY a.status <> 'D'))")
+                                + " AND (a.status IS NULL OR (CAST(a.status AS BINARY) NOT LIKE 'C%'"
+                                + " AND CAST(a.status AS BINARY) <> 'D'))")
                 + (providerNo == null ? "" : " AND a.provider_no=:provider")
                 + " ORDER BY " + (providerNo == null ? "p.last_name, p.first_name, " : "")
                 + "a.appointment_date, " + sort;
@@ -245,7 +248,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
                 .setParameter("provider", providerNo).setParameter("day", day).setParameter("previous", previousDay(day))
                 .setParameter("noShow", AppointmentStatus.APPOINTMENT_STATUS_NO_SHOW.codePointAt(0))
                 .setParameter("cancelled", AppointmentStatus.APPOINTMENT_STATUS_CANCELLED.codePointAt(0))
-                .setParameter("start", start).setParameter("end", end).setMaxResults(1).getResultList().isEmpty();
+                .setParameter("start", TimeOfDay.of(start)).setParameter("end", TimeOfDay.of(end)).setMaxResults(1).getResultList().isEmpty();
     }
 
     @Override
@@ -452,11 +455,13 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
 
     @Override
     public List<Appointment> getByProviderAndDay(Date date, String providerNo) {
-        String sql = "SELECT a FROM Appointment a WHERE a.providerNo=?1 and a.appointmentDate = ?2"
+        String sql = "SELECT a FROM Appointment a WHERE a.providerNo=?1 "
+                + "and (a.appointmentDate = ?2 or (a.appointmentDate = ?3 and a.endTime < a.startTime))"
                 + VISIT_NOT_CANCELLED_OR_DELETED + "and coalesce(ascii(a.status), 0) <> ascii('N') order by a.startTime";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, providerNo);
         query.setParameter(2, date);
+        query.setParameter(3, previousDay(date));
 
         List<Appointment> rs = query.getResultList();
 
@@ -534,8 +539,8 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, date);
         query.setParameter(2, providerNo);
-        query.setParameter(3, startTime);
-        query.setParameter(4, endTime);
+        query.setParameter(3, TimeOfDay.of(startTime));
+        query.setParameter(4, TimeOfDay.of(endTime));
         query.setParameter(5, name);
         query.setParameter(6, notes);
         query.setParameter(7, reason);
@@ -809,23 +814,28 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     @Override
     public List<Appointment> search_appt(Date date, String providerNo, Date startTime1, Date startTime2, Date endTime1,
                                          Date endTime2, Date startTime3, Date endTime3, Integer programId) {
-        String sql = "select a from Appointment a where a.appointmentDate = :appointmentDate and a.providerNo = :providerNo "
+        // An end before the start is a visit past midnight, as in hasBooking: it takes the rest of its own
+        // day, and the next day through its end.
+        String sql = "select a from Appointment a where a.providerNo = :providerNo "
                 + "and " + ACTIVE_STATUS_PREDICATE
-                + "and ((a.startTime >= :startTime1 and a.startTime <= :startTime2) or "
-                + "(a.endTime >= :endTime1 and a.endTime <= :endTime2) or "
-                + "(a.startTime <= :startTime3 and a.endTime >= :endTime3))";
+                + "and ((a.appointmentDate = :appointmentDate and ("
+                + "(a.startTime >= :startTime1 and a.startTime <= :startTime2) or "
+                + "(a.endTime >= a.startTime and a.endTime >= :endTime1 and a.endTime <= :endTime2) or "
+                + "(a.startTime <= :startTime3 and (a.endTime < a.startTime or a.endTime >= :endTime3)))) "
+                + "or (a.appointmentDate = :previousDate and a.endTime < a.startTime and a.endTime >= :startTime3))";
         boolean byProgram = io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled();
         if (byProgram) sql += " and COALESCE(a.programId, 0) = :programId";
         TypedQuery<Appointment> query = entityManager.createQuery(sql, Appointment.class);
         query.setParameter("appointmentDate", date);
+        query.setParameter("previousDate", previousDay(date));
         query.setParameter("providerNo", providerNo);
         query.setParameter("cancelled", AppointmentStatus.APPOINTMENT_STATUS_CANCELLED);
-        query.setParameter("startTime1", startTime1);
-        query.setParameter("startTime2", startTime2);
-        query.setParameter("endTime1", endTime1);
-        query.setParameter("endTime2", endTime2);
-        query.setParameter("startTime3", startTime3);
-        query.setParameter("endTime3", endTime3);
+        query.setParameter("startTime1", TimeOfDay.of(startTime1));
+        query.setParameter("startTime2", TimeOfDay.of(startTime2));
+        query.setParameter("endTime1", TimeOfDay.of(endTime1));
+        query.setParameter("endTime2", TimeOfDay.of(endTime2));
+        query.setParameter("startTime3", TimeOfDay.of(startTime3));
+        query.setParameter("endTime3", TimeOfDay.of(endTime3));
         if (byProgram) query.setParameter("programId", programId == null ? 0 : programId);
 
         return query.getResultList();
@@ -865,8 +875,8 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         Query query = entityManager.createQuery(sql.toString());
         query.setParameter(1, providerNo);
         query.setParameter(2, appointmentDate);
-        query.setParameter(3, startTime);
-        query.setParameter(4, endTime);
+        query.setParameter(3, TimeOfDay.of(startTime));
+        query.setParameter(4, TimeOfDay.of(endTime));
         query.setParameter(5, createDateTime);
         query.setParameter(6, creator);
         query.setParameter(7, demographicNo);
@@ -883,8 +893,8 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         query.setMaxResults(1);
         query.setParameter(1, providerNo);
         query.setParameter(2, appointmentDate);
-        query.setParameter(3, startTime);
-        query.setParameter(4, endTime);
+        query.setParameter(3, TimeOfDay.of(startTime));
+        query.setParameter(4, TimeOfDay.of(endTime));
         query.setParameter(5, createDateTime);
         query.setParameter(6, creator);
         query.setParameter(7, demographicNo);
@@ -908,10 +918,10 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
 
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, appointmentDate);
-        query.setParameter(2, startTime1);
-        query.setParameter(3, endTime1);
-        query.setParameter(4, startTime2);
-        query.setParameter(5, startTime3);
+        query.setParameter(2, TimeOfDay.of(startTime1));
+        query.setParameter(3, TimeOfDay.of(endTime1));
+        query.setParameter(4, TimeOfDay.of(startTime2));
+        query.setParameter(5, TimeOfDay.of(startTime3));
 
         return query.getResultList();
     }
@@ -1068,7 +1078,11 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
                 +
                 " left join provider pDrug on pDrug.provider_no = drugs.provider_no, billing_on_cheader1 bc, billing_on_item bi, provider pAppt, provider pFam where a.appointment_date >= ?1 and a.appointment_date <= ?2 and a.demographic_no = d.demographic_no"
                 +
-                " and a.provider_no = pAppt.provider_no and d.provider_no = pFam.provider_no and bc.appointment_no = a.appointment_no and bi.ch1_id = bc.id and a.demographic_no in (?3) order by a.demographic_no, a.appointment_date";
+                " and a.provider_no = pAppt.provider_no and d.provider_no = pFam.provider_no and bc.appointment_no = a.appointment_no and bi.ch1_id = bc.id"
+                +
+                " and (bc.status is null or bc.status <> 'D') and (bi.status is null or bi.status <> 'D')"
+                +
+                " and a.demographic_no in (?3) order by a.demographic_no, a.appointment_date";
 
         Query query = entityManager.createNativeQuery(sql);
         query.setParameter(1, from);
@@ -1175,7 +1189,8 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     findBillingOnNewReportUnbilledRows(String providerNo, String startDate, String endDate) {
         String sql = "select appointment_no, provider_no, appointment_date, start_time, demographic_no, name, reason, location "
                 + "from appointment where provider_no=?1 and appointment_date >=?2 and appointment_date<=?3 "
-                + "and (status IS NULL OR (BINARY status NOT LIKE 'B%' AND BINARY status NOT LIKE 'C%' AND BINARY status NOT LIKE 'N%' AND BINARY status <> 'D')) "
+                + "and (status IS NULL OR (CAST(status AS BINARY) NOT LIKE 'B%' AND CAST(status AS BINARY) NOT LIKE 'C%' "
+                + "AND CAST(status AS BINARY) NOT LIKE 'N%' AND CAST(status AS BINARY) <> 'D')) "
                 + "and demographic_no != 0 order by appointment_date, start_time";
         Query query = entityManager.createNativeQuery(sql);
         query.setParameter(1, providerNo);

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartAdminService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 84,
-    "lines": 1.19,
-    "instructions": 1.22,
-    "branches": 0.0,
-    "sourceBlob": "ef6013c1f2ec3f6811f0bcdf401dd4a966160004"
+    "executableLines": 177,
+    "lines": 96.045197740113,
+    "instructions": 96.83751363140676,
+    "branches": 85.9375,
+    "sourceBlob": "58947324622d95fc0fe1f458c79869d07dd3a431"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

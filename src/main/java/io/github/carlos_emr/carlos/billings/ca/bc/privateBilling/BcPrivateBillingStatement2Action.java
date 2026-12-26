@@ -28,6 +28,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -50,6 +51,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreference;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO;
 import io.github.carlos_emr.carlos.clinic.ClinicData;
+import io.github.carlos_emr.carlos.commn.ISO36612;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -96,7 +98,7 @@ public class BcPrivateBillingStatement2Action extends ActionSupport {
     public BcPrivateBillingStatement2Action(SecurityInfoManager securityInfoManager,
                                             BcPrivateBillingStatementRepository statementRepository,
                                             ProviderDao providerDao,
-                                            @Qualifier("demographicManager") DemographicManager demographicManager,
+                                            DemographicManager demographicManager,
                                             @Qualifier("BillingPreferencesDAO") BillingPreferencesDAO billingPreferencesDao,
                                             BcPayeeAndClinicDisplayResolver payeeAndClinicResolver) {
         this.securityInfoManager = securityInfoManager;
@@ -124,10 +126,7 @@ public class BcPrivateBillingStatement2Action extends ActionSupport {
             return NONE;
         }
 
-        String rawProviderId = request.getParameter("providerId");
-        String normalizedProviderId = (rawProviderId == null || rawProviderId.isBlank())
-                ? "%"
-                : rawProviderId.trim();
+        String normalizedProviderId = BcPrivateBillingStatementRepository.providerFilter(request.getParameter("providerId"));
 
         List<Provider> providers = providerDao.getActiveProviders();
         if (providers == null) {
@@ -162,7 +161,8 @@ public class BcPrivateBillingStatement2Action extends ActionSupport {
     }
 
     /**
-     * Builds printable BC private billing statements for the requested patient/recipient pairs.
+     * Builds printable BC private billing statements for the requested patient/recipient pairs, with the bills of the
+     * provider the list was filtered to. A pair whose bills are owed to several payees gets a statement for each.
      *
      * @return {@link #RESULT_PREVIEW} on success, or {@link ActionSupport#NONE} on validation/province refusal
      * @throws Exception if an I/O or framework error occurs
@@ -183,10 +183,13 @@ public class BcPrivateBillingStatement2Action extends ActionSupport {
             return NONE;
         }
 
+        String providerId = BcPrivateBillingStatementRepository.providerFilter(request.getParameter("providerId"));
         boolean billToClinic = Boolean.parseBoolean(request.getParameter("billToClinic"));
         BcPayeeAndClinicDisplayResolver.ClinicDisplayBlock clinicBlock =
                 payeeAndClinicResolver.resolveClinicDisplay(createClinicData());
         Map<String, String> providerNameCache = new HashMap<>();
+        Map<String, Payee> payeeCache = new HashMap<>();
+        String printingProviderNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : "";
         List<BcPrivateBillingPreview> previews = new ArrayList<>(billRefs.size());
 
         for (BcPrivateBillingBillRef ref : billRefs) {
@@ -196,14 +199,10 @@ public class BcPrivateBillingStatement2Action extends ActionSupport {
 
             Demographic demographic = demographicManager.getDemographic(loggedInInfo, ref.demographicNumber());
             List<BcPrivateBillingLineItem> rawItems =
-                    statementRepository.findUnpaidLineItems(ref.demographicNumber(), ref.recipientId());
+                    statementRepository.findUnpaidLineItems(ref.demographicNumber(), ref.recipientId(), providerId);
 
             List<BcPrivateBillingLineItem> enrichedItems = new ArrayList<>(rawItems.size());
-            String primaryProviderNo = "";
             for (BcPrivateBillingLineItem item : rawItems) {
-                if (primaryProviderNo.isEmpty() && item.providerNo() != null && !item.providerNo().isBlank()) {
-                    primaryProviderNo = item.providerNo();
-                }
                 String practitionerName = resolveProviderDisplayName(item.providerNo(), providerNameCache);
                 enrichedItems.add(new BcPrivateBillingLineItem(
                         item.billingNo(),
@@ -216,43 +215,34 @@ public class BcPrivateBillingStatement2Action extends ActionSupport {
                         item.description(),
                         item.gstAmount(),
                         item.amount(),
-                        item.received()));
+                        item.received(),
+                        item.adjustments()));
             }
 
             BcPrivateBillingRecipient recipient =
                     resolveRecipient(ref.recipientId(), ref.demographicNumber(), demographic);
-            BcPrivateBillingTotals totals = BcPrivateBillingTotals.fromLineItems(enrichedItems);
-
-            String payeeProviderNo = !primaryProviderNo.isEmpty()
-                    ? primaryProviderNo
-                    : (loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : "");
-            BillingPreference preference = (payeeProviderNo != null && !payeeProviderNo.isBlank())
-                    ? billingPreferencesDao.getUserBillingPreference(payeeProviderNo)
-                    : null;
-            String payeeInfo = billToClinic
-                    ? ""
-                    : payeeAndClinicResolver.resolvePayeeInfo(preference, payeeProviderNo, true);
-            boolean displayClinicInfo = billToClinic
-                    || payeeAndClinicResolver.shouldDisplayClinicInfo(payeeProviderNo);
-
-            previews.add(new BcPrivateBillingPreview(
+            Map<Payee, List<BcPrivateBillingLineItem>> itemsByPayee = billToClinic
+                    ? Map.of(new Payee("", true), enrichedItems)
+                    : groupByPayee(enrichedItems, printingProviderNo, payeeCache);
+            itemsByPayee.forEach((payee, items) -> previews.add(new BcPrivateBillingPreview(
                     ref.demographicNumber(),
                     formatPatientName(demographic),
                     demographic != null ? nonNull(demographic.getAddress()) : "",
                     demographic != null ? nonNull(demographic.getCity()) : "",
-                    demographic != null ? nonNull(demographic.getProvince()) : "",
+                    demographic != null ? nonNull(ISO36612.forAddress(demographic.getProvince())) : "",
                     demographic != null ? nonNull(demographic.getPostal()) : "",
                     demographic != null ? nonNull(demographic.getFormattedDob()) : "",
                     recipient,
                     clinicBlock,
-                    payeeInfo,
-                    displayClinicInfo,
-                    enrichedItems,
-                    totals));
+                    payee.info(),
+                    payee.clinicShown(),
+                    items,
+                    BcPrivateBillingTotals.fromLineItems(items))));
         }
 
         request.setAttribute("date", LocalDate.now().format(DATE_FORMATTER));
         request.setAttribute("billToClinic", billToClinic);
+        request.setAttribute("providerId", providerId);
         request.setAttribute("billIds", OBJECT_MAPPER.writeValueAsString(billRefs));
         request.setAttribute("patientBills", List.copyOf(previews));
         return RESULT_PREVIEW;
@@ -265,6 +255,40 @@ public class BcPrivateBillingStatement2Action extends ActionSupport {
      */
     protected ClinicData createClinicData() {
         return new ClinicData();
+    }
+
+    /** What a statement prints under "Please Make Cheque Payable To". */
+    private record Payee(String info, boolean clinicShown) {
+    }
+
+    /**
+     * Splits a patient's items by the payee of the provider who billed them, in the order of the items, so that no
+     * statement asks for money that is owed to somebody else. Providers with the same payee share a statement. An item
+     * without a provider goes with the first that has one. Without any, the payee is that of the user who prints.
+     */
+    private Map<Payee, List<BcPrivateBillingLineItem>> groupByPayee(List<BcPrivateBillingLineItem> items,
+            String printingProviderNo, Map<String, Payee> payeeCache) {
+        String fallbackProviderNo = items.stream()
+                .map(BcPrivateBillingLineItem::providerNo)
+                .filter(providerNo -> providerNo != null && !providerNo.isBlank())
+                .findFirst()
+                .orElse(printingProviderNo);
+        Map<Payee, List<BcPrivateBillingLineItem>> itemsByPayee = new LinkedHashMap<>();
+        for (BcPrivateBillingLineItem item : items) {
+            String providerNo = item.providerNo() == null || item.providerNo().isBlank()
+                    ? fallbackProviderNo : item.providerNo();
+            itemsByPayee.computeIfAbsent(payeeCache.computeIfAbsent(providerNo, this::resolvePayee),
+                    payee -> new ArrayList<>()).add(item);
+        }
+        return itemsByPayee.isEmpty() ? Map.of(resolvePayee(fallbackProviderNo), items) : itemsByPayee;
+    }
+
+    private Payee resolvePayee(String providerNo) {
+        BillingPreference preference = providerNo != null && !providerNo.isBlank()
+                ? billingPreferencesDao.getUserBillingPreference(providerNo)
+                : null;
+        return new Payee(payeeAndClinicResolver.resolvePayeeInfo(preference, providerNo, true),
+                payeeAndClinicResolver.shouldDisplayClinicInfo(providerNo));
     }
 
     private void requireBillingReadPrivilege(LoggedInInfo loggedInInfo) {
@@ -378,7 +402,7 @@ public class BcPrivateBillingStatement2Action extends ActionSupport {
                 formatPatientName(demographic),
                 demographic != null ? nonNull(demographic.getAddress()) : "",
                 demographic != null ? nonNull(demographic.getCity()) : "",
-                demographic != null ? nonNull(demographic.getProvince()) : "",
+                demographic != null ? nonNull(ISO36612.forAddress(demographic.getProvince())) : "",
                 demographic != null ? nonNull(demographic.getPostal()) : "");
     }
 

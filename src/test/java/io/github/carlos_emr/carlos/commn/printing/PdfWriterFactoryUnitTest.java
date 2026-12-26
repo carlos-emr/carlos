@@ -48,8 +48,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * {@code SpringUtils.getBean()}. The mocked SpringUtils ensures class loading succeeds
  * in the test environment.</p>
  *
- * <p>When CarlosProperties is not configured (test env), the static fields
- * {@code confidentialityStatement} and {@code promoText} will be null, exercising
+ * <p>When CarlosProperties is not configured (test env), the confidentiality statement
+ * and the static field {@code promoText} will be null, exercising
  * the null-check branches in {@link PdfWriterFactory#newInstance}.</p>
  *
  * @since 2026-03-04

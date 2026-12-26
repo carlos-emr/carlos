@@ -40,6 +40,10 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.model.CtlDocument;
+import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
@@ -295,9 +299,7 @@ public class ReportMacro2Action extends ActionSupport {
             // The routing transaction has already completed. A separate audit failure
             // must not hide the committed outcome or invite a duplicate macro retry.
             try {
-                LogAction.addLogSynchronous(providerNo, LogConst.ACK,
-                    "labType=" + labType + ",segmentID=" + segmentID + ",demographicNo=" + demographicNo,
-                    LogConst.CON_MDS_LAB, loggedInInfo.getIp());
+                logAcknowledgement(loggedInInfo, segmentInt, labType);
             } catch (RuntimeException auditFailure) {
                 logger.error("Lab macro acknowledgement completed but audit logging failed ({})",
                         auditFailure.getClass().getSimpleName());
@@ -312,9 +314,8 @@ public class ReportMacro2Action extends ActionSupport {
             // The tickler exists already; audit availability must not prevent its
             // link from being created or mask the preceding acknowledgement.
             try {
-                LogAction.addLogSynchronous(providerNo, LogConst.ADD,
-                    "ticklerId=" + t.getId() + ",demographicNo=" + demographicNo,
-                    LogConst.CON_MDS_LAB, loggedInInfo.getIp());
+                LogAction.addLogSynchronous(loggedInInfo, LogConst.ADD, LogConst.CON_TICKLER,
+                    String.valueOf(t.getId()), String.valueOf(t.getDemographicNo()), null);
             } catch (RuntimeException auditFailure) {
                 logger.error("Lab macro tickler created but audit logging failed ({})",
                         auditFailure.getClass().getSimpleName());
@@ -324,6 +325,25 @@ public class ReportMacro2Action extends ActionSupport {
         }
 
         return MacroOutcome.ran(acknowledged, clearedCount, chainUpdate);
+    }
+
+    /**
+     * Files the audit row under the patient the acknowledged item belongs to, not the one the request
+     * names, so that it appears in that patient's audit trail. An unmatched item has no patient.
+     */
+    private static void logAcknowledgement(LoggedInInfo loggedInInfo, int itemNo, String labType) {
+        boolean document = LabResultData.DOCUMENT.equals(StringUtils.trimToEmpty(labType));
+        String patient = null;
+        if (document) {
+            CtlDocument link = SpringUtils.getBean(CtlDocumentDao.class).getCtrlDocument(itemNo);
+            if (link != null && link.isDemographicDocument() && link.getId().getModuleId() > 0) {
+                patient = link.getId().getModuleId().toString();
+            }
+        } else {
+            patient = LabPatientAccess.auditPatient(SpringUtils.getBean(PatientLabRoutingDao.class), itemNo, labType);
+        }
+        LogAction.addLogSynchronous(loggedInInfo, LogConst.ACK, document ? LogConst.CON_DOCUMENT : LogConst.CON_MDS_LAB,
+                Integer.toString(itemNo), patient, "labType=" + labType);
     }
 
     /**

@@ -93,21 +93,17 @@ public class RequeueEReferralMessage2Action extends ActionSupport {
 
         boolean requeued = retryWorkerService.requeueDeadLetterMessage(
                 messageLogId, loggedInInfo.getLoggedInProviderNo(), UUID.randomUUID().toString());
-        if (!requeued) {
-            response.sendError(HttpServletResponse.SC_CONFLICT);
-            return NONE;
-        }
-
-        redirectToSettings(request, response);
+        // The settings page says what may have prevented it.
+        redirectToSettings(request, response, requeued);
         return NONE;
     }
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
             justification = "Same-application context-relative redirect to fixed eReferral settings route validated by RedirectValidationUtils")
-    private static void redirectToSettings(HttpServletRequest request, HttpServletResponse response)
+    private static void redirectToSettings(HttpServletRequest request, HttpServletResponse response, boolean requeued)
             throws IOException {
         String ctx = request.getContextPath() != null ? request.getContextPath() : "";
-        String target = ctx + "/admin/ereferral/viewSettings?requeued=1";
+        String target = ctx + "/admin/ereferral/viewSettings?requeued=" + (requeued ? "1" : "0");
         if (!RedirectValidationUtils.isValidRelativeRedirect(target)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return;

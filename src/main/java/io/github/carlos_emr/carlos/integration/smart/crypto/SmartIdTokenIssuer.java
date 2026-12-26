@@ -42,8 +42,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Signs SMART-on-FHIR v2.0 OpenID Connect {@code id_token} JWTs carrying {@code fhirUser}
- * using the server's active encrypted signing key.
+ * Signs SMART-on-FHIR v2.0 OpenID Connect {@code id_token} JWTs using the server's active encrypted
+ * signing key.
  *
  * @since 2026-12-21
  */
@@ -64,12 +64,39 @@ public class SmartIdTokenIssuer {
     }
 
     /**
+     * Refuses the request while no identity token could be signed, so that a launch does not fail only at
+     * its last step.
+     *
+     * @throws SmartProtocolException 503 when there is no signing key or it cannot be read
+     */
+    public void requireSigningKey() {
+        readPrivateKey(currentKey());
+    }
+
+    private SmartSigningKey currentKey() {
+        return signingKeyDao.findPrimaryActiveKey()
+                .orElseThrow(() -> new SmartProtocolException(
+                        503, "temporarily_unavailable", "No active SMART signing key configured"));
+    }
+
+    private JWK readPrivateKey(SmartSigningKey key) {
+        try {
+            return envelopeService.decryptPrivateJwk(key);
+        } catch (IllegalStateException unreadable) {
+            throw new SmartProtocolException(
+                    503, "temporarily_unavailable", "The SMART signing key cannot be read");
+        }
+    }
+
+    /**
      * Signs an OIDC {@code id_token} carrying {@code iss}, {@code sub}, {@code aud}, {@code iat},
-     * {@code exp}, {@code jti}, and {@code fhirUser}.
+     * {@code exp}, {@code jti} and, where they apply, {@code fhirUser} and {@code nonce}.
      *
      * @param issuerUrl  String canonical {@code <baseUrl>/fhir/r4} issuer URL
      * @param clientId   String registered SMART client identifier
      * @param providerNo String CARLOS practitioner provider number
+     * @param fhirUser   boolean whether the {@code fhirUser} scope was granted
+     * @param nonce      String nonce of the authorization request, or null when it had none
      * @param issuedAt   Instant token issue timestamp
      * @param expiresAt  Instant token expiration timestamp
      * @return String compact signed JWS {@code id_token}
@@ -78,12 +105,12 @@ public class SmartIdTokenIssuer {
             String issuerUrl,
             String clientId,
             String providerNo,
+            boolean fhirUser,
+            String nonce,
             Instant issuedAt,
             Instant expiresAt) {
-        SmartSigningKey activeKey = signingKeyDao.findPrimaryActiveKey()
-                .orElseThrow(() -> new SmartProtocolException(
-                        503, "temporarily_unavailable", "No active SMART signing key configured"));
-        JWK privateJwk = envelopeService.decryptPrivateJwk(activeKey);
+        SmartSigningKey activeKey = currentKey();
+        JWK privateJwk = readPrivateKey(activeKey);
 
         JWSAlgorithm alg;
         JWSSigner signer;
@@ -92,7 +119,7 @@ public class SmartIdTokenIssuer {
                 alg = JWSAlgorithm.ES384;
                 signer = new ECDSASigner(ecKey);
             } else if (privateJwk instanceof RSAKey rsaKey) {
-                alg = JWSAlgorithm.RS384;
+                alg = "RS256".equals(activeKey.getAlgorithm()) ? JWSAlgorithm.RS256 : JWSAlgorithm.RS384;
                 signer = new RSASSASigner(rsaKey);
             } else {
                 throw new SmartProtocolException(500, "server_error", "Unsupported signing key type");
@@ -104,21 +131,24 @@ public class SmartIdTokenIssuer {
         String normalizedIssuer = issuerUrl.endsWith("/")
                 ? issuerUrl.substring(0, issuerUrl.length() - 1)
                 : issuerUrl;
-        String fhirUser = normalizedIssuer + "/Practitioner/" + providerNo;
 
-        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+        JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder()
                 .issuer(normalizedIssuer)
                 .subject("practitioner:" + providerNo)
                 .audience(clientId)
                 .issueTime(Date.from(issuedAt))
                 .expirationTime(Date.from(expiresAt))
-                .jwtID(UUID.randomUUID().toString())
-                .claim("fhirUser", fhirUser)
-                .build();
+                .jwtID(UUID.randomUUID().toString());
+        if (fhirUser) {
+            claims.claim("fhirUser", normalizedIssuer + "/Practitioner/" + providerNo);
+        }
+        if (nonce != null) {
+            claims.claim("nonce", nonce);
+        }
 
         SignedJWT signedJwt = new SignedJWT(
                 new JWSHeader.Builder(alg).keyID(activeKey.getKid()).build(),
-                claims);
+                claims.build());
         try {
             signedJwt.sign(signer);
             return signedJwt.serialize();

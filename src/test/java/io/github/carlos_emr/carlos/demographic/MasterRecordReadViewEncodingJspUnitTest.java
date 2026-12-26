@@ -139,13 +139,10 @@ class MasterRecordReadViewEncodingJspUnitTest {
                 Arguments.of("forHtmlContent", "enrolledTo"),
                 Arguments.of("forHtmlContent", "hasPrimaryCarePhysician"),
                 Arguments.of("forHtmlContent", "employmentStatus"),
-                Arguments.of("forHtmlContent", "providerBean.getProperty(demographic.getProviderNo(), \"\")"),
-                Arguments.of("forHtmlContent", "providerBean.getProperty(resident, \"\")"),
-                Arguments.of("forHtmlContent", "providerBean.getProperty(midwife, \"\")"),
-                Arguments.of("forHtmlContent", "providerBean.getProperty(nurse, \"\")"),
-                Arguments.of("forHtmlContent", "providerBean.getProperty(nurse == null ? \"\" : nurse, \"\")"),
-                Arguments.of("forHtmlContent", "providerBean.getProperty(midwife == null ? \"\" : midwife, \"\")"),
-                Arguments.of("forHtmlContent", "providerBean.getProperty(resident == null ? \"\" : resident, \"\")"),
+                Arguments.of("forHtmlContent", "recordedNames.label(demographic.getProviderNo())"),
+                Arguments.of("forHtmlContent", "recordedNames.label(resident)"),
+                Arguments.of("forHtmlContent", "recordedNames.label(midwife)"),
+                Arguments.of("forHtmlContent", "recordedNames.label(nurse)"),
                 Arguments.of("forHtmlContent", "adm.getProgramName()"));
     }
 

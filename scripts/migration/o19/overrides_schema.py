@@ -2,6 +2,9 @@
 # Copyright (C) 2026 CARLOS Contributors
 # Modified by the CARLOS EMR Project in 2026 to preserve the missing Date
 # Received on documents imported from OSCAR 19.
+# CREDENTIAL_TABLES and the comments on OAuth grants and the client lifetime column, by
+# José Martínez Ríos (#5395), were contributed under AGPL-3.0-only and stay under it.
+# See docs/legal/relicensing/outside-authors-2026-12-24.md.
 """Hand-curated schema-manifest overlay for the OSCAR 19 importer.
 
 generate_manifests.py deep-merges this over its mechanical O19/CARLOS schema

@@ -20,7 +20,8 @@ window.CarlosDocumentMutationMessages = {
     rejected: "<%= org.owasp.encoder.Encode.forJavaScriptBlock(documentMutationBundle.getString("documentMutation.status.rejected")) %>",
     uncertain: "<%= org.owasp.encoder.Encode.forJavaScriptBlock(documentMutationBundle.getString("documentMutation.status.uncertain")) %>",
     saved: "<%= org.owasp.encoder.Encode.forJavaScriptBlock(documentMutationBundle.getString("documentMutation.status.saved")) %>",
-    descriptionTooLong: "<%= io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScriptBlock(documentMutationBundle.getString("dms.error.descriptionTooLong")) %>"
+    descriptionTooLong: "<%= io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScriptBlock(documentMutationBundle.getString("dms.error.descriptionTooLong")) %>",
+    observationDateInvalid: "<%= io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScriptBlock(documentMutationBundle.getString("dms.error.observationDateInvalid")) %>"
 };
 </script>
 <% } %>

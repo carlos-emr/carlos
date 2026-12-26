@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/analytics/CwmAnalyticsContributorService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 68,
-    "lines": 75.0,
-    "instructions": 82.41,
-    "branches": 53.12,
-    "sourceBlob": "6b27fef0f16cdb733992d516c1009fb79e0088a6"
+    "executableLines": 64,
+    "lines": 93.75,
+    "instructions": 94.9748743718593,
+    "branches": 75.0,
+    "sourceBlob": "9b16962dcc1e2aa148c863ed955cf8e4c37a2971"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

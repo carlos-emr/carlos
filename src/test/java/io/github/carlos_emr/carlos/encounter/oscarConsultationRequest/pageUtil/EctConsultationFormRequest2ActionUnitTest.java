@@ -83,6 +83,7 @@ import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
 import io.github.carlos_emr.carlos.managers.FaxManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.apache.struts2.ActionSupport;
@@ -93,6 +94,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -454,6 +456,28 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsString())
                 .contains("A print preview of this consultation could not be generated. Please try again or contact support.")
                 .doesNotContain("PRIVATE_RENDER_MESSAGE", "PRIVATE_RENDER_CAUSE");
+    }
+
+    @Test
+    @DisplayName("names the attached image that no print or fax can show")
+    void shouldNameTheDocumentAndItsFormat_whenAnAttachedImageIsJpeg2000(@org.junit.jupiter.api.io.TempDir java.nio.file.Path docDir)
+            throws Exception {
+        java.nio.file.Path scan = java.nio.file.Files.write(docDir.resolve("scan.jp2"),
+                java.util.HexFormat.of().parseHex("0000000C6A5020200D0A870A"));
+        String previous = io.github.carlos_emr.CarlosProperties.getInstance().getProperty("DOCUMENT_DIR", "");
+        io.github.carlos_emr.CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", docDir.toString());
+        Throwable refused;
+        try {
+            refused = org.assertj.core.api.Assertions.catchThrowable(() ->
+                    new ImagePDFCreator(scan.toString(), "FAKE old scan", new java.io.ByteArrayOutputStream()).printPdf());
+        } finally {
+            io.github.carlos_emr.CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", previous);
+        }
+        when(documentAttachmentManager.renderConsultationFormWithAttachments(request, response)).thenThrow(
+                new io.github.carlos_emr.carlos.utility.PDFGenerationException("PRIVATE_RENDER_MESSAGE", refused));
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getContentAsString()).contains("FAKE old scan", "JPEG 2000").doesNotContain("PRIVATE_RENDER_MESSAGE");
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -981,6 +1005,103 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     /**
+     * The form of a saved request posts no practitioner when it does not offer the list: the
+     * editor has no fax rights, or the clinic switched faxing or the list off.
+     */
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "  ")
+    @DisplayName("keeps the stored referring practitioner when the update posts none")
+    void shouldKeepReferringPractitioner_whenNoneIsPostedOnUpdate(String posted) throws Exception {
+        ConsultationRequest existing = updateWithStoredFollowUp();
+        existing.setProviderNo("900001");
+        openEditForm(existing);
+        action.setProviderNo(posted);
+        action.setDocNo(new String[]{"44"});
+        when(consultationSignatureService.resolveSignatureProviderNo(eq("999998"), any(), eq("999998"))).thenReturn("999998");
+
+        action.execute();
+
+        verify(consultationRequestDao).merge(existing);
+        assertThat(existing.getProviderNo()).isEqualTo("900001");
+        // consultdocs.provider_no is NOT NULL and names who attached the record.
+        verify(documentAttachmentManager).attachToConsult(loggedInInfo, DocumentType.DOC, new String[]{"44"},
+                "999998", 9, 1);
+    }
+
+    @Test
+    @DisplayName("stores the referring practitioner the editor picked from the list")
+    void shouldReplaceReferringPractitioner_whenOneIsPostedOnUpdate() throws Exception {
+        ConsultationRequest existing = updateWithStoredFollowUp();
+        existing.setProviderNo("900001");
+        openEditForm(existing);
+        action.setProviderNo("900002");
+        when(consultationSignatureService.resolveSignatureProviderNo("999998", "900002", "999998")).thenReturn("999998");
+
+        action.execute();
+
+        verify(consultationRequestDao).merge(existing);
+        assertThat(existing.getProviderNo()).isEqualTo("900002");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, 2026-03-04", "false, 2026-12-24"})
+    @DisplayName("keeps the referral date on update when the clinic locks it")
+    void shouldKeepTheReferralDate_onlyWhenItIsLocked(String locked, String expected) throws Exception {
+        ConsultationRequest existing = updateWithStoredFollowUp();
+        existing.setReferralDate(java.sql.Date.valueOf("2026-03-04"));
+        openEditForm(existing);
+        action.setReferalDate("2026-12-24");
+        CarlosProperties properties = CarlosProperties.getInstance();
+        Object before = properties.setProperty("CONSULTATION_LOCK_REFERRAL_DATE", locked);
+        try {
+            action.execute();
+        } finally {
+            if (before == null) properties.remove("CONSULTATION_LOCK_REFERRAL_DATE");
+            else properties.put("CONSULTATION_LOCK_REFERRAL_DATE", before);
+        }
+
+        verify(consultationRequestDao).merge(existing);
+        assertThat(existing.getReferralDate()).isEqualToIgnoringHours(expected);
+    }
+
+    /** A clinic can switch off the instruction list and the Patient Will Book box; the form then posts neither. */
+    @Test
+    @DisplayName("keeps the stored instruction and Patient Will Book when the form does not show them")
+    void shouldKeepInstructionAndWillBook_whenTheFormShowsNeither() throws Exception {
+        ConsultationRequest existing = updateWithStoredFollowUp();
+        existing.setAppointmentInstructions("fake-instruction");
+        existing.setPatientWillBook(true);
+        openEditForm(existing);
+
+        action.execute();
+
+        verify(consultationRequestDao).merge(existing);
+        assertThat(existing.getAppointmentInstructions()).isEqualTo("fake-instruction");
+        assertThat(existing.isPatientWillBook()).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"NONE, false", "1, true"}, nullValues = "NONE")
+    @DisplayName("stores a cleared instruction and the state of the Patient Will Book box when the form shows them")
+    void shouldStoreInstructionAndWillBook_whenTheFormShowsThem(String box, boolean expected) throws Exception {
+        ConsultationRequest existing = updateWithStoredFollowUp();
+        existing.setAppointmentInstructions("fake-instruction");
+        existing.setPatientWillBook(!expected);
+        openEditForm(existing);
+        action.setAppointmentInstructions("");
+        request.setParameter("appointmentInstructions", "");
+        request.setParameter("patientWillBookRendered", "1");
+        action.setPatientWillBook(box);
+
+        action.execute();
+
+        verify(consultationRequestDao).merge(existing);
+        assertThat(existing.getAppointmentInstructions()).isEmpty();
+        assertThat(existing.isPatientWillBook()).isEqualTo(expected);
+    }
+
+    /**
      * Issue #5272: the form posts Last Follow-up empty when the clinician clears it. The update
      * branch only ever set a non-blank date, so a cleared field kept the stored date.
      */
@@ -995,6 +1116,27 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
 
         verify(consultationRequestDao).merge(existing);
         assertThat(existing.getFollowUpDate()).isNull();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"'', '', ''", "'', '', AM", "'', '', PM", "9, '', AM"})
+    @DisplayName("keeps an appointment date without a time, and never the time that was cleared")
+    void shouldStoreTheDateWithoutATime_whenTheTimeIsPostedBlank(String hour, String minute, String half) throws Exception {
+        ConsultationRequest existing = updateWithStoredFollowUp();
+        existing.setAppointmentDate(java.sql.Date.valueOf("2026-12-30"));
+        existing.setAppointmentTime(java.sql.Time.valueOf("14:05:00"));
+        openEditForm(existing);
+        action.setAppointmentDate("2026-12-30");
+        action.setAppointmentHour(hour);
+        action.setAppointmentMinute(minute);
+        action.setAppointmentPm(half);
+
+        action.execute();
+
+        verify(consultationRequestDao).merge(existing);
+        assertThat(existing.getAppointmentDate())
+                .isEqualTo(org.apache.commons.lang3.time.DateUtils.parseDateStrictly("2026-12-30", "yyyy-MM-dd"));
+        assertThat(existing.getAppointmentTime()).isNull();
     }
 
     /** A client that does not post the field at all is not asking to clear it. */
@@ -1586,6 +1728,115 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         return persisted;
     }
 
+    /** Enter pressed twice on Submit: both posts end on the confirmation page and one referral is stored. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStoreOneConsultation_whenTheSameFormIsSubmittedTwice(boolean signatureFailed) throws Exception {
+        capturePersistedConsultationRequest();
+        renderNewConsultationForm();
+        when(consultationSignatureService.saveConsultationStamp(loggedInInfo, "999998", 1))
+                .thenReturn(new ConsultationStampOutcome(signatureFailed ? ConsultationStampOutcome.Status.STAMP_FILE_MISSING
+                        : ConsultationStampOutcome.Status.SIGNATURES_DISABLED, null));
+
+        String first = submitNewConsultation("Submit Consultation Request");
+        String firstPage = response.getRedirectedUrl();
+        String second = submitNewConsultation("Submit Consultation Request");
+
+        assertThat(List.of(first, second)).containsOnly(ActionSupport.NONE);
+        assertThat(firstPage).contains("ViewConfirmConsultationRequest?de=1&transType=2");
+        assertThat(firstPage.contains("signatureNotApplied=1")).isEqualTo(signatureFailed);
+        assertThat(response.getRedirectedUrl()).isEqualTo(firstPage);
+        verify(consultationRequestDao, org.mockito.Mockito.times(1)).persist(any());
+        verify(consultationSignatureService, org.mockito.Mockito.times(1)).saveConsultationStamp(any(), any(), any());
+    }
+
+    /** The cover page is rendered straight from the POST, so reloading it sends the form again. */
+    @Test
+    void shouldShowTheCoverPageOfTheStoredConsultation_whenItIsReloadedAfterSubmitAndFax() throws Exception {
+        ConsultationRequest[] persisted = capturePersistedConsultationRequest();
+        when(consultationRequestDao.find(7)).thenAnswer(call -> persisted[0]);
+        renderNewConsultationForm();
+        registerMock(AttachmentOwnershipService.class, new AttachmentOwnershipService(mock(CtlDocumentDao.class),
+                mock(PatientLabRoutingDao.class), mock(EFormDataDao.class), mock(HRMDocumentToDemographicDao.class), consultationRequestDao));
+        registerMock(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class));
+        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
+        registerMock(QueueDocumentLinkDao.class, mock(QueueDocumentLinkDao.class));
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.isConsultationFaxEnabled()).thenReturn(true);
+
+        try (MockedStatic<CarlosProperties> propertiesMock = mockStatic(CarlosProperties.class);
+             MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class);
+             MockedConstruction<CommonLabResultData> labConstruction = mockConstruction(CommonLabResultData.class,
+                     (labData, context) -> when(labData.populateLabResultsData(any(), any(), any(), anyBoolean()))
+                             .thenReturn(new ArrayList<>()))) {
+            propertiesMock.when(CarlosProperties::getInstance).thenReturn(properties);
+            eDocUtilMock.when(() -> EDocUtil.listDocs(any(), any(), any(), anyBoolean())).thenReturn(new ArrayList<>());
+
+            assertThat(submitNewConsultation("Submit And Fax")).isEqualTo("fax");
+            Object recipient = request.getAttribute("professionalSpecialistName");
+            for (String shown : List.of("reqId", "professionalSpecialistName", "documents")) request.removeAttribute(shown);
+            assertThat(submitNewConsultation("Submit And Fax")).isEqualTo("fax");
+
+            assertThat(request.getAttribute("reqId")).isEqualTo("7");
+            assertThat(request.getAttribute("professionalSpecialistName")).isNotNull().isEqualTo(recipient);
+            assertThat(request.getAttribute("documents")).isEqualTo(List.of());
+        }
+        verify(consultationRequestDao, org.mockito.Mockito.times(1)).persist(any());
+    }
+
+    /** Back, a changed reason, Submit again: neither a second referral nor "saved" for a change that was not. */
+    @Test
+    void shouldRefuseAChangedReferral_whenItsFormWasAlreadySaved() throws Exception {
+        capturePersistedConsultationRequest();
+        renderNewConsultationForm();
+        request.setParameter("reasonForConsultation", "FAKE first reason");
+        submitNewConsultation("Submit Consultation Request");
+        request.setParameter("reasonForConsultation", "FAKE second reason");
+
+        assertThat(submitNewConsultation("Submit Consultation Request")).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(request.getAttribute("formSubmissionMessageKey")).isEqualTo("global.formSubmission.unconfirmed");
+        verify(consultationRequestDao, org.mockito.Mockito.times(1)).persist(any());
+    }
+
+    @Test
+    void shouldAcceptTheFormAgain_whenItsFirstSubmissionWasRefused() throws Exception {
+        ConsultationRequest[] persisted = capturePersistedConsultationRequest();
+        renderNewConsultationForm();
+        org.mockito.Mockito.doThrow(new SecurityException("not this patient's")).doNothing()
+                .when(documentAttachmentManager).verifyConsultAttachments(any(), any(), any(), any());
+
+        assertThat(submitNewConsultation("Submit Consultation Request")).isEqualTo(ActionSupport.INPUT);
+        assertThat(persisted[0]).isNull();
+        assertThat(submitNewConsultation("Submit Consultation Request")).isEqualTo(ActionSupport.NONE);
+        assertThat(persisted[0]).isNotNull();
+    }
+
+    private void renderNewConsultationForm() {
+        request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(
+                request.getSession(), FormSubmissionGuard.Scope.CONSULTATION_CREATE, "1"));
+        when(consultationSignatureService.saveConsultationStamp(loggedInInfo, "999998", 1))
+                .thenReturn(new ConsultationStampOutcome(ConsultationStampOutcome.Status.SIGNATURES_DISABLED, null));
+    }
+
+    /** One POST of the rendered form, with an action and a response of its own. */
+    private String submitNewConsultation(String submission) throws Exception {
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        for (String attribute : List.of("signatureNotApplied", "transType")) request.removeAttribute(attribute);
+        EctConsultationFormRequest2Action create = new EctConsultationFormRequest2Action();
+        create.setSubmission(submission);
+        create.setDemographicNo("1");
+        create.setProviderNo("999998");
+        create.setAppointmentHour("");
+        create.setAppointmentPm("");
+        create.setSignatureImg("");
+        create.setService("1");
+        create.setSpecialist("7");
+        return create.execute();
+    }
+
     private ConsultationRequest consultationRequest(Integer demographicId, String signatureImg) {
         ConsultationRequest consult = consultationRequest(demographicId);
         consult.setSignatureImg(signatureImg);
@@ -1651,6 +1902,36 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
             List<String> names = EctConsultationFormRequest2Action.faxCoverAttachments(loggedInInfo, "9", "1", Locale.ENGLISH, consultationManager).documents();
 
             assertThat(names).containsExactly("Own referral letter", "Own lab", "Own eForm");
+        }
+    }
+
+    @Test
+    void shouldWarnAboutAMissingDocumentAndEForm_onFaxCover() {
+        registerMock(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class));
+        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
+        registerMock(QueueDocumentLinkDao.class, mock(QueueDocumentLinkDao.class));
+        registerMock(AttachmentOwnershipService.class, new AttachmentOwnershipService(mock(CtlDocumentDao.class),
+                mock(PatientLabRoutingDao.class), mock(EFormDataDao.class), mock(HRMDocumentToDemographicDao.class), consultationRequestDao));
+        for (String type : List.of("D", "E")) {
+            when(consultationManager.getAttachedDocumentsByType(loggedInInfo, 9, type))
+                    .thenReturn(List.of(new io.github.carlos_emr.carlos.commn.model.ConsultDocs(9, 701, type, "999998")));
+        }
+        EDoc deleted = new EDoc();
+        deleted.setDocId("701");
+        deleted.setDescription("FAKE deleted letter");
+
+        try (MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class);
+             MockedConstruction<CommonLabResultData> labConstruction = mockConstruction(CommonLabResultData.class,
+                     (labData, context) -> when(labData.populateLabResultsData(any(), eq("1"), eq("9"), anyBoolean()))
+                             .thenReturn(new ArrayList<>()))) {
+            eDocUtilMock.when(() -> EDocUtil.listDocs(any(), eq("1"), eq("9"), anyBoolean())).thenReturn(new ArrayList<>(List.of(deleted)));
+
+            var cover = EctConsultationFormRequest2Action.faxCoverAttachments(loggedInInfo, "9", "1", Locale.ENGLISH, consultationManager);
+
+            assertThat(cover.documents()).isEmpty();
+            assertThat(cover.attachmentsNotIncluded()).containsExactly(
+                    "An attached document is unavailable or cannot be printed, and has not been included.",
+                    "An attached eForm is unavailable and has not been included.");
         }
     }
 

@@ -45,6 +45,7 @@ import java.util.Calendar;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 import javax.xml.datatype.DatatypeConstants;
 import javax.xml.datatype.XMLGregorianCalendar;
 
@@ -64,6 +65,7 @@ public class HRMReport {
     private final String fileLocation;
     private final Demographics demographics;
     private final ReportsReceived firstReport;
+    private final int reportCount;
     private final TransactionInformation firstTransaction;
 
     /**
@@ -79,6 +81,16 @@ public class HRMReport {
             String mnemonic,
             String description,
             Calendar observationTime) {
+    }
+
+    /**
+     * The date of a report as the hospital wrote it.
+     *
+     * @param start   Calendar the first moment of that date
+     * @param partial String the year ({@code "2018"}) or the month ({@code "2018-07"}) when the hospital gave no day,
+     *                otherwise {@code null}
+     */
+    public record StatedDate(Calendar start, String partial) {
     }
 
     /**
@@ -108,7 +120,8 @@ public class HRMReport {
         PatientRecord record = documentRoot == null ? null : documentRoot.getPatientRecord();
         this.demographics = record == null ? null : record.getDemographics();
         List<ReportsReceived> reports = record == null ? null : record.getReportsReceived();
-        this.firstReport = (reports == null || reports.isEmpty()) ? null : reports.get(0);
+        this.reportCount = reports == null ? 0 : reports.size();
+        this.firstReport = reportCount == 0 ? null : reports.get(0);
         List<TransactionInformation> transactions = record == null ? null : record.getTransactionInformation();
         this.firstTransaction = (transactions == null || transactions.isEmpty()) ? null : transactions.get(0);
     }
@@ -337,6 +350,16 @@ public class HRMReport {
         return content != null && content.getMedia() != null && content.getTextContent() == null;
     }
 
+    /**
+     * Counts the reports in the message. The HRM schema allows any number, while every accessor of
+     * this class reads the first one, so whoever shows the report must say when there are more.
+     *
+     * @return int number of {@code <ReportsReceived>} elements
+     */
+    public int getReportCount() {
+        return reportCount;
+    }
+
     // --- Internal clean-room accessors for Batch 3b & Batch 7 ---
 
     public OmdCds getDocumentRoot() {
@@ -354,6 +377,42 @@ public class HRMReport {
     public Calendar getFirstReportEventTime() {
         DateFullOrPartial event = firstReport == null ? null : firstReport.getEventDateTime();
         return toGregorianCalendar(event);
+    }
+
+    /**
+     * Returns the date of the first report: for imaging and cardio-respiratory reports that of the first dated
+     * accompanying observation, for other reports and when no observation is dated that of the event.
+     *
+     * @return StatedDate the date, or {@code null} when the hospital gave none
+     */
+    public StatedDate getStatedDate() {
+        if (firstReport == null) {
+            return null;
+        }
+        if (HRMReportParser.isImagingOrCardioClass(getFirstReportClass()) && firstReport.getOBRContent() != null) {
+            for (ReportsReceived.OBRContent obr : firstReport.getOBRContent()) {
+                StatedDate observed = obr == null ? null : statedDate(obr.getObservationDateTime());
+                if (observed != null) {
+                    return observed;
+                }
+            }
+        }
+        return statedDate(firstReport.getEventDateTime());
+    }
+
+    private static StatedDate statedDate(DateFullOrPartial dfp) {
+        Calendar start = toGregorianCalendar(dfp);
+        if (start == null) {
+            return null;
+        }
+        XMLGregorianCalendar written = extractBestCalendar(dfp);
+        String partial = null;
+        if (written.getMonth() == DatatypeConstants.FIELD_UNDEFINED) {
+            partial = String.format(Locale.ROOT, "%04d", written.getYear());
+        } else if (written.getDay() == DatatypeConstants.FIELD_UNDEFINED) {
+            partial = String.format(Locale.ROOT, "%04d-%02d", written.getYear(), written.getMonth());
+        }
+        return new StatedDate(start, partial);
     }
 
     public Calendar getFirstReportReceivedTime() {
@@ -494,6 +553,10 @@ public class HRMReport {
         }
         if (cal.getYear() == DatatypeConstants.FIELD_UNDEFINED) {
             return null;
+        }
+        if (cal.getHour() == DatatypeConstants.FIELD_UNDEFINED) {
+            // A date is not a moment: an offset beside it must not move it to the day before or after.
+            return cal.toGregorianCalendar(TimeZone.getDefault(), Locale.ROOT, null);
         }
         return cal.toGregorianCalendar();
     }

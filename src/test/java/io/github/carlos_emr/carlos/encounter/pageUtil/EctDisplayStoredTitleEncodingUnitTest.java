@@ -232,6 +232,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
     void shouldEncodeReportName_andKeepUnreadMarkers(String name) {
         var security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(user, "_hrm", "r", null)).thenReturn(true);
+        when(user.getLoggedInProviderNo()).thenReturn("999998");
         createAndRegisterMock(OscarLogDao.class);
         var report = new HashMap<String, Object>();
         report.put("id", 31);
@@ -241,14 +242,15 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         var reports = new ArrayList<HashMap<String, ? extends Object>>();
         reports.add(report);
         try (var hrm = mockStatic(HRMUtil.class)) {
-            hrm.when(() -> HRMUtil.listHRMDocuments(user, "report_date", false, "101", true)).thenReturn(reports);
+            hrm.when(() -> HRMUtil.listHRMDocumentsWithUnreadable(user, "report_date", false, "101")).thenReturn(reports);
             var action = spy(new EctDisplayHRM2Action());
             doReturn("Hospital Reports").when(action).getText(anyString());
             var panel = new NavBarDisplayDAO();
 
             assertThat(action.getInfo(bean, request, panel)).isTrue();
 
-            assertRendersAsText(panel.getItem(0).getTitle(), name);
+            assertRendersAsText(panel.getItem(0).getTitle(), "*" + name + "*");
+            assertThat(panel.getItem(0).getLinkTitle()).isEqualTo(name);
         }
     }
 
@@ -476,6 +478,29 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
             assertRendersAsText(item.getTitle(), isUnread ? "*" + label + "*" : label);
             assertThat(item.getLinkTitle()).isEqualTo(label + " ");
         }
+    }
+
+    /** The panel names a report whose stored message is missing in the reader's language, as the lab list does. */
+    @Test
+    void shouldTranslateTheTitle_whenALabReportIsUnavailable() {
+        createAndRegisterMock(PatientLabRoutingDao.class);
+        createAndRegisterMock(ProviderLabRoutingDao.class);
+        createAndRegisterMock(QueueDocumentLinkDao.class);
+        createAndRegisterMock(OscarLogDao.class);
+        var missing = mdsLab("7", "Lab report unavailable");
+        missing.setAttachmentUnavailable(true);
+        var action = spy(new EctDisplayLabAction22Action());
+        doReturn("Labs").when(action).getText(anyString());
+        doReturn("Rapport non disponible").when(action).getText("oscarMDS.index.msgReportUnavailable");
+        var panel = new NavBarDisplayDAO();
+
+        try (var results = mockConstruction(CommonLabResultData.class, (labs, context) ->
+                when(labs.populateLabResultsData(user, "", "101", "", "", "", "U"))
+                        .thenReturn(new ArrayList<>(List.of(missing))))) {
+            assertThat(action.getInfo(bean, request, panel)).isTrue();
+        }
+
+        assertThat(panel.getItem(0).getLinkTitle()).isEqualTo("Rapport non disponible ");
     }
 
     /**

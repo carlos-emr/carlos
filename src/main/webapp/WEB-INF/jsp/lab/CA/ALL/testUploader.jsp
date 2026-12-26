@@ -128,6 +128,11 @@
             font-weight: bold;
         }
 
+        .file-note {
+            max-width: calc(100% - 170px);
+            font-size: 12px;
+        }
+
         .flex {
             display: flex;
         }
@@ -208,7 +213,9 @@
             }
         }
 
-        function addFileNameWithStatus(name, status) {
+        <fmt:message key="lab.ca.all.testUploader.notApplied" var="notAppliedText"/>
+        <fmt:message key="lab.ca.all.testUploader.notAppliedPatientNotOnFile" var="notAppliedNote"/>
+        function addFileNameWithStatus(name, status, note) {
             const fileList = document.getElementById('file-list');
             const fileItem = document.createElement('div');
             fileItem.className = 'file-item';
@@ -237,6 +244,11 @@
                     uploadText.textContent = 'Already uploaded';
                     uploadText.classList.add('exists');
                     break;
+                case "NOT_APPLIED":
+                    uploadText.textContent = "${carlos:forJavaScript(notAppliedText)}";
+                    uploadText.classList.add('failed');
+                    note = "${carlos:forJavaScript(notAppliedNote)}";
+                    break;
                 default:
                     uploadText.textContent = 'Invalid lab';
                     uploadText.classList.add('invalid');
@@ -245,6 +257,12 @@
 
             fileItem.appendChild(fileName);
             fileItem.appendChild(uploadText);
+            if (note) {
+                const noteText = document.createElement('div');
+                noteText.className = 'file-note';
+                noteText.textContent = note;
+                fileItem.appendChild(noteText);
+            }
             fileList.appendChild(fileItem);
         }
     </script>
@@ -320,8 +338,8 @@
         </select>
         <br>
         <div id="OTHER" class="d-none">
-            <fmt:message key="lab.ca.all.testUploader.pleaseSpecifyTheOtherLabType"/>:<br>
-            <input type="text" id="otherType">
+            <label for="otherType"><fmt:message key="lab.ca.all.testUploader.pleaseSpecifyTheOtherLabType"/>:</label><br>
+            <input type="text" name="otherType" id="otherType">
         </div>
 
         <br>
@@ -334,7 +352,8 @@
 
         <c:forEach var="file" items="${filesStatusMap}">
             <script>
-                addFileNameWithStatus("${carlos:forJavaScript(file.key)}", "${carlos:forJavaScript(file.value)}");
+                addFileNameWithStatus("${carlos:forJavaScript(file.key)}", "${carlos:forJavaScript(file.value)}",
+                    "${carlos:forJavaScript(firstUploadNotes[file.key])}");
             </script>
         </c:forEach>
     </form>

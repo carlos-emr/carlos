@@ -10,6 +10,7 @@ import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceAccessTokenDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.commn.model.SecurityArchive;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.mobile.MobileAdministrationService;
@@ -19,6 +20,7 @@ import io.github.carlos_emr.carlos.managers.UserSessionManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.webserv.SoapTokenService;
 import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
 import jakarta.servlet.http.HttpServletRequest;
@@ -240,7 +242,8 @@ public class AccountAccessRevocationService {
             var oneId = resolveOneIdLifecycleIfOntario();
             if (oneId != null && securityNo != null
                     && (reason == Reason.PASSWORD_CHANGED || reason == Reason.MFA_RESET || reason == Reason.ADMIN_EDIT)) {
-                oneId.onAccountGrantsRevoked(securityNo, reason.name(), resolveAuditProviderNo(actor, providerNo), null);
+                oneId.onAccountGrantsRevoked(securityNo, reason.name(), actorSecurityNo(actor),
+                        resolveAuditProviderNo(actor, providerNo), actorAddress(actor), keptOneIdGrant(reason, keep));
             }
             revokedSessions = securityNo != null ? sessions.invalidateUserSessions(securityNo, keep) : 0;
         } finally {
@@ -251,13 +254,21 @@ public class AccountAccessRevocationService {
         return new Revoked(revokedSessions, grants.soapTokens(), grants.oauthTokens());
     }
 
-    /** Saves a forced password reset and removes its persisted grants atomically. */
+    /** Saves a forced password reset, archives the replaced login row and removes its persisted grants atomically. */
     @Transactional
     public boolean resetPasswordAndRevoke(Integer securityNo, String version, String passwordHash) {
+        Security stored = securityDao.findForUpdate(securityNo);
+        if (stored == null) {
+            return false;
+        }
+        // Copied before the reset changes the row, saved only once the reset is accepted: a stale
+        // attempt replaces nothing and must not fill up the password history.
+        SecurityArchive replaced = new SecurityArchive(stored);
         Security updated = securityDao.resetPasswordIfCurrent(securityNo, version, passwordHash);
         if (updated == null) {
             return false;
         }
+        securityArchives.persist(replaced);
         revokeAfterCommit(null, updated.getId(), updated.getProviderNo(), updated.getProviderNo(),
                 Reason.PASSWORD_CHANGED, null, null);
         return true;
@@ -358,7 +369,8 @@ public class AccountAccessRevocationService {
         // ON DELETE CASCADE cannot erase oneid_account_link prior to history archival.
         var oneId = resolveOneIdLifecycleIfOntario();
         if (oneId != null) {
-            oneId.onSecurityDeleted(current.getId(), resolveAuditProviderNo(actor, current.getProviderNo()), null);
+            oneId.onSecurityDeleted(current.getId(), actorSecurityNo(actor),
+                    resolveAuditProviderNo(actor, current.getProviderNo()), actorAddress(actor));
         }
         securityDao.remove(current);
         revokeAfterCommit(actor, current.getId(), current.getProviderNo(), current.getProviderNo(),
@@ -380,9 +392,11 @@ public class AccountAccessRevocationService {
         if (oneId != null && securityNo != null && reason != Reason.LOGIN_DELETED) {
             String actorProviderNo = resolveAuditProviderNo(actor, oldProviderNo);
             if (reason == Reason.ADMIN_EDIT && !Objects.equals(oldProviderNo, newProviderNo)) {
-                oneId.onSecurityUpdated(securityNo, oldProviderNo, newProviderNo, false, actorProviderNo, null);
+                oneId.onSecurityUpdated(securityNo, oldProviderNo, newProviderNo, false,
+                        actorSecurityNo(actor), actorProviderNo, actorAddress(actor));
             } else if (reason == Reason.MFA_RESET || reason == Reason.PASSWORD_CHANGED || reason == Reason.ADMIN_EDIT) {
-                oneId.onAccountGrantsRevoked(securityNo, reason.name(), actorProviderNo, null);
+                oneId.onAccountGrantsRevoked(securityNo, reason.name(), actorSecurityNo(actor),
+                        actorProviderNo, actorAddress(actor), keptOneIdGrant(reason, keep));
             }
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -413,6 +427,16 @@ public class AccountAccessRevocationService {
                 }
             }
         });
+    }
+
+    /**
+     * The ONE ID grant that the session kept after the user's own change depends on, or {@code null}
+     * when that session was opened with a password or the change was made by somebody else.
+     */
+    private static String keptOneIdGrant(Reason reason, HttpSession keep) {
+        return reason == Reason.PASSWORD_CHANGED && keep != null
+                && keep.getAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE) instanceof String handle
+                && !handle.isBlank() ? handle : null;
     }
 
     private Revoked deleteLoginGrants(Integer securityNo, String providerNo) {
@@ -477,7 +501,8 @@ public class AccountAccessRevocationService {
             }
             var oneId = resolveOneIdLifecycleIfOntario();
             if (oneId != null && (reason == Reason.PROVIDER_DEACTIVATED || reason == Reason.PROVIDER_REACTIVATED)) {
-                oneId.onProviderOrRoleChanged(providerNo, resolveAuditProviderNo(actor, providerNo), null);
+                oneId.onProviderOrRoleChanged(
+                        providerNo, resolveAuditProviderNo(actor, providerNo), actorAddress(actor));
             }
             logins = securityDao.findByProviderNo(providerNo);
             if (logins != null) {
@@ -662,6 +687,14 @@ public class AccountAccessRevocationService {
             // Never let an audit-table failure roll back committed SOAP/OAuth token deletions.
             logger.error("Audit log failed after account access revocation (reason={})", reason, e);
         }
+    }
+
+    private static Integer actorSecurityNo(LoggedInInfo actor) {
+        return actor == null || actor.getLoggedInSecurity() == null ? null : actor.getLoggedInSecurity().getId();
+    }
+
+    private static String actorAddress(LoggedInInfo actor) {
+        return actor == null ? null : actor.getIp();
     }
 
     private static String resolveAuditProviderNo(LoggedInInfo actor, String targetProviderNo) {

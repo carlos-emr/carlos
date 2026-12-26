@@ -23,12 +23,19 @@
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartSigningKey;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
@@ -37,6 +44,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Clock;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -57,10 +67,18 @@ public class SaveEReferralSettings2Action extends ActionSupport {
 
     private static final long serialVersionUID = 1L;
 
+    /** Result that shows the settings page again after a refused save. */
+    private static final String INVALID = "invalid";
+
+    private static final String REFUSED_ADDRESS = "ereferral.admin.error.address";
+
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
     private final transient SmartPlatformConfigDao configDao;
+    private final transient EReferralMessageLogDao messageLogDao;
+    private final transient EReferralPartnerCredentialService credentialService;
     private final transient SmartOriginValidator originValidator;
+    private final transient SmartAdminService adminService;
     private final transient SmartAuditService auditService;
     private final transient Clock clock;
     private transient TransactionTemplate transactionTemplate;
@@ -69,24 +87,30 @@ public class SaveEReferralSettings2Action extends ActionSupport {
     private boolean smartEnabled;
     private boolean directMessagingEnabled;
     private boolean contextualLaunchEnabled;
-    private boolean cwmAnalyticsEnabled;
     private String fhirBaseUrl;
     private String pccgEndpointUrl;
     private String otnhubLaunchUrl;
     private String allowedPartnerOrigins;
     private int maxRetryAttempts = 5;
+    private String partnerCredential;
 
     public SaveEReferralSettings2Action(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
             SmartPlatformConfigDao configDao,
+            EReferralMessageLogDao messageLogDao,
+            EReferralPartnerCredentialService credentialService,
             SmartOriginValidator originValidator,
+            SmartAdminService adminService,
             SmartAuditService auditService,
             @Qualifier("smartClock") Clock clock) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
+        this.messageLogDao = Objects.requireNonNull(messageLogDao, "messageLogDao");
+        this.credentialService = Objects.requireNonNull(credentialService, "credentialService");
         this.originValidator = originValidator != null ? originValidator : new SmartOriginValidator();
+        this.adminService = Objects.requireNonNull(adminService, "adminService");
         this.auditService = auditService;
         this.clock = clock != null ? clock : Clock.systemUTC();
         PlatformTransactionManager txMgr = resolveOptionalBean(PlatformTransactionManager.class);
@@ -118,11 +142,6 @@ public class SaveEReferralSettings2Action extends ActionSupport {
     }
 
     @StrutsParameter
-    public void setCwmAnalyticsEnabled(boolean cwmAnalyticsEnabled) {
-        this.cwmAnalyticsEnabled = cwmAnalyticsEnabled;
-    }
-
-    @StrutsParameter
     public void setFhirBaseUrl(String fhirBaseUrl) {
         this.fhirBaseUrl = fhirBaseUrl;
     }
@@ -147,6 +166,11 @@ public class SaveEReferralSettings2Action extends ActionSupport {
         this.maxRetryAttempts = maxRetryAttempts;
     }
 
+    @StrutsParameter
+    public void setPartnerCredential(String partnerCredential) {
+        this.partnerCredential = partnerCredential;
+    }
+
     @Override
     public String execute() throws IOException {
         HttpServletRequest request = ServletActionContext.getRequest();
@@ -166,22 +190,63 @@ public class SaveEReferralSettings2Action extends ActionSupport {
             return NONE;
         }
 
-        String normalizedPccg;
-        String normalizedAllowedOrigins;
+        // Form field to the text key of the reason it was refused.
+        Map<String, String> refused = new HashMap<>();
+        checkAddress("fhirBaseUrl", fhirBaseUrl, refused);
+        if (smartEnabled && trimToNull(fhirBaseUrl) == null) {
+            refused.put("fhirBaseUrl", "ereferral.admin.error.fhirBaseUrlRequired");
+        }
+        checkAddress("otnhubLaunchUrl", otnhubLaunchUrl, refused);
+        if (pccgEndpointUrl != null && pccgEndpointUrl.trim().startsWith("/")) {
+            refused.put("pccgEndpointUrl", "ereferral.admin.error.gatewayPath");
+        } else {
+            checkAddress("pccgEndpointUrl", pccgEndpointUrl, refused);
+        }
+        String normalizedAllowedOrigins = null;
         try {
-            validateOptionalHttps(fhirBaseUrl, "fhir_base_url");
-            validateOptionalHttps(otnhubLaunchUrl, "otnhub_launch_url");
-            normalizedPccg = validateOptionalPccgEndpoint(pccgEndpointUrl);
             normalizedAllowedOrigins = validateOptionalAllowedOrigins(allowedPartnerOrigins);
-        } catch (io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException invalid) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
+        } catch (SmartProtocolException invalid) {
+            refused.put("allowedPartnerOrigins", REFUSED_ADDRESS);
         }
 
+        String credential = trimToNull(partnerCredential);
+        String sealedCredential = null;
+        if (credential != null) {
+            // The credential travels in an HTTP header, which cannot carry spaces, line breaks or accents.
+            if (!credential.matches("[\\x21-\\x7E]{1,8192}")) {
+                refused.put("partnerCredential", "ereferral.admin.error.partnerCredentialInvalid");
+            } else {
+                try {
+                    sealedCredential = credentialService.seal(credential);
+                } catch (IllegalStateException noUsableKey) {
+                    refused.put("partnerCredential", "ereferral.admin.error.partnerCredentialNotStored");
+                }
+            }
+        } else if (directMessagingEnabled && !credentialService.isStored()) {
+            refused.put("partnerCredential", "ereferral.admin.error.partnerCredentialRequired");
+        }
         String actor = loggedInInfo.getLoggedInProviderNo();
-        persistSettingsAtomically(actor, normalizedPccg, normalizedAllowedOrigins);
+        SmartSigningKey firstSigningKey = null;
+        if (refused.isEmpty() && smartEnabled && !adminService.hasSigningKey()) {
+            try {
+                firstSigningKey = adminService.generateFirstSigningKey(actor);
+            } catch (IllegalStateException noUsableKey) {
+                refused.put("smartEnabled", "ereferral.admin.error.signingKeyNotStored");
+            }
+        }
+        if (!refused.isEmpty()) {
+            return showAgain(request, response, refused);
+        }
+
+        persistSettingsAtomically(loggedInInfo, normalizedAllowedOrigins, sealedCredential, firstSigningKey);
 
         if (auditService != null) {
+            if (sealedCredential != null) {
+                auditService.record(
+                        actor, null,
+                        "EREFERRAL_PARTNER_CREDENTIAL_STORED", "ADMIN", null,
+                        "SUCCESS", UUID.randomUUID().toString(), null);
+            }
             auditService.record(
                     actor, null,
                     "EREFERRAL_ADMIN_SETTINGS_SAVED", "ADMIN", null,
@@ -192,8 +257,56 @@ public class SaveEReferralSettings2Action extends ActionSupport {
         return NONE;
     }
 
-    private void persistSettingsAtomically(
-            String actor, String normalizedPccg, String normalizedAllowedOrigins) {
+    /** Shows the form again with the entries, except the credential, and the reason beside each refused field. */
+    private String showAgain(HttpServletRequest request, HttpServletResponse response, Map<String, String> refused) {
+        SmartPlatformConfig entries = new SmartPlatformConfig();
+        copyEntriesTo(entries);
+        entries.setAllowedPartnerOrigins(allowedPartnerOrigins);
+        ViewEReferralSettings2Action.fillPage(
+                request, entries, messageLogDao.findDeadLettered(50), credentialService.isStored(), true);
+        request.setAttribute("ereferralSettingsErrors", refused);
+        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        return INVALID;
+    }
+
+    private void copyEntriesTo(SmartPlatformConfig config) {
+        config.setEnabled(enabled);
+        config.setSmartEnabled(smartEnabled);
+        config.setDirectMessagingEnabled(directMessagingEnabled);
+        config.setContextualLaunchEnabled(contextualLaunchEnabled);
+        // Not on the page: the events have no destination, and one that comes later needs a new decision.
+        config.setCwmAnalyticsEnabled(false);
+        config.setFhirBaseUrl(trimToNull(fhirBaseUrl));
+        config.setPccgEndpointUrl(trimToNull(pccgEndpointUrl));
+        config.setOtnhubLaunchUrl(trimToNull(otnhubLaunchUrl));
+        config.setMaxRetryAttempts(Math.max(1, Math.min(maxRetryAttempts, 10)));
+    }
+
+    /** Every setting of the page but the credential, by its name. */
+    private static Map<String, Object> settingsOf(SmartPlatformConfig config) {
+        Map<String, Object> settings = new LinkedHashMap<>();
+        settings.put("enabled", config.isEnabled());
+        settings.put("smartEnabled", config.isSmartEnabled());
+        settings.put("directMessagingEnabled", config.isDirectMessagingEnabled());
+        settings.put("contextualLaunchEnabled", config.isContextualLaunchEnabled());
+        settings.put("cwmAnalyticsEnabled", config.isCwmAnalyticsEnabled());
+        settings.put("fhirBaseUrl", config.getFhirBaseUrl());
+        settings.put("pccgEndpointUrl", config.getPccgEndpointUrl());
+        settings.put("otnhubLaunchUrl", config.getOtnhubLaunchUrl());
+        settings.put("allowedPartnerOrigins", config.getAllowedPartnerOrigins());
+        settings.put("maxRetryAttempts", config.getMaxRetryAttempts());
+        return settings;
+    }
+
+    /** The row is overwritten, so the log is what keeps the old value. A change that cannot be recorded is not made. */
+    private static void recordChange(LoggedInInfo administrator, String setting, String change) {
+        LogAction.addLogStrict(
+                administrator, LogConst.UPDATE, LogConst.CON_EREFERRAL_SETTINGS, setting, null, change);
+    }
+
+    private void persistSettingsAtomically(LoggedInInfo administrator, String normalizedAllowedOrigins,
+            String sealedCredential, SmartSigningKey firstSigningKey) {
+        String actor = administrator.getLoggedInProviderNo();
         Runnable saveWork = () -> {
             Optional<SmartPlatformConfig> existing = configDao.findSingletonForUpdate();
             if (existing.isEmpty()) {
@@ -204,19 +317,25 @@ public class SaveEReferralSettings2Action extends ActionSupport {
                 created.setId(SmartPlatformConfig.SINGLETON_ID);
                 return created;
             });
-            config.setEnabled(enabled);
-            config.setSmartEnabled(smartEnabled);
-            config.setDirectMessagingEnabled(directMessagingEnabled);
-            config.setContextualLaunchEnabled(contextualLaunchEnabled);
-            config.setCwmAnalyticsEnabled(cwmAnalyticsEnabled);
-            config.setFhirBaseUrl(trimToNull(fhirBaseUrl));
-            config.setPccgEndpointUrl(normalizedPccg);
-            config.setOtnhubLaunchUrl(trimToNull(otnhubLaunchUrl));
+            Map<String, Object> before = settingsOf(config);
+            copyEntriesTo(config);
             config.setAllowedPartnerOrigins(normalizedAllowedOrigins);
-            config.setMaxRetryAttempts(Math.max(1, Math.min(maxRetryAttempts, 10)));
             config.setLastUpdateUser(actor);
             config.setLastUpdateDate(clock.instant());
             configDao.merge(config);
+            settingsOf(config).forEach((setting, value) -> {
+                if (!Objects.equals(before.get(setting), value)) {
+                    recordChange(administrator, setting, before.get(setting) + " -> " + value);
+                }
+            });
+            if (sealedCredential != null) {
+                recordChange(administrator, "partnerCredential", credentialService.isStored()
+                        ? "replaced, the values are not recorded" : "entered, the value is not recorded");
+                credentialService.store(sealedCredential, actor);
+            }
+            if (firstSigningKey != null) {
+                adminService.storeFirstSigningKey(firstSigningKey);
+            }
         };
         if (transactionTemplate != null) {
             transactionTemplate.executeWithoutResult(status -> saveWork.run());
@@ -247,28 +366,15 @@ public class SaveEReferralSettings2Action extends ActionSupport {
         }
     }
 
-    private void validateOptionalHttps(String url, String fieldName) {
-        if (url != null && !url.isBlank()) {
-            originValidator.validateHttpsUri(url.trim(), fieldName);
+    private void checkAddress(String field, String address, Map<String, String> refused) {
+        if (trimToNull(address) == null) {
+            return;
         }
-    }
-
-    private String validateOptionalPccgEndpoint(String raw) {
-        String trimmed = trimToNull(raw);
-        if (trimmed == null) {
-            return null;
+        try {
+            originValidator.validateHttpsUri(address.trim(), field);
+        } catch (SmartProtocolException invalid) {
+            refused.put(field, REFUSED_ADDRESS);
         }
-        if (trimmed.startsWith("/")) {
-            if (trimmed.startsWith("//")
-                    || trimmed.contains("..")
-                    || !trimmed.matches("^/[A-Za-z0-9._~:/@!$&'()*+,;=-]{1,500}$")) {
-                throw new io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException(
-                        400, "invalid_request", "Invalid relative pccg_endpoint_url path");
-            }
-            return trimmed;
-        }
-        originValidator.validateHttpsUri(trimmed, "pccg_endpoint_url");
-        return trimmed;
     }
 
     private String validateOptionalAllowedOrigins(String raw) {

@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.email.core.EmailComposeStaging;
 import io.github.carlos_emr.carlos.email.core.EmailFailureMessage;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.EmailComposeManager;
+import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -76,7 +77,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  * This action is part of OpenO EMR's secure patient communication system, ensuring that Protected Health
  * Information (PHI) is transmitted with appropriate encryption, consent verification, and audit logging.
  * It supports PIPEDA/HIPAA compliance by enforcing patient consent for email communications and providing
- * password-protected PDF attachments based on patient demographic data.
+ * password-protected PDF attachments.
  *
  * Session Management:
  * The eForm save stages one immutable draft in the HTTP session under a one-time key and redirects
@@ -90,7 +91,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  * <ul>
  *   <li>Validates the staged draft's fid to ensure numeric format (prevents injection)</li>
  *   <li>Uses log-safe sanitization for invalid staged fid values in logs</li>
- *   <li>Generates patient-specific PDF passwords based on demographic information</li>
+ *   <li>Proposes a random PDF password, which staff give to the patient outside the email</li>
  *   <li>Sanitizes attachment filenames through EmailComposeManager</li>
  *   <li>Session cleanup prevents information leakage across requests</li>
  * </ul>
@@ -167,7 +168,7 @@ public class EmailCompose2Action extends ActionSupport {
      *   <li>Fetches patient demographic information for recipient name display</li>
      *   <li>Retrieves and validates recipient email addresses (separates valid/invalid)</li>
      *   <li>Loads available sender email account configurations</li>
-     *   <li>Generates PDF password encryption based on patient demographics if not already set</li>
+     *   <li>Proposes a random PDF password if the eForm set none; an email that uses it waits for staff</li>
      *   <li>Prepares all attachment types: eForms, eDocuments, labs, forms, HRM documents</li>
      *   <li>Sanitizes attachment filenames for security</li>
      *   <li>Transfers the draft's values to request attributes for JSP rendering</li>
@@ -200,6 +201,7 @@ public class EmailCompose2Action extends ActionSupport {
      *   <li>senderAccounts (List&lt;EmailConfig&gt;) - available sender account configurations</li>
      *   <li>emailPDFPassword (String) - generated or existing PDF password</li>
      *   <li>emailPDFPasswordClue (String) - password hint for recipient</li>
+     *   <li>emailPasswordProposed (Boolean) - whether CARLOS chose the password, so staff must pass it on</li>
      *   <li>demographicId (String) - patient demographic identifier</li>
      *   <li>fdid (String) - form data ID</li>
      *   <li>fid (String) - validated form ID or null if invalid</li>
@@ -216,7 +218,7 @@ public class EmailCompose2Action extends ActionSupport {
      * <ul>
      *   <li>Validates the staged draft's fid with a regex to ensure numeric format only</li>
      *   <li>Logs warnings for invalid staged fid values using log-safe sanitization</li>
-     *   <li>Generates patient-specific PDF passwords: YYYYMMDD (DOB) + 10-digit HIN</li>
+     *   <li>Proposes random PDF passwords, never made from patient details</li>
      *   <li>Sanitizes all attachment filenames to prevent path traversal attacks</li>
      *   <li>Verifies patient email consent before allowing composition</li>
      *   <li>Reads one immutable draft per window, so overlapping saves cannot mix two patients</li>
@@ -235,7 +237,7 @@ public class EmailCompose2Action extends ActionSupport {
      *         PDF generation fails for any attachment
      * @see io.github.carlos_emr.carlos.managers.EmailComposeManager#getEmailConsentStatus(LoggedInInfo, Integer)
      * @see io.github.carlos_emr.carlos.managers.EmailComposeManager#getRecipients(LoggedInInfo, Integer)
-     * @see io.github.carlos_emr.carlos.managers.EmailComposeManager#createEmailPDFPassword(LoggedInInfo, Integer)
+     * @see io.github.carlos_emr.carlos.managers.EmailComposeManager#createEmailPDFPassword()
      * @see io.github.carlos_emr.carlos.managers.EmailComposeManager#prepareEFormAttachments(LoggedInInfo, String, String[], Integer)
      * @see io.github.carlos_emr.carlos.managers.EmailComposeManager#sanitizeAttachments(List)
      * @see #cleanupEmailSessionAttributes(HttpServletRequest)
@@ -266,6 +268,7 @@ public class EmailCompose2Action extends ActionSupport {
         String fid = draft.fid();
         String emailPDFPassword = staged.emailPDFPassword();
         String emailPDFPasswordClue = staged.emailPDFPasswordClue();
+        boolean passwordProposed = emailPDFPassword == null;
         String[] attachedDocuments = staged.attachedDocuments();
         String[] attachedLabs = staged.attachedLabs();
         String[] attachedForms = staged.attachedForms();
@@ -302,9 +305,10 @@ public class EmailCompose2Action extends ActionSupport {
 
             senderAccounts = emailComposeManager.getAllSenderAccounts();
 
-            if (emailPDFPassword == null) {
-                emailPDFPassword = emailComposeManager.createEmailPDFPassword(loggedInInfo, demographicNo);
-                emailPDFPasswordClue = "To protect your privacy, the PDF attachments in this email have been encrypted with a 18 digit password - your date of birth in the format YYYYMMDD followed by the 10 digits of your health insurance number.";
+            if (passwordProposed) {
+                emailPDFPassword = emailComposeManager.createEmailPDFPassword();
+                emailPDFPasswordClue = LocaleUtils.getMessage(LocaleUtils.resolveBundleLocale(request),
+                        "email.compose.text.passwordClue");
             }
 
             // Email attachments must belong to the email's patient: each prepare call refuses a record
@@ -353,6 +357,7 @@ public class EmailCompose2Action extends ActionSupport {
         request.setAttribute("senderAccounts", senderAccounts);
         request.setAttribute("emailPDFPassword", emailPDFPassword);
         request.setAttribute("emailPDFPasswordClue", emailPDFPasswordClue);
+        request.setAttribute("emailPasswordProposed", passwordProposed);
         request.setAttribute("senderEmail", staged.senderEmail());
         request.setAttribute("subjectEmail", staged.subjectEmail());
         request.setAttribute("bodyEmail", staged.bodyEmail());
@@ -365,7 +370,13 @@ public class EmailCompose2Action extends ActionSupport {
         request.setAttribute("deleteEFormAfterEmail", staged.deleteEFormAfterEmail());
         request.setAttribute("isEmailEncrypted", staged.isEmailEncrypted());
         request.setAttribute("isEmailAttachmentEncrypted", staged.isEmailAttachmentEncrypted());
-        request.setAttribute("isEmailAutoSend", staged.isEmailAutoSend());
+        // Sent by itself, the email would reach the patient before anyone has seen the password to pass on.
+        // As in EmailManager, only a protected message or encrypted attachments use the password.
+        boolean usesPassword = staged.isEmailEncrypted()
+                && (!StringUtils.isNullOrEmpty(staged.encryptedMessageEmail())
+                        || (staged.isEmailAttachmentEncrypted() && !emailAttachmentList.isEmpty()));
+        request.setAttribute("isEmailAutoSend",
+                staged.isEmailAutoSend() && !(passwordProposed && usesPassword));
         // Stage this window's attachments under its own key, bound to this patient (#4425). The send
         // takes exactly this entry, so another window's compose or resend cannot change what this
         // window sends.

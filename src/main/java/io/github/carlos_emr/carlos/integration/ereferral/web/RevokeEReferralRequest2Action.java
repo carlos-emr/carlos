@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -109,19 +110,22 @@ public class RevokeEReferralRequest2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
-        revocationService.revokeAndErasePhi(
+        EReferralRevocationService.RevocationReceipt receipt = revocationService.revokeAndErasePhi(
                 serviceRequestId, loggedInInfo.getLoggedInProviderNo(), null, UUID.randomUUID().toString(), true);
 
-        redirectToWorkqueue(request, response);
+        // The details page says that the partner does not know, so that the clinician can tell them.
+        redirect(request, response, receipt.partnerNotTold()
+                ? "/ereferral/viewDetail?serviceRequestId=" + SafeEncode.forUriComponent(serviceRequestId)
+                : "/ereferral/viewWorkqueue");
         return NONE;
     }
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
-            justification = "Same-application context-relative redirect to fixed workqueue route validated by RedirectValidationUtils")
-    private static void redirectToWorkqueue(HttpServletRequest request, HttpServletResponse response)
+            justification = "Same-application context-relative redirect to a fixed route, with the checked referral id as its only value, validated by RedirectValidationUtils")
+    private static void redirect(HttpServletRequest request, HttpServletResponse response, String route)
             throws IOException {
         String ctx = request.getContextPath() != null ? request.getContextPath() : "";
-        String target = ctx + "/ereferral/viewWorkqueue";
+        String target = ctx + route;
         if (!RedirectValidationUtils.isValidRelativeRedirect(target)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return;

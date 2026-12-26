@@ -170,7 +170,13 @@ public class DocumentAttach {
             throw new SecurityException("missing required sec object (_hrm)");
         }
         if (requestId == null || existing.isEmpty() || (type != DocumentType.FORM && type != DocumentType.HRM)) {
-            return validateSelection(type, patient, selected, existing);
+            // The form posts an attachment whose record is gone until someone removes it there. There is
+            // no record left to check, and refusing it would refuse every other change with it.
+            Set<String> missing = new LinkedHashSet<>(existing);
+            missing.retainAll(selected);
+            missing.removeIf(id -> !SpringUtils.getBean(AttachmentSelectionAccess.class).isMissing(type, patient, id));
+            return validateSelection(type, patient, selected.stream().filter(id -> !missing.contains(id)).toList(),
+                    existing.stream().filter(id -> !missing.contains(id)).toList());
         }
         // No additions or removals: preserve the stored relationship without parsing every HRM.
         // New selections still pass the normal privilege/ownership checks below.
@@ -304,7 +310,7 @@ public class DocumentAttach {
             } else {
                 LabAttachmentReference reference = LabAttachmentReference.resolve(value, patient, routing);
                 if (Boolean.TRUE.equals(editOnOcean) && !"HL7".equals(reference.source())) {
-                    throw new IllegalArgumentException("Ocean lab export supports HL7 attachments only");
+                    throw new DocumentAttachmentManager.OceanLabSourceException();
                 }
                 selected.add(reference);
             }

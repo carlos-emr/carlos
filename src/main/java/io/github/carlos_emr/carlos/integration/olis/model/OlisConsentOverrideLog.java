@@ -33,7 +33,7 @@ import java.time.Instant;
 
 /**
  * PHIPA audit record for every clinician consent-block override decision across OLIS FHIR R4
- * (PCOI/CMS) and HL7 v2.5.1 inline override workflows, mapped to
+ * (PCOI/CMS) and HL7 inline override workflows, mapped to
  * {@code olis_consent_override_log}.
  *
  * @since 2026-12-20
@@ -43,6 +43,19 @@ import java.time.Instant;
 public class OlisConsentOverrideLog extends AbstractModel<Long> {
 
     private static final long serialVersionUID = 1L;
+
+    /** What became of a consent override in an HL7 query; its name is stored in {@code pcoi_outcome_code}. */
+    public enum Hl7Result {
+        /** Recorded before the query is sent; stays when no answer tells whether OLIS applied it. */
+        HL7_UNKNOWN,
+        HL7_ACCEPTED,
+        HL7_REJECTED,
+        /** OLIS answered the query, but held results back or said that it did not apply the override. */
+        HL7_NOT_APPLIED,
+        /** OLIS answered, but not with a usable answer. */
+        HL7_FAULT,
+        HL7_NOT_SENT
+    }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

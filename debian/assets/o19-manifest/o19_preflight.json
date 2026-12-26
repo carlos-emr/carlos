@@ -2,7 +2,7 @@
  "format": 2,
  "kind": "o19-preflight",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-11+88fa160d",
+ "SCHEMA_MAP_VERSION": "o19map-11+9886470c",
  "O19_PROFILE": "on",
  "SUPPORTED_PROVINCES": [
   "on",
@@ -767,7 +767,8 @@
   "hsfo",
   "osp.",
   "vendor",
-  "software"
+  "software",
+  "tickler_email_"
  ],
  "DROPPED_PROP_KEYS": [
   "ALT_DISCHARGE_REASON",
@@ -813,6 +814,8 @@
   "hl7_a04_fail_dir",
   "l7_a04_sent_dir",
   "labreq_CKD",
+  "log.purge.minDays",
+  "log.purge.mysqldump",
   "ontariomd_cds_diabetes_link",
   "oscarMeasurement_css",
   "oscarMeasurement_css_download_method",
@@ -1177,7 +1180,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-11+f5e13e31",
+   "SCHEMA_MAP_VERSION": "o19map-11+af451c3b",
    "O19_PROFILE": "bc",
    "PATIENT_DATA_TABLES": [
     "DrugDispensing",

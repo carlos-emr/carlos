@@ -58,10 +58,12 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.eform.EFormOpenerLinks;
+import io.github.carlos_emr.carlos.eform.EFormChoiceState;
 import io.github.carlos_emr.carlos.eform.EFormDataUriCarrier;
 import io.github.carlos_emr.carlos.eform.EFormProseCarrier;
 import io.github.carlos_emr.carlos.eform.EFormSubmissionGuard;
 import io.github.carlos_emr.carlos.eform.data.EForm;
+import io.github.carlos_emr.carlos.eform.service.EFormFollowUpTicklerService;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -73,7 +75,9 @@ import java.io.File;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.text.MessageFormat;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -98,6 +102,16 @@ public class AddEForm2Action extends ActionSupport {
     private static final String ERROR_MESSAGE_ATTRIBUTE = "errorMessage";
     private static final String WARNING_MESSAGE_ATTRIBUTE = "warningMessage";
     private static final String PDF_PREVIEW_FALLBACK_SUFFIX = "_eform.pdf";
+    /** Shows a warning before a fax or an email goes on, because those steps leave the eForm page. */
+    private static final String FOLLOW_UP_NOTICE = "followUpNotice";
+
+    /** Fields the visual eForm editor writes into a form with its "Include Set Tickler" option. */
+    private static final String TICKLER_ASSIGNEE_FIELD = "tickler_send_to";
+    private static final String TICKLER_PATIENT_FIELD = "tickler_patient_id";
+    private static final String TICKLER_WEEKS_FIELD = "tickler_weeks";
+    /** The number the editor puts in the weeks box; forms made before the box had a name send none. */
+    private static final int DEFAULT_TICKLER_WEEKS = 5;
+    private static final int MAX_TICKLER_WEEKS = 520;
 
     /**
      * Validates the eform_link parameter format to prevent session attribute injection (CWE-501).
@@ -228,8 +242,11 @@ public class AddEForm2Action extends ActionSupport {
         if (!saved) {
             return answerConflict(getText("eform.submitOutcomeUnknown"));
         }
-        return answerConflict(getText("eform.submitSavedStepIncomplete",
-                new String[] {getText(followOnStep.labelKey)}));
+        String message = getText("eform.submitSavedStepIncomplete",
+                new String[] {getText(followOnStep.labelKey)});
+        // This answer replaces the page that would have shown an earlier step's warning.
+        Object warning = request.getAttribute(WARNING_MESSAGE_ATTRIBUTE);
+        return answerConflict(warning == null ? message : message + "\n\n" + warning);
     }
 
     private String answerConflict(String message) {
@@ -237,29 +254,34 @@ public class AddEForm2Action extends ActionSupport {
     }
 
     /**
-     * An imported OSCAR 19 eForm keeps the pad reference it was signed with, written under OSCAR's own
-     * context path ({@code /oscar/imageRenderingServlet?...digitalSignatureId=N}). Re-saving such a form
-     * must not be refused: the reference is local, and every reader (the pad script, the PDF composer and
-     * the signature ownership lookup) checks it again before using it.
+     * Drops this server's own name from the addresses of stored signatures and clinic pictures in a
+     * Rich Text Letter. A browser writes the full address when a picture of the letter is copied or
+     * dragged, and such an address stops working for the PDF, a copied database or a renamed server.
      */
-    private static final Pattern OTHER_CONTEXT_SIGNATURE_REFERENCE =
-            Pattern.compile("/[A-Za-z0-9._~-]+(/imageRenderingServlet\\?.*)");
+    private String withRelativePictureAddresses(String letter) {
+        String host = request.getServerName();
+        if (letter == null || host == null) {
+            return letter;
+        }
+        int port = request.getServerPort();
+        String bareHost = host.startsWith("[") ? host.substring(1, host.length() - 1) : host;
+        String ownServer = "https?://" + Pattern.quote(bareHost.contains(":") ? "[" + bareHost + "]" : bareHost)
+                + (port == 80 || port == 443 ? "(?::" + port + ")?" : ":" + port);
+        // The editor stores its markup with escaped quotes; the context path keeps its case.
+        return Pattern.compile("((?i:src=(?:&quot;|&#39;|[\"'])))(?i:" + ownServer + ")(?="
+                        + Pattern.quote(request.getContextPath()) + "/(?:imageRenderingServlet|eform/displayImage(?:\\.do)?)\\?)")
+                .matcher(letter).replaceAll("$1");
+    }
 
     /**
-     * Whether a submitted {@code signatureValue} is a local reference to a stored signature: this
-     * deployment's own pad URL, or the same URL written under another deployment's context path. Any
-     * scheme, host, fragment, HTML metacharacter or non-numeric id is refused.
+     * Whether a submitted {@code signatureValue} is a local reference to a stored signature. It is
+     * accepted exactly when the PDF composer can use it: this deployment's own pad URL, or the same URL
+     * under another application path, which an imported OSCAR 19 eForm keeps
+     * ({@code /oscar/imageRenderingServlet?...digitalSignatureId=N}). Any scheme, host, fragment, HTML
+     * metacharacter or non-numeric id is refused.
      */
     static boolean isLocalSignatureReference(String value, String contextPath) {
-        if (value == null) {
-            return false;
-        }
-        if (EFormRenderPdfHtmlComposer.normalizePdfSignatureUrl(value, contextPath) != null) {
-            return true;
-        }
-        var otherContext = OTHER_CONTEXT_SIGNATURE_REFERENCE.matcher(value.trim());
-        return otherContext.matches() && EFormRenderPdfHtmlComposer
-                .normalizePdfSignatureUrl(otherContext.group(1), "") != null;
+        return EFormRenderPdfHtmlComposer.normalizePdfSignatureUrl(value, contextPath) != null;
     }
 
     // FindSecBugs XSS_SERVLET: only fixed resource-bundle messages, served as non-sniffable plain text.
@@ -356,6 +378,9 @@ public class AddEForm2Action extends ActionSupport {
         String[] carriedProse = request.getParameterValues(EFormProseCarrier.PARAMETER);
         String carriedProseNonce = request.getParameter(EFormProseCarrier.NONCE_PARAMETER);
 
+        // What the page showed of its checkboxes and multiple selects; see EFormChoiceState.
+        String[] postedChoiceState = request.getParameterValues(EFormChoiceState.PARAMETER);
+
         /*
          * An eform developer may add these to the eForm in order to auto
          * populate fax information.
@@ -384,11 +409,13 @@ public class AddEForm2Action extends ActionSupport {
                     || curField.equals(EFormDataUriCarrier.PARAMETER)
                     || curField.equals(EFormDataUriCarrier.NONCE_PARAMETER)
                     || curField.equals(EFormProseCarrier.PARAMETER)
-                    || curField.equals(EFormProseCarrier.NONCE_PARAMETER)) {
+                    || curField.equals(EFormProseCarrier.NONCE_PARAMETER)
+                    || curField.equals(EFormChoiceState.PARAMETER)) {
                 continue;
             }
 
-            // Explicitly submitted empty values clear template defaults; absence remains distinct.
+            // Explicitly submitted empty values clear template defaults; absence remains distinct. For
+            // boxes and lists, which post nothing when empty, the choice state says which were cleared.
             if (request.getParameter(curField) != null) {
                 paramNames.add(curField);
                 paramValues.add(request.getParameter(curField));
@@ -420,6 +447,19 @@ public class AddEForm2Action extends ActionSupport {
         try {
             EFormProseCarrier.restore(paramNames, paramValues, submittedValues, carriedProse, carriedProseNonce);
         } catch (EFormProseCarrier.InvalidCarriedProseException e) {
+            logger.warn("Rejected eForm submission: {}", e.getMessage());
+            return answerPlainText(HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitProseRefused"));
+        }
+
+        int letterIndex = paramNames.indexOf("Letter");
+        if (letterIndex >= 0) {
+            paramValues.set(letterIndex, withRelativePictureAddresses(paramValues.get(letterIndex)));
+        }
+
+        EFormChoiceState shownChoices;
+        try {
+            shownChoices = EFormChoiceState.read(postedChoiceState);
+        } catch (EFormChoiceState.InvalidChoiceStateException e) {
             logger.warn("Rejected eForm submission: {}", e.getMessage());
             return answerPlainText(HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitProseRefused"));
         }
@@ -476,7 +516,7 @@ public class AddEForm2Action extends ActionSupport {
         //----names parsed
         //ActionMessages errors = curForm.setMeasurements(paramNames, paramValues);
         curForm.setFormSubject(subject);
-        curForm.setValues(paramNames, paramValues, submittedValues);
+        curForm.setValues(paramNames, paramValues, submittedValues, shownChoices);
         // Rendering must see explicit clears, while value rows and chart-template substitutions
         // retain the historical nonblank-only contract used by existing eForm consumers.
         for (int i = paramValues.size() - 1; i >= 0; i--) {
@@ -485,6 +525,7 @@ public class AddEForm2Action extends ActionSupport {
                 paramValues.remove(i);
             }
         }
+        keepTicklerWeeks(curForm);
         if (!openerNames.isEmpty()) curForm.setOpenerValues(openerNames, openerValues);
         if (eform_link != null) curForm.setEformLink(eform_link);
         curForm.setAction();
@@ -559,6 +600,14 @@ public class AddEForm2Action extends ActionSupport {
         request.setAttribute("fdid", fdid);
         request.setAttribute("demographicId", demographicNo);
 
+        // The form is saved. Every way of sending it below can still stop half way, so the reminder
+        // its page promises comes first. The PDF preview is not yet a submission: it creates none, but the
+        // page goes on from the form stored for it, so a reminder that is already waiting must know that form.
+        if (promisesTickler(curForm) && (!printPreviewOnly || claim.copySource() != null)) {
+            setPromisedTickler(loggedInInfo, curForm, claim.copySource(), patientId, Integer.parseInt(fdid),
+                    printPreviewOnly);
+        }
+
         // Runs BEFORE the saveAsEdoc block below, and that ordering is the whole point.
         //
         // This is the eForm's template write: the CPP and encounter notes (EncounterNote,
@@ -615,7 +664,7 @@ public class AddEForm2Action extends ActionSupport {
         if (fax) {
             followOnStep = FollowOnStep.FAX;
             prepareFaxHandoff(fdid, demographicNo, recipient, recipientFaxNumber, letterheadFax);
-            return "faxPreparation";
+            return request.getAttribute(WARNING_MESSAGE_ATTRIBUTE) == null ? "faxPreparation" : FOLLOW_UP_NOTICE;
         } else if (isDownloadEForm) {
             followOnStep = FollowOnStep.DOWNLOAD;
             /*
@@ -668,6 +717,11 @@ public class AddEForm2Action extends ActionSupport {
                 attachedForms
             );
             String draftKey = addEmailAttachmentsToSession(request, fid, settings);
+            if (request.getAttribute(WARNING_MESSAGE_ATTRIBUTE) != null) {
+                request.setAttribute("preparedEmailTarget", emailComposePath(fid, draftKey));
+                response.setHeader("Cache-Control", "no-store");
+                return FOLLOW_UP_NOTICE;
+            }
             redirectToEmailCompose(fid, draftKey);
             return NONE;
         }
@@ -678,6 +732,73 @@ public class AddEForm2Action extends ActionSupport {
         return closeWithPdfPreview(loggedInInfo, demographicNo, fdid);
 	}
 	
+    /**
+     * Whether the submitted form tells its reader that a tickler will be set. Both of the visual
+     * editor's named fields must have been sent, blank or not. The forms of the older generator post their
+     * own tickler request, as a form written by hand may do too; a second tickler from here would double
+     * theirs.
+     */
+    private boolean promisesTickler(EForm savedForm) {
+        return request.getParameter(TICKLER_ASSIGNEE_FIELD) != null
+                && request.getParameter(TICKLER_PATIENT_FIELD) != null
+                && !Objects.toString(savedForm.getFormHtml(), "").contains("/tickler/add");
+    }
+
+    /**
+     * Creates the tickler the form promises, or for a preview keeps the one already waiting. The eForm is
+     * already saved, and its fax or PDF must not wait for this step, so a tickler that cannot be created
+     * becomes a warning rather than a failure.
+     */
+    private void setPromisedTickler(LoggedInInfo loggedInInfo, EForm savedForm,
+                                    EFormSubmissionGuard.CopySource source, int patientId, int fdid,
+                                    boolean previewOnly) {
+        try {
+            String subject = savedForm.getFormSubject();
+            String message = MessageFormat.format(EFormRenderMessage.FOLLOW_UP_TICKLER.text(request),
+                    subject == null || subject.isBlank() ? savedForm.getFormName() : subject.trim(),
+                    LocalDate.now().toString());
+            var followUp = new EFormFollowUpTicklerService.FollowUp(patientId, fdid,
+                    source == null ? null : source.fdid(), ticklerWeeks(), message);
+            EFormFollowUpTicklerService ticklers = SpringUtils.getBean(EFormFollowUpTicklerService.class);
+            if (previewOnly) {
+                ticklers.keepPendingTickler(loggedInInfo, followUp);
+            } else if (ticklers.ensureTickler(loggedInInfo, followUp) == EFormFollowUpTicklerService.Outcome.NO_PROVIDER) {
+                addWarning(EFormRenderMessage.FOLLOW_UP_NO_PROVIDER.text(request));
+            }
+        } catch (RuntimeException e) {
+            // Types and code locations only: clinical code can carry patient values in its messages.
+            logger.error("eForm follow-up tickler was not set:{}", LogSafe.exceptionTrace(e));
+            if (!previewOnly) {
+                addWarning(EFormRenderMessage.FOLLOW_UP_NOT_CREATED.text(request));
+            }
+        }
+    }
+
+    /**
+     * Keeps the weeks that were sent in the stored form. Its PDF must not state another day than the tickler,
+     * and the page after the save is drawn from it: with the template's number, sending that page again
+     * would ask for a second tickler.
+     */
+    private void keepTicklerWeeks(EForm form) {
+        String weeks = request.getParameter(TICKLER_WEEKS_FIELD);
+        if (weeks != null && promisesTickler(form)) {
+            form.setTicklerWeeks(weeks.isBlank() ? String.valueOf(DEFAULT_TICKLER_WEEKS) : weeks.trim());
+        }
+    }
+
+    /** The weeks the clinician chose. A number that cannot be meant is refused, never replaced by a guess. */
+    private int ticklerWeeks() {
+        String weeks = request.getParameter(TICKLER_WEEKS_FIELD);
+        if (weeks == null || weeks.isBlank()) {
+            return DEFAULT_TICKLER_WEEKS;
+        }
+        int chosen = Integer.parseInt(weeks.trim());
+        if (chosen < 0 || chosen > MAX_TICKLER_WEEKS) {
+            throw new IllegalArgumentException("Tickler weeks out of range");
+        }
+        return chosen;
+    }
+
     /** Keeps opener input available after rollback, without deleting a newer value from another window. */
     private static void consumeOpenersOnCommit(HttpSession session, Map<String, String> usedValues) {
         if (usedValues.isEmpty()) return;
@@ -723,14 +844,17 @@ public class AddEForm2Action extends ActionSupport {
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin email compose path built from the current context path with an encoded eForm id.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin email compose path built from the current context path with an encoded eForm id")
     private void redirectToEmailCompose(String fid, String draftKey) {
-        String path = request.getContextPath() + "/email/emailComposeAction?method=prepareComposeEFormMailer&fid="
-                + SafeEncode.forUriComponent(fid) + "&" + EmailComposeStaging.DRAFT_PARAMETER + "="
-                + SafeEncode.forUriComponent(draftKey);
         try {
-            response.sendRedirect(path);
+            response.sendRedirect(emailComposePath(fid, draftKey));
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
+    }
+
+    private String emailComposePath(String fid, String draftKey) {
+        return request.getContextPath() + "/email/emailComposeAction?method=prepareComposeEFormMailer&fid="
+                + SafeEncode.forUriComponent(fid) + "&" + EmailComposeStaging.DRAFT_PARAMETER + "="
+                + SafeEncode.forUriComponent(draftKey);
     }
 
 	private String generateFileName(LoggedInInfo loggedInInfo, int demographicNo) {
@@ -886,7 +1010,13 @@ public class AddEForm2Action extends ActionSupport {
 
     private void setPdfWarning(String message, Exception e) {
         logger.warn("eForm PDF preview unavailable ({})", e.getClass().getSimpleName());
-        request.setAttribute(WARNING_MESSAGE_ATTRIBUTE, message);
+        addWarning(message);
+    }
+
+    /** The pages after a save have room for one warning, so a second one joins the first. */
+    private void addWarning(String message) {
+        Object earlier = request.getAttribute(WARNING_MESSAGE_ATTRIBUTE);
+        request.setAttribute(WARNING_MESSAGE_ATTRIBUTE, earlier == null ? message : earlier + " " + message);
     }
 
     private String getInvalidFilenameMessage() {

@@ -9,6 +9,9 @@ import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
+import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
+import io.github.carlos_emr.carlos.documentManager.AttachmentSelectionAccess;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
@@ -23,7 +26,9 @@ import jakarta.servlet.http.HttpSession;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -39,22 +44,32 @@ public class ConsultationEditSnapshotLoader {
     private final SecurityInfoManager security;
     private final ConsultationManager manager;
     private final UnavailableHrmAttachmentService unavailableHrms;
+    private final AttachmentOwnershipService ownership;
+    private final AttachmentSelectionAccess selections;
 
     ConsultationEditSnapshotLoader(ConsultationRequestDao consultations, ConsultationRequestExtDao extensions,
             ConsultDocsDao attachments, SecurityInfoManager security, ConsultationManager manager,
-            UnavailableHrmAttachmentService unavailableHrms) {
+            UnavailableHrmAttachmentService unavailableHrms, AttachmentOwnershipService ownership,
+            AttachmentSelectionAccess selections) {
         this.consultations = consultations;
         this.extensions = extensions;
         this.attachments = attachments;
         this.security = security;
         this.manager = manager;
         this.unavailableHrms = unavailableHrms;
+        this.ownership = ownership;
+        this.selections = selections;
     }
 
-    /** Saved form values, their version, and the corresponding permission-filtered attachment panels. */
+    /**
+     * Saved form values, their version, and the corresponding permission-filtered attachment panels.
+     * The unavailable documents and eForms are stored attachments, by record number, that no print can
+     * include; the value is a name to show, or blank when there is none this patient's chart may show.
+     */
     public record Snapshot(int patient, EctConsultationFormRequestUtil details, EctConsultationFormRequest2Form form,
-            List<EDoc> documents, List<LabResultData> labs, List<ConsultDocs> storedForms, List<ConsultDocs> storedHrms,
-            List<EctFormData.PatientForm> forms, List<EFormData> eForms, List<HashMap<String, ?>> hrms, String unavailableHrmSelection) { }
+            List<EDoc> documents, List<LabResultData> labs, List<ConsultDocs> stored, List<ConsultDocs> storedHrms,
+            List<EctFormData.PatientForm> forms, List<EFormData> eForms, List<HashMap<String, ?>> hrms, String unavailableHrmSelection,
+            Map<Integer, String> unavailableDocuments, Map<Integer, String> unavailableEForms) { }
 
     /**
      * Loads the chart, module-authorized consultation and the panels used to render this editor. The
@@ -90,12 +105,36 @@ public class ConsultationEditSnapshotLoader {
         var storedForms = active.stream().filter(row -> ConsultDocs.DOCTYPE_FORM.equals(row.getDocType())).toList();
         var storedHrms = active.stream().filter(row -> ConsultDocs.DOCTYPE_HRM.equals(row.getDocType())).toList();
         String demo = Integer.toString(patient);
-        return new Snapshot(patient, details, form, EDocUtil.listDocs(info, demo, requestId, EDocUtil.ATTACHED),
+        List<EDoc> listedDocuments = EDocUtil.listDocs(info, demo, requestId, EDocUtil.ATTACHED);
+        List<EDoc> documents = ownership.retainOwned(DocumentType.DOC, patient, listedDocuments, EDoc::getDocId);
+        List<EFormData> eForms = ownership.retainOwned(DocumentType.EFORM, patient, manager.getAttachedEForms(requestId),
+                eForm -> String.valueOf(eForm.getId()));
+        Map<Integer, String> unavailableDocuments = unavailable(active, ConsultDocs.DOCTYPE_DOC,
+                documents.stream().map(EDoc::getDocId).toList());
+        for (EDoc listed : listedDocuments) {
+            // Name a deleted document of this patient, so staff can tell what they remove; never another patient's.
+            Integer number = Integer.valueOf(listed.getDocId());
+            if (unavailableDocuments.containsKey(number) && selections.isMissing(DocumentType.DOC, patient, listed.getDocId())) {
+                unavailableDocuments.put(number, listed.getDescription());
+            }
+        }
+        return new Snapshot(patient, details, form, documents,
                 sortLabVersions(new CommonLabResultData().populateLabResultsData(info, demo, requestId, CommonLabResultData.ATTACHED),
                         Hl7textResultsData::getMatchingLabs),
-                storedForms, storedHrms, manager.getAttachedForms(info, consultationId, patient, storedForms),
-                manager.getAttachedEForms(requestId), manager.getAttachedHRMDocuments(info, demo, requestId, storedHrms),
-                unavailableHrms.prepare(info, consultationId, storedHrms, session));
+                active, storedHrms, manager.getAttachedForms(info, consultationId, patient, storedForms),
+                eForms, manager.getAttachedHRMDocuments(info, demo, requestId, storedHrms),
+                unavailableHrms.prepare(info, consultationId, storedHrms, session), unavailableDocuments,
+                unavailable(active, ConsultDocs.DOCTYPE_EFORM, eForms.stream().map(eForm -> String.valueOf(eForm.getId())).toList()));
+    }
+
+    private static Map<Integer, String> unavailable(List<ConsultDocs> stored, String type, List<String> available) {
+        Map<Integer, String> missing = new LinkedHashMap<>();
+        for (ConsultDocs row : stored) {
+            if (type.equals(row.getDocType()) && !available.contains(Integer.toString(row.getDocumentNo()))) {
+                missing.put(row.getDocumentNo(), "");
+            }
+        }
+        return missing;
     }
 
     static List<LabResultData> sortLabVersions(List<LabResultData> attachedLabs, Function<String, String> matchingLabs) {

@@ -39,10 +39,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
@@ -54,9 +57,11 @@ import io.github.carlos_emr.carlos.hospitalReportManager.xsd.OmdCds;
 import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -303,6 +308,9 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             registerMock(HRMDocumentToDemographicDao.class, toDemoDao);
             registerMock(DemographicManager.class, demoMgr);
             registerMock(SecurityInfoManager.class, secMgr);
+            registerMock(HrmVersionService.class, new HrmVersionService(docDao, toDemoDao, secMgr));
+            registerMock(InboxDateSearchTypeResolver.class,
+                    new InboxDateSearchTypeResolver(mock(SystemPreferencesDao.class)));
 
             HRMDocumentToProvider olderRoute = new HRMDocumentToProvider();
             olderRoute.setHrmDocumentId(200);
@@ -310,7 +318,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             newerRoute.setHrmDocumentId(100);
 
             when(toProvDao.findForInbox(anyString(), any(), any(), any(), any(), anyInt(), anyInt(),
-                    anyBoolean(), any(), any(), any()))
+                    anyBoolean(), any(), any(), any(), any()))
                     .thenReturn(List.of(olderRoute, newerRoute));
 
             HRMDocumentToDemographic oldLink = new HRMDocumentToDemographic();
@@ -393,6 +401,9 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             registerMock(HRMDocumentToDemographicDao.class, toDemoDao);
             registerMock(DemographicManager.class, demoMgr);
             registerMock(SecurityInfoManager.class, secMgr);
+            registerMock(HrmVersionService.class, new HrmVersionService(docDao, toDemoDao, secMgr));
+            registerMock(InboxDateSearchTypeResolver.class,
+                    new InboxDateSearchTypeResolver(mock(SystemPreferencesDao.class)));
 
             HRMDocumentToProvider lockedRoute = new HRMDocumentToProvider();
             lockedRoute.setHrmDocumentId(10);
@@ -402,7 +413,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             allowedRoute2.setHrmDocumentId(20);
 
             when(toProvDao.findForInbox(anyString(), any(), any(), any(), any(), anyInt(), anyInt(),
-                    anyBoolean(), any(), any(), any()))
+                    anyBoolean(), any(), any(), any(), any()))
                     .thenReturn(List.of(lockedRoute, allowedRoute1, allowedRoute2));
 
             HRMDocumentToDemographic lockedLink = new HRMDocumentToDemographic();
@@ -512,6 +523,33 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             assertThatThrownBy(() -> HRMUtil.renderHRM(info, 1))
                     .isInstanceOf(SecurityException.class);
         }
+
+        @Test
+        void shouldNameTheReportByItsNumberOnly_whenItCannotBeRendered(@TempDir Path docDir) throws Exception {
+            Files.copy(Path.of("src/test/resources/hrm/conformance/fake-hrm-binary-rtf.xml"), docDir.resolve("fake.xml"));
+            SecurityInfoManager secMgr = mock(SecurityInfoManager.class);
+            when(secMgr.hasPrivilege(any(), eq("_hrm"), eq("r"), nullable(String.class))).thenReturn(true);
+            HRMDocument report = new HRMDocument();
+            report.setId(4711);
+            report.setReportFile("fake.xml");
+            report.setDescription("FAKE Jane, FAKE diagnosis");
+            HRMDocumentDao reports = mock(HRMDocumentDao.class);
+            when(reports.find(4711)).thenReturn(report);
+            when(reports.findById(4711)).thenReturn(List.of(report));
+            registerMock(SecurityInfoManager.class, secMgr);
+            registerMock(HRMDocumentDao.class, reports);
+            registerMock(HRMDocumentToDemographicDao.class, mock(HRMDocumentToDemographicDao.class));
+            registerMock(NioFileManager.class, mock(NioFileManager.class));
+
+            CarlosProperties mockProps = mockDocumentDirProperties(docDir);
+            try (MockedStatic<CarlosProperties> propsMock = mockStatic(CarlosProperties.class)) {
+                propsMock.when(CarlosProperties::getInstance).thenReturn(mockProps);
+
+                assertThatThrownBy(() -> HRMUtil.renderHRM(new LoggedInInfo(), 4711))
+                        .isInstanceOf(PDFGenerationException.class)
+                        .hasMessage("Unable to render HRM report 4711 to PDF");
+            }
+        }
     }
 
     @Nested
@@ -536,11 +574,14 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             registerMock(HRMDocumentToDemographicDao.class, toDemoDao);
             registerMock(DemographicManager.class, demoMgr);
             registerMock(SecurityInfoManager.class, secMgr);
+            registerMock(HrmVersionService.class, new HrmVersionService(docDao, toDemoDao, secMgr));
+            registerMock(InboxDateSearchTypeResolver.class,
+                    new InboxDateSearchTypeResolver(mock(SystemPreferencesDao.class)));
 
             HRMDocumentToProvider route = new HRMDocumentToProvider();
             route.setHrmDocumentId(31);
             when(toProvDao.findForInbox(anyString(), any(), any(), any(), any(), anyInt(), anyInt(),
-                    anyBoolean(), any(), any(), any())).thenReturn(List.of(route));
+                    anyBoolean(), any(), any(), any(), any())).thenReturn(List.of(route));
             when(toDemoDao.findByHrmDocumentId(31)).thenReturn(Collections.emptyList());
 
             HRMDocument doc31 = new HRMDocument() {
