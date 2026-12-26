@@ -107,7 +107,6 @@
           class="io.github.carlos_emr.carlos.integration.smart.service.SmartDirectOneIdVerifier"
           lazy-init="true">
         <constructor-arg ref="smartFeatureAvailability"/>
-        <constructor-arg ref="oneIdGrantEnforcementService"/>
     </bean>
 
     <bean id="smartGrantRevocationCollaborator"
@@ -127,6 +126,7 @@
         <constructor-arg ref="securityInfoManagerImpl"/>
         <constructor-arg ref="smartAuditService"/>
         <constructor-arg ref="smartClock"/>
+        <property name="clientDao" ref="smartClientDao"/>
     </bean>
 
     <bean id="smartAuthorizationService"
@@ -145,6 +145,7 @@
         <constructor-arg ref="smartAuditService"/>
         <constructor-arg ref="smartClock"/>
         <property name="accountLivenessResolver" ref="accountLivenessResolver"/>
+        <property name="transactionManager" ref="transactionManager"/>
     </bean>
 
     <bean id="smartAdminService"
@@ -158,6 +159,7 @@
         <constructor-arg ref="securityInfoManagerImpl"/>
         <constructor-arg ref="smartAuditService"/>
         <constructor-arg ref="smartClock"/>
+        <property name="revocationCollaborator" ref="smartGrantRevocationCollaborator"/>
     </bean>
 
     <!-- Tier 1 & Tier 2 DelegatingFilterProxy Targets -->
@@ -168,7 +170,6 @@
         <constructor-arg ref="smartAdminService"/>
         <constructor-arg>
             <list>
-                <ref bean="fhirProcessMessageDispatcher"/>
                 <ref bean="fhirR4RestEndpointDispatcher"/>
             </list>
         </constructor-arg>
@@ -189,7 +190,6 @@
           class="io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4ResourcePolicy"
           lazy-init="true">
         <constructor-arg ref="smartFeatureAvailability"/>
-        <constructor-arg ref="eReferralConfigDao"/>
     </bean>
 
     <bean id="fhirR4RestService"
@@ -201,11 +201,12 @@
         <constructor-arg ref="documentDaoImpl"/>
         <constructor-arg ref="ctlDocumentDaoImpl"/>
         <constructor-arg ref="clinicDAOImpl"/>
-        <constructor-arg ref="eReferralRequestDao"/>
-        <constructor-arg ref="eReferralCommunicationDao"/>
-        <constructor-arg ref="eReferralQuestionnaireResponseDao"/>
         <constructor-arg ref="securityInfoManagerImpl"/>
         <constructor-arg ref="smartAuditService"/>
+        <property name="patientLabRoutingDao" ref="patientLabRoutingDaoImpl"/>
+        <property name="queueDocumentLinkDao" ref="queueDocumentLinkDAO"/>
+        <property name="programManager2" ref="programManager2Impl"/>
+        <property name="caseManagementManager" ref="caseManagementManager"/>
     </bean>
 
     <bean id="fhirR4RestEndpointDispatcher"
@@ -213,6 +214,7 @@
           lazy-init="true">
         <constructor-arg ref="fhirR4RestService"/>
     </bean>
+
     <bean id="smartExpiryService"
           class="io.github.carlos_emr.carlos.integration.smart.service.SmartExpiryService"
           lazy-init="true">
@@ -221,5 +223,7 @@
         <constructor-arg ref="smartAuthorizationDao"/>
         <constructor-arg ref="cdsImportMaintenanceService"/>
         <constructor-arg ref="smartClock"/>
+        <property name="signingKeyDao" ref="smartSigningKeyDao"/>
+        <property name="transactionManager" ref="transactionManager"/>
     </bean>
 </beans>

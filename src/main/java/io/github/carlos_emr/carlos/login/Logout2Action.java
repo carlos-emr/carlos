@@ -242,6 +242,13 @@ public class Logout2Action extends ActionSupport {
             if (info != null && info.getLoggedInSecurity() != null) {
                 actorSecurityNo = info.getLoggedInSecurity().getSecurityNo();
             }
+            if (actorSecurityNo == null) {
+                Object secObj = session.getAttribute(
+                        io.github.carlos_emr.carlos.utility.SessionConstants.LOGGED_IN_SECURITY);
+                if (secObj instanceof io.github.carlos_emr.carlos.commn.model.Security sec) {
+                    actorSecurityNo = sec.getSecurityNo();
+                }
+            }
 
             PendingMfaChallenges.clearFromSession(session);
             // ALWAYS invalidate local session immediately before any DB or broker calls.
@@ -286,6 +293,22 @@ public class Logout2Action extends ActionSupport {
         }
 
         request.setAttribute("logoutCompleted", Boolean.TRUE);
+
+        // Revoke unconsumed EHR launch handles and session-bound (non-offline_access) SMART grants
+        // for the departing clinician across all provinces.
+        if (actorSecurityNo != null) {
+            try {
+                if (io.github.carlos_emr.carlos.utility.SpringUtils.getBeanFactory() != null
+                        && io.github.carlos_emr.carlos.utility.SpringUtils.getBeanFactory()
+                                .containsBean("smartGrantRevocationCollaborator")) {
+                    io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                            io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class)
+                            .revokeNativeSessionOnLogout(actorSecurityNo);
+                }
+            } catch (RuntimeException ignored) {
+                // Logout must complete even if SMART revocation fails.
+            }
+        }
 
         // Only resolve ONE ID logout orchestration when the departed session actually held a ONE ID grant.
         if (oneIdHandleSnapshot != null) {

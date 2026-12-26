@@ -81,6 +81,20 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
         this.communicationDao = communicationDao;
     }
 
+    private io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao smartPlatformConfigDao;
+
+    /**
+     * Injects the shared {@code SmartPlatformConfigDao} so Ontario outbound retries use the
+     * clinic's SMART FHIR base URL when {@code ereferral_config.fhir_base_url} is blank.
+     *
+     * @param smartPlatformConfigDao SmartPlatformConfigDao optional shared platform config DAO
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSmartPlatformConfigDao(
+            io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao smartPlatformConfigDao) {
+        this.smartPlatformConfigDao = smartPlatformConfigDao;
+    }
+
     @Override
     public EReferralRetryWorkerService.RetryAttemptOutcome attemptRedelivery(EReferralMessageLog entry) {
         if (entry == null || entry.getServiceRequestRef() == null || entry.getServiceRequestRef().isBlank()) {
@@ -110,9 +124,7 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
             return new EReferralRetryWorkerService.RetryAttemptOutcome(false, 410, "SERVICE_REQUEST_REVOKED");
         }
 
-        String sourceEndpoint = (config.getFhirBaseUrl() != null && !config.getFhirBaseUrl().isBlank())
-                ? config.getFhirBaseUrl().trim()
-                : "https://carlos.local/fhir/r4";
+        String sourceEndpoint = resolveSourceEndpoint(config);
         Bundle bundle = rebuildOutboundBundle(entry, eventCode, req, sourceEndpoint, targetUrl);
         if (bundle == null) {
             return new EReferralRetryWorkerService.RetryAttemptOutcome(false, 422, "OUTBOUND_BUNDLE_UNAVAILABLE");
@@ -208,6 +220,23 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
             }
         }
         return null;
+    }
+
+    private String resolveSourceEndpoint(EReferralConfig config) {
+        if (config.getFhirBaseUrl() != null && !config.getFhirBaseUrl().isBlank()) {
+            return config.getFhirBaseUrl().trim();
+        }
+        if (smartPlatformConfigDao != null) {
+            String shared = smartPlatformConfigDao.findSingleton()
+                    .map(io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig::getFhirBaseUrl)
+                    .filter(url -> url != null && !url.isBlank())
+                    .map(String::trim)
+                    .orElse(null);
+            if (shared != null) {
+                return shared;
+            }
+        }
+        return "https://carlos.local/fhir/r4";
     }
 
     private static String resolveDirectPartnerEndpoint(EReferralConfig config) {

@@ -61,12 +61,26 @@ public final class SmartDiscoveryDocumentBuilder {
     }
 
     /**
-     * Builds the {@code GET /fhir/r4/.well-known/smart-configuration} JSON object.
+     * Builds the {@code GET /fhir/r4/.well-known/smart-configuration} JSON object advertising
+     * write scopes.
      *
      * @param fhirBaseUrl String canonical {@code <baseUrl>/fhir/r4} URL
      * @return Map&lt;String, Object&gt; SMART v2.0 discovery payload
      */
     public static Map<String, Object> buildSmartConfiguration(String fhirBaseUrl) {
+        return buildSmartConfiguration(fhirBaseUrl, true);
+    }
+
+    /**
+     * Builds the {@code GET /fhir/r4/.well-known/smart-configuration} JSON object, advertising
+     * write/CRUDS scopes only when server-side FHIR write operations are enabled.
+     *
+     * @param fhirBaseUrl        String canonical {@code <baseUrl>/fhir/r4} URL
+     * @param writeScopesEnabled boolean {@code true} only when write operations (e.g. Ontario
+     *                           {@code $process-message}) are active
+     * @return Map&lt;String, Object&gt; SMART v2.0 discovery payload
+     */
+    public static Map<String, Object> buildSmartConfiguration(String fhirBaseUrl, boolean writeScopesEnabled) {
         String base = normalizeBase(fhirBaseUrl);
         Map<String, Object> doc = new LinkedHashMap<>();
         doc.put("issuer", base);
@@ -78,16 +92,27 @@ public final class SmartDiscoveryDocumentBuilder {
         doc.put("code_challenge_methods_supported", List.of("S256"));
         doc.put("token_endpoint_auth_methods_supported", List.of("private_key_jwt", "client_secret_basic"));
         doc.put("token_endpoint_auth_signing_alg_values_supported", List.of("RS384", "ES384"));
-        doc.put("scopes_supported", List.of(
-                "openid",
-                "fhirUser",
-                "launch",
-                "offline_access",
-                "patient/*.rs",
-                "user/*.cruds",
-                "patient/*.read",
-                "user/*.read",
-                "user/*.write"));
+        List<String> scopes = writeScopesEnabled
+                ? List.of(
+                        "openid",
+                        "fhirUser",
+                        "launch",
+                        "offline_access",
+                        "patient/*.rs",
+                        "user/*.cruds",
+                        "patient/*.read",
+                        "user/*.read",
+                        "user/*.write")
+                : List.of(
+                        "openid",
+                        "fhirUser",
+                        "launch",
+                        "offline_access",
+                        "patient/*.rs",
+                        "user/*.rs",
+                        "patient/*.read",
+                        "user/*.read");
+        doc.put("scopes_supported", scopes);
         doc.put("capabilities", List.of(
                 "launch-ehr",
                 "client-confidential-asymmetric",
@@ -171,6 +196,15 @@ public final class SmartDiscoveryDocumentBuilder {
         res.setType(resourceType);
         res.addInteraction().setCode(CapabilityStatement.TypeRestfulInteraction.READ);
         res.addInteraction().setCode(CapabilityStatement.TypeRestfulInteraction.SEARCHTYPE);
+        if ("Practitioner".equals(resourceType)) {
+            res.addSearchParam()
+                    .setName("_id")
+                    .setType(Enumerations.SearchParamType.TOKEN);
+        } else if ("PractitionerRole".equals(resourceType)) {
+            res.addSearchParam()
+                    .setName("practitioner")
+                    .setType(Enumerations.SearchParamType.REFERENCE);
+        }
         rest.addResource(res);
     }
 

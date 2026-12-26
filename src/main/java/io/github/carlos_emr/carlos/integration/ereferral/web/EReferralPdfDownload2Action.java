@@ -153,6 +153,11 @@ public class EReferralPdfDownload2Action extends ActionSupport {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, "r", null)) {
             throw new SecurityException("missing required sec object (_ereferral)");
         }
+        if (!"GET".equals(request.getMethod())) {
+            response.setHeader("Allow", "GET");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
         if (serviceRequestId == null || serviceRequestId.isBlank()
                 || !serviceRequestId.matches("^[A-Za-z0-9._-]{1,128}$")) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
@@ -165,9 +170,8 @@ public class EReferralPdfDownload2Action extends ActionSupport {
             return NONE;
         }
         EReferralRequest entity = foundOpt.get();
-        if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0
-                && !SmartPrivileges.hasPatientChartAccess(
-                        securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
+        if (!SmartPrivileges.hasPatientChartAccess(
+                securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
         if (entity.isRevoked()) {

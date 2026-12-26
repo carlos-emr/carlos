@@ -272,4 +272,26 @@ class ProviderPrivilege2ActionOneIdUnitTest extends CarlosUnitTestBase {
         assertThat(roleLookups).isEmpty();
         verifyNoInteractions(lifecycle);
     }
+
+    @Test
+    @DisplayName("should revoke SMART grants for row owner and all role holders outside Ontario when ONE ID is absent")
+    void shouldRevokeSmartGrantsForProviderAndRoleHolders_whenOneIdIsNotWired() throws Exception {
+        holder("101");
+        holder("102");
+        var smartRevocation = mock(
+                io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
+        request.setParameter("submit", "Delete");
+        request.setParameter("roleUserGroup", "doctor");
+        request.setParameter("objectName", "_demographic");
+        ProviderPrivilege2Action nonOntarioAction = new ProviderPrivilege2Action(
+                securityInfoManager, providerPrivilegeService, () -> null, () -> smartRevocation, roleName -> holders);
+
+        assertThat(nonOntarioAction.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        verify(smartRevocation).revokeByProviderNo("doctor", "PROVIDER_OR_ROLE_CHANGED");
+        verify(smartRevocation).revokeByProviderNo("101", "PROVIDER_OR_ROLE_CHANGED");
+        verify(smartRevocation).revokeByProviderNo("102", "PROVIDER_OR_ROLE_CHANGED");
+        verifyNoMoreInteractions(smartRevocation);
+        verifyNoInteractions(lifecycle);
+    }
 }

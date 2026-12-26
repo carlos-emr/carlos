@@ -56,6 +56,13 @@ public final class ClinicalResourceMapper {
     /** Canonical FHIR Location id for the local CARLOS clinic. */
     public static final String LOCAL_LOCATION_ID = "loc-carlos-clinic";
 
+    /**
+     * Projects a CARLOS {@link Demographic} row into a FHIR R4 {@link Patient} using the explicit
+     * Canadian health card issuer system recorded on the patient record.
+     *
+     * @param demo Demographic CARLOS patient entity
+     * @return Patient FHIR R4 Patient resource
+     */
     public static Patient toFhirPatient(Demographic demo) {
         Patient patient = new Patient();
         patient.setId(String.valueOf(demo.getDemographicNo()));
@@ -86,9 +93,19 @@ public final class ClinicalResourceMapper {
         return patient;
     }
 
+    /**
+     * Projects a CARLOS {@link Provider} row into a FHIR R4 {@link Practitioner}, deriving
+     * {@code active} from {@code provider.status} and mapping regulatory identifiers via
+     * {@link CanadianIdentifierSystems#forPractitionerType(String, boolean)}.
+     *
+     * @param provider Provider CARLOS clinician entity
+     * @param ontario  boolean {@code true} only for Ontario billing regions
+     * @return Practitioner FHIR R4 Practitioner resource
+     */
     public static Practitioner toFhirPractitioner(Provider provider, boolean ontario) {
         Practitioner p = new Practitioner();
         p.setId(provider.getProviderNo());
+        p.setActive(isProviderActive(provider));
         Optional<String> systemOpt = CanadianIdentifierSystems.forPractitionerType(
                 provider.getPractitionerNoType(), ontario);
         if (systemOpt.isPresent() && provider.getPractitionerNo() != null && !provider.getPractitionerNo().isBlank()) {
@@ -106,10 +123,17 @@ public final class ClinicalResourceMapper {
         return p;
     }
 
+    /**
+     * Projects a CARLOS {@link Provider} row into a FHIR R4 {@link PractitionerRole}, reflecting
+     * {@code provider.status} in {@code PractitionerRole.active}.
+     *
+     * @param provider Provider CARLOS clinician entity
+     * @return PractitionerRole FHIR R4 PractitionerRole resource
+     */
     public static PractitionerRole toFhirPractitionerRole(Provider provider) {
         PractitionerRole role = new PractitionerRole();
         role.setId("pr-" + provider.getProviderNo());
-        role.setActive(true);
+        role.setActive(isProviderActive(provider));
         role.setPractitioner(new Reference("Practitioner/" + provider.getProviderNo()));
         if (provider.getProviderType() != null && !provider.getProviderType().isBlank()) {
             role.addCode(new CodeableConcept().setText(provider.getProviderType().trim()));
@@ -117,6 +141,29 @@ public final class ClinicalResourceMapper {
         return role;
     }
 
+    /**
+     * Returns whether a CARLOS {@link Provider} is active ({@code status == "1"}, or unset in
+     * synthetic fixtures without an explicit deactivated {@code "0"} status).
+     *
+     * @param provider Provider CARLOS clinician entity
+     * @return boolean {@code true} when active
+     */
+    public static boolean isProviderActive(Provider provider) {
+        if (provider == null) {
+            return false;
+        }
+        String status = provider.getStatus();
+        return status == null || "1".equals(status.trim());
+    }
+
+    /**
+     * Projects a CARLOS {@link Document} row into a metadata-only FHIR R4 {@link DocumentReference}.
+     * Callers must enforce stored-document authorization before calling this mapper.
+     *
+     * @param doc           Document CARLOS stored document entity
+     * @param demographicNo int authorized owning patient demographic number
+     * @return DocumentReference FHIR R4 DocumentReference resource
+     */
     public static DocumentReference toFhirDocumentReference(Document doc, int demographicNo) {
         DocumentReference dr = new DocumentReference();
         dr.setId(String.valueOf(doc.getDocumentNo()));
@@ -140,6 +187,12 @@ public final class ClinicalResourceMapper {
         return dr;
     }
 
+    /**
+     * Projects the local CARLOS {@link Clinic} into a FHIR R4 {@link Organization}.
+     *
+     * @param clinic Clinic local clinic record (may be {@code null})
+     * @return Organization FHIR R4 Organization resource
+     */
     public static Organization toFhirOrganization(Clinic clinic) {
         Organization org = new Organization();
         org.setId(LOCAL_ORGANIZATION_ID);
@@ -157,6 +210,12 @@ public final class ClinicalResourceMapper {
         return org;
     }
 
+    /**
+     * Projects the local CARLOS {@link Clinic} into a FHIR R4 {@link Location}.
+     *
+     * @param clinic Clinic local clinic record (may be {@code null})
+     * @return Location FHIR R4 Location resource
+     */
     public static Location toFhirLocation(Clinic clinic) {
         Location loc = new Location();
         loc.setId(LOCAL_LOCATION_ID);

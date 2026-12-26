@@ -22,25 +22,28 @@
  */
 package io.github.carlos_emr.carlos.integration.smart.service;
 
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartSecretHasher;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartClientDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartClient;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartLaunchContext;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Issues short-lived opaque EHR {@code launch} tokens bound to an authenticated clinician,
- * authorized patient chart (#3903), optional encounter/ServiceRequest context, and authentication
- * provenance ({@code NATIVE_MFA} or {@code ONEID_DIRECT}).
+ * authorized patient chart (#3903), optional encounter/ServiceRequest/client context, and
+ * authentication provenance ({@code NATIVE_MFA} or {@code ONEID_DIRECT}).
  *
  * @since 2026-12-21
  */
@@ -54,6 +57,7 @@ public class SmartEhrLaunchService {
     private final SecurityInfoManager securityInfoManager;
     private final SmartAuditService auditService;
     private final Clock clock;
+    private SmartClientDao clientDao;
 
     /**
      * Issued launch token and expiry metadata returned to EHR launch callers.
@@ -72,7 +76,7 @@ public class SmartEhrLaunchService {
     /**
      * Constructs the EHR launch handle service.
      *
-     * @param configDao        SmartPlatformConfigDao common platform configuration
+     * @param configDao           SmartPlatformConfigDao common platform configuration
      * @param launchContextDao    SmartLaunchContextDao persistence DAO
      * @param securityInfoManager SecurityInfoManager chart privilege evaluator
      * @param auditService        SmartAuditService PHIPA audit service
@@ -89,6 +93,12 @@ public class SmartEhrLaunchService {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.auditService = auditService;
         this.clock = clock != null ? clock : Clock.systemUTC();
+    }
+
+    /** Injects optional {@link SmartClientDao} to verify target {@code client_id} bindings. */
+    @Autowired(required = false)
+    public void setClientDao(SmartClientDao clientDao) {
+        this.clientDao = clientDao;
     }
 
     /**
@@ -111,8 +121,38 @@ public class SmartEhrLaunchService {
             String serviceRequestId,
             Long oneIdBrowserGrantId,
             String correlationId) {
+        return createEhrLaunch(
+                loggedInInfo, demographicNo, encounterId, serviceRequestId, oneIdBrowserGrantId, correlationId, null);
+    }
+
+    /**
+     * Verifies SMART activation, clinician authentication, #3903 patient-chart privilege, and optional
+     * target {@code client_id} validity, then persists a hashed single-use EHR {@code launch} handle.
+     *
+     * @param loggedInInfo        LoggedInInfo authenticated clinician session
+     * @param demographicNo       int target patient demographic_no
+     * @param encounterId         String optional encounter identifier
+     * @param serviceRequestId    String optional ServiceRequest identifier
+     * @param oneIdBrowserGrantId Long optional Direct ONE ID browser grant id
+     * @param correlationId       String request correlation id
+     * @param clientId            String optional target SMART {@code client_id} binding
+     * @return IssuedLaunch opaque token and expiration timestamp
+     */
+    @Transactional
+    public IssuedLaunch createEhrLaunch(
+            LoggedInInfo loggedInInfo,
+            int demographicNo,
+            String encounterId,
+            String serviceRequestId,
+            Long oneIdBrowserGrantId,
+            String correlationId,
+            String clientId) {
         SmartPlatformConfig config = configDao.findSingleton().filter(SmartPlatformConfig::isSmartEnabled)
                 .orElseThrow(() -> new SmartProtocolException(404, "not_found", "SMART EHR launch is disabled"));
+        String configuredBaseUrl = trimToNull(config.getFhirBaseUrl(), 512);
+        if (configuredBaseUrl == null) {
+            throw new SmartProtocolException(503, "temporarily_unavailable", "FHIR base URL not configured");
+        }
         if (loggedInInfo == null || loggedInInfo.getLoggedInSecurity() == null
                 || loggedInInfo.getLoggedInProviderNo() == null
                 || loggedInInfo.getLoggedInProviderNo().isBlank()) {
@@ -125,6 +165,16 @@ public class SmartEhrLaunchService {
             recordAudit(loggedInInfo.getLoggedInProviderNo(), demographicNo, "SMART_LAUNCH_CREATE",
                     "DENIED", correlationId, "CHART_ACCESS_DENIED");
             throw new SmartProtocolException(403, "access_denied", "Clinician lacks chart authorization for patient");
+        }
+
+        String boundClientId = trimToNull(clientId, 128);
+        if (boundClientId != null && clientDao != null) {
+            boolean enabledClient = clientDao.findByClientId(boundClientId)
+                    .filter(SmartClient::isEnabled)
+                    .isPresent();
+            if (!enabledClient) {
+                throw new SmartProtocolException(400, "unauthorized_client", "Unknown or disabled SMART client");
+            }
         }
 
         Instant now = clock.instant();
@@ -142,6 +192,7 @@ public class SmartEhrLaunchService {
         ctx.setDemographicNo(demographicNo);
         ctx.setEncounterId(trimToNull(encounterId, 64));
         ctx.setServiceRequestId(trimToNull(serviceRequestId, 128));
+        ctx.setClientId(boundClientId);
         ctx.setOneIdBrowserGrantId(oneIdBrowserGrantId);
         ctx.setAuthMethod(authMethod);
         ctx.setExpiresAt(expiresAt);
@@ -152,7 +203,7 @@ public class SmartEhrLaunchService {
 
         recordAudit(loggedInInfo.getLoggedInProviderNo(), demographicNo, "SMART_LAUNCH_CREATE",
                 "SUCCESS", correlationId, null);
-        return new IssuedLaunch(rawToken, expiresAt, config.getFhirBaseUrl());
+        return new IssuedLaunch(rawToken, expiresAt, configuredBaseUrl);
     }
 
     private void recordAudit(

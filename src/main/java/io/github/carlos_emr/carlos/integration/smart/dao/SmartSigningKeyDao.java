@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.smart.dao;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartSigningKey;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -40,13 +41,13 @@ public class SmartSigningKeyDao extends AbstractDaoImpl<SmartSigningKey> {
     }
 
     /**
-     * Lists all active signing keys ordered newest first.
+     * Lists all active signing keys ordered newest first with deterministic primary-key tie-breaking.
      *
      * @return List&lt;SmartSigningKey&gt; active keys
      */
     public List<SmartSigningKey> findActiveKeys() {
         return entityManager.createQuery(
-                "SELECT k FROM SmartSigningKey k WHERE k.active = true ORDER BY k.createdAt DESC",
+                "SELECT k FROM SmartSigningKey k WHERE k.active = true ORDER BY k.createdAt DESC, k.id DESC",
                 SmartSigningKey.class)
                 .getResultList();
     }
@@ -76,5 +77,63 @@ public class SmartSigningKeyDao extends AbstractDaoImpl<SmartSigningKey> {
                 .setParameter("kid", kid)
                 .getResultList();
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
+    }
+
+    /**
+     * Marks all currently active, unretired signing keys other than {@code activeKid} as retired
+     * so they remain published in JWKS only for the bounded OIDC {@code id_token} grace window.
+     *
+     * @param activeKid String newly rotated primary key identifier to keep unretired
+     * @param now       Instant current UTC instant
+     * @return int number of keys marked retired
+     */
+    public int markRetiredExcept(String activeKid, Instant now) {
+        return entityManager.createQuery(
+                "UPDATE SmartSigningKey k SET k.retiredAt = :now, k.lastUpdateDate = :now "
+                        + "WHERE k.active = true AND k.retiredAt IS NULL AND k.kid <> :activeKid")
+                .setParameter("activeKid", activeKid)
+                .setParameter("now", now)
+                .executeUpdate();
+    }
+
+    /**
+     * Deactivates retired signing keys whose retirement timestamp precedes {@code cutoff}, removing
+     * them from {@code GET /fhir/r4/smart/jwks}.
+     *
+     * @param cutoff Instant exclusive retirement threshold
+     * @param now    Instant current UTC instant
+     * @return int number of keys deactivated
+     */
+    public int deactivateRetiredBefore(Instant cutoff, Instant now) {
+        return entityManager.createQuery(
+                "UPDATE SmartSigningKey k SET k.active = false, k.lastUpdateDate = :now "
+                        + "WHERE k.active = true AND k.retiredAt IS NOT NULL AND k.retiredAt < :cutoff")
+                .setParameter("cutoff", cutoff)
+                .setParameter("now", now)
+                .executeUpdate();
+    }
+
+    /**
+     * Immediately deactivates a signing key by {@code kid} (emergency compromise revocation),
+     * removing it from {@code GET /fhir/r4/smart/jwks} without waiting for the grace window.
+     *
+     * @param kid   String key identifier to deactivate
+     * @param actor String administrator {@code provider_no}
+     * @param now   Instant current UTC instant
+     * @return int number of deactivated keys (0 or 1)
+     */
+    public int deactivateByKid(String kid, String actor, Instant now) {
+        if (kid == null || kid.isBlank()) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                "UPDATE SmartSigningKey k SET k.active = false, "
+                        + "k.retiredAt = COALESCE(k.retiredAt, :now), "
+                        + "k.lastUpdateUser = :actor, k.lastUpdateDate = :now "
+                        + "WHERE k.kid = :kid AND k.active = true")
+                .setParameter("kid", kid.trim())
+                .setParameter("actor", actor)
+                .setParameter("now", now)
+                .executeUpdate();
     }
 }

@@ -271,6 +271,14 @@ class SmartAuthorizationServerUnitTest {
             a.setStatus(SmartAuthorization.STATUS_ROTATED);
             return 1;
         });
+        when(authorizationDao.confirmRotatedNotRevokedAtomically(any(), any())).thenAnswer(inv -> {
+            SmartAuthorization a = authsById.get(inv.getArgument(0));
+            if (a == null || !SmartAuthorization.STATUS_ROTATED.equals(a.getStatus())) {
+                return 0;
+            }
+            a.setLastUpdateDate(inv.getArgument(1));
+            return 1;
+        });
         when(authorizationDao.revokeByGrantId(anyString(), anyString(), any())).thenAnswer(inv -> {
             int count = 0;
             for (SmartAuthorization a : authsById.values()) {
@@ -294,6 +302,8 @@ class SmartAuthorizationServerUnitTest {
             return count;
         });
 
+        when(securityInfoManager.hasPrivilege(any(), eq(SmartPrivileges.DEMOGRAPHIC), eq("r"), eq((String) null)))
+                .thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq(SmartPrivileges.DEMOGRAPHIC), eq("r"), eq("1001")))
                 .thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(1001)))
@@ -523,13 +533,13 @@ class SmartAuthorizationServerUnitTest {
         var expiry = new SmartExpiryService(jtiReplayDao, launchContextDao, authorizationDao, maintenance, fixedClock);
         when(maintenance.isClinicalAccessBlocked()).thenReturn(true, false);
         expiry.removeExpired();
-        verify(jtiReplayDao, never()).deleteExpiredBefore(any());
-        verify(launchContextDao, never()).deleteExpiredBefore(any());
-        verify(authorizationDao, never()).deleteExpiredBefore(any());
+        verify(jtiReplayDao, never()).deleteExpiredBeforeBatch(any(), org.mockito.ArgumentMatchers.anyInt());
+        verify(launchContextDao, never()).deleteExpiredBeforeBatch(any(), org.mockito.ArgumentMatchers.anyInt());
+        verify(authorizationDao, never()).deleteExpiredBeforeBatch(any(), org.mockito.ArgumentMatchers.anyInt());
         expiry.removeExpired();
-        verify(jtiReplayDao).deleteExpiredBefore(NOW);
-        verify(launchContextDao).deleteExpiredBefore(NOW.minusSeconds(3600));
-        verify(authorizationDao).deleteExpiredBefore(NOW.minusSeconds(7 * 86400L));
+        verify(jtiReplayDao).deleteExpiredBeforeBatch(NOW, 500);
+        verify(launchContextDao).deleteExpiredBeforeBatch(NOW.minusSeconds(3600), 500);
+        verify(authorizationDao).deleteExpiredBeforeBatch(NOW.minusSeconds(7 * 86400L), 500);
     }
 
     @Test

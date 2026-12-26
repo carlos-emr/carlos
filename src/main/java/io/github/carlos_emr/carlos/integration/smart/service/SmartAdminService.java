@@ -25,15 +25,15 @@ package io.github.carlos_emr.carlos.integration.smart.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.JWKSet;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartKeyEnvelopeService;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartSecretHasher;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartClientDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartSigningKeyDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartClient;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartSigningKey;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartScopeParser;
@@ -45,11 +45,14 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * Administrative service for registering SMART-on-FHIR v2.0 confidential clients and managing
- * server JWK signing keys ({@code _admin.smart r/w}).
+ * Administrative service for configuring the SMART platform, registering and toggling confidential
+ * SMART-on-FHIR v2.0 clients, and managing server JWK signing key lifecycles ({@code _admin.smart r/w}).
  *
  * @since 2026-12-21
  */
@@ -65,6 +68,7 @@ public class SmartAdminService {
     private final SecurityInfoManager securityInfoManager;
     private final SmartAuditService auditService;
     private final Clock clock;
+    private SmartGrantRevocationCollaborator revocationCollaborator;
 
     public SmartAdminService(
             SmartPlatformConfigDao configDao,
@@ -85,11 +89,18 @@ public class SmartAdminService {
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
+    /** Injects optional {@link SmartGrantRevocationCollaborator} for automatic revocation on security changes. */
+    @Autowired(required = false)
+    public void setRevocationCollaborator(SmartGrantRevocationCollaborator revocationCollaborator) {
+        this.revocationCollaborator = revocationCollaborator;
+    }
+
     /** Reads platform settings for the SMART administration page. */
     @Transactional(readOnly = true)
     public SmartPlatformConfig platformConfig(LoggedInInfo admin) {
         requireAdmin(admin, "r");
-        return configDao.findSingleton().orElseThrow();
+        return configDao.findSingleton().orElseThrow(() -> new SmartProtocolException(
+                503, "temporarily_unavailable", "SMART platform configuration row missing"));
     }
 
     /** Changes the SMART issuer and switch independently of provincial integrations. */
@@ -108,16 +119,37 @@ public class SmartAdminService {
         } else if (enabled) {
             throw new SmartProtocolException(400, "invalid_request", "FHIR base URL required");
         }
-        SmartPlatformConfig config = configDao.findSingletonForUpdate().orElseThrow();
+        SmartPlatformConfig config = configDao.findSingletonForUpdate().orElseThrow(() -> new SmartProtocolException(
+                503, "temporarily_unavailable", "SMART platform configuration row missing"));
+        boolean wasEnabled = config.isSmartEnabled();
+        String previousBase = config.getFhirBaseUrl();
+        boolean issuerChanged = !Objects.equals(previousBase, base);
+
         String actor = admin.getLoggedInProviderNo();
         config.setSmartEnabled(enabled);
         config.setFhirBaseUrl(base);
         config.setLastUpdateUser(actor);
         config.setLastUpdateDate(clock.instant());
-        if (auditService != null) {
-            auditService.record(actor, null, enabled ? "SMART_PLATFORM_ENABLED" : "SMART_PLATFORM_DISABLED",
-                    "ADMIN", null, "SUCCESS", null, null);
+
+        if (revocationCollaborator != null) {
+            if (wasEnabled && !enabled) {
+                revocationCollaborator.revokeAll("SMART_PLATFORM_DISABLED");
+            } else if (enabled && issuerChanged) {
+                revocationCollaborator.revokeAll("SMART_ISSUER_CHANGED");
+            }
         }
+
+        String auditEvent;
+        if (!wasEnabled && enabled) {
+            auditEvent = "SMART_PLATFORM_ENABLED";
+        } else if (wasEnabled && !enabled) {
+            auditEvent = "SMART_PLATFORM_DISABLED";
+        } else if (issuerChanged) {
+            auditEvent = "SMART_PLATFORM_ISSUER_UPDATED";
+        } else {
+            auditEvent = enabled ? "SMART_PLATFORM_ENABLED" : "SMART_PLATFORM_DISABLED";
+        }
+        recordAuditAfterCommit(actor, auditEvent, null);
     }
 
     /**
@@ -130,7 +162,20 @@ public class SmartAdminService {
     }
 
     /**
-     * Registers or updates a confidential SMART client after validating HTTPS redirect URIs,
+     * Lists all active (including grace-period retiring) server OIDC signing keys after checking
+     * {@code _admin.smart r}.
+     *
+     * @param admin LoggedInInfo authenticated SMART administrator
+     * @return List&lt;SmartSigningKey&gt; active signing keys ordered newest first
+     */
+    @Transactional(readOnly = true)
+    public List<SmartSigningKey> listActiveSigningKeys(LoggedInInfo admin) {
+        requireAdmin(admin, "r");
+        return signingKeyDao.findActiveKeys();
+    }
+
+    /**
+     * Registers or updates an enabled confidential SMART client after validating HTTPS redirect URIs,
      * allowed scopes, and cryptographic credentials ({@code _admin.smart w}).
      */
     @Transactional
@@ -144,23 +189,60 @@ public class SmartAdminService {
             String jwksJson,
             List<String> redirectUris,
             String allowedScopes) {
+        return registerClient(
+                admin, clientId, displayName, authMethod, rawClientSecret,
+                jwksUri, jwksJson, redirectUris, allowedScopes, true);
+    }
+
+    /**
+     * Registers or updates a confidential SMART client with explicit {@code enabled} status,
+     * automatically revoking active grants for {@code clientId} whenever security-sensitive client
+     * configuration (enablement, credentials, redirect URIs, or allowed scopes) changes.
+     */
+    @Transactional
+    public SmartClient registerClient(
+            LoggedInInfo admin,
+            String clientId,
+            String displayName,
+            String authMethod,
+            String rawClientSecret,
+            String jwksUri,
+            String jwksJson,
+            List<String> redirectUris,
+            String allowedScopes,
+            boolean enabled) {
         requireAdmin(admin, "w");
         validateClientMetadata(clientId, displayName, redirectUris);
-        String normalizedScopes = SmartScopeParser.format(SmartScopeParser.parse(allowedScopes));
+        List<SmartScopeParser.ParsedScope> parsedScopes = SmartScopeParser.parse(allowedScopes);
+        if (parsedScopes.stream().anyMatch(s -> "system".equals(s.context()))) {
+            throw new SmartProtocolException(400, "invalid_scope", "System scopes are not supported for EHR launch");
+        }
+        String normalizedScopes = SmartScopeParser.format(parsedScopes);
         String secretHash = resolveClientSecretHash(authMethod, rawClientSecret, jwksUri, jwksJson);
+        String serializedRedirects = serializeRedirectUris(redirectUris);
+        String normalizedJwksUri = trimToNull(jwksUri);
+        String normalizedJwksJson = trimToNull(jwksJson);
 
         Instant now = clock.instant();
         SmartClient client = clientDao.findByClientId(clientId).orElseGet(SmartClient::new);
         boolean isNew = client.getId() == null;
+        boolean securityConfigChanged = !isNew && (client.isEnabled() != enabled
+                || !Objects.equals(client.getAuthMethod(), authMethod)
+                || !Objects.equals(client.getClientSecretHash(), secretHash)
+                || !Objects.equals(client.getJwksUri(), normalizedJwksUri)
+                || !Objects.equals(client.getJwksJson(), normalizedJwksJson)
+                || !Objects.equals(client.getRedirectUrisJson(), serializedRedirects)
+                || !Objects.equals(client.getAllowedScopes(), normalizedScopes));
+
         client.setClientId(clientId);
         client.setDisplayName(displayName.trim());
         client.setAuthMethod(authMethod);
         client.setClientSecretHash(secretHash);
-        client.setJwksUri(trimToNull(jwksUri));
-        client.setJwksJson(trimToNull(jwksJson));
-        client.setRedirectUrisJson(serializeRedirectUris(redirectUris));
+        client.setJwksUri(normalizedJwksUri);
+        client.setJwksJson(normalizedJwksJson);
+        client.setRedirectUrisJson(serializedRedirects);
         client.setAllowedScopes(normalizedScopes);
-        client.setEnabled(true);
+        client.setEnabled(enabled);
         if (isNew) {
             client.setCreatedAt(now);
         }
@@ -171,11 +253,41 @@ public class SmartAdminService {
         } else {
             clientDao.merge(client);
         }
-        if (auditService != null) {
-            auditService.record(admin.getLoggedInProviderNo(), null, "SMART_CLIENT_REGISTER",
-                    "ADMIN", clientId, "SUCCESS", null, null);
+        if (securityConfigChanged && revocationCollaborator != null) {
+            revocationCollaborator.revokeByClientId(clientId, "CLIENT_CONFIG_CHANGED");
         }
+        recordAuditAfterCommit(admin.getLoggedInProviderNo(), "SMART_CLIENT_REGISTER", clientId);
         return client;
+    }
+
+    /**
+     * Enables or disables an existing SMART client ({@code _admin.smart w}), immediately revoking
+     * all active grants for {@code clientId} when disabling.
+     *
+     * @param admin    LoggedInInfo authenticated SMART administrator
+     * @param clientId String target client identifier
+     * @param enabled  boolean desired enabled state
+     */
+    @Transactional
+    public void setClientEnabled(LoggedInInfo admin, String clientId, boolean enabled) {
+        requireAdmin(admin, "w");
+        String trimmed = trimToNull(clientId);
+        if (trimmed == null) {
+            throw new SmartProtocolException(400, "invalid_request", "client_id is required");
+        }
+        SmartClient client = clientDao.findByClientId(trimmed)
+                .orElseThrow(() -> new SmartProtocolException(404, "not_found", "Unknown SMART client"));
+        client.setEnabled(enabled);
+        client.setLastUpdateUser(admin.getLoggedInProviderNo());
+        client.setLastUpdateDate(clock.instant());
+        clientDao.merge(client);
+        if (!enabled && revocationCollaborator != null) {
+            revocationCollaborator.revokeByClientId(trimmed, "CLIENT_DISABLED");
+        }
+        recordAuditAfterCommit(
+                admin.getLoggedInProviderNo(),
+                enabled ? "SMART_CLIENT_ENABLED" : "SMART_CLIENT_DISABLED",
+                trimmed);
     }
 
     private void validateClientMetadata(String clientId, String displayName, List<String> redirectUris) {
@@ -235,7 +347,9 @@ public class SmartAdminService {
     }
 
     /**
-     * Generates and activates a new server JWK signing key ({@code ES384} or {@code RS384}).
+     * Generates and activates a new server JWK signing key ({@code ES384} or {@code RS384}) and
+     * marks all prior active keys as retired so they leave JWKS after the OIDC verification grace
+     * window.
      */
     @Transactional
     public SmartSigningKey rotateSigningKey(LoggedInInfo admin, String algorithm) {
@@ -243,11 +357,33 @@ public class SmartAdminService {
         Instant now = clock.instant();
         SmartSigningKey created = envelopeService.generateSigningKey(algorithm, admin.getLoggedInProviderNo(), now);
         signingKeyDao.persist(created);
-        if (auditService != null) {
-            auditService.record(admin.getLoggedInProviderNo(), null, "SMART_SIGNING_KEY_ROTATED",
-                    "ADMIN", null, "SUCCESS", null, null);
-        }
+        signingKeyDao.markRetiredExcept(created.getKid(), now);
+        recordAuditAfterCommit(admin.getLoggedInProviderNo(), "SMART_SIGNING_KEY_ROTATED", null);
         return created;
+    }
+
+    /**
+     * Immediately deactivates an active server signing key ({@code _admin.smart w}) so a
+     * compromised key is removed from {@code GET /fhir/r4/smart/jwks} without waiting for the
+     * routine retirement grace window.
+     *
+     * @param admin LoggedInInfo authenticated SMART administrator
+     * @param kid   String JWK key identifier to deactivate immediately
+     * @return int number of deactivated keys (0 or 1)
+     */
+    @Transactional
+    public int deactivateSigningKey(LoggedInInfo admin, String kid) {
+        requireAdmin(admin, "w");
+        String trimmed = trimToNull(kid);
+        if (trimmed == null || !trimmed.matches("^[A-Za-z0-9._-]{1,64}$")) {
+            throw new SmartProtocolException(400, "invalid_request", "Invalid signing key id");
+        }
+        int deactivated = signingKeyDao.deactivateByKid(trimmed, admin.getLoggedInProviderNo(), clock.instant());
+        if (deactivated == 0) {
+            throw new SmartProtocolException(404, "not_found", "Active signing key not found");
+        }
+        recordAuditAfterCommit(admin.getLoggedInProviderNo(), "SMART_SIGNING_KEY_DEACTIVATED", null);
+        return deactivated;
     }
 
     /**
@@ -258,6 +394,22 @@ public class SmartAdminService {
     @Transactional(readOnly = true)
     public Map<String, Object> exportPublicJwks() {
         return envelopeService.exportPublicJwks(signingKeyDao.findActiveKeys());
+    }
+
+    private void recordAuditAfterCommit(String actorProviderNo, String eventType, String clientId) {
+        if (auditService == null) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    auditService.record(actorProviderNo, null, eventType, "ADMIN", clientId, "SUCCESS", null, null);
+                }
+            });
+            return;
+        }
+        auditService.record(actorProviderNo, null, eventType, "ADMIN", clientId, "SUCCESS", null, null);
     }
 
     private void requireAdmin(LoggedInInfo admin, String privilege) {

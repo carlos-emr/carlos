@@ -189,4 +189,29 @@ public class SmartLaunchContextDao extends AbstractDaoImpl<SmartLaunchContext> {
                 .setParameter("cutoff", cutoff)
                 .executeUpdate();
     }
+
+    /**
+     * Deletes at most {@code batchSize} expired launch contexts older than {@code cutoff}.
+     *
+     * @param cutoff    Instant exclusive expiry cutoff
+     * @param batchSize int maximum rows to delete in this batch
+     * @return int deleted row count
+     */
+    public int deleteExpiredBeforeBatch(Instant cutoff, int batchSize) {
+        if (batchSize <= 0) {
+            return 0;
+        }
+        List<Long> ids = entityManager.createQuery(
+                "SELECT l.id FROM SmartLaunchContext l WHERE l.expiresAt < :cutoff ORDER BY l.id ASC",
+                Long.class)
+                .setParameter("cutoff", cutoff)
+                .setMaxResults(batchSize)
+                .getResultList();
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        return entityManager.createQuery("DELETE FROM SmartLaunchContext l WHERE l.id IN (:ids)")
+                .setParameter("ids", ids)
+                .executeUpdate();
+    }
 }

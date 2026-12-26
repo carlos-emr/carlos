@@ -138,15 +138,14 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
                         ? null
                         : authorizationService.abandonPendingConsent(handle).orElse(null);
                 SmartBrowser.consume(request.getSession(false), handle);
-                if (abandoned == null) {
+                if (abandoned == null
+                        || abandoned.fhirIssuer() == null
+                        || abandoned.fhirIssuer().isBlank()) {
                     throw new SmartProtocolException(503, "temporarily_unavailable", "Maintenance active");
                 }
-                String maintenanceIssuer = (abandoned.fhirIssuer() != null && !abandoned.fhirIssuer().isBlank())
-                        ? abandoned.fhirIssuer()
-                        : deriveRequestFhirBaseUrl(request);
                 request.setAttribute("smartDeniedReason", "Paused");
                 emitErrorReturn(request, response, abandoned.redirectUri(), abandoned.state(),
-                        maintenanceIssuer, "temporarily_unavailable");
+                        abandoned.fhirIssuer(), "temporarily_unavailable");
                 if (request.getAttribute("smartDeniedReturn") != null) {
                     request.getRequestDispatcher("/WEB-INF/jsp/smart/denied.jsp").forward(request, response);
                 }
@@ -161,8 +160,7 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
                 throw new SmartProtocolException(400, "invalid_request", "Missing or invalid consent handle");
             }
 
-            String fhirIssuer = authorizationService.resolveFhirBaseUrl(
-                    configOpt.get(), deriveRequestFhirBaseUrl(request));
+            String fhirIssuer = authorizationService.resolveFhirBaseUrl(configOpt.get(), null);
 
             boolean isPost = "POST".equals(request.getMethod());
             if (!isPost) {
@@ -236,12 +234,15 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
                 ResponseDefaultsFilter.CONSENT_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION
                         + "; form-action 'self' https://" + callback.getRawAuthority());
 
+        boolean hasUserScope = staged.scopeList() != null
+                && staged.scopeList().stream().anyMatch(s -> s != null && s.startsWith("user/"));
         request.setAttribute("smartClient", staged.clientDisplayName());
         request.setAttribute("smartClientId", staged.clientId());
         request.setAttribute("smartProvider", formatProviderName(staff.getLoggedInProvider()));
         request.setAttribute("smartScopes", staged.scopeList());
         request.setAttribute("smartRequest", handle);
         request.setAttribute("smartPatientContextPresent", Boolean.valueOf(staged.demographicNo() != null));
+        request.setAttribute("smartHasUserScope", Boolean.valueOf(hasUserScope));
         CsrfGuard guard = CsrfGuard.getInstance();
         var logicalSession = guard.getLogicalSessionExtractor().extract(request);
         if (logicalSession != null) {
@@ -322,9 +323,5 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
         String last = provider.getLastName() != null ? provider.getLastName().trim() : "";
         String joined = (first + " " + last).trim();
         return joined.isEmpty() ? Objects.toString(provider.getProviderNo(), "") : joined;
-    }
-
-    private static String deriveRequestFhirBaseUrl(HttpServletRequest request) {
-        return FhirSmartProtocolFilter.deriveValidatedRequestFhirBaseUrl(request);
     }
 }

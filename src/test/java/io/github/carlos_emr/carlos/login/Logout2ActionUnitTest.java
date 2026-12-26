@@ -156,6 +156,26 @@ class Logout2ActionUnitTest extends CarlosUnitTestBase {
                 eq("direct-handle"), isNull(), any(), eq(request), eq(response), any());
     }
 
+    @Test
+    @DisplayName("should revoke native session-bound SMART grants when clinician logs out")
+    void shouldRevokeNativeSessionSmartGrants_whenClinicianLogsOut() {
+        var smartRevocation = createAndRegisterMock(
+                io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
+        var beanFactory = org.mockito.Mockito.mock(org.springframework.beans.factory.BeanFactory.class);
+        when(beanFactory.containsBean("smartGrantRevocationCollaborator")).thenReturn(true);
+        springUtilsMock.when(io.github.carlos_emr.carlos.utility.SpringUtils::getBeanFactory)
+                .thenReturn(beanFactory);
+
+        MockHttpSession session = (MockHttpSession) request.getSession(true);
+        var sec = new io.github.carlos_emr.carlos.commn.model.Security();
+        sec.setSecurityNo(4242);
+        session.setAttribute(SessionConstants.LOGGED_IN_SECURITY, sec);
+        session.setAttribute("user", "999998");
+
+        assertThat(new Logout2Action().logout()).isEqualTo(ActionSupport.SUCCESS);
+        verify(smartRevocation).revokeNativeSessionOnLogout(4242);
+    }
+
     private static PendingMfaChallengeCache.PendingMfaChallenge challenge() {
         return new PendingMfaChallengeCache.PendingMfaChallenge(
                 12345, "999998", new String[]{"999998", "Test"}, "secret");

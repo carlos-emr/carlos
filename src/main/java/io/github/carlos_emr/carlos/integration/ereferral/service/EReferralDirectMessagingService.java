@@ -163,6 +163,7 @@ public class EReferralDirectMessagingService {
     private final SmartAuditService auditService;
     private final Clock clock;
     private DemographicDao demographicDao;
+    private io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao smartPlatformConfigDao;
     private int maxPayloadBytes = DEFAULT_MAX_PAYLOAD_BYTES;
 
     /** Backward-compatible 13-arg constructor (unit tests without SecurityInfoManager). */
@@ -231,12 +232,24 @@ public class EReferralDirectMessagingService {
 
     /**
      * Injects {@link DemographicDao} for resolving inbound Ontario HCN identifiers to CARLOS
-     * demographic records when bundles omit numeric CARLOS Patient IDs.
+     * demographic records and cross-checking explicit patient IDs against stored HCNs.
      *
      * @param demographicDao DemographicDao patient lookup DAO
      */
     public void setDemographicDao(DemographicDao demographicDao) {
         this.demographicDao = demographicDao;
+    }
+
+    /**
+     * Injects the shared {@code SmartPlatformConfigDao} so local endpoint resolution falls back
+     * to {@code fhir_smart_config.fhir_base_url} when {@code ereferral_config.fhir_base_url} is blank.
+     *
+     * @param smartPlatformConfigDao SmartPlatformConfigDao optional shared platform config DAO
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSmartPlatformConfigDao(
+            io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao smartPlatformConfigDao) {
+        this.smartPlatformConfigDao = smartPlatformConfigDao;
     }
 
     public void setMaxPayloadBytes(int configuredBytes) {
@@ -251,15 +264,19 @@ public class EReferralDirectMessagingService {
     /**
      * Processes an inbound FHIR R4 {@code POST /fhir/r4/$process-message} JSON payload authenticated
      * by a SMART-on-FHIR v2.0 {@link SmartAuthorizationService.SmartPrincipal}, enforcing strict
-     * {@code patient/*} isolation and #3903 patient-chart privilege checks.
+     * per-event CRUDS scopes, {@code patient/*} isolation, #3903 patient-chart privilege checks,
+     * and {@code _ereferral w} / {@code _con w} clinical write authorization.
      */
     @Transactional
     public ProcessMessageResult processInboundMessage(
             String rawJson,
             SmartAuthorizationService.SmartPrincipal principal,
             String correlationId) {
-        CallerAuthorization caller = buildCallerAuthorization(principal);
-        return processInboundInternal(rawJson, caller, correlationId);
+        if (principal == null || principal.grantedScopes() == null || principal.grantedScopes().isBlank()) {
+            throw new EReferralMessageValidationException(
+                    403, ISSUE_FORBIDDEN, "INSUFFICIENT_SCOPE", "SMART principal and write scope required");
+        }
+        return processInboundInternal(rawJson, principal, null, correlationId);
     }
 
     /**
@@ -275,12 +292,13 @@ public class EReferralDirectMessagingService {
             String correlationId) {
         CallerAuthorization caller = new CallerAuthorization(
                 false, false, true, clientId, actorProviderNo, defaultDemographicNo);
-        return processInboundInternal(rawJson, caller, correlationId);
+        return processInboundInternal(rawJson, null, caller, correlationId);
     }
 
     private ProcessMessageResult processInboundInternal(
             String rawJson,
-            CallerAuthorization caller,
+            SmartAuthorizationService.SmartPrincipal principal,
+            CallerAuthorization trustedCaller,
             String correlationId) {
         String corr = (correlationId == null || correlationId.isBlank())
                 ? UUID.randomUUID().toString()
@@ -334,6 +352,10 @@ public class EReferralDirectMessagingService {
                 new EReferralMessageValidationException(
                         422, "code-invalid", "UNSUPPORTED_EVENT_CODE",
                         "Unsupported or missing MessageHeader.eventCoding.code"));
+
+        CallerAuthorization caller = principal != null
+                ? buildCallerAuthorizationForEvent(principal, eventCode)
+                : trustedCaller;
 
         String localEndpoint = resolveLocalEndpoint(configOpt.get());
         String senderEndpoint = header.hasSource() ? header.getSource().getEndpoint() : null;
@@ -603,6 +625,9 @@ public class EReferralDirectMessagingService {
         Optional<EReferralRequest> before = requestDao.findByFhirServiceRequestId(srId);
         if (before.isPresent()) {
             authorizeCallerForPatient(caller, before.get().getDemographicNo());
+        } else if (caller.enforced()) {
+            throw new EReferralMessageValidationException(
+                    404, ISSUE_NOT_FOUND, ERR_SR_NOT_FOUND, MSG_SR_NOT_FOUND);
         }
         Integer demographicNo = before.map(EReferralRequest::getDemographicNo).orElse(null);
         String workflowKind = before.map(EReferralRequest::getWorkflowKind)
@@ -881,35 +906,50 @@ public class EReferralDirectMessagingService {
         return new DispatchOutcome(response, srId, entity.getDemographicNo());
     }
 
-    private CallerAuthorization buildCallerAuthorization(SmartAuthorizationService.SmartPrincipal principal) {
+    private CallerAuthorization buildCallerAuthorizationForEvent(
+            SmartAuthorizationService.SmartPrincipal principal, EReferralEventCode eventCode) {
         if (principal == null || principal.grantedScopes() == null || principal.grantedScopes().isBlank()) {
             throw new EReferralMessageValidationException(
                     403, ISSUE_FORBIDDEN, "INSUFFICIENT_SCOPE", "SMART principal and write scope required");
         }
         List<SmartScopeParser.ParsedScope> parsed = SmartScopeParser.parse(principal.grantedScopes());
-        boolean patientWrite = hasMessageWriteInContext(parsed, "patient");
-        boolean userWrite = hasMessageWriteInContext(parsed, "user");
-        boolean systemWrite = hasMessageWriteInContext(parsed, "system");
-        if (!patientWrite && !userWrite && !systemWrite) {
+        boolean patientWrite = hasEventWriteInContext(parsed, "patient", eventCode);
+        boolean userWrite = hasEventWriteInContext(parsed, "user", eventCode);
+        if (!patientWrite && !userWrite) {
             throw new EReferralMessageValidationException(
-                    403, ISSUE_FORBIDDEN, "INSUFFICIENT_SCOPE", "SMART write scope required for $process-message");
+                    403, ISSUE_FORBIDDEN, "INSUFFICIENT_SCOPE",
+                    "SMART scope lacks required write permission for " + eventCode.getCode());
         }
-        boolean patientScopedOnly = patientWrite && !userWrite && !systemWrite;
-        boolean systemOnly = systemWrite && !patientWrite && !userWrite;
+        boolean patientScopedOnly = patientWrite && !userWrite;
         return new CallerAuthorization(
                 true,
                 patientScopedOnly,
-                systemOnly,
+                false,
                 principal.clientId(),
                 principal.providerNo(),
                 principal.demographicNo());
     }
 
-    private static boolean hasMessageWriteInContext(List<SmartScopeParser.ParsedScope> parsed, String ctx) {
-        return parsed.stream().anyMatch(s -> ctx.equals(s.context())
-                && (s.allows("Bundle", 'c')
-                        || s.allows("ServiceRequest", 'c')
-                        || s.allows("ServiceRequest", 'u')));
+    private static boolean hasEventWriteInContext(
+            List<SmartScopeParser.ParsedScope> parsed, String ctx, EReferralEventCode eventCode) {
+        return parsed.stream().anyMatch(s -> ctx.equals(s.context()) && scopeAllowsEvent(s, eventCode));
+    }
+
+    private static boolean scopeAllowsEvent(SmartScopeParser.ParsedScope scope, EReferralEventCode eventCode) {
+        return switch (eventCode) {
+            case ADD_SERVICE_REQUEST -> scope.allows("ServiceRequest", 'c');
+            case NOTIFY_UPDATE_SERVICE_REQUEST,
+                    NOTIFY_DATA_CORRECTION,
+                    NOTIFY_ADD_SERVICE_RECORD,
+                    NOTIFY_UPDATE_SERVICE_RECORD -> scope.allows("ServiceRequest", 'u');
+            case REVOKE_SERVICE_REQUEST -> scope.allows("ServiceRequest", 'd');
+            case NOTIFY_ADD_PROCESS_REQUEST -> scope.allows("Task", 'c');
+            case NOTIFY_UPDATE_PROCESS_REQUEST -> scope.allows("Task", 'u');
+            case NOTIFY_ADD_APPOINTMENT -> scope.allows("Appointment", 'c')
+                    || scope.allows("Appointment", 'u');
+            case SEND_COMMUNICATION_FROM_REQUESTER,
+                    SEND_COMMUNICATION_FROM_PROVIDER -> scope.allows("Communication", 'c');
+        };
     }
 
     private void authorizeCallerForPatient(CallerAuthorization caller, Integer targetDemographicNo) {
@@ -930,17 +970,14 @@ public class EReferralDirectMessagingService {
             if (!isClinicianChartAuthorized(caller.providerNo(), targetDemographicNo)) {
                 throw new EReferralMessageValidationException(
                         403, ISSUE_FORBIDDEN, "CHART_ACCESS_DENIED",
-                        "Clinician lacks chart authorization for target patient");
+                        "Clinician lacks chart or eReferral write authorization for target patient");
             }
-            return;
-        }
-        if (caller.systemOnly() && (caller.providerNo() == null || caller.providerNo().isBlank())) {
             return;
         }
         if (!isClinicianChartAuthorized(caller.providerNo(), targetDemographicNo)) {
             throw new EReferralMessageValidationException(
                     403, ISSUE_FORBIDDEN, "CHART_ACCESS_DENIED",
-                    "Clinician lacks chart authorization for target patient");
+                    "Clinician lacks chart or eReferral write authorization for target patient");
         }
     }
 
@@ -952,7 +989,8 @@ public class EReferralDirectMessagingService {
         Provider p = new Provider();
         p.setProviderNo(providerNo);
         syntheticInfo.setLoggedInProvider(p);
-        return SmartPrivileges.hasPatientChartAccess(securityInfoManager, syntheticInfo, demographicNo);
+        return SmartPrivileges.hasPatientChartAccess(securityInfoManager, syntheticInfo, demographicNo)
+                && SmartPrivileges.hasEReferralWriteAccess(securityInfoManager, syntheticInfo, demographicNo);
     }
 
     private static void rejectIfRevoked(EReferralRequest entity, String message) {
@@ -1201,11 +1239,10 @@ public class EReferralDirectMessagingService {
                     422, "invariant", "PATIENT_SUBJECT_MISMATCH",
                     "ServiceRequest.subject does not match bundle Patient");
         }
-        if (explicitPatientDemo != null) {
-            return explicitPatientDemo;
-        }
-        if (subjectRefDemo != null) {
-            return subjectRefDemo;
+        Integer chosenExplicit = explicitPatientDemo != null ? explicitPatientDemo : subjectRefDemo;
+        if (chosenExplicit != null) {
+            verifyExplicitDemographicMatchesHcn(chosenExplicit, ontarioHcn);
+            return chosenExplicit;
         }
         if (demographicDao != null && ontarioHcn != null && !ontarioHcn.isBlank()) {
             String digits = ontarioHcn.replaceAll("[^0-9A-Za-z]", "");
@@ -1222,6 +1259,28 @@ public class EReferralDirectMessagingService {
             }
         }
         return (defaultDemographicNo != null && defaultDemographicNo > 0) ? defaultDemographicNo : 0;
+    }
+
+    private void verifyExplicitDemographicMatchesHcn(int demographicNo, String ontarioHcn) {
+        if (demographicDao == null) {
+            return;
+        }
+        Demographic demo = demographicDao.getDemographicById(demographicNo);
+        if (demo == null) {
+            throw new EReferralMessageValidationException(
+                    422, "not-found", "PATIENT_NOT_FOUND",
+                    "Target patient demographic record does not exist");
+        }
+        if (ontarioHcn != null && !ontarioHcn.isBlank()
+                && demo.getHin() != null && !demo.getHin().isBlank()) {
+            String bundleHin = ontarioHcn.replaceAll("[^0-9A-Za-z]", "");
+            String storedHin = demo.getHin().replaceAll("[^0-9A-Za-z]", "");
+            if (!bundleHin.isEmpty() && !storedHin.isEmpty() && !bundleHin.equalsIgnoreCase(storedHin)) {
+                throw new EReferralMessageValidationException(
+                        422, "invariant", "PATIENT_HCN_MISMATCH",
+                        "Bundle Patient Ontario HCN does not match target patient chart");
+            }
+        }
     }
 
     private static String mapReferralStatusFromTask(Task.TaskStatus taskStatus, String currentStatus) {
@@ -1248,9 +1307,19 @@ public class EReferralDirectMessagingService {
         }
     }
 
-    private static String resolveLocalEndpoint(EReferralConfig config) {
+    private String resolveLocalEndpoint(EReferralConfig config) {
         if (config.getFhirBaseUrl() != null && !config.getFhirBaseUrl().isBlank()) {
             return config.getFhirBaseUrl().trim();
+        }
+        if (smartPlatformConfigDao != null) {
+            String shared = smartPlatformConfigDao.findSingleton()
+                    .map(io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig::getFhirBaseUrl)
+                    .filter(url -> url != null && !url.isBlank())
+                    .map(String::trim)
+                    .orElse(null);
+            if (shared != null) {
+                return shared;
+            }
         }
         return "https://carlos.local/fhir/r4";
     }

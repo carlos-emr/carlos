@@ -25,7 +25,11 @@ package io.github.carlos_emr.carlos.integration.smart.dao;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartJtiReplay;
 import jakarta.persistence.PersistenceException;
+import java.sql.SQLException;
+import java.sql.SQLIntegrityConstraintViolationException;
 import java.time.Instant;
+import java.util.List;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 
 /**
@@ -43,7 +47,8 @@ public class SmartJtiReplayDao extends AbstractDaoImpl<SmartJtiReplay> {
 
     /**
      * Atomically records a {@code (clientId, jtiHash)} pair, returning {@code false} if already
-     * seen (replay detected).
+     * seen (replay detected). Non-constraint database errors propagate so callers fail closed with
+     * HTTP 503 rather than masking outages as replay.
      *
      * @param clientId  String OAuth2 client id
      * @param jtiHash   String 64-char hex SHA-256 of the assertion {@code jti}
@@ -72,9 +77,34 @@ public class SmartJtiReplayDao extends AbstractDaoImpl<SmartJtiReplay> {
             entityManager.persist(row);
             entityManager.flush();
             return true;
-        } catch (DataIntegrityViolationException | PersistenceException duplicate) {
+        } catch (DataIntegrityViolationException duplicate) {
             return false;
+        } catch (PersistenceException ex) {
+            if (isIntegrityConstraintViolation(ex)) {
+                return false;
+            }
+            throw ex;
         }
+    }
+
+    private static boolean isIntegrityConstraintViolation(Throwable throwable) {
+        Throwable current = throwable;
+        int depth = 0;
+        while (current != null && depth++ < 16) {
+            if (current instanceof DataIntegrityViolationException
+                    || current instanceof ConstraintViolationException
+                    || current instanceof SQLIntegrityConstraintViolationException) {
+                return true;
+            }
+            if (current instanceof SQLException sqlEx) {
+                String state = sqlEx.getSQLState();
+                if (state != null && state.startsWith("23")) {
+                    return true;
+                }
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     /**
@@ -87,6 +117,31 @@ public class SmartJtiReplayDao extends AbstractDaoImpl<SmartJtiReplay> {
         return entityManager.createQuery(
                 "DELETE FROM SmartJtiReplay j WHERE j.expiresAt < :cutoff")
                 .setParameter("cutoff", cutoff)
+                .executeUpdate();
+    }
+
+    /**
+     * Deletes at most {@code batchSize} expired {@code jti} replay rows to avoid large gap locks.
+     *
+     * @param cutoff    Instant exclusive expiry cutoff
+     * @param batchSize int maximum rows to delete in this batch
+     * @return int number of deleted rows
+     */
+    public int deleteExpiredBeforeBatch(Instant cutoff, int batchSize) {
+        if (batchSize <= 0) {
+            return 0;
+        }
+        List<Long> ids = entityManager.createQuery(
+                "SELECT j.id FROM SmartJtiReplay j WHERE j.expiresAt < :cutoff ORDER BY j.id ASC",
+                Long.class)
+                .setParameter("cutoff", cutoff)
+                .setMaxResults(batchSize)
+                .getResultList();
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        return entityManager.createQuery("DELETE FROM SmartJtiReplay j WHERE j.id IN (:ids)")
+                .setParameter("ids", ids)
                 .executeUpdate();
     }
 }

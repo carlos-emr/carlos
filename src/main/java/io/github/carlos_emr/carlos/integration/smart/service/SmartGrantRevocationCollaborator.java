@@ -122,6 +122,39 @@ public class SmartGrantRevocationCollaborator {
     }
 
     /**
+     * Revokes all active SMART authorizations belonging to a specific OAuth2 {@code client_id}.
+     *
+     * @param clientId String OAuth2 client identifier
+     * @param reason   String non-PHI revocation reason token
+     * @return int number of revoked SMART authorization rows
+     */
+    @Transactional
+    public int revokeByClientId(String clientId, String reason) {
+        if (clientId == null || clientId.isBlank()) {
+            return 0;
+        }
+        Instant now = clock.instant();
+        return authorizationDao.revokeByClientId(clientId.trim(), safeReason(reason), now);
+    }
+
+    /**
+     * Invalidates unconsumed EHR launch handles and revokes session-bound (non-{@code offline_access})
+     * SMART authorizations for a clinician login upon explicit CARLOS logout.
+     *
+     * @param securityNo Integer CARLOS {@code security.security_no}
+     * @return int number of revoked SMART authorization rows
+     */
+    @Transactional
+    public int revokeNativeSessionOnLogout(Integer securityNo) {
+        if (securityNo == null) {
+            return 0;
+        }
+        Instant now = clock.instant();
+        launchContextDao.invalidateBySecurityNo(securityNo, now);
+        return authorizationDao.revokeNonOfflineBySecurityNo(securityNo, "CLINICIAN_LOGOUT", now);
+    }
+
+    /**
      * Revokes every active SMART authorization and unconsumed launch handle across the deployment,
      * covering both native MFA and ONE ID-backed sessions.
      *

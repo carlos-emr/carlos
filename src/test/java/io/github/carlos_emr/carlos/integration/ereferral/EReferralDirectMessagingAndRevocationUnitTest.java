@@ -215,6 +215,9 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         when(securityInfoManager.hasPrivilege(any(), org.mockito.ArgumentMatchers.eq("_demographic"),
                 org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.eq("1001")))
                 .thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), org.mockito.ArgumentMatchers.eq("_ereferral"),
+                org.mockito.ArgumentMatchers.eq("w"), org.mockito.ArgumentMatchers.eq("1001")))
+                .thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), org.mockito.ArgumentMatchers.eq(1001)))
                 .thenReturn(true);
 
@@ -474,7 +477,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         // Phase C B3a: patient/* SMART token bound to 1001 MUST NOT create or mutate Patient 2002
         SmartAuthorizationService.SmartPrincipal pat1001Principal = new SmartAuthorizationService.SmartPrincipal(
                 "g-pat-1001", "client-1", "999998", 1, 1001, null, null,
-                "patient/Bundle.c patient/ServiceRequest.crus", null, "NATIVE_MFA");
+                "patient/ServiceRequest.cruds patient/Task.cu patient/Appointment.cu", null, "NATIVE_MFA");
         Bundle addPat2002 = EReferralMessageBundleBuilder.buildServiceRequestBundle(
                 EReferralEventCode.ADD_SERVICE_REQUEST, "mh-cross-2002",
                 "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",

@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.smart.crypto;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSVerifier;
@@ -38,6 +40,11 @@ import io.github.carlos_emr.carlos.integration.smart.dao.SmartJtiReplayDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartClient;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartReplayProtectionService;
+import io.github.carlos_emr.carlos.utility.ValidatedHttpEndpoint;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.text.ParseException;
 import java.time.Clock;
 import java.time.Duration;
@@ -47,15 +54,25 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import org.apache.hc.client5.http.classic.methods.HttpGet;
+import org.apache.hc.client5.http.config.ConnectionConfig;
+import org.apache.hc.client5.http.config.RequestConfig;
+import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
+import org.apache.hc.client5.http.impl.classic.HttpClients;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.client5.http.ssl.DefaultClientTlsStrategy;
+import org.apache.hc.core5.http.HttpEntity;
+import org.apache.hc.core5.util.Timeout;
 
 /**
  * RFC 7523 {@code private_key_jwt} client assertion verifier for SMART-on-FHIR v2.0.
  *
  * <p>Enforces {@code RS384} or {@code ES384} JWS signatures verified against the client's
- * registered JWKS, exact {@code iss == sub == client_id}, single-element exact
- * {@code aud == tokenEndpoint}, bounded expiration ({@code <= 5 minutes}), and atomic single-use
- * {@code jti} replay prevention committed via {@link SmartReplayProtectionService}
- * ({@code REQUIRES_NEW}).</p>
+ * registered JWKS (with bounded Caffeine caching, negative failure caching, rate-limited unknown
+ * {@code kid} refresh, and pinned-DNS HTTPS transport via {@link ValidatedHttpEndpoint}), exact
+ * {@code iss == sub == client_id}, single-element exact {@code aud == tokenEndpoint}, bounded
+ * expiration ({@code <= 5 minutes}), and atomic single-use {@code jti} replay prevention committed
+ * via {@link SmartReplayProtectionService} ({@code REQUIRES_NEW}).</p>
  *
  * @since 2026-12-21
  */
@@ -68,10 +85,14 @@ public class SmartJwtAssertionVerifier {
     private static final Set<JWSAlgorithm> ALLOWED_ALGORITHMS = Set.of(JWSAlgorithm.RS384, JWSAlgorithm.ES384);
     private static final Duration MAX_ASSERTION_LIFETIME = Duration.ofMinutes(5);
     private static final Duration CLOCK_SKEW = Duration.ofSeconds(30);
+    private static final Duration REMOTE_JWKS_CACHE_TTL = Duration.ofMinutes(10);
+    private static final Duration REMOTE_JWKS_MIN_REFRESH_INTERVAL = Duration.ofSeconds(30);
+    private static final int MAX_JWKS_CACHE_ENTRIES = 500;
 
     private final SmartReplayProtectionService replayProtectionService;
     private final Function<String, String> remoteJwksFetcher;
     private final Clock clock;
+    private final Cache<String, CachedJwks> remoteJwksCache;
 
     private static final int MAX_JWKS_KEYS = 32;
     private static final int MAX_JWKS_BYTES = 256 * 1024;
@@ -79,6 +100,9 @@ public class SmartJwtAssertionVerifier {
     private static final int MIN_RSA_BITS = 2048;
 
     private static final SmartOriginValidator DEFAULT_ORIGIN_VALIDATOR = new SmartOriginValidator();
+
+    private record CachedJwks(JWKSet jwkSet, Instant fetchedAt) {
+    }
 
     /**
      * Constructs the verifier with inline and SSRF-hardened remote HTTPS JWKS support and a
@@ -108,6 +132,10 @@ public class SmartJwtAssertionVerifier {
                 ? remoteJwksFetcher
                 : SmartJwtAssertionVerifier::fetchRemoteJwksDefault;
         this.clock = clock != null ? clock : Clock.systemUTC();
+        this.remoteJwksCache = Caffeine.newBuilder()
+                .maximumSize(MAX_JWKS_CACHE_ENTRIES)
+                .expireAfterWrite(REMOTE_JWKS_CACHE_TTL)
+                .build();
     }
 
     /**
@@ -208,7 +236,7 @@ public class SmartJwtAssertionVerifier {
             throw new SmartProtocolException(401, "invalid_client", "Assertion missing valid jti");
         }
 
-        JWKSet jwkSet = resolveClientJwks(client);
+        JWKSet jwkSet = resolveClientJwks(client, jwt.getHeader().getKeyID(), now);
         verifySignature(jwt, jwkSet, alg);
 
         String jtiHash = SmartSecretHasher.sha256Hex(jti);
@@ -218,11 +246,76 @@ public class SmartJwtAssertionVerifier {
         }
     }
 
-    private JWKSet resolveClientJwks(SmartClient client) {
-        String rawJson = client.getJwksJson();
-        if ((rawJson == null || rawJson.isBlank()) && client.getJwksUri() != null && !client.getJwksUri().isBlank()) {
-            rawJson = remoteJwksFetcher.apply(client.getJwksUri());
+    /**
+     * Evicts any cached remote JWKS entries for the specified {@code clientId}.
+     *
+     * @param clientId String client identifier whose remote JWKS cache should be cleared
+     */
+    public void invalidateClientJwks(String clientId) {
+        if (clientId == null || clientId.isBlank()) {
+            return;
         }
+        String prefix = clientId + "|";
+        remoteJwksCache.asMap().keySet().removeIf(k -> k.startsWith(prefix));
+    }
+
+    private JWKSet resolveClientJwks(SmartClient client, String requestedKid, Instant now) {
+        String inlineJson = client.getJwksJson();
+        if (inlineJson != null && !inlineJson.isBlank()) {
+            return parseJwksJson(inlineJson);
+        }
+        String jwksUri = client.getJwksUri();
+        if (jwksUri == null || jwksUri.isBlank()) {
+            throw new SmartProtocolException(401, "invalid_client", "Client has no valid registered JWKS");
+        }
+        String cacheKey = client.getClientId() + "|" + jwksUri.trim();
+        CachedJwks entry = remoteJwksCache.get(cacheKey, k -> fetchAndParseRemoteJwks(jwksUri, now));
+        boolean needsRefresh = false;
+        if (entry != null && !now.isBefore(entry.fetchedAt().plus(REMOTE_JWKS_CACHE_TTL))) {
+            needsRefresh = true;
+        } else if (entry != null && entry.jwkSet() == null
+                && !now.isBefore(entry.fetchedAt().plus(REMOTE_JWKS_MIN_REFRESH_INTERVAL))) {
+            needsRefresh = true;
+        } else if (entry != null && entry.jwkSet() != null
+                && requestedKid != null && !requestedKid.isBlank()
+                && !containsKid(entry.jwkSet(), requestedKid)
+                && !now.isBefore(entry.fetchedAt().plus(REMOTE_JWKS_MIN_REFRESH_INTERVAL))) {
+            // Allow at most one rate-limited refresh on an unknown kid to support routine key rotation
+            // without letting unauthenticated attackers amplify outbound HTTPS fetches.
+            needsRefresh = true;
+        }
+        if (needsRefresh) {
+            entry = remoteJwksCache.asMap().compute(cacheKey, (k, existing) -> {
+                if (existing != null && now.isBefore(existing.fetchedAt().plus(REMOTE_JWKS_MIN_REFRESH_INTERVAL))) {
+                    return existing;
+                }
+                return fetchAndParseRemoteJwks(jwksUri, now);
+            });
+        }
+        if (entry == null || entry.jwkSet() == null) {
+            throw new SmartProtocolException(401, "invalid_client", "Client has no valid registered JWKS");
+        }
+        return entry.jwkSet();
+    }
+
+    private CachedJwks fetchAndParseRemoteJwks(String jwksUri, Instant now) {
+        try {
+            String rawJson = remoteJwksFetcher.apply(jwksUri);
+            if (rawJson == null || rawJson.isBlank() || rawJson.length() > MAX_JWKS_BYTES) {
+                return new CachedJwks(null, now);
+            }
+            return new CachedJwks(parseJwksJson(rawJson), now);
+        } catch (RuntimeException ignored) {
+            // Negative-cache remote fetch/validation errors to prevent outbound fetch amplification.
+            return new CachedJwks(null, now);
+        }
+    }
+
+    private static boolean containsKid(JWKSet jwkSet, String kid) {
+        return jwkSet.getKeys().stream().anyMatch(k -> kid.equals(k.getKeyID()));
+    }
+
+    private static JWKSet parseJwksJson(String rawJson) {
         if (rawJson == null || rawJson.isBlank() || rawJson.length() > MAX_JWKS_BYTES) {
             throw new SmartProtocolException(401, "invalid_client", "Client has no valid registered JWKS");
         }
@@ -280,39 +373,76 @@ public class SmartJwtAssertionVerifier {
         return null;
     }
 
-    private static String fetchRemoteJwksDefault(String rawJwksUri) {
-        java.net.URI uri = DEFAULT_ORIGIN_VALIDATOR.validateHttpsUri(rawJwksUri, "jwks_uri");
-        DEFAULT_ORIGIN_VALIDATOR.resolveAndValidatePublicAddresses(uri, "jwks_uri");
+    /**
+     * Fetches a remote HTTPS JWKS document using CARLOS's single-resolution pinned-DNS HTTP client
+     * ({@link ValidatedHttpEndpoint#pinnedDnsResolver()}) to eliminate DNS-rebinding TOCTOU SSRF.
+     *
+     * @param rawJwksUri String client-registered HTTPS {@code jwks_uri}
+     * @return String raw JWKS JSON body, or {@code null} on non-200, oversized, or network failure
+     */
+    static String fetchRemoteJwksDefault(String rawJwksUri) {
+        java.net.URI validatedUri = DEFAULT_ORIGIN_VALIDATOR.validateHttpsUri(rawJwksUri, "jwks_uri");
+        ValidatedHttpEndpoint endpoint;
         try {
-            javax.net.ssl.HttpsURLConnection conn = (javax.net.ssl.HttpsURLConnection) uri.toURL().openConnection();
-            conn.setRequestMethod("GET");
-            conn.setInstanceFollowRedirects(false);
-            conn.setConnectTimeout(JWKS_TIMEOUT_MS);
-            conn.setReadTimeout(JWKS_TIMEOUT_MS);
-            conn.setRequestProperty("Accept", "application/jwk-set+json, application/json");
-            try {
-                if (conn.getResponseCode() != 200) {
+            endpoint = ValidatedHttpEndpoint.resolve(validatedUri.toString(), null);
+        } catch (ValidatedHttpEndpoint.ValidationException e) {
+            return null;
+        }
+        if (!endpoint.isHttps()) {
+            return null;
+        }
+        ConnectionConfig connConfig = ConnectionConfig.custom()
+                .setConnectTimeout(Timeout.ofMilliseconds(JWKS_TIMEOUT_MS))
+                .setSocketTimeout(Timeout.ofMilliseconds(JWKS_TIMEOUT_MS))
+                .build();
+        var connManager = PoolingHttpClientConnectionManagerBuilder.create()
+                .setDnsResolver(endpoint.pinnedDnsResolver())
+                .setTlsSocketStrategy(DefaultClientTlsStrategy.createDefault())
+                .setDefaultConnectionConfig(connConfig)
+                .build();
+        RequestConfig requestConfig = RequestConfig.custom()
+                .setConnectionRequestTimeout(Timeout.ofMilliseconds(JWKS_TIMEOUT_MS))
+                .setResponseTimeout(Timeout.ofMilliseconds(JWKS_TIMEOUT_MS))
+                .setRedirectsEnabled(false)
+                .build();
+        try (CloseableHttpClient client = HttpClients.custom()
+                .setConnectionManager(connManager)
+                .setDefaultRequestConfig(requestConfig)
+                .disableRedirectHandling()
+                .build()) {
+            HttpGet get = new HttpGet(endpoint.uri());
+            get.setHeader("Accept", "application/jwk-set+json, application/json");
+            return client.execute(get, response -> {
+                if (response.getCode() != 200) {
                     return null;
                 }
-                try (java.io.InputStream in = conn.getInputStream();
-                     java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
-                    byte[] buf = new byte[4096];
-                    int total = 0;
-                    int read;
-                    while ((read = in.read(buf)) != -1) {
-                        total += read;
-                        if (total > MAX_JWKS_BYTES) {
-                            return null;
-                        }
-                        out.write(buf, 0, read);
-                    }
-                    return out.toString(java.nio.charset.StandardCharsets.UTF_8);
-                }
-            } finally {
-                conn.disconnect();
-            }
-        } catch (java.io.IOException e) {
+                return readBoundedJwksBody(response.getEntity());
+            });
+        } catch (IOException e) {
             return null;
+        }
+    }
+
+    private static String readBoundedJwksBody(HttpEntity entity) throws IOException {
+        if (entity == null) {
+            return null;
+        }
+        try (InputStream in = entity.getContent();
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            if (in == null) {
+                return null;
+            }
+            byte[] buf = new byte[4096];
+            int total = 0;
+            int read;
+            while ((read = in.read(buf)) != -1) {
+                total += read;
+                if (total > MAX_JWKS_BYTES) {
+                    return null;
+                }
+                out.write(buf, 0, read);
+            }
+            return out.toString(StandardCharsets.UTF_8);
         }
     }
 }

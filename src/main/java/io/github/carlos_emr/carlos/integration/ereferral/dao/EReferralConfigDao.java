@@ -39,6 +39,11 @@ public class EReferralConfigDao extends AbstractDaoImpl<EReferralConfig> {
         super(EReferralConfig.class);
     }
 
+    /**
+     * Reads the singleton {@code ereferral_config} row without locking.
+     *
+     * @return Optional&lt;EReferralConfig&gt; the singleton configuration, or empty if absent
+     */
     public Optional<EReferralConfig> findSingleton() {
         return Optional.ofNullable(entityManager.find(EReferralConfig.class, EReferralConfig.SINGLETON_ID));
     }

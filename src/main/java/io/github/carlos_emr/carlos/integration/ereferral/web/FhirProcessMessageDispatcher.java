@@ -119,9 +119,14 @@ public class FhirProcessMessageDispatcher implements FhirR4EndpointDispatcher {
         }
         List<SmartScopeParser.ParsedScope> parsed = SmartScopeParser.parse(principal.grantedScopes());
         return parsed.stream().anyMatch(s ->
-                s.allows("Bundle", 'c')
-                        || s.allows("ServiceRequest", 'c')
-                        || s.allows("ServiceRequest", 'u'));
+                s.allows("ServiceRequest", 'c')
+                        || s.allows("ServiceRequest", 'u')
+                        || s.allows("ServiceRequest", 'd')
+                        || s.allows("Task", 'c')
+                        || s.allows("Task", 'u')
+                        || s.allows("Appointment", 'c')
+                        || s.allows("Appointment", 'u')
+                        || s.allows("Communication", 'c'));
     }
 
     private static boolean isAcceptedFhirJson(String contentType) {

@@ -50,6 +50,7 @@ public class RevokeSmartGrants2Action extends ActionSupport {
     private final transient SmartGrantRevocationCollaborator revocationCollaborator;
 
     private String targetProviderNo;
+    private String targetClientId;
 
     public RevokeSmartGrants2Action(
             SecurityInfoManager securityInfoManager,
@@ -61,6 +62,11 @@ public class RevokeSmartGrants2Action extends ActionSupport {
     @StrutsParameter
     public void setTargetProviderNo(String targetProviderNo) {
         this.targetProviderNo = targetProviderNo;
+    }
+
+    @StrutsParameter
+    public void setTargetClientId(String targetClientId) {
+        this.targetClientId = targetClientId;
     }
 
     @Override
@@ -78,7 +84,9 @@ public class RevokeSmartGrants2Action extends ActionSupport {
             return NONE;
         }
 
-        if (targetProviderNo != null && !targetProviderNo.isBlank()) {
+        if (targetClientId != null && !targetClientId.isBlank()) {
+            revocationCollaborator.revokeByClientId(targetClientId.trim(), "ADMIN_SMART_CLIENT_REVOKE");
+        } else if (targetProviderNo != null && !targetProviderNo.isBlank()) {
             revocationCollaborator.revokeByProviderNo(targetProviderNo.trim(), "ADMIN_SMART_REVOKE");
         } else {
             revocationCollaborator.revokeAll("ADMIN_SMART_REVOKE_ALL");

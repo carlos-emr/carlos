@@ -135,6 +135,7 @@ class FhirR4RestAndRetryUnitTest {
 
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_ereferral"), eq("r"), eq("1001"))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
 
         FhirR4RestService restService = new FhirR4RestService(
@@ -273,6 +274,9 @@ class FhirR4RestAndRetryUnitTest {
         EReferralQuestionnaireResponseDao qrDao = mock(EReferralQuestionnaireResponseDao.class);
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_edoc"), eq("r"), eq((String) null))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_edoc"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_ereferral"), eq("r"), eq("1001"))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
 
         // Phase C B2: Document 500 belongs to Patient 2002; Document 501 belongs to Patient 1001; Document 502 unlinked
@@ -352,10 +356,10 @@ class FhirR4RestAndRetryUnitTest {
                         + "user/Organization.rs user/Location.rs user/HealthcareService.rs",
                 null, "NATIVE_MFA");
 
-        // B2: cross-patient DocumentReference 500 -> 403; unlinked 502 -> 404; own 501 -> 200
+        // B2 + M-6: cross-patient DocumentReference 500 and unlinked 502 both return uniform 404 anti-oracle; own 501 -> 200
         assertThatThrownBy(() -> rest.readResource(pat1001, "DocumentReference", "500", "corr-idor"))
                 .isInstanceOf(SmartProtocolException.class)
-                .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(403));
+                .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(404));
         assertThatThrownBy(() -> rest.readResource(pat1001, "DocumentReference", "502", "corr-unlinked"))
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(404));
@@ -372,20 +376,20 @@ class FhirR4RestAndRetryUnitTest {
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(404));
 
-        // B2: #3903 chart access revoked after consent -> clinician-launched patient/* token denied immediately!
+        // B2 + M-6: #3903 chart access revoked after consent -> denied immediately with uniform 404 anti-oracle!
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(false);
         assertThatThrownBy(() -> rest.readResource(pat1001, "DocumentReference", "501", "corr-3903"))
                 .isInstanceOf(SmartProtocolException.class)
-                .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(403));
+                .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(404));
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
 
-        // B2: null SecurityInfoManager fails closed
+        // B2: null SecurityInfoManager fails closed (uniform 404 anti-oracle on DocumentReference)
         FhirR4RestService noSecRest = new FhirR4RestService(
                 referralPolicy(onAvail), demoDao, provDao, docDao, ctlDocDao, clinicDao, reqDao, commDao, qrDao, null, null);
         assertThatThrownBy(() -> noSecRest.readResource(pat1001, "DocumentReference", "501", "corr-nosec"))
                 .isInstanceOf(SmartProtocolException.class)
-                .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(403));
+                .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(404));
 
         // M5: newly added Appointment, Questionnaire, Organization, Location, HealthcareService read & search
         assertThat(io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder.encode(
@@ -752,6 +756,7 @@ class FhirR4RestAndRetryUnitTest {
         when(onAvail.isOntarioBillingRegion()).thenReturn(true);
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_ereferral"), eq("r"), eq("1001"))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
 
         EReferralRequest olderMatch1 = new EReferralRequest();

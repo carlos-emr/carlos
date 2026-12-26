@@ -236,6 +236,32 @@ public class DocumentDaoIntegrationTest extends CarlosTestBase {
                 .extracting(row -> ((Document) row[0]).getDocumentNo()).containsExactly(visible.getDocumentNo());
     }
 
+    @Test
+    void shouldFindAllActiveDocumentTypesAndExcludeDeletedLinks_byDemographicId() {
+        Document labDoc = createDocumentWithCtl("lab", PROVIDER_NO, 'A', DEMO_ID);
+        Document consultDoc = createDocumentWithCtl("consult", PROVIDER_NO, 'A', DEMO_ID);
+        Document econsultDoc = createDocumentWithCtl("ECONSULT", PROVIDER_NO, 'A', DEMO_ID);
+        Document nullStatusCtlDoc = createAndPersist("photo", PROVIDER_NO, 'A');
+        CtlDocument nullStatusCtl = createCtlDocument("demographic", DEMO_ID, nullStatusCtlDoc.getDocumentNo());
+        nullStatusCtl.setStatus(null);
+        // Deleted document and deleted ctl_document link must be excluded.
+        createDocumentWithCtl("lab", PROVIDER_NO, 'D', DEMO_ID);
+        Document deletedLinkDoc = createAndPersist("lab", PROVIDER_NO, 'A');
+        createCtlDocument("demographic", DEMO_ID, deletedLinkDoc.getDocumentNo()).setStatus("D");
+        // Another patient's active document must be excluded.
+        createDocumentWithCtl("lab", PROVIDER_NO, 'A', DEMO_ID + 77);
+        entityManager.flush();
+
+        assertThat(documentDao.findActiveByDemographicId(DEMO_ID))
+                .extracting(Document::getDocumentNo)
+                .containsExactlyInAnyOrder(
+                        labDoc.getDocumentNo(),
+                        consultDoc.getDocumentNo(),
+                        econsultDoc.getDocumentNo(),
+                        nullStatusCtlDoc.getDocumentNo());
+        assertThat(documentDao.findActiveByDemographicId(0)).isEmpty();
+    }
+
     @Nested
     @DisplayName("findActiveByDocumentNo")
     @Tag("read")

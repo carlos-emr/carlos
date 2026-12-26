@@ -48,6 +48,12 @@ public final class SmartPrivileges {
     /** Chart/patient demographic object checked for #3903 patient-chart authorization. */
     public static final String DEMOGRAPHIC = "_demographic";
 
+    /** Stored clinical document object required for FHIR DocumentReference reads/searches. */
+    public static final String EDOC = "_edoc";
+
+    /** Clinical consultation object checked alongside {@link #EREFERRAL_CLINICAL} for referral access. */
+    public static final String CON = "_con";
+
     private SmartPrivileges() {
     }
 
@@ -70,5 +76,70 @@ public final class SmartPrivileges {
         }
         return securityInfoManager.hasPrivilege(loggedInInfo, DEMOGRAPHIC, "r", String.valueOf(demographicNo))
                 && securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo);
+    }
+
+    /**
+     * Checks both global and patient-scoped {@code _edoc r} privileges matching CARLOS's canonical
+     * stored-document read gate ({@code IncomingDocumentCapacityResponse}).
+     *
+     * @param securityInfoManager SecurityInfoManager privilege evaluator
+     * @param loggedInInfo        LoggedInInfo clinician session context
+     * @param demographicNo       Integer target patient demographic number
+     * @return boolean {@code true} only when both global and patient-scoped {@code _edoc r} are granted
+     */
+    public static boolean hasDocumentReadAccess(
+            SecurityInfoManager securityInfoManager,
+            LoggedInInfo loggedInInfo,
+            Integer demographicNo) {
+        if (securityInfoManager == null || loggedInInfo == null
+                || demographicNo == null || demographicNo <= 0) {
+            return false;
+        }
+        return securityInfoManager.hasPrivilege(loggedInInfo, EDOC, "r", (String) null)
+                && securityInfoManager.hasPrivilege(loggedInInfo, EDOC, "r", String.valueOf(demographicNo));
+    }
+
+    /**
+     * Checks whether the clinician holds Ontario eReferral or consultation read privilege
+     * ({@code _ereferral r} or {@code _con r}) for the target patient.
+     *
+     * @param securityInfoManager SecurityInfoManager privilege evaluator
+     * @param loggedInInfo        LoggedInInfo clinician session context
+     * @param demographicNo       Integer target patient demographic number
+     * @return boolean {@code true} when {@code _ereferral r} or {@code _con r} is granted
+     */
+    public static boolean hasEReferralReadAccess(
+            SecurityInfoManager securityInfoManager,
+            LoggedInInfo loggedInInfo,
+            Integer demographicNo) {
+        if (securityInfoManager == null || loggedInInfo == null
+                || demographicNo == null || demographicNo <= 0) {
+            return false;
+        }
+        String demoStr = String.valueOf(demographicNo);
+        return securityInfoManager.hasPrivilege(loggedInInfo, EREFERRAL_CLINICAL, "r", demoStr)
+                || securityInfoManager.hasPrivilege(loggedInInfo, CON, "r", demoStr);
+    }
+
+    /**
+     * Checks whether the clinician holds Ontario eReferral or consultation write privilege
+     * ({@code _ereferral w} or {@code _con w}) for the target patient.
+     *
+     * @param securityInfoManager SecurityInfoManager privilege evaluator
+     * @param loggedInInfo        LoggedInInfo clinician session context
+     * @param demographicNo       Integer target patient demographic number
+     * @return boolean {@code true} when {@code _ereferral w} or {@code _con w} is granted
+     */
+    public static boolean hasEReferralWriteAccess(
+            SecurityInfoManager securityInfoManager,
+            LoggedInInfo loggedInInfo,
+            Integer demographicNo) {
+        if (securityInfoManager == null || loggedInInfo == null
+                || demographicNo == null || demographicNo <= 0) {
+            return false;
+        }
+        String demoStr = String.valueOf(demographicNo);
+        return securityInfoManager.hasPrivilege(loggedInInfo, EREFERRAL_CLINICAL, "w", demoStr)
+                || securityInfoManager.hasPrivilege(loggedInInfo, CON, "w", demoStr);
     }
 }

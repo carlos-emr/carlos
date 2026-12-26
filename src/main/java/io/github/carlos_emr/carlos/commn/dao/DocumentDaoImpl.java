@@ -594,6 +594,24 @@ public class DocumentDaoImpl extends AbstractDaoImpl<Document> implements Docume
         return results;
     }
 
+    @Override
+    public List<Document> findActiveByDemographicId(int demographicId) {
+        if (demographicId <= 0) {
+            return Collections.emptyList();
+        }
+        jakarta.persistence.TypedQuery<Document> query = entityManager.createQuery(
+                "SELECT DISTINCT d FROM Document d, CtlDocument c "
+                        + "WHERE d.documentNo = c.id.documentNo "
+                        + "AND c.id.module = 'demographic' AND c.id.moduleId = :demographicId "
+                        + "AND d.status <> 'D' "
+                        + "AND (c.status IS NULL OR c.status <> 'D') "
+                        + "ORDER BY d.documentNo DESC",
+                Document.class);
+        query.setParameter("demographicId", demographicId);
+        List<Document> results = query.getResultList();
+        return results != null ? results : Collections.emptyList();
+    }
+
     /** Raw legacy DAO lookup; callers remain responsible for clinical authorization. */
     public List<String> findDocumentDescriptions(String keyword) {
         if (keyword == null) {

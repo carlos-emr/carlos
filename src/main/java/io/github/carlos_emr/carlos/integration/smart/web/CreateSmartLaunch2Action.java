@@ -50,6 +50,7 @@ public class CreateSmartLaunch2Action extends ActionSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartEhrLaunchService launchService;
     private int demographicNo;
+    private String clientId;
 
     public CreateSmartLaunch2Action(SecurityInfoManager securityInfoManager, SmartEhrLaunchService launchService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
@@ -59,6 +60,11 @@ public class CreateSmartLaunch2Action extends ActionSupport {
     @StrutsParameter
     public void setDemographicNo(int demographicNo) {
         this.demographicNo = demographicNo;
+    }
+
+    @StrutsParameter
+    public void setClientId(String clientId) {
+        this.clientId = clientId;
     }
 
     @Override
@@ -76,19 +82,27 @@ public class CreateSmartLaunch2Action extends ActionSupport {
             return NONE;
         }
         LoggedInInfo staff = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!securityInfoManager.hasPrivilege(staff, SmartPrivileges.DEMOGRAPHIC, "r", (String) null)) {
+            throw new SecurityException("missing required sec object (" + SmartPrivileges.DEMOGRAPHIC + ")");
+        }
         if (!request.isSecure() || request.getQueryString() != null || !SmartBrowser.isNativeMfaVerified(staff)
                 || SmartBrowser.isDirectOneIdSession(staff.getSession())) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return NONE;
+        }
+        if (demographicNo <= 0) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         if (!securityInfoManager.hasPrivilege(staff, SmartPrivileges.DEMOGRAPHIC, "r", String.valueOf(demographicNo))) {
             throw new SecurityException("missing required sec object (" + SmartPrivileges.DEMOGRAPHIC + ")");
         }
         try {
-            var launch = launchService.createEhrLaunch(staff, demographicNo, null, null, null, null);
+            var launch = launchService.createEhrLaunch(staff, demographicNo, null, null, null, null, clientId);
             String issuer = launch.fhirBaseUrl();
             if (issuer == null || issuer.isBlank()) {
-                issuer = FhirSmartProtocolFilter.deriveValidatedRequestFhirBaseUrl(request);
+                response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+                return NONE;
             }
             response.setContentType("application/json;charset=UTF-8");
             JSON.writeValue(response.getOutputStream(), Map.of(

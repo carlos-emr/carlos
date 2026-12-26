@@ -40,6 +40,15 @@ public final class CanadianIdentifierSystems {
     private CanadianIdentifierSystems() {
     }
 
+    /**
+     * Resolves the published Canada Health Infoway FHIR NamingSystem URI for a provincial or
+     * territorial health card issuer code (for example {@code ON}, {@code BC}, {@code AB}).
+     *
+     * <p>Never infers an issuer from clinic location: blank or unrecognized codes return empty.</p>
+     *
+     * @param type String two-letter Canadian jurisdiction code from {@code demographic.hc_type}
+     * @return Optional&lt;String&gt; registered NamingSystem URI, or empty when unrecognized
+     */
     public static Optional<String> forHealthCardType(String type) {
         String province = type == null ? "" : type.trim().toLowerCase(Locale.ROOT);
         if (!JURISDICTIONS.contains(province)) {
@@ -50,6 +59,18 @@ public final class CanadianIdentifierSystems {
         return Optional.of(ROOT + province + suffix);
     }
 
+    /**
+     * Resolves the Canada Health Infoway FHIR NamingSystem URI for a practitioner regulatory or
+     * billing identifier type.
+     *
+     * <p>Province-ambiguous legacy types ({@code MD}, {@code PHYSICIAN}, {@code RN}, {@code NP},
+     * {@code RPN}) map to Ontario namespaces only when {@code ontario} is {@code true} and return
+     * empty outside Ontario.</p>
+     *
+     * @param type    String practitioner number type from {@code provider.practitionerNoType}
+     * @param ontario boolean {@code true} only for Ontario billing regions
+     * @return Optional&lt;String&gt; registered NamingSystem URI, or empty when unmapped
+     */
     public static Optional<String> forPractitionerType(String type, boolean ontario) {
         String suffix = switch (type == null ? "" : type.trim().toUpperCase(Locale.ROOT)) {
             case "MINC" -> "minc";

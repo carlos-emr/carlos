@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService.Privil
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -78,6 +79,7 @@ public class ProviderPrivilege2Action extends ActionSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient ProviderPrivilegeService providerPrivilegeService;
     private final transient Supplier<OneIdLifecycleInvalidationService> oneIdLifecycleLookup;
+    private final transient Supplier<SmartGrantRevocationCollaborator> smartRevocationLookup;
     private final transient Function<String, List<SecUserRole>> roleHolders;
 
     /**
@@ -90,8 +92,8 @@ public class ProviderPrivilege2Action extends ActionSupport {
 
     /**
      * Creates the action with explicit collaborators for dependency injection and testing.
-     * ONE ID's lifecycle service and the role table are looked up only when a write is made
-     * where ONE ID is wired.
+     * ONE ID's lifecycle service, SMART revocation collaborator, and the role table are looked up
+     * only when a write is made.
      *
      * @param securityInfoManager      SecurityInfoManager the privilege checker
      * @param providerPrivilegeService ProviderPrivilegeService the secObjPrivilege mutation service
@@ -100,6 +102,7 @@ public class ProviderPrivilege2Action extends ActionSupport {
                                     ProviderPrivilegeService providerPrivilegeService) {
         this(securityInfoManager, providerPrivilegeService,
                 OneIdProviderChangeInterceptor::lookupLifecycleService,
+                OneIdProviderChangeInterceptor::lookupSmartRevocationCollaborator,
                 roleName -> SpringUtils.getBean(SecUserRoleDao.class).getSecUserRolesByRoleName(roleName));
     }
 
@@ -115,9 +118,30 @@ public class ProviderPrivilege2Action extends ActionSupport {
                              ProviderPrivilegeService providerPrivilegeService,
                              Supplier<OneIdLifecycleInvalidationService> oneIdLifecycleLookup,
                              Function<String, List<SecUserRole>> roleHolders) {
+        this(securityInfoManager, providerPrivilegeService,
+                oneIdLifecycleLookup,
+                OneIdProviderChangeInterceptor::lookupSmartRevocationCollaborator,
+                roleHolders);
+    }
+
+    /**
+     * Creates the action with explicit ONE ID, SMART revocation, and role-holder lookups, for tests.
+     *
+     * @param securityInfoManager      SecurityInfoManager the privilege checker
+     * @param providerPrivilegeService ProviderPrivilegeService the secObjPrivilege mutation service
+     * @param oneIdLifecycleLookup     Supplier the ONE ID lifecycle service, answering {@code null} where ONE ID is off
+     * @param smartRevocationLookup    Supplier the SMART revocation collaborator, answering {@code null} when absent
+     * @param roleHolders              Function the providers that hold a role, by role name
+     */
+    ProviderPrivilege2Action(SecurityInfoManager securityInfoManager,
+                             ProviderPrivilegeService providerPrivilegeService,
+                             Supplier<OneIdLifecycleInvalidationService> oneIdLifecycleLookup,
+                             Supplier<SmartGrantRevocationCollaborator> smartRevocationLookup,
+                             Function<String, List<SecUserRole>> roleHolders) {
         this.securityInfoManager = securityInfoManager;
         this.providerPrivilegeService = providerPrivilegeService;
         this.oneIdLifecycleLookup = oneIdLifecycleLookup;
+        this.smartRevocationLookup = smartRevocationLookup;
         this.roleHolders = roleHolders;
     }
 
@@ -191,15 +215,21 @@ public class ProviderPrivilege2Action extends ActionSupport {
         if (target == null) {
             return;
         }
-        OneIdLifecycleInvalidationService oneIdLifecycle;
+        OneIdLifecycleInvalidationService oneIdLifecycle = null;
         try {
-            oneIdLifecycle = oneIdLifecycleLookup.get();
+            oneIdLifecycle = oneIdLifecycleLookup != null ? oneIdLifecycleLookup.get() : null;
         } catch (RuntimeException failure) {
             LOG.error("Privilege change saved, but the ONE ID lifecycle service could not be found: {}",
                     failure.getClass().getName());
-            return;
         }
-        if (oneIdLifecycle == null) {
+        SmartGrantRevocationCollaborator smartRevocation = null;
+        try {
+            smartRevocation = smartRevocationLookup != null ? smartRevocationLookup.get() : null;
+        } catch (RuntimeException failure) {
+            LOG.error("Privilege change saved, but the SMART revocation collaborator could not be found: {}",
+                    failure.getClass().getName());
+        }
+        if (oneIdLifecycle == null && smartRevocation == null) {
             return;
         }
         Set<String> providerNos = new LinkedHashSet<>();
@@ -216,16 +246,26 @@ public class ProviderPrivilege2Action extends ActionSupport {
             }
         } catch (RuntimeException failure) {
             // The target itself is still told below.
-            LOG.error("Privilege change saved, but the providers holding its role could not be read for ONE ID: {}",
+            LOG.error("Privilege change saved, but the providers holding its role could not be read: {}",
                     failure.getClass().getName());
         }
         String actorProviderNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
         for (String providerNo : providerNos) {
-            try {
-                oneIdLifecycle.onProviderOrRoleChanged(providerNo, actorProviderNo, remoteIp);
-            } catch (RuntimeException failure) {
-                LOG.error("Privilege change saved, but ONE ID grant revocation failed for one provider: {}",
-                        failure.getClass().getName());
+            if (smartRevocation != null) {
+                try {
+                    smartRevocation.revokeByProviderNo(providerNo, "PROVIDER_OR_ROLE_CHANGED");
+                } catch (RuntimeException failure) {
+                    LOG.error("Privilege change saved, but SMART grant revocation failed for one provider: {}",
+                            failure.getClass().getName());
+                }
+            }
+            if (oneIdLifecycle != null) {
+                try {
+                    oneIdLifecycle.onProviderOrRoleChanged(providerNo, actorProviderNo, remoteIp);
+                } catch (RuntimeException failure) {
+                    LOG.error("Privilege change saved, but ONE ID grant revocation failed for one provider: {}",
+                            failure.getClass().getName());
+                }
             }
         }
     }

@@ -669,4 +669,24 @@ class CdsJdbcAdmissionGuardUnitTest {
                 "SELECT * FROM mobile_client WHERE client_id=? FOR UPDATE")).isFalse();
     }
 
+    @Test
+    void shouldRestrictSmartMaintenanceAllowlist_toAuthAndWriteOnlyAudit() throws Exception {
+        // L-5: live grant/launch revocation and write-only audit logging remain operational during maintenance.
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "UPDATE fhir_smart_authorization SET status='REVOKED' WHERE security_no=?")).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "UPDATE fhir_smart_launch_context SET consumed_at=? WHERE security_no=?")).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "INSERT INTO fhir_smart_audit_log (operation, outcome) VALUES ('REVOKE', 'SUCCESS')")).isFalse();
+
+        // L-5: reading PHI-bearing SMART audit log or mutating/reading config/client/signing-key tables MUST be blocked!
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "SELECT demographic_no, actor_provider_no FROM fhir_smart_audit_log")).isTrue();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "SELECT fhir_base_url FROM fhir_smart_config WHERE id=1")).isTrue();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "SELECT client_id FROM fhir_smart_client WHERE enabled=1")).isTrue();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "SELECT kid FROM fhir_smart_signing_key WHERE active=1")).isTrue();
+    }
 }

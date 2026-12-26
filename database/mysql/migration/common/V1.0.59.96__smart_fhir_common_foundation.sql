@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS `fhir_smart_launch_context` (
     `created_at` DATETIME(3) NOT NULL,
     `lastUpdateUser` VARCHAR(16) DEFAULT NULL,
     `lastUpdateDate` DATETIME(3) NOT NULL,
+    `client_id` VARCHAR(128) DEFAULT NULL,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_fhir_smart_launch_hash` (`launch_token_hash`),
     KEY `idx_fhir_smart_launch_expires` (`expires_at`),
@@ -62,6 +63,10 @@ CREATE TABLE IF NOT EXISTS `fhir_smart_launch_context` (
     KEY `idx_fhir_smart_launch_security` (`security_no`),
     KEY `idx_fhir_smart_launch_oneid` (`oneid_browser_grant_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Bind optional target client_id on upgraded Ontario launch context tables as well.
+ALTER TABLE `fhir_smart_launch_context`
+    ADD COLUMN IF NOT EXISTS `client_id` VARCHAR(128) DEFAULT NULL;
 
 CREATE TABLE IF NOT EXISTS `fhir_smart_authorization` (
     `id` BIGINT NOT NULL AUTO_INCREMENT,
@@ -133,9 +138,10 @@ CREATE TABLE IF NOT EXISTS `fhir_smart_signing_key` (
 
 -- The replay cache is written by the server during client authentication.
 -- Upgrade the existing Ontario cache as well as the fresh common table.
+-- Use DATETIME(3) (UTC, matching all sibling SMART/eReferral tables) to avoid DST-gap failures.
 ALTER TABLE `fhir_smart_jti_replay`
     ADD COLUMN IF NOT EXISTS `lastUpdateUser` VARCHAR(100) NOT NULL DEFAULT 'SYSTEM',
-    ADD COLUMN IF NOT EXISTS `lastUpdateDate` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP;
+    ADD COLUMN IF NOT EXISTS `lastUpdateDate` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3);
 
 CREATE TABLE IF NOT EXISTS `fhir_smart_config` (
     `id` INT NOT NULL,
@@ -146,7 +152,7 @@ CREATE TABLE IF NOT EXISTS `fhir_smart_config` (
     `allow_standalone_launch` TINYINT(1) NOT NULL DEFAULT 0,
     `allow_backend_services` TINYINT(1) NOT NULL DEFAULT 0,
     `lastUpdateUser` VARCHAR(100) NOT NULL,
-    `lastUpdateDate` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `lastUpdateDate` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -162,23 +168,30 @@ CREATE TABLE IF NOT EXISTS `fhir_smart_audit_log` (
     `correlation_id` VARCHAR(64) NOT NULL,
     `error_category` VARCHAR(64) DEFAULT NULL,
     `lastUpdateUser` VARCHAR(100) NOT NULL,
-    `lastUpdateDate` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `lastUpdateDate` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     PRIMARY KEY (`id`),
     KEY `idx_fhir_smart_audit_created` (`created_at`),
     KEY `idx_fhir_smart_audit_demo` (`demographic_no`, `created_at`),
     KEY `idx_fhir_smart_audit_corr` (`correlation_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
--- Backfill only the effective Ontario switch. A previously disabled platform must
--- never become reachable on upgrade. Avoid resolving Ontario tables elsewhere.
+-- Backfill only the effective Ontario switch when a canonical fhir_base_url is configured.
+-- A previously disabled platform or blank issuer must never become enabled on upgrade.
 SET @smart_backfill = IF(
     EXISTS (SELECT 1 FROM information_schema.tables
             WHERE table_schema = DATABASE() AND table_name = 'ereferral_config'),
     'INSERT INTO fhir_smart_config
         (id, smart_enabled, fhir_base_url, access_token_ttl_seconds,
          refresh_token_ttl_seconds, lastUpdateUser, lastUpdateDate)
-     SELECT id, enabled AND smart_enabled, fhir_base_url, access_token_ttl_seconds,
-            refresh_token_ttl_seconds, COALESCE(lastUpdateUser, ''SYSTEM''), lastUpdateDate
+     SELECT id,
+            CASE WHEN enabled <> 0 AND smart_enabled <> 0
+                      AND fhir_base_url IS NOT NULL AND TRIM(fhir_base_url) <> ''''
+                 THEN 1 ELSE 0 END,
+            NULLIF(TRIM(fhir_base_url), ''''),
+            access_token_ttl_seconds,
+            refresh_token_ttl_seconds,
+            COALESCE(NULLIF(TRIM(lastUpdateUser), ''''), ''SYSTEM''),
+            COALESCE(lastUpdateDate, CURRENT_TIMESTAMP(3))
      FROM ereferral_config WHERE id = 1
        AND NOT EXISTS (SELECT 1 FROM fhir_smart_config WHERE id = 1)',
     'DO 0');
@@ -187,7 +200,7 @@ EXECUTE smart_backfill;
 DEALLOCATE PREPARE smart_backfill;
 
 INSERT INTO fhir_smart_config (id, lastUpdateUser, lastUpdateDate)
-SELECT 1, 'SYSTEM', CURRENT_TIMESTAMP
+SELECT 1, 'SYSTEM', CURRENT_TIMESTAMP(3)
 WHERE NOT EXISTS (SELECT 1 FROM fhir_smart_config WHERE id = 1);
 
 INSERT INTO secObjectName (objectName, description, orgapplicable)

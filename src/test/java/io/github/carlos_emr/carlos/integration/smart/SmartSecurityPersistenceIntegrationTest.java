@@ -1,0 +1,397 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.smart;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartJtiReplayDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartSigningKeyDao;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartAuthorization;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartJtiReplay;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartLaunchContext;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartSigningKey;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceException;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.UUID;
+import java.util.function.Supplier;
+import org.hibernate.SessionFactory;
+import org.hibernate.cfg.Configuration;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.util.ReflectionTestUtils;
+
+/**
+ * Isolated H2/Hibernate JPA persistence integration tests verifying SMART-on-FHIR security
+ * remediation DAO invariants (H-5 locking CAS revocation check against stale Hibernate L1 cache,
+ * M-1 signing-key retirement/deactivation/tie-breaking, M-2 client revocation, M-9 bounded batch
+ * purge queries, L-1 logout non-offline revocation, and L-6 JTI replay vs non-constraint DB error
+ * discrimination). Uses synthetic {@code FAKE-*} fixtures exclusively.
+ *
+ * @since 2026-12-26
+ */
+@Tag("integration")
+@Tag("dao")
+@DisplayName("SMART Security Persistence Invariants (Isolated H2/Hibernate)")
+class SmartSecurityPersistenceIntegrationTest {
+
+    private static final Instant T0 = Instant.parse("2026-12-26T12:00:00Z");
+
+    private Connection keeper;
+    private SessionFactory sessionFactory;
+    private EntityManager em1;
+    private EntityManager em2;
+    private SmartAuthorizationDao authDao1;
+    private SmartAuthorizationDao authDao2;
+    private SmartSigningKeyDao signingKeyDao;
+    private SmartJtiReplayDao jtiReplayDao;
+    private SmartLaunchContextDao launchContextDao;
+
+    @BeforeEach
+    void setUpDatabase() throws SQLException {
+        DriverManagerDataSource ds = new DriverManagerDataSource(
+                "jdbc:h2:mem:smart_sec_" + UUID.randomUUID() + ";MODE=MySQL;DATABASE_TO_UPPER=false",
+                "sa", "");
+        keeper = ds.getConnection();
+
+        Configuration cfg = new Configuration()
+                .addAnnotatedClass(SmartAuthorization.class)
+                .addAnnotatedClass(SmartSigningKey.class)
+                .addAnnotatedClass(SmartJtiReplay.class)
+                .addAnnotatedClass(SmartLaunchContext.class)
+                .setProperty("hibernate.hbm2ddl.auto", "create-drop")
+                .setProperty("hibernate.show_sql", "false");
+        cfg.getProperties().put("hibernate.connection.datasource", ds);
+        sessionFactory = cfg.buildSessionFactory();
+
+        em1 = sessionFactory.createEntityManager();
+        em2 = sessionFactory.createEntityManager();
+
+        authDao1 = wireDao(new SmartAuthorizationDao(), em1);
+        authDao2 = wireDao(new SmartAuthorizationDao(), em2);
+        signingKeyDao = wireDao(new SmartSigningKeyDao(), em1);
+        jtiReplayDao = wireDao(new SmartJtiReplayDao(), em1);
+        launchContextDao = wireDao(new SmartLaunchContextDao(), em1);
+    }
+
+    @AfterEach
+    void tearDownDatabase() throws SQLException {
+        try {
+            if (em1 != null && em1.isOpen()) {
+                em1.close();
+            }
+            if (em2 != null && em2.isOpen()) {
+                em2.close();
+            }
+            if (sessionFactory != null && !sessionFactory.isClosed()) {
+                sessionFactory.close();
+            }
+        } finally {
+            if (keeper != null && !keeper.isClosed()) {
+                keeper.close();
+            }
+        }
+    }
+
+    @Test
+    void shouldFailClosedOnConfirmRotatedNotRevokedAtomically_whenConcurrentTxRevokesGrantDespiteStaleL1Cache() {
+        SmartAuthorization grant = buildAuth(
+                "FAKE-grant-h5", "FAKE-client-1", 42, "999998", SmartAuthorization.STATUS_ACTIVE,
+                "FAKE-refresh-hash-1", "FAKE-family-1", T0.plusSeconds(3600));
+        inTx(em1, () -> {
+            authDao1.persist(grant);
+            return null;
+        });
+
+        // Mirror production Propagation.REQUIRES_NEW: consumeRefreshAtomically commits ACTIVE -> ROTATED first.
+        inTx(em1, () -> {
+            assertThat(authDao1.consumeRefreshAtomically(grant.getId(), T0.plusSeconds(10))).isEqualTo(1);
+            return null;
+        });
+        em1.clear();
+
+        // Outer rotation transaction loads the ROTATED row into em1's Hibernate L1 cache.
+        em1.getTransaction().begin();
+        try {
+            SmartAuthorization loadedInEm1 = authDao1.findByGrantId("FAKE-grant-h5").orElseThrow();
+            assertThat(loadedInEm1.getStatus()).isEqualTo(SmartAuthorization.STATUS_ROTATED);
+
+            // Simulate concurrent revocation committing on another connection (e.g. password reset / logout / admin).
+            inTx(em2, () -> authDao2.revokeBySecurityNo(42, "ADMIN_REVOKE", T0.plusSeconds(11)));
+
+            // Stale L1 cache in em1 STILL returns ROTATED if findByGrantId were trusted!
+            assertThat(authDao1.findByGrantId("FAKE-grant-h5").orElseThrow().getStatus())
+                    .isEqualTo(SmartAuthorization.STATUS_ROTATED);
+
+            // H-5: locking CAS UPDATE reads committed row status (REVOKED) and returns 0!
+            int confirmed = authDao1.confirmRotatedNotRevokedAtomically(loadedInEm1.getId(), T0.plusSeconds(12));
+            assertThat(confirmed).isZero();
+            em1.getTransaction().rollback();
+        } finally {
+            if (em1.getTransaction().isActive()) {
+                em1.getTransaction().rollback();
+            }
+        }
+
+        // Control case: without concurrent revocation, confirmRotatedNotRevokedAtomically returns 1.
+        SmartAuthorization unrevoked = buildAuth(
+                "FAKE-grant-h5-ok", "FAKE-client-1", 43, "999997", SmartAuthorization.STATUS_ACTIVE,
+                "FAKE-refresh-hash-2", "FAKE-family-2", T0.plusSeconds(3600));
+        inTx(em1, () -> {
+            authDao1.persist(unrevoked);
+            return null;
+        });
+        int confirmedOk = inTx(em1, () -> {
+            assertThat(authDao1.consumeRefreshAtomically(unrevoked.getId(), T0.plusSeconds(20))).isEqualTo(1);
+            return authDao1.confirmRotatedNotRevokedAtomically(unrevoked.getId(), T0.plusSeconds(21));
+        });
+        assertThat(confirmedOk).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRevokeSelectively_forClientIdAndNonOfflineLogout() {
+        SmartAuthorization clientASession = buildAuth(
+                "FAKE-grant-a-sess", "FAKE-client-A", 50, "999998", SmartAuthorization.STATUS_ACTIVE,
+                null, null, T0.plusSeconds(3600));
+        SmartAuthorization clientAOffline = buildAuth(
+                "FAKE-grant-a-off", "FAKE-client-A", 50, "999998", SmartAuthorization.STATUS_ACTIVE,
+                "FAKE-ref-a-off", "FAKE-fam-a-off", T0.plusSeconds(3600));
+        SmartAuthorization clientBSession = buildAuth(
+                "FAKE-grant-b-sess", "FAKE-client-B", 50, "999998", SmartAuthorization.STATUS_ACTIVE,
+                null, null, T0.plusSeconds(3600));
+        inTx(em1, () -> {
+            authDao1.persist(clientASession);
+            authDao1.persist(clientAOffline);
+            authDao1.persist(clientBSession);
+            return null;
+        });
+
+        // L-1: logout revokes session-bound grants (no refresh token) while keeping offline_access active.
+        int logoutRevoked = inTx(em1, () -> authDao1.revokeNonOfflineBySecurityNo(50, "USER_LOGOUT", T0.plusSeconds(5)));
+        assertThat(logoutRevoked).isEqualTo(2);
+        em1.clear();
+        assertThat(authDao1.findByGrantId("FAKE-grant-a-sess").orElseThrow().getStatus())
+                .isEqualTo(SmartAuthorization.STATUS_REVOKED);
+        assertThat(authDao1.findByGrantId("FAKE-grant-b-sess").orElseThrow().getStatus())
+                .isEqualTo(SmartAuthorization.STATUS_REVOKED);
+        assertThat(authDao1.findByGrantId("FAKE-grant-a-off").orElseThrow().getStatus())
+                .isEqualTo(SmartAuthorization.STATUS_ACTIVE);
+
+        // M-2: client revocation revokes remaining active grants for FAKE-client-A (including offline_access).
+        SmartAuthorization clientBActive = buildAuth(
+                "FAKE-grant-b-keep", "FAKE-client-B", 51, "999997", SmartAuthorization.STATUS_ACTIVE,
+                "FAKE-ref-b-keep", "FAKE-fam-b-keep", T0.plusSeconds(3600));
+        inTx(em1, () -> {
+            authDao1.persist(clientBActive);
+            return null;
+        });
+        int clientARevoked = inTx(em1, () -> authDao1.revokeByClientId("FAKE-client-A", "CLIENT_DISABLED", T0.plusSeconds(10)));
+        assertThat(clientARevoked).isEqualTo(1);
+        em1.clear();
+        assertThat(authDao1.findByGrantId("FAKE-grant-a-off").orElseThrow().getStatus())
+                .isEqualTo(SmartAuthorization.STATUS_REVOKED);
+        assertThat(authDao1.findByGrantId("FAKE-grant-b-keep").orElseThrow().getStatus())
+                .isEqualTo(SmartAuthorization.STATUS_ACTIVE);
+    }
+
+    @Test
+    void shouldManageSigningKeyLifecycle_withDeterministicTieBreakAndRetirement() {
+        SmartSigningKey k1 = buildSigningKey("FAKE-kid-1", T0);
+        SmartSigningKey k2 = buildSigningKey("FAKE-kid-2", T0); // exact same timestamp -> higher id wins
+        inTx(em1, () -> {
+            signingKeyDao.persist(k1);
+            signingKeyDao.persist(k2);
+            return null;
+        });
+
+        // M-1: deterministic id DESC tie-break picks k2 over k1 when createdAt is equal.
+        assertThat(signingKeyDao.findPrimaryActiveKey()).isPresent()
+                .get().extracting(SmartSigningKey::getKid).isEqualTo("FAKE-kid-2");
+
+        // M-1: markRetiredExcept stamps retiredAt on older keys while keeping activeKid unretired.
+        int retired = inTx(em1, () -> signingKeyDao.markRetiredExcept("FAKE-kid-2", T0.plusSeconds(60)));
+        assertThat(retired).isEqualTo(1);
+        em1.clear();
+        assertThat(signingKeyDao.findByKid("FAKE-kid-1").orElseThrow().getRetiredAt()).isEqualTo(T0.plusSeconds(60));
+        assertThat(signingKeyDao.findByKid("FAKE-kid-2").orElseThrow().getRetiredAt()).isNull();
+
+        // Still active inside grace window; deactivated once cutoff passes retiredAt.
+        assertThat(inTx(em1, () -> signingKeyDao.deactivateRetiredBefore(T0.plusSeconds(30), T0.plusSeconds(90))))
+                .isZero();
+        assertThat(inTx(em1, () -> signingKeyDao.deactivateRetiredBefore(T0.plusSeconds(7260), T0.plusSeconds(7300))))
+                .isEqualTo(1);
+        em1.clear();
+        assertThat(signingKeyDao.findActiveKeys()).extracting(SmartSigningKey::getKid).containsExactly("FAKE-kid-2");
+
+        // Emergency compromise deactivation removes k2 immediately.
+        assertThat(inTx(em1, () -> signingKeyDao.deactivateByKid("FAKE-kid-2", "999998", T0.plusSeconds(7400))))
+                .isEqualTo(1);
+        em1.clear();
+        assertThat(signingKeyDao.findActiveKeys()).isEmpty();
+    }
+
+    @Test
+    void shouldEnforceBoundedBatchDeletion_acrossSmartOperationalTables() {
+        inTx(em1, () -> {
+            for (int i = 0; i < 5; i++) {
+                SmartJtiReplay jti = new SmartJtiReplay();
+                jti.setClientId("FAKE-client");
+                jti.setJtiHash("FAKE-jti-expired-" + i);
+                jti.setExpiresAt(T0.minusSeconds(10));
+                jti.setCreatedAt(T0.minusSeconds(100));
+                jtiReplayDao.persist(jti);
+
+                SmartLaunchContext launch = new SmartLaunchContext();
+                launch.setLaunchTokenHash("FAKE-launch-expired-" + i);
+                launch.setProviderNo("999998");
+                launch.setSecurityNo(42);
+                launch.setDemographicNo(1001);
+                launch.setAuthMethod(SmartLaunchContext.AUTH_METHOD_NATIVE_MFA);
+                launch.setExpiresAt(T0.minusSeconds(10));
+                launch.setCreatedAt(T0.minusSeconds(100));
+                launch.setLastUpdateDate(T0.minusSeconds(100));
+                launchContextDao.persist(launch);
+
+                authDao1.persist(buildAuth(
+                        "FAKE-grant-exp-" + i, "FAKE-client", 42, "999998", SmartAuthorization.STATUS_REVOKED,
+                        null, null, T0.minusSeconds(10)));
+            }
+            // Keep one unexpired row in each table to prove cutoff selectivity.
+            SmartJtiReplay liveJti = new SmartJtiReplay();
+            liveJti.setClientId("FAKE-client");
+            liveJti.setJtiHash("FAKE-jti-live");
+            liveJti.setExpiresAt(T0.plusSeconds(600));
+            liveJti.setCreatedAt(T0);
+            jtiReplayDao.persist(liveJti);
+
+            SmartLaunchContext liveLaunch = new SmartLaunchContext();
+            liveLaunch.setLaunchTokenHash("FAKE-launch-live");
+            liveLaunch.setProviderNo("999998");
+            liveLaunch.setSecurityNo(42);
+            liveLaunch.setDemographicNo(1001);
+            liveLaunch.setAuthMethod(SmartLaunchContext.AUTH_METHOD_NATIVE_MFA);
+            liveLaunch.setExpiresAt(T0.plusSeconds(600));
+            liveLaunch.setCreatedAt(T0);
+            liveLaunch.setLastUpdateDate(T0);
+            launchContextDao.persist(liveLaunch);
+
+            authDao1.persist(buildAuth(
+                    "FAKE-grant-live", "FAKE-client", 42, "999998", SmartAuthorization.STATUS_ACTIVE,
+                    null, null, T0.plusSeconds(600)));
+            return null;
+        });
+
+        // M-9: batch size of 2 deletes at most 2 rows per call across all 3 DAOs.
+        assertThat(inTx(em1, () -> jtiReplayDao.deleteExpiredBeforeBatch(T0, 2))).isEqualTo(2);
+        assertThat(inTx(em1, () -> jtiReplayDao.deleteExpiredBeforeBatch(T0, 2))).isEqualTo(2);
+        assertThat(inTx(em1, () -> jtiReplayDao.deleteExpiredBeforeBatch(T0, 2))).isEqualTo(1);
+        assertThat(inTx(em1, () -> jtiReplayDao.deleteExpiredBeforeBatch(T0, 2))).isZero();
+
+        assertThat(inTx(em1, () -> launchContextDao.deleteExpiredBeforeBatch(T0, 2))).isEqualTo(2);
+        assertThat(inTx(em1, () -> launchContextDao.deleteExpiredBeforeBatch(T0, 10))).isEqualTo(3);
+
+        assertThat(inTx(em1, () -> authDao1.deleteExpiredBeforeBatch(T0, 2))).isEqualTo(2);
+        assertThat(inTx(em1, () -> authDao1.deleteExpiredBeforeBatch(T0, 10))).isEqualTo(3);
+
+        em1.clear();
+        assertThat(authDao1.findByGrantId("FAKE-grant-live")).isPresent();
+        assertThat(launchContextDao.findByLaunchTokenHash("FAKE-launch-live")).isPresent();
+    }
+
+    @Test
+    void shouldDistinguishJtiReplay_fromNonConstraintDatabaseErrors() {
+        // L-6: first insert succeeds, duplicate returns false.
+        assertThat(inTx(em1, () -> jtiReplayDao.recordIfFresh("FAKE-client", "FAKE-jti-hash-1", T0.plusSeconds(300), T0)))
+                .isTrue();
+        assertThat(inTx(em1, () -> jtiReplayDao.recordIfFresh("FAKE-client", "FAKE-jti-hash-1", T0.plusSeconds(300), T0)))
+                .isFalse();
+
+        // L-6: non-constraint DB error (e.g. missing table / broken schema, SQLState 42S02) MUST propagate!
+        inTx(em1, () -> em1.createNativeQuery("DROP TABLE fhir_smart_jti_replay").executeUpdate());
+        assertThatThrownBy(() -> inTx(em1, () ->
+                jtiReplayDao.recordIfFresh("FAKE-client", "FAKE-jti-hash-2", T0.plusSeconds(300), T0)))
+                .isInstanceOf(PersistenceException.class);
+    }
+
+    private static <T> T wireDao(T dao, EntityManager em) {
+        ReflectionTestUtils.setField(dao, "entityManager", em);
+        return dao;
+    }
+
+    private static <T> T inTx(EntityManager em, Supplier<T> work) {
+        em.getTransaction().begin();
+        try {
+            T result = work.get();
+            em.getTransaction().commit();
+            return result;
+        } catch (RuntimeException ex) {
+            if (em.getTransaction().isActive()) {
+                em.getTransaction().rollback();
+            }
+            throw ex;
+        }
+    }
+
+    private static SmartAuthorization buildAuth(
+            String grantId, String clientId, int securityNo, String providerNo,
+            String status, String refreshHash, String familyId, Instant expiresAt) {
+        SmartAuthorization auth = new SmartAuthorization();
+        auth.setGrantId(grantId);
+        auth.setClientId(clientId);
+        auth.setProviderNo(providerNo);
+        auth.setSecurityNo(securityNo);
+        auth.setDemographicNo(1001);
+        auth.setAuthMethod(SmartLaunchContext.AUTH_METHOD_NATIVE_MFA);
+        auth.setRedirectUri("https://partner.example.test/smart/callback");
+        auth.setGrantedScopes(refreshHash != null ? "launch offline_access patient/Patient.rs" : "launch patient/Patient.rs");
+        auth.setCodeChallenge("FAKE-challenge-01234567890123456789012345678901234");
+        auth.setRefreshTokenHash(refreshHash);
+        auth.setRefreshFamilyId(familyId);
+        auth.setStatus(status);
+        auth.setExpiresAt(expiresAt);
+        auth.setCreatedAt(T0);
+        auth.setLastUpdateDate(T0);
+        return auth;
+    }
+
+    private static SmartSigningKey buildSigningKey(String kid, Instant createdAt) {
+        SmartSigningKey key = new SmartSigningKey();
+        key.setKid(kid);
+        key.setAlgorithm("ES384");
+        key.setPublicJwkJson("{\"kty\":\"EC\",\"crv\":\"P-384\",\"kid\":\"" + kid + "\"}");
+        key.setEncryptedPrivateJwk("FAKE-encrypted-envelope");
+        key.setActive(true);
+        key.setCreatedAt(createdAt);
+        key.setLastUpdateDate(createdAt);
+        return key;
+    }
+}
