@@ -1,6 +1,7 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
  * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Affero General Public License
@@ -57,7 +58,6 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
         basePackageClasses =
                 io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfRenderService
                         .class)
-@org.springframework.context.annotation.EnableAspectJAutoProxy(proxyTargetClass = true)
 @Import({
     CdsExportAuditPersister.class,
     io.github.carlos_emr.carlos.commn.dao.OscarLogDaoImpl.class,

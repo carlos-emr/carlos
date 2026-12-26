@@ -1,0 +1,28 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "56eb5c6bc749f0289f6971808e28db5594d4c528",
+  "comparisonSha256": "e6cde704c368062640e7608448ceee990c02ad3c1b36e4ac3b7ad0bbe8df003b",
+  "schemaVersion": 1,
+  "baselineCommit": "609c5e399c68b29e9ae987d60cbc83d322e675cb",
+  "baselineSourceTree": "56eb5c6bc749f0289f6971808e28db5594d4c528",
+  "baselineReportSha256": "5562081e37984a8b790346552fbe73a9bcc6fe3d80088f24c411fda9a81ca77d",
+  "baselineLane": "Focused Maven run after documenting the ServiceBoundaryAdvisor startup contract. JDK 25, JaCoCo 0.8.16. ServiceBoundaryAdvisorUnitTest, AdviceScopeUnitTest, RestProviderLoggingAdviceScopeUnitTest, CdsExportFreshAuthorizationIntegrationTest, AdviceWiringUnitTest, WebServiceLoggingAdviceUnitTest. Full-file floor.",
+  "baselineTestRunCommit": "609c5e399c68b29e9ae987d60cbc83d322e675cb",
+  "baselineTestCounts": {
+    "tests": 34,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "6a3789a53cd64b9f970c640cd807edef2335fdee2f650786010f35f6dd73a101",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted sha256sum lines for Surefire TEST-*.xml files using filenames only and LF endings.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/config/ServiceBoundaryAdvisor.java": {
+      "executableLines": 49,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 92.10526315789474,
+      "sourceBlob": "21ae3f414a20c792ec85302b24390a9bbd541572"
+    }
+  }
+}

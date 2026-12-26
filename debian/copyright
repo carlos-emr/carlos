@@ -127,9 +127,7 @@ Files: .github/workflows/package-smoke.yml
        src/main/java/io/github/carlos_emr/carlos/commn/dao/RaImportPaymentDateLocks.java
        src/main/java/io/github/carlos_emr/carlos/db/ReportQueryDeadline.java
        src/main/java/io/github/carlos_emr/carlos/demographic/cds/cli/CdsProcessPersistence.java
-       src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCliSpringConfiguration.java
        src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSourceSnapshotService.java
-       src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/cli/CdsCliSpringConfiguration.java
        src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportCoordinatorService.java
        src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportMaintenanceService.java
        src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprint.java
@@ -169,24 +167,25 @@ Copyright: 2001-2002 Department of Family Medicine, McMaster University
 License: GPL-3+
 
 Files: src/test/java/io/github/carlos_emr/carlos/utility/DbConnectionFilterUnitTest.java
-       src/test/resources/test-context-full.xml
        src/test/resources/test.properties
 Copyright: 2025 Magenta Health
            2026 CARLOS Contributors
 License: GPL-3+
 
-Files: pom.xml
-       src/main/resources/spring_jpa.xml
-Copyright: OSCAR, OpenO EMR and CARLOS contributors
-License: GPL-3+
-
-Files: scripts/billing-unbilled-report-playwright-checks.js
+Files: .mvn/checksums/checksums.sha512
+       REUSE.toml
+       scripts/billing-unbilled-report-playwright-checks.js
        scripts/chart-script-integrity.js
        scripts/chart-script-integrity.test.js
+       scripts/check-war-container-apis.py
+       scripts/check-war-container-apis.test.js
+       scripts/ci/cds-paths.txt
        scripts/ci/test_mariadb_report_evidence.py
        scripts/ci/verify-mariadb-dao-reports.py
        scripts/clinic-help-link.test.js
        scripts/coverage/coverage_policy.py
+       scripts/coverage/evidence/*.json
+       scripts/coverage/floors/*.json
        scripts/coverage/manage-coverage-floors.py
        scripts/coverage/test_coverage_policy.py
        scripts/dhdr-playwright-checks.js
@@ -194,6 +193,12 @@ Files: scripts/billing-unbilled-report-playwright-checks.js
        scripts/lib/throwaway-login-fixture.js
        scripts/nginx-rate-limit.test.js
        scripts/schedule-views-playwright-checks.js
+       src/REUSE.toml
+       src/main/java/io/github/carlos_emr/carlos/config/CacheConfig.java
+       src/main/java/io/github/carlos_emr/carlos/config/ServiceBoundaryAdvisor.java
+       src/main/java/io/github/carlos_emr/carlos/demographic/cds/security/CdsFreshAuthorizationReadAspect.java
+       src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCliSpringConfiguration.java
+       src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/cli/CdsCliSpringConfiguration.java
        src/main/java/io/github/carlos_emr/carlos/schedule/service/ScheduleViewAuditService.java
        src/main/java/io/github/carlos_emr/carlos/utility/BuildInfo.java
        src/test/java/io/github/carlos_emr/carlos/appointment/service/ScheduleTemplateLoaderUnitTest.java
@@ -207,6 +212,11 @@ Files: scripts/billing-unbilled-report-playwright-checks.js
        src/test/java/io/github/carlos_emr/carlos/commn/dao/ScheduleTemplateCodeDaoCacheIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/commn/dao/ScheduleTemplateCodeDaoImplCaseUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/commn/dao/TicklerDaoLockDefaultsUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/commn/web/AdviceWiringUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/config/AdviceScopeUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/config/ServiceBoundaryAdvisorUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportFreshAuthorizationIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMergedChartMariaDbIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/eform/BundledDatabaseApSqlUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/login/LoginJspMigrationRegressionTest.java
        src/test/java/io/github/carlos_emr/carlos/managers/SecurityPrivilegeSnapshotUnitTest.java
@@ -217,11 +227,40 @@ Files: scripts/billing-unbilled-report-playwright-checks.js
        src/test/java/io/github/carlos_emr/carlos/tickler/dao/TicklerDaoBatchIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/utility/BuildInfoUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/utility/ResponseDefaultsFilterUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/webserv/rest/AuditProbe.java
+       src/test/java/io/github/carlos_emr/carlos/webserv/rest/ScheduleServiceProxiedWriteModeEndpointTest.java
+       src/test/java/io/github/carlos_emr/carlos/webserv/rest/util/RestProviderLoggingAdviceScopeUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/webserv/rest/util/WebServiceLoggingAdviceTransactionIntegrationTest.java
+       src/test/resources/advised-methods.txt
 Copyright: 2026 CARLOS Contributors
 License: AGPL-3.0-or-later
 Comment:
- Written for CARLOS in 2026. Matches the SPDX-License-Identifier headers inside
- the files.
+ Written for CARLOS in 2026. Matches the SPDX notices and REUSE.toml entries.
+
+Files: pom.xml
+       src/main/resources/applicationContext.xml
+       src/main/resources/applicationContextJobs.xml
+       src/main/resources/applicationContextREST.xml
+       src/main/resources/spring_jpa.xml
+       src/main/resources/spring_ws.xml
+Copyright: OSCAR and OpenO EMR contributors
+           2026 CARLOS Contributors
+License: GPL-3+
+
+Files: dependencies-lock.json
+       src/test/resources/test-context-full.xml
+Copyright: 2024-2025 Magenta Health
+           2026 CARLOS Contributors
+License: GPL-3+
+
+Files: src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/WebServiceLoggingAdvice.java
+Copyright: 2001-2002 Department of Family Medicine, McMaster University
+           2026 CARLOS Contributors
+License: GPL-3+
+
+Files: src/test/java/io/github/carlos_emr/carlos/webserv/rest/util/WebServiceLoggingAdviceUnitTest.java
+Copyright: 2026 CARLOS Contributors
+License: GPL-3+
 
 Files: src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleAppointmentComposer.java
        src/main/webapp/WEB-INF/jsp/schedule/workspace.jsp
