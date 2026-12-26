@@ -23,6 +23,11 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -78,6 +83,38 @@ class EctDisplayRx2ActionTitleUnitTest extends CarlosUnitTestBase {
             var display=new NavBarDisplayDAO();assertThat(action.getInfo(bean,request,display)).isTrue();
             assertThat(display.getItem(0).getTitle()).contains("Start Date:2024","End Date:Unknown")
                     .doesNotContain("2024-01-01");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,/carlosrx/prescribe", "false,/rx/choosePatient"})
+    void shouldOpenFirstPrescriptionFromBothHeadings_usingSignedInProvider(String enabled, String path) {
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(true);
+        var dao = createAndRegisterMock(UserPropertyDAO.class);
+        var choice = new UserProperty();
+        choice.setValue(enabled);
+        when(dao.getProp("999998", RxPageResolver.PROPERTY)).thenReturn(choice);
+        var request = new MockHttpServletRequest();
+        request.setContextPath("/clinic");
+        var actor = mock(LoggedInInfo.class);
+        when(actor.getLoggedInProviderNo()).thenReturn("999998");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
+        var bean = new EctSessionBean();
+        bean.setDemographicNo("11");
+        bean.providerNo = "999997";
+
+        try (var servlet = mockStatic(org.apache.struts2.ServletActionContext.class);
+             var entries = mockConstruction(RxPrescriptionData.class, (source, context) ->
+                     when(source.getUniquePrescriptionsByPatient(11)).thenReturn(new RxPrescriptionData.Prescription[0]));
+             var preferences = mockConstruction(CppPreferencesUIBean.class)) {
+            servlet.when(org.apache.struts2.ServletActionContext::getRequest).thenReturn(request);
+            var action = spy(new EctDisplayRx2Action(mock(CdsTemporalReadService.class)));
+            doReturn("Medications").when(action).getText(anyString());
+            var display = new NavBarDisplayDAO();
+            assertThat(action.getInfo(bean, request, display)).isTrue();
+            assertThat(display.getLeftPopup().url()).isEqualTo("/clinic" + path + "?providerNo=999997&demographicNo=11");
+            assertThat(display.getRightPopup()).isEqualTo(display.getLeftPopup());
         }
     }
 

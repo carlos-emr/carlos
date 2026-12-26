@@ -68,6 +68,7 @@ import io.github.carlos_emr.carlos.managers.PreferenceManager;
 import io.github.carlos_emr.carlos.managers.PreferenceManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -165,7 +166,7 @@ public class RecordUxService extends AbstractServiceImpl {
         //}
 
         if (securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_newCasemgmt.prescriptions", "r", demographicNo.toString())) {
-            menulist.add(new MenuItemTo1(idCounter++, "Rx", "../rx/choosePatient?demographicNo=" + demographicNo));
+            menulist.add(new MenuItemTo1(idCounter++, "Rx", ".." + RxPageResolver.prescribe(loggedInInfo) + "?demographicNo=" + demographicNo));
             menulist.add(MenuItemTo1.generateStateMenuItem(idCounter++, "Rx", "record.prescript"));
         }
 

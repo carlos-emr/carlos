@@ -25,6 +25,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.BuildInfo;
+import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
@@ -319,7 +320,8 @@ public class ScheduleWorkspaceViewModelAssembler {
         Config config = new Config(page.contextPath(), request.mode().parameter(), request.start().toString(),
                 now.toLocalDate().toString(), ScheduleWallClock.iso(now), request.zoomProvider(), zoomProviderName,
                 request.weekProvider(), request.viewAll(),
-                request.allProviders(), self, canEdit, canDay, canMonth, canSavePreference, settings.startHour(),
+                request.allProviders(), self, RxPageResolver.prescribe(loggedInInfo), canEdit, canDay, canMonth,
+                canSavePreference, settings.startHour(),
                 settings.endHour(), settings.everyMin(), settings.weekendsInWeekView(), settings.showReasonDefault(),
                 settings.toggleReasonByProvider(), settings.displayTimeline(), settings.refreshSeconds(),
                 settings.confirmRiskyDrag(), fullCalendarLocale.isEmpty() ? "en" : fullCalendarLocale,
@@ -473,7 +475,8 @@ public class ScheduleWorkspaceViewModelAssembler {
      * settings and rights: nothing about a patient.
      */
     record Config(String contextPath, String mode, String date, String today, String now, String zoomProvider,
-                  String zoomProviderName, String weekProvider, boolean viewAll, boolean allProviders, String providerNo, boolean canEdit,
+                  String zoomProviderName, String weekProvider, boolean viewAll, boolean allProviders, String providerNo,
+                  String rxPath, boolean canEdit,
                   boolean canDay, boolean canMonth, boolean canSavePreference, int startHour, int endHour,
                   int everyMin, boolean weekends, boolean showReasonDefault, boolean toggleReasonByProvider,
                   boolean displayTimeline, int refreshSeconds, boolean confirmRiskyDrag, String locale,

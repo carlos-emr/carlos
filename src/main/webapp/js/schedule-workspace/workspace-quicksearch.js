@@ -334,7 +334,7 @@
       }));
       badges.appendChild(badge('Rx', 'qs-badge-rx', label('quickSearch.badgePrescriptions', 'Prescriptions'), function (event) {
         event.stopPropagation();
-        root.popupPage(800, 1200, ctx + '/rx/choosePatient?providerNo=' + encodeURIComponent(self)
+        root.popupPage(800, 1200, ctx + (config.rxPath || '/rx/choosePatient') + '?providerNo=' + encodeURIComponent(self)
           + '&demographicNo=' + encodeURIComponent(item.demographicNo));
         hide();
       }));

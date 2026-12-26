@@ -125,6 +125,33 @@ test('an EMPTY block moves to the hidden panel, enables the toggle and is announ
   assert.equal($('cs-announcer').textContent, 'Allergies: no records, moved to hidden sections');
 });
 
+test('CARLOS Rx launches from an empty medication box for the patient whose chart is open', async () => {
+  const box = { id: 'medications', load: () => Promise.resolve({ status: 'EMPTY', items: [] }),
+    toViewModel: () => ({ state: 'EMPTY', items: [] }), render() {} };
+  const { $, card } = await startShell(null, undefined, {
+    carlosRx: true, contextPath: '/clinic', demographicNo: '47', chartContext: 'chart.123',
+    layout: { version: 2, right: ['medications'] }
+  }, { chartSpace: { blocks: { medications: box } } });
+  assert.equal(card.parentNode, $('cs-right'));
+  const link = byClass(card, 'cs-rx-link')[0];
+  assert.equal(link.getAttribute('href'), '/clinic/carlosrx/prescribe?demographicNo=47&chartContext=chart.123');
+  assert.equal(link.getAttribute('rel'), 'noopener');
+  assert.equal(link.getAttribute('target'), '_blank');
+});
+
+test('CARLOS Rx offers allergies only on successful patient reads, after personal opt-in', async () => {
+  for (const json of [OK_JSON, { status: 'EMPTY', items: [] }]) {
+    const { card, $ } = await startShell(json, undefined, { carlosRx: true });
+    assert.equal(card.parentNode, $('cs-right'));
+    assert.equal(byClass(card, 'cs-rx-link')[0].getAttribute('href'), '/carlos/carlosrx/allergies?demographicNo=2');
+  }
+  for (const [json, options] of [[OK_JSON, {}], [OK_JSON, { carlosRx: true, template: { sample: 'test' } }],
+    [{ status: 'NO_ACCESS' }, { carlosRx: true }], [{ status: 'ERROR' }, { carlosRx: true }]]) {
+    const { doc } = await startShell(json, undefined, options);
+    assert.equal(byClass(doc.body, 'cs-rx-link').length, 0);
+  }
+});
+
 test('More boxes shows a chip per box inside it: faded when empty, never draggable without editing', async () => {
   const { $ } = await startShell({ status: 'EMPTY', items: [] });
   assert.equal($('cs-drawer').hidden, false, 'the drawer appears once it holds a box');

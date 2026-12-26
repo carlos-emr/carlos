@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -264,6 +265,33 @@ class ProviderPropertyActionFullFormUnitTest {
         verifyNoInteractions(dao);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"true", "false"})
+    void shouldSwitchCarlosRxOnlyForSignedInProvider_whenChoiceChanges(String value) {
+        request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter("provider_no", "999997");
+        request.setParameter(RxPageResolver.PROPERTY, value);
+        request.setParameter(RxPageResolver.PROPERTY + "_shown", "true".equals(value) ? "false" : "true");
+
+        save();
+
+        verify(dao).saveProp("999998", RxPageResolver.PROPERTY, value);
+        verify(dao, never()).saveProp(eq("999997"), eq(RxPageResolver.PROPERTY), anyString());
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"false", "on", "TRUE", ""})
+    void shouldLeaveCarlosRxAlone_whenOmittedUnchangedOrMalformed(String value) {
+        request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter(RxPageResolver.PROPERTY + "_shown", "false");
+        if (value != null) request.setParameter(RxPageResolver.PROPERTY, value);
+
+        save();
+
+        verify(dao, never()).saveProp(anyString(), eq(RxPageResolver.PROPERTY), anyString());
+    }
+
     @Test
     @DisplayName("Save stores the Schedule Workspace choice the provider changed on this page (#7452)")
     void shouldSaveScheduleWorkspaceChoice_whenProviderChangedIt() {
@@ -374,6 +402,9 @@ class ProviderPropertyActionFullFormUnitTest {
         int form = page.indexOf("<form name=\"UPDATEPRE\"");
         List<Map<String, String>> inputs = inputs(page.substring(form, page.indexOf("</form>", form)));
 
+        assertThat(posted(inputs, RxPageResolver.PROPERTY)).containsExactlyInAnyOrder("radio=true", "radio=false");
+        assertThat(posted(inputs, RxPageResolver.PROPERTY + "_shown"))
+                .containsExactly("hidden=${carlos:forHtmlAttribute(carlosRxEnabled)}");
         assertThat(posted(inputs, UserProperty.SCHEDULE_WORKSPACE_ENABLED)).containsExactlyInAnyOrder(
                 "radio=" + ProviderPropertyAction.CLINIC_DEFAULT_CHOICE, "radio=true", "radio=false");
         assertThat(posted(inputs, UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG))

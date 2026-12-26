@@ -359,7 +359,7 @@ function searchPage(t, slotAnswer, extra = {}) {
     alert: () => assert.fail('a late answer asks the page to say it, which waits for a drag')
   });
   quickSearch.install({
-    config: {contextPath: '/carlos', providerNo: '999998', canEdit: extra.canEdit !== false},
+    config: {contextPath: '/carlos', providerNo: '999998', canEdit: extra.canEdit !== false, rxPath: extra.rxPath},
     api: workspaceApi,
     label: (key, fallback) => fallback,
     today: () => '2026-12-21',
@@ -375,7 +375,7 @@ function searchPage(t, slotAnswer, extra = {}) {
     elements, fetched, searches, timers, opened, alerts, shownDates, settle, json, signedOut,
     sessionsEnded: () => sessionsEnded,
     /** Types a search and lets its debounce and answer run; returns the rows' Appt badges by patient. */
-    async search() {
+    async search(badgeClass = 'qs-badge-appt') {
       elements.quickSearch.value = 'FAKE';
       elements.quickSearch.fire('input');
       timers.pop()();
@@ -383,7 +383,7 @@ function searchPage(t, slotAnswer, extra = {}) {
       const found = [];
       const walk = (parent) => parent.childNodes.forEach((child) => {
         if (child.nodeType === 1) {
-          if (/\bqs-badge-appt\b/.test(child.className)) found.push(child);
+          if (child.className.split(' ').includes(badgeClass)) found.push(child);
           walk(child);
         }
       });
@@ -545,5 +545,16 @@ test('a session that ended during a search or a slot lookup is said so, not take
 test('the stand-in pages of the tests above leave nothing behind', () => {
   for (const [name, original] of Object.entries(ORIGINALS)) {
     assert.equal(globalThis[name], original, name);
+  }
+});
+
+test('Rx in quick search uses the signed-in provider’s entry point and the selected patient', async (t) => {
+  for (const rxPath of [undefined, '/carlosrx/prescribe']) {
+    const page = searchPage(t, null, {rxPath});
+    const [button] = await page.search('qs-badge-rx');
+    let destination;
+    globalThis.popupPage = (height, width, url) => { destination = url; };
+    button.fire('click');
+    assert.equal(destination, '/carlos' + (rxPath || '/rx/choosePatient') + '?providerNo=999998&demographicNo=42');
   }
 });

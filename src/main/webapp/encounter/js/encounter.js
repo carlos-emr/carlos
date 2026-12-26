@@ -143,7 +143,7 @@ function legacyChartUrl(url) {
     if (!encounterConfig.chartContext) return url;
     var target = new URL(url, document.baseURI || window.location.href);
     if (target.origin !== window.location.origin
-            || !/\/(?:encounter\/|rx\/|casemgmt\/|CaseManagement)/.test(target.pathname)) return url;
+            || !/\/(?:encounter\/|rx\/|carlosrx\/|casemgmt\/|CaseManagement)/.test(target.pathname)) return url;
     for (var name of ['demographicNo', 'demographic_no']) {
         if (target.searchParams.getAll(name).some(function (patient) {
             return Number(patient) !== Number(encounterConfig.demographicNo);

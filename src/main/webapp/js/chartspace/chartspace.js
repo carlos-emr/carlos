@@ -439,7 +439,18 @@
     if (typeof cs.setWidgetKeys === 'function') {
       cs.setWidgetKeys(builtKeys);
     }
-    var layout = cs.layout.normalizeLayout(serverLayout, Object.keys(blocks));
+    var rxEnabled = options.carlosRx && options.demographicNo && !template;
+    function chartLayout() {
+      var view = cs.layout.normalizeLayout(serverLayout, Object.keys(blocks));
+      if (rxEnabled) {
+        // An empty list still has a first prescription or allergy to add. Respect explicit tuck/off.
+        ['medications', 'allergies'].forEach(function (id) {
+          if (view.modes[id] === 'auto') view.modes[id] = 'always';
+        });
+      }
+      return view;
+    }
+    var layout = chartLayout();
     var layoutEl = doc.getElementById('cs-layout');
     // Off blocks load too: one that turns out to hold data is shown in the hidden
     // panel, because patient data is never hidden silently.
@@ -468,6 +479,7 @@
     var bodies = {};
     var counts = {};
     var mores = {};
+    var rxLinks = new Map();
     var expandOnHover = options.expandOnHover !== false;
     if (expandOnHover) {
       doc.body.className = (doc.body.className ? doc.body.className + ' ' : '') + 'cs-hover-expand';
@@ -499,6 +511,16 @@
       var head = el('div', 'cs-block-head');
       boxes[id] = box;
       head.appendChild(el('h3', 'cs-block-title', titles[id] || ''));
+      if (rxEnabled && (id === 'medications' || id === 'allergies')) {
+        var link = el('a', 'cs-rx-link text-reset text-nowrap text-decoration-underline', 'CARLOS Rx');
+        var path = id === 'medications' ? '/carlosrx/prescribe' : '/carlosrx/allergies';
+        link.setAttribute('href', options.contextPath + path + '?demographicNo=' + encodeURIComponent(options.demographicNo)
+            + (options.chartContext ? '&chartContext=' + encodeURIComponent(options.chartContext) : ''));
+        link.setAttribute('target', '_blank');
+        link.setAttribute('rel', 'noopener');
+        link.setAttribute('aria-label', (titles[id] || '') + ' — CARLOS Rx');
+        rxLinks.set(id, {head: head, link: link});
+      }
       var count = el('span', 'cs-block-count');
       count.hidden = true;
       head.appendChild(count);
@@ -1271,6 +1293,15 @@
     // With several blocks, the last one to settle overwrites the message.
     function settle(id, state, count) {
       statuses[id] = state;
+      var rx = rxLinks.get(id);
+      if (rx) {
+        // Attach only after this patient's block read succeeds, including on refresh.
+        if (state === 'OK' || state === 'EMPTY') {
+          if (!rx.link.parentNode) rx.head.appendChild(rx.link);
+        } else if (rx.link.parentNode) {
+          rx.head.removeChild(rx.link);
+        }
+      }
       if (state === 'CHANGED') {
         changed();
       }
@@ -1286,7 +1317,8 @@
       }
       // An off block that stays out of the page (no data) is not announced.
       if (announcer && cards[id].parentNode) {
-        announcer.textContent = fmt(i18n[ANNOUNCE[state]], [titles[id] || '', count]);
+        var message = rx && state === 'EMPTY' && cards[id].parentNode !== regions.hidden ? 'announceLoaded' : ANNOUNCE[state];
+        announcer.textContent = fmt(i18n[message], [titles[id] || '', count]);
       }
     }
 
@@ -1296,7 +1328,7 @@
      */
     function relayout(next) {
       serverLayout = next || {};
-      layout = cs.layout.normalizeLayout(serverLayout, Object.keys(blocks));
+      layout = chartLayout();
       ids.forEach(styleBox);
       applyHeader();
       applySizes();

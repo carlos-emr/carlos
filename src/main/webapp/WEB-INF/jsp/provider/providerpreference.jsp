@@ -45,6 +45,7 @@
 
     @since 2002 (original), redesigned 2026-02-14 for consolidated single-page view
 --%>
+<%@ page import="io.github.carlos_emr.carlos.carlosrx.RxPageResolver" %>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
@@ -141,6 +142,7 @@
 
     // ── Bulk-load all UserProperty values into a map for efficient access ──
     Map<String, String> props = propertyDao.getProviderPropertiesAsMap(providerNo);
+    pageContext.setAttribute("carlosRxEnabled", "true".equals(props.get(RxPageResolver.PROPERTY)));
 
     // eChart display settings (section "eChart"): stored value or the setting's default, read through
     // the same resolver the chart uses so a provider with duplicate legacy rows sees what the chart
@@ -872,6 +874,16 @@
     </h2>
     <div id="secRx" class="accordion-collapse collapse" data-bs-parent="#prefAccordion">
         <div class="accordion-body">
+            <div class="pref-row">
+                <div class="pref-label" id="carlosrx-label">CARLOS Rx</div>
+                <div class="pref-value" role="radiogroup" aria-labelledby="carlosrx-label">
+                    <input type="hidden" name="carlosrx.enabled_shown" value="${carlos:forHtmlAttribute(carlosRxEnabled)}">
+                    <label class="pref-yesno" for="carlosrx-true"><input type="radio" id="carlosrx-true"
+                           name="carlosrx.enabled" value="true" ${carlosRxEnabled ? 'checked' : ''}> <fmt:message key="global.yes"/></label>
+                    <label class="pref-yesno" for="carlosrx-false"><input type="radio" id="carlosrx-false"
+                           name="carlosrx.enabled" value="false" ${carlosRxEnabled ? '' : 'checked'}> <fmt:message key="global.no"/></label>
+                </div>
+            </div>
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.printQrCodesRx"/></div>
                 <div class="pref-value">

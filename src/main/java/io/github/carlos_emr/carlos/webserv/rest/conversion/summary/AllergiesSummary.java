@@ -32,6 +32,7 @@ import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.managers.AllergyManager;
+import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.SummaryItemTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.SummaryTo1;
@@ -57,9 +58,10 @@ public class AllergiesSummary implements Summary {
         List<SummaryItemTo1> list = summary.getSummaryItem();
 
         List<Allergy> allergies = allergyManager.getActiveAllergies(loggedInInfo, demographicNo);
+        String entryUrl = ".." + RxPageResolver.allergies(loggedInInfo) + "?demographicNo=" + demographicNo;
         for (Allergy allergy : allergies) {
 
-            SummaryItemTo1 summaryItem = new SummaryItemTo1(allergy.getId(), allergy.getDescription(), "../rx/showAllergy?demographicNo=" + demographicNo, "allergy");
+            SummaryItemTo1 summaryItem = new SummaryItemTo1(allergy.getId(), allergy.getDescription(), entryUrl, "allergy");
 
             if ("1".equalsIgnoreCase(allergy.getSeverityOfReaction())) {
                 //summaryItem.setIndicatorClass("mild");

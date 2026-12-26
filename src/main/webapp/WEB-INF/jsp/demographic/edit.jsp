@@ -43,6 +43,8 @@
     @since 2026-04-04
 --%>
 <%@ taglib prefix="source" tagdir="/WEB-INF/tags" %>
+<%@ page import="io.github.carlos_emr.carlos.carlosrx.RxPageResolver" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="java.util.ResourceBundle" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
@@ -407,7 +409,7 @@
                         </tr>
 
                         <tr>
-                            <td><c:url var="masterRecordLink4" value="/rx/choosePatient">
+                            <td><c:url var="masterRecordLink4" value="<%= RxPageResolver.prescribe(LoggedInInfo.getLoggedInInfoFromSession(request)) %>">
                                         <c:param name="providerNo" value='<%= curProvider_no %>'/>
                                         <c:param name="demographicNo" value='<%= demographic_no %>'/>
                                     </c:url>

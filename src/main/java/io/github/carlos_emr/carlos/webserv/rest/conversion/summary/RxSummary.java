@@ -32,6 +32,7 @@ import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.PrescriptionManager;
+import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.SummaryItemTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.SummaryTo1;
@@ -86,6 +87,7 @@ public class RxSummary implements Summary {
 
         long now = System.currentTimeMillis();
         long month = 1000L * 60L * 60L * 24L * 30L;
+        String entryUrl = ".." + RxPageResolver.prescribe(loggedInInfo) + "?demographicNo=" + demographicNo;
         for (Drug drug : drugList) {
             // Defend the legacy Date-only shape even if a damaged chart has lost source metadata.
             try { CdsMedicationCompatibilityException.requireLegacyCompatible(drug); }
@@ -114,7 +116,7 @@ public class RxSummary implements Summary {
 
             SummaryItemTo1 summaryItem = new SummaryItemTo1(drug.getId(), strTitle, "action", "rx");
             summaryItem.setDate(drug.getRxDate());
-            summaryItem.setAction("../rx/choosePatient?demographicNo=" + demographicNo);  // for now, open the Rx module if the user clicks on any meds.
+            summaryItem.setAction(entryUrl);  // for now, open the Rx module if the user clicks on any meds.
 
             list.add(summaryItem);
             count++;

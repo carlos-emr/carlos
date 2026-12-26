@@ -144,6 +144,12 @@ test('legacy print and Rx popups retain context without leaking it to other pati
   assert.equal(new URL(opened[0].url, 'https://fixture.invalid').searchParams.get('echartid'), '12');
   f.context.popupStart(700, 960, '/carlos/rx/choosePatient?demographicNo=101');
   assert.equal(new URL(opened[1].url, 'https://fixture.invalid').searchParams.get('chartContext'), 'own.program.signature');
+  for (const destination of ['prescribe', 'allergies']) {
+    const path = '/carlos/carlosrx/' + destination;
+    assert.equal(f.context.legacyChartUrl(path + '?demographicNo=101'),
+      path + '?demographicNo=101&chartContext=own.program.signature');
+    assert.equal(f.context.legacyChartUrl(path + '?demographicNo=202'), path + '?demographicNo=202');
+  }
   for (const url of ['https://other.invalid/carlos/rx/choosePatient?demographicNo=101',
     '/carlos/rx/choosePatient?demographicNo=202', '/carlos/provider/appointmentprovideradminday.jsp']) {
     assert.equal(f.context.legacyChartUrl(url), url);
