@@ -201,6 +201,12 @@ public final class RxWriteScript2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         checkPrivilege(loggedInInfo, PRIVILEGE_WRITE);
 
+        // A stale full-page form cannot submit the other open cards' fields. Refuse it before
+        // touching the draft. The prescribing page uses the parameterValue operations above.
+        if (request.getParameter("action") != null) {
+            return reportLegacyRecovery("SearchDrug.js.saveRefused");
+        }
+
         // update* rewrites the staged item and updateAndPrint saves the script, so, like every other
         // Rx write, it is POST-only: CSRFGuard does not check GET, so a cross-origin GET could
         // otherwise drive the write. Checked before the stash is resolved or touched. The staging
@@ -3396,7 +3402,7 @@ public final class RxWriteScript2Action extends ActionSupport {
 
     }
 
-    String action = "";
+    private String action = "";
     int drugId = 0;
     int demographicNo = 0;
     String rxDate = null;       //cnv to Date
@@ -3438,8 +3444,8 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.action;
     }
 
-    @StrutsParameter
-    public void setAction(String RHS) {
+    // The retired full-page editor must never bind its update/print selector from a request.
+    void setAction(String RHS) {
         this.action = RHS;
     }
 

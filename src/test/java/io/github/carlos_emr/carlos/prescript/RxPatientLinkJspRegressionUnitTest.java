@@ -59,6 +59,23 @@ class RxPatientLinkJspRegressionUnitTest {
     }
 
     @Test
+    void shouldKeepSearchOnThePrescribingPage_afterFollowingGenericOrClassLinks() throws IOException {
+        String chooser = read("rx/ChooseDrug.jsp");
+        assertThat(chooser.lines().filter(line -> line.contains("/rx/searchDrug?")).toList())
+                .hasSize(3).allSatisfy(link -> assertThat(link).contains("demographicNo=", "rx2=${rxPopup}"));
+        assertThat(chooser).contains("name=\"rx2\" value=\"true\"", "window.opener.setSearchedDrug(");
+
+        String mappings = Files.readString(JSP_ROOT.resolve("../classes/struts-prescription.xml"));
+        assertThat(mappings).doesNotContain("/rx/WriteScript.jsp");
+        for (String route : new String[]{"chooseDrug", "WriteScript", "writeScript", "stash", "useFavorite",
+                "addFavoriteWriteScript", "rePrescribe"}) {
+            int start = mappings.indexOf("<action name=\"rx/" + route + "\"");
+            assertThat(mappings.substring(start, mappings.indexOf("</action>", start))).as(route)
+                    .contains("/WEB-INF/jsp/rx/SearchDrug3.jsp");
+        }
+    }
+
+    @Test
     @DisplayName("should name the patient on every static-script link")
     void shouldNamePatient_onEveryStaticScriptLink() throws IOException {
         for (String jsp : new String[] {"casemgmt/prescriptions.jsp", "rx/PrintDrugProfile2.jsp", "rx/ListDrugs.jsp",
