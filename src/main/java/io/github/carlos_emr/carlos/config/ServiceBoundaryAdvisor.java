@@ -74,6 +74,16 @@ public abstract class ServiceBoundaryAdvisor extends StaticMethodMatcherPointcut
         beanName = name;
     }
 
+    /**
+     * Validates the advisor registration during startup, after Spring supplies its bean name.
+     * The factory must contain a definition under that name with the infrastructure role and
+     * exactly one {@link AbstractAutoProxyCreator} to apply the advice once.
+     *
+     * @param beanFactory the owning {@link ConfigurableListableBeanFactory}
+     * @throws ClassCastException if the factory does not support definition and type lookup
+     * @throws org.springframework.beans.factory.NoSuchBeanDefinitionException if the named definition is missing
+     * @throws IllegalStateException if the role is wrong or the creator count is not one
+     */
     @Override
     public final void setBeanFactory(BeanFactory beanFactory) {
         var factory = (ConfigurableListableBeanFactory) beanFactory;
