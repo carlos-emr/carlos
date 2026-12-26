@@ -22,6 +22,15 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.mockStatic;
+
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.webserv.rest.AuditProbe;
+import org.apache.cxf.message.MessageImpl;
+import org.apache.cxf.phase.PhaseInterceptorChain;
+import org.springframework.aop.framework.Advised;
+import org.springframework.mock.web.MockHttpServletRequest;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -65,9 +74,24 @@ class RestProviderLoggingAdviceScopeUnitTest {
             AopConfigUtils.registerAspectJAnnotationAutoProxyCreatorIfNecessary(context);
             AopConfigUtils.forceAutoProxyCreatorToUseClassProxying(context);
             context.registerBean(WebServiceLoggingAdvice.class);
+            context.registerBean(AuditProbe.class);
             providers.forEach(provider -> context.registerBean(provider.getName(), provider));
 
             context.refresh();
+
+            AuditProbe probe = context.getBean(AuditProbe.class);
+            assertThat(AopUtils.isCglibProxy(probe)).isTrue();
+            assertThat(AopUtils.isAopProxy(((Advised) probe).getTargetSource().getTarget())).isFalse();
+            var message = new MessageImpl();
+            message.put("HTTP.REQUEST", new MockHttpServletRequest("GET", "/probe"));
+            try (var chain = mockStatic(PhaseInterceptorChain.class);
+                    var log = mockStatic(LogAction.class)) {
+                chain.when(PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+                assertThat(probe.read()).isEqualTo("ok");
+                log.verify(() -> LogAction.addLogSynchronousInNewTransaction(
+                        argThat(row -> "REST WS: AuditProbe.read".equals(row.getAction()))));
+                log.verifyNoMoreInteractions();
+            }
 
             for (Class<?> provider : providers) {
                 assertThat(AopUtils.isAopProxy(context.getBean(provider.getName())))
