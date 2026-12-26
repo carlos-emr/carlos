@@ -27,221 +27,33 @@
 
 package io.github.carlos_emr.carlos.form;
 
-import java.sql.ResultSet;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.sql.SQLException;
-import java.util.Date;
-import java.util.List;
 import java.util.Properties;
 
-import io.github.carlos_emr.Misc;
-import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
-import io.github.carlos_emr.carlos.commn.model.Allergy;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+/**
+ * JPA-backed form record for the Discharge Summary clinical form ({@code formDischargeSummary}),
+ * retaining the CAISI record loader and action-URL contract used by
+ * {@code formDischargeSummary.jsp} and {@code formDischargeSummaryPrint.jsp}.
+ */
+public class FrmDischargeSummaryRecord extends ClinicalForm {
 
-import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
-import io.github.carlos_emr.carlos.util.UtilDateUtilities;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+    public FrmDischargeSummaryRecord() {
+        super(ClinicalForms.DISCHARGE_SUMMARY);
+    }
 
-public class FrmDischargeSummaryRecord extends FrmRecord {
-    private static Logger logger = MiscUtils.getLogger();
+    FrmDischargeSummaryRecord(ClinicalFormService service) {
+        super(ClinicalForms.DISCHARGE_SUMMARY, service);
+    }
 
+    @Override
     public Properties getCaisiFormRecord(int demographicNo, int existingID, int providerNo, int programNo) {
-        Properties props = new Properties();
-        if (existingID <= 0) {
-
-            String sql0 = "SELECT name AS programName FROM program WHERE id=?";
-
-            try {
-                try (ResultSet rs0 = LegacyJdbcQuery.getPreparedResultSet(sql0, programNo)) {
-                    if (rs0.next()) {
-                        props.setProperty("programName", Misc.getString(rs0, "programName"));
-                    }
-                }
-            } catch (SQLException e) {
-                // TODO Auto-generated catch block
-                logger.error("", e);
-            }
-
-
-            String sql = "SELECT demographic_no, CONCAT(CONCAT(last_name, ', '), first_name) AS clientName, year_of_birth, month_of_birth, date_of_birth, CONCAT(hin,ver) AS ohip FROM demographic WHERE demographic_no = ?";
-
-
-            try {
-                try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, demographicNo)) {
-                    if (rs.next()) {
-                        Date dob = UtilDateUtilities.calcDate(Misc.getString(rs, "year_of_birth"), Misc.getString(rs, "month_of_birth"),
-                                Misc.getString(rs, "date_of_birth"));
-                        props.setProperty("demographic_no", Misc.getString(rs, "demographic_no"));
-                        props.setProperty("formCreated", UtilDateUtilities.DateToString(new Date(),
-                                "yyyy/MM/dd"));
-                        //props.setProperty("formEdited",
-                        // UtilDateUtilities.DateToString(new Date(), "yyyy-MM-dd
-                        // HH:mm:ss"));
-                        props.setProperty("birthDate", UtilDateUtilities.DateToString(dob, "yyyy/MM/dd"));
-                        props.setProperty("clientName", Misc.getString(rs, "clientName"));
-                        props.setProperty("ohip", Misc.getString(rs, "ohip"));
-                    }
-                }
-            } catch (SQLException e) {
-                // TODO Auto-generated catch block
-                logger.error("", e);
-            }
-
-
-            String sql1 = "SELECT CONCAT(CONCAT(last_name,', '),first_name) AS providerName FROM provider WHERE provider_no=?";
-
-
-            try {
-                try (ResultSet rs1 = LegacyJdbcQuery.getPreparedResultSet(sql1, providerNo)) {
-                    if (rs1.next()) {
-                        props.setProperty("providerName", rs1.getString("providerName"));
-                    }
-                }
-            } catch (SQLException e) {
-                // TODO Auto-generated catch block
-                logger.error("", e);
-            }
-
-
-            String sql2 = "SELECT admission_date,discharge_date,admission_notes FROM admission where client_id=? and program_id=? and admission_status='current' ORDER BY admission_date DESC ";
-
-
-            try {
-                try (ResultSet rs2 = LegacyJdbcQuery.getPreparedResultSet(sql2, demographicNo, programNo)) {
-                    if (rs2.next()) {
-                        if (rs2.isFirst()) {
-                            String admitDate = Misc.getString(rs2, "admission_date").substring(0, 10);
-                            String admitDate_r = admitDate.replace("-", "/");
-                            props.setProperty("admitDate", admitDate_r);
-
-                        }
-                    }
-                }
-            } catch (SQLException e) {
-                // TODO Auto-generated catch block
-                logger.error("", e);
-            }
-
-
-            AllergyDao allergyDao = (AllergyDao) SpringUtils.getBean(AllergyDao.class);
-            List<Allergy> allergies = allergyDao.findAllergies(demographicNo);
-            StringBuilder allergiesString = new StringBuilder();
-            for (Allergy allergy : allergies) {
-                if (allergiesString.length() != 0) {
-                    allergiesString.append(",");
-                }
-
-                allergiesString.append(allergy.getDescription());
-            }
-
-            props.setProperty("allergies", allergiesString.toString());
-
-            StringBuilder issues = new StringBuilder();
-
-
-            String sql4 = "SELECT issue_id from casemgmt_issue where demographic_no=? and resolved=0";
-
-            try (ResultSet rs4 = LegacyJdbcQuery.getPreparedResultSet(sql4, demographicNo)) {
-                while (rs4.next()) {
-
-                    String sql5 = "SELECT description from issue where issue_id=?";
-                    try (ResultSet rs5 = LegacyJdbcQuery.getPreparedResultSet(sql5, rs4.getInt("issue_id"))) {
-                        if (rs5.next()) {
-                            if (rs4.isFirst()) {
-                                issues.append(Misc.getString(rs5, "description"));
-                            } else {
-                                issues.append(";");
-                                issues.append(Misc.getString(rs5, "description"));
-                            }
-                        }
-                    }
-
-                }
-            } catch (SQLException e) {
-
-                logger.error("", e);
-            } finally {
-                props.setProperty("currentIssues", issues.toString());
-            }
-
-
-            StringBuilder prescriptions = new StringBuilder();
-            String sql5 = "SELECT special from drugs where demographic_no=? and archived=0 ORDER BY rx_date DESC, drugid DESC";
-
-            try (ResultSet rs5 = LegacyJdbcQuery.getPreparedResultSet(sql5, demographicNo)) {
-                while (rs5.next()) {
-                    if (rs5.isFirst()) {
-                        prescriptions.append(Misc.getString(rs5, "special"));
-                    } else {
-                        //prescriptions.append(";");
-                        prescriptions.append(Misc.getString(rs5, "special"));
-                    }
-                }
-                props.setProperty("prescriptionSummary", prescriptions.toString());
-            } catch (SQLException e) {
-
-                logger.error("", e);
-            }
-
-
-        } else {
-
-
-            String sql = "SELECT * FROM formDischargeSummary WHERE demographic_no = ? AND ID = ?";
-
-            try {
-                props = (new FrmRecordHelp()).getFormRecord(sql, demographicNo, existingID);
-            } catch (SQLException e) {
-                logger.error("", e);
-            }
-
-        }
-
-
-        return props;
-    }
-
-
-    public Properties getFormRecord(LoggedInInfo loggedInInfo, int demographicNo, int existingID) throws SQLException {
-        Properties props = new Properties();
-        if (existingID <= 0) {
-
-            String sql = "SELECT demographic_no, CONCAT(CONCAT(last_name, ', '), first_name) AS clientName, year_of_birth, month_of_birth, date_of_birth FROM demographic WHERE demographic_no = ?";
-            try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, demographicNo)) {
-                if (rs.next()) {
-                    Date dob = UtilDateUtilities.calcDate(Misc.getString(rs, "year_of_birth"), Misc.getString(rs, "month_of_birth"),
-                            Misc.getString(rs, "date_of_birth"));
-                    props.setProperty("demographic_no", Misc.getString(rs, "demographic_no"));
-                    props.setProperty("formCreated", UtilDateUtilities.DateToString(new Date(),
-                            "yyyy/MM/dd"));
-                    //props.setProperty("formEdited",
-                    // UtilDateUtilities.DateToString(new Date(), "yyyy-MM-dd
-                    // HH:mm:ss"));
-                    props.setProperty("birthDate", UtilDateUtilities.DateToString(dob, "yyyy/MM/dd"));
-                    props.setProperty("clientName", Misc.getString(rs, "clientName"));
-                }
-            }
-        } else {
-            String sql = "SELECT * FROM formDischargeSummary WHERE demographic_no = ? AND ID = ?";
-            props = (new FrmRecordHelp()).getFormRecord(sql, demographicNo, existingID);
-        }
-
-        return props;
-    }
-
-    public int saveFormRecord(Properties props) throws SQLException {
-        String demographic_no = props.getProperty("demographic_no");
-        //
-        String sql = "SELECT * FROM formDischargeSummary WHERE demographic_no=? AND ID=0";
-
-        return ((new FrmRecordHelp()).saveFormRecord(props, sql, demographic_no));
+        return service().loadDischargeSummaryCaisi(demographicNo, existingID, providerNo, programNo);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    @Override
     public String findActionValue(String submit) throws SQLException {
         if (submit != null && submit.equalsIgnoreCase("print")) {
             return "print";
@@ -256,24 +68,14 @@ public class FrmDischargeSummaryRecord extends FrmRecord {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    @Override
     public String createActionURL(String where, String action, String demoId, String formId) throws SQLException {
-        String temp = null;
-
         if (action.equalsIgnoreCase("print")) {
-            temp = where + "?demoNo=" + demoId + "&formId=" + formId; // + "&study_no=" + studyId +
-            // "&study_link" + studyLink;
+            return where + "?demoNo=" + demoId + "&formId=" + formId;
         } else if (action.equalsIgnoreCase("save")) {
-            temp = where + "?demographic_no=" + demoId + "&formId=" + formId; // "&study_no=" +
-            // studyId +
-            // "&study_link" +
-            // studyLink; //+
-        } else if (action.equalsIgnoreCase("exit")) {
-            temp = where;
+            return where + "?demographic_no=" + demoId + "&formId=" + formId;
         } else {
-            temp = where;
+            return where;
         }
-
-        return temp;
     }
-
 }

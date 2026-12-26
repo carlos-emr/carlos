@@ -23,7 +23,10 @@ final class FormVersionEdits {
         var query = builder.createQuery(Date.class);
         var form = query.from(entity);
         var edited = form.<Date>get("formEdited");
-        query.select(edited).where(builder.equal(form.get("demographicNo"), patient),
+        var demographicNo = form.get("demographicNo");
+        Object patientKey = Long.class.equals(demographicNo.getJavaType())
+                ? Long.valueOf(patient) : Integer.valueOf(patient);
+        query.select(edited).where(builder.equal(demographicNo, patientKey),
                 builder.greaterThanOrEqualTo(edited, from));
         // Typed JPA CriteriaQuery (not a SQL string); patient and from are Criteria bind parameters.
         // nosemgrep: java.lang.security.audit.formatted-sql-string-deepsemgrep.formatted-sql-string-deepsemgrep
