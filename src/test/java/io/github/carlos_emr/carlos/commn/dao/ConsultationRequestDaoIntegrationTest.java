@@ -116,6 +116,34 @@ public class ConsultationRequestDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @DisplayName("should store an edit that is still unwritten when the attachments of the same save lock the request")
+    void shouldStoreUnwrittenEdit_whenAttachmentSyncLocksTheRequest() {
+        Integer id = createConsultRequest(DEMO_1, "1", createSpecialist("FAKE-Edit", "FAKE-Specialist")).getId();
+        entityManager.flush();
+        entityManager.clear();
+        Date followUp = java.sql.Date.valueOf("2027-01-09");
+
+        // The order of an Update: lock and change the request, then lock it again for each attachment type.
+        ConsultationRequest edited = consultationRequestDao.lockForEdit(id);
+        edited.setFollowUpDate(followUp);
+        edited.setReasonForReferral("FAKE changed reason");
+        consultationRequestDao.merge(edited);
+        ConsultationRequest first = consultationRequestDao.lockForAttachmentSync(id);
+        assertThat(first.getReasonForReferral()).isEqualTo("FAKE changed reason");
+        assertThat(first).isSameAs(edited);
+        // What the save still changes after an attachment lock belongs to it as well.
+        edited.setStatus("2");
+        assertThat(consultationRequestDao.lockForAttachmentSync(id)).isSameAs(edited);
+
+        entityManager.flush();
+        entityManager.clear();
+        ConsultationRequest stored = entityManager.find(ConsultationRequest.class, id);
+        assertThat(stored.getFollowUpDate()).isEqualTo(followUp);
+        assertThat(stored.getReasonForReferral()).isEqualTo("FAKE changed reason");
+        assertThat(stored.getStatus()).isEqualTo("2");
+    }
+
+    @Test
     @DisplayName("should lock only consultationRequests without joining specialist or contact tables")
     void shouldLockOnlyConsultationRequestRow_whenLockingForEditOrAttachmentSync() {
         List<String> statements = new ArrayList<>();

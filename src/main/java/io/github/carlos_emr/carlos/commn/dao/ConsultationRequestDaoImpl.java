@@ -417,6 +417,9 @@ public class ConsultationRequestDaoImpl extends AbstractDaoImpl<ConsultationRequ
     @Override
     @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public ConsultationRequest lockForEdit(Integer id) {
+        if (id != null) {
+            detachIfManaged(id);
+        }
         return lockRootRow(id);
     }
 
@@ -426,15 +429,14 @@ public class ConsultationRequestDaoImpl extends AbstractDaoImpl<ConsultationRequ
     }
 
     /**
-     * Evicts any L1-cached request for {@code id} and locks only {@code consultationRequests} with
-     * {@code FOR UPDATE}, so eager {@code professionalSpecialists} and {@code DemographicContact}
-     * associations are not joined into the locking read and stale L1 state is bypassed.
+     * Locks only {@code consultationRequests} with {@code FOR UPDATE}, so eager {@code professionalSpecialists}
+     * and {@code DemographicContact} associations are not joined into the locking read. A request this
+     * transaction already holds stays the managed one: the query first writes its pending changes.
      */
     private ConsultationRequest lockRootRow(Integer id) {
         if (id == null) {
             return null;
         }
-        detachIfManaged(id);
         List<ConsultationRequest> rows = entityManager.createQuery(
                         "SELECT c FROM ConsultationRequest c WHERE c.id = :id", ConsultationRequest.class)
                 .setParameter("id", id)
@@ -443,6 +445,7 @@ public class ConsultationRequestDaoImpl extends AbstractDaoImpl<ConsultationRequ
         return rows.isEmpty() ? null : rows.get(0);
     }
 
+    /** Drops the loaded request, and every change to it not written yet, so that the next read sees the stored row. */
     private void detachIfManaged(Integer id) {
         SessionImplementor session;
         try {
