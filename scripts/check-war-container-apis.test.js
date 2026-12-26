@@ -30,10 +30,13 @@ def jar_bytes(entries):
     return buf.getvalue()
 if spec.get("exploded"):
     root = spec["path"]
+    os.makedirs(root, exist_ok=True)
     for entry in spec.get("classes", []):
         target = os.path.join(root, "WEB-INF", "classes", *entry.split("/"))
         os.makedirs(os.path.dirname(target), exist_ok=True)
         open(target, "wb").write(b"x")
+    for name, entries in spec.get("outside", {}).items():
+        open(os.path.join(root, name), "wb").write(jar_bytes(entries))
     lib = os.path.join(root, "WEB-INF", "lib")
     os.makedirs(lib, exist_ok=True)
     for name, entries in spec.get("jars", {}).items():
@@ -41,6 +44,8 @@ if spec.get("exploded"):
 else:
     with zipfile.ZipFile(spec["path"], "w") as war:
         war.writestr("WEB-INF/web.xml", b"<web-app/>")
+        for name, entries in spec.get("outside", {}).items():
+            war.writestr(name, jar_bytes(entries))
         for entry in spec.get("classes", []):
             war.writestr("WEB-INF/classes/" + entry, b"x")
         for name, entries in spec.get("jars", {}).items():
@@ -220,3 +225,25 @@ test('the shared rules mirror Tomcat 11\'s class-loader filter and keep JSTL wit
     'META-INF/services/jakarta.websocket.server.ServerEndpointConfig$Configurator']);
   assert.ok(rules.requiredClasses.includes('jakarta/servlet/jsp/jstl/core/Config.class'));
 });
+
+test('rejects repackaged AspectJ classes including multi-release entries', () => withTempDir(directory => {
+  const war = build({ path: path.join(directory, 'carlos.war'),
+    jars: { ...JSTL, 'other.jar': ['META-INF/versions/17/org/aspectj/lang/Signature.class'] } });
+  const result = check(war);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /other.jar.*org\.aspectj/);
+}));
+
+test('ECJ and adapters are refused by name or content, even outside the class path', () => withTempDir(directory => {
+  for (const exploded of [false, true]) {
+    const war = build({ exploded, path: path.join(directory, exploded ? 'app' : 'app.war'),
+      jars: { ...JSTL, 'ecj-3.21.0.jar': [], 'drools-ecj.jar': [], 'jasperreports-jdt-7.1.0.jar': [],
+        'shaded.jar': ['META-INF/versions/25/org/eclipse/jdt/Example.class'] },
+      outside: { 'ecj.jar': [], 'tools.jar': ['org/eclipse/jdt/compiler/config.properties'] } });
+    const result = check(war);
+    assert.equal(result.status, 1, result.stderr);
+    for (const name of ['ecj-3.21.0.jar', 'drools-ecj.jar', 'jasperreports-jdt-7.1.0.jar', 'shaded.jar', 'ecj.jar', 'tools.jar']) {
+      assert.ok(result.stderr.includes(name + ': forbidden Eclipse'), result.stderr);
+    }
+  }
+}));

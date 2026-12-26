@@ -268,6 +268,8 @@
                     scheduleRights, LoggedInInfo.getLoggedInInfoFromSession(request), "_day")
                     || io.github.carlos_emr.carlos.providers.gate.ViewProviderControl2Action.mayOpenWorkspace(
                     scheduleRights, LoggedInInfo.getLoggedInInfoFromSession(request), "_month"));
+    pageContext.setAttribute("canEditProviderColour",
+            scheduleRights.hasPrivilege(loggedInInfo, "_pref", "w", null));
 
     // eForm groups for the favourite group dropdown
     ArrayList<HashMap<String, String>> eformGroups = EFormUtil.getEFormGroups();
@@ -1080,6 +1082,18 @@
     </h2>
     <div id="secDisplay" class="accordion-collapse collapse" data-bs-parent="#prefAccordion">
         <div class="accordion-body">
+
+            <%-- Provider colour (managed via dedicated setProviderColour action) --%>
+            <c:if test="${canEditProviderColour}">
+            <div class="pref-row">
+                <div class="pref-label"><fmt:message key="provider.setColour.msgProviderColour"/></div>
+                <div class="pref-value">
+                    <a href="${pageContext.request.contextPath}/setProviderColour" class="pref-link" target="_blank" rel="noopener noreferrer">
+                        <i class="fas fa-palette" aria-hidden="true"></i> <fmt:message key="provider.setColour.title"/>
+                    </a>
+                </div>
+            </div>
+            </c:if>
 
             <%-- Encounter window sizing --%>
             <div class="pref-row">

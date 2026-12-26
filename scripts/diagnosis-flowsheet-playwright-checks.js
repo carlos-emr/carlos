@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Coverage plan §2.5: diagnosis search/add/resolve/delete and the clinical
 // flowsheet the diagnosis enables. Never seed the diagnosis being tested.
-const { assert, withExpectedDialogs } = require('./lib/playwright-harness');
+const { assert, sqlString, withExpectedDialogs } = require('./lib/playwright-harness');
 const { clickAndAwaitReload } = require('./lib/playwright-ui');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 
@@ -30,10 +30,27 @@ async function workflow(s) {
   });
   await s.step('diagnosis enables a clinical flowsheet and measurement entry', async () => {
     await chart.close();
+    // 135 days is four completed months regardless of month length. The diab2
+    // template generates separate rules for the value and review interval (#7430).
+    sql.execute(`INSERT INTO measurements (type, demographicNo, providerNo, dataField, measuringInstruction,
+      comments, dateObserved, dateEntered) VALUES ('BMI', ${patient}, ${sqlString(s.provider)}, '27.5',
+      '', '', CURDATE() - INTERVAL 135 DAY, NOW())`);
     chart = await s.chart();
     const link = chart.locator('a[onclick*="ViewTemplateFlowSheet"][onclick*="template=diab2\'"]').first();
     await link.waitFor({ state: 'visible' });
     const flowsheet = await s.popup(chart, link, 'clinical-flowsheet');
+    const bmi = flowsheet.locator('#BMI .preventionProcedure p').filter({ hasText: /BMI:\s*27\.5/ });
+    await bmi.waitFor({ state: 'visible' });
+    assert(await bmi.evaluate(p => getComputedStyle(p).backgroundColor) === 'rgb(255, 165, 0)',
+      'The high BMI reading was not highlighted orange');
+    assert(await flowsheet.locator('#BMI .headPrevention p.noborder').evaluate(
+      p => getComputedStyle(p).backgroundColor) === 'rgb(255, 255, 0)',
+      'The BMI review reminder was not highlighted yellow');
+    await flowsheet.locator('a[onclick*="recomList"]').click();
+    const reminders = flowsheet.locator('#recomList');
+    await reminders.waitFor({ state: 'visible' });
+    assert(/BMI\s+hasn't been reviewed in 4 months/.test(await reminders.innerText()),
+      'The four-month BMI review reminder was missing');
     const add = flowsheet.locator('a[onclick*="ViewAddMeasurementData"][onclick*="measurement=A1C"]').first();
     const entry = await s.popup(flowsheet, add, 'flowsheet-measurement');
     assert(await entry.locator('[name="inputType-0"]').inputValue() === 'A1C', 'Flowsheet opened the wrong measurement');

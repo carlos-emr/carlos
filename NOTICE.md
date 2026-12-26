@@ -1,5 +1,9 @@
 # CARLOS EMR - Project Notice
 
+<!-- The following identifiers cover this document only. -->
+<!-- SPDX-FileCopyrightText: 2026 CARLOS Contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
 ## Project Identity
 
 CARLOS (Clinical Assisting Recording Ledger Open Source) is an independent
@@ -84,8 +88,8 @@ CARLOS logo and shares its licence.
 The numbered, Empty Room and Confirmed
 appointment icons and their [generator](scripts/generate-appointment-icons.js)
 are AGPL-3.0-or-later, copyright 2026 CARLOS Contributors. The original
-McMaster appointment icons and their signed and verified variants are
-recorded under GPL-2.0-or-later.
+McMaster appointment icons, their signed and verified variants and the
+inherited interface icons are recorded under GPL-3.0-or-later.
 
 The [interface image generator](scripts/generate-interface-icons.js) and its
 44 images are copyright 2026 CARLOS Contributors and licensed under

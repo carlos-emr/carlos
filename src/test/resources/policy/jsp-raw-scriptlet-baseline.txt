@@ -557,7 +557,7 @@
 2	0	src/main/webapp/WEB-INF/jsp/prevention/test_case.jsp
 32	0	src/main/webapp/WEB-INF/jsp/provider/UserPreferences.jsp
 4	0	src/main/webapp/WEB-INF/jsp/provider/appointmentPregnancy.jspf
-217	2	src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp
+212	2	src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp
 120	10	src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminmonth.jsp
 68	0	src/main/webapp/WEB-INF/jsp/provider/cpp_preferences.jsp
 1	0	src/main/webapp/WEB-INF/jsp/provider/er_clerk.jsp

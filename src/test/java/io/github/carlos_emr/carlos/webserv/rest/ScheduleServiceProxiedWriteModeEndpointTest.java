@@ -49,6 +49,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.springframework.aop.config.AopConfigUtils;
 import org.springframework.aop.support.AopUtils;
+import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.support.GenericApplicationContext;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -99,10 +100,11 @@ class ScheduleServiceProxiedWriteModeEndpointTest extends CarlosRestTestBase {
         injectDependency(service, "securityInfoManager", securityInfoManager);
 
         context = new GenericApplicationContext();
-        // What <aop:aspectj-autoproxy proxy-target-class="true"/> registers in applicationContext.xml.
-        AopConfigUtils.registerAspectJAnnotationAutoProxyCreatorIfNecessary(context);
+        // What <tx:annotation-driven proxy-target-class="true"/> registers in applicationContext.xml.
+        AopConfigUtils.registerAutoProxyCreatorIfNecessary(context);
         AopConfigUtils.forceAutoProxyCreatorToUseClassProxying(context);
-        context.registerBean(WebServiceLoggingAdvice.class);
+        context.registerBean(WebServiceLoggingAdvice.class,
+                definition -> definition.setRole(BeanDefinition.ROLE_INFRASTRUCTURE));
         context.registerBean("scheduleService", ScheduleService.class, () -> service);
         context.refresh();
 

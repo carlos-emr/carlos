@@ -515,6 +515,10 @@
     <dispatcher>REQUEST</dispatcher>
   </filter-mapping>
 
+    <!-- Establish and verify the runtime compilers before loading any clinical rules. -->
+    <listener>
+        <listener-class>io.github.carlos_emr.carlos.drools.CompilerStartupListener</listener-class>
+    </listener>
     <!-- Keep the same session lock across servlet request wrappers. -->
     <listener>
         <listener-class>org.springframework.web.util.HttpSessionMutexListener</listener-class>
