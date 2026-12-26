@@ -29,14 +29,13 @@ import io.github.carlos_emr.carlos.webserv.rest.util.WebServiceLoggingAdvice;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.Advisor;
-import org.springframework.aop.aspectj.annotation.AnnotationAwareAspectJAutoProxyCreator;
 import org.springframework.aop.config.AopConfigUtils;
 import org.springframework.aop.framework.ProxyProcessorSupport;
+import org.springframework.aop.framework.autoproxy.InfrastructureAdvisorAutoProxyCreator;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.ConfigurationClassPostProcessor;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Process production configuration without instantiating the web application or connecting to a database. */
@@ -48,7 +47,7 @@ class AdviceWiringUnitTest {
         try (var context = new AnnotationConfigApplicationContext()) {
             var reader = new XmlBeanDefinitionReader(context);
             OscarSpringContextLoader.resolveConfigLocations(null).forEach(reader::loadBeanDefinitions);
-            verifyInfrastructure(context, 8);
+            verifyInfrastructure(context, 10);
             assertThat(context.getDefaultListableBeanFactory().getBeanNamesForType(WebServiceLoggingAdvice.class, true, false)).hasSize(1);
         }
     }
@@ -67,7 +66,7 @@ class AdviceWiringUnitTest {
         try (var context = new AnnotationConfigApplicationContext()) {
             context.getEnvironment().setActiveProfiles(profile);
             context.register(configuration);
-            verifyInfrastructure(context, 1);
+            verifyInfrastructure(context, 2);
         }
     }
 
@@ -80,7 +79,7 @@ class AdviceWiringUnitTest {
 
         String creator = AopConfigUtils.AUTO_PROXY_CREATOR_BEAN_NAME;
         assertThat(factory.getBeanNamesForType(ProxyProcessorSupport.class, true, false)).containsExactly(creator);
-        assertThat(factory.getType(creator, false)).isEqualTo(AnnotationAwareAspectJAutoProxyCreator.class);
+        assertThat(factory.getType(creator, false)).isEqualTo(InfrastructureAdvisorAutoProxyCreator.class);
         var defaults = factory.getBeanDefinition("org.springframework.aop.framework.autoproxy.defaultProxyConfig");
         assertThat(defaults.getPropertyValues().get("proxyTargetClass")).isEqualTo(true);
         assertThat(factory.getBeanNamesForType(CdsFreshAuthorizationReadAspect.class, true, false)).hasSize(1);

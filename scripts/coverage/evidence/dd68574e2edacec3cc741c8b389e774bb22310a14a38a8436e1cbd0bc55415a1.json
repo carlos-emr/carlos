@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "392e0685615593762c12a74171198fa8e5ababd0",
+  "comparisonSha256": "f341beed113d3c3ad28595ac17fd3c1f4f9ba385965ab1db0fb7225bb0e3e83a",
+  "baselineCommit": "cb84e770e4fb22c8a372587d8dcc4bac2ff400a2",
+  "baselineSourceTree": "392e0685615593762c12a74171198fa8e5ababd0",
+  "baselineReportSha256": "3b75316786404d4dc9a53636d874368375f7c082c0731d9c7d094354167ef78b",
+  "baselineLane": "focused JaCoCo measurement (OpenJDK 25, report/Drools/BC billing test suites)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/CreateBillingReport2Action.java": {
+      "executableLines": 257,
+      "lines": 55.6420233463035,
+      "instructions": 47.78694673668417,
+      "branches": 27.63157894736842,
+      "sourceBlob": "11533b27a459c8e52fa10e6e87bf6283de7ee4c1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/drools/CompilerStartupListener.java": {
+      "executableLines": 80,
+      "lines": 90.0,
+      "instructions": 91.12903225806451,
+      "branches": 78.94736842105263,
+      "sourceBlob": "c2261107fe20252a905e0607190299b547b30c0b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/drools/DroolsHelper.java": {
+      "executableLines": 103,
+      "lines": 73.7864077669903,
+      "instructions": 73.19034852546918,
+      "branches": 63.04347826086956,
+      "sourceBlob": "fe3e6443bddb50ced889f1a39754a82bcf98263a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicCompilerCheck.java": {
+      "executableLines": 25,
+      "lines": 80.0,
+      "instructions": 81.9047619047619,
+      "branches": 85.71428571428571,
+      "sourceBlob": "0ccd0ba7d286c3a51eca0db5b1e8c8338adf7676"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/JdkReportCompiler.java": {
+      "executableLines": 72,
+      "lines": 90.27777777777777,
+      "instructions": 80.04640371229698,
+      "branches": 56.81818181818182,
+      "sourceBlob": "b13281d318a253f5358291cee0bd4f26dabb9c05"
+    }
+  }
+}

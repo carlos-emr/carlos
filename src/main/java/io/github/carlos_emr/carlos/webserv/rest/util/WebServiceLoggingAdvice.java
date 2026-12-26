@@ -1,5 +1,6 @@
 /**
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -22,43 +23,32 @@
  * Ontario, Canada
  
  * <p>
+ * Modifications by CARLOS Contributors, 2026.
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
-import jakarta.ws.rs.core.Response;
-
+import io.github.carlos_emr.carlos.commn.model.OscarLog;
+import io.github.carlos_emr.carlos.config.ServiceBoundaryAdvisor;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.GenericRestResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+import jakarta.ws.rs.core.Response;
+import java.lang.reflect.Method;
+import org.aopalliance.intercept.MethodInvocation;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.cxf.message.Message;
 import org.apache.cxf.phase.PhaseInterceptorChain;
 import org.apache.logging.log4j.Logger;
-import org.aspectj.lang.ProceedingJoinPoint;
-import org.aspectj.lang.Signature;
-import org.aspectj.lang.annotation.Around;
-import org.aspectj.lang.annotation.Aspect;
-import org.aspectj.lang.annotation.Pointcut;
-import io.github.carlos_emr.carlos.commn.model.OscarLog;
-import org.springframework.core.Ordered;
-import org.springframework.core.annotation.Order;
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.context.annotation.Role;
 import org.springframework.stereotype.Component;
-
-import io.github.carlos_emr.carlos.log.LogAction;
-
-
-// TODO Consider moving this configuration into XML
-// TODO Consider dropping this in favour of POJO aspects
-// This needs a bit of work. The output looks like
-//  "2013-04-25 14:44:34,884 INFO  [WebServiceLoggingAdvice:66] Logging access for execution(OscarSearchResponse io.github.carlos_emr.carlos.rest.webserv.PharmacyService.getPharmacies(Integer,Integer))"
-// which isn't very informative..but it's a first stab.
-
 
 /**
  * Writes the access audit record of every REST service call.
@@ -72,26 +62,17 @@ import io.github.carlos_emr.carlos.log.LogAction;
  * <ol>
  *   <li>{@link #ORDER} puts this advice outside the transaction advisor, so the record is written
  *       after the resource transaction has committed or rolled back, and a failed commit is
- *       recorded as a failure. Spring orders an unordered aspect <em>inside</em> the transaction
- *       advisor, which is what this must not fall back to.</li>
+ *       recorded as a failure.</li>
  *   <li>The record is written through
  *       {@link LogAction#addLogSynchronousInNewTransaction(OscarLog)}, which opens a transaction
  *       of its own. That holds even if a transaction is open around this advice after all.</li>
  * </ol>
  */
-@Aspect
 @Component
-@Order(WebServiceLoggingAdvice.ORDER)
-public class WebServiceLoggingAdvice {
+@Role(BeanDefinition.ROLE_INFRASTRUCTURE)
+public class WebServiceLoggingAdvice extends ServiceBoundaryAdvisor {
 
-    /**
-     * Precedence of this advice on a REST resource proxy: ahead of (outside) every other advisor,
-     * the transaction advisor in particular. {@code <tx:annotation-driven>} in
-     * {@code applicationContext.xml} and {@code spring_jpa.xml} declares that advisor's order; it
-     * must stay numerically greater than this value.
-     */
-    public static final int ORDER = Ordered.HIGHEST_PRECEDENCE + 100;
-
+    private static final String REST_PACKAGE = "io.github.carlos_emr.carlos.webserv.rest";
     private static Logger logger = MiscUtils.getLogger();
 
     /** Audit provider for a call with no authenticated caller. */
@@ -100,16 +81,15 @@ public class WebServiceLoggingAdvice {
     /** Width of log.content in the deployed MariaDB schema. */
     private static final int CONTENT_LIMIT = 80;
 
-    @Pointcut("execution(public * io.github.carlos_emr.carlos.webserv.rest.*.*(..))")
-    public void pointcut() {
-        // Pointcut marker only; AspectJ never executes this body.
+    @Override
+    public boolean matches(Method method, Class<?> targetClass) {
+        return isPublicAndDeclaredBy(method, targetClass,
+                type -> !type.isMemberClass() && REST_PACKAGE.equals(type.getPackageName()));
     }
 
-    private String getServiceCallDescription(ProceedingJoinPoint joinpoint) {
-        Signature signature = joinpoint.getSignature();
-        String type = signature.getDeclaringType().getSimpleName();
-        String methodName = signature.getName();
-        return type + "." + methodName;
+    private String getServiceCallDescription(MethodInvocation invocation) {
+        Method method = invocation.getMethod();
+        return method.getDeclaringClass().getSimpleName() + "." + method.getName();
     }
 
     /**
@@ -119,14 +99,14 @@ public class WebServiceLoggingAdvice {
      * (see {@link #resolveAuditProviderNo(HttpServletRequest)}), or {@code "N/A"} when there is
      * none. Resolving the caller never creates a session and never changes the call's outcome.</p>
      */
-    @Around("execution(public * io.github.carlos_emr.carlos.webserv.rest.*.*(..))")
-    public Object logAccess(ProceedingJoinPoint joinpoint) throws Throwable {
-        // Log only the service.method name (never the joinpoint argument values, which can
+    @Override
+    public Object invoke(MethodInvocation invocation) throws Throwable {
+        // Log only the service.method name (never the invocation argument values, which can
         // carry PHI or OAuth-derived context) and only at DEBUG so this diagnostic logging is
         // disabled in production by default. The access record itself is still captured in the
         // OscarLog audit store below.
         if (logger.isDebugEnabled()) {
-            logger.debug("REST WS access: {}", getServiceCallDescription(joinpoint));
+            logger.debug("REST WS access: {}", getServiceCallDescription(invocation));
         }
 
         // Resolved before proceed() and outside the try: an audit lookup failure after a successful
@@ -136,17 +116,17 @@ public class WebServiceLoggingAdvice {
 
         Object result;
         try {
-            result = joinpoint.proceed();
+            result = invocation.proceed();
         } catch (Throwable t) {
             logger.debug("WS Failure", t);
 
-            logAccess(joinpoint, "REST WS: FAILURE: " + getServiceCallDescription(joinpoint), request, providerNo,
+            logAccess(invocation, "REST WS: FAILURE: " + getServiceCallDescription(invocation), request, providerNo,
                     false);
             throw t;
         }
         // Outside the try: by now the resource transaction has committed, so a problem writing the
         // success record must not be reported as a FAILURE of the call, let alone rethrown.
-        logAccess(joinpoint, "REST WS: " + getServiceCallDescription(joinpoint), request, providerNo,
+        logAccess(invocation, "REST WS: " + getServiceCallDescription(invocation), request, providerNo,
                 answered(result));
         return result;
     }
@@ -204,7 +184,7 @@ public class WebServiceLoggingAdvice {
      *     the patient in its patient column: the recent-patient lists count each such record as an opened chart. The
      *     record of a refused or failed call names the patient in its data.
      */
-    private void logAccess(ProceedingJoinPoint joinpoint, String action, HttpServletRequest request,
+    private void logAccess(MethodInvocation invocation, String action, HttpServletRequest request,
                            String providerNo, boolean answered) {
         try {
             OscarLog log = new OscarLog();
@@ -215,7 +195,7 @@ public class WebServiceLoggingAdvice {
             String url = request.getRequestURL().toString();
             String identifiers = RestAuditIdentifiers.describe(request);
             if (answered) {
-                log.setDemographicId(RestAuditIdentifiers.patient(joinpoint, request));
+                log.setDemographicId(RestAuditIdentifiers.patient(invocation, request));
             }
             if (url.codePointCount(0, url.length()) > CONTENT_LIMIT) {
                 // Keep the searchable prefix and put the complete URL (without the query)

@@ -7,16 +7,16 @@ package io.github.carlos_emr.carlos.webserv.rest.util;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.QueryParam;
 import java.lang.annotation.Annotation;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.aopalliance.intercept.MethodInvocation;
 import org.apache.cxf.message.Message;
 import org.apache.cxf.phase.PhaseInterceptorChain;
 import org.apache.cxf.transport.http.AbstractHTTPDestination;
-import org.aspectj.lang.ProceedingJoinPoint;
-import org.aspectj.lang.reflect.MethodSignature;
 
 /**
  * What a REST call was about, for its access audit row: the identifiers it passed as request parameters, and the
@@ -88,19 +88,24 @@ public final class RestAuditIdentifiers {
      *
      * @return Integer the patient, or {@code null} when the call opened no chart or does not say whose
      */
-    static Integer patient(ProceedingJoinPoint call, HttpServletRequest request) {
+    static Integer patient(MethodInvocation call, HttpServletRequest request) {
         if (request.getAttribute(OPENED_PATIENT) instanceof Integer opened) {
             return opened;
         }
-        if (!(call.getSignature() instanceof MethodSignature signature)
-                || NO_CHART.contains(signature.getDeclaringType().getSimpleName() + "." + signature.getName())) {
+        Method method = call.getMethod();
+        if (method == null
+                || NO_CHART.contains(method.getDeclaringClass().getSimpleName() + "." + method.getName())) {
             return null;
         }
-        Annotation[][] annotations = signature.getMethod().getParameterAnnotations();
-        for (int i = 0; i < annotations.length; i++) {
+        Annotation[][] annotations = method.getParameterAnnotations();
+        Object[] arguments = call.getArguments();
+        if (arguments == null) {
+            return null;
+        }
+        for (int i = 0; i < annotations.length && i < arguments.length; i++) {
             for (Annotation annotation : annotations[i]) {
                 if (annotation instanceof QueryParam parameter && PATIENT.contains(parameter.value())) {
-                    return call.getArgs()[i] instanceof Integer patient && patient > 0 ? patient : null;
+                    return arguments[i] instanceof Integer patient && patient > 0 ? patient : null;
                 }
             }
         }

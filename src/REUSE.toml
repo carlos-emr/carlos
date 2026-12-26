@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 CARLOS Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 version = 1
 
 # Images made for CARLOS in 2026, which cannot carry a notice of their own.
@@ -357,6 +359,52 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "GPL-2.0-or-later"
 
+# Spring bean definitions inherited from OSCAR through OpenO. The original
+# definitions predate CARLOS (69c9d5578d6, e7b3410e905, 35e70db49f5,
+# 0c21373b36a and 29483e00657). Retain the GPL for the combined files.
+[[annotations]]
+path = [
+  "main/resources/applicationContext.xml",
+  "main/resources/applicationContextJobs.xml",
+  "main/resources/applicationContextREST.xml",
+  "main/resources/spring_jpa.xml",
+  "main/resources/spring_ws.xml",
+]
+SPDX-FileCopyrightText = [
+  "OSCAR and OpenO EMR contributors",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# The deployment descriptor predates CARLOS (4c202f5b1d9). It follows
+# the GPL later-version choice for inherited files in NOTICE.md.
+[[annotations]]
+path = "main/webapp/WEB-INF/web.xml"
+SPDX-FileCopyrightText = [
+  "OSCAR, OpenO EMR and OpenOSP contributors",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# The baseline in cb0060a107d copies the OSCAR report from 1b988b53d4b.
+[[annotations]]
+path = [
+  "main/resources/oscar/oscarBilling/ca/on/reports/end_year_statement_report.jrxml",
+  "test/resources/jasper-5692-baseline/end_year_statement_report.jrxml",
+]
+SPDX-FileCopyrightText = [
+  "2011, 2014 OSCAR contributors",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# Record the existing long-form grant without changing the source blob
+# used by the measured coverage floor.
+[[annotations]]
+path = "main/java/io/github/carlos_emr/carlos/drools/DroolsHelper.java"
+precedence = "aggregate"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
 # Application files written for CARLOS in 2026 that stay as they are: JSON cannot hold a comment,
 # the letter templates and their help page are copied to each clinic and recognized by checksum,
 # the starter letter is offered for download, and the service file is part of the CDS import
@@ -386,9 +434,11 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 # checksum that a test or the clean-room evidence holds. A new sample is added here by name.
 [[annotations]]
 path = [
+  "test/resources/advised-methods.txt",
   "test/resources/cds-export/legacy-job-document-v1.json",
   "test/resources/cds-export/legacy-medication-preparation-duration-days.json",
   "test/resources/cds-spec/coverage.json",
+  "test/resources/compiler-results.txt",
   "test/resources/demographic/cds-performance-proof-shape.json",
   "test/resources/eform/retired-lab-ds-stub-sendbeacon.js",
   "test/resources/encounter/saved-encounter-before-templates.ser",
