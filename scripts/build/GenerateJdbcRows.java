@@ -137,7 +137,7 @@ final class GenerateJdbcRows {
         var source = new StringBuilder();
         source.append("// Generated from ").append(api.getName())
                 .append(" by scripts/build/GenerateJdbcRows.java.\n")
-                .append("// SPDX-License-Identifier: AGPL-3.0-or-later\n")
+                .append("// SPDX-License-Identifier: GPL-3.0-or-later\n")
                 .append("package io.github.carlos_emr.carlos.utility;\n\n")
                 .append("@SuppressWarnings(\"deprecation\")\n")
                 .append(annotations)

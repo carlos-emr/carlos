@@ -126,7 +126,6 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
     // Standard DataSource metadata
     private final AtomicReference<PrintWriter> logWriter = new AtomicReference<>();
-    private volatile int loginTimeout;
 
     private void requireUninitialized(String setting) {
         if (hikariDataSource.get() != null || initializing) {
@@ -309,7 +308,8 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
     public synchronized void setMaxWaitMillis(long maxWaitMillis) {
         long effective = CarlosHikariPoolBridge.normalizeConnectionTimeout(maxWaitMillis);
-        CarlosHikariPoolBridge.updateConnectionTimeout(hikariDataSource.get(), effective);
+        CarlosHikariPoolBridge.updateConnectionTimeout(
+                hikariDataSource.get(), effective, TimeUnit.SECONDS.toMillis(validationSeconds));
         this.maxWaitMillis = effective;
     }
 
@@ -325,8 +325,13 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
      */
     public synchronized void setMaxLifetimeMillis(long maxLifetimeMillis) {
         long effective = CarlosHikariPoolBridge.normalizeLifetime(maxLifetimeMillis);
-        CarlosHikariPoolBridge.updateMaxLifetime(hikariDataSource.get(), effective);
+        HikariDataSource pool = hikariDataSource.get();
+        CarlosHikariPoolBridge.updateMaxLifetime(pool, effective);
         this.maxLifetimeMillis = effective;
+        if (pool != null) {
+            this.leakDetectionThresholdMillis = CarlosHikariPoolBridge.normalizeLeakDetection(
+                    this.leakDetectionThresholdMillis, effective);
+        }
     }
 
     public synchronized long getMaxLifetimeMillis() {
@@ -353,8 +358,11 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
      * @param leakDetectionThresholdMillis threshold in milliseconds before logging a leak warning
      */
     public synchronized void setLeakDetectionThresholdMillis(long leakDetectionThresholdMillis) {
-        long effective = CarlosHikariPoolBridge.normalizeLeakDetection(leakDetectionThresholdMillis);
-        CarlosHikariPoolBridge.updateLeakDetectionThreshold(hikariDataSource.get(), effective);
+        HikariDataSource pool = hikariDataSource.get();
+        long effective = pool == null
+                ? CarlosHikariPoolBridge.normalizeLeakDetection(leakDetectionThresholdMillis, 0L)
+                : CarlosHikariPoolBridge.normalizeLeakDetection(leakDetectionThresholdMillis, maxLifetimeMillis);
+        CarlosHikariPoolBridge.updateLeakDetectionThreshold(pool, effective, maxLifetimeMillis);
         this.leakDetectionThresholdMillis = effective;
     }
 
@@ -425,11 +433,18 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                 }
                 throw failure;
             }
-            if (!publishInitializedPool(created, plan.settings())) {
-                created.close();
-                throw new SQLException(CLOSED_DATA_SOURCE_ERROR);
+            boolean published = false;
+            try {
+                published = publishInitializedPool(created, plan.settings());
+                if (!published) {
+                    throw new SQLException(CLOSED_DATA_SOURCE_ERROR);
+                }
+                return created;
+            } finally {
+                if (!published) {
+                    created.close();
+                }
             }
-            return created;
         }
     }
 
@@ -491,20 +506,21 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             CarlosHikariPoolBridge.updateMinIdle(created, clampedMinIdle, maxTotal);
         }
         minIdle = clampedMinIdle;
-        boolean waitChanged = maxWaitMillis != initial.connectionTimeoutMs();
-        if (waitChanged) {
-            CarlosHikariPoolBridge.updateConnectionTimeout(created, maxWaitMillis);
-        }
         long currentValidationMs = TimeUnit.SECONDS.toMillis(validationSeconds);
-        if (waitChanged || currentValidationMs != initial.validationTimeoutMs()) {
-            CarlosHikariPoolBridge.updateValidationTimeout(created, currentValidationMs, maxWaitMillis);
+        if (maxWaitMillis != initial.connectionTimeoutMs()
+                || currentValidationMs != initial.validationTimeoutMs()) {
+            CarlosHikariPoolBridge.updateConnectionTimeout(created, maxWaitMillis, currentValidationMs);
         }
         if (maxLifetimeMillis != initial.maxLifetimeMs()) {
             CarlosHikariPoolBridge.updateMaxLifetime(created, maxLifetimeMillis);
         }
-        if (leakDetectionThresholdMillis != initial.leakDetectionThresholdMs()) {
-            CarlosHikariPoolBridge.updateLeakDetectionThreshold(created, leakDetectionThresholdMillis);
+        long effectiveLeak = CarlosHikariPoolBridge.normalizeLeakDetection(
+                leakDetectionThresholdMillis, maxLifetimeMillis);
+        if (effectiveLeak != CarlosHikariPoolBridge.normalizeLeakDetection(
+                initial.leakDetectionThresholdMs(), initial.maxLifetimeMs())) {
+            CarlosHikariPoolBridge.updateLeakDetectionThreshold(created, effectiveLeak, maxLifetimeMillis);
         }
+        leakDetectionThresholdMillis = effectiveLeak;
     }
 
     public int getNumActive() {
@@ -780,12 +796,17 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
     public static void releaseThreadConnections() {
         OwnerState threadConnections = connections.get();
-        if (threadConnections != null) {
-            closeTrackedConnections(threadConnections, "Error closing jdbc connection.");
-            trackedThreadConnectionSets.remove(threadConnections);
+        try {
+            if (threadConnections != null) {
+                try {
+                    closeTrackedConnections(threadConnections, "Error closing jdbc connection.");
+                } finally {
+                    trackedThreadConnectionSets.remove(threadConnections);
+                }
+            }
+        } finally {
+            connections.remove();
         }
-
-        connections.remove();
     }
 
     private static void closeTrackedConnections(OwnerState threadConnections, String errorMessage) {
@@ -797,7 +818,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                 if (!c.isClosed()) {
                     c.close();
                 }
-            } catch (SQLException e) {
+            } catch (SQLException | RuntimeException e) {
                 logger.error(errorMessage, e);
             }
         }
@@ -814,8 +835,11 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             trackedThreadSets = trackedThreadConnectionSets.toArray(new OwnerState[0]);
         }
         for (OwnerState threadConnections : trackedThreadSets) {
-            closeTrackedConnections(threadConnections, "Error closing tracked thread jdbc connection during shutdown.");
-            trackedThreadConnectionSets.remove(threadConnections);
+            try {
+                closeTrackedConnections(threadConnections, "Error closing tracked thread jdbc connection during shutdown.");
+            } finally {
+                trackedThreadConnectionSets.remove(threadConnections);
+            }
         }
 
         Connection[] trackedConnections;
@@ -829,7 +853,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                 if (!c.isClosed()) {
                     c.close();
                 }
-            } catch (SQLException e) {
+            } catch (SQLException | RuntimeException e) {
                 logger.error("Error closing tracked jdbc connection during shutdown.", e);
             }
         }
@@ -905,13 +929,16 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     }
 
     @Override
-    public void setLoginTimeout(int seconds) {
-        this.loginTimeout = seconds;
+    public void setLoginTimeout(int seconds) throws SQLException {
+        if (seconds != 0) {
+            throw new SQLFeatureNotSupportedException(
+                    "Login timeout is not supported; configure maxWaitMillis and driver connectTimeout instead");
+        }
     }
 
     @Override
     public int getLoginTimeout() {
-        return loginTimeout;
+        return 0;
     }
 
     @Override
@@ -924,20 +951,12 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         if (iface.isInstance(this)) {
             return iface.cast(this);
         }
-        HikariDataSource pool = hikariDataSource.get();
-        if (pool != null && iface.isInstance(pool)) {
-            return iface.cast(pool);
-        }
         throw new SQLException("Not a wrapper for " + iface.getName());
     }
 
     @Override
     public boolean isWrapperFor(Class<?> iface) {
-        if (iface.isInstance(this)) {
-            return true;
-        }
-        HikariDataSource pool = hikariDataSource.get();
-        return pool != null && iface.isInstance(pool);
+        return iface.isInstance(this);
     }
 
     /**
@@ -1643,19 +1662,22 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             if (!claimed.compareAndSet(false, true)) {
                 return;
             }
+            Connection target = delegate;
             try {
-                try {
-                    delegate.abort(executor);
-                } catch (SQLException | RuntimeException | Error failure) {
-                    discardAfterFailure(failure);
-                    throw failure;
-                }
+                target.abort(executor);
                 if (ownerPool != null) {
                     CarlosHikariPoolBridge.tryEvict(ownerPool.hikariDataSource.get(), pooledConnection);
                 }
-            } finally {
-                untrackAfterClose();
+            } catch (SQLException | RuntimeException | Error failure) {
+                if (isDelegateClosedAfterFailure(target, failure) || discardAfterFailure(failure)) {
+                    untrackAfterClose();
+                } else {
+                    claimed.set(false);
+                    pinForCloseRecovery();
+                }
+                throw failure;
             }
+            untrackAfterClose();
         }
 
         @Override

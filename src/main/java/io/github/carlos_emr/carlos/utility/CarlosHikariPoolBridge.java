@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: AGPL-3.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.utility;
@@ -209,7 +209,7 @@ public final class CarlosHikariPoolBridge {
         long effectiveMaxLifetime = normalizeLifetime(settings.maxLifetimeMs());
         long effectiveKeepalive = normalizeKeepalive(settings.keepaliveTimeMs(), effectiveMaxLifetime);
         long effectiveIdleTimeout = normalizeIdleTimeout(effectiveMaxLifetime);
-        long effectiveLeakDetection = normalizeLeakDetection(settings.leakDetectionThresholdMs());
+        long effectiveLeakDetection = normalizeLeakDetection(settings.leakDetectionThresholdMs(), effectiveMaxLifetime);
 
         HikariConfig config = new HikariConfig();
         config.setPoolName("carlos-hikari-" + POOL_SEQUENCE.incrementAndGet());
@@ -314,15 +314,14 @@ public final class CarlosHikariPoolBridge {
         }
     }
 
-    /** Updates connection checkout timeout on an active HikariCP pool if open. */
-    public static void updateConnectionTimeout(HikariDataSource pool, long maxWaitMillis) {
+    /** Updates connection checkout timeout and reconciles validation timeout on an active HikariCP pool if open. */
+    public static void updateConnectionTimeout(
+            HikariDataSource pool, long maxWaitMillis, long validationTimeoutMs) {
         HikariConfigMXBean mxBean = openConfigBean(pool);
         if (mxBean != null) {
             long effectiveTimeout = normalizeConnectionTimeout(maxWaitMillis);
             mxBean.setConnectionTimeout(effectiveTimeout);
-            if (mxBean.getValidationTimeout() > effectiveTimeout) {
-                mxBean.setValidationTimeout(effectiveTimeout);
-            }
+            mxBean.setValidationTimeout(normalizeValidationTimeout(validationTimeoutMs, effectiveTimeout));
         }
     }
 
@@ -345,16 +344,20 @@ public final class CarlosHikariPoolBridge {
                 if (currentIdle > 0L && currentIdle >= effectiveLifetime) {
                     mxBean.setIdleTimeout(normalizeIdleTimeout(effectiveLifetime));
                 }
+                if (mxBean.getLeakDetectionThreshold() > effectiveLifetime) {
+                    mxBean.setLeakDetectionThreshold(effectiveLifetime);
+                }
             }
             mxBean.setMaxLifetime(effectiveLifetime);
         }
     }
 
     /** Updates leak detection threshold on an active HikariCP pool if open. */
-    public static void updateLeakDetectionThreshold(HikariDataSource pool, long leakDetectionMs) {
+    public static void updateLeakDetectionThreshold(
+            HikariDataSource pool, long leakDetectionMs, long maxLifetimeMs) {
         HikariConfigMXBean mxBean = openConfigBean(pool);
         if (mxBean != null) {
-            mxBean.setLeakDetectionThreshold(normalizeLeakDetection(leakDetectionMs));
+            mxBean.setLeakDetectionThreshold(normalizeLeakDetection(leakDetectionMs, maxLifetimeMs));
         }
     }
 
@@ -448,11 +451,13 @@ public final class CarlosHikariPoolBridge {
         return DEFAULT_IDLE_TIMEOUT_MS;
     }
 
-    static long normalizeLeakDetection(long configuredMs) {
+    static long normalizeLeakDetection(long configuredMs, long maxLifetimeMs) {
         if (configuredMs <= 0L) {
             return 0L;
         }
-        return Math.max(MIN_HIKARI_LEAK_DETECTION_MS, configuredMs);
+        long effective = Math.max(MIN_HIKARI_LEAK_DETECTION_MS, configuredMs);
+        long effectiveLifetime = normalizeLifetime(maxLifetimeMs);
+        return effectiveLifetime > 0L ? Math.min(effective, effectiveLifetime) : effective;
     }
 
     private static String toTransactionIsolationName(int isolation) {
