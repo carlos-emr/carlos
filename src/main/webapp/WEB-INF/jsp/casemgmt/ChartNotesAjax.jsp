@@ -44,6 +44,7 @@
 <%@page buffer="1024kb" %>
 <% response.setBufferSize(1024 * 1024); %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@page import="io.github.carlos_emr.carlos.carlosrx.RxPageResolver" %>
 <%@page import="io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown" %>
 <%@page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver" %>
 
@@ -155,6 +156,7 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
     // was entered last, so taking it only when it was this chart's still changed the same chart's
     // edit warnings with the order its windows were opened in (issue #4673).
     String provNo = EncounterPatientContext.entryProvider(request, loggedInInfo, chartPatientNo);
+    String rxModulePath = RxPageResolver.modulePath(loggedInInfo);
     // Note formatting (NoteMarkdown, #4349) is OSCAR 19's opt-in: the clinic property
     // encounter.render_markdown, then the viewing provider's own "Format notes" setting.
     boolean renderMarkdown = SpringUtils.getBean(EchartDisplayPreferenceResolver.class)
@@ -535,7 +537,7 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                 }
 
                 if (rx != null) {
-                    String url = request.getContextPath() + "/rx/ViewStaticScript2?demographicNo=" + SafeEncode.forUriComponent(String.valueOf(rx.getDemographicNo())) + "&regionalIdentifier=" + SafeEncode.forUriComponent(StringUtils.noNull(rx.getRegionalIdentifier())) + "&cn=" + SafeEncode.forUriComponent(StringUtils.noNull(rx.getCustomName()));
+                    String url = request.getContextPath() + rxModulePath + "/ViewStaticScript2?demographicNo=" + SafeEncode.forUriComponent(String.valueOf(rx.getDemographicNo())) + "&regionalIdentifier=" + SafeEncode.forUriComponent(StringUtils.noNull(rx.getRegionalIdentifier())) + "&cn=" + SafeEncode.forUriComponent(StringUtils.noNull(rx.getCustomName()));
             %>
             <div class="view-links"
                  style="<%=(note.isDocument()||note.isCpp()||note.isEformData()||note.isEncounterForm()||note.isInvoice())?(bgColour):""%>">

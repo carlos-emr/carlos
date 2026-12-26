@@ -31,6 +31,7 @@
 
 <%-- Updated by Eugene Petruhin on 16 dec 2008 while fixing #2434234 --%>
 
+<%@ page import="io.github.carlos_emr.carlos.carlosrx.RxPageResolver" %>
 <%@ taglib prefix="source" tagdir="/WEB-INF/tags" %>
 <%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
 <%
@@ -50,6 +51,7 @@
         response.sendError(403);
         return;
     }
+    String rxModulePath = RxPageResolver.modulePath(prescriber);
     request.setAttribute("prescriptionViewer", prescriber.getLoggedInProviderNo());
     request.setAttribute("prescriptionProgram", new io.github.carlos_emr.carlos.encounter.data.EctProgram(session)
             .prescriptionProgram(prescriber.getLoggedInProviderNo()));
@@ -91,7 +93,7 @@ Prescriptions
                                           demoNo="${carlos:forHtmlAttribute(param.demographicNo)}"
                                           programId="${carlos:forHtmlAttribute(requestScope.prescriptionProgram)}">
                     <a <%= styleColor%> target="_blank"
-                                        href="<%= request.getContextPath() %>/rx/ViewStaticScript2?demographicNo=${carlos:forUriComponent(prescription.demographicId)}&regionalIdentifier=${carlos:forUriComponent(prescription.regionalIdentifier)}&cn=${carlos:forUriComponent(prescription.customName)}">
+                                        href="<%= request.getContextPath() + rxModulePath %>/ViewStaticScript2?demographicNo=${carlos:forUriComponent(prescription.demographicId)}&regionalIdentifier=${carlos:forUriComponent(prescription.regionalIdentifier)}&cn=${carlos:forUriComponent(prescription.customName)}">
                         ${carlos:forHtml(prescription.special)}
                     </a>
                 </caisirole:SecurityAccess>

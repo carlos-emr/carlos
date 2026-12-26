@@ -53,11 +53,13 @@ class RxPageResolverUnitTest extends CarlosUnitTestBase {
 
         var optedIn = provider("999998");
         assertThat(RxPageResolver.prescribe(optedIn)).isEqualTo("/carlosrx/prescribe");
+        assertThat(RxPageResolver.modulePath(optedIn)).isEqualTo("/carlosrx");
         assertThat(RxPageResolver.allergies(optedIn)).isEqualTo("/carlosrx/allergies");
         assertThat(RxPageResolver.prescribe(provider("999997"))).isEqualTo("/rx/choosePatient");
         assertThat(RxPageResolver.allergies(provider("999997"))).isEqualTo("/rx/showAllergy");
         choice.setValue("false");
         assertThat(RxPageResolver.prescribe(optedIn)).isEqualTo("/rx/choosePatient");
+        assertThat(RxPageResolver.modulePath(optedIn)).isEqualTo("/rx");
     }
 
     @ParameterizedTest

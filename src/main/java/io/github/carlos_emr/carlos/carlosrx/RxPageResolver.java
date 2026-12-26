@@ -50,6 +50,11 @@ public final class RxPageResolver {
         }
     }
 
+    /** Context-relative base for shared route names, such as the saved prescription view. */
+    public static String modulePath(LoggedInInfo info) {
+        return enabled(info) ? "/carlosrx" : "/rx";
+    }
+
     /** Context-relative prescribing entry point. */
     public static String prescribe(LoggedInInfo info) {
         return enabled(info) ? "/carlosrx/prescribe" : "/rx/choosePatient";

@@ -49,7 +49,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RxPatientLinkJspRegressionUnitTest {
 
     private static final Path JSP_ROOT = Path.of("src/main/webapp/WEB-INF/jsp");
-    private static final Pattern STATIC_SCRIPT_LINK = Pattern.compile("/rx/ViewStaticScript2\\?[^\"']*");
+    private static final Pattern STATIC_SCRIPT_LINK = Pattern.compile("/ViewStaticScript2\\?[^\"']*");
 
     private static final String DIRECT_BEAN_GUARD =
             "if (bean == null || !bean.isValid()) { response.sendRedirect(\"error.html\"); return; }";
@@ -71,6 +71,20 @@ class RxPatientLinkJspRegressionUnitTest {
             }
             assertThat(found).as(jsp).isPositive();
         }
+    }
+
+    @Test
+    void shouldKeepSavedPrescriptionFilters_whenSwitchingTheChartRxModule() throws IOException {
+        assertThat(read("casemgmt/ChartNotesAjax.jsp")).contains(
+                "rxModulePath = RxPageResolver.modulePath(loggedInInfo)",
+                "rxModulePath + \"/ViewStaticScript2?demographicNo=\" + SafeEncode.forUriComponent(String.valueOf(rx.getDemographicNo()))",
+                "&regionalIdentifier=\" + SafeEncode.forUriComponent(StringUtils.noNull(rx.getRegionalIdentifier()))",
+                "&cn=\" + SafeEncode.forUriComponent(StringUtils.noNull(rx.getCustomName()))");
+        assertThat(read("casemgmt/prescriptions.jsp")).contains(
+                "rxModulePath = RxPageResolver.modulePath(prescriber)",
+                "rxModulePath %>/ViewStaticScript2?demographicNo=${carlos:forUriComponent(prescription.demographicId)}"
+                        + "&regionalIdentifier=${carlos:forUriComponent(prescription.regionalIdentifier)}"
+                        + "&cn=${carlos:forUriComponent(prescription.customName)}");
     }
 
     @Test
