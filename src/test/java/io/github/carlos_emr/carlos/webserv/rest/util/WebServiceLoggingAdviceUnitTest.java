@@ -286,6 +286,14 @@ class WebServiceLoggingAdviceUnitTest {
     }
 
     @Test
+    void shouldKeepNotApplicable_whenSessionHasNoPrincipal() throws Throwable {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getSession(false)).thenReturn(mock(HttpSession.class));
+
+        assertThat(auditRecordForSuccessfulCall(request).getProviderNo()).isEqualTo("N/A");
+    }
+
+    @Test
     @DisplayName("records the authenticated provider on the FAILURE audit record too")
     void shouldRecordProvider_onFailureRecord() throws Throwable {
         HttpServletRequest request = mock(HttpServletRequest.class);

@@ -25,16 +25,28 @@ package io.github.carlos_emr.carlos.config;
 import io.github.carlos_emr.carlos.demographic.cds.security.CdsFreshAuthorizationReadAspect;
 import io.github.carlos_emr.carlos.webserv.rest.AuditProbe;
 import io.github.carlos_emr.carlos.webserv.rest.util.WebServiceLoggingAdvice;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
+import org.aopalliance.intercept.MethodInvocation;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.config.AopConfigUtils;
 import org.springframework.aop.framework.autoproxy.DefaultAdvisorAutoProxyCreator;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.orm.jpa.EntityManagerHolder;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @Tag("unit")
 class ServiceBoundaryAdvisorUnitTest {
@@ -81,6 +93,46 @@ class ServiceBoundaryAdvisorUnitTest {
             context.register(CdsFreshAuthorizationReadAspect.class);
             assertThatThrownBy(context::refresh).isInstanceOf(NoSuchBeanDefinitionException.class)
                     .hasMessageContaining("EntityManagerFactory");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRestoreViewAndPreservePrimaryFailure_whenAuthorizationLeaksAContext(boolean fails)
+            throws Throwable {
+        var factory = mock(EntityManagerFactory.class);
+        var beans = new DefaultListableBeanFactory();
+        beans.registerSingleton("entityManagerFactory", factory);
+        var advisor = new CdsFreshAuthorizationReadAspect(beans.getBeanProvider(EntityManagerFactory.class));
+        var view = new EntityManagerHolder(mock(EntityManager.class));
+        var leaked = mock(EntityManager.class);
+        when(leaked.isOpen()).thenReturn(true);
+        var operation = mock(MethodInvocation.class);
+        var denied = new SecurityException("denied");
+        when(operation.proceed()).thenAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.hasResource(factory)).isFalse();
+            TransactionSynchronizationManager.bindResource(factory, new EntityManagerHolder(leaked));
+            if (fails) {
+                throw denied;
+            }
+            return null;
+        });
+
+        TransactionSynchronizationManager.bindResource(factory, view);
+        try {
+            if (fails) {
+                assertThatThrownBy(() -> advisor.invoke(operation)).isSameAs(denied);
+                assertThat(denied.getSuppressed()).singleElement()
+                        .isInstanceOf(IllegalStateException.class);
+            } else {
+                assertThatThrownBy(() -> advisor.invoke(operation))
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessage("CDS_AUTHORIZATION_CONTEXT_NOT_RETIRED");
+            }
+            verify(leaked).close();
+            assertThat(TransactionSynchronizationManager.getResource(factory)).isSameAs(view);
+        } finally {
+            TransactionSynchronizationManager.unbindResourceIfPossible(factory);
         }
     }
 
