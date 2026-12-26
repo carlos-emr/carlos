@@ -8,8 +8,8 @@
     "branches": 100.0,
     "missedLines": [],
     "missedBranchLines": [],
-    "executableLines": 34,
-    "sourceBlob": "433b19f5fb446f768a790a1d288431180efd25a5"
+    "executableLines": 28,
+    "sourceBlob": "b5be9e38b99da0f4bf051ccdc14471ccf78d5e44"
   },
-  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
 }

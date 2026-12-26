@@ -3,20 +3,18 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/ClaimReportOperation.java",
   "kind": "floor",
   "floor": {
-    "lines": 98.7012987012987,
-    "instructions": 99.19246298788694,
-    "branches": 91.07142857142857,
-    "missedLines": [
-      148
-    ],
+    "lines": 100.0,
+    "instructions": 99.23312883435582,
+    "branches": 93.10344827586206,
+    "missedLines": [],
     "missedBranchLines": [
-      88,
-      133,
-      145,
-      154
+      83,
+      128,
+      139,
+      145
     ],
-    "executableLines": 77,
-    "sourceBlob": "1489f14a1750b0c237a9f628afd37b7c6f885d48"
+    "executableLines": 71,
+    "sourceBlob": "f988befc432ec2b2638d0b192b0ad6960a8572d7"
   },
-  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
 }

@@ -3,17 +3,24 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/ReadingDetails.java",
   "kind": "floor",
   "floor": {
-    "lines": 90.9090909090909,
+    "lines": 95.34883720930233,
     "instructions": 91.17647058823529,
     "branches": 91.66666666666667,
     "missedLines": [
-      78
+      113,
+      139
     ],
     "missedBranchLines": [
-      47
+      69,
+      106,
+      110,
+      111,
+      116,
+      120,
+      122
     ],
-    "executableLines": 11,
-    "sourceBlob": "ad8bb30163029ffbe8193ffeda82be8cf5e01107"
+    "executableLines": 43,
+    "sourceBlob": "1d789797952840be6d31a6bfa54deef935cec4df"
   },
-  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
 }

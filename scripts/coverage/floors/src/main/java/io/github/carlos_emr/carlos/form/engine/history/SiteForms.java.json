@@ -1,26 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/history/SiteForms.java",
-  "kind": "floor",
-  "floor": {
-    "lines": 96.66666666666667,
-    "instructions": 98.79725085910653,
-    "branches": 87.93103448275862,
-    "missedLines": [
-      202,
-      203
-    ],
-    "missedBranchLines": [
-      76,
-      85,
-      90,
-      114,
-      124,
-      190,
-      196
-    ],
-    "executableLines": 60,
-    "sourceBlob": "f1e33dc405a12c5aab41e653c7d83dcbce0b084b"
-  },
-  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/history/SiteForms.java"
 }

@@ -3,32 +3,34 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/report/PdfReportRenderer.java",
   "kind": "floor",
   "floor": {
-    "lines": 95.72192513368984,
+    "lines": 95.78947368421052,
     "instructions": 96.37046307884856,
     "branches": 94.50549450549451,
     "missedLines": [
       93,
       95,
-      180,
       181,
-      188,
+      182,
       189,
-      334,
-      335
+      190,
+      337,
+      338
     ],
     "missedBranchLines": [
       86,
       91,
       133,
       145,
-      159,
+      155,
       160,
-      227,
-      234,
-      333
+      161,
+      228,
+      235,
+      281,
+      336
     ],
-    "executableLines": 187,
-    "sourceBlob": "eb9904df7103282703b28513290a53249531ff73"
+    "executableLines": 190,
+    "sourceBlob": "07ee036f502c40495051f636a4fc9003a5d04d45"
   },
-  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
 }

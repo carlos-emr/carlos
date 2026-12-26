@@ -3,23 +3,23 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/report/VisibleText.java",
   "kind": "floor",
   "floor": {
-    "lines": 95.0,
-    "instructions": 93.15589353612167,
-    "branches": 72.22222222222223,
+    "lines": 96.3855421686747,
+    "instructions": 95.62043795620438,
+    "branches": 81.25,
     "missedLines": [
-      156,
-      157,
-      163
+      188,
+      189,
+      195
     ],
     "missedBranchLines": [
-      81,
-      113,
-      119,
-      130,
-      137
+      83,
+      145,
+      151,
+      162,
+      169
     ],
-    "executableLines": 60,
-    "sourceBlob": "7cbd6ec019ac1fa7efa73dbecc7c6516e7001b65"
+    "executableLines": 83,
+    "sourceBlob": "ffa512f9ab5e888a5649ae1515705795107bfa0b"
   },
-  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
 }

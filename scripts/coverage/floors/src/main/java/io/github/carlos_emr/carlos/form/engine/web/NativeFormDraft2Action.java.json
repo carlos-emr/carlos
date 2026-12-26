@@ -5,13 +5,11 @@
   "floor": {
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 85.71428571428571,
+    "branches": 100.0,
     "missedLines": [],
-    "missedBranchLines": [
-      57
-    ],
-    "executableLines": 16,
-    "sourceBlob": "4cdf7d14c9585bc6714d0d68c3cbc75d82ec9378"
+    "missedBranchLines": [],
+    "executableLines": 17,
+    "sourceBlob": "d0858c3f25275d204fba191119618e084332c00e"
   },
-  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
 }

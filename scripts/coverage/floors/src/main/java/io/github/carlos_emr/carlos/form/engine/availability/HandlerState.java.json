@@ -1,17 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/availability/HandlerState.java",
-  "kind": "floor",
-  "floor": {
-    "lines": 100.0,
-    "instructions": 97.36842105263158,
-    "branches": 50.0,
-    "missedLines": [],
-    "missedBranchLines": [
-      31
-    ],
-    "executableLines": 3,
-    "sourceBlob": "a3d154ca0541664122bf63032300b69b203ac58c"
-  },
-  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/availability/HandlerState.java"
 }

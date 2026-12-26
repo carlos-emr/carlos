@@ -1,17 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/MeasurementUnits.java",
-  "kind": "floor",
-  "floor": {
-    "lines": 100.0,
-    "instructions": 99.43977591036415,
-    "branches": 97.36842105263158,
-    "missedLines": [],
-    "missedBranchLines": [
-      78
-    ],
-    "executableLines": 29,
-    "sourceBlob": "cee703b1731db0dce4d690fe6afcfeae61df20b0"
-  },
-  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/MeasurementUnits.java"
 }
