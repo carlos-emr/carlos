@@ -437,7 +437,7 @@
                         <thead>
                             <tr>
                                 <th colspan="2">
-                                    <span style="float:right"><%= RxUtil.DateToString(rxDate, "MMMM d, yyyy", request.getLocale()) %></span>
+                                    <span style="float:right"><%= SafeEncode.forHtmlContent(RxUtil.DateToString(rxDate, "MMMM d, yyyy", request.getLocale())) %></span>
                                     <carlos:encode value='<%= patient.getFirstName() %>' context="html"/> <carlos:encode value='<%= patient.getSurname() %>' context="html"/>
                                     <c:if test="${empty infirmaryView_programAddress}">
                                         <br><carlos:encode value='<%= clinicDisplayName %>' context="html"/>
