@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "faac78b175873788a0c1e48cada2ad8376d5b818",
+  "comparisonSha256": "388fc46d058fa23f8dd5edde3afdc738c07c01f82b67a10396be118de02040a9",
+  "baselineCommit": "4d2dbd91004fc8b260c338ff9ac004892904cd29",
+  "baselineSourceTree": "faac78b175873788a0c1e48cada2ad8376d5b818",
+  "baselineReportSha256": "28eb2c8b46d1c6fafadbbbe7a6a459dc1a8eec981983a0e7e0c9433fd5e06b43",
+  "baselineLane": "JDK 25 focused H2 and MariaDB 11.8.9 JDBC, audit purge, report leases and CDS maintenance/CLI tests (445 passed, zero skipped), JaCoCo 0.8.16",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/managers/AuditLogPurgeService.java": {
+      "executableLines": 348,
+      "lines": 92.24137931034483,
+      "instructions": 87.41648106904232,
+      "branches": 72.46963562753037,
+      "sourceBlob": "716907a6c766130c801c8f289b4ddabfd6e2b7a2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosConnectionCheckout.java": {
+      "executableLines": 68,
+      "lines": 97.05882352941177,
+      "instructions": 97.35099337748345,
+      "branches": 88.0952380952381,
+      "sourceBlob": "a369c68b080124fd6b40a5a23dae56ac8463b5d4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java": {
+      "executableLines": 698,
+      "lines": 90.97421203438395,
+      "instructions": 90.56670186554031,
+      "branches": 86.95652173913044,
+      "sourceBlob": "a7a6d08f53876d417d5b4b8c22f1f2ac202c332e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosHikariPoolBridge.java": {
+      "executableLines": 193,
+      "lines": 94.81865284974093,
+      "instructions": 93.31585845347313,
+      "branches": 87.5,
+      "sourceBlob": "4138ee861113761c9aa99f0a18d939edd75c6635"
+    }
+  }
+}
