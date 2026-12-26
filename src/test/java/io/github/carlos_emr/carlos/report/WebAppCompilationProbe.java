@@ -4,12 +4,12 @@
  */
 package io.github.carlos_emr.carlos.report;
 
+import io.github.carlos_emr.carlos.drools.CompilerStartupListener;
 import io.github.carlos_emr.carlos.drools.DroolsHelper;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RuleBaseCreator;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletContextEvent;
-import jakarta.servlet.ServletContextListener;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,6 +22,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
 import net.sf.jasperreports.engine.JREmptyDataSource;
 import net.sf.jasperreports.engine.JRPrintText;
 import net.sf.jasperreports.engine.JasperCompileManager;
@@ -34,44 +36,82 @@ import org.springframework.mock.web.MockServletContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Runs inside the isolated loader. Baseline captured with the ECJ adapters on release/2026.08. */
+/**
+ * Runs inside the isolated web-application class loader. Baseline captured with the ECJ adapters
+ * on {@code release/2026.08}.
+ *
+ * @since 2026-12-26
+ */
 public final class WebAppCompilationProbe {
     private static final Path ROOT = Path.of("src/main/resources");
     private static final Path TEST = Path.of("src/test/resources");
 
+    /**
+     * Verifies {@link CompilerStartupListener} is actively registered in {@code web.xml}, initializes
+     * it against {@code target/classes} and an isolated temporary work directory, compiles every
+     * bundled DRL, generated flowsheet rule group, and Jasper template against
+     * {@code compiler-results.txt}, runs concurrent label compilations, and verifies the temporary
+     * rule archive is removed on {@code contextDestroyed}.
+     *
+     * @throws Exception if descriptor parsing, listener lifecycle, or compilation assertions fail
+     */
     public static void run() throws Exception {
-        var context = new MockServletContext() {
-            @Override
-            public String getRealPath(String path) {
-                assertThat(path).isEqualTo("/WEB-INF/classes");
-                return Path.of("target/classes").toAbsolutePath().toString();
-            }
-        };
-        context.setAttribute(ServletContext.TEMPDIR, Path.of(System.getProperty("java.io.tmpdir")).toFile());
-        var event = new ServletContextEvent(context);
-        String listenerName = "io.github.carlos_emr.carlos.drools.CompilerStartupListener";
-        String descriptor = Files.readString(Path.of("src/main/webapp/WEB-INF/web.xml"));
-        ServletContextListener listener = descriptor.contains("<listener-class>" + listenerName + "</listener-class>")
-                ? (ServletContextListener) Class.forName(listenerName).getConstructor().newInstance()
-                : new ServletContextListener() {};
-        listener.contextInitialized(event);
+        Path tempDir = Files.createTempDirectory("carlos-probe-work-");
         try {
-            List<String> results = new ArrayList<>();
-            try (var files = Files.walk(ROOT)) {
-                for (Path path : files.sorted().toList()) {
-                    if (path.toString().endsWith(".drl")) {
-                        results.add(ROOT.relativize(path) + " " + count(DroolsHelper.createKieBaseFromDrl(Files.readString(path))));
-                    } else if (JasperReportTemplatesIntegrationTest.isJasperTemplate(path)) {
-                        results.add(ROOT.relativize(path) + " " + fill(path));
+            var context = new MockServletContext() {
+                @Override
+                public String getRealPath(String path) {
+                    assertThat(path).isEqualTo("/WEB-INF/classes");
+                    return Path.of("target/classes").toAbsolutePath().toString();
+                }
+            };
+            context.setAttribute(ServletContext.TEMPDIR, tempDir.toFile());
+            var event = new ServletContextEvent(context);
+            assertListenerRegistered(CompilerStartupListener.class.getName());
+            var listener = new CompilerStartupListener();
+            listener.contextInitialized(event);
+            try {
+                List<String> results = new ArrayList<>();
+                try (var files = Files.walk(ROOT)) {
+                    for (Path path : files.sorted().toList()) {
+                        if (path.toString().endsWith(".drl")) {
+                            results.add(ROOT.relativize(path) + " " + count(DroolsHelper.createKieBaseFromDrl(Files.readString(path))));
+                        } else if (JasperReportTemplatesIntegrationTest.isJasperTemplate(path)) {
+                            results.add(ROOT.relativize(path) + " " + fill(path));
+                        }
                     }
                 }
+                generatedRules(results);
+                assertThat(results).containsExactlyElementsOf(Files.readAllLines(TEST.resolve("compiler-results.txt")));
+                concurrentLabels();
+            } finally {
+                listener.contextDestroyed(event);
             }
-            generatedRules(results);
-            assertThat(results).containsExactlyElementsOf(Files.readAllLines(TEST.resolve("compiler-results.txt")));
-            concurrentLabels();
+            try (var remaining = Files.newDirectoryStream(tempDir, "carlos-rules-*.jar")) {
+                assertThat(remaining).isEmpty();
+            }
         } finally {
-            listener.contextDestroyed(event);
+            try (var files = Files.walk(tempDir)) {
+                for (Path path : files.sorted((a, b) -> b.compareTo(a)).toList()) {
+                    Files.deleteIfExists(path);
+                }
+            }
         }
+    }
+
+    private static void assertListenerRegistered(String listenerClass) throws Exception {
+        var factory = DocumentBuilderFactory.newInstance();
+        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+        var document = factory.newDocumentBuilder().parse(Path.of("src/main/webapp/WEB-INF/web.xml").toFile());
+        var nodes = document.getElementsByTagName("listener-class");
+        List<String> listeners = new ArrayList<>();
+        for (int i = 0; i < nodes.getLength(); i++) {
+            listeners.add(nodes.item(i).getTextContent().trim());
+        }
+        assertThat(listeners).contains(listenerClass);
     }
 
     private static int count(KieBase base) {

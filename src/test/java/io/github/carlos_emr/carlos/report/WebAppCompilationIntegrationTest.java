@@ -18,11 +18,16 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Neither CARLOS nor the jars in WEB-INF/lib belong on the container's java.class.path. */
+/**
+ * Verifies report and rule compilation when neither CARLOS nor {@code WEB-INF/lib} jars are on the
+ * container's {@code java.class.path}.
+ *
+ * @since 2026-12-26
+ */
 @Tag("integration")
 class WebAppCompilationIntegrationTest {
     @Test
-    void compilesReportsAndRulesBehindWebAppLoader(@TempDir Path work) throws Exception {
+    void shouldCompileReportsAndRules_withWebAppClassLoader(@TempDir Path work) throws Exception {
         var paths = work.resolve("classpath");
         Files.writeString(paths, System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")));
         var log = work.resolve("output.log");
@@ -38,6 +43,14 @@ class WebAppCompilationIntegrationTest {
         }
     }
 
+    /**
+     * Child-JVM entrypoint that loads {@link WebAppCompilationProbe} inside a parent-platform
+     * {@link URLClassLoader} built from the path list file in {@code args[0]} and exits nonzero
+     * after printing the cause when the probe fails.
+     *
+     * @param args single-element array containing the file path of the serialized classpath string
+     * @throws Exception if the classpath file cannot be read or the probe class cannot be invoked
+     */
     public static void main(String[] args) throws Exception {
         var urls = new ArrayList<URL>();
         for (String path : Files.readString(Path.of(args[0])).split(File.pathSeparator)) {

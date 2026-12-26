@@ -12,6 +12,7 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.StringWriter;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -42,6 +43,8 @@ import net.sf.jasperreports.engine.design.JRSourceCompileTask;
  * Compile Java report expressions with the runtime JDK. Jasper's file-based compilers use
  * the same filenames for concurrent requests for the same report. Each invocation here
  * owns its sources, file manager and output bytes, including any nested evaluator classes.
+ *
+ * @since 2026-12-26
  */
 public final class JdkReportCompiler extends JRAbstractJavaCompiler {
     // The defining loader sees WEB-INF/classes and WEB-INF/lib. Index names once per
@@ -49,6 +52,12 @@ public final class JdkReportCompiler extends JRAbstractJavaCompiler {
     private static final ClassLoader LOADER = JdkReportCompiler.class.getClassLoader();
     private static final ImmutableSetMultimap<String, String> PACKAGES = indexPackages();
 
+    /**
+     * Creates an in-memory JDK report compiler bound to the given JasperReports context without
+     * retaining generated Java sources on disk.
+     *
+     * @param context the JasperReports context supplying compiler configuration
+     */
     public JdkReportCompiler(JasperReportsContext context) {
         super(context, false);
     }
@@ -87,7 +96,8 @@ public final class JdkReportCompiler extends JRAbstractJavaCompiler {
             // task would consume hundreds of file descriptors per simultaneous printout.
             files.setLocationFromPaths(StandardLocation.CLASS_PATH, List.of());
             var output = new ReportFiles(files);
-            var task = compiler.getTask(null, output, diagnostics, List.of("-proc:none"), null, sources);
+            var compilerOutput = new StringWriter();
+            var task = compiler.getTask(compilerOutput, output, diagnostics, List.of("-proc:none"), null, sources);
             if (!task.call()) {
                 var message = new StringBuilder();
                 for (var diagnostic : diagnostics.getDiagnostics()) {
@@ -97,6 +107,10 @@ public final class JdkReportCompiler extends JRAbstractJavaCompiler {
                                 .append(':').append(diagnostic.getLineNumber()).append(' ')
                                 .append(diagnostic.getMessage(Locale.ROOT)).append('\n');
                     }
+                }
+                if (message.isEmpty()) {
+                    String extra = compilerOutput.toString().trim();
+                    message.append(extra.isEmpty() ? sources.getFirst().getName() : extra);
                 }
                 throw new JRException("Failed to compile report " + message);
             }

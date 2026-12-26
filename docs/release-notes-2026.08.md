@@ -16,11 +16,14 @@ runtime compiler. Startup requires the `jdk.compiler` module, an unpacked WAR
 and a writable Tomcat work directory. JSP compilation is unchanged.
 
 Before upgrading, unpack the new WAR in a staging directory. Run this command
-from that directory with Java 25 and your own file paths. Only check trusted
+from that directory with Java 25, your Tomcat installation's `lib/*` (for
+example `/usr/share/tomcat11/lib/*` on Debian/Ubuntu or `$CATALINA_HOME/lib/*`
+in a container image, so container-provided Servlet/JSP/EL APIs resolve without
+bundling them into `WEB-INF/lib`), and your own file paths. Only check trusted
 clinic files. Reports and rules can contain executable code.
 
 ```sh
-java -cp 'WEB-INF/classes:WEB-INF/lib/*' \
+java -cp 'WEB-INF/classes:WEB-INF/lib/*:/usr/share/tomcat11/lib/*' \
   io.github.carlos_emr.carlos.report.ClinicCompilerCheck \
   /site/label.xml /site/invoice.jrxml /site/prevention.drl
 ```

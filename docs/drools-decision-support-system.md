@@ -162,11 +162,11 @@ over that jar to the builder and container for bundled, generated, database and
 clinic rules. Its parent loads the application's fact classes, so their identity
 is unchanged. Shutdown closes the loader and deletes the jar.
 
-Before Spring starts, CARLOS fires a rule on a synthetic measurement and fills
-a report that reads the result. If this fails, check the startup exception,
-Java modules, unpacked classes and Tomcat work directory permissions.
-JasperReports compiles Java expressions in memory with annotation processing
-disabled. Neither compiler needs an external `javac` executable.
+Before Spring starts, CARLOS fires a rule on a synthetic measurement and compiles
+and evaluates a report expression that reads the result. If this fails, check the
+startup exception, Java modules, unpacked classes and Tomcat work directory
+permissions. JasperReports compiles Java expressions in memory with annotation
+processing disabled. Neither compiler needs an external `javac` executable.
 
 See [the pre-upgrade check](release-notes-2026.08.md#clinic-reports-and-rules)
 for testing local templates and DRL files.

@@ -99,8 +99,8 @@ def container_package(entry, rules):
     return None
 
 
-def check_compiler(origin, entries, findings):
-    if COMPILER_JAR.fullmatch(os.path.basename(origin)):
+def check_compiler(origin, entries, findings, filename=None):
+    if filename and COMPILER_JAR.fullmatch(os.path.basename(filename)):
         findings.append(f"{origin}: forbidden Eclipse compiler or adapter jar (#7430)")
     for entry in entries:
         if VERSIONED.sub("", entry).startswith(COMPILER_PACKAGES):
@@ -154,7 +154,7 @@ def check_war_file(path, rules):
             if not name.lower().endswith(".jar"):
                 continue
             entries = jar_entries(name, read_member(war, path, name))
-            check_compiler(f"{path}!{name}", entries, findings)
+            check_compiler(f"{path}!{name}", entries, findings, filename=name)
             if name.startswith(LIB) and name.endswith(".jar") and "/" not in name[len(LIB):]:
                 jars += 1
                 inspect_entries(f"{path}!{name}", entries, rules, findings, found_required)
@@ -183,7 +183,7 @@ def check_exploded(path, rules):
                     entries = jar_entries(jar, handle.read())
             except OSError as exc:
                 raise UnusableInput(f"cannot read {jar}: {exc}") from exc
-            check_compiler(jar, entries, findings)
+            check_compiler(jar, entries, findings, filename=name)
             if root == lib_dir and name.endswith(".jar"):
                 jars += 1
                 inspect_entries(jar, entries, rules, findings, found_required)

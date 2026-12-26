@@ -126,7 +126,7 @@
     "scripts/chartspace-tip.test.js": "9ee153b6fa8b59448d1b4947b45b725b6095ddcf77ca7d308596849c744e9b08",
     "scripts/check-jsp-directives.test.js": "49ac2a7859af02439443ab6dfb3573dccbe5f31226d70a0b0da6d4bc6e674e6b",
     "scripts/check-script-imports.test.js": "6675d004a3d0edbe923ec6ed1b3325a7d6f7fdd3e5659eb53111ba48edd60102",
-    "scripts/check-war-container-apis.test.js": "569a2bb8b95d2888d2a7d587a071d62bd27c7f57c259cea667f05e05a1eafcd4",
+    "scripts/check-war-container-apis.test.js": "aff147c17142680d6b5b23eaf2bb660f85c84d058a391e143ce413d106b35393",
     "scripts/chf-egfr.test.js": "d4d57eb003f011419f84850993149d13034fa415f950dba11c95af6dcadc5ed4",
     "scripts/cleanup-signal-handlers.test.js": "dcade4837d0471713a6809fc3535a32c3e3f03998440ccd374a0e3ac41d43a66",
     "scripts/clinic-help-link.test.js": "37070592c3a7f574e3da7e04acd84b42396e9d8c8d05d0df1ff2bb887c8f7087",

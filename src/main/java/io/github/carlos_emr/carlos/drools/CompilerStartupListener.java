@@ -19,20 +19,39 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.Map;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
+import java.util.zip.Deflater;
 import javax.tools.ToolProvider;
 
-import net.sf.jasperreports.engine.JREmptyDataSource;
-import net.sf.jasperreports.engine.JRPrintText;
+import net.sf.jasperreports.engine.JRParameter;
+import net.sf.jasperreports.engine.JRTextField;
 import net.sf.jasperreports.engine.JasperCompileManager;
-import net.sf.jasperreports.engine.JasperFillManager;
+import net.sf.jasperreports.engine.fill.JRBaseFiller;
+import net.sf.jasperreports.engine.fill.JRFillObjectFactory;
+import net.sf.jasperreports.engine.fill.JRFillParameter;
+import net.sf.jasperreports.engine.type.WhenResourceMissingTypeEnum;
 
-/** Install the KIE build loader and exercise both compilers before Spring loads clinical rules. */
+/**
+ * Installs the KIE build class loader and verifies both runtime compilers before Spring loads
+ * clinical rules.
+ *
+ * @since 2026-12-26
+ */
 public final class CompilerStartupListener implements ServletContextListener {
     private Path archive;
     private URLClassLoader loader;
 
+    /**
+     * Verifies {@code jdk.compiler}, an unpacked {@code WEB-INF/classes} directory, and a writable
+     * {@link ServletContext#TEMPDIR}, packages application {@code .class} files into a temporary
+     * jar for KIE's native compiler, registers the build loader on {@link DroolsHelper}, and runs a
+     * rule-and-report compilation self-check. Cleans up any created resources and throws
+     * {@link IllegalStateException} to fail deployment cleanly when any prerequisite or check fails.
+     *
+     * @param event servlet context initialization event
+     */
     @Override
     public void contextInitialized(ServletContextEvent event) {
         ServletContext context = event.getServletContext();
@@ -45,7 +64,12 @@ public final class CompilerStartupListener implements ServletContextListener {
                 throw new IOException("CARLOS requires an unpacked WEB-INF/classes directory");
             }
             File work = (File) context.getAttribute(ServletContext.TEMPDIR);
-            archive = Files.createTempFile(work.toPath(), "carlos-rules-", ".jar");
+            if (work == null) {
+                throw new IOException("ServletContext.TEMPDIR is missing");
+            }
+            Path workDir = work.toPath();
+            sweepStaleArchives(workDir, context);
+            archive = Files.createTempFile(workDir, "carlos-rules-", ".jar");
             writeClasses(Path.of(classes), archive);
             // Parent first: a rule must accept the very same fact class the application uses.
             loader = new URLClassLoader(new URL[]{archive.toUri().toURL()}, context.getClassLoader());
@@ -58,10 +82,23 @@ public final class CompilerStartupListener implements ServletContextListener {
         }
     }
 
+    private static void sweepStaleArchives(Path workDir, ServletContext context) {
+        try (var stale = Files.newDirectoryStream(workDir, "carlos-rules-*.jar")) {
+            for (Path candidate : stale) {
+                if (!Files.isSymbolicLink(candidate) && Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)) {
+                    Files.deleteIfExists(candidate);
+                }
+            }
+        } catch (IOException e) {
+            context.log("Failed to remove stale CARLOS rule compiler archives", e);
+        }
+    }
+
     // KIE's native compiler discovers classes in jars by looking up package directories.
     // Keep this copy off the web application class path, and never copy configuration or data.
     private static void writeClasses(Path classes, Path archive) throws IOException {
         try (var out = new JarOutputStream(Files.newOutputStream(archive)); var paths = Files.walk(classes)) {
+            out.setLevel(Deflater.NO_COMPRESSION);
             for (var file : (Iterable<Path>) paths::iterator) {
                 if (file.equals(classes) || Files.isSymbolicLink(file)) continue;
                 String name = classes.relativize(file).toString().replace(File.separatorChar, '/');
@@ -101,28 +138,55 @@ public final class CompilerStartupListener implements ServletContextListener {
                 </jasperReport>
                 """;
         var report = JasperCompileManager.compileReport(new ByteArrayInputStream(template.getBytes(StandardCharsets.UTF_8)));
-        var params = new HashMap<String, Object>();
-        params.put("fact", fact);
-        var print = JasperFillManager.fillReport(report, params, new JREmptyDataSource());
-        if (!(print.getPages().getFirst().getElements().getFirst() instanceof JRPrintText text)
-                || !"OK".equals(text.getFullText())) {
+        // Load and run the compiled expression evaluator directly without JasperFillManager, which
+        // initializes AWT's native font manager (libfontmanager/libharfbuzz) and is unnecessary for
+        // verifying Java compilation on minimal headless Tomcat containers.
+        var evaluator = JasperCompileManager.loadEvaluator(report);
+        var factory = new JRFillObjectFactory((JRBaseFiller) null, null);
+        var parameters = new HashMap<String, JRFillParameter>();
+        for (JRParameter parameter : report.getParameters()) {
+            var fillParameter = new StartupParameter(parameter, factory);
+            if ("fact".equals(parameter.getName())) {
+                fillParameter.setValue(fact);
+            }
+            parameters.put(parameter.getName(), fillParameter);
+        }
+        evaluator.init(parameters, Map.of(), Map.of(), WhenResourceMissingTypeEnum.NULL, false);
+        if (!(report.getDetailSection().getBands()[0].getElements()[0] instanceof JRTextField textField)
+                || !"OK".equals(evaluator.evaluate(textField.getExpression()))) {
             throw new IllegalStateException("Startup report did not evaluate the rule result");
         }
     }
 
+    private static final class StartupParameter extends JRFillParameter {
+        StartupParameter(JRParameter parameter, JRFillObjectFactory factory) {
+            super(parameter, factory);
+        }
+    }
+
+    /**
+     * Unregisters the KIE build class loader from {@link DroolsHelper}, closes it, and deletes the
+     * temporary rule-compilation jar from the servlet work directory. Safe to invoke more than once.
+     *
+     * @param event servlet context destruction event
+     */
     @Override
     public void contextDestroyed(ServletContextEvent event) {
-        if (loader != null) {
+        URLClassLoader activeLoader = loader;
+        loader = null;
+        if (activeLoader != null) {
             DroolsHelper.setBuildLoader(null);
             try {
-                loader.close();
+                activeLoader.close();
             } catch (IOException e) {
                 event.getServletContext().log("Failed to close the CARLOS rule compiler class loader", e);
             }
         }
-        if (archive != null) {
+        Path activeArchive = archive;
+        archive = null;
+        if (activeArchive != null) {
             try {
-                Files.deleteIfExists(archive);
+                Files.deleteIfExists(activeArchive);
             } catch (IOException e) {
                 event.getServletContext().log("Failed to delete the CARLOS rule compiler archive", e);
             }

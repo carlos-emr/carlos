@@ -895,6 +895,26 @@ class TestTomcatLauncherBoundaries(unittest.TestCase):
         self.assertIn("jdk.compiler", result.stderr)
         self.assertFalse(self.started_marker.exists())
 
+    def test_accepts_java_25_prerelease_and_build_suffixes_and_rejects_250(self):
+        self.launcher.write_text(self.launcher.read_text().replace("/usr/lib/jvm/", str(self.root / "jvm") + "/"))
+        for version in ('25-ea', '25+36'):
+            if self.started_marker.exists():
+                self.started_marker.unlink()
+            (self.root / "jdk/release").write_text(
+                f'JAVA_VERSION="{version}"\nMODULES="java.base jdk.compiler"\n', encoding="utf-8"
+            )
+            result = self.run_launcher()
+            self.assertEqual(result.returncode, 0, f"{version}: {result.stderr}")
+            self.assertTrue(self.started_marker.exists(), version)
+
+        self.started_marker.unlink()
+        (self.root / "jdk/release").write_text(
+            'JAVA_VERSION="250.0.1"\nMODULES="java.base jdk.compiler"\n', encoding="utf-8"
+        )
+        result = self.run_launcher()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.started_marker.exists())
+
     def test_starts_when_conf_symlink_resolves_to_etc_and_no_setenv_exists(self):
         result = self.run_launcher()
         self.assertEqual(result.returncode, 0, result.stderr)

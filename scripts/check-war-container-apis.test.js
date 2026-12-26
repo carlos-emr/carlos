@@ -231,10 +231,10 @@ test('ECJ and adapters are refused by name or content, even outside the class pa
     const war = build({ exploded, path: path.join(directory, exploded ? 'app' : 'app.war'),
       jars: { ...JSTL, 'ecj-3.21.0.jar': [], 'drools-ecj.jar': [], 'jasperreports-jdt-7.1.0.jar': [],
         'shaded.jar': ['META-INF/versions/25/org/eclipse/jdt/Example.class'] },
-      outside: { 'tools.jar': ['org/eclipse/jdt/compiler/config.properties'] } });
+      outside: { 'ecj.jar': [], 'tools.jar': ['org/eclipse/jdt/compiler/config.properties'] } });
     const result = check(war);
     assert.equal(result.status, 1, result.stderr);
-    for (const name of ['ecj-3.21.0.jar', 'drools-ecj.jar', 'jasperreports-jdt-7.1.0.jar', 'shaded.jar', 'tools.jar']) {
+    for (const name of ['ecj-3.21.0.jar', 'drools-ecj.jar', 'jasperreports-jdt-7.1.0.jar', 'shaded.jar', 'ecj.jar', 'tools.jar']) {
       assert.ok(result.stderr.includes(name + ': forbidden Eclipse'), result.stderr);
     }
   }

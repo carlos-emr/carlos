@@ -46,7 +46,7 @@ CARLOS_JAVA_OPTS="${CARLOS_JAVA_OPTS:-}"
 # release file also lists the compiler module needed for reports and rules.
 is_java_25() {
     [ -x "$1/bin/java" ] &&
-        grep -q '^JAVA_VERSION="25[."]' "$1/release" 2>/dev/null &&
+        grep -q '^JAVA_VERSION="25[."+-]' "$1/release" 2>/dev/null &&
         grep -Eq '^MODULES="([^"]* )?jdk[.]compiler( |")' "$1/release" 2>/dev/null
 }
 

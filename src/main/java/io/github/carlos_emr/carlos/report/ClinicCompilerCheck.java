@@ -12,11 +12,23 @@ import java.util.Locale;
 import javax.tools.ToolProvider;
 import net.sf.jasperreports.engine.JasperCompileManager;
 
-/** Offline pre-upgrade check for trusted site templates and DRL files in an unpacked CARLOS WAR. */
+/**
+ * Offline pre-upgrade check for trusted site templates and DRL files in an unpacked CARLOS WAR.
+ *
+ * @since 2026-12-26
+ */
 public final class ClinicCompilerCheck {
     private ClinicCompilerCheck() {
     }
 
+    /**
+     * Compiles each supplied {@code .jrxml}, {@code .xml}, or {@code .drl} file without filling
+     * reports or firing rules, writing {@code OK} or {@code FAIL} diagnostics to {@code System.err}.
+     * Exits {@code 0} when every file compiles, {@code 1} when any file fails or has an unsupported
+     * extension, and {@code 2} when no paths are given or {@code jdk.compiler} is unavailable.
+     *
+     * @param args file paths to check
+     */
     public static void main(String[] args) {
         System.exit(check(args, System.err));
     }
