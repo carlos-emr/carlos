@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/fhir/r4/ClinicalResourceMapper.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 98,
+    "lines": 71.42857142857143,
+    "instructions": 66.38830897703549,
+    "branches": 40.0,
+    "sourceBlob": "158700281029b71766359507ea6bf119a5b3baa1"
+  },
+  "evidenceSha256": "e21562df4eea6b659d037cecfb181e228a8b4ac499cfc7eebf641445b381c5bd"
+}

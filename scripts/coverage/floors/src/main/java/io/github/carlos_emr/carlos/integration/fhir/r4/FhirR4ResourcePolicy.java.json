@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/fhir/r4/FhirR4ResourcePolicy.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 80.0,
+    "sourceBlob": "cdb8b6de2638144d09eb17f1895d637efaf96eeb"
+  },
+  "evidenceSha256": "e21562df4eea6b659d037cecfb181e228a8b4ac499cfc7eebf641445b381c5bd"
+}

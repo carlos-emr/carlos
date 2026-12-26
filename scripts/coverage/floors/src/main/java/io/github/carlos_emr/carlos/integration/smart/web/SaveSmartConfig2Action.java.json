@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/SaveSmartConfig2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 32,
+    "lines": 37.5,
+    "instructions": 42.30769230769231,
+    "branches": 25.0,
+    "sourceBlob": "9da425dfd089c396c29f4b9883ab9b838165a271"
+  },
+  "evidenceSha256": "e21562df4eea6b659d037cecfb181e228a8b4ac499cfc7eebf641445b381c5bd"
+}

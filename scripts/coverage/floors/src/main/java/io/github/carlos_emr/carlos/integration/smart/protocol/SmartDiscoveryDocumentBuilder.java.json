@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/protocol/SmartDiscoveryDocumentBuilder.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 70,
+    "executableLines": 61,
     "lines": 98.57,
     "instructions": 96.47,
-    "branches": 50.0,
-    "sourceBlob": "326312934a95e9ab3086d75cb5f4ea8e145bcc66"
+    "branches": 60.0,
+    "sourceBlob": "6a9f8611ee5c6b8dfb760d8c2b3f60a8d8708486"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "e21562df4eea6b659d037cecfb181e228a8b4ac499cfc7eebf641445b381c5bd"
 }
