@@ -1,7 +1,13 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
 const {render, create, watch, UNAVAILABLE, NOT_CHECKED} = require('../src/main/webapp/share/javascript/rx-interaction-warnings');
+
+const labels = Object.fromEntries(readFileSync(require.resolve('../src/main/resources/oscarResources_en.properties'), 'utf8')
+  .replace(/\\u([\da-f]{4})/ig, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+  .split(/\r?\n/).filter(line => line.startsWith('SearchDrug.interactions.'))
+  .map(line => line.slice('SearchDrug.interactions.'.length).split('=')));
 
 /** Two staged cards (7 and 8), each with the five markers prescribe.jsp renders, plus the stage message. */
 function fixture() {
@@ -17,6 +23,7 @@ function fixture() {
     for (const severity of ['major', 'moderate', 'minor', 'unknown', 'unchecked']) markers.push(element(`${severity}_${card}`, severity));
   }
   const message = element('interactingDrugErrorMsg');
+  message.dataset = labels;
   const document = {
     getElementById: id => elements[id] || null,
     querySelectorAll: selector => {
@@ -26,7 +33,7 @@ function fixture() {
   };
   const shown = () => markers.filter(marker => marker.style.display === 'inline')
     .map(marker => `${marker.id}: ${marker.textContent}`);
-  return {document, elements, message, shown};
+  return {document, elements, message, shown, markers};
 }
 
 const major = (randomId, partner, extra = {}) => ({randomId, severity: 'major', partner,
@@ -41,6 +48,8 @@ test('shows a warning on the card it names, as text, with the detail in the tool
   assert.equal(f.message.style.display, 'none');
   assert.equal(f.message.textContent, '');
   assert.equal(f.message.attributes['data-check-status'], 'checked');
+  assert.equal(f.message.attributes['data-has-warnings'], 'true');
+  assert.equal(f.message.attributes['data-has-unchecked'], 'false');
 });
 
 test('lists every partner once and keeps each severity on its own marker', () => {
@@ -65,8 +74,10 @@ test('marks a card DrugRef could not classify as not checked, never as clean', (
   render(f.document, {status: 'checked', level: 0, warnings: [major('7', 'THEOPHYLLINE')], unchecked: ['8']});
   assert.deepEqual(f.shown(), ['major_7: Major interaction: THEOPHYLLINE', `unchecked_8: ${NOT_CHECKED}`]);
   assert.match(f.elements.unchecked_8.title, /no ATC code/);
+  assert.equal(f.message.attributes['data-has-unchecked'], 'true');
   render(f.document, {status: 'checked', level: 0, warnings: [], unchecked: []});
   assert.deepEqual(f.shown(), [], 'a later answer without the card clears its note');
+  assert.equal(f.message.attributes['data-has-unchecked'], 'false');
 });
 
 test('shows no not-checked note when the warning level is none', () => {
@@ -84,13 +95,46 @@ test('clears earlier markers when a later check finds nothing', () => {
   assert.equal(f.elements.major_7.title, '');
 });
 
-test('shows nothing and no message when the warning level is none', () => {
+for (const [levelSource, source] of Object.entries({clinic: 'clinic setting', prescriber: 'prescriber preferences', patient: 'patient record'})) {
+  test(`names the ${source} when interaction warnings are off`, () => {
+    const f = fixture();
+    render(f.document, {status: 'checked', level: 0, warnings: [major('7', 'THEOPHYLLINE')]});
+    render(f.document, {status: 'off', level: 4, levelSource, warnings: []});
+    assert.deepEqual(f.shown(), []);
+    assert.equal(f.message.style.display, 'block');
+    assert.equal(f.message.textContent, `Interaction warnings are off (${source}).`);
+    assert.equal(f.message.attributes['data-check-status'], 'off');
+    assert.equal(f.message.attributes['data-has-warnings'], 'false');
+  });
+}
+
+test('shows which grades are suppressed and names skipped current medications once alongside actual warnings', () => {
   const f = fixture();
-  render(f.document, {status: 'checked', level: 0, warnings: [major('7', 'THEOPHYLLINE')]});
-  render(f.document, {status: 'off', level: 4, warnings: []});
-  assert.deepEqual(f.shown(), []);
-  assert.equal(f.message.style.display, 'none');
-  assert.equal(f.message.attributes['data-check-status'], 'off');
+  const answer = {status: 'checked', level: 3, levelSource: 'patient', warnings: [major('7', 'THEOPHYLLINE')],
+    uncheckedCurrent: ['FAKE <cream>', ' FAKE <cream> ', '  ']};
+  render(f.document, answer);
+  assert.deepEqual(f.shown(), ['major_7: Major interaction: THEOPHYLLINE']);
+  assert.equal(f.message.style.display, 'block');
+  assert.equal(f.message.textContent, 'High hides minor and moderate interaction warnings (patient record). '
+    + 'Current medications not checked for interactions (no ATC code) — FAKE <cream>, Unnamed medication');
+  assert.equal(f.message.attributes['data-has-warnings'], 'true');
+  assert.equal(f.message.attributes['data-has-unchecked'], 'true');
+  render(f.document, {...answer, level: 2, warnings: [], uncheckedCurrent: []});
+  assert.equal(f.message.textContent, 'Medium hides minor interaction warnings (patient record).');
+  assert.equal(f.message.attributes['data-has-warnings'], 'false');
+  assert.equal(f.message.attributes['data-has-unchecked'], 'false');
+});
+
+test('the normal check is silent unless it skips a current medication', () => {
+  const f = fixture();
+  for (const level of [0, 1]) {
+    render(f.document, {status: 'checked', level, warnings: [], uncheckedCurrent: ['FAKE CREAM']});
+    assert.equal(f.message.textContent, 'Current medications not checked for interactions (no ATC code) — FAKE CREAM');
+    assert.equal(f.message.attributes['data-has-unchecked'], 'true');
+    render(f.document, {status: 'checked', level, warnings: [], uncheckedCurrent: []});
+    assert.equal(f.message.style.display, 'none');
+    assert.equal(f.message.textContent, '');
+  }
 });
 
 test('shows the catalogue limit and a manual review notice for the complete medication list', () => {
@@ -112,7 +156,8 @@ test('shows the catalogue limit and a manual review notice for the complete medi
 for (const result of [null, {}, {status: 'unavailable', level: 0, warnings: []}, {status: 'checked'},
   {status: 'checked', warnings: [{randomId: 7, severity: 'major', partner: 'X', summary: '', evidence: '', comment: ''}]},
   {status: 'checked', warnings: [{randomId: '7', severity: 'severe', partner: 'X', summary: '', evidence: '', comment: ''}]},
-  {status: 'checked', warnings: [], unchecked: '8'}, {status: 'checked', warnings: [], unchecked: [8]}]) {
+  {status: 'checked', warnings: [], unchecked: '8'}, {status: 'checked', warnings: [], unchecked: [8]},
+  {status: 'checked', warnings: [], uncheckedCurrent: [42]}]) {
   test(`reports an unavailable or malformed answer instead of a clean check: ${JSON.stringify(result)}`, () => {
     const f = fixture();
     render(f.document, {status: 'checked', level: 0, warnings: [major('7', 'THEOPHYLLINE')]});
@@ -139,6 +184,37 @@ function deferredFetch() {
 }
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
+
+test('only shows the pending notice after a second and hides it on completion or removal of the last card', async () => {
+  const f = fixture();
+  const http = deferredFetch();
+  const timers = [];
+  const checker = create({document: f.document, url: '/x', fetch: http.fetch,
+    setTimeout: (fn, delay) => timers.push({fn, delay}), clearTimeout: id => { timers[id - 1].cancelled = true; }});
+  checker.refresh();
+  assert.equal(f.message.style.display, 'none');
+  assert.equal(timers[0].delay, 1000);
+  timers[0].fn();
+  assert.equal(f.message.textContent, 'Checking interactions…');
+  assert.equal(f.message.style.display, 'block');
+  http.answer(0, {status: 'checked', level: 0, warnings: []});
+  await settle();
+  assert.equal(f.message.style.display, 'none');
+  checker.refresh();
+  http.answer(1, {status: 'off', level: 4, levelSource: 'clinic', warnings: []});
+  await settle();
+  assert.equal(timers[1].cancelled, true);
+  checker.refresh();
+  f.markers.length = 0;
+  checker.schedule();
+  assert.equal(timers[2].cancelled, true);
+  http.answer(2, {status: 'checked', warnings: [], uncheckedCurrent: ['FAKE CREAM']});
+  await settle();
+  assert.equal(f.message.attributes['data-check-status'], 'idle');
+  assert.equal(f.message.textContent, '');
+  assert.equal(f.message.style.display, 'none');
+  assert.equal(http.pending.length, 3);
+});
 
 test('asks the named patient\'s URL without caching and shows only the newest answer', async () => {
   const f = fixture();
@@ -183,7 +259,7 @@ test('discards an answer that was in flight when the cards changed', async () =>
   await settle();
   assert.deepEqual(f.shown(), [], 'an answer about the old cards was drawn');
   assert.equal(f.message.attributes['data-check-status'], 'pending');
-  timers[0]();
+  timers[1](); // debounce of the second check, after the first check's slow notice was cancelled
   http.answer(1, {status: 'checked', level: 0, warnings: []});
   await settle();
   assert.equal(f.message.attributes['data-check-status'], 'checked');
