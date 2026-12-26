@@ -34,6 +34,8 @@ import io.github.carlos_emr.carlos.form.engine.store.Answer.State;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Item;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Reason;
+import io.github.carlos_emr.carlos.form.model.nativeforms.NativeFormDraft;
+import io.github.carlos_emr.carlos.form.model.nativeforms.NativeFormRelease;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -125,6 +127,16 @@ class GenericStoreIntegrationTest {
 
         int id = saved.ref().id();
         assertThat(saved.ref().source()).isEqualTo("visit-check");
+        assertThat(database.releases.all()).containsEntry(plan.manifest(),
+                new RecordDirectory.SavedRelease(plan.id(), plan.release(), plan.title()));
+        assertThat(database.releases.label(plan.id())).contains(plan.title());
+        assertThat(database.releases.accessByManifest(plan.manifest())).isPresent().isEqualTo(database.releases.access(plan.id()));
+        var release = database.jpa.em.createQuery("select r from NativeFormRelease r where r.manifestSha256 = :manifest", NativeFormRelease.class)
+                .setParameter("manifest", java.util.HexFormat.of().parseHex(plan.manifest())).getSingleResult();
+        assertThat(release.releaseId()).isPositive();
+        assertThat(release.edition()).isEqualTo(plan.edition());
+        assertThat(release.specification()).isEqualTo(plan.specification());
+        assertThat(release.languageTag()).isEqualTo(plan.language());
         assertThat(projection(id)).containsExactlyInAnyOrder("comments||0|VALUE|" + HOSTILE + "|~|~|~", "comfortScore||0|VALUE|007.50|7.500000000000|~|~", "totalScore||0|NULL|~|~|~|~",
                 "patientName||0|BLANK||~|~|~", "tobaccoNever||0|VALUE|true|~|~|~", "visitDate||0|VALUE|2024-02-29|~|2024-02-29|~", "birthDate||0|VALUE|0999-01-01|~|~|~",
                 "contactMethod||0|VALUE|mail|~|~|mail", "mobilityScore||0|VALUE|1234567890123456789012345678901234567890.5|~|~|~", "medicineName|r1|1|VALUE|FAKE A|~|~|~",
@@ -315,6 +327,13 @@ class GenericStoreIntegrationTest {
             database.drafts.keep(128, PROVIDER, PATIENT, "visit-check", new DraftStore.Draft(base, "00", plan.manifest(), LocalDate.of(2026, 3, 3), NOW.withNano(0), AnswerPatch.NONE));
             assertThat(database.drafts.find(128, PATIENT, "visit-check")).singleElement()
                     .satisfies(stored -> assertThat(stored.fingerprint()).isEqualTo("00"));
+            // Hold the original entity in Hibernate's persistence context through the native upsert.
+            var key = new NativeFormDraft.Key(128, PATIENT, "visit-check", base.source(), base.id());
+            var managed = database.jpa.em.find(NativeFormDraft.class, key);
+            assertThat(managed).isNotNull();
+            assertThat(database.jpa.em.contains(managed)).isTrue();
+            assertThat(database.jpa.em.find(NativeFormDraft.class,
+                    new NativeFormDraft.Key(128, OTHER_PATIENT, "visit-check", base.source(), base.id()))).isNull();
             database.drafts.keep(128, PROVIDER, PATIENT, "visit-check", draft);
             assertThat(database.drafts.find(128, PATIENT, "visit-check")).containsExactly(draft);
             database.drafts.keep(128, PROVIDER, PATIENT, "visit-check", fresh);
