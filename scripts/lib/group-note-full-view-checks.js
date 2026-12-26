@@ -3,6 +3,7 @@
 const { randomUUID, createHash } = require('node:crypto');
 const fs = require('node:fs');
 const h = require('./playwright-harness');
+const { chartContextFields } = require('./chart-context-token');
 const { enableGroupNotes, programFacilityId } = require('./group-note-settings');
 const { waitForNavbars } = require('../echart-navbar-modules-playwright-checks');
 const { readPatientState, assertPatientStateUnchanged } = require('../echart-two-patient-isolation-playwright-checks');
@@ -430,8 +431,7 @@ async function checkGroupNoteFullView(s, { fixture }) {
           && (!chartToken || form.token === chartToken)
           // Programs are forced off since #7199: the chart is captured in program 0 whatever program it was
           // opened with; the token signs patient:program:nonce (#7276).
-          && /^([1-9]\d*):0:[A-Za-z0-9_-]{22}$/.exec(Buffer.from(form.token.split('.')[0], 'base64url').toString('utf8'))?.[1]
-            === patients[0].id
+          && chartContextFields(form.token).slice(0, 2).join(':') === `${patients[0].id}:0`
           && /^(?:0|-1|[1-9]\d*)$/.test(form.note), 'Owned group chart retirement identity changed');
         if (!['0', '-1'].includes(form.note)) h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_note
           WHERE note_id=${form.note} AND demographic_no=${form.patient}`) === '1', 'Retirement note belongs to another patient');

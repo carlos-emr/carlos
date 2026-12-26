@@ -14,9 +14,11 @@ const policyKeys = Object.fromEntries(['provider_default_program', 'program_prov
   return [table, key];
 }));
 
+const TOKEN = `11_7_${'0a'.repeat(16)}_${'5'.repeat(64)}`;
+
 function fixture() {
   const marker = 'FAKE-PW0123456789abcdef'; const patient = '11'; const provider = '999998';
-  const form = { patient, provider, note: '0', token: Buffer.from('11:7').toString('base64url') + '.signed', csrf: 'real-csrf' };
+  const form = { patient, provider, note: '0', token: TOKEN, csrf: 'real-csrf' };
   const own = ['1', 'session', '127.0.0.1', provider, '0', patient, '2026-10-25 01:02:03'];
   const other = ['2', 'foreign-session', '127.0.0.2', '999997', '31', '12', '2026-10-25 01:02:03'];
   let locks = [own, other]; let reads = 0; let suppressed = false; let closed = false;
@@ -82,7 +84,7 @@ test('the schema-aware boundary validates all four policy snapshot order keys ag
 test('only acknowledged owned lock cleanup suppresses its page, retaining all clinical state and other locks', async () => {
   const f = fixture(); await retireOwnedChartPages(f.s, f.pages, f.evidence);
   assert.equal(f.requests.length, 1); assert.equal(f.requests[0].options.maxRedirects, 0);
-  assert.equal(f.requests[0].options.form.chartContext, Buffer.from('11:7').toString('base64url') + '.signed');
+  assert.equal(f.requests[0].options.form.chartContext, TOKEN);
   assert.equal(f.requests[0].options.form['CSRF-TOKEN'], 'real-csrf');
   assert.equal(f.requests[0].options.form.force, undefined);
   assert.equal(f.suppressed(), true); assert.equal(f.closed(), true); assert.deepEqual(f.locks(), [f.other]);

@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 const h = require('./playwright-harness');
+const { chartContextFields } = require('./chart-context-token');
 const { readPatientState, assertPatientStateUnchanged } = require('../echart-two-patient-isolation-playwright-checks');
 const q = h.sqlString;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -24,7 +25,7 @@ async function retireOwnedChartPages(s, pages, evidence) {
         csrf: CarlosAjax.getCsrfToken() };
     });
     h.assert(form && form.patient === patient && form.provider === s.provider && /^\d+$/.test(form.note)
-      && form.csrf && Buffer.from(form.token.split('.')[0], 'base64url').toString('utf8').split(':')[0] === patient,
+      && form.csrf && chartContextFields(form.token)[0] === patient,
     'Auxiliary cleanup form lost its actual patient/provider/note/context/CSRF');
     const before = readPatientState(s.sql, patient);
     const policy = () => Object.fromEntries(Object.entries({ provider_default_program: 'id', program_provider: 'id',

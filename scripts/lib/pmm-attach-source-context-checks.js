@@ -2,6 +2,7 @@
 'use strict';
 
 const h = require('./playwright-harness');
+const { forgeChartContext } = require('./chart-context-token');
 const ui = require('./playwright-ui');
 const { waitForNavbars } = require('../echart-navbar-modules-playwright-checks');
 const { readPatientState, assertPatientStateUnchanged } = require('../echart-two-patient-isolation-playwright-checks');
@@ -360,7 +361,7 @@ async function checkPmmAttachSourceContext(s, { context, login, target, ownedPat
     await s.step('PMM forged, foreign and hidden source contexts and read-only target refuse without clinical or draft changes', async () => {
         const csrf = await ui.csrfTokenPresent(sourceCharts[0]);
         const token = sourceTokens[0];
-        const forged = forgeSignature(token);
+        const forged = forgeChartContext(token);
         for (const [label, sourceToken, targetContext] of [
             ['forged source', forged, null], ['other patient source', targetToken, null],
             ['hidden reporter in default source', sourceTokens[1], null],
@@ -388,19 +389,5 @@ async function checkPmmAttachSourceContext(s, { context, login, target, ownedPat
     });
 }
 
-/**
- * A chart context token (`patient_program_nonce_signature`, ChartProgramContext) whose signature is
- * another one than `token`'s, so the server cannot take it for the genuine one. One hexadecimal digit
- * in the middle of the signature is changed; each digit carries four significant bits.
- */
-function forgeSignature(token) {
-    h.assert(/^[0-9]+_[0-9]*_[0-9a-f]{32}_[0-9a-f]{64}$/.test(String(token)), 'The chart context token has no signature to forge');
-    const start = token.lastIndexOf('_') + 1;
-    const signature = token.slice(start);
-    const at = Math.floor(signature.length / 2);
-    const changed = signature.slice(0, at) + (signature[at] === '0' ? '1' : '0') + signature.slice(at + 1);
-    return token.slice(0, start) + changed;
-}
-
 module.exports = { checkPmmAttachSourceContext, assertOwnedPrograms, assertOnlyCopiedNote,
-    assertStagedDefaults, assertCopyLocks, assertCopiedProvenance, ensureReadOnlyType, forgeSignature };
+    assertStagedDefaults, assertCopyLocks, assertCopiedProvenance, ensureReadOnlyType };

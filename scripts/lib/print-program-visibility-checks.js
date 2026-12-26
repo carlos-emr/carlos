@@ -4,6 +4,7 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const { createHash } = require('node:crypto');
 const h = require('./playwright-harness');
+const { chartContextFields, forgeChartContext } = require('./chart-context-token');
 const { signIn } = require('./authz-read-probe');
 const { waitForNavbars } = require('../echart-navbar-modules-playwright-checks');
 const { readPatientState, assertPatientStateUnchanged } = require('../echart-two-patient-isolation-playwright-checks');
@@ -15,10 +16,8 @@ const q = h.sqlString;
 // note of the patient, whatever program and reporter role it was stored under. The fixture still stores notes
 // under two programs and two reporter roles, so these subchecks prove nothing is filtered by either.
 const CHART_PROGRAM = '0';
-/** The fields a chart context token signs: patient, program and the per-window nonce (#7276). */
-const contextFields = token => Buffer.from(String(token).split('.')[0], 'base64url').toString('utf8').split(':');
 const isProgramZeroContext = (token, patient) => {
-  const fields = contextFields(token);
+  const fields = chartContextFields(token);
   return fields.length === 3 && fields[0] === String(patient) && fields[1] === CHART_PROGRAM && fields[2] !== '';
 };
 
@@ -280,7 +279,7 @@ async function checkPrintProgramVisibility(s, { fixture }) {
     await otherChart.evaluate(() => { if (typeof clearAutoSaveTimer === 'function') clearAutoSaveTimer(); });
     otherToken = await otherChart.locator('#caseManagementEntryForm input[name="chartContext"]').inputValue();
     await otherChart.getByText(clinicalToken(bodies.HIDDEN)).filter({ visible: true }).first().waitFor();
-    h.assert(isProgramZeroContext(otherToken, patient) && contextFields(otherToken)[2] !== contextFields(token)[2]
+    h.assert(isProgramZeroContext(otherToken, patient) && chartContextFields(otherToken)[2] !== chartContextFields(token)[2]
       && (await otherChart.locator('body').innerText()).includes(clinicalToken(bodies.HIDDEN)),
     'The second window is not its own program-0 context showing every note');
   });
@@ -460,9 +459,7 @@ async function checkPrintProgramVisibility(s, { fixture }) {
     await checkRest('REST selected other-role note from the second window', restAddress({}, {
       printType: 'selected', selectedList: [hidden],
     }, [otherToken]), 200, ['HIDDEN']);
-    const signatureStart = token.indexOf('.') + 1;
-    const forged = token.slice(0, signatureStart) + (token[signatureStart] === 'A' ? 'B' : 'A')
-      + token.slice(signatureStart + 1);
+    const forged = forgeChartContext(token);
     await checkRest('REST forged signed context', restAddress({}, undefined, [forged]), 403);
     await checkRest('REST conflicting genuine signed contexts', restAddress({}, undefined, [token, otherToken]), 403);
   });
