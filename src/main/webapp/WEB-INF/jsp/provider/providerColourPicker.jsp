@@ -110,7 +110,7 @@
                 <p><fmt:message key="provider.setColour.msgSatus"/>
                 <div id='cdisp' style='width: 33%'>&nbsp;</div>
                 </p>
-                <p><input type="submit" onclick="return validate();"
+                <p><input type="submit"
                           value="<fmt:message key="provider.setColour.btnSubmit"/>"/>
                     </form> <%
                }
