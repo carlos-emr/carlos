@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "836fb052aef84871f43c7fb15bda72f79a7719402b6bebcd8e30b8b4d6c9b42a",
+ "migration_sha256": "7cbb480c606a4f95f68ea12dfa6d56230e46e158c914f8103204808a31c17867",
  "province": "bc",
  "schema": {
   "checks": [
@@ -27967,6 +27967,30 @@
    ],
    [
     "fhir_smart_audit_log",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "",
+    null,
+    null,
+    null,
+    12
+   ],
+   [
+    "fhir_smart_audit_log",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    11
+   ],
+   [
+    "fhir_smart_audit_log",
     "operation",
     "varchar(64)",
     "NO",
@@ -28556,9 +28580,9 @@
    [
     "fhir_smart_config",
     "lastUpdateDate",
-    "datetime(3)",
+    "timestamp",
     "NO",
-    null,
+    "current_timestamp()",
     "",
     null,
     null,
@@ -28568,9 +28592,9 @@
    [
     "fhir_smart_config",
     "lastUpdateUser",
-    "varchar(16)",
-    "YES",
-    "NULL",
+    "varchar(100)",
+    "NO",
+    null,
     "",
     "utf8mb4",
     "utf8mb4_general_ci",
@@ -28660,6 +28684,30 @@
     "utf8mb4_general_ci",
     null,
     3
+   ],
+   [
+    "fhir_smart_jti_replay",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "",
+    null,
+    null,
+    null,
+    7
+   ],
+   [
+    "fhir_smart_jti_replay",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    "'SYSTEM'",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    6
    ],
    [
     "fhir_smart_launch_context",
