@@ -26,6 +26,9 @@ import javax.net.ssl.TrustManagerFactory;
  */
 final class OlisHttpsStandIn implements AutoCloseable {
 
+    /** A limit that only a stand-in without an answer reaches. */
+    static final int PATIENT_SECONDS = 30;
+
     static final String HOST = "olis.fake.example";
 
     /** An answer: HTTP status, content type and body. */
@@ -96,9 +99,16 @@ final class OlisHttpsStandIn implements AutoCloseable {
         return "https://" + HOST + ":" + port + "/olis";
     }
 
+    /** Waits long for the answer: a full garbage collection of a busy test run can take seconds. */
     static OlisDecryptedSoapCredentials credentials(String url, OlisTestCertificates client,
             OlisTestCertificates signer, OlisTestCertificates trusted) throws Exception {
-        return new OlisDecryptedSoapCredentials(url, "FAKE", "FAKE", null, null, 2, 2, 262144,
+        return credentials(url, client, signer, trusted, PATIENT_SECONDS);
+    }
+
+    static OlisDecryptedSoapCredentials credentials(String url, OlisTestCertificates client,
+            OlisTestCertificates signer, OlisTestCertificates trusted, int answerSeconds) throws Exception {
+        return new OlisDecryptedSoapCredentials(
+                url, "FAKE", "FAKE", null, null, PATIENT_SECONDS, answerSeconds, 262144,
                 client.keystoreBytes(), OlisTestCertificates.PASSWORD.toCharArray(),
                 signer.keystoreBytes(), OlisTestCertificates.PASSWORD.toCharArray(), trusted.pem());
     }

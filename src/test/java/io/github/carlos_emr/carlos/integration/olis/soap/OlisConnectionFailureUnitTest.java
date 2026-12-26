@@ -138,7 +138,7 @@ class OlisConnectionFailureUnitTest {
             }
             return fault();
         })) {
-            assertFailure(failure(olis.url(), client, client), "TIMEOUT", "NO_ANSWER_IN_TIME");
+            assertFailure(failure(olis.url(), client, client, 2), "TIMEOUT", "NO_ANSWER_IN_TIME");
         } finally {
             done.countDown();
         }
@@ -201,8 +201,13 @@ class OlisConnectionFailureUnitTest {
 
     private static OlisTransportException failure(String url, OlisTestCertificates clientCertificate,
             OlisTestCertificates signer) throws Exception {
+        return failure(url, clientCertificate, signer, OlisHttpsStandIn.PATIENT_SECONDS);
+    }
+
+    private static OlisTransportException failure(String url, OlisTestCertificates clientCertificate,
+            OlisTestCertificates signer, int answerSeconds) throws Exception {
         try (OlisDecryptedSoapCredentials credentials =
-                OlisHttpsStandIn.credentials(url, clientCertificate, signer, authority)) {
+                OlisHttpsStandIn.credentials(url, clientCertificate, signer, authority, answerSeconds)) {
             return catchThrowableOfType(OlisTransportException.class,
                     () -> OlisHttpsStandIn.client(Clock.systemUTC()).send(QUERY, credentials));
         }

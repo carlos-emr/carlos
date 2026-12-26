@@ -320,7 +320,8 @@ class OlisPublishedReplyUnitTest {
                 body -> OlisHttpsStandIn.Answer.xml(200, answer.apply(transactionId(body), message)))) {
             OlisCredentialVaultService vault = mock(OlisCredentialVaultService.class);
             when(vault.loadDecryptedSoapCredentials()).thenReturn(new OlisDecryptedSoapCredentials(olis.url(),
-                    "2.16.840.1.113883.3.239.14:AZ123", "FAKE_PRODUCT", null, null, 5, 5, 262144,
+                    "2.16.840.1.113883.3.239.14:AZ123", "FAKE_PRODUCT", null, null,
+                    OlisHttpsStandIn.PATIENT_SECONDS, OlisHttpsStandIn.PATIENT_SECONDS, 262144,
                     client.keystoreBytes(), OlisTestCertificates.PASSWORD.toCharArray(), client.keystoreBytes(),
                     OlisTestCertificates.PASSWORD.toCharArray(), authority.pem()));
             return new OlisQueryGateway(availability, mock(OlisConfigDao.class), vault, mock(OlisFhirQueryClient.class),
