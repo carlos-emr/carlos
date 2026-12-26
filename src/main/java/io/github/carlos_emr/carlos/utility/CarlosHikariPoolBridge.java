@@ -11,8 +11,6 @@ import com.zaxxer.hikari.HikariPoolMXBean;
 import com.zaxxer.hikari.SQLExceptionOverride;
 import com.zaxxer.hikari.pool.ProxyConnection;
 import java.io.PrintWriter;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
@@ -91,8 +89,13 @@ public final class CarlosHikariPoolBridge {
                 });
             } catch (ResetFailure failure) {
                 // Hikari has discarded the session. Preserve the original driver failure.
-                if (failure.getCause() instanceof Error error) throw error;
-                throw (RuntimeException) failure.getCause();
+                if (failure.getCause() instanceof Error error) {
+                    throw error;
+                }
+                if (failure.getCause() instanceof RuntimeException runtime) {
+                    throw runtime;
+                }
+                throw failure;
             }
         }
 
@@ -102,25 +105,46 @@ public final class CarlosHikariPoolBridge {
          * still evict. Statement execution and row access need no extra wrapper.
          */
         Connection guard(Connection physical) {
-            return (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(),
-                    new Class<?>[] {Connection.class}, (proxy, method, args) -> {
-                        if (method.getDeclaringClass() == Object.class) {
-                            return switch (method.getName()) {
-                                case "equals" -> proxy == args[0];
-                                case "hashCode" -> System.identityHashCode(proxy);
-                                default -> physical.toString();
-                            };
-                        }
-                        try {
-                            return method.invoke(physical, args);
-                        } catch (InvocationTargetException wrapped) {
-                            Throwable cause = wrapped.getCause();
-                            if (returning.isBound() && (cause instanceof RuntimeException || cause instanceof Error)) {
-                                throw new ResetFailure(cause);
-                            }
-                            throw cause;
-                        }
-                    });
+            return new ForwardingConnection() {
+                @java.lang.Override
+                Connection connection() {
+                    return physical;
+                }
+
+                @java.lang.Override
+                SQLException translateUnchecked(Throwable failure) {
+                    return returning.isBound() ? new ResetFailure(failure) : null;
+                }
+
+                @java.lang.Override
+                public String toString() {
+                    return physical.toString();
+                }
+            };
+        }
+
+        /**
+         * Scopes the return-policy override strictly to {@code pooled.close()} when an outer
+         * wrapper (such as {@code CdsJdbcAdmissionGuard}) performs its own retryable session
+         * restoration before returning the connection to HikariCP.
+         */
+        Connection guardClose(Connection pooled) {
+            return new ForwardingConnection() {
+                @java.lang.Override
+                Connection connection() {
+                    return pooled;
+                }
+
+                @java.lang.Override
+                public void close() throws SQLException {
+                    ReturnPolicy.this.close(pooled);
+                }
+
+                @java.lang.Override
+                public String toString() {
+                    return pooled.toString();
+                }
+            };
         }
 
         private static final class ResetFailure extends SQLException {
@@ -267,10 +291,17 @@ public final class CarlosHikariPoolBridge {
         return true;
     }
 
+    static boolean isHikariProxy(Connection connection) {
+        return connection instanceof ProxyConnection;
+    }
+
     /** Updates maximum pool size on an active HikariCP pool if open. */
     public static void updateMaxPoolSize(HikariDataSource pool, int maxPoolSize) {
         HikariConfigMXBean mxBean = openConfigBean(pool);
         if (mxBean != null) {
+            if (mxBean.getMinimumIdle() > maxPoolSize) {
+                mxBean.setMinimumIdle(maxPoolSize);
+            }
             mxBean.setMaximumPoolSize(maxPoolSize);
         }
     }
@@ -279,7 +310,7 @@ public final class CarlosHikariPoolBridge {
     public static void updateMinIdle(HikariDataSource pool, int minIdle, int maxPoolSize) {
         HikariConfigMXBean mxBean = openConfigBean(pool);
         if (mxBean != null) {
-            mxBean.setMinimumIdle(Math.clamp(minIdle, 0, Math.max(1, maxPoolSize)));
+            mxBean.setMinimumIdle(normalizeMinIdle(minIdle, maxPoolSize));
         }
     }
 
@@ -308,7 +339,14 @@ public final class CarlosHikariPoolBridge {
     public static void updateMaxLifetime(HikariDataSource pool, long maxLifetimeMs) {
         HikariConfigMXBean mxBean = openConfigBean(pool);
         if (mxBean != null) {
-            mxBean.setMaxLifetime(normalizeLifetime(maxLifetimeMs));
+            long effectiveLifetime = normalizeLifetime(maxLifetimeMs);
+            if (effectiveLifetime > 0L) {
+                long currentIdle = mxBean.getIdleTimeout();
+                if (currentIdle > 0L && currentIdle >= effectiveLifetime) {
+                    mxBean.setIdleTimeout(normalizeIdleTimeout(effectiveLifetime));
+                }
+            }
+            mxBean.setMaxLifetime(effectiveLifetime);
         }
     }
 
@@ -366,6 +404,10 @@ public final class CarlosHikariPoolBridge {
         return mxBean == null ? 0 : mxBean.getThreadsAwaitingConnection();
     }
 
+    static int normalizeMinIdle(int minIdle, int maxPoolSize) {
+        return Math.clamp(minIdle, 0, Math.max(1, maxPoolSize));
+    }
+
     static long normalizeConnectionTimeout(long configuredMs) {
         return configuredMs > 0L
                 ? Math.max(MIN_HIKARI_CONNECTION_TIMEOUT_MS, configuredMs)
@@ -379,7 +421,7 @@ public final class CarlosHikariPoolBridge {
         return Math.min(requested, effectiveConnectionTimeoutMs);
     }
 
-    private static long normalizeLifetime(long configuredMs) {
+    static long normalizeLifetime(long configuredMs) {
         if (configuredMs <= 0L) {
             return 0L;
         }
@@ -406,7 +448,7 @@ public final class CarlosHikariPoolBridge {
         return DEFAULT_IDLE_TIMEOUT_MS;
     }
 
-    private static long normalizeLeakDetection(long configuredMs) {
+    static long normalizeLeakDetection(long configuredMs) {
         if (configuredMs <= 0L) {
             return 0L;
         }

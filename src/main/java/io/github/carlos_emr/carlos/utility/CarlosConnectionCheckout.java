@@ -38,7 +38,7 @@ final class CarlosConnectionCheckout {
             try {
                 Connection candidate = acquire(owner, deadline, validate, validationSeconds);
                 if (!result.complete(candidate)) {
-                    owner.evictOrClose(candidate, null);
+                    owner.returnOrEvict(candidate);
                 }
             } catch (Throwable failure) {
                 result.completeExceptionally(failure);
@@ -48,7 +48,7 @@ final class CarlosConnectionCheckout {
             return result.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
         } catch (InterruptedException | TimeoutException timeout) {
             if (!result.cancel(false)) {
-                result.thenAccept(connection -> owner.evictOrClose(connection, null));
+                result.thenAccept(owner::returnOrEvict);
             }
             worker.interrupt();
             if (timeout instanceof InterruptedException) {

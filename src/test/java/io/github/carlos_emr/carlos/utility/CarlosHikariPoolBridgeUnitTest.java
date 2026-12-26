@@ -103,6 +103,7 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
         var policy = new CarlosHikariPoolBridge.ReturnPolicy();
         try (var physical = java.sql.DriverManager.getConnection("jdbc:h2:mem:identity_" + UUID.randomUUID())) {
             var guarded = policy.guard(physical);
+            assertThat(java.lang.reflect.Proxy.isProxyClass(guarded.getClass())).isFalse();
             assertThat(guarded.equals(guarded)).isTrue();
             assertThat(guarded.equals(physical)).isFalse();
             assertThat(guarded.hashCode()).isEqualTo(System.identityHashCode(guarded));
@@ -369,6 +370,103 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
             assertThat(CarlosHikariPoolBridge.tryEvict(hikari, nonProxy)).isFalse();
             assertThatThrownBy(() -> CarlosHikariPoolBridge.evict(hikari, nonProxy))
                     .isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test
+    void shouldAvoidReflectiveProxiesAndHandleRetiredMetadataSafely_whenPoolHandlesRetire() throws Exception {
+        try (CarlosDataSource pool = newH2Pool();
+             Connection lease = pool.getConnection();
+             Statement stmt = lease.createStatement();
+             java.sql.PreparedStatement prepared = lease.prepareStatement("SELECT 1");
+             java.sql.CallableStatement callable = lease.prepareCall("SELECT 1")) {
+            java.sql.DatabaseMetaData metaData = lease.getMetaData();
+            try (ResultSet rows = prepared.executeQuery();
+                 ResultSet metaRows = metaData.getTables(null, null, "%", null)) {
+                assertThat(java.lang.reflect.Proxy.isProxyClass(stmt.getClass())).isFalse();
+                assertThat(java.lang.reflect.Proxy.isProxyClass(prepared.getClass())).isFalse();
+                assertThat(java.lang.reflect.Proxy.isProxyClass(callable.getClass())).isFalse();
+                assertThat(java.lang.reflect.Proxy.isProxyClass(metaData.getClass())).isFalse();
+                assertThat(java.lang.reflect.Proxy.isProxyClass(rows.getClass())).isFalse();
+
+                assertThat(stmt.getConnection()).isSameAs(lease);
+                assertThat(prepared.getConnection()).isSameAs(lease);
+                assertThat(callable.getConnection()).isSameAs(lease);
+                assertThat(metaData.getConnection()).isSameAs(lease);
+                assertThat(stmt.toString()).isNotBlank();
+                assertThat(prepared.toString()).isNotBlank();
+                assertThat(callable.toString()).isNotBlank();
+                assertThat(metaData.toString()).isNotBlank();
+                assertThat(rows.toString()).isNotBlank();
+                int major = metaData.getDriverMajorVersion();
+                int minor = metaData.getDriverMinorVersion();
+
+                pool.invalidateConnection(lease);
+
+                // Non-SQLException Object/DatabaseMetaData methods must not throw UndeclaredThrowableException.
+                assertThat(stmt.toString()).startsWith("Retired");
+                assertThat(prepared.toString()).startsWith("Retired");
+                assertThat(callable.toString()).startsWith("Retired");
+                assertThat(metaData.toString()).isEqualTo("RetiredDatabaseMetaData");
+                assertThat(rows.toString()).isEqualTo("RetiredResultSet");
+                assertThat(metaData.getDriverMajorVersion()).isEqualTo(major);
+                assertThat(metaData.getDriverMinorVersion()).isEqualTo(minor);
+
+                assertThat(stmt.isClosed()).isTrue();
+                assertThat(prepared.isClosed()).isTrue();
+                assertThat(callable.isClosed()).isTrue();
+                assertThat(rows.isClosed()).isTrue();
+                assertThat(metaRows.isClosed()).isTrue();
+
+                assertThatThrownBy(rows::getStatement)
+                        .isInstanceOfSatisfying(SQLException.class,
+                                ex -> assertThat(ex.getSQLState()).isEqualTo("08003"));
+                assertThatThrownBy(metaRows::getStatement)
+                        .isInstanceOfSatisfying(SQLException.class,
+                                ex -> assertThat(ex.getSQLState()).isEqualTo("08003"));
+                assertThatThrownBy(metaData::getURL)
+                        .isInstanceOfSatisfying(SQLException.class,
+                                ex -> assertThat(ex.getSQLState()).isEqualTo("08003"));
+            }
+        }
+    }
+
+    @Test
+    void shouldNormalizeLivePoolSettingsAndKeepIdleTimeoutConsistent_whenUpdatingPoolConfig() throws Exception {
+        try (CarlosDataSource pool = newH2Pool()) {
+            pool.setMinIdle(-5);
+            assertThat(pool.getMinIdle()).isZero();
+            pool.setMaxWaitMillis(10L);
+            assertThat(pool.getMaxWaitMillis()).isEqualTo(250L);
+            pool.setMaxWait(null);
+            assertThat(pool.getMaxWaitMillis()).isEqualTo(CarlosHikariPoolBridge.DEFAULT_CONNECTION_TIMEOUT_MS);
+            pool.setLeakDetectionThresholdMillis(500L);
+            assertThat(pool.getLeakDetectionThresholdMillis()).isEqualTo(2_000L);
+            pool.setLeakDetectionThresholdMillis(-1L);
+            assertThat(pool.getLeakDetectionThresholdMillis()).isZero();
+            pool.setMinIdle(10);
+
+            HikariDataSource hikari = (HikariDataSource) pool.createDataSource();
+            assertThat(pool.getMinIdle()).isEqualTo(4);
+            assertThat(hikari.getMinimumIdle()).isEqualTo(4);
+
+            pool.setMaxTotal(2);
+            assertThat(pool.getMaxTotal()).isEqualTo(2);
+            assertThat(pool.getMinIdle()).isEqualTo(2);
+            assertThat(hikari.getMaximumPoolSize()).isEqualTo(2);
+            assertThat(hikari.getMinimumIdle()).isEqualTo(2);
+
+            pool.setMinIdle(99);
+            assertThat(pool.getMinIdle()).isEqualTo(2);
+            assertThat(hikari.getMinimumIdle()).isEqualTo(2);
+
+            pool.setMinIdle(1);
+            pool.setMaxLifetimeMillis(10_000L);
+            assertThat(pool.getMaxLifetimeMillis()).isEqualTo(30_000L);
+            assertThat(hikari.getMaxLifetime()).isEqualTo(30_000L);
+            if (hikari.getIdleTimeout() > 0L) {
+                assertThat(hikari.getIdleTimeout()).isLessThan(30_000L);
+            }
         }
     }
 

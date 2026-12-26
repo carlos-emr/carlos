@@ -265,6 +265,30 @@ class CdsJdbcAdmissionGuardUnitTest {
     }
 
     @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldAbortRawDirectly_whenSqlModeRestoreFailsDuringClose(boolean pooled) throws Exception {
+        var raw = metadataDriver("", "utf8mb4");
+        var lease = mock(Connection.class);
+        var mode = mock(java.sql.PreparedStatement.class);
+        var failure = new SQLException("restore failed on close", "HY000");
+        when(raw.prepareStatement("SET SESSION sql_mode=?")).thenReturn(mode);
+        when(mode.executeUpdate()).thenReturn(0).thenThrow(failure);
+        String sql = "UPDATE cds_import_run SET operator='fixture' WHERE id=1";
+        when(raw.prepareStatement(sql)).thenReturn(mock(java.sql.PreparedStatement.class));
+        var guarded = pooled ? CdsJdbcAdmissionGuard.wrapPooled(raw, null, lease)
+                : CdsJdbcAdmissionGuard.wrapMetadataOnly(raw);
+        try (var update = guarded.prepareStatement(sql)) {
+            update.executeUpdate();
+        }
+        assertThatThrownBy(guarded::close)
+                .isInstanceOfSatisfying(SQLException.class,
+                        error -> assertThat(error.getSQLState()).isEqualTo("08006"))
+                .hasCause(failure);
+        verify(raw).abort(any());
+        verify(lease, never()).abort(any());
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"SELECT VERſION()", "SELECT weeK('2026-10-29') FROM cds_import_run"})
     void shouldRefuseUnicodeLookalikeFunctions_afterTheSqlParserAcceptsTheirOriginalSpelling(
             String sql) throws Exception {

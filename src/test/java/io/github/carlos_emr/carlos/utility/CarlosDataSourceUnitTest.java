@@ -28,8 +28,10 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
+import java.sql.Statement;
 import java.time.Duration;
 import java.util.Set;
 import java.util.UUID;
@@ -57,7 +59,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -1305,6 +1309,322 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
                 ref.set(realHikari);
             }
         }
+    }
+
+    @Test
+    void shouldCloseWithoutBlocking_whenColdPoolStartupStalls() throws Exception {
+        var opening = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var physicalClosed = new CountDownLatch(1);
+        try (var pool = new CarlosDataSource() {
+            @Override
+            protected CarlosConnectionFactory createConnectionFactory() throws SQLException {
+                var factory = super.createConnectionFactory();
+                return () -> {
+                    opening.countDown();
+                    while (true) {
+                        try {
+                            if (!release.await(10, TimeUnit.SECONDS)) throw new SQLException("Stalled open");
+                            break;
+                        } catch (InterruptedException ignored) {
+                            // Simulate a driver connect that ignores thread interruption.
+                        }
+                    }
+                    var physical = factory.createConnection();
+                    var wrapped = mock(Connection.class, delegatesTo(physical));
+                    doAnswer(call -> {
+                        physicalClosed.countDown();
+                        physical.close();
+                        return null;
+                    }).when(wrapped).close();
+                    return wrapped;
+                };
+            }
+        }; var executor = Executors.newFixedThreadPool(2)) {
+            pool.setUrl("jdbc:h2:mem:stall_close_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+            pool.setMaxTotal(1);
+            pool.setMaxWaitMillis(5_000L);
+
+            var initFuture = executor.submit(() -> {
+                pool.createDataSource();
+                return null;
+            });
+            assertThat(opening.await(3, TimeUnit.SECONDS)).isTrue();
+
+            try {
+                // Getters, immutable-setter rejection, and close() must not block on the stalled open.
+                var controlCheck = executor.submit(() -> {
+                    assertThat(pool.getMaxTotal()).isOne();
+                    assertThatThrownBy(() -> pool.setUrl("jdbc:h2:mem:other"))
+                            .isInstanceOf(IllegalStateException.class);
+                    pool.close();
+                    assertThat(pool.isClosed()).isTrue();
+                    return true;
+                });
+                assertThat(controlCheck.get(2, TimeUnit.SECONDS)).isTrue();
+            } finally {
+                release.countDown();
+            }
+
+            assertThatThrownBy(() -> initFuture.get(5, TimeUnit.SECONDS))
+                    .hasCauseInstanceOf(SQLException.class);
+            assertThat(pool.isPoolInitialized()).isFalse();
+            assertThat(physicalClosed.await(5, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    @Test
+    void shouldSyncLiveSettingsAppliedDuringColdStartup_whenPoolFinishesInitializing() throws Exception {
+        var opening = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try (var pool = new CarlosDataSource() {
+            @Override
+            protected CarlosConnectionFactory createConnectionFactory() throws SQLException {
+                var factory = super.createConnectionFactory();
+                return () -> {
+                    opening.countDown();
+                    try {
+                        if (!release.await(10, TimeUnit.SECONDS)) throw new SQLException("Stalled open");
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new SQLException("Interrupted open", interrupted);
+                    }
+                    return factory.createConnection();
+                };
+            }
+        }; var executor = Executors.newFixedThreadPool(2)) {
+            pool.setUrl("jdbc:h2:mem:stall_sync_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+            pool.setMaxTotal(1);
+            pool.setMinIdle(0);
+
+            var initFuture = executor.submit(pool::createDataSource);
+            assertThat(opening.await(3, TimeUnit.SECONDS)).isTrue();
+            try {
+                executor.submit(() -> {
+                    pool.setMaxTotal(5);
+                    pool.setMinIdle(2);
+                    pool.setMaxWaitMillis(4_000L);
+                    pool.setValidationQueryTimeout(Duration.ofSeconds(3));
+                    pool.setMaxLifetimeMillis(60_000L);
+                    pool.setLeakDetectionThresholdMillis(5_000L);
+                    return null;
+                }).get(2, TimeUnit.SECONDS);
+            } finally {
+                release.countDown();
+            }
+
+            var hikari = (com.zaxxer.hikari.HikariDataSource) initFuture.get(5, TimeUnit.SECONDS);
+            assertThat(hikari.getMaximumPoolSize()).isEqualTo(5);
+            assertThat(hikari.getMinimumIdle()).isEqualTo(2);
+            assertThat(hikari.getConnectionTimeout()).isEqualTo(4_000L);
+            assertThat(hikari.getValidationTimeout()).isEqualTo(3_000L);
+            assertThat(hikari.getMaxLifetime()).isEqualTo(60_000L);
+            assertThat(hikari.getLeakDetectionThreshold()).isEqualTo(5_000L);
+        }
+    }
+
+    @Test
+    void shouldReturnLateHealthyConnectionToPool_whenValidatedCheckoutTimesOut() throws Exception {
+        var armed = new AtomicBoolean();
+        var validating = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try (var pool = new CarlosDataSource() {
+            @Override
+            protected CarlosConnectionFactory createConnectionFactory() throws SQLException {
+                var factory = super.createConnectionFactory();
+                return () -> {
+                    var physical = factory.createConnection();
+                    var wrapped = mock(Connection.class, delegatesTo(physical));
+                    doAnswer(call -> {
+                        if (armed.compareAndSet(true, false)) {
+                            validating.countDown();
+                            while (release.getCount() != 0) {
+                                try {
+                                    if (!release.await(10, TimeUnit.SECONDS)) return false;
+                                } catch (InterruptedException ignored) {
+                                    // Keep waiting until test releases late validation success.
+                                }
+                            }
+                            return physical.isValid(5);
+                        }
+                        return physical.isValid(call.getArgument(0));
+                    }).when(wrapped).isValid(anyInt());
+                    return wrapped;
+                };
+            }
+        }) {
+            pool.setUrl("jdbc:h2:mem:late_return_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+            pool.setMaxTotal(1);
+            pool.setMinIdle(1);
+            pool.setMaxWaitMillis(300L);
+            pool.setTestOnBorrow(true);
+
+            long original;
+            try (var first = pool.getConnection()) {
+                original = sessionId(first);
+            }
+            assertThat(pool.getNumIdle()).isOne();
+
+            armed.set(true);
+            try {
+                assertThatThrownBy(pool::getConnection)
+                        .isInstanceOf(SQLTimeoutException.class);
+                assertThat(validating.await(3, TimeUnit.SECONDS)).isTrue();
+            } finally {
+                release.countDown();
+            }
+
+            long waitUntil = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while ((pool.getNumActive() != 0 || pool.getNumIdle() != 1) && System.nanoTime() < waitUntil) {
+                java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+            }
+            assertThat(pool.getNumActive()).isZero();
+            assertThat(pool.getNumIdle()).isOne();
+
+            pool.setMaxWaitMillis(3_000L);
+            try (var next = pool.getConnection()) {
+                assertThat(sessionId(next)).isEqualTo(original);
+            }
+        }
+    }
+
+    @Test
+    void shouldAllowRetryableSqlModeTimeoutDuringCdsClose_withoutEvictingSession() throws Exception {
+        var restoreAttempts = new AtomicInteger();
+        try (var pool = cdsMetadataH2Pool(() -> {
+            if (restoreAttempts.incrementAndGet() == 1) {
+                throw new SQLTimeoutException("transient statement timeout during sql_mode restore");
+            }
+            return 0;
+        }, new AtomicBoolean())) {
+            long original;
+            try (var lease = pool.getConnection()) {
+                original = sessionId(lease);
+                lease.setAutoCommit(false);
+                try (var update = lease.prepareStatement("UPDATE cds_import_run SET operator=? WHERE id=?")) {
+                    update.setString(1, "fixture");
+                    update.setLong(2, 1L);
+                    update.executeUpdate();
+                }
+            }
+            assertThat(restoreAttempts.get()).isEqualTo(2);
+            assertThat(pool.getNumActive()).isZero();
+            assertThat(pool.getNumIdle()).isOne();
+            try (var next = pool.getConnection()) {
+                assertThat(sessionId(next)).isEqualTo(original);
+                assertThat(next.getAutoCommit()).isTrue();
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldAbortPhysicalConnectionDuringCdsClose_whenSqlModeRestoreFailsPermanently(
+            boolean closePoolFirst) throws Exception {
+        var aborted = new AtomicBoolean();
+        try (var pool = cdsMetadataH2Pool(() -> {
+            throw new SQLException("permanent sql_mode restore failure", "HY000");
+        }, aborted)) {
+            var lease = pool.getConnection();
+            long original = sessionId(lease);
+            lease.setAutoCommit(false);
+            try (var update = lease.prepareStatement("UPDATE cds_import_run SET operator=? WHERE id=?")) {
+                update.setString(1, "fixture");
+                update.setLong(2, 1L);
+                update.executeUpdate();
+            }
+            if (closePoolFirst) {
+                pool.close();
+                assertThatThrownBy(lease::close)
+                        .isInstanceOfSatisfying(SQLException.class, error -> assertThat(error.getSuppressed())
+                                .anySatisfy(suppressed -> assertThat(suppressed)
+                                        .isInstanceOfSatisfying(SQLException.class,
+                                                sql -> assertThat(sql.getSQLState()).isEqualTo("08006"))));
+            } else {
+                assertThatThrownBy(lease::close)
+                        .isInstanceOfSatisfying(SQLException.class,
+                                error -> assertThat(error.getSQLState()).isEqualTo("08006"));
+            }
+            assertThat(aborted.get()).isTrue();
+            assertThat(CarlosDataSource.isConnectionTracked(lease)).isFalse();
+            assertThat(failedCloseRecoveryLeases()).isEmpty();
+            assertThat(pool.getNumActive()).isZero();
+            if (!closePoolFirst) {
+                try (var next = pool.getConnection()) {
+                    assertThat(sessionId(next)).isNotEqualTo(original);
+                }
+            }
+        }
+    }
+
+    @FunctionalInterface
+    private interface SqlModeRestoreBehavior {
+        int execute() throws SQLException;
+    }
+
+    private static CarlosDataSource cdsMetadataH2Pool(
+            SqlModeRestoreBehavior restoreBehavior,
+            AtomicBoolean aborted) throws Exception {
+        String url = "jdbc:h2:mem:cds_close_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1";
+        try (var setup = DriverManager.getConnection(url); var stmt = setup.createStatement()) {
+            stmt.execute("CREATE TABLE cds_import_run (id BIGINT PRIMARY KEY, operator VARCHAR(64))");
+            stmt.execute("INSERT INTO cds_import_run VALUES (1, 'initial')");
+        }
+        var pool = new CarlosDataSource() {
+            @Override
+            protected CarlosConnectionFactory createConnectionFactory() throws SQLException {
+                var factory = super.createConnectionFactory();
+                return () -> {
+                    var physical = factory.createConnection();
+                    var wrapped = mock(Connection.class, delegatesTo(physical));
+                    when(wrapped.isWrapperFor(org.mariadb.jdbc.Connection.class)).thenReturn(true);
+                    doAnswer(call -> {
+                        aborted.set(true);
+                        physical.close();
+                        return null;
+                    }).when(wrapped).abort(any());
+                    doAnswer(call -> {
+                        var realStmt = physical.createStatement();
+                        var stmtProxy = mock(Statement.class, delegatesTo(realStmt));
+                        doAnswer(queryCall -> {
+                            String sql = queryCall.getArgument(0);
+                            if (sql.contains("@@SESSION.sql_mode")) {
+                                var rows = mock(ResultSet.class);
+                                when(rows.next()).thenReturn(true, false);
+                                when(rows.getString(1)).thenReturn("");
+                                when(rows.getString(2)).thenReturn("utf8mb4");
+                                when(rows.getString(3)).thenReturn("utf8mb4");
+                                when(rows.getString(4)).thenReturn("utf8mb4");
+                                return rows;
+                            }
+                            return realStmt.executeQuery(sql);
+                        }).when(stmtProxy).executeQuery(anyString());
+                        return stmtProxy;
+                    }).when(wrapped).createStatement();
+                    var setCalls = new AtomicInteger();
+                    doAnswer(call -> {
+                        String sql = call.getArgument(0);
+                        if ("SET SESSION sql_mode=?".equals(sql)) {
+                            var modeStmt = mock(java.sql.PreparedStatement.class);
+                            when(modeStmt.executeUpdate()).thenAnswer(execCall -> {
+                                if (setCalls.incrementAndGet() == 1) {
+                                    return 0;
+                                }
+                                return restoreBehavior.execute();
+                            });
+                            return modeStmt;
+                        }
+                        return physical.prepareStatement(sql);
+                    }).when(wrapped).prepareStatement(anyString());
+                    return wrapped;
+                };
+            }
+        };
+        pool.setUrl(url);
+        pool.setMaxTotal(1);
+        pool.setMinIdle(1);
+        pool.enableCdsMetadataGuard();
+        return pool;
     }
 
     private Connection track(Connection delegate) {

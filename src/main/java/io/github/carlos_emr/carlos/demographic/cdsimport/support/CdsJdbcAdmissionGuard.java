@@ -333,11 +333,11 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
             try {
                 if (name.equals("close")) {
                     if (implicit || originalSqlMode != null) raw.rollback();
-                    restoreImportSession(false); // Before the pool can return this physical connection.
+                    restoreImportSession(false, true); // Before the pool can return this physical connection.
                 }
                 Object result = call(raw, method, args);
                 if (fullBoundary)
-                    restoreImportSession(name.equals("commit") || name.equals("setAutoCommit"));
+                    restoreImportSession(name.equals("commit") || name.equals("setAutoCommit"), false);
                 if (name.equals("commit")
                         || name.equals("rollback")
                         || closing
@@ -354,7 +354,7 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
             } catch (Throwable failure) {
                 if (fullBoundary || closing) {
                     try {
-                        restoreImportSession(fullBoundary && !name.equals("rollback"));
+                        restoreImportSession(fullBoundary && !name.equals("rollback"), closing);
                     } catch (SQLException cleanup) {
                         failure.addSuppressed(cleanup);
                     }
@@ -736,6 +736,10 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
     }
 
     private void restoreImportSession(boolean commitMayHaveCompleted) throws SQLException {
+        restoreImportSession(commitMayHaveCompleted, false);
+    }
+
+    private void restoreImportSession(boolean commitMayHaveCompleted, boolean closing) throws SQLException {
         if (originalSqlMode == null) return;
         String previous = originalSqlMode;
         boolean changed = sqlModeChanged;
@@ -746,8 +750,10 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
             setSqlMode(previous);
         } catch (SQLException failure) {
             // A connection with uncertain session state must never be reused by an ordinary writer.
+            // During close() or abort(), the owning lease already holds its retirement claim, so
+            // abort the underlying pooled connection directly while the caller completes eviction.
             try {
-                (lease == null ? raw : lease).abort(Runnable::run);
+                (lease == null || closing ? raw : lease).abort(Runnable::run);
             } catch (Throwable cleanup) {
                 failure.addSuppressed(cleanup);
             }
