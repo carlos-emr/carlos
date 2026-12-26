@@ -833,14 +833,6 @@
     "integrity" : "sha512:78Lxj7f2ytUT7o4DkPWprDacmJ/OEUthqQS/0X3Muxct9+/rKyS8ptQ3uwAsm8IAEOF/q31sA2oMaV2S29LPXA=="
   }, {
     "groupId" : "net.sf.jasperreports",
-    "artifactId" : "jasperreports-jdt",
-    "version" : "7.1.0",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:c8s5XtolN7T2W5RYINgQ2J3g4T5TfmOsB2yUoZD6vVXm8mx/+WWPog7e7xLAk7TDkZdEH64yjyo8SH8gyr/WMw=="
-  }, {
-    "groupId" : "net.sf.jasperreports",
     "artifactId" : "jasperreports-openpdf",
     "version" : "7.1.0",
     "scope" : "compile",
@@ -1737,14 +1729,6 @@
     "integrity" : "sha512:OIwuPSbjMKetl6+mCuqdqK6Gg0O74RNUO8na5VUGIEZZMn7giO/vm5UlMuV4UpTxbEQjpIIOEQ1AUmLJBKx+Xw=="
   }, {
     "groupId" : "org.drools",
-    "artifactId" : "drools-ecj",
-    "version" : "10.2.0",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:SvRUt0wJlRu2hoD8is6Oirrj9fUKRS6hNQD3QdhsByoteOre7VUnz++jVnRIVTADfySv9yj3kkB6rnz0vzc8Sg=="
-  }, {
-    "groupId" : "org.drools",
     "artifactId" : "drools-engine",
     "version" : "10.2.0",
     "scope" : "compile",
@@ -1874,11 +1858,11 @@
   }, {
     "groupId" : "org.eclipse.jdt",
     "artifactId" : "ecj",
-    "version" : "3.21.0",
-    "scope" : "compile",
+    "version" : "3.46.100",
+    "scope" : "test",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:QTEYMqWT0T6oTuvqCHuqO6sW3zgccL1MD0JcrraerBtBviryfkBzWuFsA530hh+pPDz8TCH4S60cXrHLDnrTUQ=="
+    "integrity" : "sha512:CAu0A62zuItbXzgjiJIkJd5SdPdynwqUcC8OKlFsfRPGdA+qscsgeGsd2gxdqTOqm4QvfGSGdBT/dfpmjqBrCQ=="
   }, {
     "groupId" : "org.eclipse.jgit",
     "artifactId" : "org.eclipse.jgit",

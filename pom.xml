@@ -1257,17 +1257,10 @@
             </exclusions>
         </dependency>
 
-        <!-- JasperReports JDT compiler (required for runtime .jrxml compilation) -->
         <!-- Embedded Unicode fonts for patient-label PDF output. -->
         <dependency>
             <groupId>net.sf.jasperreports</groupId>
             <artifactId>jasperreports-fonts</artifactId>
-            <version>${jasperreports.version}</version>
-        </dependency>
-
-        <dependency>
-            <groupId>net.sf.jasperreports</groupId>
-            <artifactId>jasperreports-jdt</artifactId>
             <version>${jasperreports.version}</version>
         </dependency>
 
@@ -1908,6 +1901,13 @@
             <groupId>org.drools</groupId>
             <artifactId>drools-compiler</artifactId>
             <version>${drools.version}</version>
+            <!-- KIE uses the native JDK compiler when the Eclipse adapter is absent. -->
+            <exclusions>
+                <exclusion>
+                    <groupId>org.drools</groupId>
+                    <artifactId>drools-ecj</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>org.kie</groupId>
@@ -2578,6 +2578,27 @@
                             </rules>
                         </configuration>
                     </execution>
+                    <!-- Embedded Tomcat needs ECJ for JSP tests. CARLOS compiles reports and
+                         rules with jdk.compiler and must never ship ECJ or either adapter (#7430). -->
+                    <execution>
+                        <id>ban-ecj-compilers</id>
+                        <goals><goal>enforce</goal></goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>net.sf.jasperreports:jasperreports-jdt</exclude>
+                                        <exclude>org.drools:drools-ecj</exclude>
+                                        <exclude>org.eclipse.jdt:*:*:*:compile</exclude>
+                                        <exclude>org.eclipse.jdt:*:*:*:runtime</exclude>
+                                        <exclude>org.eclipse.jdt:*:*:*:provided</exclude>
+                                    </excludes>
+                                    <searchTransitive>true</searchTransitive>
+                                    <message>CARLOS uses jdk.compiler for reports and rules. Remove ECJ and its adapters (#7430).</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
                     <!-- HAPI must select its matching core. The floor also prevents an old
                          core entering through a new path after lock regeneration (#5712). -->
                     <execution>
@@ -2880,11 +2901,9 @@
                                              at log4j2.version (above) and moves as a whole. -->
                                         <exclude>org.apache.logging.log4j:log4j-api</exclude>
                                         <!-- Mediated by nearer requests and not yet reviewed for a
-                                             move (#5711): ECJ 3.21.0 from jasperreports-jdt (Drools
-                                             asks for 3.44.0), ehcache 3.10.8 from CXF (WSS4J asks for
+                                             move (#5711): ehcache 3.10.8 from CXF (WSS4J asks for
                                              3.12.0), jboss-logging 3.6.1.Final from Hibernate
                                              (hibernate-models asks for 3.6.3.Final). -->
-                                        <exclude>org.eclipse.jdt:ecj</exclude>
                                         <exclude>org.ehcache:ehcache</exclude>
                                         <exclude>org.jboss.logging:jboss-logging</exclude>
                                     </excludes>

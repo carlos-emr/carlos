@@ -32,6 +32,7 @@ class DrlGeneratorManifestUnitTest {
     private static final Set<String> REVIEWED = Set.of(
             "decisionSupport/model/impl/drools/DSGuidelineDrools.java",
             "decisionSupport/prevention/DSPreventionDrools.java",
+            "drools/CompilerStartupListener.java",
             "drools/DroolsHelper.java",
             "drools/RuleBaseFactory.java",
             "encounter/oscarMeasurements/FlowSheetItem.java",
@@ -40,6 +41,7 @@ class DrlGeneratorManifestUnitTest {
             "encounter/oscarMeasurements/util/RuleBaseCreator.java",
             "encounter/oscarMeasurements/util/TargetColour.java",
             "prevention/PreventionDSImpl.java",
+            "report/ClinicCompilerCheck.java",
             "report/ClinicalReports/DroolsNumerator.java",
             "report/ClinicalReports/DroolsNumerator2.java",
             "report/ClinicalReports/DroolsNumerator3.java",
