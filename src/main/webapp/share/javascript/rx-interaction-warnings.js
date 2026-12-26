@@ -43,12 +43,16 @@
             && isText(item.partner) && isText(item.summary) && isText(item.evidence) && isText(item.comment);
     }
 
+    function isTextList(values) {
+        return Array.isArray(values) && values.every(isText);
+    }
+
     function isAnswer(result) {
+        if (result && (result.status === 'too_many_codes' || result.status === 'unavailable')) return true;
         return !!result && (result.status === 'checked' || result.status === 'off')
             && Array.isArray(result.warnings) && result.warnings.every(isWarning)
-            && (result.unchecked === undefined || (Array.isArray(result.unchecked) && result.unchecked.every(isText)))
-            && (result.uncheckedCurrent === undefined
-                || (Array.isArray(result.uncheckedCurrent) && result.uncheckedCurrent.every(isText)));
+            && (result.unchecked === undefined || isTextList(result.unchecked))
+            && (result.uncheckedCurrent === undefined || isTextList(result.uncheckedCurrent));
     }
 
     function clear(marker) {
@@ -71,15 +75,17 @@
     }
 
     function notice(result, labels) {
+        if (result.status === 'unavailable') return UNAVAILABLE;
+        if (result.status === 'too_many_codes') {
+            var limit = Number.isSafeInteger(result.maxCodes) && result.maxCodes > 0
+                ? ' of ' + result.maxCodes + ' distinct ATC codes' : '';
+            return 'The medication list exceeds the DrugRef limit' + limit
+                + '. Perform a manual interaction review of all medications before prescribing.';
+        }
         var level = result.status === 'off' ? labels.off
             : result.level === 3 ? labels.high : result.level === 2 ? labels.medium : '';
         var source = ['patient', 'prescriber', 'clinic'].includes(result.levelSource) ? labels[result.levelSource] : '';
-        var text = level ? level + (source ? ' (' + source + ')' : '') + '.' : '';
-        if (result.status === 'checked' && result.uncheckedCurrent && result.uncheckedCurrent.length) {
-            var names = result.uncheckedCurrent.map(function (name) { return name.trim() || labels.unnamed; });
-            text += (text ? ' ' : '') + labels.uncheckedCurrent + ' — ' + unique(names).join(', ');
-        }
-        return text;
+        return level ? level + (source ? ' (' + source + ')' : '') + '.' : '';
     }
 
     function unique(values) {
@@ -95,31 +101,28 @@
     function render(document, result) {
         var markers = document.querySelectorAll('[data-rx-interaction]');
         Array.prototype.forEach.call(markers, clear);
-        var answered = isAnswer(result);
         var message = document.getElementById('interactingDrugErrorMsg');
         if (!markers.length) {
             if (message) showMessage(message, '');
             setStatus(document, 'idle');
             return;
         }
-        if (result && result.status === 'too_many_codes') {
-            if (message) {
-                var limit = Number.isSafeInteger(result.maxCodes) && result.maxCodes > 0
-                    ? ' of ' + result.maxCodes + ' distinct ATC codes' : '';
-                showMessage(message, 'The medication list exceeds the DrugRef limit' + limit
-                    + '. Perform a manual interaction review of all medications before prescribing.');
+        if (!isAnswer(result)) result = {status: 'unavailable'};
+        var hasUnchecked = result.status !== 'off' && isTextList(result.uncheckedCurrent) && result.uncheckedCurrent.length > 0;
+        if (message) {
+            var text = notice(result, message.dataset);
+            if (hasUnchecked) {
+                var names = result.uncheckedCurrent.map(function (name) { return name.trim() || message.dataset.unnamed; });
+                text += (text ? ' ' : '') + message.dataset.uncheckedCurrent + ' — ' + unique(names).join(', ');
             }
-            setStatus(document, result.status);
-            return;
+            showMessage(message, text);
         }
-        if (message) showMessage(message, answered ? notice(result, message.dataset) : UNAVAILABLE);
-        if (!answered || result.status !== 'checked') {
-            setStatus(document, answered ? result.status : 'unavailable');
+        if (result.status !== 'checked') {
+            setStatus(document, result.status, false, hasUnchecked);
             return;
         }
 
         var hasWarnings = false;
-        var hasUnchecked = result.uncheckedCurrent && result.uncheckedCurrent.length;
         (result.unchecked || []).forEach(function (randomId) {
             var marker = document.getElementById('unchecked_' + randomId);
             if (!marker) return;

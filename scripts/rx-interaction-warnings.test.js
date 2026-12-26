@@ -82,8 +82,10 @@ test('marks a card DrugRef could not classify as not checked, never as clean', (
 
 test('shows no not-checked note when the warning level is none', () => {
   const f = fixture();
-  render(f.document, {status: 'off', level: 4, warnings: [], unchecked: ['8']});
+  render(f.document, {status: 'off', level: 4, warnings: [], unchecked: ['8'], uncheckedCurrent: ['FAKE CREAM']});
   assert.deepEqual(f.shown(), []);
+  assert.equal(f.message.textContent, 'Interaction warnings are off.');
+  assert.equal(f.message.attributes['data-has-unchecked'], 'false');
 });
 
 test('clears earlier markers when a later check finds nothing', () => {
@@ -152,6 +154,24 @@ test('shows the catalogue limit and a manual review notice for the complete medi
   assert.equal(f.message.textContent, '');
   assert.equal(f.message.attributes['data-check-status'], 'checked');
 });
+
+for (const status of ['too_many_codes', 'unavailable']) {
+  test(`keeps the ${status} notice and appends the uncoded current medications`, () => {
+    const f = fixture();
+    const answer = {status, level: 3, maxCodes: 128, warnings: []};
+    render(f.document, answer);
+    const original = f.message.textContent;
+    render(f.document, {...answer, uncheckedCurrent: ['FAKE <cream>', '  ', 'FAKE <cream>']});
+    assert.equal(f.message.textContent, original
+      + ' Current medications not checked for interactions (no ATC code) — FAKE <cream>, Unnamed medication');
+    assert.equal(f.message.attributes['data-check-status'], status);
+    assert.equal(f.message.attributes['data-has-unchecked'], 'true');
+    assert.deepEqual(f.shown(), []);
+    render(f.document, {...answer, uncheckedCurrent: [42]});
+    assert.equal(f.message.textContent, original);
+    assert.equal(f.message.attributes['data-has-unchecked'], 'false');
+  });
+}
 
 for (const result of [null, {}, {status: 'unavailable', level: 0, warnings: []}, {status: 'checked'},
   {status: 'checked', warnings: [{randomId: 7, severity: 'major', partner: 'X', summary: '', evidence: '', comment: ''}]},
