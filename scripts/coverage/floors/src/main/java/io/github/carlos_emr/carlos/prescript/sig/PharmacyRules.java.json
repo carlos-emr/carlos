@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/PharmacyRules.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 255,
+    "lines": 99.6078431372549,
+    "instructions": 96.79144385026738,
+    "branches": 91.17117117117117,
+    "sourceBlob": "459d9838d4e37fc597194f4ddce3518743ead52c"
+  },
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ScheduleRules.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 263,
+    "lines": 96.95817490494296,
+    "instructions": 93.94059405940594,
+    "branches": 84.1726618705036,
+    "sourceBlob": "d67aa8ce32b48e096914ef25b702534f77d5f0f0"
+  },
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+}

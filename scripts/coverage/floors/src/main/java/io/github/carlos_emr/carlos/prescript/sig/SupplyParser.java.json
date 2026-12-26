@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SupplyParser.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 200,
+    "lines": 99.5,
+    "instructions": 98.28165857302952,
+    "branches": 91.82561307901908,
+    "sourceBlob": "1732cc8e834c87c1a5c4012b40cd8c4954f0ba03"
+  },
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+}

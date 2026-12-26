@@ -1,0 +1,1264 @@
+directions	form	strength	name	quantity	reason	dose	frequency	length	question	working	reader	note	2026.08	change	gap
+Take1 tab po bid x 7 days				14		1	bid	7 D		1*2*7	same		same		
+Take 17 g/dose PO daily x 7 days				none	STRENGTH_UNKNOWN		OD	7 D			1*1*7, unsure		119 (17, OD, 7 D)	strength-not-known	
+Take 1 tablet in the morning and 2 tablets at night every day for 7 days	TABLET			21				7 D		(1+2)*7	same		none (1, -, 7 D)	different-doses	
+Take 1 tablet daily x 2 days (check BP, then 2 tablets BID x 3 days) then stop				14		1	OD	5 D		1*1*2+2*2*3	same		same		
+1000 mg dispense 30 tabs po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same		21 (1, tid, 7 D)	pharmacy-count-differs	
+Use 1 test strip to check postprandial blood glucose twice daily for 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet BID for 7-10 days	TABLET	100 mg		20		1	BID	10 D		1*2*10	same		none (1, BID, -)	length-wording	
+Take 1000 mg TID x 7 days				none	STRENGTH_UNKNOWN		TID	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, TID, 7 D)	strength-not-known	
+1 drop OD 2-3 times daily x 7 days	OPHTHALMIC SOLUTION			21		1	TID	7 D		1*3*7	same		none (1, -, 7 D) asks	frequency-wording	
+Take 1 tablet once only INR 3 times weekly for 2 weeks				1		1				1	same		none (1, -, -)	single-dose	
+Twice daily take 1 tab po x 7 days				14		1	BID	7 D		1*2*7	same		same		
+20 mEq intravenously daily x 3 days				none	STRENGTH_UNKNOWN		OD	3 D			1*1*3, unsure		60 (20, OD, 3 D)	strength-not-known	
+Take 1 tablet twice daily 5 days per week for 4 weeks	TABLET	100 mg		40		1	BID 5 days weekly	4 W		1*2*5*4	same		40 (1, BID, 4 W)	fields-changed	
+Instill 1 drop OD twice weekly x 4 weeks; follow up in 7 days				8		1	twice weekly	4 W		1*2*4	same		same		
+Take 1 tab po starting 3-15 bid x 30 days				60		1	bid	30 D		1*2*30	same		same		
+Take 2 mg po q4h x 5 days	TABLET	1.0mg		60		2	q4h	5 D		2*6*5	same		same		
+5 g PV qhs x 7 days				35		5	qhs	7 D		5*1*7	same, unsure		same		
+Instill 1 drop in the right eye and 2 drops in the left eye twice daily for 7 days	OPHTHALMIC SOLUTION			42			BID	7 D		(1+2)*2*7	same		none (1, -, 7 D) asks	different-doses	
+Take 1 tablet daily x 7 days with glucose checks 4 times daily				7		1	OD	7 D		1*1*7	same		same		
+1000 mg 1 - 2 tabs po bid x 7 days				28		1-2	bid	7 D		2*2*7	same		same		
+3 times daily take 1/2 tab x 7 days				11		0.5	TID	7 D		0.5*3*7	same		same		
+Instill 2 drops total (1 in each eye) twice weekly x 4 weeks				16		1	twice weekly	4 W		2*2*4	same		16 (2, twice weekly, 4 W)	fields-changed	
+Take 1000 mg po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+1/2 g po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+Use 1 test strip for glucose monitoring twice daily x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet once only. Repeat INR (twice weekly for 4 weeks)				1		1				1	same		none (1, -, -)	single-dose	
+20 international units SC BID x 7 days				none	DOSE_IN_UNITS		BID	7 D			same		280 (20, BID, 7 D)	units-not-counted	
+Take 1 tablet PO every Monday for 4 weeks; monitoring twice weekly	TABLET			4		1	Q1Week	4 W		1*1*4	same		none (1, -, 4 W)	days-of-the-week	
+20IU per dose SC BID x 7 days				none	DOSE_IN_UNITS		BID	7 D			same		280 (20, BID, 7 D)	units-not-counted	
+Take 1 tablet twice daily on alternating days for 14 days	TABLET	100 mg		14		1	BID every 2 days	14 D		1*2*7	same		none (1, -, 14 D)	interval-of-days	
+Take 1 tablet BID for 7 days. BP checks 2 hours after dose twice weekly				14		1	BID	7 D		1*2*7	same		same		
+1 drop OD b.i.d. x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet twice daily 5 days per week for 10 days	TABLET			none	DAYS_OFF	1	BID 5 days weekly	10 D			same	Withheld under rule days-off-not-clear after Step 1 parser repairs.	none (1, -, 10 D)	days-off-not-clear	
+Take 1 tab po on alternate days x 10 days				5		1	every 2 days	10 D		1*5	same		none (1, -, 10 D)	interval-of-days	
+Take 1 tablet PO twice weekly x 4 weeks				8		1	twice weekly	4 W		1*2*4	same		same		
+Instill 1 drop in each eye twice daily for 7 days, then stop. Recheck in 2 weeks.	OPHTHALMIC SOLUTION			28		1	BID	7 D		1*2*7*2	same		same		
+Instill 1 drop in each eye twice daily for 7 days then 1 drop daily for 3 days (6 drops total)				none	DISPENSED_DIFFERS	1	BID	10 D	COURSE		1*2*7*2+1*1*3*2		none (-, -, -) asks	fields-filled	
+Check pressure twice weekly for 4 weeks, take 1 tablet BID for 7 days				14		1	BID	7 D		1*2*7	same		same		
+2 mgtablets po tid x 7 days				none	UNREAD_TEXT: 2 mgtablets		tid	7 D			1*3*7, unsure		42 (2, tid, 7 D)	word-not-understood	
+Take 2 tabs BID x 5 days then 1 tab BID x 5 days				30		2	BID	10 D		2*2*5+1*2*5	same		same		
+Take 1 tablet BID x 7 days (INR twice weekly)				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet BID x 7 days - take your temperature three times daily				14		1	BID	7 D		1*2*7	same		same		
+Use one strip to test urine glucose twice daily x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Use 1 lancet to check blood glucose twice daily x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 2 tabs po bid x 3 days then 1 tab po bid prn x 7 days				26		2	bid	10 D		2*2*3+1*2*7	same		same		
+Take 1 tab 30 min before breakfast daily x 30 days				30		1	OD	30 D		1*1*30	same		same		
+Take 17 g po in 125 - 250 mL daily x 30 days				none	STRENGTH_UNKNOWN		OD	30 D			17*1*30, unsure		30 (1, OD, 30 D)	strength-not-known	
+Instill 1 drop twice daily in the left and right eyes for 7 days	OPHTHALMIC SOLUTION			28		1	BID	7 D		1*2*7*2	same		none (1, -, 7 D) asks	frequency-wording	
+1/2 tab po tid x 8 days				12		0.5	tid	8 D		0.5*3*8	same		same		
+Instill 1 drop in the right eye and 1 in the left twice daily for 7 days				28		1	BID	7 D		(1+1)*2*7	same		same		
+Use 1 test strip to check your fasting blood glucose BID x 7 days. BP twice weekly				14		1	BID	7 D		1*2*7	same		same		
+Take 2 grams po tid x 7 days	TABLET	1000.0mg		42		2	tid	7 D		2*3*7	same		same		
+4 g rectally qhs x 30 days				none	STRENGTH_UNKNOWN		qhs	30 D			same, unsure	Owner decision 5: unknown strength withholds quantity.	30 (1, qhs, 30 D)	strength-not-known	
+1000 mg po starting 3-15 bid x 30 days				none	STRENGTH_UNKNOWN		bid	30 D			same	Owner decision 5: unknown strength withholds quantity.	60 (1, bid, 30 D)	strength-not-known	
+Take 1 tab daily x 1 week then 1/2 tab daily x 1 week				11		1	OD	14 D		1*1*7+0.5*1*7	same		same		
+10-20IU IV qhs x 30 days				none	DOSE_IN_UNITS		qhs	30 D			same		600 (10-20, qhs, 30 D)	units-not-counted	
+Check BP, 3 times daily. Take 1 tablet BID for 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet BID for 7 days or 14 days	TABLET			none	LENGTH_UNCLEAR	1	BID	7 D			1*2*14, unsure		none (1, BID, -)	fields-filled	
+Take 1000 IU po daily x 7 days then 20 IU subcut daily x 7 days				none	DOSE_IN_UNITS		OD	14 D			same		147 (1, OD, 14 D)	units-not-counted	
+Take 1 tablet BID for 7 days. O2 sats twice weekly				14		1	BID	7 D		1*2*7	same		same		
+2 g PR bid x 14 days	OINTMENT	1.0%		56		2	bid	14 D		2*2*14	same		same		
+Instill 2 drops left eye and 2 drops right eye BID x 7 days				56		2	BID	7 D		(2+2)*2*7	same		same		
+2g topical bid x 14 days				56		2	bid	14 D		2*2*14	same, unsure		same		
+Take 1 1/2 TID x 10 days				45		1.5	TID	10 D		1.5*3*10	same		same		
+Take 1 tablet twice daily on Mondays and Thursdays for 4 weeks	TABLET	100 mg		16		1	BID 2 days weekly	4 W		1*2*2*4	same		none (1, -, 4 W)	days-of-the-week	
+1 BID x 7 days. Dispense twice weekly. Take with food.				14		1	BID	7 D		1*2*7	same		same		
+Take 1000 mg starting 3/15 po bid x 30 days				none	STRENGTH_UNKNOWN		bid	30 D			same	Owner decision 5: unknown strength withholds quantity.	60 (1, bid, 30 D)	strength-not-known	
+Take 1 tablet PO every 6 hours for 7 days (maximum 500 mg daily)	TABLET	100 mg		28		1	Q6H	7 D		1*4*7	same		none (1, Q6H, 7 D)	up-to-the-maximum	
+Monitor glucose twice weekly; 1 BID x 7 days and check pressure daily				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet PO (BID x 7/7)				14		1	BID	7 D		1*2*7	same		same		
+500 mg on 1-4 po bid x 30 days				none	UNREAD_TEXT: 1		bid	30 D			1*2*30, unsure		60 (1, bid, 30 D)	word-not-understood	
+Take 1 tablet bid twice daily for 7 days				14		1	bid	7 D		1*2*7	same		same		
+1 drop OD 2 or 3 times a day for 7 days				21		1	TID	7 D		1*3*7	same		none (1, -, 7 D) asks	frequency-wording	
+1 drop OS BID x 7 days; dispense a labeled bottle for each eye				14		1	BID	7 D		1*2*7	same, unsure		same		
+Instill 1 drop in each eye (a total of 2 drops) BID x 7 days				28		1	BID	7 D		2*2*7	same		same		
+Take 1 tablet for your high blood pressure daily for 7 days				7		1	OD	7 D		1*1*7	same		same		
+250 mg/5 mL PO 1/2 tablet BID x 8 days				none	DOSE_FORM	0.5	BID	8 D			same		8 (0.5, BID, 8 D)	form-contradicts	
+1 tab PO BID x 14 days				28		1	BID	14 D		1*2*14	same		same		
+Take 1 tablet BID x 7 days. Blood pressure checks twice weekly.				14		1	BID	7 D		1*2*7	same		same		
+1 3/4 tabs po daily x 30 days				53		1.75	OD	30 D		1.75*1*30	same		same		
+1000 mg starting 3/15 PO BID x 30 days				none	STRENGTH_UNKNOWN		BID	30 D			same	Owner decision 5: unknown strength withholds quantity.	60 (1, BID, 30 D)	strength-not-known	
+Take 1 tablet to control BP daily for 7 days				7		1	OD	7 D		1*1*7	same		same		
+2 drops total (1 in each eye) BID x 7 days				28		1	BID	7 D		2*2*7	same		28 (2, BID, 7 D)	fields-changed	
+Take 1 tablet BID x 7 days with BP monitoring twice weekly				14		1	BID	7 D		1*2*7	same		same		
+20IU IV qhs x 30 days				none	DOSE_IN_UNITS		qhs	30 D			same		600 (20, qhs, 30 D)	units-not-counted	
+Take 40 milliequivalents po daily x 7 days	TABLET (EXTENDED-RELEASE)	20.0meq		14		2	OD	7 D		2*1*7	same		same		
+Instill 2 drops – 1 in each eye BID x 7 days				28		1	BID	7 D		2*2*7	same		28 (2, BID, 7 D)	fields-changed	
+Take 1-2mL PO daily x 7 days				14		1-2	OD	7 D		2*1*7	same		same		
+Take 1 drop per os O.D. daily x 7 days				7		1	OD	7 D		1*1*7	same		same		
+1-2 tabs po tid x 7 days				42		1-2	tid	7 D		2*3*7	same		same		
+1 test strip, check glucose BID x 7 days				14		1	BID	7 D		1*2*7	same		same		
+500-1000mg po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same, unsure		42 (1-2, tid, 7 D)	strength-not-known	
+1 g bid x 14 days	CREAM	1.0%		28		1	bid	14 D		1*2*14	same		same		
+Use 1 lancet to test capillary blood glucose twice daily for 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 30 min before meals 1 tab po bid x 7 days				14		1	bid	7 D		1*2*7	same		same		
+1 drop in R eye and 2 drops in L eye BID x 7 days				42			BID	7 D		(1+2)*2*7	same		none (1, -, 7 D) asks	different-doses	
+Take 1 tablet every 3 weeks x 6 weeks				2		1	every 21 days	6 W		1*2	same		none (1, -, 6 W)	frequency-wording	
+2 puffs INH q6h x 10 days				80		2	q6h	10 D		2*4*10	same		same		
+Take 1/2 hr before meals 1 tab po bid x 7 days				14		1	bid	7 D		1*2*7	same		same		
+Take 2 1/2 BID x 4 days				20		2.5	BID	4 D		2.5*2*4	same		same		
+Take 1 1/2 hr before meals 1 tab po bid x 7 days				14		1	bid	7 D		1*2*7	same		same		
+250 mcg po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+Take 1 tablet QHS for 7 days BP checks 4 times daily				7		1	QHS	7 D		1*1*7	same		same		
+Monitor glucose 2 times weekly for 4 weeks, 1.5 tablets twice daily x 7 days				21		1.5	BID	7 D		1.5*2*7	same		same		
+Take 1 tablet twice daily 5 days per week for 10 days	TABLET	100 mg		none	DAYS_OFF	1	BID 5 days weekly	10 D			same	Withheld under rule days-off-not-clear after Step 1 parser repairs.	none (1, -, 10 D)	days-off-not-clear	
+Instill 1 drop in each eye twice daily for 7 days then 1 drop in R eye daily for 7 days.				35		1	BID	14 D		1*2*7*2+1*1*7	same		same		
+Take 1 tablet once only. BP and pulse twice daily for 7 days				1		1				1	same		none (1, -, -)	single-dose	
+100units/mL SC 10 units BID x 7 days				none	DOSE_IN_UNITS		BID	7 D			same		140 (10, BID, 7 D)	units-not-counted	
+1/2IU SC BID x 8 days				none	DOSE_IN_UNITS		BID	8 D			same		8 (0.5, BID, 8 D)	units-not-counted	
+2.5 mg (1/2 x 5 mg tabs) po daily x 30 days				15		0.5	OD	30 D		0.5*1*30	same		same		
+0.5IU SC BID x 8 days				none	DOSE_IN_UNITS		BID	8 D			same		8 (0.5, BID, 8 D)	units-not-counted	
+Take 1 tablet twice daily on Mondays and Thursdays for 4 weeks				16		1	BID 2 days weekly	4 W		1*2*2*4	same		none (1, -, 4 W)	days-of-the-week	
+250 ug po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+Take 1 tab twice daily for 3 days; monitor glucose 4 times daily				6		1	BID	3 D		1*2*3	same		same		
+Instill 2 drops - 1 in each eye BID x 7 days				28		1	BID	7 D		2*2*7	same		28 (2, BID, 7 D)	fields-changed	
+Instill two drops in each eye (four drops in total) BID x 7 days				56		2	BID	7 D		2*2*7*2	same		same		
+Instill 1 drop in each eye BID (dispense 30 days supply)	OPHTHALMIC SOLUTION			120		1	BID	30 D		1*2*30*2	same		none (1, BID, -)	length-wording	
+Instill 1 drop in the right eye and 2 drops in the left twice daily for 7 days				42			BID	7 D		(1+2)*2*7	same		none (1, -, 7 D) asks	different-doses	
+1/2mL po tid x 8 days				12		0.5	tid	8 D		0.5*3*8	same		same		
+1 g PR qhs x 30 days	SUPPOSITORY	500mg		60		2	qhs	30 D		2*1*30	same		same		
+Instill a total of two drops (1 in each eye) BID x 7 days				28		1	BID	7 D		2*2*7	same		28 (2, BID, 7 D)	fields-changed	
+Take 1 tablet every 3 months for 6 months				2		1	Q3Month	6 M		1*6/3	same		same		
+SpO2 twice weekly. Take 1 tablet BID for 7 days				14		1	BID	7 D		1*2*7	same		same		
+Amoxicillin 250 mg/5 mL: take 7.5 mL po tid x 10 days				225		7.5	tid	10 D		7.5*3*10	same		same		
+Instill 1 drop in the right and 2 drops in the left eye twice daily for 7 days				42			BID	7 D		(1+2)*2*7	same		none (1, -, 7 D) asks	different-doses	
+1 strip - check glucose BID x 7 days				14		1	BID	7 D		1*2*7	same		same		
+2 g TOP. bid x 7 days then 2 g daily x 7 days				42		2	bid	14 D		2*2*7+2*1*7	same		same		
+Take 1 tablet BID; dispense weekly for 4 weeks				56		1	BID	4 W		1*2*4*7	same		same		
+Use one strip to test fasting capillary blood glucose twice daily x 7 days. BP twice weekly				14		1	BID	7 D		1*2*7	same		same		
+Instill 1 drop OU BID every 3rd day for 21 days	OPHTHALMIC SOLUTION			28		1	BID every 3 days	21 D		1*2*7*2	same		none (1, -, 21 D) asks	interval-of-days	
+Take 1 tab five times a day x 2 days				10		1	5 times daily	2 D		1*5*2	same		same		
+500mg/dose PO BID x 7 days				none	STRENGTH_UNKNOWN		BID	7 D			same	Owner decision 5: unknown strength withholds quantity.	14 (1, BID, 7 D)	strength-not-known	
+Take 2 tablets weekly for 30 days	TABLET	100 mg		10		2	Q1Week	30 D		2*5	same		same		
+Take 1 tablet PO (2 times daily) x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tab po if SBP >= 140 BID x 30 days				60		1	BID	30 D		1*2*30	same		same		
+1 tab po Q1Month x 30 days				1		1	Q1Month	30 D		1*1	same		same		
+Instill 1 drop in each eye twice daily, 5 days per week for 4 weeks	OPHTHALMIC SOLUTION			80		1	BID 5 days weekly	4 W		1*2*5*4*2	same		80 (1, BID, 4 W)	fields-changed	
+Take 1 tablet daily for 7 days (check BP, then take 2 tablets daily for 7 days)				21		1	OD	14 D		1*1*7+2*1*7	same, unsure		same		
+Take 1-1 1/2 TID x 10 days				45		1-1.5	TID	10 D		1.5*3*10	same		same		
+Take 20 tabs (20 mg) po tid x 7 days				420		20	tid	7 D		20*3*7	same, unsure		same		
+1 drop right eye and 1 drop left ear BID x 7 days				28		1	BID	7 D		(1+1)*2*7	same		none (1, -, 7 D) asks	both-places	
+Take 1 tablet BID x 7 days INR twice weekly				14		1	BID	7 D		1*2*7	same		same		
+1000 mg #30 tabs po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same		21 (1, tid, 7 D)	pharmacy-count-differs	
+Take 1 tablet PO every Monday for 4 weeks; dispense weekly				4		1	Q1Week	4 W		1*1*4	same		none (1, -, 4 W)	days-of-the-week	
+Take 1 tablet BID (check BP before each dose) x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 5 mL tid x 7 days				105		5	tid	7 D		5*3*7	same		same		
+1 drop OD two to three times daily x 7 days	OPHTHALMIC SOLUTION			21		1	TID	7 D		1*3*7	same		none (1, -, 7 D) asks	frequency-wording	
+1 drop OD BID x 7 days then 1 drop every other day x 4 days				16		1	BID	11 D		1*2*7+1*2	same		none (-, -, -) asks	steps	
+(Take 1 tablet PO twice daily) x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet PO daily for 7 days. Check blood pressure 2-3 times daily				7		1	OD	7 D		1*1*7	same		same		
+1000 mg = 2 tabs po bid x 7 days				28		2	bid	7 D		2*2*7	same		same		
+Take 1 tablet once only. Use test strips for glucose daily for 7 days.				1		1				1*1	same		none (1, -, -)	single-dose	
+Take 1 tab daily x 1 week then stop				7		1	OD	1 W		1*1*7	same		same		
+Instill 1 drop in each eye BID every second day for 14 days	OPHTHALMIC SOLUTION			28		1	BID every 2 days	14 D		1*2*7*2	same		none (1, -, 14 D) asks	interval-of-days	
+20 mmol IV daily x 3 days				none	STRENGTH_UNKNOWN		OD	3 D			1*1*3		60 (20, OD, 3 D)	strength-not-known	
+20IU qhs x 30 days				none	DOSE_IN_UNITS		qhs	30 D			same, unsure		600 (20, qhs, 30 D)	units-not-counted	
+1/3 tab PO Q1Week x 3 weeks				1		1/3	Q1Week	3 W		1/3*1*3	same		same		
+1 drop in each eye BID x 7 days then instill 1 drop in the left ear daily x 3 days				31		1	BID	10 D		1*2*7*2+1*1*3	same		same		
+Take 30 min before meals 1 1/2 tabs po bid x 7 days				21		1.5	bid	7 D		1.5*2*7	same		same		
+Take 800 mcg INH BID x 30 days	INHALER	400.0mcg/actuation		120		2	BID	30 D		2*2*30	same		same		
+Amoxicillin 250 mg/5 mL take 7.5 mL po tid x 10 days				225		7.5	tid	10 D		7.5*3*10	same		same		
+20 mEq IV daily x 3 days				none	STRENGTH_UNKNOWN		OD	3 D			1*1*3		60 (20, OD, 3 D)	strength-not-known	
+Take 1 tablet PO every Monday for 4 weeks (check blood pressure twice weekly)				4		1	Q1Week	4 W		1*1*4	same		none (1, -, 4 W)	days-of-the-week	
+Instill 1 drop in the right eye and 1 in the left twice weekly x 4 weeks				16		1	twice weekly	4 W		(1+1)*2*4	same		same		
+1 drop OD twice-daily x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet PO daily weekdays only for 14 days	TABLET			10		1	5 days weekly	14 D		1*5*2	same		none (1, -, 14 D)	days-of-the-week	
+Instill 1 drop in the right eye 2× daily for 7 days	OPHTHALMIC SOLUTION			14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet PO every morning for 7 days then review weekly				7		1	QAM	7 D		1*1*7	same		none (1, -, 7 D)	times-of-the-day	
+Instill 2 drops: 1 in each eye BID x 7 days				28		1	BID	7 D		1*2*7*2	same		28 (2, BID, 7 D)	fields-changed	
+Take 1000MG po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+Take 1000 milligrams po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+Take 2000 IU po daily x 7 days then 1000 IU orally daily x 7 days				none	STRENGTH_UNKNOWN		OD	14 D			same		14 (1, OD, 14 D)	strength-not-known	
+1 strip for glucose BID x 7 days. BP twice weekly				14		1	BID	7 D		1*2*7	same		same		
+Take 17 g per dose PO daily x 7 days				none	STRENGTH_UNKNOWN		OD	7 D			1*1*7, unsure		119 (17, OD, 7 D)	strength-not-known	
+Take 1/2 tab po OD x 7 days				4		0.5	OD	7 D		0.5*1*7	same		same		
+Take 17g/dose PO daily x 7 days				none	STRENGTH_UNKNOWN		OD	7 D			1*1*7, unsure		119 (17, OD, 7 D)	strength-not-known	
+Take 1 1/2 tablets weekly for 8 days	TABLET			3		1.5	Q1Week	8 D		1.5*2	same		same		
+500 mg po on 1/4 bid x 30 days				none	UNREAD_TEXT: 1/4		bid	30 D			same, unsure		60 (1, bid, 30 D)	word-not-understood	
+Take 1 tablet PO every morning for 7 days then review weekly	TABLET			7		1	QAM	7 D		1*1*7	same		none (1, -, 7 D)	times-of-the-day	
+Take 1 tablet BID (INR in 2 days then twice weekly) x 7 days				14		1	BID	7 D		1*2*7	same		same		
+1000 mg 1 - 1 1/2 tabs po bid x 7 days				21		1-1.5	bid	7 D		1.5*2*7	same		same		
+20 IU per dose PO BID x 7 days				none	DOSE_IN_UNITS		BID	7 D			1*2*7		280 (20, BID, 7 D)	units-not-counted	
+Take 1 tablet BID (twice daily) x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet PO (BID) x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Monitor glucose twice weekly. Take half a tablet BID for 7 days				7		0.5	BID	7 D		0.5*2*7	same		same		
+Instill two drops (one drop in each eye) BID x 7 days				28		1	BID	7 D		2*2*7	same		28 (2, BID, 7 D)	fields-changed	
+Instill 1 drop in the right eye and 1 drop in the left eye twice daily for 7 days				28		1	BID	7 D		(1+1)*2*7	same		same		
+Apply 2 g topically bid x 7 days then 2 g vaginally daily x 7 days				42		2	bid	14 D		2*2*7+2*1*7	same		same		
+1/2g po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+Check BP, 4 times daily. 1 tablet BID for 7 days				14		1	BID	7 D		1*2*7	same		same		
+5 mg TD 2 patches daily x 7 days				14		2	OD	7 D		2*1*7	same		same		
+Take 2 tablets twice weekly for 8 days	TABLET	100 mg		6		2	twice weekly	8 D		2*(2+1)	same		same		
+1000 mg po if BP over 140 bid x 30 days				none	STRENGTH_UNKNOWN		bid	30 D			same	Owner decision 5: unknown strength withholds quantity.	60 (1, bid, 30 D)	strength-not-known	
+500 mg on 1/4 po bid x 30 days				none	UNREAD_TEXT: 1/4		bid	30 D			same, unsure		60 (1, bid, 30 D)	word-not-understood	
+Instill 2 drops split into (1 drop in each eye) BID x 7 days				28		1	BID	7 D		2*2*7	same		28 (2, BID, 7 D)	fields-changed	
+Take 1 tab 2x weekly x 14 days				4		1	twice weekly	14 D		1*2*2	same		same		
+Instill 1 drop OD twice weekly x 4/52, visit in 7d				8		1	twice weekly	4 W		1*2*4	same		same		
+1 drop in the left eye OD x 7 days				7		1	OD	7 D		1*1*7	same, unsure		same		
+Take 1 tablet per os, BID x 7 days				14		1	BID	7 D		1*2*7	same		same		
+1 drop in each eye once or twice weekly x 4 weeks				16		1	twice weekly	4 W		1*2*4*2	same		none (1, -, 4 W) asks	frequency-wording	
+Take 1 tab BID x1.5w				21		1	BID	1.5 W		1*2*1.5*7	same		same		
+2 gtts per eye BID x 7 days				56		2	BID	7 D		2*2*7*2	same		same		
+Take 1 tablet PO (in the morning daily) x 7 days				7		1	OD	7 D		1*1*7	same		same		
+1 strip to measure INR twice weekly for 4 weeks				8		1	twice weekly	4 W		1*2*4	same		same		
+Take 1 tablet once only. Go for blood work twice weekly for 2 weeks.				1		1				1*1	same		none (1, -, -)	single-dose	
+1 g po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+Take 2 gms po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			1*3*7		21 (1, tid, 7 D)	strength-not-known	
+1 tablet BID x 7 days. Monitor blood pressure twice weekly. Take with food.				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet twice  daily for 30 days				60		1	BID	30 D		1*2*30	same		same		
+2-5g TOP. BID x 7 days				70		2-5	BID	7 D		5*2*7	same		same		
+Take 1 tablet BID x 7 days for BP twice weekly				14		1	BID	7 D		1*2*7	same, unsure		same		
+Use 1 test strip to check your fasting capillary blood glucose daily for 30 days				30		1	OD	30 D		1*1*30	same		same		
+Take 1 tablet once only. Have your blood pressure taken twice daily for 1 week				1		1				1*1	same		none (1, -, -)	single-dose	
+1 BID, dispense twice weekly for 7 days. Take with food.				14		1	BID	7 D		1*2*7	same		same		
+Instill 1 drop in each eye twice every 2 weeks for 6 weeks	OPHTHALMIC SOLUTION			12		1	2 times every 14 days	6 W		1*2*3*2	same		none (1, -, 6 W) asks	frequency-wording	
+1000 IU orally daily x 30 days				none	STRENGTH_UNKNOWN		OD	30 D			same	Owner decision 5: unknown strength withholds quantity.	30 (1, OD, 30 D)	strength-not-known	
+Instill 1 drop OD twice weekly x 4/52; follow up in 7 days				8		1	twice weekly	4 W		1*2*4	same		same		
+2x daily take 2 tabs x 7 days				28		2	BID	7 D		2*2*7	same		same		
+Take 1 tablet twice daily every other day for 14 days	TABLET			14		1	BID every 2 days	14 D		1*2*7	same		none (1, -, 14 D)	interval-of-days	
+Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 4 tablets per day.	TABLET			28		1	Q6H	7 D		1*4*7	same		same		
+100 mg/5mL PO 10mL TID x 7 days				210		10	TID	7 D		10*3*7	same		same		
+4g QID x 30 days	GEL	1.16%		480		4	QID	30 D		4*4*30	same		same		
+Take 5/6 tab PO daily x 7 days				6		5/6	OD	7 D		5/6*7	none, unsure	Read as a fraction. A test of release 2026.08 holds this answer.	same		
+1/2 tab PO daily x 7 days				4		0.5	OD	7 D		0.5*1*7	same		same		
+Instill 1 drop in the right eye and 2 drops in the left twice daily for 7 days	OPHTHALMIC SOLUTION			42			BID	7 D		(1+2)*2*7	same		none (1, -, 7 D) asks	different-doses	
+1 drop OD, use twice daily x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet once only INR is checked 3 times weekly for 2 weeks.				1		1				1*1	same		none (1, -, -)	single-dose	
+Instill 1 drop in each eye twice daily, 5 days per week for 10 days				none	DAYS_OFF	1	BID 5 days weekly	10 D			same	Withheld under rule days-off-not-clear after Step 1 parser repairs.	none (1, -, 10 D) asks	days-off-not-clear	
+Take 1 tab 4 times per day x 7 days				28		1	QID	7 D		1*4*7	same		same		
+Take 1 tablet twice daily on Mondays and Thursdays for 4 weeks	TABLET			16		1	BID 2 days weekly	4 W		1*2*2*4	same		none (1, -, 4 W)	days-of-the-week	
+500 mg PO 1-2 capsules BID x 7 days				28		1-2	BID	7 D		2*2*7	same		same		
+Take 250 mg (5 mL) po tid x 10 days				150		5	tid	10 D		5*3*10	same		same		
+Insert 1 suppository PR daily for 7 days				7		1	OD	7 D		1*1*7	same		same		
+Take 1 tablet once only. Repeat INR at the lab twice weekly for 4 weeks				1		1				1	same		none (1, -, -)	single-dose	
+1-1.5mL po OD x 7 days				10.5		1-1.5	OD	7 D		1.5*1*7	same		11 (1-1.5, OD, 7 D)	exact-volume	
+1 strip to test blood sugar twice daily x 30 days				60		1	BID	30 D		1*2*30	same		same		
+Take 1 tablet thrice weekly for 4 weeks				12		1	3 times weekly	4 W		1*3*4	same		same		
+Instill 1 drop OD twice per week for 4 weeks				8		1	twice weekly	4 W		1*2*4	same		same		
+2000 IU (2 caps) po daily x 30 days				60		2	OD	30 D		2*1*30	same		same		
+1000 mg starting 3-15 PO BID x 30 days				none	STRENGTH_UNKNOWN		BID	30 D			same	Owner decision 5: unknown strength withholds quantity.	60 (1, BID, 30 D)	strength-not-known	
+Take 1 g po tid x 7 days	CAPSULE	500.0mg		42		2	tid	7 D		1000/500*3*7	same		same		
+Take 1000mg (2 tablets) PO TID x 7 days				42		2	TID	7 D		2*3*7	same		same		
+1 drop OD 5 times daily x 7 days				35		1	5 times daily	7 D		1*5*7	same		none (1, -, 7 D) asks	frequency-wording	
+Take 1 tab once a day x 7 days				7		1	OD	7 D		1*1*7	same		same		
+1 drop into the right eye BID x 7 days, do not use in left eye				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tab PO BID x 5/7				10		1	BID	5 D		1*2*5	same		same		
+Take 25 mcg daily x 30 days	PATCH	25.0mcg/hr		30		1	OD	30 D		1*30	none, unsure	25 mcg names the patch, and a patch every day is what is written.	none (-, OD, 30 D)	one-container	
+1 drop OD BID x 7 days, follow up weekly				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet once only. Blood pressure OD for 3 days				1		1				1	same		none (1, -, -)	single-dose	
+1 drop OD BID x 7 days then 1 drop once or twice daily x 3 days	OPHTHALMIC SOLUTION			20		1	BID	10 D		1*2*7+1*2*3	same		none (-, -, -) asks	steps	
+Monitor BP daily.\n\n Take 1 tablet BID for 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet PO every Monday for 4 weeks. BP checks twice weekly	TABLET			4		1	Q1Week	4 W		1*4	same		none (1, -, 4 W)	days-of-the-week	
+40 mEq IV OD x 3 days				none	STRENGTH_UNKNOWN		OD	3 D			1*1*3		120 (40, OD, 3 D)	strength-not-known	
+Take 1 tablet daily x 2 days (monitor glucose, followed by 1 tablet BID x 3 days)				8		1	OD	5 D		1*1*2+1*2*3	same		same		
+1000 mg po 2 tabs tid x 7 days				42		2	tid	7 D		2*3*7	same		same		
+1000 mg po 1/2 tid x 8 days				12		0.5	tid	8 D		1/2*3*8	same		same		
+Take 1 tab 3 times daily x 7 days				21		1	TID	7 D		1*3*7	same		same		
+Take 1 tablet 5 times daily for 10 days				50		1	5 times daily	10 D		1*5*10	same		same		
+Take 1000 mg starting 3-15 po bid x 30 days				none	STRENGTH_UNKNOWN		bid	30 D			same	Owner decision 5: unknown strength withholds quantity.	60 (1, bid, 30 D)	strength-not-known	
+50 mcg 1 spray OD x 7 days				7		1	OD	7 D		1*1*7	same		same		
+Instill 1 drop in each eye BID x 7 days then 1 drop in the operated eye daily x 7 days	OPHTHALMIC SOLUTION			35		1	BID	14 D		1*2*7*2+1*1*7	same		none (-, -, -) asks	steps	
+Check pressure weekly and 1/2 tablet BID x 7 days				7		0.5	BID	7 D		1/2*2*7	same		same		
+Take 50000 IU weekly x 8 weeks				none	STRENGTH_UNKNOWN		Q1Week	8 W			same	Owner decision 5: unknown strength withholds quantity.	8 (1, Q1Week, 8 W)	strength-not-known	
+2 gtts per eye BID x 7 days, dispense a total of 56 gtts				56		2	BID	7 D		2*2*7*2	same		same		
+1/2 g per dose PO BID x 8 days				none	STRENGTH_UNKNOWN		BID	8 D			same	Owner decision 5: unknown strength withholds quantity.	8 (0.5, BID, 8 D)	strength-not-known	
+Apply 2 g bid x 2 weeks then 2 g daily x 2 weeks				84		2	bid	28 D		2*2*14+2*1*14	same		same		
+500 mg 1 1/2 - 2 tabs po bid x 7 days				28		1.5-2	bid	7 D		2*2*7	same		same		
+1 tab 3 times daily x 7 days				21		1	TID	7 D		1*3*7	same		same		
+Take 1 tab 3x day x 2 days				6		1	TID	2 D		1*3*2	same		same		
+Take 100 mcg po daily x 90 days	TABLET	50.0mcg		180		2	OD	90 D		100/50*1*90	same		same		
+Use 1 spray in each nostril BID x 7 days				28		1	BID	7 D		1*2*7*2	same		none (1, -, 7 D)	frequency-wording	
+500 mg 2 tabs po bid x 10 days				40		2	bid	10 D		2*2*10	same		same		
+Take 1 tablet for low BP OD for 7 days				7		1	OD	7 D		1*1*7	same		same		
+Take 1 tablet BID for 7 days. INR 2.0-3.0 twice weekly				14		1	BID	7 D		1*2*7	same		same		
+1 test strip, check glucose twice daily x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Monitor glucose weekly, 2 hours after meals. 1 tablet BID x 7 days				14		1	BID	7 D		1*2*7	same		same		
+1 test strip, check glucose BID x 7 days. INR twice weekly				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet PO BID Mon-Fri for 2 weeks	TABLET	100 mg		20		1	BID 5 days weekly	2 W		1*2*5*2	same		none (1, -, 2 W)	days-of-the-week	
+2000 IU daily x 90 days	CAPSULE	1000.0unit		180		2	OD	90 D		2000/1000*1*90	same		same		
+Take 1 tablet BID for 7 days to be dispensed twice weekly				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet BID for 7 days. Dispense 7 tablets, every 3 days.				14		1	BID	7 D		1*2*7	same, unsure		same		
+Take 1 tablet BID x 7 days SpO2 three times daily				14		1	BID	7 D		1*2*7	same		same		
+Take 2 hours before bed 1 tab po qhs x 30 days				30		1	QHS	30 D		1*1*30	same		same		
+Take 1 tablet PO every Monday for 4 weeks. Monitor blood pressure twice weekly	TABLET			4		1	Q1Week	4 W		1*4	same		none (1, -, 4 W)	days-of-the-week	
+Take 1 tablet BID for 7 days. Repeat labs 2 hours later twice weekly				14		1	BID	7 D		1*2*7	same		same		
+20IU INH qhs x 30 days				none	DOSE_IN_UNITS		qhs	30 D			1*1*30, unsure		600 (20, qhs, 30 D)	units-not-counted	
+1 drop per eye BID x 7 days then instill 1 drop daily x 3 days; check the left eye daily				34		1	BID	10 D		1*2*7*2+1*1*3*2	same, unsure		same		
+1000 mg dispense 30 tabs po tid x 4 weeks; follow up in 7 days				none	STRENGTH_UNKNOWN		tid	4 W			same		84 (1, tid, 4 W)	pharmacy-count-differs	
+Take 2 g PO, max 4 sachets daily x 7 days				none	STRENGTH_UNKNOWN			7 D			4*7, unsure		7 (1, OD, 7 D)	strength-not-known	
+1 drop right eye BID and 1 drop left eye QID x 7 days				42		1		7 D		(1*2+1*4)*7	same		none (1, -, 7 D) asks	both-places	
+Take 1/2 tab daily x 3 days then 1/2 tab daily x 3 days				3		0.5	OD	6 D		1/2*1*3+1/2*1*3	same		same		
+Take 1000 mg (2 x 500mg) po tid x 7 days				42		2	tid	7 D		2*3*7	same		same		
+1/6 tab PO BID x 3 days				1		1/6	BID	3 D		1/6*2*3	same		same		
+Take 1 tablet (check BP first) BID for 7 days				14		1	BID	7 D		1*2*7	same		same		
+1 drop OS 3 times a week for 4 weeks	OPHTHALMIC SOLUTION			12		1	3 times weekly	4 W		1*3*4	same		none (1, -, 4 W) asks	frequency-wording	
+Take 1 tablet BID, for 7 days. BP checks 4 times daily				14		1	BID	7 D		1*2*7	same		same		
+1000mg TID x 7 days				none	STRENGTH_UNKNOWN		TID	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, TID, 7 D)	strength-not-known	
+1000 mg po 2 tablets with food tid x 7 days				42		2	tid	7 D		2*3*7	same		same		
+Take 5 mg po q4h prn x 5 days	TABLET	5 mg / 325 mg		30		1	q4h	5 D		5/5*6*5	same		same		
+5mg TOP. BID x 7 days				none	STRENGTH_UNKNOWN		BID	7 D			1*2*7		14 (1, BID, 7 D)	strength-not-known	
+Take 100 mcg INH BID x 30 days	AEROSOL	50.0 MCG/ACT		120		2	BID	30 D		100/50*2*30	same		same		
+1 drop in each eye BID x 7 days then instill 1 drop OS, daily x 3 days then 1 drop daily x 2 days				33		1	BID	12 D		1*2*7*2+1*1*3+1*1*2	same, unsure		same		
+Take 1 tablet once only. Have INR rechecked twice weekly for 2 weeks				1		1				1	same		none (1, -, -)	single-dose	
+Take 1 tablet now, BP twice daily for 7 days				1		1				1	same		none (1, -, -)	single-dose	
+Take 1 tablet BID for 7 days then 1 tablet QHS for 7 days with BP monitoring twice weekly				21		1	BID	14 D		1*2*7+1*1*7	same		same		
+Take 1 tablet BID for 7 days or 14 days	TABLET	100 mg		none	LENGTH_UNCLEAR	1	BID	7 D			1*2*14, unsure		none (1, BID, -)	fields-filled	
+Instill 1 drop in each eye BID every-other-day for 14 days	OPHTHALMIC SOLUTION			28		1	BID every 2 days	14 D		1*2*7*2	same		none (1, -, 14 D) asks	interval-of-days	
+1000 mg po 2 tid x 7 days				42		2	tid	7 D		2*3*7	same		same		
+Take 1 tablet BID and dispense 28 tablets for 2 weeks				28		1	BID	2 W		1*2*14	same		same		
+1 drop in one eye and 2 drops in the other BID x 7 days				42			BID	7 D		(1+2)*2*7	same		none (1, -, 7 D) asks	different-doses	
+30 min before meals 1 tab po bid x 7 days				14		1	bid	7 D		1*2*7	same		same		
+Take 1 tablet BID if BP above 160 for 7 days. INR twice weekly				14		1	BID	7 D		1*2*7	same		same		
+20IU/dose PO BID x 7 days				none	DOSE_IN_UNITS		BID	7 D			1*2*7		280 (20, BID, 7 D)	units-not-counted	
+1 drop per eye (2 drops total per dose) BID x 7 days				28		1	BID	7 D		2*2*7	same		same		
+100 mg/5mL PO 1/2mL TID x 8 days				12		0.5	TID	8 D		1/2*3*8	same		same		
+Instill 1 drop OU BID every third day for 21 days	OPHTHALMIC SOLUTION			28		1	BID every 3 days	21 D		1*2*7*2	same		none (1, -, 21 D) asks	interval-of-days	
+Instill 1 drop twice daily in the right and left eyes for 7 days				28		1	BID	7 D		1*2*7*2	same		none (1, -, 7 D) asks	frequency-wording	
+Take 5 mL po tid x 7 days	SUSPENSION	250.0mg/5.0ml		105		5	tid	7 D		5*3*7	same		same		
+Take 1 tablet PO every other day for 14 days and check blood pressure twice daily	TABLET			7		1	every 2 days	14 D		1*7	same		none (1, -, 14 D)	interval-of-days	
+1 drop in each eye BID x 7 days				28		1	BID	7 D		1*2*7*2	same		same		
+Take 2000 IU po daily x 7 days then 1000 IU daily x 7 days				none	STRENGTH_UNKNOWN		OD	14 D			same		14 (1, OD, 14 D)	strength-not-known	
+Instill 1 drop OD BID for 7 days then 1 drop BID every other day for 14 days	OPHTHALMIC SOLUTION			28		1	BID	21 D		1*2*7+1*2*7	same		none (-, -, -) asks	steps	
+100 mcg 2 puffs BID x 30 days				120		2	BID	30 D		2*2*30	same		same		
+two tablets po tid x 7 days				42		2	tid	7 D		2*3*7	same		same		
+20IU PER DOSE sl BID x 7 days				none	DOSE_IN_UNITS		BID	7 D			1*2*7		280 (20, BID, 7 D)	units-not-counted	
+Take 17 g PO in 250 mL OD x 30 days				none	STRENGTH_UNKNOWN		OD	30 D			17*1*30, unsure		30 (1, OD, 30 D)	strength-not-known	
+Take 1/2mL po OD x 7 days				3.5		0.5	OD	7 D		1/2*1*7	same		4 (0.5, OD, 7 D)	exact-volume	
+Take 1 tablet PO every day except Sunday for 7 days	TABLET			6		1	6 days weekly	7 D		1*6	same		none (1, -, 7 D)	days-of-the-week	
+Inhale 1 to 2 puffs every 4 hours for 7 days				84		1-2	Q4H	7 D		2*6*7	same		same		
+Take 1 tablet PO once a day O.D. x 7 days				7		1	OD	7 D		1*1*7	same		same		
+Take 17 grams per dose PO daily x 7 days				none	STRENGTH_UNKNOWN		OD	7 D			1*1*7, unsure		119 (17, OD, 7 D)	strength-not-known	
+Instill 2 drops left eye and 1 drop right eye BID x 7 days	OPHTHALMIC SOLUTION			42			BID	7 D		(2+1)*2*7	same		none (2, -, 7 D) asks	different-doses	
+Take 1 tablet BID x 7 days (dispense in blister packs twice weekly)				14		1	BID	7 D		1*2*7	same		same		
+Take 2 tablets twice weekly for 8 days	TABLET			6		2	twice weekly	8 D		2*3	same, unsure		same		
+1000 mg if BP > 90/140 PO bid x 30 days				none	STRENGTH_UNKNOWN		bid	30 D			same	Owner decision 5: unknown strength withholds quantity.	60 (1, bid, 30 D)	strength-not-known	
+1 g IM reconstituted in 3.5 mL daily x 3 days				none	STRENGTH_UNKNOWN		OD	3 D			same	Owner decision 5: unknown strength withholds quantity.	3 (1, OD, 3 D)	strength-not-known	
+Take 2 tablets every two weeks for 14 days	TABLET			2		2	Q2Week	14 D		2*1	same		same		
+Take 1 tablet BID x 7 days blood glucose twice weekly				14		1	BID	7 D		1*2*7	same		same		
+1 drop OS, BID x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 1 1/2 po TID x 10 days				45		1.5	TID	10 D		1.5*3*10	same		same		
+Take 1 gram PO TID x 7 days				none	STRENGTH_UNKNOWN		TID	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, TID, 7 D)	strength-not-known	
+Use 1 test strip daily x 30 days				30		1	OD	30 D		1*1*30	same		same		
+Take 1000 mg PO, max 8 tabs daily x 7 days				none	STRENGTH_UNKNOWN			7 D			same, unsure		7 (1, OD, 7 D)	belongs-to-something-else	
+Instill 1 drop in each eye BID for seven days	OPHTHALMIC SOLUTION			28		1	BID	7 D		1*2*7*2	same		none (1, BID, -)	length-wording	
+Take 1 tablet twice daily for 7 days. Check glucose daily. Do not skip meals.				14		1	BID	7 D		1*2*7	same		same		
+1 tab po Q3Month x 3 months				1		1	Q3Month	3 M		1*1	same		same		
+2 grams po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			1*3*7		21 (1, tid, 7 D)	strength-not-known	
+Instill 1 drop OD twice weekly x 4 weeks; see me in 7 days				8		1	twice weekly	4 W		1*2*4	same		same		
+1000 mg if glucose above 10 PO bid x 30 days				none	STRENGTH_UNKNOWN		bid	30 D			same	Owner decision 5: unknown strength withholds quantity.	60 (1, bid, 30 D)	strength-not-known	
+1 tab po bid 5/7				10		1	bid	5 D		1*2*5	same		same		
+1 drop in the right eye and 2 in the other BID x 7 days				42			BID	7 D		(1+2)*2*7	same		none (1, -, 7 D) asks	different-doses	
+Take 1 tablet BID for 7 to 10 days	TABLET			20		1	BID	10 D		1*2*10	same		none (1, BID, -)	length-wording	
+1 drop in the right and left eyes BID x 7 days				28		1	BID	7 D		1*2*7*2	same		none (1, -, 7 D) asks	frequency-wording	
+Instill 1 drop in the right and 2 drops in the left eye twice daily for 7 days	OPHTHALMIC SOLUTION			42			BID	7 D		(1+2)*2*7	same		none (1, -, 7 D) asks	different-doses	
+Instill 1 drop OD once weekly x 4 weeks				4		1	Q1Week	4 W		1*1*4	same		same		
+15 mg (6 tabs) po weekly x 12 weeks				72		6	Q1Week	12 W		6*1*12	same		same		
+1000 mg (2 tabs) po tid x 7 days				42		2	tid	7 D		2*3*7	same		same		
+Instill 1 drop OU BID 5 days per week for 10 days	OPHTHALMIC SOLUTION			none	DAYS_OFF	1	BID 5 days weekly	10 D			same	Withheld under rule days-off-not-clear after Step 1 parser repairs.	none (1, -, 10 D) asks	days-off-not-clear	
+Instill 2 drops for both eyes in total twice daily for 7 days	OPHTHALMIC SOLUTION			28		2	BID	7 D		2*2*7	same		same		
+Take 1 tablet PO every 4 hours as needed maximum 6 tablets daily for 7 days	TABLET			42		1	Q4H	7 D		1*6*7	same		same		
+1000 mg (1 1/2 tabs) po bid x 7 days				21		1.5	bid	7 D		1.5*2*7	same		same		
+Instill 2 drops in the left eye and 1 in the right BID x 7 days	OPHTHALMIC SOLUTION			42			BID	7 D		(2+1)*2*7	same		none (2, -, 7 D) asks	different-doses	
+250 mcg/dose INH BID x 7 days				none	STRENGTH_UNKNOWN		BID	7 D			same	Owner decision 5: unknown strength withholds quantity.	14 (1, BID, 7 D)	strength-not-known	
+Instill 1 drop in each eye BID x 7 days then 1 drop in the treated eye daily x 7 days	OPHTHALMIC SOLUTION			35		1	BID	14 D		1*2*7*2+1*1*7	same		none (-, -, -) asks	steps	
+Take 1 tablet PO 2 or 3 times a week for 4 weeks	TABLET			12		1	3 times weekly	4 W		1*3*4	same		none (1, -, 4 W)	frequency-wording	
+2g TID x 7 days				none	STRENGTH_UNKNOWN		TID	7 D			1*3*7		21 (1, TID, 7 D)	strength-not-known	
+Take 1 tablet twice daily for 1.5 weeks				21		1	BID	1.5 W		1*2*1.5*7	same		same		
+2 tabs po tid x 7 days				42		2	tid	7 D		2*3*7	same		same		
+Hydrocortisone cream - apply 1 application bid x 7 days				14		1	bid	7 D		1*2*7	same		same		
+Take 1 tablet once only. INR 2× weekly for 2 weeks				1		1				1*1	same		none (1, -, -)	single-dose	
+500mg 2 po tid x 7 days				42		2	tid	7 D		2*3*7	same		same		
+Take 1 tablet now for BP monitoring twice daily for 1 week				1		1				1*1	same, unsure		none (1, -, -)	single-dose	
+1 drop OD QID x 7 days				28		1	QID	7 D		1*4*7	same		same		
+1 drop in each eye twice weekly x 4 weeks then 1 drop weekly x 2 weeks				20		1	twice weekly	42 D		1*2*4*2+1*1*2*2	same, unsure		same		
+20 mEq in 100 mL IV Q8H x 3 days				none	STRENGTH_UNKNOWN		Q8H	3 D			same, unsure	Owner decision 5: unknown strength withholds quantity.	180 (20, Q8H, 3 D)	strength-not-known	
+1 - 2 tabs po bid x 7 days				28		1-2	bid	7 D		2*2*7	same		same		
+1 drop OD BID x 7 days then 1 drop once or twice daily x 3 days				20		1	BID	10 D		1*2*7+1*2*3	same		none (-, -, -) asks	steps	
+Take 1 tablet twice daily every other day for 14 days	TABLET	100 mg		14		1	BID every 2 days	14 D		1*2*7	same		none (1, -, 14 D)	interval-of-days	
+Take 1 tablet every 6 hours for 7 days. Monitor pressure twice daily. Maximum 4 tablets daily.	TABLET			28		1	Q6H	7 D		1*4*7	same		same		
+Instill 1 drop OD 2 or 3 times a day for 7 days				21		1	TID	7 D		1*3*7	same		none (1, -, 7 D) asks	frequency-wording	
+1 drop in each eye BID x 7 days then instill 1 drop daily x 3 days (6 drops total); review in 1 week				none	DISPENSED_DIFFERS	1	BID	10 D	COURSE		1*2*7*2+1*1*3*2		none (-, -, -) asks	fields-filled	
+1000 mg (2 tabs) po tid x 7 days	TABLET	1000.0mg		none	STRENGTH		tid	7 D			same		42 (2, tid, 7 D)	strength-contradicts	
+Take 1 tablet once only. BP at home twice daily for 7 days.				1		1				1*1	same		none (1, -, -)	single-dose	
+Apply 0.5g OD x 7 days				3.5		0.5	OD	7 D		0.5*1*7	same, unsure		4 (0.5, OD, 7 D)	exact-volume	
+1 drop right eye and left eye BID x 7 days				28		1	BID	7 D		1*2*7*2	same		none (1, -, 7 D) asks	frequency-wording	
+1/2IU per dose PO BID x 8 days				none	DOSE_IN_UNITS		BID	8 D			1*2*8, unsure		8 (0.5, BID, 8 D)	units-not-counted	
+1 drop per eye BID x 7 days; dispense 28 drops total				28		1	BID	7 D		1*2*7*2	same		same		
+Take 1 tablet BID for 7 days and INR 2.0-3.0 twice weekly				14		1	BID	7 D		1*2*7	same		same		
+1 tab po Q1Week x 7 days				1		1	Q1Week	7 D		1*1	same		same		
+1000 mg if SBP <= 140 PO bid x 30 days				none	STRENGTH_UNKNOWN		bid	30 D			same	Owner decision 5: unknown strength withholds quantity.	60 (1, bid, 30 D)	strength-not-known	
+Take 1 tab x 3/7 BID x 3 days				6		1	BID	3 D		1*2*3	same, unsure		same		
+Take 1 tablet every 2 months x 6 months				3		1	every 60 days	6 M		1*1*3	same		none (1, -, 6 M)	frequency-wording	
+20 mEq po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+250 micrograms po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+Inhale 2 puffs via spacer q6h x 10 days				80		2	q6h	10 D		2*4*10	same		same		
+Take 2 tabs daily x 1.5 days then 1 tab daily x 1.5 days				5		2	OD	3 D		2*1*1.5+1*1*1.5	same, unsure		same		
+1000 IU daily x 90 days	TABLET	1000.0unit		90		1	OD	90 D		1*1*90	same		same		
+Take 1 tab po q4h prn x 5 days	TABLET	5.0 mg / 325.0 mg		30		1	q4h	5 D		1*6*5	same		same		
+1 lancet to test blood glucose BID x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Instill 1 drop in both eyes 2× or 3× daily for 7 days	OPHTHALMIC SOLUTION			42		1	TID	7 D		1*3*7*2	same		none (1, -, 7 D) asks	frequency-wording	
+250 mcgs po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+Take 1 tab PO if SBP > 140/90 BID x 30 days				60		1	BID	30 D		1*2*30	same		same		
+Instill 1 drop in each eye 2 to 3 times daily for 7 days	OPHTHALMIC SOLUTION			42		1	TID	7 D		1*3*7*2	same		none (1, -, 7 D) asks	frequency-wording	
+Take 1 tablet PO OD once daily x 7 days				7		1	OD	7 D		1*1*7	same		same		
+1 drop in the right eye BID x 7 days then review in 2 weeks				14		1	BID	7 D		1*2*7	same		same		
+2 g topically BID x 14 days				56		2	BID	14 D		2*2*14	same		same		
+Take 1 tablet once only. INR and CBC twice weekly for 2 weeks				1		1				1*1	same		none (1, -, -)	single-dose	
+1 drop right eye once daily x 7 days				7		1	OD	7 D		1*1*7	same		same		
+Take 1 tablet BID x 7 days with glucose checks 4 times daily				14		1	BID	7 D		1*2*7	same		same		
+Apply 2-5g BID x 7 days				70		2-5	BID	7 D		5*2*7	same		same		
+20 units po tid x 7 days				none	DOSE_IN_UNITS		tid	7 D			1*3*7		420 (20, tid, 7 D)	units-not-counted	
+Instill 2 drops in the left eye and 1 in the right BID x 7 days				42			BID	7 D		(2+1)*2*7	same		none (2, -, 7 D) asks	different-doses	
+1 drop in the right and left eyes BID x 7 days	OPHTHALMIC SOLUTION			28		1	BID	7 D		1*2*7*2	same		none (1, -, 7 D) asks	frequency-wording	
+20units SC BID x 7 days				none	DOSE_IN_UNITS		BID	7 D			same		280 (20, BID, 7 D)	units-not-counted	
+Take 1 tab three times a day x 7 days				21		1	TID	7 D		1*3*7	same		same		
+500 mg on 1/4 by mouth bid x 30 days				none	UNREAD_TEXT: 1/4		bid	30 D			same, unsure		60 (1, bid, 30 D)	word-not-understood	
+Take 1 tablet thrice daily for 7 days				21		1	TID	7 D		1*3*7	same		same		
+1000 mg po if SBP >= 140 bid x 30 days				none	STRENGTH_UNKNOWN		bid	30 D			same	Owner decision 5: unknown strength withholds quantity.	60 (1, bid, 30 D)	strength-not-known	
+Take 0.5 mg po qhs x 30 days	TABLET	1.0mg		15		0.5	qhs	30 D		0.5*1*30	same		same		
+Take 1 tablet PO BID for 7 days (monitor glucose 2 or 3 times a day)				14		1	BID	7 D		1*2*7	same		same		
+Take 1000 IU daily x 30 days				none	STRENGTH_UNKNOWN		OD	30 D			same	Owner decision 5: unknown strength withholds quantity.	30 (1, OD, 30 D)	strength-not-known	
+1 drop OD 2-3 times daily x 7 days				21		1	TID	7 D		1*3*7	same		none (1, -, 7 D) asks	frequency-wording	
+Take 1 tablet every day x 7 days				7		1	OD	7 D		1*1*7	same		same		
+Take 1 tab twice a week for 4 weeks				8		1	twice weekly	4 W		1*2*4	same		same		
+Take 2 g (4 tabs) po once daily x 1 day				4		4	OD	1 D		4*1*1	same		same		
+Instill 1 drop OD twice daily for 7 days; check pressure once or twice daily				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet BID x 7 days. INR 2.0-3.0\ntwice weekly for 4 weeks				14		1	BID	7 D		1*2*7	same		same		
+Take 250 mg po tid x 10 days	SUSPENSION	250.0 mg/5.0ml		150		5	tid	10 D		5*3*10	same		none (-, tid, 10 D)	strength-converts	
+Take 1 1/2 tab po daily x 30 days				45		1.5	OD	30 D		1.5*1*30	same		same		
+Take 1 tablet PO (twice daily) x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Instill 1 drop OU 5 days per week for 4 weeks	OPHTHALMIC SOLUTION			40		1	5 days weekly	4 W		1*1*5*4*2	same		none (1, -, 4 W) asks	days-of-the-week	
+Take 1 tablet BID x 7 days. Use test strips for fasting blood glucose monitoring daily for 7 days.				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet BID (dispense 14 tablets for 7 days)				14		1	BID	7 D		1*2*7	same		same		
+Instill 1 drop OU BID on Sun for 4 weeks	OPHTHALMIC SOLUTION			16		1	BID 1 day weekly	4 W		1*2*4*2	same		none (1, -, 4 W) asks	days-of-the-week	
+1000 IU by mouth daily x 30 days				none	STRENGTH_UNKNOWN		OD	30 D			same	Owner decision 5: unknown strength withholds quantity.	30 (1, OD, 30 D)	strength-not-known	
+Take 2000 international units po daily x 30 days	TABLET	1000.0unit		60		2	OD	30 D		2*1*30	same		same		
+Take 10 IU SC qhs x 30 days	TABLET	1000.0unit		none	DOSE_FORM		qhs	30 D			same		300 (10, qhs, 30 D)	form-contradicts	
+Take 1 tab PO daily for 3/12				90		1	OD	3 M		1*1*3*30	same		same		
+1000 mg if BP >= 90/140 PO bid x 30 days				none	STRENGTH_UNKNOWN		bid	30 D			same	Owner decision 5: unknown strength withholds quantity.	60 (1, bid, 30 D)	strength-not-known	
+Take 1000 mg (2 tabs) po tid x 7 days				42		2	tid	7 D		2*3*7	same		same		
+BP checks 4 times daily. Take 1 tablet QHS for 7 days				7		1	QHS	7 D		1*1*7	same		same		
+Please take 1 tab po bid x 7 days				14		1	bid	7 D		1*2*7	same		same		
+Instill 1 drop in each eye twice daily every other day for 14 days				28		1	BID every 2 days	14 D		1*2*7*2	same		none (1, -, 14 D) asks	interval-of-days	
+Take 1 tablet once only. INR is to be checked twice weekly for 2 weeks				1		1				1*1	same		none (1, -, -)	single-dose	
+3 times daily 1 tab x 7 days				21		1	TID	7 D		1*3*7	same		none (-, TID, 7 D)	dose-wording	
+1 drop in the left eye BID x 7 days. Do not instill in the right eye.				14		1	BID	7 D		1*2*7	same		same		
+1 drop per eye two or three times daily x 7 days				42		1	TID	7 D		1*3*7*2	same		none (1, -, 7 D) asks	frequency-wording	
+Take 1 tablet once. INR is checked 3 times weekly for 2 weeks.				1		1				1*1	same		none (1, -, -)	single-dose	
+Monitor glucose twice weekly. 1 BID x 7 days				14		1	BID	7 D		1*2*7	same		same		
+1 drop OS BID for 7 days (14 drops)				14		1	BID	7 D		1*2*7	same		same		
+Take 1 1/2 tabs daily x 3 days then 1/2 tab daily x 3 days				6		1.5	OD	6 D		(1+1/2)*1*3+1/2*1*3	same		same		
+2 g TOP. BID x 7 days				28		2	BID	7 D		2*2*7	same		same		
+20 millimoles IV daily x 3 days				none	STRENGTH_UNKNOWN		OD	3 D			1*1*3		60 (20, OD, 3 D)	strength-not-known	
+Take 1 tablet every month for 3 months				3		1	Q1Month	3 M		1*1*3	same		same		
+Take 1 tablet PO BID Mon-Fri for 2 weeks	TABLET			20		1	BID 5 days weekly	2 W		1*2*5*2	same		none (1, -, 2 W)	days-of-the-week	
+Take 1 tablet daily x 2 days then 1 tablet BID x 3 days (dispense 8 tablets)				8		1	OD	5 D		1*1*2+1*2*3	same		same		
+1 g po qid x 7 days	TABLET	1.0g		28		1	qid	7 D		1*4*7	same		same		
+1000 IU po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+Take 1 tablet PO OD 5 days per week for 10 days				none	DAYS_OFF	1	5 days weekly	10 D			same	Withheld under rule days-off-not-clear after Step 1 parser repairs.	none (1, -, 10 D) asks	days-off-not-clear	
+Take 1 tablet BID x 7 days. BP:\ntwice weekly for 4 weeks				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet every 6 hours as needed for 7 days. Limit to 4 tablets a day.	TABLET			28		1	Q6H	7 D		1*4*7	same		same		
+Instill 1 drop in each eye twice weekly x 4 weeks				16		1	twice weekly	4 W		1*2*4*2	same		same		
+100 mcg INH 2 puffs BID x 7 days				28		2	BID	7 D		2*2*7	same		same		
+1 OS, (BID) x 7 days				14		1	BID	7 D		1*2*7	same		same		
+1000 mg 1 1/2 tabs PO BID x 7 days				21		1.5	BID	7 D		(1+1/2)*2*7	same		same		
+Instill 1 drop OU BID 5 days per week for 1.5 weeks	OPHTHALMIC SOLUTION			none	DAYS_OFF	1	BID 5 days weekly	1.5 W			1*2*(5+3.5)*2, unsure	Five days in the first week and three in the half week.	none (1, -, 1.5 W) asks	days-off-not-clear	
+Take 1 tablet daily for 5 days				5		1	OD	5 D		1*1*5	same		same		
+20IU po tid x 7 days				none	DOSE_IN_UNITS		tid	7 D			1*3*7		21 (1, tid, 7 D)	units-not-counted	
+1 tab po bid x 7 days. Take with food.				14		1	bid	7 D		1*2*7	same		same		
+1 test strip to check glucose BID x 7 days. Monitor results weekly				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tab 2x daily x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet every 6 hours for 7 days. Monitor pressure twice daily. Maximum 4 tablets daily.	TABLET	100 mg		28		1	Q6H	7 D		1*4*7	same		same		
+250mg/5mL PO 5-10mL TID x 7 days				210		5-10	TID	7 D		10*3*7	same		same		
+Take 1 1/2 hours before meals 1 tab po bid x 7 days				14		1	bid	7 D		1*2*7	same		same		
+Take 1 tablet every 2 days x 7 days				4		1	every 2 days	7 D		1*1*4	same		none (1, -, 7 D)	interval-of-days	
+Instill 1 drop in both eyes twice daily for 7 days	OPHTHALMIC SOLUTION			28		1	BID	7 D		1*2*7*2	same		same		
+Take 1 tablet BID x 7 days. BP\ntwice weekly for 4 weeks				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet daily for 7 days. Check glucose daily. Do not skip doses.				7		1	OD	7 D		1*1*7	same		same		
+1 drop OS BID/TID x 7 days	OPHTHALMIC SOLUTION			21		1	BID-TID	7 D		1*3*7	same		none (1, -, 7 D) asks	range-at-the-highest	
+Take 12.5 mg (1/2 tab) po daily x 30 days				15		0.5	OD	30 D		1/2*1*30	same		same		
+1 drop in the left eye BID x 7 days. Wash hands right away.				14		1	BID	7 D		1*2*7	same		same		
+500 mg 2 caps po bid x 10 days				40		2	bid	10 D		2*2*10	same		same		
+2 drops (1 into each eye) BID x 7 days				28		1	BID	7 D		2*2*7	same		28 (2, BID, 7 D)	fields-changed	
+2 g TOP BID x 14 days				56		2	BID	14 D		2*2*14	same		same		
+Take 1 tab 4x day for .5 weeks				14		1	QID	0.5 W		1*4*0.5*7	same		same		
+1 drop OD BID x 7 days. Do not use in the left eye.				14		1	BID	7 D		1*2*7	same		same		
+1 drop right eye and 2 in the left BID x 7 days				42			BID	7 D		(1+2)*2*7	same		none (1, -, 7 D) asks	different-doses	
+1 drop right eye BID x 7 days and 2 drops left eye BID x 7 days	OPHTHALMIC SOLUTION			42			BID	7 D		1*2*7+2*2*7	same		none (1, -, 7 D) asks	steps	
+Instill 1 drop OD twice weekly x 4w; RTC in 7d				8		1	twice weekly	4 W		1*2*4	same		same		
+Apply 2 grams topically twice daily for 7 days				28		2	BID	7 D		2*2*7	same		same		
+1 OU BID 5 days per week for 10 days				none	DAYS_OFF	1	BID 5 days weekly	10 D			same	Withheld under rule days-off-not-clear after Step 1 parser repairs.	none (1, -, 10 D) asks	days-off-not-clear	
+Take 1000 mg (= 2 tabs) po bid x 7 days				28		2	bid	7 D		2*2*7	same		same		
+20 mmol tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+1 drop in the left eye BID x 7 days. Lie on the right side.				14		1	BID	7 D		1*2*7	same		same		
+1 drop OD QID x 7 days; check pressure daily				28		1	QID	7 D		1*4*7	same		same		
+1000 mg 1/2 po tid x 8 days				12		0.5	tid	8 D		1/2*3*8	same		same		
+1000-500 mg po tid x 7 days				none	TWO_READINGS		tid	7 D			1*3*7, unsure		42 (1-2, tid, 7 D)	two-readings	
+1 drop OD twice weekly x 4 weeks followed by recheck in 7 days				8		1	twice weekly	4 W		1*2*4	same		same		
+Take 1 tablet BID x 7 days. INR twice weekly.				14		1	BID	7 D		1*2*7	same		same		
+1 drop OS once or twice daily x 7 days				14		1	BID	7 D		1*2*7	same		none (1, -, 7 D) asks	frequency-wording	
+Take 1 tablet twice daily for 7 days. Check glucose daily. Skip meals if nauseous.				14		1	BID	7 D		1*2*7	same		same		
+Take 1/2 tablet daily (dispense 4 tablets for 7 days)				4		0.5	OD	7 D		1/2*1*7	same, unsure		same		
+20 mmol po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+Inhale one puff BID x 14 days				28		1	BID	14 D		1*2*14	same		same		
+1000 international units po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+Take 2 tablets (1000 mg) po tid x 7 days				42		2	tid	7 D		2*3*7	same		same		
+Take 1 tablet PO every other day for 14 days and check blood pressure twice daily				7		1	every 2 days	14 D		1*1*7	same		none (1, -, 14 D)	interval-of-days	
+1 drop per eye two or three times daily x 7 days	OPHTHALMIC SOLUTION			42		1	TID	7 D		1*3*7*2	same		none (1, -, 7 D) asks	frequency-wording	
+Take 20 IU IV qhs x 30 days				none	DOSE_IN_UNITS		qhs	30 D			same		600 (20, qhs, 30 D)	units-not-counted	
+20 Millimoles tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+Instill 1 drop OD twice daily x7 days (14 drops total)	OPHTHALMIC SOLUTION			14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet BID if BP 120-140 for 7 days				14		1	BID	7 D		1*2*7	same		same		
+20 mmol SC BID x 7 days				none	STRENGTH_UNKNOWN		BID	7 D			1*2*7		280 (20, BID, 7 D)	strength-not-known	
+Take 1 tablet for elevated BP twice daily for 7 days				14		1	BID	7 D		1*2*7	same		same		
+for 7 days take 1 tablet twice daily				14		1	BID	7 D		1*2*7	same		same		
+Take 20 mg (2 x 10 mg tabs) po daily x 30 days				60		2	OD	30 D		2*1*30	same		same		
+Instill 1 drop in each eye BID x 7 days then instill 1 drop daily x 3 days				34		1	BID	10 D		1*2*7*2+1*1*3*2	same, unsure		same		
+0.1mL po tid x 10 days				3		0.1	tid	10 D		0.1*3*10	same		same		
+Instill 1 drop in each eye daily for 1 week then 1 drop daily MWF for 2 weeks	OPHTHALMIC SOLUTION			26		1	OD	21 D		1*1*7*2+1*3*2*2	same, unsure		none (-, -, -) asks	steps	
+10 IU subcut qhs x 30 days				none	DOSE_IN_UNITS		qhs	30 D			same		300 (10, qhs, 30 D)	units-not-counted	
+Take 1 tablet now. BP:  5 times daily for 7 days				1		1				1*1	same		none (1, -, -)	single-dose	
+Cephalexin 500 mg: take 1 cap po qid x 7 days				28		1	qid	7 D		1*4*7	same		same		
+Take 1 tablet PO every day except Sunday for 7 days	TABLET	100 mg		6		1	6 days weekly	7 D		1*1*6	same		none (1, -, 7 D)	days-of-the-week	
+4 times a day take 2 puffs x 7 days				56		2	QID	7 D		2*4*7	same		same		
+.5mg po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+Instill 1 drop OS BID x 7 days. Monitor glucose OD				14		1	BID	7 D		1*2*7	same		same		
+1 in right and 2 drops left eye BID x 7 days				42			BID	7 D		(1+2)*2*7	same		none (1, -, 7 D) asks	different-doses	
+Apply 2 g BID x 7 days				28		2	BID	7 D		2*2*7	same		same		
+Apply 1 patch every twenty-four hours x 2 weeks				14		1	OD	2 W		1*1*14	same		same		
+Instill 1 drop OD Q2Week x 4 weeks				2		1	Q2Week	4 W		1*1*2	same		same		
+1000 mg 1 1/2 po bid x 7 days				21		1.5	bid	7 D		(1+1/2)*2*7	same		same		
+Take 2 tabs po bid x 3 days then 1 tab po bid x 3 days then stop				18		2	bid	6 D		2*2*3+1*2*3	same		same		
+20 international units qhs x 30 days				none	DOSE_IN_UNITS		qhs	30 D			same, unsure		600 (20, qhs, 30 D)	units-not-counted	
+1000 mg po if BP > 90/140 bid x 30 days				none	STRENGTH_UNKNOWN		bid	30 D			same	Owner decision 5: unknown strength withholds quantity.	60 (1, bid, 30 D)	strength-not-known	
+Take 1 tab 2 x daily x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 10 IU SC qhs x 30 days				none	DOSE_IN_UNITS		qhs	30 D			same		300 (10, qhs, 30 D)	units-not-counted	
+1 drop OD twice  daily x 7 days then stop	OPHTHALMIC SOLUTION			14		1	BID	7 D		1*2*7	same		same		
+rub WELL IN 2G BID x 7 days				28		2	BID	7 D		2*2*7	same		same		
+17 g per dose PO daily x 7 days				none	STRENGTH_UNKNOWN		OD	7 D			1*1*7, unsure		119 (17, OD, 7 D)	strength-not-known	
+Take 1 tablet BID x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tab PO with 250 mL BID x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet BID (check BP (sitting) before each dose) x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 2g po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			1*3*7		21 (1, tid, 7 D)	strength-not-known	
+100 mg/5mL PO 10 mL TID x 7 days				210		10	TID	7 D		10*3*7	same		same		
+Instill 2 drops — 1 in each eye BID x 7 days				28		1	BID	7 D		2*2*7	same		28 (2, BID, 7 D)	fields-changed	
+4 drops (2 in each eye) BID x 7 days				56		2	BID	7 D		4*2*7	same		56 (4, BID, 7 D)	fields-changed	
+Instill 2 drops in total (1 in each eye) BID x 7 days				28		1	BID	7 D		2*2*7	same		28 (2, BID, 7 D)	fields-changed	
+Take 1 tab 2 times per month x 3 months				6		1	2 times monthly	3 M		1*2*3	same		same		
+Take 1 tablet once only. INR to be checked 3 times weekly for 2 weeks.				1		1				1*1	same		none (1, -, -)	single-dose	
+Take 1 tablet BID for 7 days. Record symptoms twice weekly				14		1	BID	7 D		1*2*7	same		same		
+500 mg PO 1 cap BID x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet BID for 7 days. Dispense 7 tablets at a time.				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet once only. Home BP readings twice daily for 7 days.				1		1				1	same		none (1, -, -)	single-dose	
+2 g to affected area BID x 14 days				56		2	BID	14 D		2*2*14	same		same		
+Take 1 tablet daily for 1 week				7		1	OD	1 W		1*1*7	same		same		
+Take 1 tablet PO every 6 hours for 7 days. Do not exceed 4 tablets per 24 hours.	TABLET			28		1	Q6H	7 D		1*4*7	same		same		
+Take 1000 IU po daily x 7 days then 20 IU IV daily x 7 days				none	DOSE_IN_UNITS		OD	14 D			same		147 (1, OD, 14 D)	units-not-counted	
+Take 1 tablet BID to be dispensed twice weekly for 4 weeks				56		1	BID	4 W		1*2*28	same		same		
+Take 1 tablet p.o. for high blood pressure twice daily for 7 days				14		1	BID	7 D		1*2*7	same		same		
+1 drop OS two OR three times daily x 7 days	OPHTHALMIC SOLUTION			21		1	TID	7 D		1*3*7	same		none (1, -, 7 D) asks	frequency-wording	
+1000mg po tid x 7 days	TABLET	500.0mg		42		2	tid	7 D		2*3*7	same		same		
+1000 mg 1/2 - 1 tab po bid x 7 days				14		0.5-1	bid	7 D		1*2*7	same		same		
+1000 mg po 1 1/2 tid x 10 days				45		1.5	tid	10 D		1.5*3*10	same		same		
+Take 2 puffs INH BID x 30 days	METERED-DOSE AEROSOL	50.0mcg/act		120		2	BID	30 D		2*2*30	same		same		
+1 drop in each eye BID x 7 days; dispense 28 drops total				28		1	BID	7 D		1*2*7*2	same		same		
+2 g bid to affected area x 14 days				56		2	bid	14 D		2*2*14	same		same		
+250mg/5mL PO 5-10 mL TID x 7 days				210		5-10	TID	7 D		10*3*7	same		same		
+1 drop in each eye once or twice weekly x 4 weeks	OPHTHALMIC SOLUTION			16		1	twice weekly	4 W		1*2*4*2	same		none (1, -, 4 W) asks	frequency-wording	
+Apply 0.5g BID x 7 days				7		0.5	BID	7 D		0.5*2*7	same		same		
+Take 1 tablet BID x 7 days and BP twice weekly				14		1	BID	7 D		1*2*7	same		same		
+Instill 2 drops (split between both eyes) twice daily for 7 days	OPHTHALMIC SOLUTION			28		2	BID	7 D		2*2*7	same		same		
+0.5 mg po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+Take 1000 mg (= 2 tabs) po bid x 7 days	TABLET			28		2	bid	7 D		2*2*7	same		same		
+Take 1 tablet daily for 7 days. Call if bleeding. PT and INR 2.0-3.0 twice weekly.				7		1	OD	7 D		1*1*7	same		same		
+Take 1 tablet PO (daily for 7 days)				7		1	OD	7 D		1*1*7	same		same		
+1 tab po for 3/7 bid x 3 days				6		1	bid	3 D		1*2*3	same		same		
+20 IU qhs x 30 days				none	DOSE_IN_UNITS		qhs	30 D			same, unsure		600 (20, qhs, 30 D)	units-not-counted	
+17 g mixed with 250 mL BID x 14 days				none	STRENGTH_UNKNOWN		BID	14 D			17*2*14, unsure		28 (1, BID, 14 D)	strength-not-known	
+Take 1 tablet QHS for 7 days. Take your blood pressure twice daily.				7		1	QHS	7 D		1*1*7	same		same		
+Instill 2 drops; 1 in each eye BID x 7 days				28		1	BID	7 D		1*2*7*2	same		28 (2, BID, 7 D)	fields-changed	
+1 drop OU, BID x 7 days				28		1	BID	7 D		1*2*7*2	same		same		
+Instill 1 drop in each eye BID for 1/2 week	OPHTHALMIC SOLUTION			14		1	BID	0.5 W		1*2*3.5*2	same		none (1, BID, -)	length-wording	
+Take 2 tablets every two weeks for 14 days	TABLET	100 mg		2		2	Q2Week	14 D		2*1	same		same		
+1 drop in each eye twice/three times daily x 7 days	OPHTHALMIC SOLUTION			42		1	TID	7 D		1*3*7*2	same		none (1, -, 7 D) asks	frequency-wording	
+Take 1 tablet PO 3 times a week for 4 weeks				12		1	3 times weekly	4 W		1*3*4	same		same		
+1 drop O.D. twice daily x 7 days				14		1	BID	7 D		1*2*7	same		same		
+500mg/dose PO tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+Take as directed. Qty:1/2 tablet with food				none	NO_FREQUENCY	0.5					same, unsure		none (-, -, -)	fields-filled	
+Take 1 tablet every 7 days for 2 weeks				2		1	Q1Week	2 W		1*2	same		same		
+Instill 1 drop in the right eye twice a week for 4 weeks				8		1	twice weekly	4 W		1*2*4	same		same		
+Take 1 tablet QHS for 7 days. BP checks 4 times daily.				7		1	QHS	7 D		1*1*7	same		same		
+Take 1 tablet OD x 7 days; monitor eye pressure daily				7		1	OD	7 D		1*1*7	same		same		
+Take 30 min before meals 1 - 2 tabs po bid x 7 days				28		1-2	bid	7 D		2*2*7	same		same		
+Take 1 tablet once only. Repeat INR in clinic twice weekly for 4 weeks				1		1				1	same		none (1, -, -)	single-dose	
+Take 1 cap BID, dispense 14 caps for 7 days				14		1	BID	7 D		1*2*7	same		same		
+1 tab po bid x 7 days, take with food				14		1	bid	7 D		1*2*7	same		same		
+1 drop OD 2x or 3x/day x 7 days	OPHTHALMIC SOLUTION			21		1	TID	7 D		1*3*7	same		none (1, -, 7 D) asks	frequency-wording	
+Instill 3 drops in left ear twice daily for 7 days				42		3	BID	7 D		3*2*7	same		same		
+Take 400 mcg INH BID x 30 days	POWDER (METERED DOSE)	200.0mcg/dose		120		2	BID	30 D		2*2*30	same		same		
+5 mg/mL OU 2 drops BID x 7 days				56		2	BID	7 D		2*2*7*2	same		same		
+Take 1 tablet PO OD x 7 days. BP checks in 2 days.				7		1	OD	7 D		1*1*7	same		same		
+Take 1-2 mg po q4h prn x 3 days				none	STRENGTH_UNKNOWN		q4h	3 D			same, unsure		36 (1-2, q4h, 3 D)	strength-not-known	
+Take 1 tablet PO every 6 hours for 7 days. Do not exceed 4 tablets per 24 hours.	TABLET	100 mg		28		1	Q6H	7 D		1*4*7	same		same		
+Take 20 mEq tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+Instill 1 drop OD twice weekly x 4 weeks				8		1	twice weekly	4 W		1*2*4	same		same		
+Instill 1 drop OU twice daily for 7 days	OPHTHALMIC SOLUTION			28		1	BID	7 D		1*2*7*2	same		same		
+Take 0.2 mL po tid x 7 days				4.2		0.2	tid	7 D		0.2*3*7	same		5 (0.2, tid, 7 D)	exact-volume	
+Prednisone 5 mg: take 8 tabs po daily x 5 days				40		8	OD	5 D		8*1*5	same		same		
+Monitor BP weekly; 1 time daily if high. Take 1 tablet BID for 7 days				14		1	BID	7 D		1*2*7	same		same		
+Instill 2 drops split evenly (1 drop in each eye) BID x 7 days				28		1	BID	7 D		2*2*7	same		28 (2, BID, 7 D)	fields-changed	
+500 mg = 1/2 tab po bid x 7 days				7		0.5	bid	7 D		1/2*2*7	same		same		
+Take 2000 IU po daily x 7 days then 1000 IU by mouth daily x 7 days				none	STRENGTH_UNKNOWN		OD	14 D			same		14 (1, OD, 14 D)	strength-not-known	
+100units/mL SC 0.5mL BID x 7 days				7		0.5	BID	7 D		0.5*2*7	same		same		
+Take 1 tablet if BP high BID for 7 days. INR twice weekly				14		1	BID	7 D		1*2*7	same		same		
+Monitor BP daily. Inhale 2 puffs BID x 7 days				28		2	BID	7 D		2*2*7	same		same		
+Instill 1 drop OD 2 or 3 times a day for 7 days	OPHTHALMIC SOLUTION			21		1	TID	7 D		1*3*7	same		none (1, -, 7 D) asks	frequency-wording	
+Take 1 tablet to control your blood pressure twice daily for 7 days				14		1	BID	7 D		1*2*7	same		same		
+1 drop OS BID x 7 days (14 drops total) then follow up in 2 weeks				14		1	BID	7 D		1*2*7	same		same		
+Instill 1 drop twice daily in the right and left eyes for 7 days	OPHTHALMIC SOLUTION			28		1	BID	7 D		1*2*7*2	same		none (1, -, 7 D) asks	frequency-wording	
+Instill 1 drop in the right eye and 2 drops in the left eye twice daily for 7 days				42			BID	7 D		(1+2)*2*7	same		none (1, -, 7 D) asks	different-doses	
+1 drop in the left eye OD, 7 days				7		1	OD	7 D		1*1*7	same, unsure		same		
+100IU/mL SC 2 tid x 7 days				none	UNREAD_TEXT: 2		tid	7 D			same		42 (2, tid, 7 D)	word-not-understood	
+Take 1 tablet tonight. INR, 3 times weekly for 4 weeks				1		1				1	same		none (1, -, -)	single-dose	
+Take 1 tablet to control high blood pressure twice daily for 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 1 gram po bid x 7 days	CAPSULE	500.0mg		28		2	bid	7 D		2*2*7	same		same		
+Take 1 tablet once only. Go for BP twice daily for 7 days.				1		1				1	same		none (1, -, -)	single-dose	
+Dispense twice weekly; 1 tablet BID x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 100 mcg intranasally daily x 30 days	SPRAY, METERED DOSE	50.0mcg/spray		60		2	OD	30 D		2*1*30	same		same		
+2 drops total OU daily x 7 days				14		2	OD	7 D		2*1*7	same		same		
+Instill 1 drop in the right eye twice a day on Mondays and Thursdays for 4 weeks	OPHTHALMIC SOLUTION			16		1	BID 2 days weekly	4 W		1*2*2*4	same		none (1, -, 4 W) asks	days-of-the-week	
+Take 1 tablet daily if INR 2.0-3.0 for 7 days				7		1	OD	7 D		1*1*7	same		same		
+1 drop OD twice monthly x 4 months	OPHTHALMIC SOLUTION			8		1	2 times monthly	4 M		1*2*4	same		none (1, -, 4 M) asks	frequency-wording	
+2 g IV in 50 mL TID x 7 days				none	STRENGTH_UNKNOWN		TID	7 D			same, unsure	Owner decision 5: unknown strength withholds quantity.	21 (1, TID, 7 D)	strength-not-known	
+Take 1000 mg (1/2 tab) po bid x 10 days				10		0.5	bid	10 D		1/2*2*10	same		same		
+1000 mg po tid x 7 days	TABLET	1000.0mg		21		1	tid	7 D		1*3*7	same		same		
+Take 1 tablet daily for 7 days if your BP at home >100, hold on weekends.				5		1	5 days weekly	7 D		1*5	same, unsure		none (1, -, 7 D)	days-of-the-week	
+1 per eye BID x 7 days				28		1	BID	7 D		1*2*7*2	same		same		
+1 drop right eye BID x 7 days and 2 drops left eye BID x 7 days				42			BID	7 D		1*2*7+2*2*7	same		none (1, -, 7 D) asks	steps	
+1000 mg po 1-2 tid x 7 days				42		1-2	tid	7 D		2*3*7	same		same		
+Take 1 sachet in 125 mL BID x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Dispense twice weekly; take 1 tablet BID for 4 weeks				56		1	BID	4 W		1*2*28	same		same		
+Instill 1 drop in each eye BID for 7 days then 1 drop in one eye daily for 7 days				35		1	BID	14 D		1*2*7*2+1*1*7	same		none (-, -, -) asks	steps	
+1 drop OS BID x 7 days				14		1	BID	7 D		1*2*7	same		same		
+20 mEq tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+1 test strip to check glucose twice daily x 30 days. Monitor results weekly				60		1	BID	30 D		1*2*30	same		same		
+Instill 1 drop OU BID 5 days per week	OPHTHALMIC SOLUTION			none	NO_LENGTH	1	BID 5 days weekly				same		none (1, -, -) asks	question-gone	
+Instill 1 drop in each eye twice daily for 1 week. Discard bottle 28 days after opening.				28		1	BID	1 W		1*2*7*2	same		same		
+Take 1 tablet daily x 2 days then 1 tablet BID x 3 days (dispense 8 tablets for 5 days)				8		1	OD	5 D		1*1*2+1*2*3	same		same		
+Take 3 tablets monthly for 31 days	TABLET			3		3	Q1Month	31 D		3*1	same, unsure		6 (3, Q1Month, 31 D)	interval-of-days	
+Take 1 tablet BID for 7 days. Blood work in 2 days then twice weekly				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet BID for 7 days. SpO2 three times daily				14		1	BID	7 D		1*2*7	same		same		
+Take 1 1/2 mg po daily x 30 days	TABLET	0.5mg		90		3	OD	30 D		1.5/0.5*1*30	same		same		
+2g top. BID x 7 days				28		2	BID	7 D		2*2*7	same		same		
+1 OU BID x 7 days				28		1	BID	7 D		1*2*7*2	same		14 (1, BID, 7 D)	both-places	
+Take 1 tab po if SBP > 140 bid x 30 days				60		1	bid	30 D		1*2*30	same		same		
+Take 1 tab BID for .5 days				1		1	BID	0.5 D		1*2*0.5	same, unsure		same		
+Take 1 tablet once only. INR 3 times weekly for 2 weeks.				1		1				1	same		none (1, -, -)	single-dose	
+Take 1 tablet BID (check BP now then daily) x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet once only. INR 2.0 - 3.0 twice weekly for 2 weeks				1		1				1	same		none (1, -, -)	single-dose	
+Instill 2 drops, 1 in each eye BID x 7 days				28		1	BID	7 D		1*2*7*2	same		28 (2, BID, 7 D)	fields-changed	
+Take 6 tabs po 1/7 weekly x 12 weeks				72		6	Q1Week	12 W		6*1*12	same		same		
+1000 mg po 10mL tid x 7 days				210		10	tid	7 D		10*3*7	same		same		
+Take 1 tablet daily for 7 days if HR >60 and BP >100, hold on weekends.				5		1	5 days weekly	7 D		1*5	same, unsure		none (1, -, 7 D)	days-of-the-week	
+1 drop OD BID x 7 days (14 drops total)				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tab twice a day x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Instill 1 drop twice daily in the left and right eyes for 7 days				28		1	BID	7 D		1*2*7*2	same		none (1, -, 7 D) asks	frequency-wording	
+Take 1 tab PO daily x 2/52				14		1	OD	2 W		1*1*14	same		same		
+Take 1 tablet for BP daily x 7 days				7		1	OD	7 D		1*1*7	same		same		
+Rub well in 2 gm BID x 7 days				28		2	BID	7 D		2*2*7	same		same		
+Take 1 tablet once only. Repeat INR: 3 times weekly for 2 weeks.				1		1				1*1	same		none (1, -, -)	single-dose	
+Take 1 tablet once only. INR to be repeated 3 times weekly for 2 weeks.				1		1				1*1	same		none (1, -, -)	single-dose	
+20 IU SC BID x 7 days				none	DOSE_IN_UNITS		BID	7 D			same		280 (20, BID, 7 D)	units-not-counted	
+1 drop OD 3 times weekly x 4 weeks	OPHTHALMIC SOLUTION			12		1	3 times weekly	4 W		1*3*4	same		none (1, -, 4 W) asks	frequency-wording	
+Take 1 tablet BID x 7 days for BP monitoring twice weekly				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet once only. Blood work every morning twice weekly for 2 weeks.				1		1				1*1	same		none (1, -, -)	single-dose	
+1 drop in each eye BID x 7 days then 1 daily x 3 days				34		1	BID	10 D		1*2*7*2+1*1*3*2	same		same		
+3 times daily: take 1 tab x 7 days				21		1	TID	7 D		1*3*7	same		same		
+1 tab po once a month x 90 days				3		1	Q1Month	90 D		1*3	same		same		
+20IU/dose SC BID x 7 days				none	DOSE_IN_UNITS		BID	7 D			same		280 (20, BID, 7 D)	units-not-counted	
+Use 1 bottle daily x 7 days				7		1	OD	7 D		1*1*7	same		none (-, OD, 7 D)	dose-wording	
+Take 1 tablet weekly for 4 weeks with blood tests twice weekly				4		1	Q1Week	4 W		1*4	same		same		
+Take 1 tablet in the morning and 2 tablets at night every day for 7 days	TABLET	100 mg		21				7 D		(1+2)*7	same		none (1, -, 7 D)	different-doses	
+Instill 2 drops, one drop to each eye BID x 7 days				28		1	BID	7 D		1*2*7*2	same		28 (2, BID, 7 D)	fields-changed	
+Take 1 tablet for high blood pressure twice daily for 7 days				14		1	BID	7 D		1*2*7	same		same		
+Use 1 test strip to check your blood glucose twice daily x 7 days				14		1	BID	7 D		1*2*7	same		same		
+1000 mg 1-1 1/2 tabs po bid x 7 days				21		1-1.5	bid	7 D		1.5*2*7	same		same		
+1 1/2 TID x 10 days				45		1.5	TID	10 D		1.5*3*10	same		same		
+Instill 1 drop OD twice weekly x 4w; follow up in 7d				8		1	twice weekly	4 W		1*2*4	same		same		
+Take 4 g PO dissolved in 100 mL TID x 7 days				none	STRENGTH_UNKNOWN		TID	7 D			1*3*7, unsure		21 (1, TID, 7 D)	strength-not-known	
+Take 1 tablet OD x 7 days with BP monitoring twice weekly				7		1	OD	7 D		1*1*7	same		same		
+Take 1 tablet BID x 7 days. BP in 3 days and twice weekly thereafter				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet BID x 7 days - blood work twice weekly				14		1	BID	7 D		1*2*7	same		same		
+10-20IU SC BID x 7 days				none	DOSE_IN_UNITS		BID	7 D			same		280 (10-20, BID, 7 D)	units-not-counted	
+1 drop QID OD x 7 days				28		1	QID	7 D		1*4*7	same		same		
+Take 1 tablet twice daily on alternating days for 14 days	TABLET			14		1	BID every 2 days	14 D		1*2*7	same		none (1, -, 14 D)	interval-of-days	
+1000 mg if BP > 140-90 PO bid x 30 days				none	STRENGTH_UNKNOWN		bid	30 D			same	Owner decision 5: unknown strength withholds quantity.	60 (1, bid, 30 D)	strength-not-known	
+Apply 5mg BID x 7 days				none	STRENGTH_UNKNOWN		BID	7 D			1*2*7, unsure		14 (1, BID, 7 D)	strength-not-known	
+1000 mg (2 x 500 mg) po tid x 7 days				42		2	tid	7 D		2*3*7	same		same		
+1 drop OD BID x 7 days then 1 drop daily or twice daily x 3 days	OPHTHALMIC SOLUTION			20		1	BID	10 D		1*2*7+1*2*3	same		none (-, -, -) asks	steps	
+500 mg per dose PO tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+Take 1000 IU po daily x 7 days then 20 IU intravenously daily x 7 days				none	DOSE_IN_UNITS		OD	14 D			same		147 (1, OD, 14 D)	units-not-counted	
+Take 1 tablet every morning for 7 days. BP 5 times daily.				7		1	QAM	7 D		1*1*7	same		none (1, -, 7 D)	times-of-the-day	
+Instill 1 drop OD twice weekly x 4 weeks; return in 7 days				8		1	twice weekly	4 W		1*2*4	same		same		
+1 1/2 tabs po bid x 30 days				90		1.5	bid	30 D		1.5*2*30	same		same		
+Take 1-2tabs PO daily x 7 days				14		1-2	OD	7 D		2*1*7	same		none (-, OD, 7 D)	range-at-the-highest	
+Take 1 tab daily x 5 days then stop				5		1	OD	5 D		1*1*5	same		same		
+Monitor BP weekly; 1 strip to test glucose BID for 30 days				60		1	BID	30 D		1*2*30	same		same		
+Instill 1 drop in the right eye twice a day on Mondays and Thursdays for 4 weeks				16		1	BID 2 days weekly	4 W		1*2*2*4	same		none (1, -, 4 W) asks	days-of-the-week	
+Take 1/3 tab three times weekly x 7 days				1		1/3	3 times weekly	7 D		1/3*3*1	same		same		
+Take 1 tablet once only. BP should be checked twice daily for 7 days.				1		1				1*1	same		none (1, -, -)	single-dose	
+Take 1 tablet BID x 7 days with INR testing twice weekly				14		1	BID	7 D		1*2*7	same		same		
+2 gm po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			1*3*7		21 (1, tid, 7 D)	strength-not-known	
+Take 1 tablet PO every Monday for 4 weeks; monitoring twice weekly				4		1	Q1Week	4 W		1*4	same		none (1, -, 4 W)	days-of-the-week	
+Take 1/2 tablet daily x 1 day (check BP, then take 1/2 tablet daily x 1 day)				1		0.5	OD	2 D		0.5*1*1+0.5*1*1	same, unsure		same		
+Monitor glucose twice weekly. 1 BID x 7 days. Take with food.				14		1	BID	7 D		1*2*7	same		same		
+1 drop OD twice weekly x 4 weeks then 1 drop daily x 2 days				10		1	twice weekly	30 D		1*2*4+1*1*2	same		same		
+500 mg, dispense 21 tablets, take 1 tablet PO TID x 7 days				21		1	TID	7 D		1*3*7	same		same		
+Take 1 tablet BID x 7 days and check pressure twice weekly				14		1	BID	7 D		1*2*7	same		same		
+1 drop OS OD, 7 days				7		1	OD	7 D		1*7	none, unsure	The left eye is named, so OD is once daily. A test of release 2026.08 holds this answer.	same		
+1 drop OD BID x 7 days (14 drops total), then stop				14		1	BID	7 D		1*2*7	same		same		
+Take 0.5mL po OD x 7 days				3.5		0.5	OD	7 D		0.5*1*7	same		4 (0.5, OD, 7 D)	exact-volume	
+Take 2 weekly x 4 weeks				8		2	Q1Week	4 W		2*4	same		same		
+0.5 tab po tid x 8 days				12		0.5	tid	8 D		0.5*3*8	same		same		
+1 drop OD BID x 7 days, test blood sugar daily				14		1	BID	7 D		1*2*7	same		same		
+1000 mg po tid x 7 days (2 tabs)				none	STRENGTH_UNKNOWN		tid	7 D			2*3*7		21 (1, tid, 7 D)	pharmacy-count-differs	
+Instill 1 drop OD BID on Monday, Wednesday and Friday for 2 weeks	OPHTHALMIC SOLUTION			12		1	BID 3 days weekly	2 W		1*2*3*2	same		none (1, -, 2 W) asks	days-of-the-week	
+Take 1 tablet PO every Monday for 4 weeks; dispense weekly	TABLET			4		1	Q1Week	4 W		1*4	same		none (1, -, 4 W)	days-of-the-week	
+1/2units SC OD x 7 days				none	DOSE_IN_UNITS		OD	7 D			same		4 (0.5, OD, 7 D)	units-not-counted	
+Take 1 drop by mouth OD once daily x 7 days				7		1	OD	7 D		1*1*7	same		same		
+Take 1 1/2 tablets weekly for 8 days	TABLET	100 mg		3		1.5	Q1Week	8 D		1.5*2	same		same		
+1 drop (dispense 28 drops total) in each eye BID x 7 days				28		1	BID	7 D		1*2*7*2	same		same		
+Instill 1 drop OD twice weekly x 4/52, return to clinic in 7 days				8		1	twice weekly	4 W		1*2*4	same		same		
+Rub well in 2 g BID x 7 days				28		2	BID	7 D		2*2*7	same		same		
+1 OU BID x 7 days	OPHTHALMIC SOLUTION			28		1	BID	7 D		1*2*7*2	same		same		
+10-20IU/dose PO BID x 7 days				none	DOSE_IN_UNITS		BID	7 D			same, unsure		280 (10-20, BID, 7 D)	units-not-counted	
+Instill four drops (two drops in each eye) BID x 7 days				56		2	BID	7 D		4*2*7	same		56 (4, BID, 7 D)	fields-changed	
+1000 mg 1 tab or 2 tabs po tid x 7 days				42		1-2	tid	7 D		2*3*7	same		21 (1, tid, 7 D)	range-at-the-highest	
+one drop into the left eye & 1 drop into the right eye BID x 7 days				28		1	BID	7 D		(1+1)*2*7	same		same		
+1000 mg (2 x 500 mg tabs) po q6h for 7 days				56		2	q6h	7 D		2*4*7	same		same		
+Take 1 tablet twice weekly for 4 weeks				8		1	twice weekly	4 W		1*2*4	same		same		
+Instill 1 drop OU BID on days 1 and 2 of each week for 4 weeks	OPHTHALMIC SOLUTION			32		1	BID 2 days weekly	4 W		1*2*2*4*2	same		none (1, -, 4 W) asks	days-of-the-week	
+Instill 2 drops divided as 1 drop in each eye BID x 7 days				28		1	BID	7 D		1*2*7*2	same		28 (2, BID, 7 D)	fields-changed	
+Take 1 tablet once only if needed and INR 2.0-3.0 twice weekly for 4 weeks				1		1				1*1	same		none (1, -, -)	single-dose	
+Take 1 tablet BID (dispense 28 tablets for 2 weeks)				28		1	BID	2 W		1*2*14	same		same		
+3 times daily take 1 tab x 7 days				21		1	TID	7 D		1*3*7	same		same		
+Take 1 tablet PO every Monday for 4 weeks. BP checks twice weekly				4		1	Q1Week	4 W		1*4	same		none (1, -, 4 W)	days-of-the-week	
+Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 4 tablets per day.	TABLET	100 mg		28		1	Q6H	7 D		1*4*7	same		same		
+Take 1 tab 3x/day x 7 days				21		1	TID	7 D		1*3*7	same		same		
+1 drop OD BID x 7 days then 1 drop daily x 3 days (3 drops total) then stop				none	DISPENSED_DIFFERS	1	BID	10 D	COURSE		1*2*7+1*1*3		none (-, -, -) asks	fields-filled	
+1/2IU qhs x 8 days				none	DOSE_IN_UNITS		qhs	8 D			1*1*8, unsure		4 (0.5, qhs, 8 D)	units-not-counted	
+Instill 2 drops split between eyes (1 in each eye) BID x 7 days				28		1	BID	7 D		1*2*7*2	same		28 (2, BID, 7 D)	fields-changed	
+1 drop OD BID x 7 days then 1 drop every other day x 4 days	OPHTHALMIC SOLUTION			16		1	BID	11 D		1*2*7+1*2	same		none (-, -, -) asks	steps	
+1 drop OS BID x 7 days. Do not use in the right eye.				14		1	BID	7 D		1*2*7	same		same		
+Instill one drop left eye and one drop right BID x 7 days				28		1	BID	7 D		(1+1)*2*7	same		same		
+Take 2 tabs po bid x 3 days, then 1 tab po bid x 3 days, then discontinue.				18		2	bid	6 D		2*2*3+1*2*3	same		same		
+Take 1 tablet BID (dispense twice weekly for 4 weeks)				56		1	BID	4 W		1*2*28	same		same		
+1 drop right eye and 2 drops OS BID x 7 days				42			BID	7 D		(1+2)*2*7	same		none (1, -, 7 D) asks	different-doses	
+20 milliequivalents po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+Apply 1/2g BID x 7 days				7		0.5	BID	7 D		0.5*2*7	same		same		
+1000 mg (1 - 2 tabs) po bid x 7 days				28		1-2	bid	7 D		2*2*7	same, unsure		same		
+Take 1 tablet every morning for 7 days. BP x 5 times daily.				7		1	QAM	7 D		1*1*7	same		none (1, -, 7 D)	times-of-the-day	
+Take 1 tablet once only. BP sitting and standing twice daily for 7 days				1		1				1*1	same		none (1, -, -)	single-dose	
+Take 1 tab po on alternate days x 10 days with food				5		1	every 2 days	10 D		1*5	same		none (1, -, 10 D)	interval-of-days	
+1 drop OD and 2 drops OS BID x 7 days				42			BID	7 D		(1+2)*2*7	same		none (1, -, 7 D) asks	different-doses	
+Take 17 g PO daily x 7 days				none	STRENGTH_UNKNOWN		OD	7 D			1*1*7, unsure		7 (1, OD, 7 D)	strength-not-known	
+5-10mL po tid x 7 days				210		5-10	tid	7 D		10*3*7	same		same		
+Take 1 tablet BID x 7 days. Follow up in 2 weeks unless otherwise instructed.				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet BID and dispense twice weekly for 4 weeks				56		1	BID	4 W		1*2*28	same		same		
+Take 1 tablet once only, go for blood work twice weekly for 2 weeks.				1		1				1*1	same		none (1, -, -)	single-dose	
+Take 1 tablet once only. BP (sitting) twice daily for 7 days				1		1				1*1	same		none (1, -, -)	single-dose	
+Mometasone: apply 2 g to affected area daily x 14 days				28		2	OD	14 D		2*1*14	same		same		
+Take 1 tab po bid x 7 days, take with food				14		1	bid	7 D		1*2*7	same		same		
+Instill a total of 2 drops (1 in each eye) BID x 7 days				28		1	BID	7 D		2*2*7	same		28 (2, BID, 7 D)	fields-changed	
+Take 1 tablet once only. Use test strips for fasting blood glucose monitoring daily for 7 days.				1		1				1*1	same		none (1, -, -)	single-dose	
+Instill 1 drop in each eye twice daily every other day for 14 days	OPHTHALMIC SOLUTION			28		1	BID every 2 days	14 D		1*2*7*2	same		none (1, -, 14 D) asks	interval-of-days	
+1 drop OD, twice daily x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet BID for 7 to 10 days	TABLET	100 mg		20		1	BID	10 D		1*2*10	same		none (1, BID, -)	length-wording	
+Take 1 tablet PO every Monday for 4 weeks (check blood pressure twice weekly)	TABLET			4		1	Q1Week	4 W		1*4	same		none (1, -, 4 W)	days-of-the-week	
+Take 1 tablet once only. INR drawn twice weekly for 2 weeks.				1		1				1*1	same		none (1, -, -)	single-dose	
+One tab po bid x 7 days, take with food				14		1	bid	7 D		1*2*7	same		same		
+Take 1 tablet BID (check BP twice daily if BP high) x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet every 6 hours as needed for 7 days. Limit to 4 tablets a day.	TABLET	100 mg		28		1	Q6H	7 D		1*4*7	same		same		
+Patient to take 2 tabs po daily x 10 days				20		2	OD	10 D		2*1*10	same		same		
+Take 1 tablet BID x 7 days (check pressure twice weekly)				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet QHS for 7 days. Check BP 2 hours after dose twice daily				7		1	QHS	7 D		1*1*7	same		same		
+20IU sl tid x 7 days				none	DOSE_IN_UNITS		tid	7 D			1*3*7, unsure		21 (1, tid, 7 D)	units-not-counted	
+Take 1 tablet once only. Repeat INR OD for 3 days.				1		1				1*1*1	same		none (1, -, -)	single-dose	
+Take 1 tablet BID for 7 days (check BP, then 2 BID x 7 days)				42		1	BID	14 D		1*2*7+2*2*7	same		same		
+Take 1 tablet daily for 7 days if HR >60 and BP at home >100, hold on weekends.				5		1	5 days weekly	7 D		1*1*5	same		none (1, -, 7 D)	days-of-the-week	
+1 drop OD 3 times every day x 7 days				21		1	TID	7 D		1*3*7	same		same		
+Take 1 tablet every 5 hours x 7 days				34		1	Q5H	7 D		1*24/5*7	same		none (1, -, 7 D)	frequency-wording	
+Instill 1 drop OU twice daily on alternating days for 14 days	OPHTHALMIC SOLUTION			28		1	BID every 2 days	14 D		1*2*7*2	same		none (1, -, 14 D) asks	interval-of-days	
+Take 1 1/2 tablets po q4-6h prn x 5 days				45		1.5	q4-6h	5 D		(1+1/2)*6*5	same		same		
+INR twice weekly. 1 tablet BID x 1.5 weeks. Weigh yourself daily.				21		1	BID	1.5 W		1*2*1.5*7	same		same		
+10 units SC BID x 14 days				none	DOSE_IN_UNITS		BID	14 D			same		280 (10, BID, 14 D)	units-not-counted	
+Use 1 test strip to check fasting blood glucose daily for 30 days				30		1	OD	30 D		1*1*30	same		same		
+Instill 1 drop OU BID Mon-Fri x 2 weeks	OPHTHALMIC SOLUTION			40		1	BID 5 days weekly	2 W		1*2*5*2*2	same		none (1, -, 2 W) asks	days-of-the-week	
+Take 1 tablet PO every 4 hours as needed maximum 6 tablets daily for 7 days	TABLET	100 mg		42		1	Q4H	7 D		1*6*7	same		same		
+Take 2 tablets weekly for 30 days	TABLET			10		2	Q1Week	30 D		2*1*5	same		same		
+Take 500 mg with 250 mL BID x 7 days				none	STRENGTH_UNKNOWN		BID	7 D			same	Owner decision 5: unknown strength withholds quantity.	14 (1, BID, 7 D)	strength-not-known	
+Take 1000 International Unit by mouth tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+Take 1 tablet once only and INR 2.0-3.0 twice weekly for 4 weeks				1		1				1*1*1	same		none (1, -, -)	single-dose	
+1000 mg po if SBP > 140 bid x 30 days				none	STRENGTH_UNKNOWN		bid	30 D			same	Owner decision 5: unknown strength withholds quantity.	60 (1, bid, 30 D)	strength-not-known	
+Take 1 tablet PO every Monday for 4 weeks. Monitor blood pressure twice weekly				4		1	Q1Week	4 W		1*1*4	same		none (1, -, 4 W)	days-of-the-week	
+Take 1 tablet BID for 7-10 days	TABLET			20		1	BID	10 D		1*2*10	same		none (1, BID, -)	length-wording	
+1 drop in the right eye and 1 in the left BID x 7 days (28 drops total)				28		1	BID	7 D		(1+1)*2*7	same		same		
+Take 1 tablet daily for 7 days (check BP (sitting), then take 2 tablets BID x 3 days)				19		1	OD	10 D		1*1*7+2*2*3	same		same		
+1 tab po daily with fluid intake x 7 days				7		1	OD	7 D		1*1*7	same		same		
+1 drop OD (BID) x 7 days				14		1	BID	7 D		1*2*7	same		same		
+20 milliequivalents IV daily x 3 days				none	STRENGTH_UNKNOWN		OD	3 D			1*1*3, unsure		60 (20, OD, 3 D)	strength-not-known	
+Take 1000 IU po daily x 30 days	TABLET	25.0mcg		none	STRENGTH		OD	30 D			same, unsure	Withheld under rule strength-contradicts after Step 1 parser repairs.	30 (1, OD, 30 D)	strength-contradicts	
+Take 1 tablet to lower your blood pressure twice daily for 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 1 tablet BID, dispense twice weekly for 4 weeks				56		1	BID	4 W		1*2*4*7	same, unsure		same		
+Instill 1 drop OU BID Tue/Thu for 4 weeks	OPHTHALMIC SOLUTION			32		1	BID 2 days weekly	4 W		1*2*2*4*2	same		none (1, -, 4 W) asks	days-of-the-week	
+Instill 1 drop OU BID 4 to 5 days per week for 4 weeks	OPHTHALMIC SOLUTION			80		1	BID 5 days weekly	4 W		1*2*5*4*2	same		none (1, -, -) asks	days-of-the-week	
+Take 3 tablets monthly for 31 days	TABLET	100 mg		3		3	Q1Month	31 D		3*1*1	same, unsure		6 (3, Q1Month, 31 D)	interval-of-days	
+20units po tid x 7 days				none	DOSE_IN_UNITS		tid	7 D			1*3*7, unsure		420 (20, tid, 7 D)	units-not-counted	
+Take 1 tablet once only. Have INR checked 3 times weekly for 2 weeks.				1		1				1*1*1	same		none (1, -, -)	single-dose	
+1000 mg po starting 3/15 bid x 30 days				none	STRENGTH_UNKNOWN		bid	30 D			same	Owner decision 5: unknown strength withholds quantity.	60 (1, bid, 30 D)	strength-not-known	
+Take 1/2 TID x 10 days				15		0.5	TID	10 D		1/2*3*10	same		same		
+Use 1 test strip for fasting blood glucose monitoring twice daily x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Instill 1 drop in the right and 1 drop in the left eye twice daily for 7 days				28		1	BID	7 D		(1+1)*2*7	same		same		
+1000mg po 2 tid x 7 days				42		2	tid	7 D		2*3*7	same		same		
+Take 1 to relieve pain BID x 7 days				14		1	BID	7 D		1*2*7	same		same		
+1 drop OD 5 times daily x 7 days	OPHTHALMIC SOLUTION			35		1	5 times daily	7 D		1*5*7	same		none (1, -, 7 D) asks	frequency-wording	
+Take 3 tabs po daily x 3 days, then 2 tabs daily x 3 days, then 1 tab daily x 3 days				18		3	OD	9 D		3*1*3+2*1*3+1*1*3	same		same		
+Instill 1 drop OD 2x/week x 4 weeks				8		1	twice weekly	4 W		1*2*4	same		same		
+Take 1 tablet twice daily 5 days per week for 4 weeks	TABLET			40		1	BID 5 days weekly	4 W		1*2*5*4	same		40 (1, BID, 4 W)	fields-changed	
+1 1/4 BID x 30 days				75		1.25	BID	30 D		(1+1/4)*2*30	same		same		
+20 mEq per dose PO tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+1 1/2 tab weekly x 12 weeks				18		1.5	Q1Week	12 W		(1+1/2)*1*12	same		same		
+Instill 2 drops (1 in each eye) BID x 7 days				28		1	BID	7 D		2*2*7	same		28 (2, BID, 7 D)	fields-changed	
+1000 mgs po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+Monitor glucose twice weekly; take 1 tablet BID for 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 2 grams po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			1*3*7		21 (1, tid, 7 D)	strength-not-known	
+Take 1 tablet BID for 7 days. Weigh at 2pm three times daily				14		1	BID	7 D		1*2*7	same		same		
+Instill 1 drop in each eye BID for 7 days then 1 drop in the affected eye daily for 7 days	OPHTHALMIC SOLUTION			35		1	BID	14 D		1*2*7*2+1*1*7	same		none (-, -, -) asks	steps	
+Take 1 tab po tid x 7 days				21		1	tid	7 D		1*3*7	same		same		
+1000 mg PO 2 tablets TID x 7 days				42		2	TID	7 D		2*3*7	same		same		
+Take 5mL po tid x 7 days				105		5	tid	7 D		5*3*7	same		same		
+2 g po bid x 14 days				none	STRENGTH_UNKNOWN		bid	14 D			1*2*14		28 (1, bid, 14 D)	strength-not-known	
+250 mcg/dose INH tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+20 mEq per dose PO BID x 7 days				none	STRENGTH_UNKNOWN		BID	7 D			same	Owner decision 5: unknown strength withholds quantity.	14 (1, BID, 7 D)	strength-not-known	
+Take 17 g po in 125-250 mL daily x 30 days				none	STRENGTH_UNKNOWN		OD	30 D			17*1*30, unsure		30 (1, OD, 30 D)	strength-not-known	
+Take 500-1000 mg po q6h x 5 days	TABLET	500.0mg		40		1-2	q6h	5 D		1000/500*4*5	same		same		
+2-4 g qid x 30 days	GEL	1.16%		480		2-4	qid	30 D		4*4*30	same		same		
+Take 1/3 tab po daily x 3 days then 1/6 tab po daily x 6 days				2		1/3	OD	9 D		1/3*1*3+1/6*1*6	same		same		
+250 µg po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+Take 1 tab po if SBP greater than 140 bid x 30 days				60		1	bid	30 D		1*2*30	same		same		
+Take 1 tablet PO daily weekdays only for 14 days	TABLET	100 mg		10		1	5 days weekly	14 D		1*1*10	same		none (1, -, 14 D)	days-of-the-week	
+Instill 2 drops (1 drop into each eye) BID x 7 days				28		1	BID	7 D		2*2*7	same		28 (2, BID, 7 D)	fields-changed	
+Take 1 tab po if HR below 60 daily x 30 days				30		1	OD	30 D		1*1*30	same		same		
+Instill 2 drops left eye and 1 drop right eye BID x 7 days				42			BID	7 D		(2+1)*2*7	same		none (2, -, 7 D) asks	different-doses	
+1 drop OD 3 times a day x 7 days				21		1	TID	7 D		1*3*7	same		same		
+Take 1 tab po q4h prn max 6 daily x 5 days				30		1	q4h	5 D		1*6*5	same		same		
+250-500 mg/dose PO BID x 7 days				none	STRENGTH_UNKNOWN		BID	7 D			same, unsure		28 (1-2, BID, 7 D)	strength-not-known	
+Take 500 mg (1 capsule) po tid x 7 days				21		1	tid	7 D		1*3*7	same		same		
+1 drop OD once to twice a day x 7 days	OPHTHALMIC SOLUTION			14		1	BID	7 D		1*2*7	same		none (1, -, 7 D) asks	frequency-wording	
+1 drop OS once or twice daily x 7 days	OPHTHALMIC SOLUTION			14		1	BID	7 D		1*2*7	same		none (1, -, 7 D) asks	frequency-wording	
+4 g qid to knees x 30 days				none	SITES_UNCLEAR	4	qid	30 D			4*4*30*2, unsure		480 (4, qid, 30 D)	place-not-clear	
+1000mg po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+Instill 4 drops, giving 2 in each eye BID x 7 days				56		2	BID	7 D		4*2*7	same		56 (4, BID, 7 D)	fields-changed	
+0.5IU SC OD x 7 days				none	DOSE_IN_UNITS		OD	7 D			same		4 (0.5, OD, 7 D)	units-not-counted	
+1 drop in each eye twice daily x 7 days then 1 drop daily x 3 days				34		1	BID	10 D		1*2*7*2+1*1*3*2	same, unsure		same		
+1 tablet PO OD x 7 days				7		1	OD	7 D		1*1*7	same		same		
+250 μg po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, tid, 7 D)	strength-not-known	
+Apply 2 grams BID x 7 days				28		2	BID	7 D		2*2*7	same, unsure		same		
+Use 1 strip to test blood sugar twice daily x 7 days				14		1	BID	7 D		1*2*7	same		same		
+1 drop OD twice daily x 7 days				14		1	BID	7 D		1*2*7	same		same		
+Take 1 - 2 tabs po bid x 7 days				28		1-2	bid	7 D		2*2*7	same		same		
+1 strip to check glucose BID for 30 days				60		1	BID	30 D		1*2*30	same		same		
+2 drops (one per eye) BID x 7 days				28		1	BID	7 D		2*2*7	same		28 (2, BID, 7 D)	fields-changed	
+1/2g TOP. BID x 7 days				7		0.5	BID	7 D		1/2*2*7	same, unsure		same		
+Take 30 to 60 minutes before breakfast 1 tablet daily for 7 days				7		1	OD	7 D		1*1*7	same		same		
+Take 1 tab Q2Week x 4 weeks				2		1	Q2Week	4 W		1*1*2	same		same		
+Take 1 tablet PO 2 or 3 times a week for 4 weeks				12		1	3 times weekly	4 W		1*3*4	same		none (1, -, 4 W)	frequency-wording	
+two tablets po with 250 mL tid x 7 days				42		2	tid	7 D		2*3*7	same		same		
+20IU IM BID x 7 days				none	DOSE_IN_UNITS		BID	7 D			same		280 (20, BID, 7 D)	units-not-counted	
+INR twice weekly. 1 tablet BID x 7 days				14		1	BID	7 D		1*2*7	same		same		
+1 drop OD BID x 7 days then 1 drop per eye QID x 3 days then instill 1 drop QID x 2 days				54		1	BID	12 D		1*2*7+1*4*3*2+1*4*2*2	same, unsure		same		
+1 g IV in 100 mL Q8H x 7 days				none	STRENGTH_UNKNOWN		Q8H	7 D			same	Owner decision 5: unknown strength withholds quantity.	21 (1, Q8H, 7 D)	strength-not-known	
+2 times weekly instill 1 drop OD x 4 weeks				8		1	twice weekly	4 W		1*2*4	same		same		
+Instill 1 drop OD twice weekly x 4 weeks; review in 7 days				8		1	twice weekly	4 W		1*2*4	same		same		
+500 mg per dose PO BID x 7 days				none	STRENGTH_UNKNOWN		BID	7 D			same	Owner decision 5: unknown strength withholds quantity.	14 (1, BID, 7 D)	strength-not-known	
+Take 500-1000 mg (1-2 tabs) po q6h x 5 days				40		1-2	q6h	5 D		2*4*5	same		same		
+4 g PR qhs x 30 days				none	STRENGTH_UNKNOWN		qhs	30 D			same, unsure	Owner decision 5: unknown strength withholds quantity.	30 (1, qhs, 30 D)	strength-not-known	
+Take 1 tablet PO OD once daily x 7 days, monitor blood pressure BID				7		1	OD	7 D		1*1*7	same		same		
+5 g intravaginally qhs x 7 days				35		5	qhs	7 D		5*1*7	same, unsure		same		
+Take 1 tablet BID for 7 days. INR in 2 days then twice weekly				14		1	BID	7 D		1*2*7	same		same		
+2g po tid x 7 days				none	STRENGTH_UNKNOWN		tid	7 D			1*3*7		21 (1, tid, 7 D)	strength-not-known	
+Take 1 tablet BID for 7 days (dispense 7 tablets)	TABLET	10 mg		none	DISPENSED_DIFFERS	1	BID	7 D	DISPENSING		same		same		
+7 tablets (1 PO OD) daily x 7 days	TABLET	100 mg		none	TWO_READINGS			7 D			1*1*7, unsure		same		
+Take 1 tablet PO every 6 hours for 7 days. Max 2 tabs/24h.	TABLET	100 mg		none	OVER_MAXIMUM	1	Q6H	7 D			same		same		
+7 tablets (daily dose: 1 tablet) x 7 days	TABLET			none	TWO_READINGS			7 D			1*1*7		same		
+1 drop OS BID QID x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS	1		7 D	FREQUENCY		same		same		
+Take tablet1 BID 				none	NO_LENGTH	1	BID				same		none (-, BID, -)	fields-filled	
+Take 1 tablet daily for 7 days. BP permitting, increase to twice daily after 3 days.				none	MAY_CHANGE	1		7 D			1*1*3+1*2*4, unsure		same		
+1 drop OD x 7 days; recheck pressure daily	OPHTHALMIC SOLUTION			none	TWO_READINGS	1		7 D	OD		same		same		
+3 drops (1 into each eye) BID x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS			7 D	SEPARATE_EYES		same		none (3, -, 7 D) asks	fields-emptied	
+Take 1 tablet BID x 7 days. BP daily. Take an extra tablet QHS x 7 days.				none	MAY_CHANGE	1		7 D			1*2*7+1*1*7		same		
+Take 1 tablet daily x 7 days (check BP, then take 2 tablets daily)				none	STEP_INCOMPLETE	1					same		none (-, -, -)	fields-filled	
+7 tablets (daily dose: 1 tablet x 7 days	TABLET			none	TWO_READINGS			7 D			1*1*7		same		
+Instill 1 drop in each eye (a total of 3 drops) BID x 7 days	OPHTHALMIC SOLUTION			none	SITES_UNCLEAR	1	BID	7 D	ALLOCATION		same		none (1, -, 7 D) asks	fields-filled	
+Take 1/0 BID 				none	UNREAD_TEXT: 1/0		BID				same		same		
+7 tablets (daily dose: 1 tablet) x 7 days	TABLET	100 mg		none	TWO_READINGS			7 D			1*1*7		same		
+Instill 2 drops allocated as follows (2 drops in each eye) BID x 7 days				none	TWO_READINGS			7 D	SEPARATE_EYES		same, unsure		none (2, -, 7 D) asks	fields-emptied	
+1 drop OD BID x 7 days then 1 OD x 3 days	OPHTHALMIC SOLUTION			none	TWO_READINGS	1		10 D	OD		same, unsure		none (-, -, -) asks	fields-filled	
+Take 1 tablet every 6 hours as needed for 7 days. Do not exceed 2 tablets per day.				14		1	Q6H	7 D		2*7	2*7, unsure	Owner decision 3: PRN capped at written maximum in whole doses.	none (1, Q6H, 7 D)	up-to-the-maximum	
+4 g PR qhs x 30 days	ENEMA	4g/60ml		30		1	qhs	30 D		1*1*30	same, unsure		none (-, qhs, 30 D)	one-container	
+Take 1 tablet PO every 6 hours for 7 days. Max 2 tabs/24h.	TABLET			none	OVER_MAXIMUM	1	Q6H	7 D			same		same		
+Take 1 tablet BID for 7 days (dispense 7 tablets)				none	DISPENSED_DIFFERS	1	BID	7 D	DISPENSING		same		same		
+1 drop OD x 7 days, test blood sugar twice daily	OPHTHALMIC SOLUTION			none	TWO_READINGS	1		7 D	OD		same		same		
+Take 1 tablet every 6 hours as needed for 7 days. Check blood pressure before each dose. Do not exceed 2 tablets per day.	TABLET	100 mg		14		1	Q6H	7 D		2*7	2*7, unsure	Owner decision 3: PRN capped at written maximum in whole doses.	none (1, Q6H, 7 D)	up-to-the-maximum	
+Take 1 tablet daily x 7 days (BP below 100: 1/2 tablet daily)				none	TWO_READINGS			7 D			1*1*7		none (1, -, 7 D)	fields-emptied	
+Take 1 tablet every 6 hours for 7 days. Monitor pressure up to twice daily. Up to 2 tablets per day.	TABLET			none	OVER_MAXIMUM	1	Q6H	7 D			same		same		
+1 OD x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS	1		7 D	OD		same		same		
+Take 1 tablet daily for 7 days if BP 140–160, BID if higher				none	STEP_INCOMPLETE	1					1*2*7, unsure		none (1, -, 7 D)		
+1 drop OS BID QID x 7 days				none	TWO_READINGS	1		7 D	FREQUENCY		same		same		
+Take 1 tablet every 6 hours from 8 AM to 8 PM for 7 days	TABLET	100 mg		none	MAY_CHANGE	1		7 D			1*3*7		same		
+Take 1 tab TWICE daily x 1.5days				3		1	BID	1.5 D		1*2*1.5	same		same		
+1 drop in each eye BID x 7 days then 1 drop daily x 3 days (3 drops total)	OPHTHALMIC SOLUTION			none	DISPENSED_DIFFERS	1	BID	10 D	COURSE		1*2*7*2+1*1*3, unsure		none (-, -, -) asks	fields-filled	
+Take 1 tablet PO OD BID for 7 days	TABLET			none	TWO_READINGS	1		7 D	OD		same		same		
+1 drop right eye and 1 drop left eye BID x 7 days. Do not use in the left eye.	OPHTHALMIC SOLUTION			none	SITES_UNCLEAR	1	BID	7 D	SEPARATE_EYES		same		none (1, -, 7 D) asks	fields-filled	
+7 tablets (1 daily) x 7 days	TABLET	100 mg		none	TWO_READINGS			7 D			1*1*7		same		
+1 drop OD BID x 7 days (28 drops total); follow up in 3 days	OPHTHALMIC SOLUTION			none	DISPENSED_DIFFERS	1	BID	7 D	COURSE		same		none (-, -, -) asks	fields-filled	
+Take 1 tablet daily for 7 days. BP every morning. Skip on weekends.				none	MAY_CHANGE	1		7 D			1*1*5, unsure		same		
+1 drop in each eye BID x 7 days (14 drops total)	OPHTHALMIC SOLUTION			none	DISPENSED_DIFFERS	1	BID	7 D	COURSE		same		none (-, -, -) asks	fields-filled	
+Take 1 tablet BID, dispense 15 tabs for 7 days				none	DISPENSED_DIFFERS	1	BID	7 D	DISPENSING		same		same		
+14 tablets (one BID) for 7 days	TABLET			none	TWO_READINGS			7 D			1*2*7		same		
+Take 1 tablet PO every 6 hours for 7 days. Maximum of 2 tablets in any 24-hour period.	TABLET			none	OVER_MAXIMUM	1	Q6H	7 D			same		same		
+Take 1 tablet daily if BP 140-160. Take 2 tablets if BP above 160. For 7 days.				none	TWO_READINGS			7 D			2*1*7, unsure		none (1, -, 7 D)	fields-emptied	
+Take 1 tablet every 6 hours for 7 days. Monitor pressure up to twice daily. Up to 2 tablets per day.	TABLET	100 mg		none	OVER_MAXIMUM	1	Q6H	7 D			same		same		
+Take 1000 IU po daily x 7 days then 20 IU IV daily x 7 days	OPHTHALMIC SOLUTION			none	DOSE_IN_UNITS		OD	14 D			same		none (-, -, -) asks	question-gone	
+Take 1 tablet daily x 7 days (BP >160 then take 2 tablets daily x 7 days)				none	MAY_CHANGE	1		7 D			same, unsure		none (-, -, -)	fields-filled	
+Take 1 tablet every 6 hours for 7 days. Dispense 14 tablets. Maximum 2 tablets daily.	TABLET			none	OVER_MAXIMUM	1	Q6H	7 D			same		same		
+Instill 1 drop in each eye (3 drops total per dose) BID x 7 days				none	DISPENSED_DIFFERS	1	BID	7 D	COURSE		same		none (1, -, 7 D) asks	fields-filled	
+Instill 1 drop in each eye twice daily for 7 days then 1 drop daily for 3 days (12 drops total)	OPHTHALMIC SOLUTION			none	DISPENSED_DIFFERS	1	BID	10 D	COURSE		same		none (-, -, -) asks	fields-filled	
+Take 1 tablet every 6 hours as needed for 7 days. Check blood pressure before each dose. Do not exceed 2 tablets per day.				14		1	Q6H	7 D		14	same	Owner decision 3: PRN capped at written maximum in whole doses.	none (1, Q6H, 7 D)	up-to-the-maximum	
+Take 1 tablet daily for 7 days. INR is checked weekly. Increase to BID after 3 days.				none	MAY_CHANGE	1		7 D			1*1*3+1*2*4, unsure		same		
+7 tablets (1 PO OD) x 7 days				none	TWO_READINGS			7 D			1*1*7		same		
+Take 1 tablet PO OD BID x 7 days				none	TWO_READINGS	1		7 D	OD		same		same		
+1 drop OD x 7 days				none	TWO_READINGS	1		7 D	OD		same		same		
+Take 1 tablet daily x 7 days (BP >160, BID)				none	MAY_CHANGE	1		7 D			1*2*7, unsure		same		
+Take 1 tablet PO every 6 hours for 7 days. Maximum 2 tablets per 24 hours.	TABLET			none	OVER_MAXIMUM	1	Q6H	7 D			same		same		
+Take 1 tablet BID x 7 days. Monitor BP weekly, 2 tablets daily if high.				none	MAY_CHANGE	1		7 D			1*2*7, unsure		same		
+Use 1 ou 2 drop orally 5/7 QID	TABLET	500.0mg		none	UNREAD_TEXT: 5/7		QID				same		none (-, -, -) asks	question-gone	
+Instill 1 drop in each eye (3 drops total per dose) BID x 7 days	OPHTHALMIC SOLUTION			none	DISPENSED_DIFFERS	1	BID	7 D	COURSE		same		none (1, -, 7 D) asks	fields-filled	
+Take 1 tablet daily for 7 days if pulse >60 and BP 100-110 twice daily if higher				none	MAY_CHANGE	1		7 D			1*2*7, unsure		same		
+1 drop OD x 7 days; recheck pressure daily				none	TWO_READINGS	1		7 D	OD		same		same		
+Take 1 tablet daily for 7 days if BP 140-160, twice daily if BP above 160				none	STEP_INCOMPLETE	1					1*2*7, unsure		none (1, -, 7 D)		
+Take 1 tablet PO every 6 hours for 7 days (maximum 500 mg daily)	TABLET			none	MAXIMUM_UNCLEAR	1	Q6H	7 D			same, unsure		same		
+3 drops (1 to each eye) BID x 7 days				none	TWO_READINGS			7 D	SEPARATE_EYES		same		none (3, -, 7 D) asks	fields-emptied	
+Instill 3 drops: 1 in each eye BID x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS			7 D	SEPARATE_EYES		same		none (3, -, 7 D) asks	fields-emptied	
+7 tablets (daily dose: 1 tablet) x 7 days				none	TWO_READINGS			7 D			1*1*7		same		
+Take 1 tablet PO every 4 hours as needed max 4 daily for 7 days	TABLET			28		1	Q4H	7 D		28	same	Owner decision 3: PRN capped at written maximum in whole doses.	none (1, Q4H, 7 D)	up-to-the-maximum	
+Instill 1 drop right and 2 drops left BID x 7 days	OPHTHALMIC SOLUTION			none	UNREAD_TEXT: left			7 D	SEPARATE_EYES		(1+2)*2*7		none (1, -, 7 D) asks	fields-emptied	
+Take 2000 IU po daily x 7 days then 1000 IU daily				none	STRENGTH_UNKNOWN						same		none (-, -, -)	fields-filled	
+Apply 50 mg bid x 14 days	CREAM	50.0mg/1.0g		none	STRENGTH		bid	14 D			1*2*14		same		
+1 drop OD BID x 7 days (28 drops total)	OPHTHALMIC SOLUTION			none	DISPENSED_DIFFERS	1	BID	7 D	COURSE		same		none (-, -, -) asks	fields-filled	
+1 drop OD x 7 days, follow up weekly	OPHTHALMIC SOLUTION			none	TWO_READINGS	1		7 D	OD		same		same		
+Inject 5mg S.C. daily	TABLET	1000.0iu		none	DOSE_FORM		OD				same		same		
+Take 1 tab BID x 1.2.5 days				none	UNREAD_TEXT: 1.2.5	1	BID				same		same		
+Take 1 tablet daily x 7 days (check BP, then take 2 tablets daily x 7 days if high)				none	MAY_CHANGE	1		7 D			1*1*7+2*1*7, unsure		none (-, -, -)	fields-filled	
+Take 1 tablet PO OD once daily BID x 7 days				none	TWO_READINGS	1		7 D	OD		same		same		
+Instill 2 drops allocated as follows (2 drops in each eye) BID x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS			7 D	SEPARATE_EYES		same, unsure		none (2, -, 7 D) asks	fields-emptied	
+14 tablets (1 tablet PO twice daily) x 7 days	TABLET			none	TWO_READINGS			7 D			1*2*7		same		
+Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets in total.	TABLET			none	MAXIMUM_UNCLEAR	1	Q6H	7 D			same		same		
+Take 1 tablet BID for 7 days. Dispense 7 tablets, no repeats.				none	DISPENSED_DIFFERS	1	BID	7 D	DISPENSING		same		same		
+Take 1 tablet daily for 7 days (BP >160 take 2 tablets BID instead)				none	MAY_CHANGE	1		7 D			2*2*7, unsure		same		
+Take 1 tablet BID x 7 days with BP monitoring twice weekly. Maximum 1 tablet daily				none	OVER_MAXIMUM	1	BID	7 D			same		same		
+7 tablets (1 PO OD) x 7 days	TABLET	10.0mg		none	TWO_READINGS			7 D			1*1*7		same		
+Take 10 mg po daily x 30 days	SOLUTION	10.0mg		none	STRENGTH_UNKNOWN		OD	30 D			1*1*30, unsure		same		
+1 drop OD BID x 7 days (28 drops total) do not use in left eye				none	DISPENSED_DIFFERS	1	BID	7 D	COURSE		same		none (-, -, -) asks	fields-filled	
+Take 1 tablet PO every 6 hours for 7 days. Maximum 2 tablets per 24 hours.	TABLET	100 mg		none	OVER_MAXIMUM	1	Q6H	7 D			same		same		
+7 tablets (daily one tablet) × 7 days	TABLET			none	TWO_READINGS			7 D			1*1*7		same		
+Take 1 tablet every 6 hours as needed for 7 days. Never take more than two tablets per day.	TABLET			14		1	Q6H	7 D		14	same	Owner decision 3: PRN capped at written maximum in whole doses.	none (1, Q6H, 7 D)	up-to-the-maximum	
+Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets in total.	TABLET	100 mg		none	MAXIMUM_UNCLEAR	1	Q6H	7 D			same		same		
+Take 1 tablet every 6 hours from 8 AM to 8 PM for 7 days	TABLET			none	MAY_CHANGE	1		7 D			1*3*7		same		
+7 tablets (daily dose: 1 tablet x 7 days	TABLET	100 mg		none	TWO_READINGS			7 D			1*1*7		same		
+Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets in a day.	TABLET	100 mg		14		1	Q6H	7 D		14	same	Owner decision 3: PRN capped at written maximum in whole doses.	none (1, Q6H, 7 D)	up-to-the-maximum	
+Take 1 tablet every 6 hours for 7 days. Dispense 14 tablets. Maximum 2 tablets daily.	TABLET	100 mg		none	OVER_MAXIMUM	1	Q6H	7 D			same		same		
+Take 1 tablet PO every 6 hours for 7 days. Do not exceed 2 tablets per day.	TABLET			none	OVER_MAXIMUM	1	Q6H	7 D			same		same		
+Take tablet.5 BID 				none	NO_LENGTH	0.5	BID				same		none (-, BID, -)	fields-filled	
+Take 1 tablet BID for 7 days. Dispense 7 tabs, 1 refill.				none	DISPENSED_DIFFERS	1	BID	7 D	DISPENSING		same, unsure		same		
+Take 1 tablet PO every 6 hours for 7 days (maximum 2 tablets in 24h)	TABLET			none	OVER_MAXIMUM	1	Q6H	7 D			same		same		
+Take 1 tablet BID for 7 days. Dispense 7 tablets.				none	DISPENSED_DIFFERS	1	BID	7 D	DISPENSING		same		same		
+Take 1 tablet PO Q6H. Check blood pressure. Maximum 2 tablets daily.	TABLET	100 mg		none	OVER_MAXIMUM	1	Q6H				same		same		
+1 drop OD x 7 days, test blood sugar twice daily				none	TWO_READINGS	1		7 D	OD		same		same		
+Take 1 tablet PO every 6 hours for 7 days. Do not exceed 2 tablets per day.	TABLET	100 mg		none	OVER_MAXIMUM	1	Q6H	7 D			same		same		
+1 drop OD x 7 days and check pressure twice daily				none	TWO_READINGS	1		7 D	OD		same		same		
+1 drop OD BID x 7 days then 1 drop OD x 3 days	OPHTHALMIC SOLUTION			none	TWO_READINGS	1		10 D	OD		same, unsure		none (-, -, -) asks	fields-filled	
+Take 1 tablet daily x 7 days if BP 140-160 twice daily if higher				none	STEP_INCOMPLETE	1					same, unsure		none (1, -, 7 D)		
+1 drop right eye and 1 drop right eye BID x 7 days				none	SITES_UNCLEAR	1	BID	7 D	SEPARATE_EYES		same, unsure		none (1, -, 7 D) asks	fields-filled	
+Instill 1 drop OS and 2 OD x 7 days				none	TWO_READINGS			7 D	OD		same		none (1, -, 7 D) asks	fields-emptied	
+1 drop right eye and 1 drop left eye (3 drops total) BID x 7 days				none	DISPENSED_DIFFERS	1	BID	7 D	COURSE		same		none (1, -, 7 D) asks	fields-filled	
+7 tablets (daily one tablet) × 7 days	TABLET	100 mg		none	TWO_READINGS			7 D			1*1*7		same		
+Instill 2 drops allocated as follows (2 in each eye) BID x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS			7 D	SEPARATE_EYES		same, unsure		none (2, -, 7 D) asks	fields-emptied	
+Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets in a day.	TABLET			14		1	Q6H	7 D		14	same	Owner decision 3: PRN capped at written maximum in whole doses.	none (1, Q6H, 7 D)	up-to-the-maximum	
+1 drop right eye and 1 drop left eye and 1 drop right eye BID x 7 days				none	SITES_UNCLEAR	1	BID	7 D	SEPARATE_EYES		same, unsure		none (1, -, 7 D) asks	fields-filled	
+Take 1 tablet daily x 7 days (check BP, then 2 tablets daily x 7 days if BP high)				none	MAY_CHANGE	1		7 D			same, unsure		none (-, -, -)	fields-filled	
+Take 1 tablet daily for 7 days. BP at home twice daily. Increase to twice daily after 3 days.				none	MAY_CHANGE	1		7 D			1*1*3+1*2*4, unsure		same		
+Take 1 tablet daily for 7 days. If home BP readings exceed 150, increase to twice daily.				none	MAY_CHANGE	1		7 D			same, unsure		same		
+Instill 2 drops with 2 drops in each eye BID x 7 days				none	TWO_READINGS			7 D	SEPARATE_EYES		2*2*7*2, unsure		none (2, -, 7 D) asks	fields-emptied	
+1 drop OD BID QID x 7 days				none	TWO_READINGS	1		7 D	OD		same		same		
+1 drop OD BID x 7 days (28 drops total) do not use in left eye	OPHTHALMIC SOLUTION			none	DISPENSED_DIFFERS	1	BID	7 D	COURSE		same		none (-, -, -) asks	fields-filled	
+1 drop OD x 7 days then check pressure daily				none	TWO_READINGS	1		7 D	OD		same		same		
+Take 1 tablet every 6 hours as needed for 7 days. Not more than two tablets per day.	TABLET			14		1	Q6H	7 D		14	same	Owner decision 3: PRN capped at written maximum in whole doses.	none (1, Q6H, 7 D)	up-to-the-maximum	
+1 drop right eye (OD) x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS	1		7 D	OD		same		same		
+Take 1 tablet daily for 7 days. If your BP readings remain high, increase to BID after 3 days.				none	MAY_CHANGE	1		7 D			same, unsure		same		
+7 tablets (1 OD) x 7 days	TABLET	100 mg		none	TWO_READINGS			7 D			1*1*7		same		
+1 drop OD BID x 7 days (28 drops total); follow up in 3 days				none	DISPENSED_DIFFERS	1	BID	7 D	COURSE		same		none (-, -, -) asks	fields-filled	
+1 drop OD x 7 days then check pressure daily	OPHTHALMIC SOLUTION			none	TWO_READINGS	1		7 D	OD		same		same		
+1 drop OD x 7 days, follow up weekly				none	TWO_READINGS	1		7 D	OD		same		same		
+1 drop right eye BID x 7 days. Do not use in the right eye.				none	SITES_UNCLEAR	1	BID	7 D	SEPARATE_EYES		same		none (1, -, 7 D) asks	fields-filled	
+Instill 1 drop right and 2 drops left BID x 7 days				none	UNREAD_TEXT: left			7 D	SEPARATE_EYES		1*2*7+2*2*7		none (1, -, 7 D) asks	fields-emptied	
+Take 1 capsule BID to be dispensed 1 cap for 1 week				none	DISPENSED_DIFFERS	1	BID	1 W	DISPENSING		same		same		
+Instill 2 drops left and 1 drop right eye BID x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS			7 D	SEPARATE_EYES		2*2*7+1*2*7		none (2, -, 7 D) asks	fields-emptied	
+Take 1 tablet daily x 7 days if BP 140-160, 2 daily if BP above 160				none	STEP_INCOMPLETE	1					same, unsure		none (1, -, 7 D)		
+Take 1 cap BID and dispense 13 capsules for 1 week				none	DISPENSED_DIFFERS	1	BID	1 W	DISPENSING		same		same		
+Take 1 tablet daily x 7 days (BP >160, twice daily instead)				none	MAY_CHANGE	1		7 D			same, unsure		same		
+Take 1 tablet every 6 hours as needed for 7 days. Never take more than two tablets per day.	TABLET	100 mg		14		1	Q6H	7 D		14	same	Owner decision 3: PRN capped at written maximum in whole doses.	none (1, Q6H, 7 D)	up-to-the-maximum	
+Right eye 1 drop and left eye 2 drops BID x 7 days				none	TWO_READINGS			7 D	SEPARATE_EYES		1*2*7+2*2*7		same		
+Take 1-2unknown PO daily x 7 days				none	UNREAD_TEXT: 1		OD	7 D			same		same		
+Take 1 tablet daily for 7 days when INR 2.0-3.0, twice daily otherwise				none	UNREAD_TEXT: otherwise	1					same, unsure		none (1, -, 7 D)		
+Take 1 tablet PO every 6 hours for 7 days (maximum 2 tablets per day)	TABLET			none	OVER_MAXIMUM	1	Q6H	7 D			same		same		
+Take 1 tablet BID in 2/52				none	UNREAD_TEXT: 2/52	1	BID				same, unsure		same		
+1 drop BID x 7 days. Do not use in the left eye.				14		1	BID	7 D		1*2*7	same		none (1, -, 7 D) asks	frequency-wording	
+7 tablets (1 daily) x 7 days	TABLET			none	TWO_READINGS			7 D			1*1*7		same		
+1 drop OS 2 OD x 7 days				none	UNREAD_TEXT: 2	1		7 D	OD		same		same		
+Take 1 tablet daily x 7 days (BP >160, twice daily)				none	MAY_CHANGE	1		7 D			same, unsure		same		
+Take 1 tablet every 6 hours as needed for 7 days. Not more than two tablets per day.	TABLET	100 mg		14		1	Q6H	7 D		14	same	Owner decision 3: PRN capped at written maximum in whole doses.	none (1, Q6H, 7 D)	up-to-the-maximum	
+Take 1 tablet PO every 4 hours as needed max 4 daily for 7 days	TABLET	100 mg		28		1	Q4H	7 D		28	same	Owner decision 3: PRN capped at written maximum in whole doses.	none (1, Q4H, 7 D)	up-to-the-maximum	
+Take 1 tablet every 6 hours from 8 AM to 8 PM for 7 days				none	MAY_CHANGE	1		7 D			1*3*7		same		
+1 drop OD BID x 7 days (28 drops total) then stop				none	DISPENSED_DIFFERS	1	BID	7 D	COURSE		same		none (-, -, -) asks	fields-filled	
+Take 1 tablet every 6 hours as needed for 7 days. Up to 2 tablets per day.	TABLET	100 mg		14		1	Q6H	7 D		14	same	Owner decision 3: PRN capped at written maximum in whole doses.	none (1, Q6H, 7 D)	up-to-the-maximum	
+7 tablets (one PO O.D.) x 7 days	TABLET	100 mg		none	TWO_READINGS			7 D			1*1*7		same		
+Instill 2 drops divided as 2 drops in each eye BID x 7 days	OPHTHALMIC SOLUTION			none	SITES_UNCLEAR	2	BID	7 D	ALLOCATION		same, unsure		none (2, -, 7 D) asks	fields-filled	
+Take 1 tablet daily x 7 days (check BP, take 1 extra tablet, then take 2 tablets daily for 7 days)				none	MAY_CHANGE	1		14 D			same, unsure		none (-, -, -)	fields-filled	
+1 drop in each eye BID x 7 days (14 drops total)				none	DISPENSED_DIFFERS	1	BID	7 D	COURSE		same		none (-, -, -) asks	fields-filled	
+7 tablets (one PO O.D.) x 7 days	TABLET			none	TWO_READINGS			7 D			1*1*7		same		
+Take 1 tablet PO every 6 hours for 7 days (maximum 2 tablets per day)	TABLET	100 mg		none	OVER_MAXIMUM	1	Q6H	7 D			same		same		
+Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets per day.				14		1	Q6H	7 D		14	same	Owner decision 3: PRN capped at written maximum in whole doses.	none (1, Q6H, 7 D)	up-to-the-maximum	
+1 drop right eye BID x 7 days. Do not use in the right eye.	OPHTHALMIC SOLUTION			none	SITES_UNCLEAR	1	BID	7 D	SEPARATE_EYES		same		none (1, -, 7 D) asks	fields-filled	
+1 drop OD x 7 days and check pressure twice daily	OPHTHALMIC SOLUTION			none	TWO_READINGS	1		7 D	OD		same		same		
+Take 250 mg po daily x 30 days	CAPSULE	500.0mg		none	STRENGTH		OD	30 D			same, unsure		same		
+1 drop OU BID QID x 7 days				none	TWO_READINGS	1		7 D	FREQUENCY		same		same		
+Instill 3 drops split evenly (1 drop in each eye) BID x 7 days	OPHTHALMIC SOLUTION			none	SITES_UNCLEAR	1	BID	7 D	ALLOCATION		same		none (3, -, 7 D) asks	fields-changed	
+Instill 1 drop OS in the right eye BID for 7 days				none	SITES_UNCLEAR	1	BID	7 D	SEPARATE_EYES		same, unsure		none (1, -, 7 D) asks	fields-filled	
+1 gtt O.D. x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS	1		7 D	OD		same		same		
+7 tablets (1 PO OD) x 7 days	TABLET			none	TWO_READINGS			7 D			1*1*7		same		
+1 drop OD BID x 7 days (2 drops per dose)				none	TWO_READINGS			7 D	SEPARATE_EYES		same		none (1, -, 7 D) asks	fields-emptied	
+1 OS OD once daily x 7 days				none	TWO_READINGS	1		7 D	OD		same, unsure		same		
+Instill 2 drops left and 1 drop right eye BID x 7 days				none	TWO_READINGS			7 D	SEPARATE_EYES		(2+1)*2*7		none (2, -, 7 D) asks	fields-emptied	
+7 tablets (1 PO OD) daily x 7 days	TABLET			none	TWO_READINGS			7 D			1*1*7, unsure		same		
+1 drop OD BID x 7 days (2 drops per dose)	OPHTHALMIC SOLUTION			none	TWO_READINGS			7 D	SEPARATE_EYES		same		none (1, -, 7 D) asks	fields-emptied	
+Take 1 tablet PO every 6 hours for 7 days. Do not exceed two tablets per day.	TABLET	100 mg		none	OVER_MAXIMUM	1	Q6H	7 D			same		same		
+Take 1 tablet daily for 7 days (check BP and take 2 tablets if high)				none	MAY_CHANGE	1		7 D			same, unsure		same		
+Take 1 tablet PO Q6H. Check blood pressure. Maximum 2 tablets daily.	TABLET			none	OVER_MAXIMUM	1	Q6H				same		same		
+Take 1 tablet daily x 7 days (check BP and take 2 tablets if high then stop)				none	MAY_CHANGE	1		7 D			same		none (-, -, -)	fields-filled	
+1 drop OD x 7 days; check pressure daily	OPHTHALMIC SOLUTION			none	TWO_READINGS	1		7 D	OD		same		same		
+Instill 2 drops with 2 drops in each eye BID x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS			7 D	SEPARATE_EYES		2*2*7*2, unsure		none (2, -, 7 D) asks	fields-emptied	
+Take 1 tablet every 6 hours as needed for 7 days. Limit 2 tablets per day.	TABLET			14		1	Q6H	7 D		14	same	Owner decision 3: PRN capped at written maximum in whole doses.	none (1, Q6H, 7 D)	up-to-the-maximum	
+Instill 2 drops divided as 2 drops in each eye BID x 7 days				none	SITES_UNCLEAR	2	BID	7 D	ALLOCATION		same		none (2, -, 7 D) asks	fields-filled	
+1 drop in the left eye PO OD once daily x 7 days				none	TWO_READINGS	1		7 D	OD		same		same		
+1 drop OU BID QID x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS	1		7 D	FREQUENCY		same		same		
+Take 1 tablet PO OD BID for 7 days	TABLET	100 mg		none	TWO_READINGS	1		7 D	OD		same		same		
+7 tablets (1 OD) x 7 days	TABLET			none	TWO_READINGS			7 D			1*1*7		same		
+Take 1 tablet every 6 hours as needed for 7 days. Limit 2 tablets per day.	TABLET	100 mg		14		1	Q6H	7 D		14	same	Owner decision 3: PRN capped at written maximum in whole doses.	none (1, Q6H, 7 D)	up-to-the-maximum	
+Take 1 tab PO 3/7 BID				none	UNREAD_TEXT: 3/7	1	BID				1*2*3, unsure		same		
+Take 1 tablet BID, QID x 7 days				none	TWO_READINGS	1		7 D			same		same		
+Take 1 tablet PO every 6 hours for 7 days (maximum 2 tabs/day)	TABLET	100 mg		none	OVER_MAXIMUM	1	Q6H	7 D			same		same		
+Take 1-2 tabs po q4h prn not to exceed 8 daily x 5 days				none	OVER_MAXIMUM	1-2	q4h	5 D			same, unsure		same		
+Take 1 tablet PO every 6 hours for 7 days (maximum 2 tablets in 24h)	TABLET	100 mg		none	OVER_MAXIMUM	1	Q6H	7 D			same		same		
+Take 1 tablet PO every 6 hours for 7 days. Do not exceed two tablets per day.	TABLET			none	OVER_MAXIMUM	1	Q6H	7 D			same		same		
+1 drop in the left eye BID QID x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS	1		7 D	FREQUENCY		same		same		
+Take 2-1 tab				none	TWO_READINGS	2-1			REVERSED_BOUNDS		same		same		
+Instill 2 drops allocated as follows (2 in each eye) BID x 7 days				none	TWO_READINGS			7 D	SEPARATE_EYES		same, unsure		none (2, -, 7 D) asks	fields-emptied	
+14 tablets (1 tablet PO twice daily) x 7 days				none	TWO_READINGS			7 D			1*2*7		same		
+Take 1 tablet every 6 hours as needed for 7 days. Maximum 2 tablets per 24 hours.				14		1	Q6H	7 D		14	same	Owner decision 3: PRN capped at written maximum in whole doses.	none (1, Q6H, 7 D)	up-to-the-maximum	
+1 drop OD x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS	1		7 D	OD		same		same		
+Instill 1 drop in each eye every 2 hours from 8 AM to 8 PM for 7 days				none	MAY_CHANGE	1		7 D			1*7*7*2		none (1, -, 7 D)		
+1 drop BID x 7 days. Do not use in the left eye.	OPHTHALMIC SOLUTION			14		1	BID	7 D		1*2*7	same		none (1, -, 7 D) asks	frequency-wording	
+14 tablets (one BID) for 7 days				none	TWO_READINGS			7 D			1*2*7		same		
+Instill 1 drop OU BID x7 days (14 drops total)				none	DISPENSED_DIFFERS	1	BID	7 D	COURSE		same		none (-, -, -) asks	fields-filled	
+1 drop OD BID x 7 days (28 drops total) then stop	OPHTHALMIC SOLUTION			none	DISPENSED_DIFFERS	1	BID	7 D	COURSE		same		none (-, -, -) asks	fields-filled	
+Take 1 tablet every 6 hours as needed for 7 days. Up to 2 tablets per day.	TABLET			14		1	Q6H	7 D		14	same	Owner decision 3: PRN capped at written maximum in whole doses.	none (1, Q6H, 7 D)	up-to-the-maximum	
+Take 1 tablet every 6 hours as needed for 7 days. Check blood pressure before each dose. Do not exceed 2 tablets per day.	TABLET			14		1	Q6H	7 D		14	same	Owner decision 3: PRN capped at written maximum in whole doses.	none (1, Q6H, 7 D)	up-to-the-maximum	
+Take 1 tablet BID x 7 days. BP daily. Take 1 extra tablet QHS x 7 days.				none	MAY_CHANGE	1		7 D			1*2*7+1*1*7		same		
+1 drop OS and 1 drop OD x 7 days				none	TWO_READINGS	1		7 D	OD		same		same		
+Instill 1 drop OS and 2 OD x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS			7 D	OD		same		none (1, -, 7 D) asks	fields-emptied	
+Take 1 tablet PO every 6 hours for 7 days (maximum 2 tabs/day)	TABLET			none	OVER_MAXIMUM	1	Q6H	7 D			same		same		
+1 drop OS and 1 drop OD x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS	1		7 D	OD		same		same		
+Instill 3 drops in total (1 in each eye) BID x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS			7 D	SEPARATE_EYES		same		none (3, -, 7 D) asks	fields-emptied	
+Instill a total of 3 drops (1 in each eye) BID x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS			7 D	SEPARATE_EYES		same		none (3, -, 7 D) asks	fields-emptied	
+7 tablets (1 daily) x 7 days				none	TWO_READINGS			7 D			1*1*7		same		
+1 drop right eye and 1 drop left eye BID x 7 days. Do not use in the left eye.				none	SITES_UNCLEAR	1	BID	7 D	SEPARATE_EYES		same		none (1, -, 7 D) asks	fields-filled	
+Take 1 tablet daily x 7 days (if BP high then take 2 tablets daily x 7 days)				none	MAY_CHANGE	1		7 D			same, unsure		none (-, -, -)	fields-filled	
+Take 1 tablet PO every 6 hours for 7 days. Max. 2 tablets per 24 hours.	TABLET	500.0mg		none	OVER_MAXIMUM	1	Q6H	7 D			same		same		
+Take 1 tablet PO every 6 hours for 7 days. Maximum of 2 tablets in any 24-hour period.	TABLET	100 mg		none	OVER_MAXIMUM	1	Q6H	7 D			same		same		
+Instill 2 drops - 2 in each eye BID x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS			7 D	SEPARATE_EYES		2*2*7*2, unsure		none (2, -, 7 D) asks	fields-emptied	
+.5 BID 				none	NO_LENGTH	0.5	BID						same		
+.5-1 BID 				none	NO_LENGTH	0.5-1	BID						same		
+0.5-1.5 BID 				none	NO_LENGTH	0.5-1.5	BID						same		
+1 drop OS x 7 days (14 drops total)				none	NO_FREQUENCY	1		7 D	FREQUENCY				none (-, -, -) asks	fields-filled	
+1 drop OS x 7 days (14 drops total)	OPHTHALMIC SOLUTION			none	NO_FREQUENCY	1		7 D	FREQUENCY				none (-, -, -) asks	fields-filled	
+1 drop OU BID				none	NO_LENGTH	1	BID						same		
+1 drop in the left eye, 1 drop in the right eye BID				none	NO_LENGTH	1	BID						same		
+1 tab PO OD				none	NO_LENGTH	1	OD						same		
+1 tab PO OD	Tablet			none	NO_LENGTH	1	OD						same		
+1.5 BID 				none	NO_LENGTH	1.5	BID						same		
+1/2units/mL SC tid x 7 days				none	NO_DOSE		tid	7 D					same		
+1/3 tab PO OD				none	NO_LENGTH	1/3	OD						same		
+100 IU / 5 mL SC tid x 7 days				none	NO_DOSE		tid	7 D					same		
+100 IU per 1 mL BID x 7 days				none	NO_DOSE		BID	7 D					same		
+100 IU/5mL IM tid x 7 days				none	NO_DOSE		tid	7 D					same		
+100 IU/mL SC tid x 7 days				none	NO_DOSE		tid	7 D					same		
+100 mg/m2 po tid x 7 days				none	NO_DOSE		tid	7 D					same		
+100 units/mL SC tid x 7 days				none	NO_DOSE		tid	7 D					same		
+100IU per mL SC tid x 7 days				none	NO_DOSE		tid	7 D					same		
+100IU/5mL IV tid x 7 days				none	NO_DOSE		tid	7 D					same		
+100IU/5mL tid x 7 days				none	NO_DOSE		tid	7 D					same		
+100IU/mL SC tid x 7 days				none	NO_DOSE		tid	7 D					same		
+100IU/mL tid x 7 days				none	NO_DOSE		tid	7 D					same		
+100UNITS per 5mL IM tid x 7 days				none	NO_DOSE		tid	7 D					same		
+100unit/mL SC tid x 7 days				none	NO_DOSE		tid	7 D					same		
+100units/mL SC BID x 7 days				none	NO_DOSE		BID	7 D					same		
+100units/mL SC tid x 7 days				none	NO_DOSE		tid	7 D					same		
+15 mg/kg po tid x 7 days				none	NO_DOSE		tid	7 D					same		
+2 x daily x 7 days				none	NO_DOSE		BID	7 D					same		
+250 mg per 5 mL PO TID x 7 days				none	NO_DOSE		TID	7 D					same		
+250 mg/5 mL TID x 7 days				none	NO_DOSE		TID	7 D					same		
+250mg/5mL PO TID x 7 days				none	NO_DOSE		TID	7 D					same		
+2g/g TOP. tid x 7 days				none	NO_DOSE		tid	7 D					same		
+3 times daily 10 days				none	NO_DOSE		TID	10 D					same		
+3 times daily 2/52				none	NO_DOSE		TID	2 W					same		
+3 times daily x 7 days				none	NO_DOSE		TID	7 D					same		
+3 times daily x 7 days, take with food				none	NO_DOSE		TID	7 D					same		
+4x daily 2/52				none	NO_DOSE		QID	2 W					same		
+5 mcg/kg IV tid x 7 days				none	NO_DOSE		tid	7 D					same		
+50-100units/mL SC tid x 7 days				none	NO_DOSE		tid	7 D					same		
+Apply 2g per g tid x 7 days				none	NO_DOSE		tid	7 D					same		
+Apply 2g/g tid x 7 days				none	NO_DOSE		tid	7 D					same		
+Apply sparingly bid x 7 days				none	NO_DOSE		bid	7 D					same		
+Check BP twice daily. Take 1 tablet.				none	NO_FREQUENCY	1							same		
+Check BP, 3 times daily. Take 1 tablet for 7 days				none	NO_FREQUENCY	1		7 D					same		
+Dispense 7 tablets for 7 days				7				7 D		7			none (-, -, 7 D)	written-count	
+Dissolve in 100 mL BID x 7 days				none	NO_DOSE		BID	7 D					same		
+For high blood pressure daily				none	NO_DOSE		OD						same		
+Instill 2 drops (1 into each eye) twice weekly				none	NO_LENGTH	1	twice weekly						none (2, twice weekly, -)	fields-changed	
+Mix medication in 100 mL BID x 7 days				none	NO_DOSE		BID	7 D					same		
+Monitor BP weekly; 1 tablet for 7 days				none	NO_FREQUENCY	1		7 D					same		
+Monitor glucose twice daily. Take 1 tablet for 7 days				none	NO_FREQUENCY	1		7 D					same		
+NÃO SUBSTITUIR				none	NO_DOSE								same		
+Take .5 BID 				none	NO_LENGTH	0.5	BID						same		
+Take .5-1 BID 				none	NO_LENGTH	0.5-1	BID						same		
+Take 0.1 mL PO OD				none	NO_LENGTH	0.1	OD						same		
+Take 0.1 tab po daily				none	NO_LENGTH	0.1	OD						same		
+Take 0.1 tab po od				none	NO_LENGTH	0.1	OD						same		
+Take 0.5 tab po bid				none	NO_LENGTH	0.5	bid						same		
+Take 0.5 tab po tid				none	NO_LENGTH	0.5	tid						same		
+Take 0.5-1.5 BID 				none	NO_LENGTH	0.5-1.5	BID						same		
+Take 1 BID 				none	NO_LENGTH	1	BID						same		
+Take 1 OD 				none	NO_LENGTH	1	OD						same		
+Take 1 and 1/2 tabs PO twice daily				none	NO_LENGTH	1.5	BID						same		
+Take 1 capsule monthly				none	NO_LENGTH	1	Q1Month						same		
+Take 1 once daily 				none	NO_LENGTH	1	OD						same		
+Take 1 tab 3 times daily				none	NO_LENGTH	1	TID						same		
+Take 1 tab BID				none	NO_LENGTH	1	BID						same		
+Take 1 tab BID and check pressure twice weekly for 4 weeks				none	NO_LENGTH	1	BID						same		
+Take 1 tab PO BID w/ food				none	NO_LENGTH	1	BID						same		
+Take 1 tab PO weekly and d/c if rash				none	NO_LENGTH	1	Q1Week						same		
+Take 1 tab po bid M-F				none	NO_LENGTH	1	bid 5 days weekly						none (1, -, -)	fields-filled	
+Take 1 tab po bid from 5/7				none	NO_LENGTH	1	bid						same		
+Take 1 tab po bid starting 3-15				none	NO_LENGTH	1	bid						same		
+Take 1 tab po bid starting 3/12				none	NO_LENGTH	1	bid						same		
+Take 1 tab po bid until 10/12				none	NO_LENGTH	1	bid						same		
+Take 1 tab po daily until 11/12				none	NO_LENGTH	1	OD						same		
+Take 1 tab po monthly				none	NO_LENGTH	1	Q1Month						same		
+Take 1 tab po q2week				none	NO_LENGTH	1	q2week						same		
+Take 1 tab po q3month				none	NO_LENGTH	1	q3month						same		
+Take 1 tab po weekly				none	NO_LENGTH	1	Q1Week						same		
+Take 1 tablet 5 times daily				none	NO_LENGTH	1	5 times daily						same		
+Take 1 tablet BID				none	NO_LENGTH	1	BID						same		
+Take 1 tablet BID max 3 daily				none	NO_LENGTH	1	BID						same		
+Take 1 tablet BID with glucose checks 4 times daily for 2 weeks				none	NO_LENGTH	1	BID						same		
+Take 1 tablet BID. BP\ntwice daily for 7 days				none	NO_LENGTH	1	BID						same		
+Take 1 tablet PO 2-3 times daily as needed				none	NO_LENGTH	1	TID						none (1, -, -)	fields-filled	
+Take 1 tablet PO 2-3 times daily as needed	TABLET			none	NO_LENGTH	1	TID						none (1, -, -)	fields-filled	
+Take 1 tablet PO BID or TID as needed				none	NO_LENGTH	1	BID-TID						none (1, -, -)	fields-filled	
+Take 1 tablet PO BID or TID as needed	TABLET			none	NO_LENGTH	1	BID-TID						none (1, -, -)	fields-filled	
+Take 1 tablet PO Q6H PRN	TABLET	100 mg		none	NO_LENGTH	1	Q6H						same		
+Take 1 tablet PO Q6H as required	TABLET	100 mg		none	NO_LENGTH	1	Q6H						same		
+Take 1 tablet PO Q6H, p.r.n.	TABLET	100 mg		none	NO_LENGTH	1	Q6H						same		
+Take 1 tablet PO Q6H. Follow up as needed	TABLET			none	NO_LENGTH	1	Q6H						same		
+Take 1 tablet PO Q6H. Follow up as needed	TABLET	100 mg		none	NO_LENGTH	1	Q6H						same		
+Take 1 tablet PO Q6H. Monitor pressure up to twice daily.	TABLET			none	NO_LENGTH	1	Q6H						same		
+Take 1 tablet PO Q6H. Monitor pressure up to twice daily.	TABLET	100 mg		none	NO_LENGTH	1	Q6H						same		
+Take 1 tablet PO Q6H. Monitor symptoms PRN	TABLET			none	NO_LENGTH	1	Q6H						same		
+Take 1 tablet PO Q6H. Monitor symptoms PRN	TABLET	100 mg		none	NO_LENGTH	1	Q6H						same		
+Take 1 tablet PO every 6 hours as needed for pain	TABLET	100 mg		none	NO_LENGTH	1	Q6H						same		
+Take 1 tablet PO every 6 hours when needed	TABLET	100 mg		none	NO_LENGTH	1	Q6H						same		
+Take 1 tablet PO once or twice daily as needed				none	NO_LENGTH	1	BID						none (1, -, -)	fields-filled	
+Take 1 tablet PO once or twice daily as needed	TABLET			none	NO_LENGTH	1	BID						none (1, -, -)	fields-filled	
+Take 1 tablet QHS with BP monitoring twice weekly for 4 weeks				none	NO_LENGTH	1	QHS						same		
+Take 1 tablet QHS. BP checks 4 times daily for 7 days.				none	NO_LENGTH	1	QHS						same		
+Take 1 tablet QHS. Take your blood pressure twice daily.				none	NO_LENGTH	1	QHS						same		
+Take 1 tablet as needed with glucose checks 4 times daily for 2 weeks				none	NO_FREQUENCY	1							same		
+Take 1 tablet daily				none	NO_LENGTH	1	OD						same		
+Take 1 tablet daily. Repeat INR\ndaily for 3 days				none	NO_LENGTH	1	OD						same		
+Take 1 tablet for 7 days				none	NO_FREQUENCY	1		7 D					same		
+Take 1 tablet twice weekly				none	NO_LENGTH	1	twice weekly						same		
+Take 1 tablet. BP checks in 7 days				none	NO_FREQUENCY	1							same		
+Take 1 to 2 tablets PO every 6 hours				none	NO_LENGTH	1-2	Q6H						same		
+Take 1 to 2 times daily x 7 days				none	NO_DOSE		BID	7 D					none (-, -, 7 D)	fields-filled	
+Take 1-2 tabs po daily				none	NO_LENGTH	1-2	OD						same		
+Take 1/2				none	NO_FREQUENCY	0.5							same		
+Take 1/2-2/3 Tabs PO OD				none	NO_LENGTH	0.5-2/3	OD						none (-, OD, -)	fields-filled	
+Take 1/3 tab po od				none	NO_LENGTH	1/3	OD						same		
+Take 1/3 tablet PO three times a day				none	NO_LENGTH	1/3	TID						same		
+Take 10 mg/kg po tid x 7 days				none	NO_DOSE		tid	7 D					same		
+Take 15-30 minutes before food daily for 7 days				none	NO_DOSE		OD	7 D					same		
+Take 1tablet BID 				none	NO_LENGTH	1	BID						none (-, BID, -)	fields-filled	
+Take 2 tablets PO every 2 weeks				none	NO_LENGTH	2	Q2Week						same		
+Take 2 tabs po bid				none	NO_LENGTH	2	bid						same		
+Take 2.5 mL by mouth every twelve hours				none	NO_LENGTH	2.5	Q12H						same		
+Take 2.5 mL po bid				none	NO_LENGTH	2.5	bid						same		
+Take 2/3 tab po daily				none	NO_LENGTH	2/3	OD						same		
+Take 2/3 tab po weekly				none	NO_LENGTH	2/3	Q1Week						same		
+Take 2/3 tablet by mouth TID				none	NO_LENGTH	2/3	TID						same		
+Take 250 mg / 5 mL TID x 7 days				none	NO_DOSE		TID	7 D					same		
+Take 250 mg per 5 mL TID x 7 days				none	NO_DOSE		TID	7 D					same		
+Take 250 mg/5 mL PO TID x 7 days				none	NO_DOSE		TID	7 D					same		
+Take 3 times daily x 7 days				none	NO_DOSE		TID	7 D					same		
+Take 30 min before meals bid x 7 days				none	NO_DOSE		bid	7 D					same		
+Take as directed				none	NO_DOSE								same		
+Take as directed. Recorded minimum 3. Maximum unconfirmed.				none	NO_DOSE								same		
+Take as directed\nCall before refill				none	NO_DOSE								same		
+Take as directed\nQty:one bottle				none	NO_DOSE								same		
+Take at breakfast				none	NO_DOSE		QAM						none (-, -, -)	fields-filled	
+Take daily				none	NO_DOSE		OD						same		
+Take once daily 7 days				none	NO_DOSE		OD	7 D					same		
+Take one daily				none	NO_LENGTH	1	OD						same		
+Take one tablet BID				none	NO_LENGTH	1	BID						same		
+Take one tablet OD				none	NO_LENGTH	1	OD						same		
+Take one tablet daily				none	NO_LENGTH	1	OD						same		
+Take one tablet once daily				none	NO_LENGTH	1	OD						same		
+Take three times daily x 7 days				none	NO_DOSE		TID	7 D					same		
+Take twice a day 14 days				none	NO_DOSE		BID	14 D					same		
+Use as directed				none	NO_DOSE								same		
+apply 3 times daily x 7 days				none	NO_DOSE		TID	7 D					same		
+for 0.5-1.5 OD 				none	UNREAD_TEXT: 0.5	0.5-1.5	OD						same		
+for 0.5-1.5 once daily 				none	UNREAD_TEXT: 0.5	0.5-1.5	OD						same		
+for 1 OD 				none	UNREAD_TEXT: 1	1	OD						same		
+for 1 once daily 				none	UNREAD_TEXT: 1	1	OD						same		
+for tablet1-2 OD 				none	NO_LENGTH	1-2	OD						none (-, OD, -)	fields-filled	
+four OD				none	NO_LENGTH	4	OD						same		
+new directions				none	NO_DOSE								same		
+one OD				none	NO_LENGTH	1	OD						same		
+three OD				none	NO_LENGTH	3	OD						same		
+twice a day 1/12				none	NO_DOSE		BID	1 M					same		
+twice a day 30 minutes before meals				none	NO_DOSE		BID						same		
+two BID				none	NO_LENGTH	2	BID						same		
+two OD				none	NO_LENGTH	2	OD						same		

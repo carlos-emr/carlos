@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/RepeatedDoseResolver.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 274,
+    "lines": 97.81021897810218,
+    "instructions": 96.2561041779707,
+    "branches": 88.8689407540395,
+    "sourceBlob": "ea99dd4414cacfabe8f9baa7ab0048e2ed58b6a1"
+  },
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+}

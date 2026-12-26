@@ -244,6 +244,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <script type="text/javascript" src="${ctx}/share/javascript/Oscar.js"></script>
         <script type="text/javascript" src="${ctx}/js/checkDate.js"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/rx-input-validation.js"></script>
+        <script type="text/javascript" src="${ctx}/share/javascript/rx-sig-card.js" integrity="sha384-v9Cz8/KQgcMNW4BxB02a9ElQrstWGv+9HXJGwGrDe7RdE2eFC3mCFw3MABMMzC9i"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/rx-hide-cpp.js"></script>
 
 
@@ -1559,6 +1560,10 @@ function renderRxStage() {
              data = special
                  ? "parameterValue=updateSpecialInstruction&randomId=" + encodeURIComponent(randomId) + "&specialInstruction=" + encodeURIComponent(value)
                  : "elementId=" + elementId + "&propertyValue=" + encodeURIComponent(value);
+             if (propName === 'duration') {
+                 var durationUnitEl = document.getElementById('durationUnit_' + randomId);
+                 if (durationUnitEl) data += "&durationUnit=" + encodeURIComponent(durationUnitEl.value);
+             }
              data += "&draftRevision=" + encodeURIComponent(revision ? revision.value : '')
                  + "&calculationAck=" + encodeURIComponent(ackValue);
              data = data + "&rand="+Math.floor(Math.random()*10001);
@@ -1619,6 +1624,18 @@ function renderRxStage() {
                          const courseEnd = document.getElementById('favoriteCourseEnd_' + randomId);
                          if (courseEnd && typeof parsed.favoriteEndDateRequired === 'boolean') {
                              courseEnd.hidden = !parsed.favoriteEndDateRequired;
+                         }
+                         if (card && (typeof parsed.quantityNotice === 'string'
+                                 || (Array.isArray(parsed.policyViolations)
+                                         && parsed.policyViolations.every(m => typeof m === 'string')))) {
+                             if (typeof parsed.quantityNotice === 'string') {
+                                 card._rxQuantityNotice = parsed.quantityNotice;
+                             }
+                             if (Array.isArray(parsed.policyViolations)
+                                     && parsed.policyViolations.every(m => typeof m === 'string')) {
+                                 card._rxPolicy = parsed.policyViolations;
+                             }
+                             if (typeof showRxCalculationState === 'function') showRxCalculationState(card, randomId);
                          }
                      }
                      var serverSequence = parsed && Number.isInteger(parsed.calculationSequence) ? parsed.calculationSequence : null;
@@ -1761,6 +1778,15 @@ function renderRxStage() {
             var status = calculating.querySelector('[data-calculation-status]');
             if (status && status.textContent) alert(status.textContent);
             return false;
+        }
+        // S5: Pause once when a calculation just cleared a shown quantity so the prescriber sees the notice before Save.
+        for (const clearedCard of document.querySelectorAll('#drugForm [id^="set_"]')) {
+            if (clearedCard._rxClearedQuantityAt && Date.now() - clearedCard._rxClearedQuantityAt < 1000) {
+                delete clearedCard._rxClearedQuantityAt;
+                var clearedQty = clearedCard.querySelector('input[id^="quantity_"]');
+                if (clearedQty && !clearedQty.value.trim() && typeof clearedQty.focus === 'function') clearedQty.focus();
+                return false;
+            }
         }
         var invalid = document.querySelector('#drugForm [aria-invalid="true"]');
         if (invalid) {
@@ -1991,12 +2017,23 @@ function renderRxStage() {
 
     function calculateRxData(randomId, initialPriceQuantity, carriedDirections){
 	    if (carriedDirections) {
+            const policy = document.getElementById('rxCalculationStatus_' + randomId)?.dataset?.policy;
+            if (policy) {
+                const card = document.getElementById('set_' + randomId);
+                card._rxPolicy = [policy];
+                showRxCalculationState(card, randomId);
+            }
             refreshDrugPrice(randomId, initialPriceQuantity);
 		    return false;
 	    }
         // The staging update will quote the acknowledged quantity after parsing the directions.
         if (parseIntr(document.getElementById('instructions_'+randomId), true)) {
-            updateQty(document.getElementById('quantity_'+randomId));
+            var qtyEl = document.getElementById('quantity_'+randomId);
+            if (qtyEl && typeof qtyEl.value === 'string' && qtyEl.value.trim()) {
+                updateQty(qtyEl);
+            } else if (typeof clearDrugPrice === 'function') {
+                clearDrugPrice('cost_' + randomId);
+            }
         }
     }
    function Delete2(element){
@@ -2207,7 +2244,10 @@ function saveCustomName(element) {
     const acknowledgement = document.getElementById('calculationAck_' + cardId);
     const observed = Number.isInteger(card._rxObservedSequence) ? card._rxObservedSequence : -1;
     const sequence = Math.max(observed, Number(acknowledgement.value));
-    const data = 'parameterValue=saveCustomName&customName=' + encodeURIComponent(element.value)
+    const submittedName = element.value;
+    const quantityAtSubmit = document.getElementById('quantity_' + cardId)?.value;
+    const propertyVersions = Object.assign({}, card._rxPropertyVersions);
+    const data = 'parameterValue=saveCustomName&customName=' + encodeURIComponent(submittedName)
         + '&randomId=' + encodeURIComponent(cardId)
         + '&draftRevision=' + encodeURIComponent(document.getElementById('draftRevision_' + cardId)?.value || '')
         + '&calculationAck=' + encodeURIComponent(sequence);
@@ -2222,19 +2262,28 @@ function saveCustomName(element) {
             }
         },
         onSuccess(transport) {
-            let accepted;
+            if (document.getElementById('set_' + cardId) !== card) return;
+            let result;
             try {
-                accepted = JSON.parse(transport.responseText)?.calculationSequence;
+                result = JSON.parse(transport.responseText);
             } catch {
-                accepted = null;
+                result = null;
             }
-            if (!Number.isSafeInteger(accepted) || accepted < sequence) {
+            const accepted = result?.calculationSequence;
+            const medication = element.dataset.customNote !== 'true';
+            if ((accepted !== sequence && accepted !== sequence + 1)
+                    || (medication && (!validRxCalculation(result, accepted) || typeof result.quantityNotice !== 'string'
+                        || (result.calQuantity === '') !== (result.clearCalculatedQuantity === true)))) {
                 element.setAttribute('aria-invalid', 'true');
                 reportRefusedRequest(transport);
                 return;
             }
+            if (medication) {
+                applyRxCalculation(card, cardId, result, {propertyVersions, quantityAtSubmit,
+                    instructions: true, refreshPrice: true, rename: true});
+            }
             element.removeAttribute('aria-invalid');
-            element._rxAcceptedName = element.value;
+            element._rxAcceptedName = submittedName;
             card._rxObservedSequence = accepted;
             card._rxSequence = accepted;
             acknowledgement.value = String(accepted);
@@ -3056,266 +3105,8 @@ function getReRxCheckboxByUiRefId(uiRefId) {
     return document.getElementById('reRxCheckBox_' + uiRefId);
 }
 
-// Quantity blur displays a calculation status above the buttons. Keep the pressed
-// button under the pointer until a real click (including touch) has completed.
-function keepQuantityFocusedUntilSaveClick(event) {
-    if (event.isPrimary && event.button === 0 && document.activeElement?.matches('#drugForm input[id^="quantity_"]')) {
-        event.preventDefault();
-    }
-}
-
-function updateQty(element, nextFocus) {
-    // The button's click focuses it and commits the edit before the existing save
-    // validation runs. A refused calculation still blocks both saving and printing.
-    const movingToSave = nextFocus?.id === 'saveButton' || nextFocus?.id === 'saveOnlyButton';
-    return requestRxCalculation(element, 'updateQty', false, movingToSave);
-}
-
-function parseIntr(element, deferPrice) {
-    return requestRxCalculation(element, 'parseInstructions', deferPrice);
-}
-
-function formatPlainDose(value) {
-    if (typeof value !== 'number' || !Number.isFinite(value)) return value == null ? '' : String(value);
-    const text = String(value);
-    const match = /^(-?)(\d+)(?:\.(\d+))?[eE]([+-]?\d+)$/.exec(text);
-    if (!match) return text;
-    const sign = match[1];
-    const digits = match[2] + (match[3] || '');
-    const pos = match[2].length + Number(match[4]);
-    if (pos <= 0) return sign + '0.' + '0'.repeat(-pos) + digits;
-    if (pos >= digits.length) return sign + digits + '0'.repeat(pos - digits.length);
-    return sign + digits.slice(0, pos) + '.' + digits.slice(pos);
-}
-
-function isStaleRxCalculationConflict(transport) {
-    if (!transport || Number(transport.status) !== 409) return false;
-    if (transport.responseJSON && transport.responseJSON.error === 'STALE_RX_STASH') return true;
-    try {
-        return JSON.parse(transport.responseText || '{}').error === 'STALE_RX_STASH';
-    } catch (error) {
-        return false;
-    }
-}
-
-function markRxDoseInput(field) {
-    field._rxUnsentDose = field.value !== (field.dataset.storedDose || '');
-    RxInputValidation.showDoseNotation(field, 'rxDoseNotation_' + field.id.split('_')[1]);
-}
-
-function markRxTextInput(field) {
-    const rand = field.id.split('_')[1];
-    const card = document.getElementById('set_' + rand);
-    if (!card) return;
-    card._rxTypingProperties ??= new Set();
-    card._rxTypingProperties.add(field.id);
-    if (card._rxCalculationPending) card._rxNeedsReconciliation = true;
-    showRxCalculationState(card, rand);
-}
-
-function requestRxCalculation(element, action, deferPrice, finishBeforeSave = false) {
-    if (!element) return false;
-    const rand = element.id.split('_')[1];
-    const card = document.getElementById('set_' + rand);
-    if (!card || card._rxCalculationConflict) return false;
-
-    const instructions = action === 'parseInstructions';
-    const revision = document.getElementById('draftRevision_' + rand);
-    const acknowledged = card._rxObservedSequence ?? Number(document.getElementById('calculationAck_' + rand).value);
-    // Windows can share a draft, but only this page may supersede its unacknowledged calculations.
-    requestRxCalculation.windowId ??= Array.from(crypto.getRandomValues(new Uint8Array(16)),
-        value => value.toString(16).padStart(2, '0')).join('');
-    const sequence = (card._rxSequence ?? Number(card.dataset?.calculationSequence || 0)) + 1;
-    const submittedValue = element.value;
-    const quantityAtSubmit = card.querySelector?.('#quantity_' + rand)?.value;
-    const calculation = {};
-    const propertyVersions = Object.assign({}, card._rxPropertyVersions);
-    card._rxSequence = sequence;
-    card._rxCalculation = calculation;
-    card._rxCalculationPending = true;
-    card._rxCalculationConflict = false;
-    card._rxCalculationErrors ??= {};
-    showRxCalculationState(card, rand);
-    const current = () => document.getElementById('set_' + rand) === card && card._rxCalculation === calculation;
-    const fail = transport => {
-        if (!current()) return;
-        card._rxCalculationPending = false;
-        if (isStaleRxCalculationConflict(transport)) {
-            card._rxCalculationConflict = true;
-            card._rxNeedsReconciliation = false;
-            card._rxPendingPropertyEdits = {};
-            card._rxFailedPropertyEdits = {};
-            delete card._rxCalculationErrors[action];
-        } else {
-            card._rxCalculationErrors[action] = element;
-            if (!instructions && element.value === submittedValue) {
-                const panel = clearDrugPrice('cost_' + rand);
-                if (panel) showRxLookupError(panel, jsMsg.quantityUpdateFailed, transport?.status);
-            }
-        }
-        showRxCalculationState(card, rand);
-    };
-    const data = 'parameterValue=updateDrug&randomId=' + rand + '&action=' + action
-        + '&' + (instructions ? 'instruction' : 'quantity') + '=' + encodeURIComponent(submittedValue)
-        + '&draftRevision=' + encodeURIComponent(revision.value) + '&calculationSequence=' + sequence
-        + '&calculationAck=' + acknowledged + '&calculationWindow=' + requestRxCalculation.windowId;
-
-    CarlosAjax.request(ctx + (instructions ? '/rx/UpdateScript' : '/rx/WriteScript'), {
-        method: 'POST', parameters: data, synchronous: instructions || finishBeforeSave,
-        requestHeaders: {Accept: 'application/json'},
-        onFailure: fail,
-        onSuccess(transport) {
-            if (!current()) return;
-            let result;
-            try { result = JSON.parse(transport.responseText); } catch (error) { fail(); return; }
-            if (!validRxCalculation(result, sequence)) {
-                fail();
-                return;
-            }
-            card._rxCalculationPending = false;
-            card._rxCalculationConflict = false;
-            card._rxObservedSequence = sequence;
-            delete card._rxCalculationErrors[action];
-            const acknowledgement = document.getElementById('calculationAck_' + rand);
-            if (acknowledgement) acknowledgement.value = sequence;
-            card._rxPolicy = result.policyViolations;
-            const field = name => document.getElementById(name + '_' + rand);
-            const hasPendingEdit = name => Boolean(card._rxPendingPropertyEdits
-                && (Object.prototype.hasOwnProperty.call(card._rxPendingPropertyEdits, name + '_' + rand)
-                    || Object.prototype.hasOwnProperty.call(card._rxPendingPropertyEdits, name)));
-            const hasFailedEdit = name => Boolean(!instructions && card._rxFailedPropertyEdits
-                && Object.prototype.hasOwnProperty.call(card._rxFailedPropertyEdits, name));
-            const isSuperseded = name => field(name)?._rxUnsentDose || card._rxTypingProperties?.has(name + '_' + rand) || hasPendingEdit(name)
-                || hasFailedEdit(name)
-                || (card._rxPropertyVersions?.[name] || 0) !== (propertyVersions[name] || 0);
-            const updateQuantity = !instructions || ((result.clearCalculatedQuantity === true || !['', '0'].includes(result.calQuantity))
-                && (quantityAtSubmit === undefined || field('quantity')?.value === quantityAtSubmit) && !isSuperseded('quantity'));
-            for (const [property, name] of Object.entries({
-                method: 'method', route: 'route', frequency: 'frequency', takeMin: 'minimum', takeMax: 'maximum',
-                duration: 'duration', durationUnit: 'durationUnit'
-            })) {
-                if (isSuperseded(name)) continue;
-                if (instructions && card._rxFailedPropertyEdits) delete card._rxFailedPropertyEdits[name];
-                const value = result[property];
-                const formatted = property === 'takeMin' || property === 'takeMax' ? formatPlainDose(value) : value;
-                const el = field(name);
-                const display = formatted == null || String(formatted).toLowerCase() === 'null' ? '' : formatted;
-                el.value = display;
-                if (name === 'minimum' || name === 'maximum') el.dataset.storedDose = display;
-                if (typeof el.removeAttribute === 'function') el.removeAttribute('aria-invalid');
-                delete el._rxInvalidMessage;
-            }
-            if (updateQuantity) {
-                for (const [property, name] of Object.entries({calQuantity: 'quantityStr', unitName: 'unitName'})) {
-                    const value = result[property];
-                    field(name).textContent = value == null || String(value).toLowerCase() === 'null' ? '' : value;
-                }
-            }
-            if (!isSuperseded('minimum')) {
-                field('minimum').removeAttribute('aria-invalid');
-                if (typeof RxInputValidation !== 'undefined' && typeof RxInputValidation.showDoseNotation === 'function') {
-                    RxInputValidation.showDoseNotation(field('minimum'), 'rxDoseNotation_' + rand);
-                }
-            }
-            if (!isSuperseded('maximum')) {
-                field('maximum').removeAttribute('aria-invalid');
-                if (typeof RxInputValidation !== 'undefined' && typeof RxInputValidation.showDoseNotation === 'function') {
-                    RxInputValidation.showDoseNotation(field('maximum'), 'rxDoseNotation_' + rand);
-                }
-            }
-            if (!isSuperseded('prnVal')) {
-                if (instructions && card._rxFailedPropertyEdits) delete card._rxFailedPropertyEdits['prnVal'];
-                field('prn').textContent = result.prn ? 'prn' : '';
-                field('prn').style.textDecoration = 'none';
-                const prnValEl = field('prnVal');
-                prnValEl.value = result.prn;
-                if (typeof prnValEl.removeAttribute === 'function') prnValEl.removeAttribute('aria-invalid');
-                delete prnValEl._rxInvalidMessage;
-            }
-            if (instructions && updateQuantity) {
-                delete card._rxCalculationErrors.updateQty;
-                field('quantity').value = [result.calQuantity, field('unitName').textContent].filter(Boolean).join(' ');
-            }
-            showRxCalculationState(card, rand);
-            if (!deferPrice && (instructions ? updateQuantity : element.value === submittedValue)) {
-                refreshDrugPrice(rand, result.priceQuantity);
-            }
-            // A normal-to-custom rename replaces the card. Apply its other queued edits first.
-            const pendingEntries = Object.entries(card._rxPendingPropertyEdits || {}).sort(([a], [b]) =>
-                Number(a.startsWith('drugName_')) - Number(b.startsWith('drugName_')));
-            if (pendingEntries.length > 0) {
-                const hadCalculationPending = pendingEntries.some(([id]) =>
-                    /^(method|route|frequency|minimum|maximum|duration|durationUnit|prnVal)_/.test(id));
-                card._rxDrainingPropertyEdits = true;
-                card._rxBatchAcceptedCalculationEdit = false;
-                try {
-                    for (const [pendingId, resume] of pendingEntries) {
-                        if (card._rxCalculationConflict) break;
-                        if (!card._rxPendingPropertyEdits || card._rxPendingPropertyEdits[pendingId] !== resume) continue;
-                        delete card._rxPendingPropertyEdits[pendingId];
-                        resume();
-                    }
-                } finally {
-                    card._rxDrainingPropertyEdits = false;
-                    card._rxBatchAcceptedCalculationEdit = false;
-                }
-                if (hadCalculationPending && card._rxNeedsReconciliation && !card._rxCalculationConflict && !card._rxCalculationPending) {
-                    const qtyEl = document.getElementById('quantity_' + rand);
-                    card._rxNeedsReconciliation = false;
-                    if (typeof updateQty === 'function' && qtyEl) {
-                        updateQty(qtyEl);
-                    } else {
-                        if (acknowledgement && Number.isInteger(card._rxObservedSequence)) {
-                            acknowledgement.value = String(card._rxObservedSequence);
-                        }
-                        showRxCalculationState(card, rand);
-                    }
-                } else if (!card._rxCalculationConflict && !card._rxCalculationPending && !card._rxNeedsReconciliation
-                        && acknowledgement && Number.isInteger(card._rxObservedSequence)) {
-                    acknowledgement.value = String(card._rxObservedSequence);
-                }
-            }
-        }
-    });
-    return true;
-}
-
-function validRxCalculation(result, sequence) {
-    return result && result.calculationSequence === sequence
-        && ['takeMin', 'takeMax'].every(key => result[key] === null || Number.isFinite(result[key]))
-        && typeof result.prn === 'boolean' && typeof result.calQuantity === 'string'
-        && Array.isArray(result.policyViolations)
-        && result.policyViolations.every(message => typeof message === 'string')
-        && ['method', 'route', 'frequency', 'duration', 'durationUnit', 'unitName', 'priceQuantity']
-            .every(key => result[key] === null || typeof result[key] === 'string');
-}
-
-function showRxCalculationState(card, rand) {
-    const errors = Object.keys(card._rxCalculationErrors || {});
-    const conflict = Boolean(card._rxCalculationConflict);
-    const pending = Boolean(card._rxCalculationPending || card._rxNeedsReconciliation || card._rxTypingProperties?.size);
-    const blocked = pending || conflict || errors.length > 0 || card._rxPolicy?.length;
-    if (blocked) card.setAttribute('data-calculation-blocked', 'true');
-    else card.removeAttribute('data-calculation-blocked');
-    const status = document.getElementById('rxCalculationStatus_' + rand);
-    status.textContent = conflict ? (status.dataset.conflict || status.dataset.failure)
-        : (errors.length ? status.dataset.failure
-            : (pending ? status.dataset.pending : (card._rxPolicy || []).join(' ')));
-    document.getElementById('rxCalculationRetry_' + rand).hidden = conflict || !errors.length || Boolean(card._rxCalculationPending);
-    if (conflict || card._rxCalculationReopenShown) {
-        const reopen = document.getElementById('rxCalculationReopen_' + rand);
-        if (reopen) reopen.hidden = !conflict;
-        card._rxCalculationReopenShown = conflict;
-    }
-}
-
-function retryRxCalculation(button) {
-    const card = button.closest('fieldset');
-    const errors = card._rxCalculationErrors || {};
-    const action = errors.parseInstructions ? 'parseInstructions' : 'updateQty';
-    if (errors[action]) requestRxCalculation(errors[action], action, false);
-}
-
+    // Prescribing card calculation, sequence-acknowledgement, retry and status rendering
+    // live in src/main/webapp/share/javascript/rx-sig-card.js (linked with SRI above).
     function addLuCode(eleId,luCode){
         document.getElementById(eleId).value = document.getElementById(eleId).value +" LU Code: "+luCode;
     }
@@ -3582,12 +3373,18 @@ function retryRxCalculation(button) {
             alert(jsMsg.pleaseAddDrugFirst);
             return false;
         }
+        if (typeof validateCardProperties === 'function' && !validateCardProperties()) {
+            return false;
+        }
         showUnstagedReRxConfirmation(updateSaveAllDrugsPrintContinue);
     }
 
     function updateSaveAllDrugsCheckContinue() {
         if (countStagedMedications() === 0) {
             alert(jsMsg.pleaseAddDrugFirst);
+            return false;
+        }
+        if (typeof validateCardProperties === 'function' && !validateCardProperties()) {
             return false;
         }
         showUnstagedReRxConfirmation(updateSaveAllDrugsContinue);

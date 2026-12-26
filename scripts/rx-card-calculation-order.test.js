@@ -4,9 +4,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const RxSigCard = require('../src/main/webapp/share/javascript/rx-sig-card');
 
 const jsp = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp', 'utf8');
-const source = jsp.slice(jsp.indexOf('function keepQuantityFocusedUntilSaveClick('), jsp.indexOf('    function addLuCode('));
 
 function fixture() {
   const elements = new Map();
@@ -44,12 +44,12 @@ function fixture() {
     document: { getElementById: id => elements.get(id) },
     CarlosAjax: { request(url, options) { requests.push({ url, options }); } },
   };
-  vm.runInNewContext(source, context);
+  Object.assign(context, RxSigCard.create(context));
   const reply = (request, values) => request.options.onSuccess({ responseText: JSON.stringify({
     calculationSequence: Number(new URLSearchParams(request.options.parameters).get('calculationSequence')),
     method: 'tab', route: 'PO', takeMin: 1, takeMax: 1, frequency: 'BID', duration: '14',
     durationUnit: 'D', calQuantity: '28', priceQuantity: '28', unitName: null, prn: false,
-    policyViolations: [], ...values,
+    policyViolations: [], quantityNotice: '', ...values,
   }) });
   return { context, elements, requests, quotes, failures, reply,
     field: (prefix, card = '11') => elements.get(`${prefix}_${card}`) };
@@ -341,7 +341,7 @@ test('a returning calculation acknowledges its version but keeps Save blocked du
   f.field('maximum').value = '2';
   f.reply(f.requests[0], { takeMax: 1, duration: '30' });
   assert.equal(f.field('maximum').value, '2');
-  assert.equal(f.elements.get('calculationAck_11').value, 1);
+  assert.equal(f.elements.get('calculationAck_11').value, '1');
   assert.equal(f.field('set').attributes.get('data-calculation-blocked'), 'true');
 });
 
@@ -365,7 +365,7 @@ test('pending inline edits resume only after calculation fields and acknowledgem
   f.field('set')._rxNeedsReconciliation = true;
   f.field('set')._rxPendingPropertyEdits = {route: () => resumed.push([ack.value, f.field('duration').value])};
   f.reply(f.requests[0], {duration: '90'});
-  assert.deepEqual(resumed, [[1, '90']]);
+  assert.deepEqual(resumed, [['1', '90']]);
 });
 
 test('overlapping calculations preserve queued inline edits instead of overwriting them before resume', () => {
@@ -416,7 +416,7 @@ test('server recalculation refreshes the ISMP dose-notation advisory when minimu
     RxInputValidation,
     document: {getElementById: id => f.elements.get(id)},
   };
-  vm.runInNewContext(source, fullContext);
+  Object.assign(fullContext, RxSigCard.create(fullContext));
   f.field('minimum').value = '.5';
   global.document = {getElementById: id => f.elements.get(id)};
   try {
@@ -562,6 +562,97 @@ test('a successful parseIntr clears aria-invalid and failed edit state on a prev
   assert.equal(f.field('route').value, 'PO');
   assert.equal(f.field('route').attributes.has('aria-invalid'), false);
   assert.equal(Object.prototype.hasOwnProperty.call(f.field('set')._rxFailedPropertyEdits, 'route'), false);
+});
+
+function customStrengthFixture() {
+  const f = fixture();
+  const attrs = new Map();
+  const name = {id: 'drugName_11', value: 'Metformin 500 mg', dataset: {customNote: 'false'},
+    setAttribute: (key, value) => attrs.set(key, value), removeAttribute: key => attrs.delete(key)};
+  f.elements.set(name.id, name);
+  f.field('set').querySelector = () => f.field('quantity');
+  vm.runInNewContext(jsp.slice(jsp.indexOf('function saveCustomName('),
+    jsp.indexOf('function openSavedPrescriptionPreview(')), f.context);
+  f.field('instructions').value = 'Take 1000 mg BID x 7 days';
+  f.context.parseIntr(f.field('instructions'));
+  f.reply(f.requests[0], {takeMin: 2, takeMax: 2, duration: '7', calQuantity: '28'});
+  assert.equal(f.field('quantity').value, '28');
+  name.value = 'Metformin 1000 mg';
+  return {...f, name, attrs};
+}
+
+test('renaming a custom product replaces its calculated dose and quantity together (#7327)', () => {
+  const f = customStrengthFixture();
+  f.context.saveCustomName(f.name);
+  assert.equal(new URLSearchParams(f.requests[1].options.parameters).get('calculationAck'), '1');
+  f.reply(f.requests[1], {calculationSequence: 2, takeMin: 1, takeMax: 1, duration: '7',
+    calQuantity: '14', priceQuantity: '14'});
+  assert.equal(f.field('calculationAck').value, '2');
+  assert.equal(f.field('minimum').value, '1');
+  assert.equal(f.field('maximum').dataset.storedDose, '1');
+  assert.equal(f.field('quantity').value, '14');
+  assert.equal(f.field('quantityStr').textContent, '14');
+  assert.equal(f.quotes.at(-1).quantity, '14');
+  f.context.saveCustomName(f.name);
+  assert.equal(f.requests.length, 2, 'no second calculation is needed on save');
+  f.name.value = 'Metformin';
+  f.context.saveCustomName(f.name);
+  f.reply(f.requests[2], {calculationSequence: 3, takeMin: 0, takeMax: 0, calQuantity: '',
+    clearCalculatedQuantity: true, quantityNotice: 'Strength unknown', priceQuantity: null});
+  assert.equal(f.field('quantity').value, '');
+  assert.equal(f.field('rxCalculationStatus').textContent, 'Strength unknown');
+});
+
+test('a custom product change waits for a manual amount and keeps it when the server reports no suggestion', () => {
+  const f = customStrengthFixture();
+  const quantity = f.field('quantity');
+  quantity.value = '2 boxes';
+  f.context.markRxQuantityInput(quantity);
+  f.context.updateQty(quantity);
+  f.context.saveCustomName(f.name);
+  assert.equal(f.requests.length, 2);
+  f.reply(f.requests[1], {takeMin: 2, takeMax: 2, calQuantity: '2', unitName: 'boxes'});
+  assert.equal(new URLSearchParams(f.requests[2].options.parameters).get('calculationAck'), '2');
+  f.reply(f.requests[2], {calculationSequence: 3, calQuantity: '0', unitName: 'boxes',
+    quantityNotice: 'Check the quantity.'});
+  assert.equal(quantity.value, '2 boxes');
+  assert.equal(f.field('maximum').value, '1');
+  assert.equal(f.field('rxCalculationStatus').textContent, 'Check the quantity.');
+});
+
+test('a quantity typed to match the original suggestion stays manual through a queued rename', () => {
+  const f = customStrengthFixture();
+  const quantity = f.field('quantity');
+  f.context.markRxQuantityInput(quantity);
+  f.context.updateQty(quantity);
+  f.context.saveCustomName(f.name);
+  assert.equal(new URLSearchParams(f.requests[1].options.parameters).get('quantityTyped'), 'true');
+  f.reply(f.requests[1], {takeMin: 2, takeMax: 2, calQuantity: '28'});
+  f.reply(f.requests[2], {calculationSequence: 3, calQuantity: '0', quantityNotice: 'Check the quantity.'});
+  assert.equal(quantity.value, '28');
+  assert.equal(f.field('maximum').value, '1');
+});
+
+test('a replacement card restores blocking policy warnings without a second calculation', () => {
+  const f = fixture();
+  vm.runInNewContext(jsp.slice(jsp.indexOf('function calculateRxData('), jsp.indexOf('function Delete2(')), f.context);
+  f.field('rxCalculationStatus').dataset.policy = 'Clarify the dose frequency.';
+  f.context.calculateRxData('11', '14', true);
+  assert.equal(f.requests.length, 0);
+  assert.equal(f.field('set').attributes.get('data-calculation-blocked'), 'true');
+  assert.equal(f.field('rxCalculationStatus').textContent, 'Clarify the dose frequency.');
+});
+
+test('a sequence alone cannot acknowledge a medication rename or authorize a stale amount', () => {
+  const f = customStrengthFixture();
+  let refused = 0;
+  f.context.reportRefusedRequest = () => { refused++; };
+  f.context.saveCustomName(f.name);
+  f.requests[1].options.onSuccess({responseText: '{"calculationSequence":2}'});
+  assert.equal(String(f.field('calculationAck').value), '1');
+  assert.equal(f.attrs.get('aria-invalid'), 'true');
+  assert.equal(refused, 1);
+  assert.equal(f.name._rxAcceptedName, undefined);
 });
 
 test('typing and clearing a custom note title waits for the initial calculation and posts its latest spelling', () => {
@@ -726,4 +817,201 @@ test('a written count conflict keeps the typed quantity visible and blocks savin
   assert.equal(f.field('quantityStr').textContent, '14');
   assert.equal(status.textContent, '');
   assert.equal(card.attributes.has('data-calculation-blocked'), false);
+});
+
+test('directions that cannot be counted empty a suggested quantity and say why without blocking Save (#7327)', () => {
+  const f = fixture();
+  const card = f.field('set');
+  const quantity = f.field('quantity');
+  const status = f.elements.get('rxCalculationStatus_11');
+  card.querySelector = () => quantity;
+  quantity.value = f.field('quantityStr').textContent = '30';
+  f.context.parseIntr(f.field('instructions'));
+  assert.equal(new URLSearchParams(f.requests[0].options.parameters).get('quantityTyped'), 'false');
+  f.reply(f.requests[0], {frequency: '', calQuantity: '', priceQuantity: null, clearCalculatedQuantity: true,
+    quantityNotice: 'Quantity not calculated: no clear dose.'});
+
+  assert.equal(quantity.value, '');
+  assert.equal(f.field('quantityStr').textContent, '');
+  assert.equal(status.textContent, 'Quantity not calculated: no clear dose.');
+  assert.equal(card.attributes.has('data-calculation-blocked'), false);
+
+  f.context.parseIntr(f.field('instructions'));
+  assert.equal(status.textContent, 'Calculating');
+  f.reply(f.requests[1], {calQuantity: '14', priceQuantity: '14'});
+  assert.equal(quantity.value, '14');
+  assert.equal(status.textContent, '');
+});
+
+test('a typed quantity is reported as typed until a calculated one replaces it (#7327)', () => {
+  const f = fixture();
+  const quantity = f.field('quantity');
+  const typed = index => new URLSearchParams(f.requests[index].options.parameters).get('quantityTyped');
+  f.field('set').querySelector = () => quantity;
+  quantity.value = '30';
+  f.context.markRxQuantityInput(quantity);
+  f.context.updateQty(quantity);
+  assert.equal(typed(0), 'true');
+  f.reply(f.requests[0], {calQuantity: '30'});
+
+  f.context.parseIntr(f.field('instructions'));
+  assert.equal(typed(1), 'true');
+  f.reply(f.requests[1], {calQuantity: '0', quantityNotice: 'Check the quantity, not calculated: no clear dose.'});
+  assert.equal(quantity.value, '30');
+  assert.equal(f.elements.get('rxCalculationStatus_11').textContent, 'Check the quantity, not calculated: no clear dose.');
+
+  f.context.parseIntr(f.field('instructions'));
+  f.reply(f.requests[2], {calQuantity: '14'});
+  assert.equal(quantity.value, '14');
+  f.context.parseIntr(f.field('instructions'));
+  assert.equal(typed(3), 'false');
+});
+
+test('a redrawn card keeps the quantity notice, and a question that blocks Save is shown before it (#7327)', () => {
+  const f = fixture();
+  const card = f.field('set');
+  const status = f.elements.get('rxCalculationStatus_11');
+  status.dataset.quantityNotice = 'Quantity not calculated: no clear dose.';
+  f.context.showRxCalculationState(card, '11');
+  assert.equal(status.textContent, 'Quantity not calculated: no clear dose.');
+
+  f.context.parseIntr(f.field('instructions'));
+  f.reply(f.requests[0], {calQuantity: '0', policyViolations: ['Clarify the dose frequency.'],
+    quantityNotice: 'Quantity not calculated: no clear frequency.'});
+  assert.equal(status.textContent, 'Clarify the dose frequency.');
+  assert.equal(card.attributes.get('data-calculation-blocked'), 'true');
+});
+
+test('Save pauses once within one second after a calculation clears the quantity, then allows Save (#7327)', () => {
+  const f = fixture();
+  const card = f.field('set');
+  const quantity = f.field('quantity');
+  let focused = 0;
+  quantity.focus = () => { focused++; };
+  card.querySelector = selector => selector.includes('quantity_') ? quantity : null;
+  f.context.document.querySelector = () => null;
+  f.context.document.querySelectorAll = selector => selector.includes('[id^="set_"]') ? [card] : [];
+  vm.runInNewContext(jsp.slice(jsp.indexOf('function validateCardProperties('),
+    jsp.indexOf('function finishDoseOnEnter(')), f.context);
+
+  quantity.value = f.field('quantityStr').textContent = '30';
+  f.context.parseIntr(f.field('instructions'));
+  f.reply(f.requests[0], {frequency: '', calQuantity: '', priceQuantity: null, clearCalculatedQuantity: true,
+    quantityNotice: 'Quantity not calculated: no clear dose.'});
+
+  assert.equal(quantity.value, '');
+  assert.equal(typeof card._rxClearedQuantityAt, 'number');
+  assert.equal(f.context.validateCardProperties(), false, 'first Save click pauses so the prescriber sees the cleared quantity');
+  assert.equal(focused, 1, 'focus moves to the blank quantity field');
+  assert.equal(card._rxClearedQuantityAt, undefined, 'pause fires only once');
+  assert.equal(f.context.validateCardProperties(), true, 'second Save click proceeds');
+});
+
+test('inline dosing edits send durationUnit on duration changes and show returned quantityNotice (#7327)', () => {
+  const f = fixture();
+  const card = f.field('set');
+  const duration = f.field('duration');
+  const durationUnit = f.field('durationUnit');
+  const status = f.elements.get('rxCalculationStatus_11');
+  duration.value = '14';
+  durationUnit.value = '';
+  card.closest = () => card;
+  duration.closest = () => card;
+  f.context.RxInputValidation = {
+    isDoseAmount: () => true,
+    format: (msg, val) => `${msg}:${val}`,
+    showDoseNotation() {},
+  };
+  vm.runInNewContext(jsp.slice(jsp.indexOf('function updateProperty('),
+    jsp.indexOf('function checkPickupField(')), f.context);
+
+  f.context.updateProperty('duration_11');
+  assert.equal(f.requests.length, 1);
+  const params = new URLSearchParams(f.requests[0].options.parameters);
+  assert.equal(params.get('elementId'), 'duration_11');
+  assert.equal(params.get('propertyValue'), '14');
+  assert.equal(params.get('durationUnit'), '');
+
+  f.requests[0].options.onSuccess({
+    responseText: JSON.stringify({
+      calculationSequence: 1,
+      duration: '14',
+      durationUnit: 'D',
+      quantityNotice: 'Dosing field changed; check the quantity.',
+    }),
+  });
+  assert.equal(durationUnit.value, 'D');
+  assert.equal(status.textContent, 'Dosing field changed; check the quantity.');
+});
+
+test('async typed quantity update carries pendingQuantity (including cleared "") into parseInstructions, survives 503, and refreshes price', () => {
+  const f = fixture();
+  const card = f.field('set');
+  const qty = f.field('quantity');
+  const instr = f.field('instructions');
+  card.querySelector = s => (s === '#quantity_11' ? qty : null);
+
+  // User types 45, blurs (async updateQty fails 503), then edits directions -> parseIntr carries pendingQuantity=45.
+  qty.value = '45';
+  f.context.markRxQuantityInput(qty);
+  f.context.updateQty(qty);
+  assert.deepEqual(card._rxPendingQuantityUpdate, { sequence: 1, value: '45' });
+  f.requests[0].options.onFailure({ status: 503 });
+  assert.deepEqual(card._rxPendingQuantityUpdate, { sequence: 1, value: '45' }, '503 must retain pending quantity for retry or parseInstructions');
+
+  instr.value = 'Take 1 tab daily x 14 days';
+  f.context.parseIntr(instr);
+  const params = new URLSearchParams(f.requests[1].options.parameters);
+  assert.equal(params.get('pendingQuantity'), '45');
+  f.reply(f.requests[1], { calQuantity: '0', priceQuantity: '45', quantityNotice: 'Check the quantity: the directions come to 14.' });
+  assert.equal(card._rxPendingQuantityUpdate, undefined);
+  assert.equal(card.attributes.has('data-calculation-blocked'), false, 'applied pendingQuantity clears prior updateQty error');
+  assert.deepEqual(f.quotes, [{ card: '11', quantity: '45' }], 'price panel refreshes even when calQuantity stays 0');
+
+  // Cleared "" typed quantity is carried via typeof === string and cleared on 409 STALE_RX_STASH.
+  qty.value = '';
+  f.context.markRxQuantityInput(qty);
+  f.context.updateQty(qty);
+  assert.deepEqual(card._rxPendingQuantityUpdate, { sequence: 3, value: '' });
+  f.context.parseIntr(instr);
+  const emptyParams = new URLSearchParams(f.requests[3].options.parameters);
+  assert.equal(emptyParams.get('pendingQuantity'), '');
+  f.requests[3].options.onFailure({ status: 409, responseJSON: { error: 'STALE_RX_STASH' } });
+  assert.equal(card._rxPendingQuantityUpdate, undefined);
+});
+
+test('sync parseIntr returns false on failure and updateProperty applies returned policyViolations', () => {
+  const f = fixture();
+  const card = f.field('set');
+  const duration = f.field('duration');
+  const status = f.elements.get('rxCalculationStatus_11');
+  f.context.CarlosAjax.request = (url, options) => {
+    f.requests.push({ url, options });
+    if (options.synchronous) {
+      options.onFailure({ status: 503 });
+    }
+  };
+  assert.equal(f.context.parseIntr(f.field('instructions'), true), false);
+
+  // updateProperty updates _rxPolicy and blocks saving even when only policyViolations is present.
+  const f2 = fixture();
+  const card2 = f2.field('set');
+  const duration2 = f2.field('duration');
+  const status2 = f2.elements.get('rxCalculationStatus_11');
+  duration2.value = '14';
+  card2.closest = () => card2;
+  duration2.closest = () => card2;
+  f2.context.RxInputValidation = { isDoseAmount: () => true, format: (m, v) => `${m}:${v}`, showDoseNotation() {} };
+  vm.runInNewContext(jsp.slice(jsp.indexOf('function updateProperty('),
+    jsp.indexOf('function checkPickupField(')), f2.context);
+  f2.context.updateProperty('duration_11');
+  f2.requests[0].options.onSuccess({
+    responseText: JSON.stringify({
+      calculationSequence: 1,
+      policyViolations: ['Clarify eye site before saving.'],
+    }),
+  });
+  assert.deepEqual(Array.from(card2._rxPolicy), ['Clarify eye site before saving.']);
+  assert.equal(card2.attributes.get('data-calculation-blocked'), 'true');
+  assert.equal(status2.textContent, 'Clarify eye site before saving.');
 });

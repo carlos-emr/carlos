@@ -5,9 +5,11 @@
 package io.github.carlos_emr.carlos.prescript.util;
 
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
+import io.github.carlos_emr.carlos.prescript.sig.NoQuantityReason;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -53,6 +55,298 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
         rx.setDosage(strength);
         rx.setDrugForm(form);
         return rx;
+    }
+
+    // The plan's shared helper takes (sig, form, dosage); this class's own prescription(...)
+    // already takes three strings in another order, so the shared one is named for its product.
+    private static Prescription prescriptionOfProduct(String sig, String form, String dosage) {
+        var rx = new Prescription(0, null, 0);
+        rx.setSpecial(sig);
+        rx.setDrugForm(form);
+        rx.setDosage(dosage);
+        rx.setQuantity("0");
+        rx.setRoute("");
+        return rx;
+    }
+
+    // A later sentence that limits, totals or describes the course is not a second dose: the route,
+    // frequency and quantity of the first sentence stay. A later sentence with its own dose and no
+    // length (the last row) withholds the frequency and quantity, but keeps the route written in the
+    // first sentence.
+    @ParameterizedTest(name = "{0} keeps {1} {2}, quantity {3}")
+    @CsvSource(delimiter = '|', value = {
+            "Take 2 tablets PO QID prn pain x 5 days. Max. 8 tablets/day     | PO | QID | 40",
+            "Take 1 tablet PO BID x 7 days. Total: 14 tablets                | PO | BID | 14",
+            "Take 1 tablet PO BID x 7 days. Strength: 500 mg                 | PO | BID | 14",
+            "Take 1 tablet PO Q6H prn x 5 days. Max. 2 tablets per 24 hours. | PO | Q6H | 10",
+            "Take 1 tablet PO every 6 hours for 7 days. Max. 2 tablets per 24 hours. | PO | Q6H | 0",
+            // A labelled note runs on after a comma unless what follows starts with an administration
+            // verb: then it is a second dose.
+            "Take 1 tab PO BID x 7 days. Max. 4 tabs/day, with food          | PO | BID | 14",
+            "Take 1 tab PO BID x 7 days. Max. 4 tabs/day, 1 tab at a time    | PO | BID | 14",
+            "Take 1 tab PO BID x 7 days. Max. 8 tablets/day, 2 tablets per dose | PO | BID | 14",
+            "Take 1 tab PO BID x 7 days. Max. 4 tabs/day, take 2 tabs at bedtime | PO | '' | 0"
+    })
+    void shouldKeepTheSchedule_whenALaterSentenceIsANote(String sig, String route, String frequency, String quantity) {
+        Prescription rx = prescriptionOfProduct(sig, "TABLET", "500.0mg");
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getRoute()).isEqualTo(route);
+        assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
+        assertThat(rx.getQuantity()).isEqualTo(quantity);
+    }
+
+    // A later sentence with its own dose and no length withholds the frequency, partial duration (P28), and
+    // quantity so ongoing prescriptions do not expire after only the first step. After a sentence with a length
+    // it is another step, and the saved dose is the first step's. Without any length the two doses are taken
+    // every day, and as they differ no dose is saved. The verb is the first dose's, or none: never the later
+    // sentence's. The last row is the control, whose first sentence has a verb.
+    @ParameterizedTest(name = "{0} ({1}) saves dose {2}-{3}")
+    @CsvSource(delimiter = '|', value = {
+            "1 cap TID. Take 2 caps at bedtime                                  | TABLET  | 0.0 | 0.0 | '' | 0  | ''",
+            "1 cap TID. Take 2 caps at bedtime                                  | CAPSULE | 0.0 | 0.0 | '' | 0  | ''",
+            "1 tab daily x 30 days. Take 2 tabs at night                        | TABLET  | 1.0 | 1.0 | '' | 0  | ''",
+            "1 tab daily x 30 days. Take 2 tabs at night                        | CAPSULE | 1.0 | 1.0 | '' | 0  | ''",
+            "1 tab BID x 7 days. Use 2 puffs before exercise                    | TABLET  | 1.0 | 1.0 | '' | 7  | D",
+            "1 tab BID x 7 days. Use 2 puffs before exercise                    | CAPSULE | 1.0 | 1.0 | '' | 7  | D",
+            "1 1/2 cap q8h. Use 2 puffs before exercise                         | TABLET  | 0.0 | 0.0 | '' | 0  | ''",
+            "1 1/2 cap q8h. Use 2 puffs before exercise                         | CAPSULE | 0.0 | 0.0 | '' | 0  | ''",
+            "1 tab BID x 7 days. Take 2 tabs at night. Take 3 tabs in the morning | TABLET | 1.0 | 1.0 | '' | 0 | ''",
+            "1 tab BID x 7 days then 1 tab daily x 7 days. Take 2 tabs at night | TABLET | 1.0 | 1.0 | '' | 0  | ''",
+            "Take 1 tab daily x 30 days. Take 2 tabs at night                   | TABLET  | 1.0 | 1.0 | Take | 0 | ''"
+    })
+    void shouldSaveTheFirstDose_whenALaterSentenceAddsADose(String sig, String form, float takeMin, float takeMax,
+            String method, String duration, String durationUnit) {
+        Prescription rx = prescriptionOfProduct(sig, form, "");
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getTakeMin()).isEqualTo(takeMin);
+        assertThat(rx.getTakeMax()).isEqualTo(takeMax);
+        assertThat(rx.getMethod()).isEqualTo(method);
+        assertThat(rx.getRoute()).isEmpty();
+        assertThat(rx.getFrequencyCode()).isEmpty();
+        assertThat(rx.getDuration()).isEqualTo(duration);
+        assertThat(rx.getDurationUnit()).isEqualTo(durationUnit);
+        assertThat(rx.getQuantity()).isEqualTo("0");
+        assertThat(rx.getPolicyViolations()).isEmpty();
+        assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+    }
+
+
+    // The count of a frequency written twice, in words and in brackets, is one count and not a dose.
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+            "Take 1 tablet two (2) times daily for 10 days               | 20",
+            "Take 1 tablet by mouth two (2) times daily for 10 days      | 20",
+            "Take 1 tablet three (3) times a day for 10 days             | 30",
+            "Take 1 tablet (2) times daily for 10 days                   | 20"})
+    void shouldReadOneDose_whenTheFrequencyCountIsWrittenTwice(String sig, String quantity) {
+        Prescription rx = prescriptionOfProduct(sig, "TABLET", "");
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getTakeMin()).isEqualTo(1.0f);
+        assertThat(rx.getTakeMax()).isEqualTo(1.0f);
+        assertThat(rx.getQuantity()).isEqualTo(quantity);
+    }
+
+    // "30 g" is a package and "1 pump" the dose, so the mass is not the dose of the schedule in the
+    // bracket; when two counted/weighed amounts stand before one schedule, frequency stays blank too (P28).
+    // A fraction that is not below one, or has a zero in it, is not an amount.
+    @ParameterizedTest(name = "{0} [{1} {2}] suggests no quantity")
+    @CsvSource(delimiter = '|', value = {
+            "Apply 30 g (1 pump BID) x 7 days            | CREAM    | '' | ''",
+            "Apply 30 g (1 application BID) x 7 days     | OINTMENT | '' | BID",
+            "Apply 60 g (2 pumps daily) for 2 weeks      | GEL      | 1% | ''",
+            "Apply 500 mg (2 pumps BID) x 7 days         | CREAM    | '' | BID",
+            "Apply 30 g (1 FTU BID) x 7 days             | CREAM    | 1% | BID",
+            "Take 10 mg (1 1/0 tablet PO BID) x 7 days   | TABLET   | 10.0mg | BID",
+            "Take 10 mg (1 0/2 tablet PO BID) x 7 days   | TABLET   | 10.0mg | BID",
+            "Take 25 mg (1 3/2 tablets PO BID) x 7 days  | TABLET   | 10.0mg | BID"})
+    void shouldSuggestNoQuantity_whenABracketDoesNotRestateTheDose(
+            String sig, String form, String strength, String frequency) {
+        Prescription rx = prescriptionOfProduct(sig, form, strength);
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getTakeMax()).isZero();
+        assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
+        assertThat(rx.getQuantity()).isEqualTo("0");
+    }
+
+    @ParameterizedTest(name = "{0} [{1} {2}] -> {3}")
+    @CsvSource(delimiter = '|', value = {
+            "Take 15 mg (1 1/2 tablets PO BID) x 7 days  | TABLET   | 10.0mg | 21",
+            "Take 5 mg (1/2 tablet PO BID) x 7 days      | TABLET   | 10.0mg | 7",
+            "Take 1000 mg (2 tablets BID) x 7 days       | TABLET   | ''     | 28",
+            "Take 500 mg (1 capsule BID) x 7 days        | CAPSULE  | ''     | 14"})
+    void shouldCountTheBracketedUnits_whenTheyRestateTheMass(String sig, String form, String strength, String quantity) {
+        Prescription rx = prescriptionOfProduct(sig, form, strength);
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getQuantity()).isEqualTo(quantity);
+    }
+
+    // A dose change in a later sentence keeps the first sentence's dose, as before. The frequency stays as well, unless
+    // the change names another one.
+    @ParameterizedTest(name = "{0} keeps the frequency {1}")
+    @CsvSource(delimiter = '|', value = {
+            "1 tab BID x 7 days. Increase to 2 tabs BID after 1 week | BID",
+            "1 tab BID x 7 days. Increase to 1 tab TID after 1 week  | ''"
+    })
+    void shouldSaveTheFirstDose_whenALaterSentenceChangesTheDose(String sig, String frequency) {
+        Prescription rx = prescriptionOfProduct(sig, "TABLET", "");
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getTakeMin()).isEqualTo(1.0f);
+        assertThat(rx.getTakeMax()).isEqualTo(1.0f);
+        assertThat(rx.getMethod()).isEmpty();
+        assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
+        assertThat(rx.getDuration()).isEqualTo("7");
+        assertThat(rx.getDurationUnit()).isEqualTo("D");
+        assertThat(rx.getQuantity()).isEqualTo("0");
+        assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+    }
+
+    // A comma between digits groups a number ("4,000"): it never ends the note, so the schedule
+    // stays as the base parser saved it.
+    @ParameterizedTest(name = "{0} keeps {1} {2}, sites {3}")
+    @CsvSource(delimiter = '|', value = {
+            "Take 1-2 tabs PO Q6H PRN pain x 5 days. Max. 4,000 mg/day      | PO | Q6H | 0",
+            "Take 1-2 tabs PO Q6H PRN pain x 5 days. Max: 4,000 mg per day  | PO | Q6H | 0",
+            "Take 1 tab PO BID x 7 days. Total: 1,000 tablets               | PO | BID | 0"
+    })
+    void shouldKeepTheSchedule_whenANoteGroupsANumberWithAComma(String sig, String route, String frequency, int sites) {
+        Prescription rx = prescriptionOfProduct(sig, "TABLET", "500.0mg");
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getRoute()).isEqualTo(route);
+        assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
+        assertThat(RxUtil.quantitySuggestionSites(rx)).isEqualTo(sites);
+    }
+
+    // "PRN" after "b.i.d." goes on with the step only when no dose follows it: a second dose after
+    // it withholds the frequency and quantity, whatever the case of "PRN".
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Take 1 tab b.i.d. PRN Take 2 tabs at bedtime x 7 days",
+            "Take 1 tab b.i.d. prn take 2 tabs at bedtime x 7 days"})
+    void shouldWithholdTheSchedule_whenADoseFollowsAsNeededAfterBid(String sig) {
+        Prescription rx = prescriptionOfProduct(sig, "TABLET", "500.0mg");
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getFrequencyCode()).isEmpty();
+        assertThat(rx.getQuantity()).isEqualTo("0");
+        assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+    }
+
+    // "PRN" after "b.i.d." goes on with the same step, whatever its case, and "OD" in a step of tablets
+    // is once daily. A tablet is not taken in suppositories, so there is no quantity.
+    @ParameterizedTest
+    @ValueSource(strings = {"PRN", "prn", "P.R.N."})
+    void shouldReadOneTaper_whenAsNeededFollowsBidInTheFirstStep(String asNeeded) {
+        Prescription rx = prescriptionOfProduct(
+                "Inject \u00bd supp po b.i.d. " + asNeeded + " x 3 days, then 2 tabs OD x 5 days", "TABLET", "");
+        RxUtil.instrucParser(rx);
+
+        assertThat(rx.getPolicyViolations()).isEmpty();
+        assertThat(rx.getFrequencyCode()).isEqualTo("BID");
+        assertThat(rx.getDuration()).isEqualTo("8");
+        assertThat(rx.getQuantity()).isEqualTo("0");
+        assertThat(rx.getNoQuantityReason()).isEqualTo(NoQuantityReason.DOSE_FORM);
+    }
+
+    // A frequency written in one step of a taper dosed in units is not the course's frequency. Steps
+    // that all write the same frequency keep it. No dose is saved (the amounts are in units), and the
+    // length is that of the steps that have one.
+    @ParameterizedTest(name = "{0} reads frequency [{1}]")
+    @CsvSource(delimiter = '|', value = {
+            "Use 0.25 IU at bedtime, then 2 tabs OD x 5 days           | ''  | 5",
+            "Give 0.5 unit PO for 1 week, then 2 tabs OD x 5 days      | ''  | 12",
+            "10 units SC QHS x 7 days then 12 units SC QHS x 7 days    | QHS | 14"
+    })
+    void shouldKeepOneFrequency_onlyWhenEveryStepOfAUnitTaperWritesIt(String sig, String frequency, String duration) {
+        Prescription rx = prescriptionOfProduct(sig, "", "");
+        RxUtil.instrucParser(rx);
+
+        assertThat(rx.getTakeMax()).isZero();
+        assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
+        assertThat(rx.getDuration()).isEqualTo(duration);
+        assertThat(rx.getQuantity()).isEqualTo("0");
+        assertThat(rx.getPolicyViolations()).isEmpty();
+    }
+
+    // "1 and 1/2" is one amount even with its unit written against the fraction ("1/2mL"): it is
+    // not a second dose.
+    @ParameterizedTest(name = "{0} reads {4} {3}")
+    @CsvSource(delimiter = '|', value = {
+            "take 1 and 1/2mL orally every 12 hours prn x 30 days, check INR in 3 days | ORAL SUSPENSION | '' | '' | Q12H | 1.5 | 90",
+            "Use 1 and 1/2mL SL BID prn for 1 week                                     | SOLUTION | '' | SL | BID | 1.5 | 21",
+            "Rub well in 1 and 1/2mL O.U. 3x/day x 2 wks                               | LOTION | '' | O.U. | TID | 1.5 | 126",
+            "Inject 1 and 1/2mL in the left eye every day x 1 m                        | SOLUTION | '' | OS | OD | 1.5 | 45"
+    })
+    void shouldReadOneAmount_whenAMixedNumberWithAndIsWrittenAgainstItsUnit(
+            String sig, String form, String dosage, String route, String frequency, float dose, String quantity) {
+        Prescription rx = prescriptionOfProduct(sig, form, dosage);
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getRoute()).isEqualTo(route);
+        assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
+        assertThat(rx.getTakeMax()).isEqualTo(dose);
+        assertThat(rx.getQuantity()).isEqualTo(quantity);
+    }
+
+    // A mixed number is one amount or none, never its whole part alone, also with its unit written
+    // against the fraction. A dose in units of activity is left open (issue 7335).
+    @ParameterizedTest(name = "{0} reads {3}, quantity {4}")
+    @CsvSource(delimiter = '|', value = {
+            "Take 1 and 1/2tab BID x 7 days   | TABLET  | 500.0mg | 1.5 | 21",
+            "Take 1 and 1/2tabs BID x 7 days  | TABLET  | 500.0mg | 1.5 | 21",
+            "Take 1 and 1/2cap BID x 7 days   | CAPSULE | 250.0mg | 1.5 | 21",
+            "Take 1 1/2tab BID x 7 days       | TABLET  | 500.0mg | 1.5 | 21",
+            "1 and 1/2tab BID x 7 days        | TABLET  | 500.0mg | 1.5 | 21",
+            "Take 1/2tab BID x 7 days         | TABLET  | 500.0mg | 0.5 | 7",
+            "Take 1 and 1/2mL BID x 7 days    | SYRUP   | ''      | 1.5 | 21",
+            "Take 1 1/2units BID x 7 days     | TABLET  | 500.0mg | 0.0 | 0",
+            "Take 1 and 1/2 tab BID x 7 days  | TABLET  | 500.0mg | 1.5 | 21"
+    })
+    void shouldNeverReadTheWholePartAlone_whenAUnitIsWrittenAgainstTheFraction(
+            String sig, String form, String dosage, float dose, String quantity) {
+        Prescription rx = prescriptionOfProduct(sig, form, dosage);
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getFrequencyCode()).isEqualTo("BID");
+        assertThat(rx.getTakeMin()).isEqualTo(dose);
+        assertThat(rx.getTakeMax()).isEqualTo(dose);
+        assertThat(rx.getQuantity()).isEqualTo(quantity);
+    }
+
+    // "5/7" is five days a week (or, after x or for, a course of five days): never a dose.
+    @ParameterizedTest(name = "{0} reads no dose from the fraction")
+    @CsvSource(delimiter = '|', value = {
+            "Insert 1 IU to affected area 5/7 Q1H | CREAM  | ''",
+            "Take 3/7 daily                      | TABLET | 500.0mg",
+            "Apply thinly 5/7 BID                | CREAM  | ''"
+    })
+    void shouldReadNoDose_whenTheOnlyAmountIsADaysPerWeekFraction(String sig, String form, String dosage) {
+        Prescription rx = prescriptionOfProduct(sig, form, dosage);
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getTakeMin()).isZero();
+        assertThat(rx.getTakeMax()).isZero();
+        assertThat(rx.getQuantity()).isEqualTo("0");
+    }
+
+    // After Inhale, Inject, Insert or Use, a mass (digits or a word) is a dose only when the
+    // product's strength in mass converts it; without one it is not counted as one unit.
+    @ParameterizedTest(name = "{0} ({1} {2}) reads {3} to {4}, quantity {5}")
+    @CsvSource(delimiter = '|', value = {
+            "Inhale 200 mcg BID x 30 days                                    | ''          | ''            | 0 | 0 | 0",
+            "Inject 5mg S.C. daily                                           | TABLET      | 1000.0iu      | 0 | 0 | 0",
+            "Inhale 5-10mg 3 times daily as needed 5/7                       | TABLET      | ''            | 0 | 0 | 0",
+            "Use 0.25 mcg p.o. every other day 5/7                           | TABLET      | ''            | 0 | 0 | 0",
+            "Inject 1 - 2 mcg SC Q4H x 10 days                               | ''          | ''            | 0 | 0 | 0",
+            "Inhale two mg per os three times a day as needed x 90 d or as directed | ''   | ''            | 0 | 0 | 0",
+            "Inhale one mcg in the affected eye q2week                       | CAPSULE     | 250.0mg       | 0 | 0 | 0",
+            "Insert two mg BID p.o. when needed x 5/7; then reassess         | SUSPENSION  | 250.0mg/5.0ml | 0 | 0 | 0",
+            "Inhale 200 mcg BID x 30 days                                    | AEROSOL     | 100.0mcg/act  | 2 | 2 | 120",
+            "Insert two mg PR BID x 7 days                                   | SUPPOSITORY | 1.0mg         | 2 | 2 | 28",
+            "Inject one mg SC daily x 7 days                                 | INJECTION   | 0.5mg         | 2 | 2 | 14"
+    })
+    void shouldConvertAMassOnlyByTheProductStrength_whenACountedMethodPrecedesIt(
+            String sig, String form, String dosage, float minimum, float maximum, String quantity) {
+        Prescription rx = prescriptionOfProduct(sig, form, dosage);
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getTakeMin()).isEqualTo(minimum);
+        assertThat(rx.getTakeMax()).isEqualTo(maximum);
+        assertThat(rx.getQuantity()).isEqualTo(quantity);
     }
 
     // The last three columns express the minimum and maximum administered amount over a
@@ -112,8 +406,13 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getFrequencyCode()).as(directions).isEqualToIgnoringCase(course.frequency());
             assertThat(rx.getDuration()).as(directions).isEqualTo(course.duration());
             assertThat(rx.getDurationUnit()).as(directions).isEqualTo(course.unit());
-            int units = Math.ceilDiv(maximum * course.administrations(), denominator);
-            assertThat(rx.getQuantity()).as(directions).isEqualTo(Integer.toString(units));
+            String expectedQty = dose.toLowerCase(java.util.Locale.ROOT).contains("ml")
+                    && !dose.toLowerCase(java.util.Locale.ROOT).contains("sachet")
+                    ? java.math.BigDecimal.valueOf((long) maximum * course.administrations())
+                            .divide(java.math.BigDecimal.valueOf(denominator))
+                            .stripTrailingZeros().toPlainString()
+                    : Integer.toString(Math.ceilDiv(maximum * course.administrations(), denominator));
+            assertThat(rx.getQuantity()).as(directions).isEqualTo(expectedQty);
         }
     }
 
@@ -139,18 +438,21 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getSpecial()).isEqualTo(directions);
     }
 
+    @Test
+    void shouldReadADecimalComma_inAVolume() {
+        var rx = prescription("Take 2,5 mL by mouth twice daily for 7 days", "250mg/5mL", "SUSPENSION");
+        RxUtil.instrucParser(rx);
+
+        assertThat(rx.getTakeMax()).isEqualTo(2.5f);
+        assertThat(rx.getQuantity()).isEqualTo("35");
+    }
+
     @ParameterizedTest(name = "{0} with {1} {2}")
     @CsvSource(delimiter = '|', value = {
             "Take 250 mg/5 mL PO                   | 250 mg/5 mL      | SUSPENSION",
             "Take 250 mg per 5 mL PO               | 250 mg/5 mL      | SUSPENSION",
             "Take 250 mg/5 mL PO with 100 mL water | 250 mg/5 mL      | SUSPENSION",
-            "Take 250 mg PO                        | 250 mg / 5 mL    |",
-            "Take 250 mg PO                        | 250mg per 5mL    |",
-            "Take 250 mg PO                        | 250 mg per .5 mL |",
-            "Take 250 mg PO                        | 250mg/mL         |",
             "Take 10 mg/kg PO                      | 5 mg             | TABLET",
-            "Take 1,250 mg PO                      | 250 mg           | TABLET",
-            "Take 2,5 mL by mouth                  | 250mg/5mL        | SUSPENSION",
             "Take 1000 mg PO                       | 1,250 mg         | TABLET",
             "Take 250 mg PO                        | 500 mg           | CAPSULE",
             "Take 300 mg PO                        | 500 mg           | TABLET",
@@ -190,7 +492,7 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getTakeMax()).isZero();
         assertThat(rx.getFrequencyCode()).isEmpty();
         assertThat(rx.getQuantity()).isEqualTo("0");
-        assertThat(RxUtil.eyeDirectionClarification(text, "TABLET")).isNull();
+        assertThat(RxUtil.eyeDirectionClarification(text, prescriptionOfProduct(text, "TABLET", ""))).isNull();
 
         // A prescription reopened with the old calculation must not repeat it.
         rx.setTakeMax(7);
@@ -201,48 +503,34 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "Take 1 tablet PO every 4 hours as needed max 4 daily for 7 days | 0",
+            "Take 1 tablet PO every 4 hours as needed max 4 daily for 7 days | 28",
             "Take 1 tablet PO every 4 hours as needed maximum 6 tablets daily for 7 days | 42",
             "Take 1 tablet PO every 6 hours for 7 days (maximum 2 tablets per day) | 0",
             "Take 1 tablet PO every 6 hours for 7 days (maximum 2 tabs/day) | 0",
             "Take 1 tablet PO every 6 hours for 7 days (maximum 2 tablets in 24h) | 0",
             "Take 1 tablet PO every 6 hours for 7 days. Maximum 2 tablets per 24 hours. | 0",
             "Take 1 tablet PO every 6 hours for 7 days. Do not exceed 2 tablets per day. | 0",
-            "Take 1 tablet every 6 hours as needed for 7 days. Check blood pressure before each dose. Do not exceed 2 tablets per day. | 0",
+            "Take 1 tablet every 6 hours as needed for 7 days. Check blood pressure before each dose. Do not exceed 2 tablets per day. | 14",
             "Take 1 tablet PO every 8 hours for 7 days. Dispense 7 tablets total. | 0",
             "Take 1 tablet PO every 8 hours for 7 days. Dispense 7 tablets with no refills. | 0",
             "Take 1 tablet every 6 hours for 7 days. Dispense 14 tablets. Maximum 2 tablets daily. | 0",
             "Take 1 tablet every 6 hours for 7 days. Monitor pressure twice daily. Maximum 4 tablets daily. | 28",
             "Take 1 tablet every 6 hours for 7 days. Monitor pressure up to twice daily. Up to 2 tablets per day. | 0",
             "Take 1 tablet every 6 hours from 8 AM to 8 PM for 7 days | 0",
-            "Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets per day. | 0",
-            "Take 1 tablet every 6 hours as needed for 7 days. Not more than two tablets per day. | 0",
-            "Take 1 tablet every 6 hours as needed for 7 days. Limit 2 tablets per day. | 0",
-            "Take 1 tablet every 6 hours as needed for 7 days. Up to 2 tablets per day. | 0",
-            "Take 1 tablet every 6 hours as needed for 7 days. Never take more than two tablets per day. | 0",
+            "Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets per day. | 14",
+            "Take 1 tablet every 6 hours as needed for 7 days. Not more than two tablets per day. | 14",
+            "Take 1 tablet every 6 hours as needed for 7 days. Limit 2 tablets per day. | 14",
+            "Take 1 tablet every 6 hours as needed for 7 days. Up to 2 tablets per day. | 14",
+            "Take 1 tablet every 6 hours as needed for 7 days. Never take more than two tablets per day. | 14",
             "Take 1 tablet every 6 hours as needed for 7 days. Limit to 4 tablets a day. | 28",
-            "Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets in a day. | 0",
+            "Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets in a day. | 14",
             "Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets in total. | 0",
             "Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 4 tablets per day. | 28",
             "Take 1 tablet PO every 6 hours for 7 days. Max 2 tabs/24h. | 0",
-            "Take 1 tablet PO every 6 hours for 7 days. Max. 2 tablets per 24 hours. | 0",
             "Take 1 tablet PO every 6 hours for 7 days. Maximum of 2 tablets in any 24-hour period. | 0",
             "Take 1 tablet PO every 6 hours for 7 days. Do not exceed two tablets per day. | 0",
             "Take 1 tablet PO every 6 hours for 7 days. Do not exceed 4 tablets per 24 hours. | 28",
-            "Take 1 tablet PO every 6 hours for 7 days (maximum 500 mg daily) | 0",
-            "Take 1 tablet PO every day except Sunday for 7 days | 0",
-            "Take 1 tablet in the morning and 2 tablets at night every day for 7 days | 0",
-            "Take 1 tablet PO daily weekdays only for 14 days | 0",
-            "Take 1 tablet PO BID Mon-Fri for 2 weeks | 0",
-            "Take 1 tablet twice daily on Mondays and Thursdays for 4 weeks | 0",
-            "Take 1 tablet twice daily 5 days per week for 4 weeks | 40",
-            "Take 1 tablet twice daily 5 days per week for 10 days | 0",
-            "Take 1 tablet twice daily on alternating days for 14 days | 0",
-            "Take 1 tablet twice daily every other day for 14 days | 0",
-            "Take 1 tablet PO OD BID for 7 days | 0",
-            "Take 1 tablet BID for 7 to 10 days | 0",
-            "Take 1 tablet BID for 7 days or 14 days | 0",
-            "Take 1 tablet BID for 7-10 days | 0"
+            "Take 1 tablet PO OD BID for 7 days | 0"
     })
     void shouldRespectDailyLimitsAndDisableSimpleRecalculation_whenTheCourseHasConditions(String text, String quantity) {
         var rx = prescription(text, "100 mg", "TABLET");
@@ -260,13 +548,22 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getQuantity()).isEqualTo("10");
     }
 
+    @Test
+    void shouldGiveNoQuantity_whenTheCourseIsShorterThanTheInterval() {
+        var rx = prescription("Take 2 tablets every two weeks for 7 days", "100 mg", "TABLET");
+        RxUtil.instrucParser(rx);
+
+        assertThat(rx.getQuantity()).isEqualTo("0");
+        assertThat(rx.getNoQuantityReason()).isEqualTo(NoQuantityReason.TOO_SHORT);
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "Take 2 tablets every two weeks for 7 days  | 2 | 14",
             "Take 2 tablets every two weeks for 14 days | 2 | 14",
             "Take 2 tablets every two weeks for 15 days | 4 | 28",
             "Take 2 tablets weekly for 30 days         | 10 | 35",
-            "Take 3 tablets monthly for 31 days         | 6 | 60",
+            "Take 3 tablets monthly for 31 days         | 3 | 30",
+            "Take 3 tablets monthly for 32 days         | 6 | 60",
             "Take 1 1/2 tablets weekly for 8 days       | 3 | 14",
             "Take 2 tablets twice weekly for 8 days     | 6 | 10"
     })

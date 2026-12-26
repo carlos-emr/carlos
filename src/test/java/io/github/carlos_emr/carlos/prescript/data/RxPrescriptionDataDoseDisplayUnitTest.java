@@ -72,12 +72,43 @@ class RxPrescriptionDataDoseDisplayUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"null, Week", "0.5, Week", "1.0, Week", "1.5, Weeks", "2.5, Weeks"})
+    @CsvSource({"0.5, Week", "1.0, Week", "1.5, Weeks", "2.5, Weeks"})
     void shouldDisplayFractionalDuration_whenTheCourseIsWrittenInWeeks(String duration, String unit) {
         var rx = prescription(1f, 1f);
         rx.setDuration(duration);
         rx.setDurationUnit("W");
         assertThat(rx.getRxDisplay()).startsWith("FAKE BRAND 1 BID " + duration + " " + unit);
+    }
+
+    @Test
+    @DisplayName("should omit missing or zero frequency, duration, and quantity in getRxDisplay")
+    void shouldOmitMissingOrZeroFields_inRxDisplay() {
+        var rx = new RxPrescriptionData().newPrescription("999998", 817263);
+        rx.setBrandName("FAKE CREAM");
+        rx.setTakeMin(0f);
+        rx.setTakeMax(0f);
+        rx.setFrequencyCode(null);
+        rx.setDuration("0");
+        rx.setDurationUnit("D");
+        rx.setQuantity("0");
+        rx.setRepeat(0);
+
+        String display = rx.getRxDisplay();
+        assertThat(display)
+                .startsWith("FAKE CREAM")
+                .doesNotContain("null")
+                .doesNotContain("0 Day")
+                .doesNotContain("0 Qty")
+                .contains("Repeats: 0");
+        assertThat(rx.getFullFrequency()).doesNotContain("null");
+
+        rx.setDuration("null");
+        rx.setQuantity(null);
+        assertThat(rx.getRxDisplay())
+                .doesNotContain("null")
+                .doesNotContain("Day")
+                .doesNotContain("Qty")
+                .contains("Repeats: 0");
     }
 
     @Test

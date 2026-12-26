@@ -99,6 +99,15 @@ cannot hold a notice of their own. The top-level [`REUSE.toml`](REUSE.toml) does
 the same for repository settings and AI instructions, under AGPL-3.0-or-later.
 A file that is not listed keeps its original terms.
 
+## Test Directions From Other People
+
+[`src/test/resources/prescript/sig/`](src/test/resources/prescript/sig/README.md)
+holds prescription directions published by David Selby (doseminer), HL7 (FHIR),
+Karystianis et al. 2016, McTaggart et al. 2018, NHS Digital, Kocabiyikoglu et al.
+2022 (PxCorpus) and the U.S. Food and Drug Administration. The `REUSE.toml` of that
+folder names the copyright and licence of each file. Its `README.md` gives credit
+and says what was changed.
+
 ## Documentation
 
 Pages, screenshots and result tables added to `docs/` since February 2026 are

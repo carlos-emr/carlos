@@ -128,4 +128,50 @@ class RxUtilPrivacyUnitTest extends CarlosUnitTestBase {
             assertThat(bean.getStashItem(0).getSpecial()).isEqualTo(CLINICAL_TEXT);
         }
     }
+
+    @Test
+    @DisplayName("should strip legacy dispensing tokens linearly and keep previous instructions private")
+    void shouldStripLegacyDispensingTokensLinearly_whenLoadingPreviousInstructions() {
+        var drugDao = mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, drugDao);
+        RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "999998", 123);
+        rx.setBrandName("Synthetic Drug");
+        rx.setRegionalIdentifier("01234567");
+        String longDigits = "0".repeat(25_000);
+        when(drugDao.findByParameter("regional_identifier", "01234567", 123, "999998")).thenReturn(
+                java.util.List.of(
+                        new Object[]{"Synthetic Drug\nTake 1 tab BID Qty:30 tabs Repeats:2 Mitte:30d", "with food"},
+                        new Object[]{"Synthetic Drug\nTake 1 tab BID Qty:" + longDigits + "! Repeats:0", ""}));
+
+        var results = org.junit.jupiter.api.Assertions.assertTimeout(
+                java.time.Duration.ofMillis(1000),
+                () -> RxUtil.getPreviousInstructions(rx, 123, "999998"));
+
+        // Both rows must come back stripped: the ordinary one alone would satisfy a contains()
+        // check even if the long quantity kept its "Qty:" field.
+        assertThat(results).extracting(m -> m.get("instruction"))
+                .containsExactlyInAnyOrder("Take 1 tab BID", "Take 1 tab BID !");
+    }
+
+    @Test
+    @DisplayName("should log only exception class when stash uniqueness check fails")
+    void shouldLogOnlyExceptionClass_whenStashUniquenessCheckThrows() {
+        RxSessionBean bean = mock(RxSessionBean.class);
+        when(bean.getStashSize()).thenReturn(1);
+        when(bean.getStashItem(0)).thenThrow(new IllegalStateException("private-stash-detail"));
+        RxPrescriptionData.Prescription customRx = new RxPrescriptionData.Prescription(1, "999998", 123);
+        customRx.setCustomName("Synthetic Custom");
+        RxPrescriptionData.Prescription brandRx = new RxPrescriptionData.Prescription(2, "999998", 123);
+        brandRx.setBrandName("Synthetic Brand");
+
+        try (LogCapture logs = LogCapture.forLogger(RxUtil.class)) {
+            assertThat(RxUtil.isRxUniqueInStash(bean, customRx)).isTrue();
+            // One diagnostic per call: an empty or shorter list must not pass as "nothing leaked".
+            assertThat(logs.messages()).hasSize(1);
+            assertThat(RxUtil.isRxUniqueInStash(bean, brandRx)).isTrue();
+            assertThat(logs.messages()).hasSize(2);
+            assertThat(logs.messages())
+                    .allSatisfy(msg -> assertThat(msg).contains("IllegalStateException").doesNotContain("private-stash-detail"));
+        }
+    }
 }

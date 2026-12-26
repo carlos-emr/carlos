@@ -1543,3 +1543,31 @@ stay at 100% on all three metrics, now bound to these sources;
 `BillingShortcutPg2Service` has 195 changed executable lines. No floor was
 lowered and no waiver was added.
 [Measured evidence](../../scripts/coverage/evidence/9c8aed0bcc5bf1c787130166210f48369455fa43a85890b34e18493736b68805.json)
+
+PR #7327 (the `prescript.sig` direction parser, `StagedSig` / `RxDraftVersion`
+consolidation, prescribing editors and downstream medication callers) was
+measured at `ba46e75bc`, with `release/2026.08` (`e20ad5883`) merged in, on
+OpenJDK 25 in Ubuntu 24.04 using a focused H2 Surefire + JaCoCo 0.8.16 run
+(`io.github.carlos_emr.carlos.prescript.**.*Test` plus
+`CdsExportMedicationMapperUnitTest`, `EctDisplayRx2ActionTitleUnitTest`,
+`MedicationBlockLoaderUnitTest`, `BundledDatabaseApSqlUnitTest`,
+`MutatorActionGetRejectionContractUnitTest`, and
+`OscarResourcesBundleParseTest`): 7,648 test cases with zero failures, errors
+or skips. The importer binds all 113 PR-changed Java sources to their final
+blobs (`100` added sources: 99 executable sources given their initial floors at
+measured values plus `prescript/sig/package-info.java` recorded as a documented
+nonexecutable exclusion; `13` pre-existing modified sources), removes the
+orphaned draft tombstone `SigClause.java.json`, and prunes 20 unreferenced
+intermediate PR-draft evidence files. Against `origin/release/2026.08`, floors
+are raised for `RxChooseDrug2Action` (70.15% lines, 67.05% instructions, 56.25%
+branches), `RxInstructionPolicy` (98.99% lines, 99.27% instructions, 96.15%
+branches whole-file; 100% across all 66 changed lines), and
+`RxViewScript2Action` (91.40% instructions), while higher pre-existing floors
+are retained on `MedicationBlockLoader`, `CdsExportMedicationMapper`,
+`EctDisplayRx2Action`, `RxPrescriptionData`, `UniqueMedicationList`,
+`RxAddFavorite2Action`, `RxSessionBean`, `RxWriteScript2Action`,
+`PrescriptionDispensingFooter`, and `RxUtil`, which the release-lane union must
+still meet. No `origin/release/2026.08` floor is lowered, no waiver is added,
+and the 529 unreviewed zero floors are unchanged. This focused measurement does
+not qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa.json)

@@ -1,0 +1,103 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.prescript.sig;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Reads the number of tablets or capsules that the directions order the pharmacy to dispense
+ * ({@code dispense 30 tablets}) and checks a proposed quantity against it.
+ *
+ * <p>Only a complete order counts: {@code dispense 7 tablets weekly} and {@code dispense 2 tablets for travel} say
+ * something else than how many are supplied in all.
+ *
+ * @since 2026-12-20
+ */
+public final class DispenseCountParser {
+
+    private DispenseCountParser() {
+    }
+
+    /**
+     * Whether the directions order another number of tablets or capsules than the proposed one.
+     *
+     * <p>Directions that are too long to read never conflict: this check runs before a prescription is issued and must
+     * not block it (owner decision D3).
+     *
+     * @param written  String the directions, possibly {@code null}
+     * @param proposed BigDecimal the proposed quantity, or {@code null}
+     * @param unit     String the unit recorded for the quantity, or {@code null} for a bare number
+     * @return boolean {@code true} when an ordered count differs
+     */
+    public static boolean conflicts(String written, BigDecimal proposed, String unit) {
+        SigText text = SigText.of(written);
+        if (proposed == null || text.tooLong() || unit != null && !unit.isBlank()
+                && !isCounted(DoseUnit.of(SigLexer.tokenize(unit).at(0).word()))) {
+            return false;
+        }
+        List<ExactAmount> counts = ordered(SigLexer.tokenize(text.text()));
+        if (counts.isEmpty()) {
+            return false;
+        }
+        ExactAmount quantity = proposed.signum() == 0 ? ExactAmount.ZERO : ExactAmount.ofBounded(proposed);
+        if (quantity == null) {
+            return true;
+        }
+        return counts.stream().anyMatch(count -> !count.sameValue(quantity));
+    }
+
+    /**
+     * The numbers of tablets or capsules that the directions order.
+     *
+     * @param tokens SigTokens the directions
+     * @return List of ExactAmount the numbers in written order
+     */
+    static List<ExactAmount> ordered(SigTokens tokens) {
+        List<ExactAmount> counts = new ArrayList<>();
+        for (int i = 0; !tokens.isEnd(i); i++) {
+            if (!tokens.is(i, "dispense", "dispensed", "disp", "mitte", "qty", "quantity")) {
+                continue;
+            }
+            int count = tokens.skip(i + 1, ".", ":");
+            if (tokens.isNumber(count) && isCounted(DoseUnit.of(tokens.at(count + 1).word()))
+                    && isComplete(tokens, count + 2)) {
+                counts.add(tokens.at(count).value());
+            }
+        }
+        return counts;
+    }
+
+    private static boolean isCounted(DoseUnit.Written unit) {
+        return unit != null && (unit.unit() == DoseUnit.TABLET || unit.unit() == DoseUnit.CAPSULE);
+    }
+
+    /** {@code for 7 days} and {@code , 1 refill} may follow the number of tablets that are supplied in all. */
+    private static boolean isComplete(SigTokens tokens, int next) {
+        boolean refills = tokens.is(next, ",", "(", "with") && (tokens.is(next + 1, "no") || tokens.isNumber(next + 1))
+                && tokens.is(next + 2, "repeat", "repeats", "refill", "refills");
+        return refills || tokens.isEnd(next) || tokens.is(next, ")", ".", ";", "\n", "total")
+                || tokens.is(next, "for") && tokens.isNumber(next + 1);
+    }
+}

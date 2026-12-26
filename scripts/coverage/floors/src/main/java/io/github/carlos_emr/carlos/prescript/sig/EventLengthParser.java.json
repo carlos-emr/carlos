@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/EventLengthParser.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 42,
+    "lines": 100.0,
+    "instructions": 98.96238651102465,
+    "branches": 90.69767441860465,
+    "sourceBlob": "36bc04ebaae49f397eb46c67e310f1bddcd2dcd3"
+  },
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+}

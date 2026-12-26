@@ -60,8 +60,41 @@ public final class PrescriptionDispensingFooter {
             + "|" + String.join("|", QUANTITY_TENS) + "|hundred|thousand|million|billion|trillion)[\\h-]++(?:and[\\h-]++)?+)++",
             Pattern.CASE_INSENSITIVE);
     private static final String LIMITED_USE_LABEL = "LU Code:";
+    private static final String FOOTER_LABELS = "(?:Qty(?:/Mitte)?|Mitte|Qt\u00e9/Mitte|Cant/Mitte|Qtd/Mitte|"
+            + "Ilo\u015b\u0107/Mitte|Repeats|R\u00e9p\u00e9titions|Repite|Repeti\u00e7\u00f5es|ponownie)\\h*+:";
+    private static final Pattern SUMMARY_FOOTER = Pattern.compile(
+            "(?:^|\\s)(?:Refill\\h*+:\\h*+)?+" + FOOTER_LABELS + ".*+",
+            WRITTEN_LABEL_FLAGS | Pattern.DOTALL);
+    private static final Pattern DISPENSING_LINE = Pattern.compile(
+            "^\\h*+(?:Refill\\h*+:\\h*+)?+" + FOOTER_LABELS + ".*+$",
+            WRITTEN_LABEL_FLAGS);
 
     private PrescriptionDispensingFooter() {
+    }
+
+    /**
+     * Strips any trailing localized quantity, mitte, repeat, or refill dispensing footer from a
+     * medication summary outline.
+     *
+     * @param text String summary outline, possibly {@code null}
+     * @return String trimmed summary without trailing dispensing metadata, or empty when {@code null}
+     */
+    public static String stripSummaryFooter(String text) {
+        if (text == null) {
+            return "";
+        }
+        return SUMMARY_FOOTER.matcher(text).replaceFirst("").trim();
+    }
+
+    /**
+     * Returns whether a single line of written directions is a dispensing metadata footer line
+     * (localized quantity, mitte, repeats, or refill line).
+     *
+     * @param line String single line of directions, possibly {@code null}
+     * @return boolean {@code true} if the line is a dispensing metadata line
+     */
+    public static boolean isDispensingLine(String line) {
+        return line != null && DISPENSING_LINE.matcher(line).matches();
     }
 
     private record Footer(int start, int amountStart, int amountEnd, int repeatStart, int repeatEnd, int end) {

@@ -1,0 +1,511 @@
+directions	form	strength	name	quantity	reason	dose	frequency	length	question	working	reader	note	2026.08	change	gap
+1 tab PO daily x 90 days	TABLET	5 MG	AMLODIPINE	90		1	OD	90 D		1*1*90	same		same		
+Take 1 capsule by mouth every morning for 3 months.	CAPSULE	10 MG	RAMIPRIL	90		1	QAM	3 M		1*1*90	same		none (1, -, 3 M)	times-of-the-day	
+HCTZ 12.5 mg (1/2 tab) po qam x 100 days	TABLET	25 MG	HYDROCHLOROTHIAZIDE	50		0.5	qam	100 D		0.5*1*100	same		none (-, qam, 100 D)	dose-wording	
+8 mg od x 2 wks, then 16 mg od x 10 wks. Recheck BP + lytes in 4 wks	TABLET	8 MG	CANDESARTAN	154		1	OD	84 D		1*1*14+2*1*70	same		none (-, -, -)	steps	
+1 TAB OD. HOLD IF SBP < 100 OR DIZZY. 90 DAYS, 3 REFILLS	TABLET	4 MG	PERINDOPRIL	90		1	OD	90 D		1*1*90	same		same		
+metoprolol 25mg bid x 30d	TABLET	50 MG	METOPROLOL	30		0.5	bid	30 D		0.5*2*30	same		none (-, bid, 30 D)	strength-converts	
+1 tab with breakfast, 3 month supply. You will pee more for the first 2 weeks	TABLET	1.25 MG	INDAPAMIDE	90		1	QAM	3 M		1*1*90	same	Conservative parser gap (D10): remark or clause contains unparsed dosing/numeric text.	none (1, -, 3 M)	times-of-the-day	none
+1/4 tab (12.5 mg) once a day for 12 weeks	TABLET	50 MG	CHLORTHALIDONE	21		0.25	OD	12 W		0.25*1*84	same		same		
+i tab po od\nM: 90\nR: 3	TABLET	80 MG / 12.5 MG	TELMISARTAN / HYDROCHLOROTHIAZIDE	90		1	OD			90	same		none (-, OD, -)	written-count	
+Start 30 mg daily. If home BP still over 135/85 after 2 weeks go up to 60 mg daily. 90 days.	TABLET (EXTENDED-RELEASE)	30 MG	NIFEDIPINE	none	MAY_CHANGE	1	OD	90 D			same		none (-, -, 90 D)	fields-filled	
+STOP the 5 mg pills. New dose 10 mg daily x 30 days, see me before you run out	TABLET	10 MG	AMLODIPINE	30		1	OD	30 D		1*1*30	same		none (-, OD, 30 D)	strength-converts	
+1 tab 2x/day for 1 month, do not stop suddenly	TABLET	100 MG	LABETALOL	60		1	BID	1 M		1*2*30	same		same		
+Sig: 1 T PO QHS X 60 D	TABLET	2 MG	TERAZOSIN	60		1	QHS	60 D		1*1*60	same		none (-, QHS, 60 D)	dose-wording	
+One-half tablet in the morning and one-half tablet at supper for eight weeks	TABLET	12.5 MG	CARVEDILOL	56		0.5	BID	8 W		(0.5+0.5)*56	same		none (1-0.5, -, -)	times-of-the-day	
+Metformin 500 mg 1 tab BID with meals x 90 days	TABLET	500 MG	METFORMIN	180		1	BID	90 D		1*2*90	same		none (-, BID, 90 D)	name-is-no-dose	
+Week 1: 500 mg with supper\nWeek 2: 500 mg BID\nWeeks 3-12: 1000 mg BID	TABLET	500 MG	METFORMIN	301		1	QPM	84 D		1*1*7+1*2*7+2*2*70	same		none (-, BID, -)	steps	
+Take 2 tablets with breakfast and 1 tablet with supper for 13 weeks	TABLET	2.5 MG	GLYBURIDE	273				13 W		(2+1)*91	same		none (2, -, 13 W)	different-doses	
+60 mg qam with breakfast, 30 days + 5 RF	TABLET (EXTENDED-RELEASE)	30 MG	GLICLAZIDE MR	60		2	qam	30 D		2*1*30	same		same		
+one po daily   Mitte 3/12	TABLET	10 MG	JARDIANCE	90		1	OD	3 M		1*1*90	same		none (1, OD, -)	length-wording	
+3 mg daily x 30 days then increase to 7 mg daily	TABLET	3 MG	RYBELSUS	none	STRENGTH	1					same		none (-, -, -)	fields-filled	
+1 tab before breakfast, 1 before lunch and 1 before supper x 30 days. No meal = no tablet!	TABLET	1 MG	REPAGLINIDE	90		1	TID	30 D		(1+1+1)*30	same		none (1, -, 30 D)	times-of-the-day	
+Test sugar before breakfast and 2 hrs after supper, 90 days	STRIP		BLOOD GLUCOSE TEST STRIPS	none	NO_DOSE						(1+1)*90		none (-, -, 90 D)	fields-emptied	
+1 tab daily x 90 days, on top of your metformin 1000 mg twice a day	TABLET	100 MG	SITAGLIPTIN	90		1	OD	90 D		1*1*90	same	Conservative parser gap (D10): remark or clause contains unparsed dosing/numeric text.	none (1, -, 90 D)	frequency-wording	none
+10 units sc at hs, go up 1 unit every night until fasting sugar under 7	SOLUTION	100 UNIT / ML	INSULIN GLARGINE	none	DOSE_IN_UNITS						same		none (10, -, -)	fields-emptied	
+1 tab at bedtime x 1 year	TABLET	20 MG	ATORVASTATIN	365		1	QHS	365 D		1*1*365	same		none (1, -, -)	times-of-the-day	
+5 mg Mon/Wed/Fri x 12 weeks (cramps on daily dosing)	TABLET	5 MG	ROSUVASTATIN	36		1	3 days weekly	12 W		1*3*12	same		none (1, -, 12 W)	days-of-the-week	
+Dispense ninety (90) tablets. Take one daily.	TABLET	10 MG	EZETIMIBE	90		1	OD			90	same		none (1, OD, -)	written-count	
+1 cap daily with the biggest meal of the day x 6 weeks then lipid panel	CAPSULE	200 MG	FENOFIBRATE	42		1	OD	6 W		1*1*42	same		none (-, -, -)	dose-wording	
+0.075 mg daily on empty stomach, 30-60 min before breakfast, 4 h apart from iron/calcium. 90 days	TABLET	75 MCG	LEVOTHYROXINE	90		1	OD	90 D		1*1*90	same		same		
+1 tab daily Mon to Sat, 2 tabs on Sunday x 12 weeks	TABLET	50 MCG	SYNTHROID	96				12 W		(1*6+2*1)*12	same		none (1, -, 12 W)	days-of-the-week	
+15 mg od x 4 wks, 10 mg od x 4 wks, 5 mg od x 4 wks. CBC if fever or sore throat	TABLET	5 MG	METHIMAZOLE	168		3	OD	84 D		(3+2+1)*28	same		none (3, -, -) asks	steps	
+take 1 daily, repeat TSH in 6-8 weeks	TABLET	100 MCG	LEVOTHYROXINE	none	NO_LENGTH	1	OD				same		same		
+40 mg daily 1/2 hour before breakfast x 8 weeks	TABLET (DELAYED-RELEASE)	40 MG	PANTOPRAZOLE	56		1	OD	8 W		1*1*56	same		same		
+1 TAB BID X 4 WEEKS THEN 1 TAB DAILY X 4 WEEKS THEN STOP	TABLET (DELAYED-RELEASE)	20 MG	RABEPRAZOLE	84		1	BID	56 D		1*2*28+1*1*28	same		same		
+10-20 mL pc + hs prn x 2 weeks	SUSPENSION		GAVISCON	1120		10-20	QID	2 W		20*(3+1)*14	same		none (10-20, -, 2 W)	range-at-the-highest	
+1 g QID (1 hr befor meals and at hs) x 4 weeks	TABLET	1 G	SUCRALFATE	112		1	QID	4 W		1*4*28	same		same		
+20mg BID PRN heartburn x30 days	TABLET	20 MG	FAMOTIDINE	60		1	BID	30 D		1*2*30	same		same		
+10 mg tid ac x 14/7	TABLET	10 MG	DOMPERIDONE	42		1	tid	14 D		1*3*14	same		same		
+2 week trial: 1 cap every morning. Stop if no help	CAPSULE (DELAYED-RELEASE)	30 MG	LANSOPRAZOLE	14		1	QAM	2 W		1*1*14	same		none (2, -, 2 W)	times-of-the-day	
+Metronidazole 500 mg qid x 14 days with the other 3 H pylori meds. No alcohol until 48 h after last pill	TABLET	250 MG	METRONIDAZOLE	112		2	qid	14 D		2*4*14	same		none (-, qid, 14 D)	strength-converts	
+1 tab bid cc for 5 days then bid prn for 5 more days	TABLET	500 MG	NAPROXEN	20		1	bid	10 D		1*2*5+1*2*5	same		none (-, -, -)	steps	
+400mg q6-8h prn pain x 5d w food	TABLET	400 MG	IBUPROFEN	20		1	q6-8h	5 D		1*4*5	same		none (1, -, 5 D)	range-at-the-highest	
+1-2 tabs q4-6h prn, max 8 tabs/24h, x 5 days	TABLET	500 MG	ACETAMINOPHEN	40		1-2	q4-6h	5 D		40	same	Owner decision 3: PRN capped at written maximum in whole doses.	none (1-2, q4-6h, 5 D)	up-to-the-maximum	
+2 tabs q8h x 2 weeks for OA knee, max 6 tabs per day	TABLET (EXTENDED-RELEASE)	650 MG	TYLENOL ARTHRITIS PAIN	84		2	q8h	2 W		2*3*14	same		same		
+1-2 tabs q6h prn severe pain\n#20, no refills	TABLET	300 MG / 30 MG / 15 MG	TYLENOL WITH CODEINE NO. 3	20		1-2	q6h			20	same		none (1-2, q6h, -)	written-count	
+Apply 2 g to R knee QID x 14 days	GEL	1.16 %	DICLOFENAC DIETHYLAMINE	112		2	QID	14 D		2*4*14	same		same		
+5-10 mg hs prn spasm x 7 nights. Drowsy - no driving	TABLET	10 MG	CYCLOBENZAPRINE	7		0.5-1	QHS	7 D		1*1*7	same		none (0.5-1, -, -)	range-at-the-highest	
+300 mg hs x 3 days, then 300 mg BID x 3 days, then 300 mg TID. Total 30 days.	CAPSULE	300 MG	GABAPENTIN	81		1	QHS	30 D		1*1*3+1*2*3+1*3*24	same		none (-, -, -)	steps	
+10 mg qhs, may increase by 10 mg weekly as tolerated	TABLET	10 MG	AMITRIPTYLINE	none	MAY_CHANGE	1	qhs				same		none (1, -, -)		
+2 tabs STAT, 1 tab 1 h later, then 1 tab BID x 5 days starting tomorrow	TABLET	0.6 MG	COLCHICINE	13		2		7 D		2+1+1*2*5	same		none (-, -, -)	steps	
+200 mg od-bid x 14 days	CAPSULE	200 MG	CELECOXIB	28		1	OD-bid	14 D		1*2*14	same		14 (1, OD, 14 D)	frequency-wording	
+1 mg q4h prn x 3 days, max 6 mg/day, keep locked up	TABLET	1 MG	HYDROMORPHONE	18		1	q4h	3 D		1*6*3	same		none (1, q4h, 3 D)	up-to-the-maximum	
+1 tab at onset of migraine, may repeat x1 after 2 hrs, max 2 tabs in 24 h. Mitte: 12	TABLET	100 MG	SUMATRIPTAN	12		1				12	same		none (1, -, -)	written-count	
+1 patch to low back, 12 hours on 12 hours off x 10 days	PATCH	5 %	LIDOCAINE	10		1	OD	10 D		1*1*10	same		none (1, -, 10 D)	frequency-wording	
+1 patch every 7 days x 4 weeks. Rotate sites.	PATCH	5 MCG / HOUR	BUPRENORPHINE	4		1	Q1Week	4 W		1*4	same		same		
+1 tab daily starting 2 days before the trip, every day while away (14 days) and for 7 days after you get home	TABLET	250 MG / 100 MG	ATOVAQUONE / PROGUANIL	none	UNREAD_TEXT: for 7 days after you get home	1	OD				1*(2+14+7)		2 (1, OD, 2 D)	belongs-to-something-else	
+Amox 500 TID x 7d	CAPSULE	500 MG	AMOXICILLIN	21		1	TID	7 D		1*3*7	same		10500 (500, TID, 7 D)	name-is-no-dose	
+Take one tablet (875/125) every 12 hours with food for 10 days. Finish all of it even if you feel beter.	TABLET	875 MG / 125 MG	AMOXICILLIN / CLAVULANIC ACID	20		1	Q12H	10 D		1*2*10	same		same		
+100mg bid x5 days for UTI. Come back if fever or no better in 3 days	CAPSULE	100 MG	MACROBID	10		1	bid	5 D		1*2*5	same		same		
+1 sachet in 125 mL cold water x 1 dose	POWDER FOR SOLUTION	3 G	FOSFOMYCIN	1		1				1	same		none (1, -, -)	single-dose	
+1 DS TAB BID X 3 DAYS	TABLET	800 MG / 160 MG	SULFAMETHOXAZOLE / TRIMETHOPRIM	6		1	BID	3 D		1*2*3	same		same		
+500 mg day 1, then 250 mg daily days 2-5	TABLET	250 MG	AZITHROMYCIN	6		2	OD	5 D		2+1*4	same		none (-, -, -)	steps	
+1 g po x 1 dose now. Partner needs tx too. No sex x 7 days	TABLET	250 MG	ZITHROMAX	4		4				4	same		none (4, -, 7 D)	single-dose	
+2 caps on the first day then 1 cap daily for 6 more days. Avoid sun	CAPSULE	100 MG	DOXYCYCLINE	8		2	OD	7 D		2+1*6	same		none (-, -, -)	steps	
+Cephalexin 500 mg\ni cap qid\n7/7	CAPSULE	500 MG	CEPHALEXIN	28		1	qid	7 D		1*4*7	same		none (-, qid, 7 D)	name-is-no-dose	
+1 g TID x 7 days, start today - rash < 72h	TABLET	500 MG	VALACYCLOVIR	42		2	TID	7 D		2*3*7	same		same		
+2 grams now and 2 grams 12 hrs later for cold sore	TABLET	500 MG	VALTREX	8		4		2 D		4+4	same		none (4, -, -)	steps	
+1 cap today, repeat in 72 hrs if still itchy	CAPSULE	150 MG	FLUCONAZOLE	2		1				1+1	same, unsure		none (1, -, -)	single-dose	
+1 tab dialy x 12 wks, LFTs at 6 wks	TABLET	250 MG	TERBINAFINE	84		1	OD	12 W		1*1*84	same		none (1, -, -)	misspelt	
+x 5 nights: 1 applicatorful PV qhs	GEL	0.75 %	METRONIDAZOLE	5		1	qhs	5 D		1*1*5	same		none (-, qhs, -)	dose-wording	
+Pen V 600mg BID x 10 days for strep	TABLET	300 MG	PENICILLIN V	40		2	BID	10 D		2*2*10	same		none (-, BID, 10 D)	strength-converts	
+1 tab q6h x 48 hrs after IUD insertion, with food	TABLET	400 MG	IBUPROFEN	8		1	q6h	2 D		1*4*2	same		none (1, q6h, -)	length-wording	
+4 gtts AS BID x 7 days	DROPS	0.3 % / 0.1 %	CIPRODEX	56		4	BID	7 D		4*2*7	same		same		
+1-2 drops to both eyes q4h x 7 days	DROPS	0.3 %	TOBRAMYCIN	168		1-2	q4h	7 D		2*6*7*2	same		same		
+1 gtt OD TID x 7 d, no contacts until clear	DROPS	0.5 %	MOXIFLOXACIN	21		1	TID	7 D		1*3*7	same		same		
+cloxacilin 500mg qid for 7 to 10 days, empty stomach	CAPSULE	500 MG	CLOXACILLIN	40		1	qid	10 D		1*4*10	same		none (-, qid, -)	strength-converts	
+aply tid x 7 days to sores on chin	CREAM	2 %	FUSIDIC ACID	none	NO_DOSE		tid	7 D			1*3*7		none (-, tid, 7 D)	fields-emptied	
+apply inside both nostrils BID x 5 days	OINTMENT	2 %	MUPIROCIN	none	NO_DOSE		BID	5 D			1*2*5*2		same		
+500,000 units (5 mL) swish and swallow qid x 10/7	SUSPENSION	100000 UNIT / ML	NYSTATIN	200		5	qid	10 D		5*4*10	same		none (-, qid, 10 D)	dose-wording	
+Apply neck to toes at bedtime, wash off after 8-14 hours. Repeat in 1 week.	CREAM	5 %	PERMETHRIN	none	NO_DOSE		QHS				1+1		none (-, -, -)	fields-filled	
+2 nirmatrelvir + 1 ritonavir tabs together BID x 5 days. Hold your statin until 3 days after	TABLET	150 MG / 100 MG	PAXLOVID	none	UNREAD_TEXT: 2 nirmatrelvir		BID	5 D			(2+1)*2*5, unsure		20 (2, BID, 5 D)	word-not-understood	
+1 sachet to warts 3 nights a week x 16 wks, wash off in 6-10 hrs	CREAM	5 %	IMIQUIMOD	48		1	3 days weekly	16 W		1*3*16	same		none (1, -, -)	days-of-the-week	
+Apply BID x 3 days then 4 days off, 4 cycles	SOLUTION	0.5 %	PODOFILOX	none	NO_DOSE		BID 3 days of 7	28 D			1*2*3*4		none (-, -, -)	fields-filled	
+Paint on toenail nightly x 48 weeks, take off with alcohol every 7 days	SOLUTION	8 %	CICLOPIROX	none	NO_DOSE		QHS	48 W			1*1*336		none (-, Q1Week, 48 W)	fields-emptied	
+800 mg 5 times a day x 7 days	TABLET	400 MG	ACYCLOVIR	70		2	5 times daily	7 D		2*5*7	same		same		
+500 mg TID x 10 days, liquid please, can't swallow pills	POWDER FOR SUSPENSION	250 MG / 5 ML	AMOXICILLIN	300		10	TID	10 D		10*3*10	same		none (-, TID, 10 D)	strength-converts	
+1 tab BID x 10 days, #14	TABLET	500 MG	CEFUROXIME	none	DISPENSED_DIFFERS	1	BID	10 D			same		20 (1, BID, 10 D)	pharmacy-count-differs	
+1 tab at 8 am and 8 pm until finished (10 days)	TABLET	500 MG	CEFPROZIL	20		1	BID	10 D		1*2*10	same		none (1, -, 10 D)	times-of-the-day	
+tabs ii po od w food x 7d	TABLET (EXTENDED-RELEASE)	500 MG	BIAXIN XL	14		2	OD	7 D		2*1*7	same		none (-, OD, 7 D)	dose-wording	
+1 tab PO BID x 7 days (#14)	TABLET	500 MG	CIPROFLOXACIN	14		1	BID	7 D		1*2*7	same		same		
+1 tab daily x 21 days, 7 days off. 6 cycles	TABLET	0.15 MG / 0.03 MG	MARVELON 21	126		1	21 days of 28	168 D		1*21*6	same		21 (1, OD, 21 D)	cycles	
+1 patch weekly x 3 wks then 1 wk patch-free, x 3 cycles	PATCH		EVRA	9		1	Q1Week 21 days of 28	84 D		1*3*3	same		none (-, -, -)	cycles	
+Insert 1 ring PV, leave in 3 weeks, out 1 week, then a new one. Disp: 13 rings	RING (SLOW-RELEASE)		NUVARING	none	UNREAD_TEXT: 1	1					13		none (-, -, -)	fields-filled	
+1 tab same time every day, no break between packs, 84 days. If > 3 h late use condoms x 48 h	TABLET	0.35 MG	NORETHINDRONE	84		1	OD	84 D		1*1*84	same		same		
+Take 1 tab as soon as possible, within 72 h of unprotected sex. One dose only.	TABLET	1.5 MG	PLAN B	1		1				1	same		none (1, -, -)	single-dose	
+150 mg IM q12 weeks x 4 doses	SUSPENSION	150 MG / ML	DEPO-PROVERA	4		1	every 84 days			1*4	same		none (-, -, -)	strength-converts	
+2 pumps to inner arm every morning for 60 days	GEL	0.06 %	ESTROGEL	120		2	QAM	60 D		2*1*60	same		none (2, -, 60 D)	times-of-the-day	
+Change patch twice weekly (Mon + Thurs) x 12 weeks	PATCH	50 MCG / 24 HOUR	ESTRADOT	24		1	2 days weekly	12 W		1*2*12	same		none (-, -, 12 W)	days-of-the-week	
+200 mg hs days 1-14 of each month x 3 months	CAPSULE	100 MG	PROGESTERONE	84		2	14 days monthly	3 M		2*14*3	same		none (2, -, 3 M)	cycles	
+1 tab PV nightly x 2 weeks then 1 tab PV twice a week x 10 weeks	TABLET	10 MCG	VAGIFEM	34		1	QHS	84 D		1*14+1*2*10	same		none (-, -, -)	steps	
+2 tabs TID while flow is heavy, max 5 days per period. Dispense 90	TABLET	500 MG	TRANEXAMIC ACID	90		2	TID			90	same, unsure		none (2, TID, 5 D)	written-count	
+To bring on a period: 10 mg daily x 10 days	TABLET	10 MG	PROVERA	10		1	OD	10 D		1*1*10	same		none (-, OD, 10 D)	strength-converts	
+25 mg daily x 7 days, 50 mg x 7 days, 75 mg x 7 days then 100 mg daily x 9 weeks	CAPSULE	25 MG	SERTRALINE	294		1	OD	84 D		(1+2+3)*7+4*63	same		259 (1, OD, 70 D)	steps	
+1/2 tab daily for the first 6 days, then 1 tab daily. 30 day supply	TABLET	10 MG	ESCITALOPRAM	27		0.5	OD	30 D		0.5*6+1*24	same		33 (0.5, OD, 36 D)	steps	
+150 mg qam x 3 days then 150 mg bid (8 h apart) x 11 wks. Quit date in week 2	TABLET (EXTENDED-RELEASE)	150 MG	ZYBAN	157		1	qam	80 D		1*1*3+1*2*77	same	Conservative parser gap (D10): remark or clause contains unparsed dosing/numeric text.	none (-, -, -)	steps	none
+50-100 mg hs prn sleep x 30 nights	TABLET	50 MG	TRAZODONE	60		1-2	QHS	30 D		2*1*30	same		none (1-2, -, -)	range-at-the-highest	
+1/2 to 1 tab at bedtime prn, no more than 3 nights a week. Mitte 10	TABLET	7.5 MG	ZOPICLONE	10		0.5-1	QHS			10	same		none (0.5-1, -, -)	written-count	
+1 tab SL BID PRN panic, 5 days max	TABLET	0.5 MG	LORAZEPAM	10		1	BID	5 D		1*2*5	same		none (1, BID, 5 D)	remark-beside	
+25 mg hs, may take another 25 mg if not asleep in 1 hr. x 30 days	TABLET	25 MG	QUETIAPINE	none	MAY_CHANGE	1	QHS	30 D			same, unsure		none (-, -, 30 D)	fields-filled	
+18 mg qam, increase by 18 mg every week up to 54 mg. 4 weeks	TABLET (EXTENDED-RELEASE)	18 MG	CONCERTA	none	MAY_CHANGE	1	qam	4 W			(1+2+3+3)*7		none (1, -, 4 W)		
+30 mg qAM on work days only (Mon-Fri) x 4 weeks	CAPSULE	30 MG	VYVANSE	20		1	5 days weekly	4 W		1*5*4	same		none (1, -, 4 W)	days-of-the-week	
+300 mg mane + 600 mg nocte x 1 month\nLevel in 5 days, 12 h post dose	CAPSULE	300 MG	LITHIUM CARBONATE	90				1 M		(1+2)*30	same		none (1, -, 1 M)	strength-converts	
+1 tab the night before the MRI and 1 tab 1 hour before. Someone else must drive	TABLET	1 MG	LORAZEPAM	2		1		2 D		1+1	1+1	Resolved by Step 1 parser repair (matches verified arithmetic).	none (1, -, -)	dose-wording	
+Alternate 75 mg one day and 37.5 mg the next x 14 days, then 37.5 mg daily x 14 days, then stop	CAPSULE (EXTENDED-RELEASE)	37.5 MG	VENLAFAXINE XR	35				28 D		(2+1)*7+1*14	same		none (-, -, -)	steps	
+1 tab hs x 3 nights, 1/2 tab hs x 3 nights, 1/4 tab hs x 4 nights then stop	TABLET	0.5 MG	CLONAZEPAM	6		1	QHS	10 D		1*3+0.5*3+0.25*4	same		none (1, -, -)	steps	
+take 1 tabelt daily for 30 days	TABLET	20 MG	CITALOPRAM	30		1	OD	30 D		1*1*30	same		same		
+1 cap po daily x 30 days. Takes 4-6 weeks to work, do not stop on your own	CAPSULE (DELAYED-RELEASE)	30 MG	DULOXETINE	30		1	OD	30 D		1*1*30	same		none (1, OD, -)	length-wording	
+1 1/2 tabs qhs x 4 wks	TABLET	15 MG	MIRTAZAPINE	42		1.5	qhs	4 W		1.5*1*28	same		none (1.5, qhs, -)	length-wording	
+Take one (1) tablet by mouth once daily for thirty-five (35) days.	TABLET	20 MG	PAROXETINE	35		1	OD	35 D		1*1*35	same		none (1, OD, -)	length-wording	
+1 CAP 3 TIMES A DAY IF NEEDED FOR ANXIETY, 2 WEEKS	CAPSULE	25 MG	HYDROXYZINE	42		1	TID	2 W		1*3*14	same		same		
+2 puffs q4-6h prn x 30 days	METERED-DOSE AEROSOL	100 MCG	SALBUTAMOL	360		2	q4-6h	30 D		2*6*30	same		same		
+Flovent 125 2 puffs BID with aerochamber x 90 days, rinse and spit after	METERED-DOSE AEROSOL	125 MCG	FLOVENT HFA	360		2	BID	90 D		2*2*90	same		none (-, BID, 90 D)	name-is-no-dose	
+1 inh BID plus 1 inh prn, up to 8 inh a day total	POWDER (METERED DOSE)	200 MCG / 6 MCG	SYMBICORT	none	UNREAD_TEXT: up to 8 inh a day total	1					same		none (1, BID, -)	fields-emptied	
+Inhale contents of 1 capsule once a day with the Handihaler (2 breaths per capsule) x 30 days	CAPSULE	18 MCG	SPIRIVA	30		1	OD	30 D		1*1*30	same		none (-, OD, 30 D)	dose-wording	
+ONE INHALATION EVERY EVENING FOR 60 DAYS	POWDER (METERED DOSE)	100 MCG / 25 MCG	BREO ELLIPTA	60		1	QPM	60 D		1*1*60	same		none (1, -, 60 D)	times-of-the-day	
+2 puffs QID prn. 1 inhaler + 2 refills	METERED-DOSE AEROSOL	100 MCG	VENTOLIN HFA	none	UNREAD_TEXT: 1	2	QID				same		same		
+1 tab evrey evening x 4 wks for asthma/allergies	TABLET	10 MG	MONTELUKAST	28		1	QPM	4 W		1*1*28	same		none (1, -, -)	misspelt	
+apply a thin layer bid x 2/52, not on face	CREAM	0.1 %	BETAMETHASONE VALERATE	none	NO_DOSE		bid	2 W			1*2*14		same		
+Apply bid x 2 weeks then weekends only (bid Sat + Sun) x 4 weeks	OINTMENT	0.05 %	CLOBETASOL	none	NO_DOSE		bid	42 D			1*2*14+1*2*2*4		none (-, -, -)	fields-filled	
+Pea size amount every 2nd night x 2 wks then nightly x 10 wks	CREAM	0.025 %	TRETINOIN	none	NO_DOSE		every 2 days	84 D			1*7+1*70		none (-, -, -)	fields-filled	
+Wash scalp twice weekly x 4 weeks, leave on 5 min	SHAMPOO	2 %	KETOCONAZOLE	none	NO_DOSE		twice weekly	4 W			1*2*4		none (-, twice weekly, 4 W)	fields-emptied	
+Apply to hands BID PRN. Mitte 60 g	OINTMENT	0.1 %	MOMETASONE	60			BID			60	same		none (-, BID, -)	written-count	
+apply prn for itch	CREAM	1 %	HYDROCORTISONE	none	NO_DOSE						same		same		
+Apply bid, 2 weeks on / 1 week off, for 9 weeks	CREAM	0.05 %	FLUOCINONIDE	none	NO_DOSE		bid 14 days of 21	9 W			1*2*14*3		none (-, bid, 2 W)	fields-changed	
+Apply to both feet + between toes bid x 3 weeks	CREAM	1 %	CLOTRIMAZOLE	none	NO_DOSE		bid	3 W			1*2*21, unsure		same		
+PRN for hives 10mg OD x 2 mos	TABLET	10 MG	CETIRIZINE	60		1	OD	2 M		1*1*60	same		none (-, OD, -)	strength-converts	
+2 sprays each nostril daily x 30 days	SPRAY	50 MCG	MOMETASONE	120		2	OD	30 D		2*1*30*2	same		none (2, -, 30 D)	frequency-wording	
+Total 4 sprays a day (2 per nostril) x 6 weeks for ragweed	SPRAY	50 MCG	FLUTICASONE	168		2	OD	6 W		4*42	same		none (-, -, 6 W)	dose-wording	
+1 gtt OU BID x 30 days	DROPS	0.1 %	OLOPATADINE	120		1	BID	30 D		1*2*30*2	same		same		
+Prednisone 40 mg po qam x 5 days	TABLET	5 MG	PREDNISONE	40		8	qam	5 D		8*1*5	same		none (-, qam, 5 D)	strength-converts	
+50 mg x 2 days\n40 mg x 2 days\n30 mg x 2 days\n20 mg x 2 days\n10 mg x 2 days then stop. Take in AM	TABLET	5 MG	PREDNISONE	60		10	QAM	10 D		(10+8+6+4+2)*2	same		none (-, -, -)	steps	
+30 mg daily, decrease by 5 mg every 3 days until off	TABLET	5 MG	PREDNISONE	63		6	OD	18 D		(6+5+4+3+2+1)*3	same		none (6, -, -)	steps	
+0.3 mg IM outer thigh for anaphylaxis, 2nd dose in 5-15 min if no better, call 911. Disp: 2 pens	SOLUTION	0.3 MG / 0.3 ML	EPIPEN	2		0.3				2	same, unsure		none (-, -, -)	written-count	
+0.5 mg daily x 3 days, 0.5 mg BID x 4 days, then 1 mg BID x 11 weeks	TABLET	0.5 MG	VARENICLINE	319		1	OD	84 D		1*3+1*2*4+2*2*77	same		none (-, -, -)	steps	
+21 mg patch daily x 6 wks, then 14 mg x 2 wks, then 7 mg x 2 wks	PATCH	21 MG	NICODERM	none	STRENGTH	1	OD	70 D			same, unsure		none (-, -, -)	fields-filled	
+1 piece prn craving, up to 15 a day, x 4 weeks	GUM	2 MG	NICORETTE	420		1		4 W		15*28	same		none (1, -, 4 W)	up-to-the-maximum	
+1000 units daily x 6 months	TABLET	1000 UNIT	VITAMIN D3	180		1	OD	6 M		1*1*180	same		180000 (1000, OD, 6 M)	strength-converts	
+1 cap every Sunday x 8 weeks	CAPSULE	50000 UNIT	ERGOCALCIFEROL	8		1	Q1Week	8 W		1*8	same		none (1, -, 8 W)	days-of-the-week	
+1000 mcg IM weekly x 4, then monthly x 5	SOLUTION	1000 MCG / ML	CYANOCOBALAMIN	9		1	Q1Week	178 D		1*4+1*5	same		none (-, -, -)	steps	
+1 cap q2days x 3 months with vit C, not with tea or milk	CAPSULE	300 MG	FERROUS FUMARATE	45		1	every 2 days	3 M		1*90/2	same		none (1, -, 3 M)	interval-of-days	
+5 mg daily from now until 12 weeks pregnant	TABLET	5 MG	FOLIC ACID	none	NO_LENGTH	1	OD				same		84 (1, OD, 12 W)	belongs-to-something-else	
+2 tabs stat then 1 after each loose BM, max 8/day x 2 days	TABLET	2 MG	LOPERAMIDE	none	UNREAD_TEXT: 1	2					8*2, unsure		none (-, -, -)	fields-filled	
+4 g to each knee BID x 3 weeks	GEL	2.32 %	VOLTAREN EMULGEL EXTRA STRENGTH	336		4	BID	3 W		4*2*21*2	same		168 (4, BID, 3 W)	both-places	
+Dissolve 1 on tongue q8h prn vomiting. Disp: 6 tabs	TABLET (ORALLY DISINTEGRATING)	4 MG	ONDANSETRON	6		1	q8h			6	same		none (-, q8h, -)	written-count	
+17 g in a glass of water daily x 30 days, stop if diarrhea	POWDER FOR SOLUTION	100 %	PEG 3350	510		17	OD	30 D		17*1*30	same		none (-, OD, 30 D)	grams-as-written	
+1 cap po bid	CAPSULE	75 MG	PREGABALIN	none	NO_LENGTH	1	bid				same		same		
+1/2 - 1 tab 1 h before sex prn. 12 tabs, RF x 3	TABLET	100 MG	SILDENAFIL	12		0.5-1				12	same		none (0.5-1, -, -)	written-count	
+1 spray under tongue q5min prn chest pain x 3, 911 if no relief after the first	SPRAY	0.4 MG	NITROGLYCERIN	none	UNREAD_TEXT: 911	1	every 5 minutes				same, unsure		none (1, -, -)	fields-filled	
+As directed on the bowel prep sheet	POWDER FOR SOLUTION		PICO-SALAX	none	NO_DOSE						same		same		
+Warfarin 5 mg tabs, dose as per INR, 90 days	TABLET	5 MG	WARFARIN	none	NO_FREQUENCY	1					same		none (-, -, 90 D)	fields-emptied	
+500 mg (2 caps) TID x 7 days	CAPSULE	500 MG	AMOXICILLIN	none	STRENGTH		TID	7 D			same		42 (2, TID, 7 D)	strength-contradicts	
+bid x 10 days with food	TABLET	500 MG	NAPROXEN	none	NO_DOSE		bid	10 D			same		same		
+1 tab PO DIE x 30 days	TABLET	5 MG	BISOPROLOL	30		1	OD	30 D		1*1*30	same		none (1, -, 30 D)	frequency-wording	
+1 tab bid x 28 days. Blister pack, dispense weekly	TABLET	5 MG	APIXABAN	56		1	bid	28 D		1*2*28	same		same		
+1 tab daily with supper x 90 days. LU code 444	TABLET	20 MG	RIVAROXABAN	90		1	OD	90 D		1*1*90	same		same		
+one tab once a week x 12 wks, stay upright 30 min after	TABLET	70 MG	ALENDRONATE	12		1	Q1Week	12 W		1*12	same		none (1, Q1Week, -)	length-wording	
+15 mL swish + spit BID x 14 days, don't swallow	MOUTHWASH	0.12 %	CHLORHEXIDINE	420		15	BID	14 D		15*2*14	same		same		
+1 supp pr qhs x 6 nights	SUPPOSITORY		ANUSOL-HC	6		1	qhs	6 D		1*1*6	same		none (1, qhs, -)	length-wording	
+Samples given for the first week. Rx: 1 tab od x 90 days	TABLET	10 MG	FORXIGA	90		1	OD	90 D		1*1*90	same		none (-, OD, 90 D)	dose-wording	
+Finish the course started in ER: 1 cap TID x 4 more days	CAPSULE	300 MG	CLINDAMYCIN	12		1	TID	4 D		1*3*4	same		none (-, TID, -)	dose-wording	
+Give 7.5 mL by mouth twice a day for 10 days. Shake well and keep in the fridge.	POWDER FOR SUSPENSION	250 MG / 5 ML	AMOXICILLIN	150		7.5	BID	10 D		7.5*2*10	same		none (-, BID, 10 D)	dose-wording	
+amox 90 mg/kg/day div BID x 10d, wt 14 kg = 630 mg BID	POWDER FOR SUSPENSION	250 MG / 5 ML	AMOXICILLIN	252		12.6	BID	10 D		630/250*5*2*10	same		none (-, BID, 10 D)	strength-converts	
+5.5 ML PO BID WITH FOOD X 5 DAYS	POWDER FOR SUSPENSION	400 MG / 57 MG / 5 ML	CLAVULIN-400	55		5.5	BID	5 D		5.5*2*5	same		same		
+Azithro 200mg/5mL: 4 mL day 1, then 2 mL once daily days 2 to 5	POWDER FOR SUSPENSION	200 MG / 5 ML	AZITHROMYCIN	12		4	OD	5 D		4+2*4	same		none (-, -, -)	steps	
+keflex susp 6 ml qid x 7/7 for impetago	SUSPENSION	125 MG / 5 ML	KEFLEX	168		6	qid	7 D		6*4*7	same		none (-, qid, 7 D)	name-is-no-dose	
+First dose given in ED. Continue 15 mL once daily for 2 more days starting tomorrow AM	SOLUTION	5 MG / 5 ML	PEDIAPRED	30		15	OD	2 D		15*2	same		none (-, OD, -)	dose-wording	
+Dexamethasone 0.6 mg/kg PO x 1 dose for croup. Wt 10 kg = 6 mg = 1.5 mL	SOLUTION	4 MG / ML	DEXAMETHASONE	1.5		1.5				1.5*1	same		none (-, -, -)	single-dose	
+Children's Tylenol 5 mL q4-6h prn fever or pain, max 5 doses in 24 hours, x 3 days	SUSPENSION	160 MG / 5 ML	CHILDREN'S TYLENOL	75		5	q4-6h	3 D		75	same	Owner decision 3: PRN capped at written maximum in whole doses.	none (-, q4-6h, 3 D)	up-to-the-maximum	
+Ibuprofen 100 mg/5 mL - 6 mL q6h prn pain/fever, max 4 doses per day, for 5 days	SUSPENSION	100 MG / 5 ML	IBUPROFEN	120		6	q6h	5 D		6*4*5	same		none (-, q6h, 5 D)	up-to-the-maximum	
+fer-in-sol 2 mL once daily between meals with a bit of OJ x 3 months. Recheck CBC + ferritin in 4 wks	DROPS	15 MG / ML	FER-IN-SOL	180		2	OD	3 M		2*90	same		none (-, OD, 3 M)	name-is-no-dose	
+1 drop (400 IU) on the tongue every day for 1 year	DROPS	400 UNIT / DROP	BABY DDROPS	365		1	OD	365 D		1*365	same		none (1, OD, -)	length-wording	
+Nystatin 1 mL inside each cheek QID after feeds x 10 days. Boil soothers 5 min daily	SUSPENSION	100000 UNIT / ML	NYSTATIN	80		1	QID	10 D		1*2*4*10	same	Conservative parser gap (D10): remark or clause contains unparsed dosing/numeric text.	none (-, -, 10 D)	name-is-no-dose	none
+2 mL po qid, swish around mouth, keep going for 48 hrs after the white patches are gone	SUSPENSION	100000 UNIT / ML	NYSTATIN	none	NO_LENGTH	2	qid				same		same		
+Omeprazole 2 mg/mL (compounded) 5 mL qam 30 min before breakfast x 8 wks	SUSPENSION	2 MG / ML	OMEPRAZOLE	280		5	qam	8 W		5*8*7	same		none (-, qam, -)	name-is-no-dose	
+PEG 3350 8.5 g (half a capful) in 1/2 cup water or juice once a day for 2 months	POWDER FOR SOLUTION	1 G / G	PEG 3350	510		8.5	OD	2 M		8.5*60	same		none (-, OD, 2 M)	name-is-no-dose	
+Cleanout: 68 g in 1 L Gatorade day 1 and again day 2, then 17 g daily x 4 weeks	POWDER FOR SOLUTION	1 G / G	RESTORALAX	612		68	OD	30 D		68+68+17*28	same		none (-, -, -)	steps	
+Lactulose 10 mL daily, adjust up or down to get 1-2 soft BMs a day, x 1 month	SYRUP	667 MG / ML	LACTULOSE	none	MAY_CHANGE	10	OD	1 M			same		none (-, OD, 1 M)	fields-emptied	
+Suprax 8 mg/kg/day: 6 mL (120 mg) OD x 7 days for UTI. Renal U/S in 2 wks	POWDER FOR SUSPENSION	100 MG / 5 ML	SUPRAX	42		6	OD	7 D		6*7	same		none (-, OD, 7 D)	name-is-no-dose	
+Cefzil 225 mg bid for ten days	POWDER FOR SUSPENSION	250 MG / 5 ML	CEFZIL	90		4.5	bid	10 D		225/250*5*2*10	same		none (-, bid, -)	strength-converts	
+5 mL tds, 10 day course for strep. Back to school after 24h of abx	POWDER FOR SOLUTION	300 MG / 5 ML	PENICILLIN V	150		5	TID	10 D		5*3*10	same		none (5, -, 10 D)	frequency-wording	
+Children's Reactine 5 mL po daily prn allergies. #118 mL	SYRUP	1 MG / ML	CHILDREN'S REACTINE	118		5	OD			118	same		none (-, OD, -)	written-count	
+amoxi-clav 45 mg/kg/day (amox component) divided BID x 10 days, weight 16 kg	POWDER FOR SUSPENSION	400 MG / 57 MG / 5 ML	AMOXI-CLAV	none	UNREAD_TEXT: divided			10 D			45*16/400*5*10		none (-, BID, 10 D)		
+Azithromycin 10 mg/kg OD x3d (22 kg)	POWDER FOR SUSPENSION	200 MG / 5 ML	AZITHROMYCIN	none	NO_DOSE		OD	3 D			10*22/200*5*3		same		
+Keppra 100 mg/mL:\n1 mL BID x 1 week\n2 mL BID x 1 week\n3 mL BID x 2 months	SOLUTION	100 MG / ML	KEPPRA	402		1	BID	74 D		1*2*7+2*2*7+3*2*60	same		none (-, BID, 1 W)	steps	
+valproic acid syrup 4 mL tid (8am/2pm/8pm). 90 day supply. Level in 2 wks	SYRUP	250 MG / 5 ML	VALPROIC ACID	1080		4	tid	90 D		4*3*90	same		none (-, tid, 90 D)	name-is-no-dose	
+Montelukast 4 mg chew tab - 1 tab die hs, 3 month supply	TABLET (CHEWABLE)	4 MG	MONTELUKAST	90		1	OD	3 M		1*90	same		none (-, -, 3 M)	name-is-no-dose	
+Vyvanse chewable 1 tab qAM on school days only (Mon-Fri) x 4 weeks	TABLET (CHEWABLE)	20 MG	VYVANSE	20		1	5 days weekly	4 W		1*5*4	same		none (-, -, 4 W)	days-of-the-week	
+Ritalin 5mg: 1 tab at breakfast, 1 tab at noon, 1/2 tab at 4 pm x 30 days	TABLET	5 MG	RITALIN	75				30 D		(1+1+1/2)*30	same		none (-, -, 30 D)	different-doses	
+Flagyl 250 mg 1 tab every 8 hours for 7 days (giardia), crush in jam, very bitter	TABLET	250 MG	FLAGYL	21		1	Q8H	7 D		1*3*7	same		none (-, Q8H, 7 D)	name-is-no-dose	
+clonidine 0.1 mg tab, start wtih 1/2 tab qhs for 7 nights, then 1 tab qhs for 3 weeks	TABLET	0.1 MG	CLONIDINE	25		0.5	qhs	28 D		0.5*7+1*21	same		none (-, -, -)	steps	
+Cortef 5 mg AM, 2.5 mg noon, 2.5 mg supper x 90 days. Medic alert bracelet	TABLET	10 MG	CORTEF	90				90 D		(5+2.5+2.5)/10*90	same		none (-, -, 90 D)	different-doses	
+Vermox 1 tab today and 1 tab in 14 days for pt, mom, dad and 1 sibling	TABLET (CHEWABLE)	100 MG	VERMOX	none	UNREAD_TEXT: 1 sibling	1		15 D			(1+1)*4, unsure		none (-, -, -)	fields-filled	
+Tamiflu BID x 5 days, 7.5 mL (45 mg) per dose, start today, finish even if better	POWDER FOR SUSPENSION	6 MG / ML	TAMIFLU	none	TWO_READINGS		BID	5 D			7.5*2*5		none (-, BID, 5 D)	fields-filled	
+ondansetron ODT 1/2 tab on tongue q8h prn vomiting x 3 doses only	TABLET (ORALLY DISINTEGRATING)	4 MG	ONDANSETRON ODT	2		0.5	q8h			0.5*3	same		none (-, q8h, -)	single-dose	
+Melatonin 3 mg, 1/2 - 1 tab 30 minutes before bed x 30 nights	TABLET	3 MG	MELATONIN	30		0.5-1	QHS	30 D		1*30	same		none (-, -, -)	range-at-the-highest	
+BioGaia 5 drops once a day x 21 days for colic	DROPS		BIOGAIA PROTECTIS	105		5	OD	21 D		5*21	same		none (-, OD, 21 D)	name-is-no-dose	
+Losec 10 mg: dissolve 1 tab in 10 mL of water, give at breakfast and supper for 14 days	TABLET (DELAYED-RELEASE)	10 MG	LOSEC	28		1	BID	14 D		1*2*14	same		none (-, -, 14 D)	name-is-no-dose	
+Clarithromycin 125/5, 1 teaspoon BID x 10 days	SUSPENSION	125 MG / 5 ML	CLARITHROMYCIN	100		5	BID	10 D		5*2*10	same		none (-, BID, 10 D)	spoons	
+Lamictal 5 mg: 1 tab every 2nd day x 2 weeks, then 1 tab daily x 2 weeks, then 2 tabs daily x 2 weeks. STOP if any rash	TABLET (CHEWABLE)	5 MG	LAMICTAL	49		1	every 2 days	42 D		1*7+1*14+2*14	same		none (-, -, -)	steps	
+Chew 1 1/2 tabs (375 mg) twice daily x 10 days	TABLET (CHEWABLE)	250 MG	AMOXICILLIN	30		1.5	BID	10 D		1.5*2*10	same		none (-, BID, 10 D)	dose-wording	
+Benadryl 15 mg q6h prn hives x 48 hours then reassess	ELIXIR	12.5 MG / 5 ML	BENADRYL	48		6	q6h	2 D		15/12.5*5*4*2	same		none (-, q6h, -)	strength-converts	
+1 supp PR q6h prn fever if vomiting and can't keep liquids down. Disp: 12	SUPPOSITORY	120 MG	ABENOL	12		1	q6h			12	same		none (1, q6h, -)	written-count	
+Children's Advil 10 mg/kg/dose TID with food x 3 days	SUSPENSION	100 MG / 5 ML	CHILDREN'S ADVIL	none	NO_DOSE		TID	3 D			same		same		
+Break tablet in half: one half in the morning, the other half after school x 30 days	TABLET	10 MG	METHYLPHENIDATE	none	UNREAD_TEXT: other	0.5		30 D			(1/2+1/2)*30		none (-, -, 30 D)	fields-filled	
+cephalexin 500 mg ½ tab QID × 5 days	TABLET	500 MG	CEPHALEXIN	10		0.5	QID	5 D		0.5*4*5	same		none (-, QID, 5 D)	name-is-no-dose	
+Fluconazole 10 mg/mL: 4.2 mL on day 1 then 2.1 mL daily to complete 14 days total	POWDER FOR SUSPENSION	10 MG / ML	DIFLUCAN	31.5		4.2	OD	14 D		4.2+2.1*13	same		none (-, -, -)	steps	
+Synthroid 25 mcg, 1 tab daily except 2 tabs on Sundays, x 12 weeks	TABLET	25 MCG	SYNTHROID	96				12 W		(6*1+2)*12	same		none (-, -, 12 W)	days-of-the-week	
+EpiPen Jr 0.15 mg IM into thigh for anaphylaxis then call 911. #2 (one for home, one for school)	SOLUTION	0.15 MG / 0.3 ML	EPIPEN JR	2		0.3				2	2	Resolved by Step 1 parser repair (matches verified arithmetic).	none (-, -, -)	written-count	
+DDAVP melt 120 mcg under the tongue qhs x 30 days, may go up to 2 melts after 1 week if still wet	TABLET (ORALLY DISINTEGRATING)	120 MCG	DDAVP MELT	none	MAY_CHANGE	1	qhs	30 D			same		none (-, qhs, 30 D)	fields-emptied	
+Amoxil 8 mL po bid until finished	POWDER FOR SUSPENSION	250 MG / 5 ML	AMOXICILLIN	none	NO_LENGTH	8	bid				same		none (-, bid, -)	fields-filled	
+Amoxicillin 250 mg/5 mL: 300 mg (5 mL) BID x 10 days	POWDER FOR SUSPENSION	250 MG / 5 ML	AMOXICILLIN	none	STRENGTH		BID	10 D			same		same		
+cefprozil 4 mL PO BID x 10 days. Disp 100 mL	POWDER FOR SUSPENSION	250 MG / 5 ML	CEFPROZIL	none	DISPENSED_DIFFERS	4	BID	10 D			same		none (-, BID, 10 D)	fields-filled	
+Lasix 10 mg/mL .5 mL po bid x 30 days, hold if < 4 wet diapers a day	SOLUTION	10 MG / ML	LASIX	30		0.5	bid	30 D		0.5*2*30	same		none (-, bid, 30 D)	name-is-no-dose	
+Amox 250/5 6 cc TID x 7d\nTylenol prn\nRTC if ear draining	POWDER FOR SUSPENSION	250 MG / 5 ML	AMOXICILLIN	126		6	TID	7 D		6*3*7	same		none (-, TID, 7 D)	name-is-no-dose	
+dex 1 mg/mL 8 mL po once. If vomits within 30 min may repeat x 1	SOLUTION	1 MG / ML	DEXAMETHASONE	none	MAY_CHANGE	8					8+8, unsure		none (-, -, -)	fields-filled	
+7 mL PO BID to complete 10 days total (3 days already given in hospital)	POWDER FOR SUSPENSION	400 MG / 57 MG / 5 ML	AMOXI-CLAV	none	UNREAD_TEXT: 3	7	BID	10 D			7*2*7, unsure		140 (7, BID, 10 D)	length-not-clear	
+Prednisone 5 mg tabs: 8 tabs once daily x 4 weeks, then 6 tabs every other morning x 4 weeks (nephrotic)	TABLET	5 MG	PREDNISONE	308		8	OD	56 D		8*28+6*14	same		none (-, -, -)	steps	
+infant Tempra 0.8 ml every 6 hrs if needed for 24 hours after vaccines	DROPS	80 MG / ML	INFANT TEMPRA	3.2		0.8	Q6H	1 D		0.8*4*1	same		none (-, Q6H, -)	name-is-no-dose	
+Levothyroxine 50 mcg, alternate 1 tab and 1/2 tab every other day x 60 days	TABLET	50 MCG	LEVOTHYROXINE	none	UNREAD_TEXT: alternate	1.5		60 D			(1+0.5)*30		none (-, -, 60 D)	fields-filled	
+Vigamox 1 gtt OD TID x 7 days	SOLUTION	0.5 %	VIGAMOX	21		1	TID	7 D		1*3*7	same		none (-, TID, 7 D)	name-is-no-dose	
+Put 1 drop in both eyes at bedtme for 3 months	SOLUTION	0.005 %	LATANOPROST	180		1	QHS	3 M		1*2*90	same		none (-, -, 3 M)	misspelt	
+Pred Forte OS after cataract sx: 1 gtt QID x1wk, TID x1wk, BID x1wk, OD x1wk then stop	SUSPENSION	1 %	PRED FORTE	70		1	QID	28 D		(4+3+2+1)*7	same		none (-, -, -) asks	steps	
+1 gtt OU OD. M: 3 x 2.5 mL	SOLUTION	0.004 %	TRAVATAN Z	none	UNREAD_TEXT: 3 x 2.5 mL	1	OD				3*2.5, unsure		same		
+tobradex 1-2 gtts q4-6h to affected eye x 5-7 d	SUSPENSION	0.3 % / 0.1 %	TOBRADEX	84		1-2	q4-6h	7 D		2*6*7	same		none (-, q4-6h, -)	range-at-the-highest	
+Erythromycin eye oint 1 cm ribbon inside lower lid both eyes QID x 5 days	OINTMENT	0.5 %	ERYTHROMYCIN	40		1	QID	5 D		1*2*4*5	same		none (-, QID, 5 D)	name-is-no-dose	
+Polysporin eye drops 2 drops each eye 4 times a day until 24 hrs after the goop stops, about 5 days	DROPS		POLYSPORIN EYE AND EAR	80		2	QID	5 D		2*2*4*5	same, unsure		none (-, QID, 5 D)	name-is-no-dose	
+Timolol 0.5%: R eye 1 gtt BID, L eye 1 gtt qAM x 60 days	SOLUTION	0.5 %	TIMOLOL	180		1		60 D		(2+1)*60	same		none (-, -, 60 D) asks	both-places	
+Atropine 1 drop LEFT eye on Saturday and Sunday only x 10 weeks for amblyopia	SOLUTION	1 %	ATROPINE	20		1	2 days weekly	10 W		1*2*10	same		none (-, -, 10 W) asks	days-of-the-week	
+atropine 0.01% compounded, 1 gtt ou qhs x 6 mos (myopia control)	DROPS	0.01 %	ATROPINE	360		1	qhs	6 M		1*2*180	same		none (-, qhs, -)	name-is-no-dose	
+Restasis 1 vial BID, same vial does both eyes, x 30 days. Toss what is left	EMULSION	0.05 %	RESTASIS	60		1	BID	30 D		1*2*30	same		none (-, BID, 30 D)	both-places	
+1 drop OD x 10 days	SOLUTION	0.2 %	PATADAY	none	TWO_READINGS	1		10 D	OD		1*10, unsure		same		
+Acular 1 gtt QID to operated eye, start 1 day before surgery and continue 4 weeks after	SOLUTION	0.5 %	ACULAR	none	NO_LENGTH	1	QID				4*(1+28), unsure		none (-, QID, 1 D)	fields-emptied	
+Ciloxan R eye: 2 gtt q15min x 6 hrs, then q30min x 18 hrs, then q1h on day 2, then q4h days 3-14	SOLUTION	0.3 %	CILOXAN	312		2	every 15 minutes	15 D		2*4*6+2*2*18+2*24+2*6*12	same		none (-, -, -) asks	steps	
+Moxifloxacin 1 gtt OU q2h while awake x 2 days then QID x 5 days	SOLUTION	0.5 %	MOXIFLOXACIN	none	MAY_CHANGE	1		7 D			same, unsure		none (-, -, -) asks	fields-filled	
+Lotemax gel 1 gtt OU QID x 2/52 then taper as directed	GEL	0.5 %	LOTEMAX	none	DOSE_FORM		QID	2 W			same		none (-, -, -) asks	fields-filled	
+artificial tears prn	DROPS	0.5 %	REFRESH TEARS	none	NO_DOSE						same		same		
+Systane 1-2 drops OU up to 4 times daily as needed x 30 days	DROPS		SYSTANE	480		1-2	QID	30 D		2*2*4*30	same		none (-, QID, 30 D)	up-to-the-maximum	
+Maxitrol oint to lid margins OU qhs x 2 weeks after warm compress x 10 min	OINTMENT	0.1 %	MAXITROL	none	NO_DOSE		qhs	2 W			1*2*14		none (-, qhs, 2 W)	fields-emptied	
+Doxycycline 100 mg OD x 3 months for MGD, take with a full glass of water	CAPSULE	100 MG	DOXYCYCLINE	90		1	OD	3 M		1*90	same		none (-, OD, 3 M)	strength-converts	
+Iritis L eye - Pred Forte 1 gtt q2h while awake (8 drops a day) x 4 days, then QID x 10 days. IOP check day 7	SUSPENSION	1 %	PRED FORTE	none	TWO_READINGS			14 D	SEPARATE_EYES		8*4+4*10		none (-, -, -) asks	fields-filled	
+ZADITOR 1 DROP BID OU X 1 MONTH. WAIT 10 MIN BEFORE PUTTING IN CONTACT LENSES	SOLUTION	0.025 %	ZADITOR	120		1	BID	1 M		1*2*2*30	same		none (-, BID, 1 M)	name-is-no-dose	
+Sig: i gtt OS q4h x 5/7	SOLUTION	0.3 %	TOBREX	30		1	q4h	5 D		1*6*5	same		none (-, q4h, 5 D)	dose-wording	
+Diamox 2 tabs stat then 1 tab QID x 48h, ophtho in the AM	TABLET	250 MG	DIAMOX	10		2		3 D		2+1*4*2	same	Conservative parser gap (D10): remark or clause contains unparsed dosing/numeric text.	none (-, -, -)	steps	none
+Combigan 1 gtt ou bid, cont other drops, rpt x 3	SOLUTION	0.2 % / 0.5 %	COMBIGAN	none	UNREAD_TEXT: cont	1			FREQUENCY		same		none (-, bid, -)	question-added	
+Homatropine one drop in the injured eye now and again tonight, no driving	SOLUTION	5 %	HOMATROPINE	2		1				1+1	same		none (-, -, -)	single-dose	
+Ciprodex 4 gtts R ear BID x 7 days	SUSPENSION	0.3 % / 0.1 %	CIPRODEX	56		4	BID	7 D		4*2*7	same		none (-, BID, 7 D)	name-is-no-dose	
+4 drops AU bid x7d, pump tragus 5 times after each dose	SUSPENSION	0.3 % / 0.1 %	CIPRODEX	112		4	bid	7 D		4*2*2*7	same		56 (4, bid, 7 D)	both-places	
+Buro-Sol 2-3 gtts AD TID-QID x 10 days	SOLUTION	0.5 %	BURO-SOL	120		2-3	TID-QID	10 D		3*4*10	same		none (-, -, 10 D) asks	range-at-the-highest	
+Put 5 drops of Cerumol in the left ear at bedtime for 3 nights before your ear syringing appointment	DROPS		CERUMOL	15		5	QHS	3 D		5*1*3	same		none (-, -, -)	name-is-no-dose	
+Locacorten Vioform 2 gtts BID x 7 days left ear only, right ear has a tube	SOLUTION	0.02 % / 1 %	LOCACORTEN VIOFORM	none	UNREAD_TEXT: has	2		7 D			2*2*7		none (-, BID, 7 D)	fields-emptied	
+Garasone 3 drops AS QID x 7 days, if still draining carry on 3 drops BID x 7 more days	SOLUTION	0.3 % / 0.1 %	GARASONE	none	MAY_CHANGE	3		7 D			3*4*7+3*2*7, unsure		none (-, -, 7 D) asks	question-gone	
+For 10 days: 5 drops, twice daily, into the draining ear (has tubes)	SOLUTION	0.3 %	OFLOXACIN	100		5	BID	10 D		5*2*10	same		none (-, BID, 10 D)	dose-wording	
+Mineral oil 3 drops each ear once a week x 12 weeks to keep wax soft	LIQUID		MINERAL OIL	72		3	Q1Week	12 W		3*2*12	same		none (-, -, 12 W)	name-is-no-dose	
+Nasonex 2 spays each nostril once daily x 1 month	SPRAY (METERED DOSE)	50 MCG	NASONEX	120		2	OD	1 M		2*2*30	same		none (-, -, 1 M)	misspelt	
+flonase 1 spr EN BID x 6/52	SPRAY (METERED DOSE)	50 MCG	FLONASE	168		1	BID	6 W		1*2*2*42	same		none (-, BID, 6 W)	name-is-no-dose	
+AVAMYS 1 SPRAY/NOSTRIL OD X 90 D	SPRAY (METERED DOSE)	27.5 MCG	AVAMYS	180		1	OD	90 D		1*2*90	same		none (-, OD, 90 D)	name-is-no-dose	
+Dymista 1 spray per nostril AM and PM from April 15 to May 15	SPRAY	137 MCG / 50 MCG	DYMISTA	none	NO_LENGTH	1	BID				1*2*2*31, unsure		none (-, -, -)	fields-filled	
+Omnaris 2 sprays per nostril daily for the first 7 days, then 1 spray per nostril daily for 3 more weeks	SPRAY	50 MCG	OMNARIS	70		2	OD	28 D		2*2*7+1*2*21	same		none (-, -, -)	steps	
+Atrovent nasal 2 sprays each side BID-TID prn runny nose, 30 day supply	SPRAY	0.03 %	ATROVENT NASAL	360		2	BID-TID	30 D		2*2*3*30	same		none (-, -, 30 D)	range-at-the-highest	
+Otrivin 2 sprays each nostril q12h x 3 days MAX, rebound congestion if longer	SPRAY	0.1 %	OTRIVIN	24		2	q12h	3 D		2*2*2*3	same		none (-, -, 3 D)	name-is-no-dose	
+mupirocin oint to both nares with a q-tip BID x 5 d (MRSA decolonization)	OINTMENT	2 %	MUPIROCIN	none	NO_DOSE		BID	5 D			1*2*2*5		none (-, BID, 5 D)	fields-emptied	
+Rhinocort Aqua 1 spray each nostril morning and bedtime\nM: 120 sprays\nR: 2	SPRAY	64 MCG	RHINOCORT AQUA	120		1	BID			120	same		none (-, -, -)	written-count	
+Midazolam 5 mg/mL: 0.5 mL in each nostril with MAD x 1 dose for seizure lasting > 5 min, call 911	SOLUTION	5 MG / ML	MIDAZOLAM	1		0.5				0.5*2*1	same		none (-, -, -)	single-dose	
+Nasacort 2 sprays/nostril daily, drop to 1 spray/nostril once controlled. 3 months	SPRAY	55 MCG	NASACORT AQ	none	MAY_CHANGE	2	OD	3 M			same		none (-, OD, 3 M)	fields-emptied	
+saline drops 2 gtt per nostril QID before feeds x 5 days, suction after	DROPS	0.9 %	SALINEX	80		2	QID	5 D		2*2*4*5	same		none (-, -, 5 D)	name-is-no-dose	
+Nasonex total of 2 sprays a day (1 each side) x 10 weeks	SPRAY (METERED DOSE)	50 MCG	NASONEX	140		1	OD	10 W		2*70	same		none (-, -, 10 W)	name-is-no-dose	
+DDAVP nasal 1 spray qhs, alternate nostrils every night, x 30 days	SPRAY	10 MCG	DDAVP	30		1	qhs	30 D		1*30	same		none (-, qhs, 30 D)	name-is-no-dose	
+Aply thin layer to affected areas BID x 14 days	CREAM	1 %	HYDROCORTISONE	none	NO_DOSE		BID	14 D			1*2*14		none (-, BID, 14 D)	fields-emptied	
+Betaderm 0.1% sparingly bid x 2 wks then daily x 2 wks, not on face or groin	CREAM	0.1 %	BETADERM	none	NO_DOSE		bid	28 D			1*2*14+1*14		none (-, -, -)	fields-filled	
+Dermovate oint BID x 2/52, then Sat + Sun only, once daily, x 8/52	OINTMENT	0.05 %	DERMOVATE	none	NO_DOSE		BID	70 D			2*14+1*2*8		none (-, -, -)	fields-filled	
+fucidin cream x 7-10 days, TID, cover w bandaid	CREAM	2 %	FUCIDIN	none	NO_DOSE		TID				1*3*10		none (-, TID, -)	fields-emptied	
+Nix dermal cream 30 g from neck to toes overnight, wash off after 8-14 h, repeat in 1 week. Wash bedding in hot water	CREAM	5 %	NIX DERMAL CREAM	none	MAY_CHANGE	30					30+30		none (-, -, -)	fields-filled	
+Nizoral shampoo twice a week x 4 weeks (leave on 5 min), then once every 2 weeks x 12 weeks	SHAMPOO	2 %	NIZORAL	none	NO_DOSE		twice weekly	112 D			2*4+12/2		none (-, -, -)	fields-filled	
+Stieva-A pea sized amount every 3rd night x 2 wks, every 2nd night x 2 wks, then nightly x 8 wks	CREAM	0.05 %	STIEVA-A	none	TWO_READINGS			70 D			5+7+56		none (-, -, -)	fields-filled	
+TactuPump 1 pump to face qhs x 12 weeks, sunscreen SPF 30+	GEL	0.1 % / 2.5 %	TACTUPUMP	84		1	qhs	12 W		1*84	same		none (-, qhs, 12 W)	name-is-no-dose	
+Aldara 1 sachet to warts Mon/Wed/Fri hs x 16 weeks, wash off after 6-10 hrs	CREAM	5 %	ALDARA	48		1	3 days weekly	16 W		1*3*16	same		none (-, -, 16 W)	days-of-the-week	
+Condyline BID x 3 days then 4 days off, repeat weekly up to 4 weeks	SOLUTION	0.5 %	CONDYLINE	none	NO_DOSE		BID	3 D			2*3*4		none (-, -, -)	fields-filled	
+Dovobet gel 2 g to each elbow once daily x 4 weeks (max 100 g per week)	GEL	50 MCG / 0.5 MG / G	DOVOBET	112		2	OD	4 W		2*2*28	same		none (-, OD, 4 W)	up-to-the-maximum	
+lotriderm bid to groin until clear	CREAM	1 % / 0.05 %	LOTRIDERM	none	NO_DOSE		bid				same		same		
+Nystatin cream with every diaper change x 7 days	CREAM	100000 UNIT / G	NYADERM	none	NO_DOSE						same		none (-, -, 7 D)	fields-emptied	
+Eucrisa BID x 28 d to eczema, disp 60 g	OINTMENT	2 %	EUCRISA	60			BID	28 D		60	1*2*28, unsure	The amount to dispense is written. Applications of an ointment cannot be compared with it.	none (-, BID, 28 D)	written-count	
+Selsun 2.5% lotion once daily x 7 days, leave on 10 min then rinse	LOTION	2.5 %	SELSUN	none	NO_DOSE		OD	7 D			1*7		none (-, -, -)		
+Terbinafine 250 mg 1 tablt qd x 12 wks for toenails. LFTs now and at 6 wks	TABLET	250 MG	TERBINAFINE	84		1	OD	12 W		1*84	same		none (-, -, -)	misspelt	
+Jublia daily x 48 weeks: 2 drops to the big toenail, 1 drop to each of the other 4 nails	SOLUTION	10 %	JUBLIA	none	UNREAD_TEXT: other	2		336 D	FREQUENCY		(2+1*4)*48*7		none (-, -, 48 W) asks	fields-changed	
+Valtrex 2 g q12h x 2 doses at first tingle of cold sore	TABLET	500 MG	VALTREX	8		4	q12h			2000/500*2	same		none (-, q12h, -)	strength-converts	
+Zovirax cream 5x/day x 4 days	CREAM	5 %	ZOVIRAX	none	NO_DOSE		5 times daily	4 D			1*5*4		same		
+Stromectol 200 mcg/kg = 4 tabs with food x1, repeat same dose on day 8	TABLET	3 MG	STROMECTOL	8		4				4+4	same		none (-, -, -)	single-dose	
+Poison ivy - prednisone:\n50 mg x 4 days\n40 mg x 4 days\n30 mg x 4 days\n20 mg x 4 days\n10 mg x 4 days, all in the morning	TABLET	5 MG	PREDNISONE	120		10	QAM	20 D		(50+40+30+20+10)/5*4	same		none (-, -, 4 D)	steps	
+Atarax 5 mL nocte prn itch x 14 nights	SYRUP	2 MG / ML	ATARAX	70		5	QHS	14 D		5*14	same		none (-, -, -)	name-is-no-dose	
+Keflex 500 mg QID x 7d, cellulitis L shin, edge marked, back to ER if spreading after 48h	CAPSULE	500 MG	KEFLEX	28		1	QID	7 D		1*4*7	same		none (-, QID, 7 D)	strength-converts	
+Epuris 1 cap od with food x 30 d, 0 refills. BHCG neg, 2 forms of birth control	CAPSULE	40 MG	EPURIS	30		1	OD	30 D		1*30	same		none (-, OD, 30 D)	remark-beside	
+minocycline 100 po bid x 3/12 #180	CAPSULE	100 MG	MINOCYCLINE	180		1	bid	3 M		1*2*90	same		none (-, bid, 3 M)	written-count	
+Flamazine to burn once daily x 10 days. Change dressing and reapply every 2 days	CREAM	1 %	FLAMAZINE	none	NO_DOSE		OD	10 D			same		none (-, -, 10 D)	fields-emptied	
+EMLA patch: 1 on each arm 60 min before blood test, one time	PATCH	2.5 % / 2.5 %	EMLA PATCH	2		1				1*2	same		none (-, -, -)	single-dose	
+minoxidil 1 mL to dry scalp BID x 4 months	SOLUTION	5 %	MINOXIDIL	240		1	BID	4 M		1*2*120	same		none (-, BID, 4 M)	name-is-no-dose	
+Metrogel thin layer to face once daily. Mitte 55 g, 3 repeats	GEL	1 %	METROGEL	55			OD			55	same, unsure		none (-, OD, -)	written-count	
+Fluconazole 150 mg once weekly x 4 weeks, tinea corporis	CAPSULE	150 MG	FLUCONAZOLE	4		1	Q1Week	4 W		1*4	same		none (-, Q1Week, 4 W)	strength-converts	
+Sporanox 2 caps BID with food x 1 week per month, for 3 months (pulse)	CAPSULE	100 MG	SPORANOX	84		2	BID 7 days monthly	3 M		2*2*7*3	same		none (-, BID, 1 W)	cycles	
+Ventolin 2 pufs QID x 7 days with spacer. ER if needing it more than q4h	METERED-DOSE AEROSOL	100 MCG	VENTOLIN HFA	56		2	QID	7 D		2*4*7	same		none (-, -, 7 D)	misspelt	
+salbutamol 1-2 puffs q4h prn (max 12 puffs/24h) x 14 days	METERED-DOSE AEROSOL	100 MCG	SALBUTAMOL HFA	168		1-2	q4h	14 D		2*6*14	same		none (-, q4h, 14 D)	up-to-the-maximum	
+Ventolin wean w/ spacer:\n4 puffs q4h x 24h\n4 puffs q6h x 24h\n4 puffs q8h x 24h\nthen stop	METERED-DOSE AEROSOL	100 MCG	VENTOLIN HFA	52		4	q4h	3 D		4*6+4*4+4*3	same		none (-, -, -)	steps	
+1 nebule q4h prn x 5 days	SOLUTION	2.5 MG / 2.5 ML	VENTOLIN NEBULES	30		1	q4h	5 D		1*6*5	same		same		
+1 nebule ipratropium + 1 nebule salbutamol mixed, q20min x 3 doses	SOLUTION	500 MCG / 2 ML	IPRATROPIUM	none	TWO_READINGS						1*3		none (1, -, -)	fields-emptied	
+Flovent 2 puffs bid x 90 days, rinse mouth after. Disp 3 inhalers (120 puffs each)	METERED-DOSE AEROSOL	125 MCG	FLOVENT HFA	360		2	bid	90 D		2*2*90	same		none (-, bid, 90 D)	name-is-no-dose	
+Symbicort 200 1 inhalation BID plus 1 inh prn, max 8 inhalations/day, x 30 days	POWDER (METERED DOSE)	200 MCG / 6 MCG	SYMBICORT TURBUHALER	none	MAY_CHANGE	1	BID	30 D			8*30, unsure		none (-, BID, 30 D)	fields-emptied	
+Advair 250 Diskus 1 inhaltion q12h x 30 days	POWDER (METERED DOSE)	250 MCG / 50 MCG	ADVAIR DISKUS	60		1	q12h	30 D		1*2*30	same		none (-, q12h, 30 D)	misspelt	
+Spiriva Handihaler 1 cap daily, inhale twice from each capsule, 90 days	CAPSULE	18 MCG	SPIRIVA	90		1	OD	90 D		1*90	same		none (-, OD, 90 D)	name-is-no-dose	
+Prednisone 50 mg OD x 5 days	TABLET	50 MG	PREDNISONE	5		1	OD	5 D		1*5	same		none (-, OD, 5 D)	strength-converts	
+Take eight tablets by mouth every morning for five days, no taper needed	TABLET	5 MG	PREDNISONE	40		8	QAM	5 D		8*5	same		none (8, -, -)	times-of-the-day	
+Prednisone start 30 mg daily, decrease by 5 mg every 3 days until off	TABLET	5 MG	PREDNISONE	63		6	OD	18 D		(30+25+20+15+10+5)/5*3	same		none (-, -, -)	steps	
+Z-pak as directed: 2 tabs today then 1 tab qd x 4 days	TABLET	250 MG	ZITHROMAX Z-PAK	6		2		5 D		2+1*4	same		none (-, -, -)	steps	
+Azithromycin 250 mg three times a week x 12 wks (COPD prophylaxis), ECG done	TABLET	250 MG	AZITHROMYCIN	36		1	3 times weekly	12 W		1*3*12	same		none (-, 3 times weekly, -)	strength-converts	
+Clavulin 875 bid x 7d for AECOPD	TABLET	875 MG / 125 MG	CLAVULIN-875	14		1	bid	7 D		1*2*7	same		12250 (875, bid, 7 D)	name-is-no-dose	
+levofloxacin 750 mg q24h x 5 doses	TABLET	750 MG	LEVOFLOXACIN	5		1	OD			1*5	same		none (-, -, -)	strength-converts	
+SINGULAIR 10 MG QHS. 90 TABS, 3 REFILLS	TABLET	10 MG	SINGULAIR	90		1	QHS			90	same		none (-, QHS, -)	written-count	
+Bricanyl 1 inhalation prn up to 4x/day, 50 days	POWDER (METERED DOSE)	0.5 MG	BRICANYL TURBUHALER	200		1	QID	50 D		1*4*50	same		none (-, QID, 50 D)	up-to-the-maximum	
+Alvesco 1 puff OD. Yellow zone: 2 puffs BID x 10 days	METERED-DOSE AEROSOL	200 MCG	ALVESCO	none	TWO_READINGS			10 D			same		none (-, -, 10 D) asks	question-gone	
+Pulmicort nebuamp 1 amp by neb BID via mask x 8 weeks, wash face after	SUSPENSION	0.5 MG / 2 ML	PULMICORT NEBUAMP	112		1	BID	8 W		1*2*56	same		none (-, BID, 8 W)	name-is-no-dose	
+Zenhale 100/5 2 puffs am and 2 puffs pm, wait 30 sec between puffs, 1 month supply	METERED-DOSE AEROSOL	100 MCG / 5 MCG	ZENHALE	120		2	BID	1 M		(2+2)*30	same		none (-, -, 1 M)	name-is-no-dose	
+Ventolin 2 puffs 15 min before hockey	METERED-DOSE AEROSOL	100 MCG	VENTOLIN HFA	none	NO_FREQUENCY	2					same		none (-, -, -)	fields-filled	
+Hypertonic saline 4 mL via neb BID-TID x 2 wks	SOLUTION	3 %	HYPERTONIC SALINE	168		4	BID-TID	2 W		4*3*14	same		none (-, -, -)	range-at-the-highest	
+TOBI 1 ampoule by neb BID, 28 days on / 28 days off x 2 cycles	SOLUTION	300 MG / 5 ML	TOBI	112		1	BID 28 days of 56	112 D		1*2*28*2	same		none (-, BID, 28 D)	cycles	
+Trelegy one inhalation daily x 30 d\nSTOP Spiriva and Advair\nLU code 567	POWDER (METERED DOSE)	100 MCG / 62.5 MCG / 25 MCG	TRELEGY ELLIPTA	30		1	OD	30 D		1*30	same		none (-, OD, 30 D)	name-is-no-dose	
+COPD action plan. If more SOB and sputum x 48 h start prednisone 6 tabs qAM x 7-10 d, call clinic if no better in 3 days	TABLET	5 MG	PREDNISONE	none	NO_DOSE						6*10		none (-, qAM, -)	fields-emptied	
+Combivent Respimat 1 inhalation QID, max 6 per 24 h, x 30 days	SOLUTION	20 MCG / 100 MCG	COMBIVENT RESPIMAT	120		1	QID	30 D		1*4*30	same, unsure		none (-, QID, 30 D)	up-to-the-maximum	
+Airomir 2 puffs q4h x 2 days then 2 puffs q4h prn x 5 days	METERED-DOSE AEROSOL	100 MCG	AIROMIR	84		2	q4h	7 D		2*6*2+2*6*5	same		none (-, -, -)	steps	
+Ventolin HFA 2 puffs q4h prn. Disp 1 inhaler, refill x 2	METERED-DOSE AEROSOL	100 MCG	VENTOLIN HFA	none	NO_LENGTH	2	q4h				same, unsure		none (-, q4h, -)	fields-filled	
+Inhale 1 puff twice a day for 2 months using the Aerochamber with mask, 6 breaths per puff	METERED-DOSE AEROSOL	50 MCG	FLOVENT HFA	120		1	BID	2 M		1*2*60	same		same		
+pred 50 mg tabs once daily: 1 tab x 3 days, 1/2 tab x 3 days, 1/4 tab x 4 days	TABLET	50 MG	PREDNISONE	6		1	OD	10 D		1*3+1/2*3+1/4*4	same		none (-, OD, 3 D)	steps	
+Montelukast granules 1 sachet in applesauce every night x 8 wks	GRANULES	4 MG	SINGULAIR	56		1	QHS	8 W		1*56	same		none (-, -, -)	times-of-the-day	
+1 tab po bid x 7 days	TABLET	500 MG	NAPROXEN	14		1	bid	7 D		1*2*7	same		same		
+Take 1 capsule by mouth four times a day for 7 days. Finish all of the medication even if you feel better.	CAPSULE	500 MG	CEPHALEXIN	28		1	QID	7 D		1*4*7	same		same		
+HYDROMORPHONE 1-2 TABS PO Q4-6H PRN SEVERE PAIN X 3 DAYS	TABLET	1 MG	PMS-HYDROMORPHONE	36		1-2	Q4-6H	3 D		2*6*3	same		none (-, Q4-6H, 3 D)	range-at-the-highest	
+Apixaban 10 mg BID x 7 days\nthen 5 mg BID x 23 days	TABLET	5 MG	APIXABAN	74		2	BID	30 D		2*2*7+1*2*23	same		none (-, -, -)	steps	
+1 co PO DIE x 30 jours	TABLET (DELAYED-RELEASE)	40 MG	PANTOPRAZOLE	30		1	OD	30 D		1*1*30	same		none (1, -, -)	french	
+Methotrexate 15 mg PO once a WEEK, on Mondays, x 12 weeks. NOT DAILY.	TABLET	2.5 MG	METHOTREXATE	72		6	Q1Week	12 W		6*1*12	same		none (-, -, 12 W)	days-of-the-week	
+prednisone 40 mg daily x5d then stop, no taper needed	TABLET	5 MG	TEVA-PREDNISONE	40		8	OD	5 D		8*1*5	same		none (-, -, -)	strength-converts	
+Apply 1 patch q72h x 30 days. Rotate sites. Fold used patches in half and return to pharmacy.	PATCH	25 MCG / HOUR	FENTANYL	10		1	q72h	30 D		1*1*10	same		none (1, -, 30 D)	frequency-wording	
+PEG 3350 17 g in 250 mL water or juice once daily x 30 days	POWDER FOR SOLUTION	1 G / G	PEG 3350	510		17	OD	30 D		17*1*30	same		none (-, OD, 30 D)	grams-as-written	
+Senokot 2 tabs qhs, blister pack, 28 days	TABLET	8.6 MG	SENOKOT	56		2	qhs	28 D		2*1*28	same		none (-, qhs, 28 D)	name-is-no-dose	
+Enoxaparin 40 mg SC once daily at 1800 x 28 days	SOLUTION	40 MG / 0.4 ML	ENOXAPARIN	11.2		0.4	OD	28 D		0.4*1*28	same		none (-, OD, 28 D)	strength-converts	
+Dilaudid 1 mg, 1 à 2 co aux 4 heures PRN, maximum 8 co par jour, x 5 jours	TABLET	1 MG	DILAUDID	40		1-2	Q4H	5 D		40	same	Owner decision 3: PRN capped at written maximum in whole doses.	none (-, -, -)	up-to-the-maximum	
+nystatin 5 mL swish + swallow QID x 14 days	SUSPENSION	100000 UNIT / ML	NYSTATIN	280		5	QID	14 D		5*4*14	same		none (-, QID, 14 D)	name-is-no-dose	
+Lantus 14 units sc qhs x 30 days	SOLUTION	100 UNIT / ML	LANTUS	none	DOSE_IN_UNITS		qhs	30 D			same		same		
+Suboxone 2 tabs SL daily x 7 days\nWitnessed ingestion at pharmacy, no carries	TABLET	8 MG / 2 MG	SUBOXONE	14		2	OD	7 D		2*1*7	same		none (-, OD, 7 D)	name-is-no-dose	
+Methadone 85 mg po daily. Start Dec 7, end Dec 20 inclusive. Observed Mon-Sat, 1 carry for Sunday.	SOLUTION	10 MG / ML	METHADONE	none	UNREAD_TEXT: end	8.5	OD				8.5*1*14		none (-, -, -)	fields-filled	
+Amox-clav 875/125 one tab BID. 3 days done in hospital, 4 more days to go	TABLET	875 MG / 125 MG	AMOXICILLIN-CLAVULANATE	none	UNREAD_TEXT: 3	1	BID				1*2*4		none (-, BID, 3 D)	fields-emptied	
+Acetaminophen 1 g po q6h x 5 days then prn	TABLET	500 MG	ACETAMINOPHEN	none	UNREAD_TEXT: then	2					same		none (-, -, -)	fields-filled	
+Take one tablet at bedtime for 14 nights	TABLET	7.5 MG	ZOPICLONE	14		1	QHS	14 D		1*1*14	same		none (1, -, -)	times-of-the-day	
+1 capsule aux 8 heures pendant 10 jours	CAPSULE	500 MG	AMOXICILLIN	30		1	Q8H	10 D		1*3*10	same		none (1, -, -)	french	
+Dexamethasone 8 mg BID x 3 d, 4 mg BID x 3 d, 4 mg daily x 3 d, 2 mg daily x 3 d, stop	TABLET	4 MG	DEXAMETHASONE	23		2	BID	12 D		2*2*3+1*2*3+1*1*3+0.5*1*3	same		none (-, -, 3 D)	steps	
+metoprolol 12.5 mg po bid x 30 days. Hold if HR < 55 or SBP < 100	TABLET	25 MG	METOPROLOL	30		0.5	bid	30 D		0.5*2*30	same		none (-, bid, 30 D)	strength-converts	
+1 patch on every morning, off at bedtime. 30 days.	PATCH	0.4 MG / HOUR	NITRO-DUR	30		1	QAM	30 D		1*1*30	same		none (1, -, 30 D)	times-of-the-day	
+Insert 1 PV nightly x 14 nights then twice weekly x 10 weeks	INSERT	10 MCG	VAGIFEM 10	34		1	QHS	84 D		1*1*14+1*2*10	same		none (-, -, -)	steps	
+Clonazepam taper:\n1 tab BID x 2 wks\n1/2 tab BID x 2 wks\n1/2 tab HS x 2 wks, then d/c	TABLET	0.5 MG	CLONAZEPAM	49		1	BID	42 D		1*2*14+0.5*2*14+0.5*1*14	same		none (-, BID, -)	steps	
+Warfarin 5 mg Mon/Wed/Fri, 2.5 mg all other days x 4 weeks. INR q weekly	TABLET	5 MG	APO-WARFARIN	20				4 W		(1*3+0.5*4)*4	same		none (-, -, 4 W)	days-of-the-week	
+Prendre 1 co au déjeuner, 1 co au dîner et 2 co au souper x 14 jrs	TABLET	500 MG	METFORMIN	56				14 D		(1+1+2)*14	same		none (-, -, -)	french	
+Take as directed by anticoagulation clinic. Mitte 100	TABLET	1 MG	COUMADIN	100						100	same, unsure		none (-, -, -)	written-count	
+Macrobid 1 cap bid w/ food x 5 days	CAPSULE	100 MG	MACROBID	10		1	bid	5 D		1*2*5	same		none (-, bid, 5 D)	name-is-no-dose	
+Prednisone:\n50 mg DIE x 5 jours\n40 mg DIE x 3 jours\n30 mg DIE x 3 jours\n20 mg DIE x 3 jours\n10 mg DIE x 3 jours puis cesser	TABLET	5 MG	PREDNISONE	110		10	OD	17 D		10*5+8*3+6*3+4*3+2*3	same		none (-, -, -)	french	
+0.5-1 mL PO/SL q1h prn pain or SOB, max 12 doses/24h, 5 day supply	SOLUTION	5 MG / ML	MORPHINE	60		0.5-1	q1h	5 D		60	same	Owner decision 3: PRN capped at written maximum in whole doses.	none (0.5-1, q1h, 5 D)	up-to-the-maximum	
+Midazolam 5 mg/mL: 0.5 mL subcut q4h prn agitation x 3 days	SOLUTION	5 MG / ML	MIDAZOLAM	9		0.5	q4h	3 D		0.5*6*3	same		none (-, q4h, 3 D)	name-is-no-dose	
+Dulcolax supp 1 PR every other day prn no BM, x 14 days	SUPPOSITORY	10 MG	DULCOLAX	7		1	every 2 days	14 D		1*1*7	same		none (-, -, 14 D)	interval-of-days	
+1 Fleet PR the evening before and 1 the morning of surgery	ENEMA	130 ML	FLEET ENEMA	2		1		2 D		1+1	1+1	Resolved by Step 1 parser repair (matches verified arithmetic).	none (1, -, -)	dose-wording	
+2 tabs today then 1 tab daily for the next 4 days	TABLET	250 MG	AZITHROMYCIN	6		2		5 D		2+1*1*4	same		none (-, -, -)	steps	
+VIT B12 1000 MCG IM ONCE A MONTH X 6 MONTHS	SOLUTION	1000 MCG / ML	VITAMIN B12	6		1	Q1Month	6 M		1*1*6	same		none (-, Q1Month, 6 M)	strength-converts	
+Sertraline 25 mg daily x 1 week, then increase to 50 mg daily x 3 weeks. F/U in 1 month.	CAPSULE	25 MG	SERTRALINE	49		1	OD	28 D		1*1*7+2*1*21	same		none (-, -, -)	steps	
+Percocet 1 tab q6h prn. Mitte: 12 (twelve) tabs. No refills.	TABLET	5 MG / 325 MG	PERCOCET	12		1	q6h			12	same		none (-, q6h, -)	written-count	
+Suboxone 12 mg SL DIE x 14 jours, prise supervisée les jours de semaine	TABLET	2 MG / 0.5 MG	SUBOXONE	none	STRENGTH		OD	14 D			6*1*14		none (-, -, -)	fields-filled	
+Furosemide 2 tabs in AM and 1 tab at 1400h x 30 days\nDaily weights, call if up more than 2 kg in 3 days	TABLET	40 MG	FUROSEMIDE	90				30 D		(2+1)*30	same		none (-, -, 30 D)	different-doses	
+1 po od	TABLET	5 MG	AMLODIPINE	none	NO_LENGTH	1	OD				same		same		
+1 tab daily, same time each day. 3 packs of 28.	TABLET	100 MCG / 20 MCG	ALESSE 28	84		1	OD			1*28*3	same		none (1, OD, -)	written-count	
+Evra: 1 patch weekly x 3 weeks then 1 week off, for 3 cycles	PATCH		EVRA	9		1	Q1Week 21 days of 28	84 D		1*3*3	same		none (-, -, -)	cycles	
+Change patch twice a week (Sun + Wed) x 12 weeks	PATCH	50 MCG / 24 HOURS	ESTRADOT 50	24		1	2 days weekly	12 W		1*2*12	same		none (-, -, 12 W)	days-of-the-week	
+1 gtte dans les deux yeux QID x 7 jrs	DROPS			56		1	QID	7 D		1*4*7*2	same		none (1, QID, -)	french	
+iron 300 mg cap every other day on empty stomach x 90 days	CAPSULE	300 MG	FERROUS FUMARATE	45		1	every 2 days	90 D		1*1*45	same		none (-, -, 90 D)	interval-of-days	
+Quetiapine 1/2 - 1 tab po qhs prn for sleep x 30 days	TABLET	25 MG	QUETIAPINE	30		0.5-1	qhs	30 D		1*1*30	same		none (-, qhs, 30 D)	range-at-the-highest	
+vancomycin 125 mg po qid x 10/7	CAPSULE	125 MG	VANCOMYCIN	40		1	qid	10 D		1*4*10	same		none (-, qid, 10 D)	strength-converts	
+1 gtt OD QID x 1 wk, TID x 1 wk, BID x 1 wk, daily x 1 wk then stop. Shake well.	SUSPENSION	1 %	PRED FORTE	70		1	QID	28 D		1*4*7+1*3*7+1*2*7+1*1*7	same		none (-, -, -) asks	steps	
+2 sprays each nostril once daily x 30 days	SPRAY	50 MCG	FLUTICASONE	120		2	OD	30 D		2*1*30*2	same		none (2, -, 30 D)	frequency-wording	
+2 inhalations BID, rinse mouth after. 1 month supply	POWDER (METERED DOSE)	200 MCG / 6 MCG	SYMBICORT 200 TURBUHALER	120		2	BID	1 M		2*2*30	same		same		
+Acamprosate ii tabs tid x 90 days	TABLET (DELAYED-RELEASE)	333 MG	ACAMPROSATE	540		2	tid	90 D		2*3*90	same		none (-, tid, 90 D)	name-is-no-dose	
+Day 1: 10 mg QID\nDay 2: 10 mg TID\nDay 3: 10 mg BID\nDay 4: 10 mg HS then stop	TABLET	10 MG	DIAZEPAM	10		1	QID	4 D		1*4+1*3+1*2+1*1	same		none (-, -, -)	steps	
+Lithium 300 mg caps - 1 in the morning, 2 at hs, for 28 days. Level in 5-7 days	CAPSULE	300 MG	LITHIUM CARBONATE	84				28 D		(1+2)*28	same		none (-, -, -)	different-doses	
+150 mg IM day 1 and 100 mg IM day 8, both in deltoid	SUSPENSION (EXTENDED-RELEASE)	100 MG / ML	INVEGA SUSTENNA	2.5		1.5	OD	2 D		1.5+1	same		none (-, -, -)	steps	
+misoprostol 800 mcg (4 x 200 mcg) pv x 1 dose	TABLET	200 MCG	MISOPROSTOL	none	STRENGTH						4*1		same		
+One applicatorful PV qhs x 5 nights	GEL	0.75 %	NIDAGEL	5		1	qhs	5 D		1*1*5	same		none (1, qhs, -)	length-wording	
+Apply thin layer to wound edges BID until healed	OINTMENT			none	NO_DOSE		BID				same		same		
+Cipro 500 mg BID x 10 days (with metronidazole 500 mg TID)	TABLET	500 MG	CIPRO	20		1	BID	10 D		1*2*10	same	Conservative parser gap (D10): remark or clause contains unparsed dosing/numeric text.	none (-, -, 10 D)	strength-converts	none
+1 suppositoire intrarectal HS x 10 jours	SUPPOSITORY	1 G	SALOFALK	10		1	QHS	10 D		1*1*10	same		none (1, -, -)	french	
+TAKE 2 CAPSULES AT ONCE THEN 1 CAPSULE AFTER EACH LOOSE STOOL, MAXIMUM 8 PER DAY, FOR 2 DAYS	CAPSULE	2 MG	IMODIUM	none	STEP_INCOMPLETE	2		3 D			8*2, unsure		none (-, -, -)	fields-filled	
+Varenicline 0.5 mg daily x 3 days, 0.5 mg BID x 4 days, then 1 mg BID x 11 weeks	TABLET	0.5 MG	APO-VARENICLINE	319		1	OD	84 D		1*1*3+1*2*4+2*2*77	same		none (-, -, -)	steps	
+Nicotine 21 mg patch, new one every AM x 6 weeks	PATCH	21 MG / 24 HOURS	NICODERM	42		1	QAM	6 W		1*1*42	same		none (-, -, 6 W)	one-container	
+Chew 1 piece prn for cravings, up to 20 pieces per day, for 4 weeks	GUM	2 MG	NICORETTE	560		1		4 W		1*20*28	same		none (-, -, 4 W)	up-to-the-maximum	
+1 tab 15-30 min befroe meals and at bedtime x 14 days	TABLET	10 MG	METOCLOPRAMIDE	56		1	QID	14 D		1*4*14	same		none (1, -, 14 D)	frequency-wording	
+2.5 mL po q8h x 14 days. For PAIN, not OAT	SOLUTION	1 MG / ML	METADOL	105		2.5	q8h	14 D		2.5*3*14	same		same		
+1 spray intranasal for suspected overdose, call 911, may repeat q2-3 min in other nostril. Dispense 2.	SPRAY	4 MG	NARCAN NASAL SPRAY	2		1				2	same		none (1, -, -)	written-count	
+Kadian 3 caps PO OD, witnessed, open and sprinkle on apple sauce, 7 d	CAPSULE (EXTENDED RELEASE)	100 MG	KADIAN	21		3	OD	7 D		3*1*7	same		none (-, OD, 7 D)	name-is-no-dose	
+clonidine 0.1 mg QID PRN for withdrawl sx x 5 days	TABLET	0.1 MG	CLONIDINE	20		1	QID	5 D		1*4*5	same		none (-, QID, 5 D)	strength-converts	
+Prednisone 20 mg DIE x 5 jours puis sevrage progressif	TABLET	5 MG	PREDNISONE	none	MAY_CHANGE	4	OD	5 D			same		none (-, -, -)	fields-filled	
+Folic acid 5 mg once a week, the day after methotrexate, x 3 months	TABLET	5 MG	FOLIC ACID	13		1	Q1Week	3 M		1*1*13	same, unsure		none (-, Q1Week, 3 M)	strength-converts	
+1 tab daily except Thursday (MTX day) x 8 weeks	TABLET	1 MG	FOLIC ACID	48		1	6 days weekly	8 W		1*6*8	same		none (1, -, 8 W)	days-of-the-week	
+HCQ 400 mg Mon to Fri and 200 mg Sat/Sun x 4 weeks	TABLET	200 MG	HYDROXYCHLOROQUINE	48				4 W		(2*5+1*2)*4	same		none (-, -, 4 W)	days-of-the-week	
+Colchicine 2 tabs now, 1 tab in 1 hour, then 1 tab bid x 7 days starting tomorrow	TABLET	0.6 MG	COLCHICINE	17		2		9 D		2+1+1*2*7	same		none (-, -, -)	steps	
+Wk 1: 1 tab daily\nWk 2: 1 tab BID\nWk 3: 2 tabs AM + 1 tab PM\nWk 4: 2 tabs BID	TABLET (DELAYED-RELEASE)	500 MG	SALAZOPYRIN EN-TABS	70		1	OD	28 D		1*1*7+1*2*7+(2+1)*7+2*2*7	same		none (-, -, -)	steps	
+30 mg daily, decrease by 5 mg every 3 days until off	TABLET	5 MG	APO-PREDNISONE	63		6	OD	18 D		(6+5+4+3+2+1)*3	same		none (6, -, -)	steps	
+Xarelto 10 mg with supper x 35 days (post THR)	TABLET	10 MG	XARELTO	35		1	QPM	35 D		1*1*35	same		none (-, -, 35 D)	strength-converts	
+Fragmin 5000 units SC daily x 10 days	SOLUTION	25000 UNIT / ML	FRAGMIN	none	DOSE_IN_UNITS		OD	10 D			same		same		
+Dissolve 1 tab on tongue q8h prn nausea/vomiting. Disp: 10	TABLET (ORALLY DISINTEGRATING)	4 MG	ONDANSETRON ODT	10		1	q8h			10	same		none (-, q8h, -)	written-count	
+Appliquer une mince couche dans les plis BID x 14 jrs	CREAM	2 %	KETODERM	none	UNREAD_TEXT: une mince		BID	14 D			1*2*14		none (-, BID, -)	fields-filled	
+Doxycycline 100 mg q12h, 14 days. Take with 250 mL of water and stay upright 30 min.	TABLET	100 MG	DOXYCYCLINE	28		1	q12h	14 D		1*2*14	same		none (-, q12h, 14 D)	strength-converts	
+Take 1 tabelt twice dialy for 10 days	TABLET	500 MG	CEFUROXIME	20		1	BID	10 D		1*2*10	same		none (1, -, 10 D)	misspelt	
+levofloxacin 750 mg q48h x 5 doses (CrCl 35)	TABLET	750 MG	LEVOFLOXACIN	5		1	q48h			1*5	same		none (-, -, -)	strength-converts	
+calcitriol 0.5 mcg BID x 14 days, repeat Ca + PO4 in 48h	CAPSULE	0.25 MCG	CALCITRIOL	56		2	BID	14 D		2*2*14	same	Conservative parser gap (D10): remark or clause contains unparsed dosing/numeric text.	none (-, BID, 14 D)	strength-converts	none
+Aricept 5 mg HS x 4 weeks, if tolerated 10 mg HS x 4 weeks	TABLET	5 MG	ARICEPT	84		1	QHS	56 D		1*1*28+2*1*28	same, unsure		none (-, -, 4 W)	steps	
+Memantine 5 mg qam x 1 week, 5 mg bid x 1 week, 10 mg qam and 5 mg qpm x 1 week, 10 mg bid x 9 weeks	TABLET	10 MG	MEMANTINE	147		0.5	qam	84 D		0.5*1*7+0.5*2*7+(1+0.5)*7+1*2*63	same		none (-, -, 1 W)	steps	
+2 TABS Q8H REGULARLY, 30 DAYS	TABLET (EXTENDED-RELEASE)	650 MG	TYLENOL ARTHRITIS PAIN	180		2	Q8H	30 D		2*3*30	same		same		
+Crush 1 tab and give via PEG tube BID x 30 days. Flush wtih 30 mL water before and after.	TABLET	500 MG	METFORMIN	60		1	BID	30 D		1*2*30	same		none (-, BID, 30 D)	dose-wording	
+1-2 gtts OU QID x 30 days	DROPS	0.5 %	REFRESH TEARS	480		1-2	QID	30 D		2*4*30*2	same		same		
+5 ml matin et soir x 10 jrs	SUSPENSION	250 MG / 5 ML	CEFPROZIL	100		5	BID	10 D		5*2*10	same		none (5, -, -)	french	
+1 supp PR BID and after each BM x 7 days	SUPPOSITORY		ANUSOL-HC	none	MAY_CHANGE	1	BID	7 D			same		14 (1, BID, 7 D)	dose-may-change	
+1 micro-enema PR q3days prn. Give 12.	ENEMA	5 ML	MICROLAX	12		1	every 3 days			12	same		none (1, -, -)	written-count	
+At bedtime: trazodone 1.5 tabs, for 2 weeks	TABLET	50 MG	TRAZODONE	21		1.5	QHS	2 W		1.5*1*14	same		none (-, -, 2 W)	name-is-no-dose	
+Octreotide 100 mcg subcut TID x 5 days	SOLUTION	100 MCG / ML	OCTREOTIDE	15		1	TID	5 D		1*3*5	same		none (-, TID, 5 D)	strength-converts	
+Glycopyrrolate 0.2-0.4 mg subcut q4h prn secretions x 2 days	SOLUTION	0.2 MG / ML	GLYCOPYRROLATE	24		1-2	q4h	2 D		2*6*2	same		none (-, q4h, 2 D)	strength-converts	
+Ciprofloxacine 500 mg BID encore 6 jours (jour 5 de 10 aujourd'hui)	TABLET	500 MG	CIPROFLOXACIN	12		1	BID	6 D		1*2*6	same		none (-, BID, -)	french	
+2 tabs TID during heavy bleeding, max 5 days per cycle, 3 cycles	TABLET	500 MG	CYKLOKAPRON	none	UNREAD_TEXT: max	2					2*3*5*3		none (2, TID, 5 D)	fields-emptied	
+Letrozole 5 mg daily on cycle days 3-7 x 3 cycles	TABLET	2.5 MG	LETROZOLE	30		2	OD			2*1*5*3	same		none (-, OD, -)	cycles	
+200 mg qhs days 1-12 of each calendar month x 6 months	CAPSULE	100 MG	PROMETRIUM	144		2	12 days monthly	6 M		2*1*12*6	2*1*12*6	Resolved by Step 1 parser repair (matches verified arithmetic).	360 (2, qhs, 6 M)	days-off-not-clear	
+1 anneau vaginal, laisser en place 21 jours, retirer 7 jours, x 4 cycles	RING		NUVARING	none	UNREAD_TEXT: laisser	1					1*4		same		
+0.5 g PV nightly x 2 weeks, then 0.5 g Mon and Thurs x 10 weeks	CREAM	0.625 MG / G	PREMARIN VAGINAL CREAM	17		0.5	QHS	84 D		0.5*1*14+0.5*2*10	same		none (-, -, -)	steps	
+Fluconazole 150 mg po x1, repeat in 72 hours	CAPSULE	150 MG	FLUCONAZOLE	2		1				1+1	same		none (-, -, -)	single-dose	
+Septra DS one tab Mon Wed Fri for 12 weks	TABLET	800 MG / 160 MG	SEPTRA DS	36		1	3 days weekly	12 W		1*3*12	same		none (-, -, -)	misspelt	
+Provera 10 mg daily x 10 days, expect a bleed within 7 days of last pill	TABLET	5 MG	PROVERA	20		2	OD	10 D		2*1*10	same		none (-, OD, 10 D)	strength-converts	
+2 tabs HS, add 1 tab AM and 1 tab mid-afternoon if still nauseated (max 4/day) x 30 days	TABLET (DELAYED-RELEASE)	10 MG / 10 MG	DICLECTIN	120				30 D		(2+1+1)*30	same	Conservative parser gap (D10): remark or clause contains unparsed dosing/numeric text.	none (2, -, 30 D)	up-to-the-maximum	none
+x 7 days - valacyclovir 1000 mg TID	TABLET	500 MG	VALACYCLOVIR	42		2	TID	7 D		2*3*7	same		none (-, TID, 7 D)	strength-converts	
+3 tabs (2 pink + 1 white) together BID x 5 days	TABLET	150 MG / 100 MG	PAXLOVID	30		3	BID	5 D		3*2*5	same		same		
+oseltamivir 75 mg daily until outbreak declared over	CAPSULE	75 MG	OSELTAMIVIR	none	NO_LENGTH	1	OD				same		none (-, OD, -)	fields-filled	
+Ivermectin 12 mg po on day 1 and again on day 8	TABLET	3 MG	IVERMECTIN	8		4	2 days of 8	8 D		4+4	same		none (-, -, -)	cycles	
+Appliquer 30 g du cou aux orteils, laisser agir 12 h puis rincer. Répéter dans 7 jours.	CREAM	5 %	NIX DERMAL CREAM	none	UNREAD_TEXT: cou	30					30+30		none (-, -, -)	fields-filled	
+Kayexalate 15 g PO daily x 3 days, recheck K on day 4	POWDER FOR SUSPENSION	1 G / G	KAYEXALATE	45		15	OD	3 D		15*1*3	same		none (-, OD, 3 D)	grams-as-written	
+KCl liquid 15 mL po bid in juice x 3 days	LIQUID	20 MEQ / 15 ML	POTASSIUM CHLORIDE	90		15	bid	3 D		15*2*3	same		none (-, bid, 3 D)	dose-wording	
+Swish 15 mL for 30 seconds and spit, twice a day, two weeks	SOLUTION	0.12 %	PERIDEX	420		15	BID	2 W		15*2*14	same		none (-, BID, -)	dose-wording	
+ASA 81 mg daily x 1 year post stent, do not stop without calling cardiology	TABLET (DELAYED-RELEASE)	81 MG	ASA EC	365		1	OD	365 D		1*1*365	same		none (-, OD, -)	strength-converts	
+1 tab po bid, 3 month supply, 3 repeats	TABLET	90 MG	BRILINTA	180		1	bid	3 M		1*2*90	same		same		
+CLOPIDOGREL 4 CO STAT PUIS 1 CO DIE X 21 JOURS	TABLET	75 MG	CLOPIDOGREL	25		4		22 D		4+1*1*21	same		none (-, -, -)	french	
+Methotrexate 0.8 mL (20 mg) SC q weekly x 4 weeks	SOLUTION	25 MG / ML	METHOTREXATE	3.2		0.8	Q1Week	4 W		0.8*1*4	same		none (-, Q1Week, 4 W)	name-is-no-dose	
+1 packet BID in 60 mL juice x 30 days. Take other meds 1 h before or 4 h after	POWDER FOR SUSPENSION	4 G	OLESTYR	60		1	BID	30 D		1*2*30	same		same		
+1 cap q12h x 28 days\nDispense weekly, 14 caps per fill x 4 fills	CAPSULE (CONTROLLED-RELEASE)	3 MG	HYDROMORPH CONTIN	56		1	q12h	28 D		1*2*28	same		none (1, -, 28 D)	frequency-wording	
+oxycodone 5 mg 1 tab q6h prn. Total 40 tabs, part fills of 20 tabs q5days	TABLET	5 MG	PMS-OXYCODONE	40		1	q6h			40	same		none (-, q6h, -)	written-count	
+1 co QID PRN si nausée. Servir 20 co. Non renouvelable.	TABLET	10 MG	PROCHLORAZINE	20		1	QID			20	same		none (1, QID, -)	french	
+Ventolin 2 puffs QID PRN x 30 days	METERED-DOSE AEROSOL	100 MCG	VENTOLIN HFA	240		2	QID	30 D		2*4*30	same		none (-, QID, 30 D)	name-is-no-dose	
+Morphine 2,5 mg s/c aux 4 h x 3 jours	SOLUTION	10 MG / ML	MORPHINE	4.5		0.25	Q4H	3 D		0.25*6*3	same		none (-, -, -)	french	
+pantoprazole 40 mg BID x 8/52	TABLET (DELAYED-RELEASE)	40 MG	PANTOPRAZOLE	112		1	BID	8 W		1*2*56	same		none (-, BID, 8 W)	strength-converts	
+1 1/2 tabs at 0800, 1 tab at 1200, 1 tab at 1600, 1 1/2 tabs at 2000 x 28 days	TABLET	100 MG / 25 MG	SINEMET	140				28 D		(1.5+1+1+1.5)*28	same		none (1.5, -, 28 D)	different-doses	
+Méthotrexate 4 co AM et 4 co PM le VENDREDI seulement, x 8 semaines	TABLET	2.5 MG	METHOTREXATE	none	TWO_READINGS	4		8 W			(4+4)*1*8		none (-, -, -)	fields-filled	
+Naproxen 500 mg BID with food x 7 days. #20	TABLET	500 MG	NAPROXEN	none	DISPENSED_DIFFERS	1	BID	7 D			same		none (-, BID, 7 D)	fields-filled	
+1 pump to each arm daily x 30 days. Let dry 2 min.	GEL	0.06 %	ESTROGEL	60		1	OD	30 D		1*1*30*2	same		30 (1, OD, 30 D)	both-places	
+1 co DIE sauf 2 co le dimanche, x 12 semaines	TABLET	88 MCG	SYNTHROID	96				12 W		(1*6+2*1)*12	same		none (1, -, -)	french	
+1 nebule q6h for 5 dyas	SOLUTION	2.5 MG / 2.5 ML	SALBUTAMOL NEBULES	20		1	q6h	5 D		1*4*5	same		none (1, q6h, -)	misspelt	
+Tylenol #3 1-2 tabs q4h prn pain. #24	TABLET	300 MG / 15 MG / 30 MG	TYLENOL WITH CODEINE NO. 3	24		1-2	q4h			24	same		none (-, q4h, -)	written-count	
+1 co TID x 4 jrs, BID x 4 jrs, DIE x 4 jrs puis arrêt	TABLET	1 MG	LORAZEPAM	24		1	TID	12 D		1*3*4+1*2*4+1*1*4	same		none (1, -, -)	french	
+NEW DOSE (was 125 mcg): digoxin 62.5 mcg daily x 30 days	TABLET	0.0625 MG	DIGOXIN	30		1	OD	30 D		1*1*30	same		none (-, OD, 30 D)	strength-converts	
+Cephalexin 500 mg QID to complete 14 days total (had 4 days IV cefazolin)	CAPSULE	500 MG	CEPHALEXIN	none	UNREAD_TEXT: had		QID	14 D			1*4*10, unsure		same		
+1 ovule vaginal au couché x 3 soirs	SUPPOSITORY	400 MG	MONISTAT 3	3		1	QHS	3 D		1*1*3	same		none (1, -, -)	french	
+Vit D 2,000 IU dailly x 90 days	TABLET	1000 IU	VITAMIN D3	180		2	OD	90 D		2*1*90	same		none (-, -, 90 D)	misspelt	
+Lovenox 80 mg s/c aux 12 h x 5 jours	SOLUTION	100 MG / ML	LOVENOX	8		0.8	Q12H	5 D		0.8*2*5	same		none (-, -, -)	french	
+Olanzapine 5 mg qhs x 30 days, may increase to 10 mg if needed	TABLET	5 MG	OLANZAPINE	none	MAY_CHANGE	1	qhs	30 D			same		none (-, qhs, 30 D)	fields-emptied	
+Ertapenem 1 g IV q24h via PICC x 9 more days (day 33 of 42)	POWDER FOR SOLUTION	1 G	ERTAPENEM	9		1	OD	9 D		1*1*9	same		none (-, -, -)	grams-as-written	
+Venlafaxine XR 37,5 mg die x 7 jrs puis 75 mg die x 21 jrs	CAPSULE (EXTENDED RELEASE)	37.5 MG	VENLAFAXINE XR	49		1	OD	28 D		1*1*7+2*1*21	same		none (-, -, -)	french	
+1 tab 30-60 min before flights or presentations, max 3 per week x 4 weeks	TABLET	10 MG	PROPRANOLOL	none	NO_FREQUENCY	1		4 W			3*4		same		
+1 inhalation BID x 3 mois, se rincer la bouhce	POWDER (METERED DOSE)	500 MCG / 50 MCG	ADVAIR DISKUS 500	180		1	BID	3 M		1*2*90	same	Conservative parser gap (D10): remark or clause contains unparsed dosing/numeric text.	none (1, BID, -)	french	none
+Clobetasol 0.5 g to vulva nightly x 4 wks, every other night x 4 wks, then twice weekly x 4 wks	OINTMENT	0.05 %	CLOBETASOL	25		0.5	QHS	84 D		0.5*1*28+0.5*1*14+0.5*2*4	same		none (-, -, -)	steps	
+1 co au besoin	TABLET	10 MG	CYCLOBENZAPRINE	none	NO_FREQUENCY	1					same		same		
+Mix 1 sachet in 120 mL cold water, drink right away, one dose only	POWDER FOR SOLUTION	3 G	MONUROL	1		1				1*1	same		none (-, -, -)	single-dose	
+Lactulose 15 à 30 ml DIE à BID x 30 jours	SYRUP	667 MG / ML	LACTULOSE	1800		15-30	OD-BID	30 D		30*2*30	same		none (-, BID, -)	french	
+Creon 2 caps with each meal and 1 with each snack (3 meals + 2 snacks/day) x 30 days	CAPSULE (DELAYED RELEASE)	25000 UNIT	CREON 25	none	UNREAD_TEXT: 3			30 D			(2*3+1*2)*30		same		
+Neupogen 300 mcg SC daily x 7 days, start 24 h after chemo	SOLUTION	300 MCG / ML	NEUPOGEN	7		1	OD	7 D		1*1*7	same		none (-, OD, 7 D)	strength-converts	
+1 timbre aux 72 heures. Servir 5 timbres à la fois, total 10 timbres.	PATCH	12 MCG / HOUR	FENTANYL	none	UNREAD_TEXT: total 10 timbres	1	Q72H				10		none (1, -, -)	fields-filled	
+1/2 tab daily x 3 days then 1 tab daily. 30 day supply.	TABLET	50 MG	NALTREXONE	29		0.5	OD	30 D		0.5*1*3+1*1*27	same, unsure		32 (0.5, OD, 33 D)	steps	
+Depo-Provera 150 mg IM q12 weeks x 4 doses	SUSPENSION	150 MG / ML	DEPO-PROVERA	4		1	every 84 days			1*4	same		none (-, -, -)	strength-converts	
+1 spray SL q5min up to 3 doses prn chest pain, call 911 if no relief	SPRAY	0.4 MG	NITROLINGUAL	none	UNREAD_TEXT: 3	1	every 5 minutes				same, unsure		none (1, -, -)	fields-filled	
+Zopiclone 3,75 à 7,5 mg HS PRN x 10 jours, court terme seulement	TABLET	7.5 MG	ZOPICLONE	10		0.5-1	QHS	10 D		1*1*10	same	Conservative parser gap (D10): remark or clause contains unparsed dosing/numeric text.	none (-, -, -)	french	none
+Vancomycin 125 mg QID x 14 d, BID x 7 d, daily x 7 d, every other day x 8 d, every 3 days x 15 d	CAPSULE	125 MG	VANCOMYCIN	86		1	QID	51 D		1*4*14+1*2*7+1*1*7+1*4+1*5	same		none (-, -, 14 D)	steps	
+KETOROLAC 10MG Q6H PRN X 5 DAYS MAX. NO OTHER NSAIDS	TABLET	10 MG	KETOROLAC	20		1	Q6H	5 D		1*4*5	same		none (-, Q6H, 5 D)	strength-converts	
+Tylenol 500 mg 2 co aux 6 h RÉGULIER x 5 jrs (max 4 g/24 h)	TABLET	500 MG	TYLENOL	40		2	Q6H	5 D		2*4*5	same		none (-, -, -)	french	
+4 caps 1 hr before procedure	CAPSULE	500 MG	AMOXICILLIN	4		4				4*1	same		none (4, -, -)	single-dose	
+10-8-6-4-2 tabs daily, 3 days at each step, take in AM with food	TABLET	5 MG	PREDNISONE	none	UNREAD_TEXT: 10	2	OD				(10+8+6+4+2)*3		none (-, OD, 3 D)	fields-emptied	
+Coumadin 4 mg DIE, ajuster selon RNI	TABLET	4 MG	COUMADIN	none	UNREAD_TEXT: ajuster	1	OD				same		none (-, -, -)	fields-filled	
+Diclofenac gel 2 g to each knee QID x 14 days	GEL	1.16 %	DICLOFENAC	224		2	QID	14 D		2*4*14*2	same		none (-, QID, 14 D)	grams-as-written	
+1 tab BID plus 1 extra tab once daily prn agitation x 28 days	TABLET	0.5 MG	RISPERIDONE	none	MAY_CHANGE	1		28 D			(1*2+1)*28		same		
+D/C home w/ 3 day supply, 1 tab q8h	TABLET			none	UNREAD_TEXT: 3	1	q8h				1*3*3		none (-, -, 3 D)	fields-emptied	
+1 co HS x 2 sem, 1/2 co HS x 2 sem, puis 1/2 co un soir sur deux x 2 sem	TABLET	0.5 MG	CLONAZEPAM	25		1	QHS	42 D		1*1*14+0.5*1*14+0.5*1*7	same		none (1, -, -)	french	
+Take along with the 5 mg tab for a total of 7.5 mg: 1 tab daily x 30 days	TABLET	2.5 MG	OLANZAPINE	none	STRENGTH		OD	30 D			1*1*30		same		
+1 tab TID (q12h) x 10 days	TABLET	250 MG	METRONIDAZOLE	none	TWO_READINGS	1		10 D			same		same		
+Levonorgestrel 1.5 mg, 1 tab stat, single dose	TABLET	1.5 MG	LEVONORGESTREL	1		1				1*1	same		none (-, -, -)	single-dose	
+Cefuroxime 500 mg BID, last dose Dec 29 PM	TABLET	500 MG	CEFUROXIME	none	NO_LENGTH	1	BID				same		none (-, BID, -)	fields-filled	
+For 84 days: 1 tab once daily, same time each day	TABLET	150 MG	ORILISSA	84		1	OD	84 D		1*1*84	same		none (-, OD, 84 D)	dose-wording	
+Clopixol Depot 200 mg IM q2 weeks x 12 weeks	SOLUTION	200 MG / ML	CLOPIXOL DEPOT	6		1	Q2Week	12 W		1*1*6	same		none (-, -, 12 W)	strength-converts	
+1T po daily x 90 days (LU code 293)	TABLET			90		1	OD	90 D		1*1*90	same		none (-, OD, 90 D)	dose-wording	

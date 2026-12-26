@@ -165,6 +165,20 @@ Update the report checkbox, column title, and registry together when adding a co
 `AgeMonthsParser` supplies the SQL interval quantity for demographic and prevention reports.
 The save and execution paths validate report criteria, including criteria loaded from existing favourites.
 
+## SIG Parser
+
+- The prescription-directions parser is `prescript.sig`. Read `docs/sig-parser.md` first (what a prescriber
+  sees, the stages, how to teach it a new wording); its rules and owner decisions are in `package-info.java`.
+- The quantity is right or there is none. Directions that can reasonably be read two ways stay blank, and every
+  word has to be used or recognised as a remark. Never count a doubtful wording because it is usually meant so.
+- New wording goes into `SigLexer`, which decides a word's class, and into the reader of that phrase: no regular
+  expressions and no second pass over the text (`SigArchitectureUnitTest` holds the layers).
+- `SigAnswerKeyUnitTest` holds the answers to the key in `src/test/resources/prescript/sig/answer-key`, and
+  `SigGateDirectionsUnitTest` checks all regression gate sets in `gate-directions.tsv` (zero wrong quantities):
+  a new wording starts with a line in the key, and no answer is edited to make the test pass. `recorded/` only
+  shows what a change does to published directions; `-Dcarlos.sig.record=true` rewrites `recorded/` for diff review.
+- Outside data there needs an entry in the folder's `REUSE.toml` and a licence that fits AGPL-3.0-or-later.
+
 ## Chart Note Edit Locks
 
 - A chart note lock (`casemgmt_note_lock`) is a lease on `lock_acquired`; the rules live in

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/StagedSigNoticeFormatter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 104,
+    "lines": 100.0,
+    "instructions": 99.581589958159,
+    "branches": 91.40625,
+    "sourceBlob": "b145e0c6fe7cdcf90b5b426ab57b708cff5d8431"
+  },
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+}

@@ -40,6 +40,7 @@
 <%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.LimitedUseCode" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.sig.ParsedSig" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.RxUtil" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.DoseText" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxDrugData" %>
@@ -47,6 +48,7 @@
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.LimitedUseLookup" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptForm" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.LegacySigPreviewService" %>
 
 <%@ page import="java.util.*" %>
 <%long start = System.currentTimeMillis();%>
@@ -80,10 +82,13 @@
         <fmt:message key="WriteScript.reconcile.multiple" var="rxMsgMultiple"/>
         <fmt:message key="WriteScript.reconcile.asNeeded" var="rxMsgAsNeeded"/>
         <fmt:message key="WriteScript.reconcile.quantityRepeats" var="rxMsgQuantityRepeats"/>
+        <fmt:message key="WriteScript.redrawSelectUnit" var="rxMsgRedrawSelectUnit"/>
+        <fmt:message key="WriteScript.previewError" var="rxMsgPreviewError"/>
 
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/rx/styles.css">
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-ajax.js"></script>
+        <script type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/rx-legacy-sig.js" integrity="sha384-ckBPgLaytxORlFBzfCbUZBKDKLOWcDGZkrOege8hDYkdN5zEASDIBGmTblLtySCx"></script>
         <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
 
 <%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>
@@ -153,7 +158,7 @@
             var first = true;
             var warningArray = new Array();
 
-            function takeChg() {
+            function takeChg(debounceMs) {
                 const customDose = frm.take.value === 'Other';
                 frm.takeOther.parentElement.hidden = !customDose;
                 if (!customDose) {
@@ -178,12 +183,15 @@
                     && (parts.length === 1 || scaledDose(parts[0]) <= scaledDose(parts[1]));
                 frm.takeOther.setCustomValidity(valid ? '' : '${carlos:forJavaScript(rxMsgInvalidDose)}');
                 if (!valid) {
+                    if (typeof RxLegacySig !== 'undefined' && typeof RxLegacySig.invalidatePreview === 'function') {
+                        RxLegacySig.invalidatePreview(frm);
+                    }
                     clearUnconfirmedQuantitySuggestion();
                     return;
                 }
                 frm.takeMin.value = parts[0].trim();
                 frm.takeMax.value = parts.at(-1).trim();
-                calcQty();
+                calcQty(debounceMs);
             }
 
             function brandChg() {
@@ -195,6 +203,37 @@
                 oscarLog("submitForm called");
 
                 if (frm.takeOther?.validity && !frm.takeOther.reportValidity()) return;
+                const pendingAutoQuantity = frm.autoQty?.checked && typeof RxLegacySig !== 'undefined'
+                        && typeof RxLegacySig.hasPendingPreview === 'function'
+                        && typeof refreshSuggestedQuantity === 'function'
+                        && RxLegacySig.hasPendingPreview(frm, freqMin, freqMax);
+                if (pendingAutoQuantity || frm._rxUnconfirmedAutoQuantity) {
+                    const maximum = refreshSuggestedQuantity({synchronous: true, useCached: true});
+                    if (typeof RxLegacySig !== 'undefined' && RxLegacySig.isValidSuggestedQuantity(maximum)) {
+                        applyAutomaticQuantity(maximum);
+                        if (typeof writeScriptDisplay === 'function') {
+                            writeScriptDisplay();
+                        }
+                    } else {
+                        var previewErr = '${carlos:forJavaScript(rxMsgPreviewError)}';
+                        var noticeEl = document.getElementById('legacyQuantityNotice');
+                        if (noticeEl) {
+                            if (typeof noticeEl.setAttribute === 'function') {
+                                noticeEl.setAttribute('role', 'alert');
+                            }
+                            if (!noticeEl.textContent) {
+                                noticeEl.textContent = previewErr;
+                            }
+                        }
+                        if (typeof alert === 'function') {
+                            alert((noticeEl && noticeEl.textContent) || previewErr);
+                        }
+                        if (frm.quantity && typeof frm.quantity.focus === 'function') {
+                            frm.quantity.focus();
+                        }
+                        return;
+                    }
+                }
                 var quantityValid = chkQty(frm.quantity.value);
                 var durationValid = validCourse();
                 var durationControl = frm.cmbDuration.value === 'Other' ? frm.txtDuration : frm.cmbDuration;
@@ -258,6 +297,9 @@
             }
 
             function invalidateQuantitySuggestion() {
+                if (typeof RxLegacySig !== 'undefined' && typeof RxLegacySig.invalidatePreview === 'function') {
+                    RxLegacySig.invalidatePreview(frm);
+                }
                 if (frm.quantity.dataset?.dispensingSites) {
                     frm.quantity.dataset.dispensingSites = '0';
                     clearUnconfirmedQuantitySuggestion();
@@ -319,11 +361,7 @@
                 // A missing historical amount is distinct from zero. Authored quantities can also be unchanged.
                 if (!amount) return value === '' && frm.quantity.defaultValue === '';
                 if (value === frm.quantity.defaultValue) return true;
-                return isBareQuantity(amount);
-            }
-
-            function isBareQuantity(amount) {
-                return /^(?:\d+(?:\.\d*)?|\.\d+|\d+\/0*[1-9]\d*)$/.test(amount);
+                return RxLegacySig.isBareQuantity(amount);
             }
 
             function changeDuration() {
@@ -377,73 +415,38 @@
                 return dur;
             }
 
-            function ceilDispenseQuantity(dose, daily, duration, frequency, durationUnit = 'D', exactDose, sites = 1) {
-                if (sites !== 1 && sites !== 2) return undefined;
-                // Weekly/monthly counts are stored as floating-point reciprocals in freqMax/Min.
-                var intervals = {Q1WEEK: 7n, Q2WEEK: 14n, Q1MONTH: 30n, Q3MONTH: 90n, 'TWICE WEEKLY': 7n};
-                var durationScale = {D: 1n, W: 7n, M: 30n}[String(durationUnit || '').trim().toUpperCase()];
-                if (!durationScale) return undefined;
-                var code = String(frequency || '').trim().toUpperCase();
-                var interval = intervals[code];
-                // A restored twice-weekly direction may be absent from the clinic's frequency list.
-                if (!interval && !Number.isFinite(daily)) {
-                    return undefined;
-                }
-                function decimal(value, fromStage) {
-                    const text = String(value).trim() || '0';
-                    if (text.length > 64) return null;
-                    const match = /^(\d+(?:\.\d+)?|\.\d+)(?:E([+-]?\d{1,2}))?$/.exec(text);
-                    if (!match || (match[2] && !fromStage)) return null;
-                    const [whole, decimals = ''] = match[1].split('.');
-                    const scale = decimals.length - Number(match[2] || 0);
-                    return [BigInt((whole || '0') + decimals) * 10n ** BigInt(Math.max(0, -scale)),
-                        10n ** BigInt(Math.max(0, scale))];
-                }
-                const ratio = exactDose ? exactDose.split('/') : [dose, '1'];
-                if (ratio.length !== 2) return undefined;
-                const top = decimal(ratio[0], Boolean(exactDose));
-                const bottom = decimal(ratio[1], Boolean(exactDose));
-                const visits = interval ? [code === 'TWICE WEEKLY' ? 2n : 1n, 1n] : decimal(daily, false);
-                const course = decimal(duration, false);
-                if (!top || !bottom || bottom[0] === 0n || !visits || !course) return undefined;
-                // A weekly/monthly course includes a full administration on the first day.
-                // Keep fractional doses exact, even when the course ends between administrations.
-                let administrations = durationScale * visits[0] * course[0];
-                let scale = (interval || 1n) * visits[1] * course[1];
-                if (interval || /^Q(?:1|2|1-2|3-4|4|4-6|6|8|12)H$/i.test(code)) {
-                    administrations = (administrations + scale - 1n) / scale;
-                    scale = 1n;
-                }
-                const numerator = BigInt(sites) * top[0] * bottom[1] * administrations;
-                const denominator = top[1] * bottom[0] * scale;
-                var result = Number((numerator + denominator - 1n) / denominator);
-                return Number.isSafeInteger(result) && result > 0 ? result : undefined;
-            }
-
-            function suggestedQuantityFor(control, daily) {
-                const exactDose = control.value === control.dataset?.recordedDose ? control.dataset?.exactDose : null;
-                return ceilDispenseQuantity(control.value, daily, frm.duration.value, frm.frequencyCode.value,
-                    frm.durationUnit.value, exactDose, Number(frm.quantity.dataset?.dispensingSites ?? 1));
-            }
-
             function quantitySuggestionUnavailable() {
-                if (frm.quantity.dataset?.dispensingSites === '0' || frm.takeOther?.validity?.valid === false
-                        || !(Number(frm.takeMin.value) > 0 && Number(frm.takeMax.value) >= Number(frm.takeMin.value))) {
-                    return true;
-                }
-                // A course counts administered units. It cannot tell us how many bottles,
-                // packs or days to dispense. A historical quantity can carry its own unit.
-                const quantity = frm.quantity.value.trim();
-                if (quantity && !isBareQuantity(quantity)) return true;
-                const supply = frm.unitName.value.trim();
-                const dose = frm.unit.options[frm.unit.selectedIndex]?.text || '';
-                return supply !== '' && comparableDispensingUnit(supply) !== comparableDispensingUnit(dose);
+                return RxLegacySig.quantitySuggestionUnavailable(frm);
             }
 
-            function clearUnconfirmedQuantitySuggestion() {
+            function clearUnconfirmedQuantitySuggestion(result) {
+                if (typeof RxLegacySig !== 'undefined' && typeof RxLegacySig.invalidatePreview === 'function') {
+                    RxLegacySig.invalidatePreview(frm);
+                }
+                // Disabling Auto after a failed preview does not make the previous count a manual entry.
+                if (frm.autoQty.checked && (result?.previewError || result?.available === false)) {
+                    frm._rxUnconfirmedAutoQuantity = true;
+                }
                 frm.autoQty.checked = false;
                 frm.sugQtyMin.value = '';
                 frm.sugQtyMax.value = '';
+                var noticeEl = document.getElementById('legacyQuantityNotice');
+                if (noticeEl) {
+                    var isError = Boolean(result && result.previewError);
+                    if (isError && typeof noticeEl.setAttribute === 'function') {
+                        noticeEl.setAttribute('role', 'alert');
+                    } else if (!isError && typeof noticeEl.removeAttribute === 'function') {
+                        noticeEl.removeAttribute('role');
+                    }
+                    if (result && typeof result.quantityNotice === 'string' && (result.quantityNotice !== '' || !isError)) {
+                        noticeEl.textContent = result.quantityNotice;
+                    } else if (isError) {
+                        noticeEl.textContent = (noticeEl.dataset && noticeEl.dataset.previewError)
+                            || '${carlos:forJavaScript(rxMsgPreviewError)}';
+                    } else {
+                        noticeEl.textContent = '';
+                    }
+                }
                 setQuantity();
             }
 
@@ -451,7 +454,13 @@
                 return /^O\.?U\.?$/i.test(route);
             }
 
-            function calcQty() {
+            function applyAutomaticQuantity(maximum) {
+                frm.quantity.value = String(maximum);
+                frm.autoQty.checked = true;
+                frm._rxUnconfirmedAutoQuantity = false;
+            }
+
+            function calcQty(debounceMs) {
                 const oldRoute = frm._rxWrittenPrescription?.route;
                 if (oldRoute !== undefined && frm.route.value !== oldRoute
                         && (frm.quantity.dataset?.dispensingSites === '2' || isBothEyes(oldRoute) || isBothEyes(frm.route.value))) {
@@ -466,11 +475,6 @@
 
                 frm.duration.value = frm.txtDuration.value;
 
-                const maximum = refreshSuggestedQuantity();
-                if (frm.autoQty.checked && Number.isFinite(maximum)) {
-                    frm.quantity.value = String(maximum);
-                }
-
                 // calculate repeats
                 if (frm.cmbRepeat.value == 'Other') {
                     frm.txtRepeat.style.display = '';
@@ -480,14 +484,23 @@
                 }
 
                 frm.repeat.value = frm.txtRepeat.value;
+
+                refreshSuggestedQuantity({
+                    debounceMs: debounceMs || 0,
+                    autoUpdateQuantity: true
+                });
                 writeScriptDisplay();
             }
 
             function useQtyMax() {
-                const maximum = refreshSuggestedQuantity();
-                if (!Number.isFinite(maximum)) return;
+                const maximum = refreshSuggestedQuantity({synchronous: true, useCached: true});
+                if (typeof RxLegacySig === 'undefined' || !RxLegacySig.isValidSuggestedQuantity(maximum)) return;
                 frm.quantity.value = String(maximum);
-
+                frm._rxUnconfirmedAutoQuantity = false;
+                var noticeEl = document.getElementById('legacyQuantityNotice');
+                if (noticeEl) {
+                    noticeEl.textContent = '';
+                }
                 writeScriptDisplay();
             }
 
@@ -534,6 +547,9 @@
                 const current = writtenPrescription();
                 const changed = field => current[field] !== previous[field]
                     || current[field + 'Text'] !== previous[field + 'Text'];
+                if (frm.quantity.dataset?.calendarDependent === 'true' && changed('frequencyCode')) {
+                    return cannotRedraw("${carlos:forJavaScript(rxMsgManual)}");
+                }
                 let needsManualEdit = false;
                 // Historical directions can only be rewritten where the edited field has one recognizable location.
                 const replaceField = (text, field, pattern, replacement, label) => {
@@ -554,7 +570,7 @@
                     current.methodText, 'method');
                 let doseDetails = body.slice(doseEnd, durationStart);
                 doseDetails = replaceField(doseDetails, 'unit',
-                    /^([ \t]*)(?:Tabs|mL|Squirts|gm|mg|µg|Drops|Patch|Puffs|Units|Inhalations)(?=[ \t]|$)/gi,
+                    /^([ \t]*)(?:Tabs|Caps|mL|Squirts|Sprays|gm|mg|µg|Drops|Patch|Puffs|Supp|Units|Inhalations)(?=[ \t]|$)/gi,
                     current.unitText, 'dose unit');
                 doseDetails = replaceField(doseDetails, 'route',
                     /(^|[ \t]+)(?:PO|SL|IM|SC|PATCH|TOP\.?|INH|SUPP|O\.D\.|O\.S\.|O\.U\.)(?=[ \t]|$)/g,
@@ -609,14 +625,6 @@
                 return best;
             }
 
-            function comparableDispensingUnit(value) {
-                return value.trim().normalize('NFC').toLowerCase().replace(/[ \t]+/g, ' ')
-                    .replace(/\b(?:tabs?|tablets?)\b/g, 'tablet')
-                    .replace(/\b(?:caps?|capsules?)\b/g, 'capsule')
-                    .replace(/\b(puff|drop|inhaler|bottle|tube|vial|syringe|pen|pack|sachet|spray|unit|day|week|month)s\b/g, '$1')
-                    .replace(/\b(patch|box)es\b/g, '$1').replace(/\bsuppositories\b/g, 'suppository');
-            }
-
             function withUnit(amount, unit) {
                 if (!amount) return '';
                 return !unit || amount.toLowerCase().endsWith(' ' + unit.toLowerCase()) ? amount : amount + ' ' + unit;
@@ -634,7 +642,7 @@
                     // A comma introducing another digit can be a decimal or grouping separator.
                     if (/^[ \t]*,[ \t]*\d/.test(afterNumber)) return null;
                     // Stored unit fields can contain historical directions. Only replace a recognized package.
-                    const unitMatch = /^[ \t]*(?:tabs?|tablets?|caps?|capsules?|mL|L|g|gm|mg|mcg|µg|units?|drops?|patch(?:es)?|puffs?|inhalations?|inhalers?|box(?:es)?|bottles?|tubes?|vials?|ampoules?|syringes?|pens?|packs?|blister[ \t]+packs?|sachets?|sprays?|suppositor(?:y|ies)|pre-filled\/mL|days?|weeks?|months?|mo|d|w|m)(?=$|[ \t;,(])(?:[ \t]*\(\d+(?:\.\d+)?[ \t]*(?:mL|L|g|gm|mg|mcg|µg|units?|tabs?|tablets?|caps?|capsules?|puffs?|inhalations?|inhalers?|box(?:es)?|drops?|patch(?:es)?|vials?|ampoules?|syringes?|pens?|packs?|sachets?)\))?/i.exec(afterNumber);
+                    const unitMatch = /^[ \t]*(?:tabs?|tablets?|caps?|capsules?|mL|L|g|gm|mg|mcg|µg|units?|drops?|patch(?:es)?|puffs?|inhalations?|inhalers?|box(?:es)?|bottles?|tubes?|vials?|ampoules?|syringes?|pens?|packs?|blister[ \t]+packs?|sachets?|sprays?|squirts?|supps?|suppositor(?:y|ies)|pre-filled\/mL|days?|weeks?|months?|mo|d|w|m)(?=$|[ \t;,(])(?:[ \t]*\(\d+(?:\.\d+)?[ \t]*(?:mL|L|g|gm|mg|mcg|µg|units?|tabs?|tablets?|caps?|capsules?|puffs?|inhalations?|inhalers?|box(?:es)?|drops?|patch(?:es)?|vials?|ampoules?|syringes?|pens?|packs?|sachets?)\))?/i.exec(afterNumber);
                     if (unitMatch) {
                         spanEnd += unitMatch[0].length;
                     }
@@ -660,7 +668,7 @@
                 const quantityText = withUnit(frm.quantity.value.trim(), frm.unitName.value.trim());
                 const repeatText = frm.txtRepeat.value.trim();
                 function comparable(value) {
-                    return comparableDispensingUnit(value)
+                    return RxLegacySig.comparableDispensingUnit(value)
                         .replace(/^(\d+)\.(\d+)(?= |$)/, (_, integer, decimals) => {
                             const fraction = decimals.replace(/0+$/, '');
                             return integer + (fraction ? '.' + fraction : '');
@@ -879,7 +887,13 @@
             }
 
             function writeScriptDisplay() {
-                //alert ("f"+first);
+                if (frm.customName && frm._rxWrittenPrescription
+                        && frm.customName.value !== frm._rxWrittenPrescription.customName) {
+                    invalidateQuantitySuggestion();
+                    document.getElementById('productChangedNotice').hidden = false;
+                }
+                // The saved weekly count or multi-step directions cannot be safely reconstructed from single-step controls.
+                if (!RxLegacySig.canRedrawDirections(frm)) first = true;
 
                 var disabled = frm.customInstr.checked;
 
@@ -919,13 +933,21 @@
                             preStr = preStr + frm2.takeOther.value;
                         }
 
-                        preStr = preStr + " " + frm2.unit.options[frm2.unit.selectedIndex].text;
+                        var resolvedUnit = RxLegacySig.resolveAdministrationUnit(frm2.unit);
+                        if (!resolvedUnit.ok) {
+                            frm._rxUnreconciledSpecial = frm.special.value;
+                            if (typeof addWarning === 'function') addWarning("${carlos:forJavaScript(rxMsgRedrawSelectUnit)}");
+                            if (typeof fillWarnings === 'function') fillWarnings();
+                            return;
+                        }
+                        var doseUnitText = resolvedUnit.unit;
+                        preStr = preStr + " " + doseUnitText;
 
                         // Keep the allocation when these generated directions are parsed again.
                         const sites = frm2.quantity.dataset?.dispensingSites;
                         let route = frm2.route.options[frm2.route.selectedIndex].text;
-                        if (sites === '2') route = 'in each eye';
-                        else if (sites === '1' && isBothEyes(route) && /^drops?$/i.test(frm2.unit.value)) {
+                        if (sites === '2') route = 'in each ' + (frm2.quantity.dataset.dispensingPlace || 'eye');
+                        else if (sites === '1' && isBothEyes(route) && /^drops?$/i.test(doseUnitText)) {
                             route = 'total for both eyes';
                         }
                         preStr += ' ' + route;
@@ -1036,29 +1058,82 @@
                 }
             }
 
-            function refreshSuggestedQuantity() {
+            function refreshSuggestedQuantity(options) {
+                var opts = options || {};
+                return RxLegacySig.requestQuantityPreview({
+                    frm: frm,
+                    freqMin: freqMin,
+                    freqMax: freqMax,
+                    synchronous: opts.synchronous === true,
+                    useCached: opts.useCached === true,
+                    debounceMs: opts.debounceMs || 0,
+                    autoUpdateQuantity: opts.autoUpdateQuantity === true,
+                    previewErrorMessage: '${carlos:forJavaScript(rxMsgPreviewError)}',
+                    setTimeout: opts.setTimeout,
+                    clearTimeout: opts.clearTimeout,
+                    CarlosAjax: typeof CarlosAjax !== 'undefined' ? CarlosAjax : null,
+                    clearSuggestion: clearUnconfirmedQuantitySuggestion,
+                    applySuggestion: function (result, meta) {
+                        var noticeEl = document.getElementById('legacyQuantityNotice');
+                        if (noticeEl) {
+                            if (typeof noticeEl.removeAttribute === 'function') {
+                                noticeEl.removeAttribute('role');
+                            }
+                            if (result && typeof result.quantityNotice === 'string') {
+                                noticeEl.textContent = result.quantityNotice;
+                            }
+                        }
+                        setQuantity();
+                        if (meta && meta.allowAutoFill && (frm.autoQty.checked || frm._rxUnconfirmedAutoQuantity)) {
+                            applyAutomaticQuantity(result.suggestedMaxText ?? result.suggestedMax);
+                            if (meta.async) {
+                                writeScriptDisplay();
+                            }
+                        }
+                        if (typeof opts.onApplied === 'function') {
+                            opts.onApplied(result, meta);
+                        }
+                    }
+                });
+            }
+
+            function customQty(quan, debounceMs) {
+                frm._rxUnconfirmedAutoQuantity = false;
+                if (frm.autoQty) frm.autoQty.checked = false;
+                if (typeof RxLegacySig !== 'undefined' && typeof RxLegacySig.markManualQuantityEdit === 'function') {
+                    RxLegacySig.markManualQuantityEdit(frm);
+                }
                 if (quantitySuggestionUnavailable()) {
-                    clearUnconfirmedQuantitySuggestion();
+                    refreshSuggestedQuantity({debounceMs: 0});
                     return;
                 }
-                var index = frm.frequencyCode.selectedIndex;
-                var minimum = suggestedQuantityFor(frm.takeMin, freqMin[index]);
-                var maximum = suggestedQuantityFor(frm.takeMax, freqMax[index]);
-                if (!Number.isFinite(minimum) || !Number.isFinite(maximum)) {
-                    clearUnconfirmedQuantitySuggestion();
-                    return;
-                }
-                frm.sugQtyMin.value = minimum;
-                frm.sugQtyMax.value = maximum;
-                setQuantity();
-                return maximum;
+                refreshSuggestedQuantity({
+                    debounceMs: debounceMs || 0,
+                    onApplied: function (result) {
+                        if (frm.autoQty) {
+                            var liveQty = frm.quantity ? frm.quantity.value : quan;
+                            frm.autoQty.checked = Boolean(result && result.available
+                                && liveQty != null && String(liveQty).trim() !== ''
+                                && String(result.suggestedMaxText ?? result.suggestedMax) === String(liveQty).trim());
+                        }
+                    }
+                });
             }
 
             function pageLoad() {
                 frm = document.forms.frm;
                 // Rendering an existing prescription must not recalculate its quantity or rewrite
                 // its instructions. Dosing controls explicitly invoke calcQty when edited.
-                refreshSuggestedQuantity();
+                if (frm.quantity && frm.quantity.dataset && frm.quantity.dataset.previewSeeded === 'true') {
+                    if (typeof RxLegacySig !== 'undefined' && typeof RxLegacySig.seedInitialPreview === 'function') {
+                        RxLegacySig.seedInitialPreview(frm, freqMin, freqMax);
+                    }
+                    if (typeof setQuantity === 'function') {
+                        setQuantity();
+                    }
+                } else {
+                    refreshSuggestedQuantity();
+                }
                 var txtQty = frm.quantity;
                 if (txtQty.restrict) alert("YES");
                 txtQty.restrict = "0-9";
@@ -1207,6 +1282,8 @@
         // define current form
         RxWriteScriptForm thisForm = (RxWriteScriptForm) request.getAttribute("RxWriteScriptForm");
         RxPrescriptionData.Prescription stagedDose = null;
+        ParsedSig stagedDirections = null;
+        LegacySigPreviewService.LegacyEditorView legacyView = LegacySigPreviewService.legacyEditorView(null, null, request);
 
         if (thisForm == null) {
             thisForm = new RxWriteScriptForm();
@@ -1217,6 +1294,8 @@
             if (bean.getStashIndex() > -1) { //new way
                 RxPrescriptionData.Prescription rx = bean.getStashItem(bean.getStashIndex());
                 stagedDose = rx;
+                stagedDirections = RxUtil.readStoredDirections(rx);
+                legacyView = LegacySigPreviewService.legacyEditorView(rx, stagedDirections, request);
     %>
     <%-- Bind this editor to the displayed card, including when another window moves the cursor. --%>
     <input type="hidden" name="randomId" value="<%= rx.getRandomId() %>"/>
@@ -1322,6 +1401,33 @@
         String[] spec = codesData.getSpecialInstructions();
 
         int i;
+        String initialDailyMin = "";
+        String initialDailyMax = "";
+        String currentFreqCode = org.apache.commons.lang3.StringUtils.trimToEmpty(thisForm.getFrequencyCode());
+        for (i = 0; i < freq.length; i++) {
+            if (currentFreqCode.equals(freq[i].getFreqCode())) {
+                initialDailyMin = org.apache.commons.lang3.StringUtils.defaultString(freq[i].getDailyMin());
+                initialDailyMax = org.apache.commons.lang3.StringUtils.defaultString(freq[i].getDailyMax());
+                break;
+            }
+        }
+        LegacySigPreviewService.LegacyQuantityPreview initialPreview = LegacySigPreviewService.initialLegacyPreview(
+                stagedDose,
+                new LegacySigPreviewService.InitialPreviewInput(
+                        thisForm.getTakeMin(),
+                        thisForm.getTakeMax(),
+                        thisForm.getFrequencyCode(),
+                        initialDailyMin,
+                        initialDailyMax,
+                        thisForm.getDuration(),
+                        thisForm.getDurationUnit(),
+                        thisForm.getUnit(),
+                        thisForm.getUnitName(),
+                        quan),
+                request);
+        boolean initialAutoQty = initialPreview.available()
+                && !isEmpty(quan)
+                && initialPreview.suggestedMaxText().equals(quan.trim());
     %>
 
     <script language=javascript>
@@ -1435,7 +1541,9 @@
                                     <td colspan=2 valign="top">Custom Drug:</td>
                                     <td colspan=2><textarea name="customName" cols="50"
                                                                  rows="3"
-                                                            onchange="javascript:writeScriptDisplay();"><carlos:encode value='<%= thisForm.getCustomName() %>' context="html"/></textarea></td>
+                                                            onchange="javascript:writeScriptDisplay();"><carlos:encode value='<%= thisForm.getCustomName() %>' context="html"/></textarea>
+                                        <output id="productChangedNotice" hidden><fmt:message key="WriteScript.quantityNotice.productChanged"/></output>
+                                    </td>
                                     <td valign=top rowspan=8>
                                         <div style="z-index: 0;"><select size=20 name="selSpecial"
                                                                          ondblclick="javascript:cmdSpecial_click();">
@@ -1501,10 +1609,14 @@
                                             <fmt:message var="maximumOnly" key="colcamex.formBPMH.review.maximumOnly"><fmt:param value="<%= thisForm.getTakeMax() %>"/></fmt:message>
                                         <label for="legacyCustomDose" hidden><fmt:message key="WriteScript.customDose"/>
                                             <input type="text" id="legacyCustomDose" name="takeOther" size="5"
-                                                   data-minimum-only="${carlos:forHtmlAttribute(minimumOnly)}" data-maximum-only="${carlos:forHtmlAttribute(maximumOnly)}" onInput="takeChg();"/>
+                                                   data-minimum-only="${carlos:forHtmlAttribute(minimumOnly)}" data-maximum-only="${carlos:forHtmlAttribute(maximumOnly)}" onInput="takeChg(180);"/>
                                         </label>
                                         <label class="rx-visually-hidden" for="legacyDoseUnit"><fmt:message key="WriteScript.doseUnit"/></label>
-                                        <select id="legacyDoseUnit" name="unit" style="width:80px" onchange="calcQty();">
+                                        <select id="legacyDoseUnit" name="unit" style="width:80px" onchange="if (this.dataset) this.dataset.userSelected = 'true'; calcQty();"
+                                                data-user-selected="false"
+                                                data-drug-form="<carlos:encode value='<%= stagedDose != null ? org.apache.commons.lang3.StringUtils.defaultString(stagedDose.getDrugForm()) : "" %>' context="htmlAttribute"/>"
+                                                data-strength-unit="<carlos:encode value='<%= org.apache.commons.lang3.StringUtils.defaultString(thisForm.getUnit()) %>' context="htmlAttribute"/>"
+                                                data-administration-unit="<carlos:encode value='<%= legacyView.administrationUnit() %>' context="htmlAttribute"/>">
                                         <option value="tab">Tabs</option>
                                         <option value="mL">mL</option>
                                         <option value="sqrt">Squirts</option>
@@ -1536,7 +1648,9 @@
                                         <select id="legacyDoseFrequency" name="frequencyCode" style="width:80px"
                                                                 onchange="javascript:changeDuration();calcQty();">
                                         <%for (i = 0; i < freq.length; i++) {%>
-                                        <option value="<carlos:encode value='<%= freq[i].getFreqCode() %>' context="htmlAttribute"/>">
+                                        <option value="<carlos:encode value='<%= freq[i].getFreqCode() %>' context="htmlAttribute"/>"
+                                                data-daily-min="<carlos:encode value='<%= freq[i].getDailyMin() %>' context="htmlAttribute"/>"
+                                                data-daily-max="<carlos:encode value='<%= freq[i].getDailyMax() %>' context="htmlAttribute"/>">
                                             <carlos:encode value='<%= freq[i].getFreqCode() %>' context="html"/>
                                         </option>
                                         <%}%>
@@ -1631,23 +1745,28 @@
 
                                 <tr>
                                     <td colspan=2><label for="legacyQuantity"><fmt:message key="WriteScript.quantity"/></label>: <label>auto<input type="checkbox"
-                                                                                                         name="autoQty"/></label>
+                                                                                                         name="autoQty" <% if (initialAutoQty) { %>checked<% } %>/></label>
                                     </td>
-                                    <td colspan="2" style="width:65%"><input type="text" name="quantity" id="legacyQuantity" aria-describedby="quantityError"
+                                    <td colspan="2" style="width:65%"><input type="text" name="quantity" id="legacyQuantity" aria-describedby="quantityError legacyQuantityNotice"
                                                                        size="8"
-                                                                       data-dispensing-sites="<carlos:encode value='<%= Integer.toString(stagedDose == null ? 1 : RxUtil.quantitySuggestionSites(stagedDose)) %>' context="htmlAttribute"/>"
-                                                                       onchange="javascript:if( chkQty(this.value) ) {writeScriptDisplay(); customQty(this.value);}"
-                                                                       onkeyup="customQty(this.value);" value="<carlos:encode value='<%= thisForm.getQuantity() %>' context="htmlAttribute"/>"/> <input
+                                                                       data-preview-seeded="true"
+                                                                       data-dispensing-sites="<carlos:encode value='<%= Integer.toString(stagedDirections == null ? 1 : stagedDirections.suggestionSites()) %>' context="htmlAttribute"/>"
+                                                                       data-calendar-dependent="<carlos:encode value='<%= Boolean.toString(stagedDirections != null && stagedDirections.calendarDependent()) %>' context="htmlAttribute"/>"
+                                                                       data-can-redraw="<carlos:encode value='<%= Boolean.toString(legacyView.canRedrawFromFields()) %>' context="htmlAttribute"/>"
+                                                                       data-dispensing-place="<carlos:encode value='<%= stagedDirections == null ? "" : stagedDirections.pairedPlace() %>' context="htmlAttribute"/>"
+                                                                       onchange="javascript:if( chkQty(this.value) ) {writeScriptDisplay(); customQty(this.value, 0);}"
+                                                                       oninput="customQty(this.value, 180);" value="<carlos:encode value='<%= thisForm.getQuantity() %>' context="htmlAttribute"/>"/> <input
                                             type=button
                                             name="applySuggestedQuantity" value="<<" onclick="javascript:useQtyMax();"/>
                                         (<fmt:message key="WriteScript.msgCalculated"/>:&nbsp;<span id="lblSugQty"
                                                                                                      style="font-weight: bold"></span>&nbsp;
                                         )&nbsp;<label class="rx-visually-hidden" for="legacyDispensingUnit"><fmt:message key="WriteScript.dispensingUnit"/></label>
-                                        <input type="text" name="unitName" id="legacyDispensingUnit" size="5" oninput="refreshSuggestedQuantity();"
+                                        <input type="text" name="unitName" id="legacyDispensingUnit" size="5" oninput="refreshSuggestedQuantity({debounceMs: 180});"
                                                           onchange="javascript:writeScriptDisplay();" value="<carlos:encode value='<%= thisForm.getUnitName() %>' context="htmlAttribute"/>"/> <input
-                                                type=hidden name="sugQtyMin"/> <input type=hidden
-                                                                                      name="sugQtyMax"/>
+                                                type=hidden name="sugQtyMin" value="<carlos:encode value='<%= initialPreview.available() ? initialPreview.suggestedMinText() : "" %>' context="htmlAttribute"/>"/> <input type=hidden
+                                                                                      name="sugQtyMax" value="<carlos:encode value='<%= initialPreview.available() ? initialPreview.suggestedMaxText() : "" %>' context="htmlAttribute"/>"/>
                                         <span id="quantityError" role="alert" hidden><fmt:message key="WriteScript.msgQuantity"/></span>
+                                        <output id="legacyQuantityNotice" data-preview-error="${carlos:forHtmlAttribute(rxMsgPreviewError)}"><carlos:encode value='<%= initialPreview.quantityNotice() %>'/></output>
                                         <script language="javascript">
                                             function setQuantity() {
                                                 var path = "${carlos:forJavaScript(ctx)}";
@@ -1990,19 +2109,12 @@
                 first = false;
                 <% } %>
 
-                function customQty(quan) {
-                    const suggested = refreshSuggestedQuantity();
-                    document.forms.frm.autoQty.checked = Number.isFinite(suggested)
-                        && quan != null && quan !== '' && String(suggested) === quan;
-                }
-
                 // Preserve stored values, including historical options no longer in current lists.
                 restoreEditorSelect(frm.elements['method'], '<carlos:encode value='<%= thisForm.getMethod() %>' context="javaScriptBlock"/>');
                 restoreEditorSelect(frm.elements['unit'], '<carlos:encode value='<%= thisForm.getUnit() %>' context="javaScriptBlock"/>');
                 restoreEditorSelect(frm.elements['route'], '<carlos:encode value='<%= thisForm.getRoute() %>' context="javaScriptBlock"/>');
                 restoreEditorSelect(frm.elements['frequencyCode'], '<carlos:encode value='<%= thisForm.getFrequencyCode() %>' context="javaScriptBlock"/>');
                 restoreEditorSelect(frm.elements['durationUnit'], '<carlos:encode value='<%= thisForm.getDurationUnit() %>' context="javaScriptBlock"/>');
-                customQty('<carlos:encode value='<%= quan %>' context="javaScriptBlock"/>');
                 frm._rxWrittenPrescription = writtenPrescription();
                 // Keep the stored instructions verbatim until a dosing control is edited.
                 <oscar:oscarPropertiesCheck property="RENAL_DOSING_DS" value="yes">

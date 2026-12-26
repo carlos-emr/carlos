@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxChooseDrug2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 66,
-    "lines": 53.03,
-    "instructions": 50.98,
-    "branches": 43.75,
-    "sourceBlob": "6b6ab9e5c1de6df9c99d23c1234687ca7be248db"
+    "executableLines": 67,
+    "lines": 70.14925373134328,
+    "instructions": 67.05426356589147,
+    "branches": 56.25,
+    "sourceBlob": "3f65e5c220f8226c065545f4874e53d39d774d14"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/WrittenStrengths.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 96,
+    "lines": 97.91666666666667,
+    "instructions": 96.7459324155194,
+    "branches": 88.88888888888889,
+    "sourceBlob": "99fc7ad415a117a1cbf8a875eebe32677b203e8f"
+  },
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/StagedSigCalculator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 193,
+    "lines": 99.48186528497409,
+    "instructions": 98.78869448183042,
+    "branches": 92.05607476635514,
+    "sourceBlob": "c1871f4ecd267e8b8022625a4d641923b4c2a6c8"
+  },
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ImpliedPartResolver.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 121,
+    "lines": 98.34710743801652,
+    "instructions": 98.08153477218225,
+    "branches": 90.45454545454545,
+    "sourceBlob": "a1afdf56800f664a2ea1bb02703e28cddf93f0ed"
+  },
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+}

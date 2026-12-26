@@ -349,6 +349,7 @@ class MedicationBlockLoaderUnitTest {
         assertThat(branded.name()).isEqualTo("FAKE BRAND");
         assertThat(branded.instructions())
                 .startsWith("FAKE AMOXICILLIN 500 MG")
+                .doesNotContain("Refill:")
                 .doesNotContain("Qty:")
                 .doesNotContain(";");
 
@@ -363,5 +364,20 @@ class MedicationBlockLoaderUnitTest {
         stored.add(drug("<img src=x onerror=alert(1)>", 60));
 
         assertThat(loader.load(info, 2).items().get(0).instructions()).isEqualTo("<img src=x onerror=alert(1)>");
+    }
+
+    @Test
+    @DisplayName("should drop bare Repeats and localized footers when quantity is blank")
+    void shouldDropBareRepeatsFooter_whenQuantityIsBlank() {
+        Prescription p = drug("FAKE CREAM 1%\nApply thinly BID\nRepeats:0", 60);
+        MedicationBlockDto.Item item = MedicationBlockLoader.toItem(p, System.currentTimeMillis());
+
+        assertThat(item.instructions())
+                .isEqualTo("FAKE CREAM 1%  Apply thinly BID")
+                .doesNotContain("Repeats:");
+
+        Prescription fr = drug("FAKE CREME 1%\nAppliquer BID\nQt\u00e9/Mitte:30 R\u00e9p\u00e9titions:1", 60);
+        assertThat(MedicationBlockLoader.toItem(fr, System.currentTimeMillis()).instructions())
+                .isEqualTo("FAKE CREME 1%  Appliquer BID");
     }
 }

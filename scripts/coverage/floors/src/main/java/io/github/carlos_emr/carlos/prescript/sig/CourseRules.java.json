@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/CourseRules.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 395,
+    "lines": 97.46835443037975,
+    "instructions": 96.52105676170547,
+    "branches": 89.25373134328358,
+    "sourceBlob": "67932cd4f2a7b9376b50db74fc3b3579de8937eb"
+  },
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+}

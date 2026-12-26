@@ -253,6 +253,51 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldCoalesceNullFreqcodeAndOmitZeroDose_inDruglistTags() throws Exception {
+        for (String name : List.of("druglist_generic", "druglist_line")) {
+            String sql = definition(name).getApSQL();
+            assertThat(sql)
+                    .as(name)
+                    .contains("COALESCE(CONCAT(' ', NULLIF(TRIM(d.freqcode), '')), '')")
+                    .contains("CASE WHEN d.takemin > 0 AND d.takemax > d.takemin THEN CONCAT(' ', d.takemin, '-', d.takemax) "
+                            + "WHEN d.takemin > 0 THEN CONCAT(' ', d.takemin) "
+                            + "WHEN d.takemax > 0 THEN CONCAT(' ', d.takemax) ELSE '' END");
+
+            int caseStart = sql.indexOf("CASE WHEN d.takemin > 0");
+            int caseEnd = sql.indexOf("ELSE '' END", caseStart) + "ELSE '' END".length();
+            String caseExpr = sql.substring(caseStart, caseEnd);
+            try (var connection = DriverManager.getConnection("jdbc:h2:mem:bundled_druglist_case;MODE=MySQL");
+                 var statement = connection.prepareStatement(
+                         "SELECT " + caseExpr + " FROM (SELECT CAST(? AS DOUBLE) AS takemin, CAST(? AS DOUBLE) AS takemax) d")) {
+                Object[][] cases = new Object[][] {
+                        {1.0, 2.0, " 1-2"},
+                        {1.0, 1.0, " 1"},
+                        {2.0, 0.0, " 2"},
+                        {0.0, 2.0, " 2"},
+                        {-1.0, 2.0, " 2"},
+                        {0.0, 0.0, ""},
+                        {-1.0, -1.0, ""},
+                        {null, null, ""},
+                        {null, 2.0, " 2"},
+                        {2.0, null, " 2"}
+                };
+                for (Object[] row : cases) {
+                    if (row[0] == null) statement.setNull(1, java.sql.Types.DOUBLE);
+                    else statement.setDouble(1, (Double) row[0]);
+                    if (row[1] == null) statement.setNull(2, java.sql.Types.DOUBLE);
+                    else statement.setDouble(2, (Double) row[1]);
+                    try (var rs = statement.executeQuery()) {
+                        assertThat(rs.next()).isTrue();
+                        assertThat(rs.getString(1).replace(".0", ""))
+                                .as("%s (%s, %s)", name, row[0], row[1])
+                                .isEqualTo(row[2]);
+                    }
+                }
+            }
+        }
+    }
+
     @ParameterizedTest(name = "{0} finds the next visit, which has no status, and no cancelled, missed, deleted or later one, nor another of its time")
     @ValueSource(strings = {"next_appt_date", "next_appt_time", "nextf_appt_date", "next_appt_provider_id",
             "next_appt_provider_name"})

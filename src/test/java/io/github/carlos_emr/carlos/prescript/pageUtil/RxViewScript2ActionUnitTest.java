@@ -704,4 +704,37 @@ class RxViewScript2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    @DisplayName("should refuse direct preview persistence when a staged card has ambiguous eye directions")
+    void shouldRefuseUnsavedPreview_whenStagedCardHasAmbiguousEyeDirections() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+        RxPrescriptionData.Prescription card = new RxPrescriptionData.Prescription(0, PROVIDER_NO, DEMOGRAPHIC_NO);
+        card.setRandomId(1);
+        card.setBrandName("TIMOLOL");
+        card.setDrugForm("OPHTHALMIC SOLUTION");
+        card.setSpecial("1 drop OD x 30 days");
+        card.advanceCalculationSequence();
+        liveBean.getStashList().add(card);
+        request.setParameter("draftRevision_1", card.getDraftRevision());
+        request.setParameter("calculationAck_1", String.valueOf(card.getCalculationSequence()));
+        registerMock(io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO.class,
+                mock(io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO.class));
+        registerMock(io.github.carlos_emr.carlos.commn.dao.PartialDateDao.class,
+                mock(io.github.carlos_emr.carlos.commn.dao.PartialDateDao.class));
+        registerMock(io.github.carlos_emr.carlos.managers.DemographicManager.class,
+                mock(io.github.carlos_emr.carlos.managers.DemographicManager.class));
+        registerMock(io.github.carlos_emr.carlos.managers.RxManager.class,
+                mock(io.github.carlos_emr.carlos.managers.RxManager.class));
+        try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class)) {
+            assertThat(newAction().execute()).isEqualTo(RxViewScript2Action.NONE);
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getContentType()).startsWith("text/html");
+            assertThat(response.getContentAsString()).contains("role=\"alert\"").doesNotContain("AMBIGUOUS_RX_DIRECTIONS");
+            assertThat(data.constructed()).isEmpty();
+            assertThat(liveBean.getStash()).containsExactly(card);
+            verifyNoInteractions(stampService, prescriptionDao);
+        }
+    }
+
 }

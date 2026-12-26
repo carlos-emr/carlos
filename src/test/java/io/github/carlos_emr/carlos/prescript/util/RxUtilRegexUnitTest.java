@@ -345,34 +345,35 @@ class RxUtilRegexUnitTest {
         }
 
         @Test
-        @DisplayName("should ignore compact integer token without whitespace")
-        void shouldIgnoreCompactIntegerToken_whenAmountHasNoWhitespace() {
+        @DisplayName("should read an amount written against its unit")
+        void shouldReadTheAmount_whenItIsWrittenAgainstItsUnit() {
             RxPrescriptionData.Prescription rx = parse("Take 1tablet BID ");
-            assertThat(rx.getTakeMax()).isEqualTo(0.0f);
+            assertThat(rx.getTakeMax()).isEqualTo(1.0f);
             assertThat(rx.getFrequencyCode()).isEqualToIgnoringCase("BID");
         }
 
         @Test
-        @DisplayName("should ignore compact range before frequency")
-        void shouldIgnoreCompactRange_beforeFrequency() {
+        @DisplayName("should read a range attached to the unit before it")
+        void shouldReadARange_whenItIsAttachedToTheUnit() {
             RxPrescriptionData.Prescription rx = parse("for tablet1-2 OD ");
-            assertThat(rx.getTakeMax()).isEqualTo(0.0f);
+            assertThat(rx.getTakeMin()).isEqualTo(1.0f);
+            assertThat(rx.getTakeMax()).isEqualTo(2.0f);
             assertThat(rx.getFrequencyCode()).isEqualToIgnoringCase("OD");
         }
 
         @Test
-        @DisplayName("should ignore compact trailing integer token before frequency")
-        void shouldIgnoreCompactTrailingIntegerToken_whenAmountHasNoWhitespaceBeforeFrequency() {
+        @DisplayName("should read a whole number attached to the unit before it")
+        void shouldReadAWholeNumber_whenItIsAttachedToTheUnit() {
             RxPrescriptionData.Prescription rx = parse("Take tablet1 BID ");
-            assertThat(rx.getTakeMax()).isEqualTo(0.0f);
+            assertThat(rx.getTakeMax()).isEqualTo(1.0f);
             assertThat(rx.getFrequencyCode()).isEqualToIgnoringCase("BID");
         }
 
         @Test
-        @DisplayName("should ignore compact trailing decimal token before frequency")
-        void shouldIgnoreCompactTrailingDecimalToken_whenAmountHasNoWhitespaceBeforeFrequency() {
+        @DisplayName("should read a decimal attached to the unit before it")
+        void shouldReadADecimal_whenItIsAttachedToTheUnit() {
             RxPrescriptionData.Prescription rx = parse("Take tablet.5 BID ");
-            assertThat(rx.getTakeMax()).isEqualTo(0.0f);
+            assertThat(rx.getTakeMax()).isEqualTo(0.5f);
             assertThat(rx.getFrequencyCode()).isEqualToIgnoringCase("BID");
         }
 
@@ -466,10 +467,11 @@ class RxUtilRegexUnitTest {
         }
 
         @Test
-        @DisplayName("should flag 'O.D.' right-eye abbreviation in instruction")
+        @DisplayName("should flag 'O.D.' right-eye abbreviation once without duplicate entry")
         void shouldFlagODAbbreviation_whenPresent() {
             List<String> errors = check("instill 1 drop O.D. daily");
-            assertThat(errors).anyMatch(e -> e.contains("O.D.") && e.contains("right eye"));
+            assertThat(errors).hasSize(1)
+                    .anyMatch(e -> e.contains("O.D.") && e.contains("right eye"));
         }
 
         @Test
@@ -508,10 +510,11 @@ class RxUtilRegexUnitTest {
         }
 
         @Test
-        @DisplayName("should flag 'o.d.' daily abbreviation")
+        @DisplayName("should flag 'o.d.' daily abbreviation once without duplicate entry")
         void shouldFlagODDailyAbbreviation_whenPresent() {
             List<String> errors = check("Take 1 tablet o.d. daily");
-            assertThat(errors).anyMatch(e -> e.contains("o.d.") && e.contains("daily"));
+            assertThat(errors).hasSize(1)
+                    .anyMatch(e -> e.contains("o.d.") && e.contains("daily"));
         }
 
         @Test
@@ -594,6 +597,68 @@ class RxUtilRegexUnitTest {
             // After escaping to \.?, only literal dots should match.
             // "O S" with a space between is NOT a valid abbreviation.
             assertThat(check("instill 1 drop O S daily")).noneMatch(e -> e.contains("O.S."));
+        }
+
+        @Test
+        @DisplayName("should guard null inputs, detect micro/mu ug, deduplicate stjoes policy, and localize replacements")
+        void shouldHardenPolicyCheckingAndLocalization_acrossLocalesAndEdgeInputs() {
+            assertThat(RxInstructionPolicy.checkInstructions(null)).isEmpty();
+            assertThat(RxInstructionPolicy.checkInstructions("")).isEmpty();
+            List<String> untouched = new ArrayList<>();
+            RxInstructionPolicy.applyStJoesPolicy(null, untouched);
+            RxInstructionPolicy.applyStJoesPolicy("", untouched);
+            RxInstructionPolicy.applyStJoesPolicy("Take 5 U", null);
+            assertThat(untouched).isEmpty();
+
+            // Both U+00B5 micro sign and U+03BC Greek small letter mu (upper or lower G) are flagged.
+            for (String ug : new String[] {"50 \u00B5g daily", "50 \u00B5G daily", "50 \u03BCg daily", "50 \u03BCG daily"}) {
+                assertThat(check(ug)).as(ug).hasSize(1).anyMatch(e -> e.contains("microgram or mcg"));
+            }
+
+            // Duplicate / whitespace-padded "stjoes" policy only applies once.
+            String original = io.github.carlos_emr.CarlosProperties.getInstance().getProperty("prescript.policy");
+            try {
+                io.github.carlos_emr.CarlosProperties.getInstance().setProperty("prescript.policy", "other, stjoes , STJOES ");
+                assertThat(RxInstructionPolicy.checkInstructions("Take 10 U daily")).hasSize(1);
+                assertThat(RxInstructionPolicy.checkInstructions("Take 10 U daily", (jakarta.servlet.ServletRequest) null)).hasSize(1);
+                org.springframework.mock.web.MockHttpServletRequest frReq = new org.springframework.mock.web.MockHttpServletRequest();
+                frReq.addPreferredLocale(java.util.Locale.FRENCH);
+                assertThat(RxInstructionPolicy.checkInstructions("Take 10 U daily", frReq))
+                        .hasSize(1)
+                        .allMatch(e -> e.contains("unit\u00e9"));
+            } finally {
+                if (original == null) {
+                    io.github.carlos_emr.CarlosProperties.getInstance().remove("prescript.policy");
+                } else {
+                    io.github.carlos_emr.CarlosProperties.getInstance().setProperty("prescript.policy", original);
+                }
+            }
+
+            List<String> nullReqErrors = new ArrayList<>();
+            RxInstructionPolicy.applyStJoesPolicy("Take 10 U daily", nullReqErrors, (jakarta.servlet.ServletRequest) null);
+            assertThat(nullReqErrors).hasSize(1).anyMatch(e -> e.contains("'U'"));
+
+            // Localized replacements, typographic quotes, numeric rules, and single-pass substitution.
+            List<String> frErrors = new ArrayList<>();
+            RxInstructionPolicy.applyStJoesPolicy("Take 10.0 mg .5 mg 10 U O.D. daily", frErrors, java.util.Locale.FRENCH);
+            assertThat(frErrors)
+                    .anyMatch(e -> e.contains("\u00ab U \u00bb") && e.contains("unit\u00e9"))
+                    .anyMatch(e -> e.contains("\u00ab O.D. / o.d. \u00bb") && e.contains("\u0153il droit ou par jour"))
+                    .anyMatch(e -> e.contains("\u00ab 10.0 \u00bb") && e.contains("10"))
+                    .anyMatch(e -> e.contains("\u00ab .1 \u00bb") && e.contains("0.1"));
+
+            // Single-pass formatting keeps literal "{1}" inside arg0, preserves unknown/unclosed braces, and supports null arg1.
+            assertThat(RxInstructionPolicy.formatPolicyMessage("A{1}B", "safe", java.util.Locale.ENGLISH))
+                    .contains("\u201cA{1}B\u201d")
+                    .contains("safe");
+            assertThat(RxInstructionPolicy.formatPolicyMessage("U", null, java.util.Locale.ENGLISH))
+                    .isEqualTo("Policy Violation: \u201cU\u201d");
+            assertThat(RxInstructionPolicy.formatPolicyMessage("U", null, null))
+                    .isEqualTo("Policy Violation: 'U'");
+            assertThat(RxInstructionPolicy.formatPolicyMessage("U", "Unit", java.util.Locale.FRENCH))
+                    .contains("\u00ab U \u00bb");
+            assertThat(RxInstructionPolicy.substitutePlaceholders("{0} {1} {2} {x {a", "v", null))
+                    .isEqualTo("v {1} {2} {x {a");
         }
     }
 

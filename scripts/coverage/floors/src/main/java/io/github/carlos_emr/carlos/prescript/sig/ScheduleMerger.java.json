@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ScheduleMerger.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 229,
+    "lines": 97.81659388646288,
+    "instructions": 96.88691232528589,
+    "branches": 92.88537549407114,
+    "sourceBlob": "01e810e049461f886a3ea5ed3db262d956b19d79"
+  },
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/data/StagedSig.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 200,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 96.42857142857143,
+    "sourceBlob": "90ee758f84bbaf3d1a2c7b11c37d1d5d3a1d5884"
+  },
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+}

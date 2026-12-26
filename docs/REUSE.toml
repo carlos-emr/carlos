@@ -95,6 +95,7 @@ path = [
   "server-side-url-fetch-policy.md",
   "session-management-and-logout-broadcast.md",
   "shared-outcomes-dashboard.md",
+  "sig-parser.md",
   "soap-*.md",
   "specs/SplitDocument2Action_java.md",
   "spreadsheet-exports.md",
