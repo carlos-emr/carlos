@@ -882,6 +882,7 @@ describe('a question that opens over the form', () => {
         await isOpen(0);
         await keyboard.press('Escape');
         await eventually(async () => assert.equal(await dialog(page).count(), 0));
+        await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 0)));
         assert.deepEqual([saves(), await field(page, 'line2').inputValue(), await field(page, 'line1').isEditable()], [refused, 'FAKE before', true]);
 
         beforehand();
@@ -2248,7 +2249,10 @@ describe('a window for entries', () => {
     const entry = (page, name, role = 'textbox') => dialog(page).first().getByRole(role, {name, exact: true});
     const writes = () => backend.bodies('nativeInvoke').filter(({operation}) => operation === 'addEntry');
     const status = page => dialog(page).first().locator('.nf-entry-status');
-    const gone = page => eventually(async () => assert.equal(await dialog(page).count(), 0));
+    const gone = async page => {
+        await eventually(async () => assert.equal(await dialog(page).count(), 0));
+        if (!page.isClosed()) await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 0))).catch(() => {});
+    };
     const wrong = (page, name, role) => entry(page, name, role).evaluate(input => input.getAttribute('aria-invalid') === 'true'
         ? input.getAttribute('aria-describedby').split(' ').map(id => document.getElementById(id)).filter(node => node.getAttribute('role') === 'alert').map(node => node.textContent).join() : null);
 
