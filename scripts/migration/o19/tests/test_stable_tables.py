@@ -325,30 +325,31 @@ class TestStableTableImport(unittest.TestCase):
                                     "AND a.created > NOW() - INTERVAL 1 HOUR ORDER BY a.created, a.id"),
                          [["43"]])
 
-    def test_answers_of_another_form_stop_the_copy_before_any_form_is_written(self):
-        """The Rourke 2017 answers are copied whole, so a row of another form cannot stay behind unseen."""
+    def test_answers_of_another_form_are_archived_while_rourke_2017_answers_copy_cleanly(self):
+        """carlos-ctl 1.6+ archives foreign form_boolean_value rows instead of stopping the copy, keeping owned Rourke 2017 rows live."""
         src = self.staging()
         source = o19etl.introspect_columns(self.query, src)
         for province, env in (("on", "CARLOS_TEST_O19_REFERENCE_DB"), ("bc", "CARLOS_TEST_O19_REFERENCE_BC_DB")):
             reference = self.reference(env)
             o19map_schema.bind(province)
             tables = sorted(source.keys() & o19map_schema.TABLES.keys())
-            dst = self.target_clone(src, reference, tables)
             for answer in FOREIGN_ANSWERS:
                 with self.subTest(province=province, answer=answer):
+                    dst = self.target_clone(src, reference, tables)
+                    archive = self.database()
                     self.query(f"INSERT INTO {src}.form_boolean_value VALUES {answer}")
-                    refusal = io.StringIO()
                     try:
-                        with self.assertRaises(SystemExit), contextlib.redirect_stderr(refusal):
-                            self.copy(src, dst, self.database(), province)
+                        self.copy(src, dst, archive, province)
+                        ok, bad = o19etl.other_answers_parity(self.query, src, dst, archive, source)
                     finally:
                         self.query(f"DELETE FROM {src}.form_boolean_value WHERE (form_id, field_name) = "
                                    f"({', '.join(answer.split(', ')[1:3])})")
-                    self.assertRegex(refusal.getvalue(), r"nothing was written\):\n  form_boolean_value: 1 .*\n\Z")
+                    self.assertEqual(bad, [])
+                    self.assertTrue(any("1 answer(s) outside the copy" in line for line in ok), ok)
+                    self.assertEqual(self.answers(dst), self.ANSWERS)
+                    self.assertEqual(self.query(f"SELECT COUNT(*) FROM {archive}.form_boolean_value"), [["1"]])
+                    self.assertEqual(self.query(f"SELECT COUNT(*) FROM {dst}.import_archived_form_boolean_value"), [["1"]])
                     self.assertEqual(self.query(f"SELECT COUNT(*) FROM {src}.form_boolean_value"), [["3"]])
-                    # Nothing was written, so the next answer meets the same empty target.
-                    for table in ("formRourke2017", "form_boolean_value", "formBCAR2020"):
-                        self.assertEqual(self.query(f"SELECT COUNT(*) FROM {dst}.{table}"), [["0"]])
 
     ANSWERS = [["formRourke2017", "15", "p1_alcohol", "1"], ["formRourke2017", "15", "p1_other", "-"],
                ["formRourke2017", "15", "p1_smoking", "0"]]
