@@ -54,6 +54,7 @@ public class OceanSettingDaoImpl extends AbstractDaoImpl<OceanSetting> implement
         entityManager.refresh(saved);
         return saved;
     }
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.SYSTEM_PREFERENCES, allEntries = true)
     @Override
     public void saveDisplayPreference(boolean enabled, String providerNo) {
         validateProvider(providerNo);

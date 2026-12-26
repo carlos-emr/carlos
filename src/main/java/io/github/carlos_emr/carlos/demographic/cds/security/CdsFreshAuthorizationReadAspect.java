@@ -58,32 +58,34 @@ public class CdsFreshAuthorizationReadAspect {
     // failure.
     @SuppressWarnings("java:S1143")
     public Object freshViewRead(ProceedingJoinPoint operation) throws Throwable {
-        if (TransactionSynchronizationManager.isActualTransactionActive()
-                || TransactionSynchronizationManager.isSynchronizationActive()
-                || !TransactionSynchronizationManager.hasResource(factory))
-            return operation.proceed();
-        Object view = TransactionSynchronizationManager.unbindResource(factory);
-        Throwable primary = null;
-        try {
-            return operation.proceed();
-        } catch (Throwable failure) {
-            primary = failure;
-            throw failure;
-        } finally {
-            Object unretired = TransactionSynchronizationManager.unbindResourceIfPossible(factory);
+        try (var _ = io.github.carlos_emr.carlos.config.DaoCacheSupport.bypassAuthorizationCaches()) {
+            if (TransactionSynchronizationManager.isActualTransactionActive()
+                    || TransactionSynchronizationManager.isSynchronizationActive()
+                    || !TransactionSynchronizationManager.hasResource(factory))
+                return operation.proceed();
+            Object view = TransactionSynchronizationManager.unbindResource(factory);
+            Throwable primary = null;
             try {
-                if (unretired != null) {
-                    // This boundary is read-only. Never retain a leaked authorization context or
-                    // silently let it replace the request's unrelated view context.
-                    if (unretired instanceof EntityManagerHolder holder)
-                        EntityManagerFactoryUtils.closeEntityManager(holder.getEntityManager());
-                    var failure =
-                            new IllegalStateException("CDS_AUTHORIZATION_CONTEXT_NOT_RETIRED");
-                    if (primary != null) primary.addSuppressed(failure);
-                    else throw failure;
-                }
+                return operation.proceed();
+            } catch (Throwable failure) {
+                primary = failure;
+                throw failure;
             } finally {
-                TransactionSynchronizationManager.bindResource(factory, view);
+                Object unretired = TransactionSynchronizationManager.unbindResourceIfPossible(factory);
+                try {
+                    if (unretired != null) {
+                        // This boundary is read-only. Never retain a leaked authorization context or
+                        // silently let it replace the request's unrelated view context.
+                        if (unretired instanceof EntityManagerHolder holder)
+                            EntityManagerFactoryUtils.closeEntityManager(holder.getEntityManager());
+                        var failure =
+                                new IllegalStateException("CDS_AUTHORIZATION_CONTEXT_NOT_RETIRED");
+                        if (primary != null) primary.addSuppressed(failure);
+                        else throw failure;
+                    }
+                } finally {
+                    TransactionSynchronizationManager.bindResource(factory, view);
+                }
             }
         }
     }

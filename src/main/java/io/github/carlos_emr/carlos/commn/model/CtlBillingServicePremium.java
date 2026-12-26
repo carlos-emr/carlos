@@ -101,5 +101,24 @@ public class CtlBillingServicePremium extends AbstractModel<Integer> {
         this.updateDate = updateDate;
     }
 
+    /**
+     * Returns a detached copy of {@code source} with an independent {@code updateDate}, or
+     * {@code null} when {@code source} is {@code null}.
+     *
+     * @param source CtlBillingServicePremium entity to copy, may be {@code null}
+     * @return CtlBillingServicePremium detached copy, or {@code null}
+     */
+    public static CtlBillingServicePremium copyOf(CtlBillingServicePremium source) {
+        if (source == null) {
+            return null;
+        }
+        CtlBillingServicePremium copy = new CtlBillingServicePremium();
+        copy.id = source.id;
+        copy.serviceTypeName = source.serviceTypeName;
+        copy.serviceCode = source.serviceCode;
+        copy.status = source.status;
+        copy.updateDate = source.updateDate == null ? null : new Date(source.updateDate.getTime());
+        return copy;
+    }
 
 }

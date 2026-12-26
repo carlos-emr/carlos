@@ -90,7 +90,21 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
         return io.github.carlos_emr.carlos.commn.dao.CdsExportProviderReadSupport.page(entityManager(), patient, categories, afterKey, limit);
     }
 
+    private static final String SUMMARY_BY_NO_PREFIX = "prov:sum:";
+
     private static Logger log = MiscUtils.getLogger();
+
+    private org.springframework.cache.CacheManager cacheManager;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCacheManager(org.springframework.cache.CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
+
+    private org.springframework.cache.Cache providerCache() {
+        return io.github.carlos_emr.carlos.config.DaoCacheSupport.resolveAuthorizationCache(
+                cacheManager, CacheConfig.PROVIDERS);
+    }
 
     @Override
     // FindSecBugs IMPROPER_UNICODE: lower-casing a directory search term with Locale.ROOT to match
@@ -489,7 +503,9 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES,             allEntries = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS,           allEntries = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true)
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDERS,                  allEntries = true),
+        @CacheEvict(value = CacheConfig.SEC_USER_ROLES,             allEntries = true)
     })
     @Override
     public void updateProvider(Provider provider) {
@@ -499,7 +515,9 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES,             allEntries = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS,           allEntries = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true)
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDERS,                  allEntries = true),
+        @CacheEvict(value = CacheConfig.SEC_USER_ROLES,             allEntries = true)
     })
     @Override
     public void saveProvider(Provider provider) {
@@ -920,12 +938,28 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
         if (providerNo == null || providerNo.isEmpty()) {
             return null;
         }
+        org.springframework.cache.Cache cache = providerCache();
+        String cacheKey = SUMMARY_BY_NO_PREFIX + providerNo;
+        long generation = 0L;
+        if (cache != null) {
+            generation = io.github.carlos_emr.carlos.config.DaoCacheSupport.captureGeneration(cache);
+            org.springframework.cache.Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return ProviderSummaryDTO.copyOf(io.github.carlos_emr.carlos.config.DaoCacheSupport.unwrapNullable(wrapper));
+            }
+        }
         TypedQuery<ProviderSummaryDTO> query = entityManager().createQuery(
                 PROVIDER_SUMMARY_BY_ID_HQL, ProviderSummaryDTO.class);
         query.setParameter("providerNo", providerNo);
         query.setMaxResults(1);
         List<ProviderSummaryDTO> results = query.getResultList();
-        return results.isEmpty() ? null : results.get(0);
+        ProviderSummaryDTO result = results.isEmpty() ? null : results.get(0);
+        if (cache != null) {
+            io.github.carlos_emr.carlos.config.DaoCacheSupport.putNullable(
+                    cache, cacheKey, ProviderSummaryDTO.copyOf(result), generation);
+            return ProviderSummaryDTO.copyOf(result);
+        }
+        return result;
     }
 
     @Override

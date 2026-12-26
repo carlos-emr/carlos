@@ -100,4 +100,22 @@ public class CssStyle extends AbstractModel<Integer> implements Serializable {
         this.status = status;
     }
 
+    /**
+     * Returns a detached copy of {@code source}, or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source CssStyle entity to copy, may be {@code null}
+     * @return CssStyle detached copy, or {@code null}
+     */
+    public static CssStyle copyOf(CssStyle source) {
+        if (source == null) {
+            return null;
+        }
+        CssStyle copy = new CssStyle();
+        copy.id = source.id;
+        copy.name = source.name;
+        copy.style = source.style;
+        copy.status = source.status;
+        return copy;
+    }
+
 }

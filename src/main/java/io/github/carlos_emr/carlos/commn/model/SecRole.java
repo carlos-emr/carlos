@@ -73,4 +73,21 @@ public class SecRole extends AbstractModel<Integer> implements Serializable, Com
         return (name.compareTo(o.name));
     }
 
+    /**
+     * Returns a detached copy of {@code source}, or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source SecRole entity to copy, may be {@code null}
+     * @return SecRole detached copy, or {@code null}
+     */
+    public static SecRole copyOf(SecRole source) {
+        if (source == null) {
+            return null;
+        }
+        SecRole copy = new SecRole();
+        copy.id = source.id;
+        copy.name = source.name;
+        copy.description = source.description;
+        return copy;
+    }
+
 }

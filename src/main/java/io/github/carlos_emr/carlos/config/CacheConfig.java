@@ -68,13 +68,30 @@ public class CacheConfig {
     public static final String APPOINTMENT_TYPES = "appointmentTypes";
     public static final String SCHEDULE_TEMPLATE_CODES = "scheduleTemplateCodes";
     public static final String FACILITIES = "facilities";
+    public static final String SEC_USER_ROLES = "secUserRoles";
+    public static final String SEC_OBJ_PRIVILEGES = "secObjPrivileges";
+    public static final String SEC_ROLES = "secRoles";
+    public static final String PROPERTIES = "properties";
+    public static final String PROVIDER_PREFERENCES = "providerPreferences";
+    public static final String PROVIDERS = "providers";
+    public static final String SYSTEM_PREFERENCES = "systemPreferences";
+    public static final String MY_GROUPS = "myGroups";
+    public static final String CLINIC = "clinic";
+    public static final String ENCOUNTER_FORMS = "encounterForms";
+    public static final String ISSUES = "issues";
+    public static final String BILLING_CSS_STYLES = "billingCssStyles";
+    public static final String CTL_BILLING_CONFIG = "ctlBillingConfig";
+    public static final String BILLING_SERVICES = "billingServices";
+    public static final String DIAGNOSTIC_CODES = "diagnosticCodes";
 
     /**
      * Creates and configures the application {@link CacheManager}.
      *
      * <p>The delegate {@link SimpleCacheManager} is initialized with individually tuned
-     * Caffeine caches, then wrapped in a {@link TransactionAwareCacheManagerProxy} for
-     * transactional safety.</p>
+     * Caffeine caches (with stats recording enabled), then wrapped in a
+     * {@link CarlosTransactionAwareCacheManager} (subclass of
+     * {@link TransactionAwareCacheManagerProxy}) for transactional rollback safety and
+     * intra-transaction read-your-own-writes consistency.</p>
      *
      * <h3>Cache catalogue</h3>
      * <table>
@@ -87,8 +104,8 @@ public class CacheConfig {
      *       <td>Single summary DTO list; max=1 is deliberate — the caching method takes no
      *       arguments so Spring uses {@code SimpleKey.EMPTY} as the sole key. Do not raise
      *       the size without also giving the method a keyed signature.</td></tr>
-     *   <tr><td>{@code appointmentStatuses}</td><td>5</td><td>30 min</td>
-     *       <td>{@code 'all'}, {@code 'active'}, {@code 'status:X'}</td></tr>
+     *   <tr><td>{@code appointmentStatuses}</td><td>64</td><td>30 min</td>
+     *       <td>{@code 'all'}, {@code 'active'}, {@code 'status:X'} (normalized to first character)</td></tr>
      *   <tr><td>{@code measurementTypes}</td><td>10</td><td>60 min</td>
      *       <td>{@code 'allByType'}, {@code 'allByName'}, {@code 'allById'}</td></tr>
      *   <tr><td>{@code lookupLists}</td><td>50</td><td>30 min</td>
@@ -99,6 +116,36 @@ public class CacheConfig {
      *       <td>{@code 'all'}, {@code 'templateCodes'}, {@code 'codeChar:...'}</td></tr>
      *   <tr><td>{@code facilities}</td><td>3</td><td>15 min</td>
      *       <td>{@code 'active:true|false|null'}</td></tr>
+     *   <tr><td>{@code secUserRoles}</td><td>1000</td><td>15 min</td>
+     *       <td>Per-provider active role assignments; evicted on role/provider writes and bypassed during CDS fresh-auth checks</td></tr>
+     *   <tr><td>{@code secObjPrivileges}</td><td>2000</td><td>15 min</td>
+     *       <td>Per-object RBAC rules and patient-directive object index; evicted on all privilege writes and bypassed during CDS fresh-auth checks</td></tr>
+     *   <tr><td>{@code secRoles}</td><td>100</td><td>30 min</td>
+     *       <td>Role catalogue and name lookups</td></tr>
+     *   <tr><td>{@code properties}</td><td>5000</td><td>15 min</td>
+     *       <td>Unified {@code property} table ({@code UserPropertyDAO} + {@code PropertyDao}) with negative-hit caching</td></tr>
+     *   <tr><td>{@code providerPreferences}</td><td>500</td><td>15 min</td>
+     *       <td>Per-provider {@code ProviderPreference} entities with deep-copied element collections</td></tr>
+     *   <tr><td>{@code providers}</td><td>500</td><td>15 min</td>
+     *       <td>Per-provider {@code Provider} and {@code ProviderSummaryDTO} lookups</td></tr>
+     *   <tr><td>{@code systemPreferences}</td><td>200</td><td>15 min</td>
+     *       <td>Clinic-wide {@code SystemPreferences} lookups with negative-hit caching</td></tr>
+     *   <tr><td>{@code myGroups}</td><td>100</td><td>15 min</td>
+     *       <td>Provider schedule groups ({@code mygroup})</td></tr>
+     *   <tr><td>{@code clinic}</td><td>4</td><td>30 min</td>
+     *       <td>Single-row clinic profile ({@code clinic})</td></tr>
+     *   <tr><td>{@code encounterForms}</td><td>150</td><td>30 min</td>
+     *       <td>Encounter form registry ({@code encounterForm})</td></tr>
+     *   <tr><td>{@code issues}</td><td>500</td><td>30 min</td>
+     *       <td>Case management issue definitions ({@code issue})</td></tr>
+     *   <tr><td>{@code billingCssStyles}</td><td>100</td><td>60 min</td>
+     *       <td>Ontario billing CSS styles ({@code cssStyles})</td></tr>
+     *   <tr><td>{@code ctlBillingConfig}</td><td>300</td><td>30 min</td>
+     *       <td>Ontario billing form service/type/premium control tables</td></tr>
+     *   <tr><td>{@code billingServices}</td><td>2000</td><td>60 min</td>
+     *       <td>Fee schedule and service-code metadata ({@code billingservice})</td></tr>
+     *   <tr><td>{@code diagnosticCodes}</td><td>2000</td><td>60 min</td>
+     *       <td>Diagnostic code lookups and billing-form diagnostic mappings</td></tr>
      * </table>
      *
      * @return CacheManager transaction-aware cache manager wrapping the Caffeine caches
@@ -110,15 +157,30 @@ public class CacheConfig {
                 buildCache(PROVIDER_NAMES, 500, Duration.ofMinutes(15)),
                 buildCache(ACTIVE_PROVIDERS, 10, Duration.ofMinutes(5)),
                 buildCache(ACTIVE_PROVIDER_SUMMARIES, 1, Duration.ofMinutes(5)),
-                buildCache(APPOINTMENT_STATUSES, 5, Duration.ofMinutes(30)),
+                buildCache(APPOINTMENT_STATUSES, 64, Duration.ofMinutes(30)),
                 buildCache(MEASUREMENT_TYPES, 10, Duration.ofMinutes(60)),
                 buildCache(LOOKUP_LISTS, 50, Duration.ofMinutes(30)),
                 buildCache(APPOINTMENT_TYPES, 20, Duration.ofMinutes(30)),
                 buildCache(SCHEDULE_TEMPLATE_CODES, 50, Duration.ofMinutes(30)),
-                buildCache(FACILITIES, 3, Duration.ofMinutes(15))
+                buildCache(FACILITIES, 3, Duration.ofMinutes(15)),
+                buildCache(SEC_USER_ROLES, 1000, Duration.ofMinutes(15)),
+                buildCache(SEC_OBJ_PRIVILEGES, 2000, Duration.ofMinutes(15)),
+                buildCache(SEC_ROLES, 100, Duration.ofMinutes(30)),
+                buildCache(PROPERTIES, 5000, Duration.ofMinutes(15)),
+                buildCache(PROVIDER_PREFERENCES, 500, Duration.ofMinutes(15)),
+                buildCache(PROVIDERS, 500, Duration.ofMinutes(15)),
+                buildCache(SYSTEM_PREFERENCES, 200, Duration.ofMinutes(15)),
+                buildCache(MY_GROUPS, 100, Duration.ofMinutes(15)),
+                buildCache(CLINIC, 4, Duration.ofMinutes(30)),
+                buildCache(ENCOUNTER_FORMS, 150, Duration.ofMinutes(30)),
+                buildCache(ISSUES, 500, Duration.ofMinutes(30)),
+                buildCache(BILLING_CSS_STYLES, 100, Duration.ofMinutes(60)),
+                buildCache(CTL_BILLING_CONFIG, 300, Duration.ofMinutes(30)),
+                buildCache(BILLING_SERVICES, 2000, Duration.ofMinutes(60)),
+                buildCache(DIAGNOSTIC_CODES, 2000, Duration.ofMinutes(60))
         ));
         delegate.afterPropertiesSet();
-        return new TransactionAwareCacheManagerProxy(delegate);
+        return new CarlosTransactionAwareCacheManager(delegate);
     }
 
     private static CaffeineCache buildCache(String name, long maximumSize, Duration ttl) {
@@ -126,6 +188,7 @@ public class CacheConfig {
                 Caffeine.newBuilder()
                         .maximumSize(maximumSize)
                         .expireAfterWrite(ttl)
+                        .recordStats()
                         .build());
     }
 }
