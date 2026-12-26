@@ -155,6 +155,62 @@ class OlisConsentPatientContextUnitTest {
         assertThat(contextService.events()).isEmpty();
     }
 
+    @Test
+    @DisplayName("should not send a close for the target patient when closing the earlier patient stopped the switch")
+    void shouldNotCloseTargetPatient_whenSwitchStoppedBeforeOpeningIt() {
+        assertThat(start(FIRST).ready()).isTrue();
+        contextService.restart();
+        contextService.silence("Patient-close");
+
+        assertThat(start(SECOND).ready()).isFalse();
+
+        assertThat(contextService.events()).allSatisfy(event -> assertThat(event).doesNotContain(SECOND_CARD));
+    }
+
+    @Test
+    @DisplayName("should preserve the original failure when scoped cleanup patientClose also throws")
+    void shouldPreserveOriginalException_whenCleanupPatientCloseThrows() {
+        io.github.carlos_emr.carlos.integration.cms.service.ContextManagementService mockCms =
+                mock(io.github.carlos_emr.carlos.integration.cms.service.ContextManagementService.class);
+        io.github.carlos_emr.carlos.integration.cms.dto.CmsEventResult ackUser =
+                io.github.carlos_emr.carlos.integration.cms.dto.CmsEventResult.notNeeded(
+                        "OH.userLogin", ContextServiceHarness.TOPIC);
+        io.github.carlos_emr.carlos.integration.cms.dto.CmsEventResult ackOpen =
+                new io.github.carlos_emr.carlos.integration.cms.dto.CmsEventResult(
+                        "Patient-open", io.github.carlos_emr.carlos.integration.cms.dto.CmsEventResult.Outcome.ACKNOWLEDGED,
+                        200, null, null, List.of(), ContextServiceHarness.TOPIC, 1, "evt-open", null, List.of());
+        io.github.carlos_emr.carlos.integration.cms.dto.CmsEventResult ackTarget =
+                new io.github.carlos_emr.carlos.integration.cms.dto.CmsEventResult(
+                        "OH.consentTargetChange",
+                        io.github.carlos_emr.carlos.integration.cms.dto.CmsEventResult.Outcome.ACKNOWLEDGED,
+                        200, null, null, List.of(), ContextServiceHarness.TOPIC, 1, "evt-target", null, List.of());
+        when(mockCms.establishUserContext(any(), any())).thenReturn(ackUser);
+        when(mockCms.switchPatient(any(), any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(ackOpen);
+        when(mockCms.consentTargetChange(any(), any(), any(), org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(ackTarget);
+        when(mockCms.patientClose(any(), any(), any(), org.mockito.ArgumentMatchers.anyInt(), any()))
+                .thenThrow(new IllegalStateException("FAKE cleanup failure"));
+        doThrow(new IllegalStateException("FAKE database failure")).when(auditLog).updateConsentOverride(any());
+
+        PcoiFramePolicyResolver framePolicy = mock(PcoiFramePolicyResolver.class);
+        when(framePolicy.frameOrigins()).thenReturn(List.of("https://viewlet.example.test"));
+        OlisConsentOverrideCoordinator isolated = new OlisConsentOverrideCoordinator(
+                mockCms, framePolicy, launchResolver, new PcoiViewletMessageParser(), auditLog);
+        OlisConsentOverrideLog decision = isolated.recordPcoiDecision("999998", 1001,
+                PcoiConsentCodes.BlockType.TEST_REQUEST_320, PcoiConsentCodes.ConsentBasis.PATIENT_EXPRESS,
+                "FAKE reason", 100L);
+
+        assertThatThrownBy(() -> isolated.initiateFhirPcoiOverride(
+                scope(), ContextServiceHarness.user(), FIRST, decision, new OlisConfig(), OneIdLaunchParameters.EMPTY))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("FAKE database failure");
+
+        org.mockito.Mockito.verify(mockCms).patientClose(
+                any(), org.mockito.ArgumentMatchers.eq(ContextServiceHarness.TOPIC),
+                org.mockito.ArgumentMatchers.eq(FIRST), org.mockito.ArgumentMatchers.eq(1001), any());
+        org.mockito.Mockito.verify(mockCms, org.mockito.Mockito.never()).closeOpenPatient(any(), any(), any());
+    }
+
     private OlisConsentOverrideCoordinator.PcoiSessionLaunchResult start(CmsPatientContext patient) {
         OlisConsentOverrideLog decision = coordinator.recordPcoiDecision("999998", patient == FIRST ? 1001 : 1002,
                 PcoiConsentCodes.BlockType.TEST_REQUEST_320, PcoiConsentCodes.ConsentBasis.PATIENT_EXPRESS,

@@ -255,6 +255,58 @@ class OlisPublishedHl7ReplyUnitTest {
     }
 
     @Test
+    void shouldNotSprayEnvelope320WarningOntoUnrelatedPatients_onMultiPatientResponse() {
+        String reply = reply(
+                "ERR|" + consent("320"),
+                patient(ONTARIO_NUMBER), result("F"),
+                patient("9999999945^^^^JHN^^^^ON&Ontario&HL70347"), result("F"));
+
+        OlisHl7ParseResult answer = parser.parse(reply);
+
+        assertThat(answer.consentWarnings()).extracting(ConsentWarning::code).containsExactly("320");
+        assertThat(answer.reports()).hasSize(2)
+                .allSatisfy(report -> assertThat(report.consentWarnings()).isEmpty());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "F, F, I, I, PARTIAL",
+        "F, F, O, O, PARTIAL",
+        "C, C, I, I, PARTIAL",
+        "C, C, O, O, PARTIAL",
+        "X, X, I, I, PARTIAL",
+        "X, X, O, O, PARTIAL",
+        "P, P, I, I, PARTIAL",
+        "I, I, I, I, REGISTERED",
+        "O, O, O, O, REGISTERED",
+        "X, X, X, X, CANCELLED"
+    })
+    void shouldReturnPartialStatus_whenPendingOrderedRequestsCoexistWithOtherStatuses(
+            String obr1, String obx1, String obr2, String obx2, ReportStatus expected) {
+        OlisNormalizedReport report = parser.parseSingleReport(
+                reply(patient(ONTARIO_NUMBER),
+                        requestWithStatus(obr1, obx1),
+                        requestWithStatus(obr2, obx2)));
+
+        assertThat(report.testRequests()).hasSize(2);
+        assertThat(report.reportStatus()).isEqualTo(expected);
+    }
+
+    private static String requestWithStatus(String requestStatus, String observationStatus) {
+        String base = String.join("\r",
+                "ORC||||FAKE-ORDER-7^^2.16.840.1.113883.3.59.1:9001^ISO|||||20261218084100-0500",
+                "OBR|1|FAKE-PLAC-7^^2.16.840.1.113883.3.59.1:9001^ISO|FAKE-FILL-7^^2.16.840.1.113883.3.59.1:9001^ISO"
+                        + "|TR10481-0^Hemoglobin^HL79901|||20261218080000-0500|||||||||||||||20261218140000-0500|||"
+                        + requestStatus,
+                "ZBR|||FAKE Lab^^^^^&2.16.840.1.113883.3.59.1:9003&ISO|FAKE Lab^^^^^&2.16.840.1.113883.3.59.1:9003&ISO");
+        if ("O".equals(observationStatus)) {
+            return base;
+        }
+        return base + "\rOBX|1|NM|718-7^HEMOGLOBIN:MCNC:PT:BLD:QN^HL79902||141|g/L|120-160|N|||"
+                + observationStatus + "\rZBX|20261218140000-0500";
+    }
+
+    @Test
     void shouldPrintAnAttachedDocument_atTheEndOfTheReport() throws Exception {
         ByteArrayOutputStream document = new ByteArrayOutputStream();
         try (PDDocument attached = new PDDocument()) {

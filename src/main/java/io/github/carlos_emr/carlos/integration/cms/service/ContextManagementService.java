@@ -144,6 +144,9 @@ public class ContextManagementService {
     /** One lock per grant while its topic is looked up or created; a lock nobody holds is dropped. */
     private final Cache<Long, Object> topicLocks = Caffeine.newBuilder().weakValues().build();
 
+    /** One lock per hub topic serializing patient open, switch, and close transitions on that topic. */
+    private final Cache<String, Object> patientTopicLocks = Caffeine.newBuilder().weakValues().build();
+
     /**
      * A patient opened on a topic and not known to be closed. The close must carry the same
      * patient as the open (CM06.03), so the patient is kept as it was sent.
@@ -333,22 +336,24 @@ public class ContextManagementService {
     public CmsEventResult patientOpen(CmsCallScope scope, String hubTopic, CmsPatientContext patient,
                                       int demographicNo, CmsAttempts attempts) {
         Objects.requireNonNull(hubTopic, "hubTopic");
-        // Remembered before it is sent: the event may reach CMS even when no answer comes back.
-        OpenPatient opening = new OpenPatient(scope.clinicalObject(), Objects.requireNonNull(patient, "patient"),
-                demographicNo, false);
-        OpenPatient before = openPatients.asMap().put(hubTopic, opening);
-        CmsEventResult result = patientEvent(scope, CmsEvents.PATIENT_OPEN, "cms-patient-open", hubTopic, patient,
-                demographicNo, attempts);
-        if (result.outcome() == CmsEventResult.Outcome.ACKNOWLEDGED) {
-            openPatients.asMap().replace(hubTopic, opening, opening.acknowledged());
-        } else if (certainlyNotOpened(result)) {
-            if (before == null) { // NOSONAR java:S2583 - put returns null when no patient was open
-                openPatients.asMap().remove(hubTopic, opening);
-            } else {
-                openPatients.asMap().replace(hubTopic, opening, before);
+        Objects.requireNonNull(patient, "patient");
+        synchronized (patientTopicLock(hubTopic)) {
+            // Remembered before it is sent: the event may reach CMS even when no answer comes back.
+            OpenPatient opening = new OpenPatient(scope.clinicalObject(), patient, demographicNo, false);
+            OpenPatient before = openPatients.asMap().put(hubTopic, opening);
+            CmsEventResult result = patientEvent(scope, CmsEvents.PATIENT_OPEN, "cms-patient-open", hubTopic, patient,
+                    demographicNo, attempts);
+            if (result.outcome() == CmsEventResult.Outcome.ACKNOWLEDGED) {
+                openPatients.asMap().replace(hubTopic, opening, opening.acknowledged());
+            } else if (certainlyNotOpened(result)) {
+                if (before == null) { // NOSONAR java:S2583 - put returns null when no patient was open
+                    openPatients.asMap().remove(hubTopic, opening);
+                } else {
+                    openPatients.asMap().replace(hubTopic, opening, before);
+                }
             }
+            return result;
         }
-        return result;
     }
 
     /**
@@ -367,15 +372,18 @@ public class ContextManagementService {
      */
     public CmsEventResult switchPatient(CmsCallScope scope, String hubTopic, CmsPatientContext patient,
                                         int demographicNo) {
+        Objects.requireNonNull(hubTopic, "hubTopic");
         Objects.requireNonNull(patient, "patient");
-        OpenPatient open = openPatients.getIfPresent(hubTopic);
-        if (open != null && !open.isFor(patient)) {
-            CmsEventResult closed = close(scope, hubTopic, open, CmsAttempts.BEFORE_SEARCH);
-            if (stopsNextOpen(closed)) {
-                return closed;
+        synchronized (patientTopicLock(hubTopic)) {
+            OpenPatient open = openPatients.getIfPresent(hubTopic);
+            if (open != null && !open.isFor(patient)) {
+                CmsEventResult closed = close(scope, hubTopic, open, CmsAttempts.BEFORE_SEARCH);
+                if (stopsNextOpen(closed)) {
+                    return closed;
+                }
             }
+            return patientOpen(scope, hubTopic, patient, demographicNo, CmsAttempts.STANDARD);
         }
-        return patientOpen(scope, hubTopic, patient, demographicNo, CmsAttempts.STANDARD);
     }
 
     /**
@@ -388,12 +396,15 @@ public class ContextManagementService {
      *         a {@code Patient-open}, else how the {@code Patient-close} ended
      */
     public CmsEventResult closePatientOfAnotherModule(CmsCallScope scope, String hubTopic) {
-        OpenPatient open = openPatients.getIfPresent(hubTopic);
-        if (open == null || open.clinicalObject().equals(scope.clinicalObject())) {
-            return CmsEventResult.notNeeded(CmsEvents.PATIENT_CLOSE, hubTopic);
+        Objects.requireNonNull(hubTopic, "hubTopic");
+        synchronized (patientTopicLock(hubTopic)) {
+            OpenPatient open = openPatients.getIfPresent(hubTopic);
+            if (open == null || open.clinicalObject().equals(scope.clinicalObject())) {
+                return CmsEventResult.notNeeded(CmsEvents.PATIENT_CLOSE, hubTopic);
+            }
+            CmsEventResult closed = close(scope, hubTopic, open, CmsAttempts.BEFORE_SEARCH);
+            return stopsNextOpen(closed) ? closed : CmsEventResult.notNeeded(CmsEvents.PATIENT_CLOSE, hubTopic);
         }
-        CmsEventResult closed = close(scope, hubTopic, open, CmsAttempts.BEFORE_SEARCH);
-        return stopsNextOpen(closed) ? closed : CmsEventResult.notNeeded(CmsEvents.PATIENT_CLOSE, hubTopic);
     }
 
     /**
@@ -406,9 +417,16 @@ public class ContextManagementService {
      * @return CmsEventResult how the {@code Patient-close} ended, or {@code NOT_NEEDED} when no patient is open
      */
     public CmsEventResult closeOpenPatient(CmsCallScope scope, String hubTopic, CmsAttempts attempts) {
-        OpenPatient open = openPatients.getIfPresent(hubTopic);
-        return open == null ? CmsEventResult.notNeeded(CmsEvents.PATIENT_CLOSE, hubTopic)
-                : close(scope, hubTopic, open, attempts);
+        Objects.requireNonNull(hubTopic, "hubTopic");
+        synchronized (patientTopicLock(hubTopic)) {
+            OpenPatient open = openPatients.getIfPresent(hubTopic);
+            return open == null ? CmsEventResult.notNeeded(CmsEvents.PATIENT_CLOSE, hubTopic)
+                    : close(scope, hubTopic, open, attempts);
+        }
+    }
+
+    private Object patientTopicLock(String hubTopic) {
+        return patientTopicLocks.get(hubTopic, topic -> new Object());
     }
 
     private CmsEventResult close(CmsCallScope scope, String hubTopic, OpenPatient open, CmsAttempts attempts) {
@@ -466,17 +484,21 @@ public class ContextManagementService {
     public CmsEventResult patientClose(CmsCallScope scope, String hubTopic, CmsPatientContext patient,
                                        int demographicNo, CmsAttempts attempts) {
         Objects.requireNonNull(hubTopic, "hubTopic");
-        OpenPatient open = openPatients.getIfPresent(hubTopic);
-        boolean recorded = open != null && open.isFor(Objects.requireNonNull(patient, "patient"));
-        if (open != null && open.confirmed() && !recorded) {
-            return CmsEventResult.notNeeded(CmsEvents.PATIENT_CLOSE, hubTopic);
+        Objects.requireNonNull(patient, "patient");
+        synchronized (patientTopicLock(hubTopic)) {
+            OpenPatient open = openPatients.getIfPresent(hubTopic);
+            boolean recorded = open != null && open.isFor(patient);
+            if (open != null && open.confirmed() && !recorded) {
+                return CmsEventResult.notNeeded(CmsEvents.PATIENT_CLOSE, hubTopic);
+            }
+            CmsEventResult result = patientEvent(scope, CmsEvents.PATIENT_CLOSE, "cms-patient-close", hubTopic, patient,
+                    demographicNo, attempts);
+            if (recorded && (result.outcome() == CmsEventResult.Outcome.ACKNOWLEDGED
+                    || result.outcome() == CmsEventResult.Outcome.REFUSED)) {
+                openPatients.asMap().remove(hubTopic, open);
+            }
+            return result;
         }
-        CmsEventResult result = patientEvent(scope, CmsEvents.PATIENT_CLOSE, "cms-patient-close", hubTopic, patient,
-                demographicNo, attempts);
-        if (recorded && result.outcome() == CmsEventResult.Outcome.ACKNOWLEDGED) {
-            openPatients.asMap().remove(hubTopic, open);
-        }
-        return result;
     }
 
     private CmsEventResult patientEvent(CmsCallScope scope, String event, String operation, String hubTopic,

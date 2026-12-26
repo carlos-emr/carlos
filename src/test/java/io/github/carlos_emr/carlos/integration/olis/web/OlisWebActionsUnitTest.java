@@ -82,6 +82,7 @@ import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryCriteria;
 import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryResult;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisIngestionResult;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientIdentity;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolver;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConsentOverrideLog;
@@ -988,7 +989,10 @@ class OlisWebActionsUnitTest {
         request.setMethod("POST");
         request.setParameter("demographicNo", "1001");
         request.setParameter("hin", "9999999901");
-        request.setParameter("birthDate", "1984-05-14");
+        String chartBirthDate = OlisPatientIdentity.birthDate(chart);
+        if (chartBirthDate != null && !chartBirthDate.isBlank()) {
+            request.setParameter("birthDate", chartBirthDate);
+        }
         request.setParameter("startDate", "2026-01-01");
         assertThat(queryAction(asReleased(), gateway).execute()).isEqualTo(ActionSupport.NONE);
         return new ObjectMapper().readTree(response.getContentAsString()).at("/reports/0");
@@ -1073,14 +1077,13 @@ class OlisWebActionsUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"other sex", "no sex", "other birth date", "no birth date", "other last name"})
+    @ValueSource(strings = {"other sex", "no sex", "other birth date", "other last name"})
     void shouldCallThePatientUnmatched_whenOneIdentifierDiffersFromTheChart(String difference) throws Exception {
         Demographic chart = fakePatient();
         switch (difference) {
             case "other sex" -> chart.setSex("M");
             case "no sex" -> chart.setSex(null);
             case "other birth date" -> chart.setDateOfBirth("15");
-            case "no birth date" -> chart.setDateOfBirth(null);
             default -> chart.setLastName("FAKE-SMITH");
         }
 
@@ -1088,6 +1091,36 @@ class OlisWebActionsUnitTest {
 
         assertThat(sent.at("/patient/name").asText()).isEqualTo("FAKE-Jane FAKE-Doe");
         assertThat(sent.at("/patient/matched").asBoolean(true)).isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {
+            "14, 1984-05-15",
+            "null, 1984-05-14",
+            "null, null"})
+    void shouldNotAskOlisForATypedBirthDate_whenItDiffersFromTheChartOrTheChartHasNone(
+            String chartDay, String submittedBirthDate) throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), eq("1001"))).thenReturn(true);
+        Demographic chart = fakePatient();
+        chart.setDateOfBirth(chartDay);
+        when(demographicDao.getDemographicById(1001)).thenReturn(chart);
+        OlisQueryGateway gateway = mock(OlisQueryGateway.class);
+
+        request.setMethod("POST");
+        request.setParameter("demographicNo", "1001");
+        request.setParameter("hin", "9999999901");
+        if (submittedBirthDate != null) {
+            request.setParameter("birthDate", submittedBirthDate);
+        }
+        request.setParameter("startDate", "2026-01-01");
+
+        assertThat(queryAction(asReleased(), gateway).execute()).isEqualTo(ActionSupport.NONE);
+
+        verifyNoInteractions(gateway);
+        assertThat(response.getStatus()).isEqualTo(400);
+        JsonNode reply = new ObjectMapper().readTree(response.getContentAsString());
+        assertThat(reply.path("ok").asBoolean(true)).isFalse();
+        assertThat(reply.path("errorCode").asText()).isEqualTo("VALIDATION_ERROR");
     }
 
     @Test

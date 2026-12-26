@@ -501,6 +501,43 @@ class OlisFhirQueryClientUnitTest {
         }
     }
 
+    @Test
+    void shouldNotMarkTruncated_whenResultCountEqualsMaxRecordsWithNoNextLink() {
+        OlisFhirQueryClient bounded = new OlisFhirQueryClient(
+                gatewayClient,
+                securityInfoManager,
+                new OlisFhirConsentDetector(),
+                Clock.fixed(FIXED_NOW, ZoneOffset.UTC),
+                5,
+                2);
+
+        Bundle exactFinalPage = bundleWithReports("FAKE-DR-1", "FAKE-DR-2");
+        when(gatewayClient.execute(eq(httpRequest), any(OneAccessGatewayRequest.class)))
+                .thenReturn(successResponse(exactFinalPage, "req-exact"));
+
+        OlisFhirQueryResult exactResult = bounded.executeQuery(
+                httpRequest, loggedInInfo, baseCriteriaBuilder().build(), "OLIS", "/DiagnosticReport",
+                "https://provider.pst.ehealthontario.ca");
+
+        assertThat(exactResult.outcome()).isEqualTo(OlisTransactionLog.Outcome.SUCCESS);
+        assertThat(exactResult.isTruncated()).isFalse();
+        assertThat(exactResult.diagnosticReports()).hasSize(2);
+
+        Bundle exactWithNext = bundleWithReports("FAKE-DR-1", "FAKE-DR-2");
+        exactWithNext.addLink().setRelation("next")
+                .setUrl("https://provider.pst.ehealthontario.ca/DiagnosticReport?page=2");
+        when(gatewayClient.execute(eq(httpRequest), any(OneAccessGatewayRequest.class)))
+                .thenReturn(successResponse(exactWithNext, "req-more"));
+
+        OlisFhirQueryResult truncatedResult = bounded.executeQuery(
+                httpRequest, loggedInInfo, baseCriteriaBuilder().build(), "OLIS", "/DiagnosticReport",
+                "https://provider.pst.ehealthontario.ca");
+
+        assertThat(truncatedResult.isTruncated()).isTrue();
+        assertThat(truncatedResult.errorCategory()).isEqualTo("RESULT_TRUNCATED");
+        assertThat(truncatedResult.diagnosticReports()).hasSize(2);
+    }
+
     private static OlisFhirQueryCriteria.Builder baseCriteriaBuilder() {
         return OlisFhirQueryCriteria.builder()
                 .demographicNo(42)

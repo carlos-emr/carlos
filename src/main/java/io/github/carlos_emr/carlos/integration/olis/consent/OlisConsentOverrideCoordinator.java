@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.integration.cms.dto.CmsEventResult;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsPatientContext;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsUserContext;
 import io.github.carlos_emr.carlos.integration.cms.service.ContextManagementService;
+import io.github.carlos_emr.carlos.integration.cms.support.CmsEvents;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrConsentCodes;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.PcoiViewletLaunch;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.PcoiViewletMessage;
@@ -42,6 +43,7 @@ import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdLaunchParameters;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiFramePolicyResolver;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiViewletSettings;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -49,6 +51,7 @@ import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
+import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Qualifier;
 
 /**
@@ -66,6 +69,8 @@ import org.springframework.beans.factory.annotation.Qualifier;
  * @since 2026-12-20
  */
 public class OlisConsentOverrideCoordinator {
+
+    private static final Logger LOGGER = MiscUtils.getLogger();
 
     /** Maximum freshness window for a server-recorded consent override to authorize query/import/PDF. */
     public static final Duration DEFAULT_OVERRIDE_FRESHNESS = Duration.ofMinutes(60);
@@ -209,13 +214,20 @@ public class OlisConsentOverrideCoordinator {
         }
         decision.setCmsHubTopicHash(sha256Hex(hubTopic));
         PcoiSessionLaunchResult result = null;
+        boolean[] patientOpened = new boolean[] {false};
         try {
             result = openViewletForPatient(
-                    scope, hubTopic, patientContext, decision, viewletSettings, launchParameters);
+                    scope, hubTopic, patientContext, decision, viewletSettings, launchParameters, patientOpened);
             return result;
         } finally {
-            if (result == null || !result.ready()) {
-                contextManagementService.closeOpenPatient(scope, hubTopic, CmsAttempts.once(0));
+            if (patientOpened[0] && (result == null || !result.ready())) {
+                try {
+                    contextManagementService.patientClose(
+                            scope, hubTopic, patientContext, decision.getDemographicNo(), CmsAttempts.once(0));
+                } catch (RuntimeException cleanupFailed) {
+                    LOGGER.warn("Failed to close CMS patient context after aborted PCOI override launch ({})",
+                            cleanupFailed.getClass().getSimpleName());
+                }
             }
         }
     }
@@ -240,9 +252,11 @@ public class OlisConsentOverrideCoordinator {
             CmsPatientContext patientContext,
             OlisConsentOverrideLog decision,
             PcoiViewletSettings viewletSettings,
-            OneIdLaunchParameters launchParameters) {
+            OneIdLaunchParameters launchParameters,
+            boolean[] patientOpened) {
         CmsEventResult openResult = contextManagementService.switchPatient(
                 scope, hubTopic, patientContext, decision.getDemographicNo());
+        patientOpened[0] = mayHaveOpenedPatient(openResult);
         if (!openResult.isAcknowledged()) {
             return finishStep(decision, hubTopic, null, openResult);
         }
@@ -253,6 +267,27 @@ public class OlisConsentOverrideCoordinator {
         }
         return finishStep(decision, hubTopic,
                 viewletLaunchResolver.resolve(viewletSettings, launchParameters, hubTopic), targetResult);
+    }
+
+    /**
+     * Returns {@code true} when {@link ContextManagementService#switchPatient} either acknowledged
+     * opening this patient or sent a {@code Patient-open} whose outcome leaves it possible CMS
+     * acted on it (for example an unanswered attempt, unlike a first-attempt refusal or an earlier
+     * {@code Patient-close} failure that stopped before {@code Patient-open} was sent).
+     */
+    private static boolean mayHaveOpenedPatient(CmsEventResult openResult) {
+        if (openResult == null) {
+            return false;
+        }
+        if (openResult.isAcknowledged()) {
+            return true;
+        }
+        if (!CmsEvents.PATIENT_OPEN.equals(openResult.event()) || !openResult.wasSent()) {
+            return false;
+        }
+        return !(openResult.attempts() == 1
+                && (openResult.outcome() == CmsEventResult.Outcome.REFUSED
+                        || openResult.outcome() == CmsEventResult.Outcome.UNAUTHORIZED));
     }
 
     /** Adds to the record how the consent step ended, or that the viewlet can open, and tells the caller. */

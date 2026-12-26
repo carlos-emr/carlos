@@ -150,6 +150,58 @@ class ContextManagementOpenPatientUnitTest {
         assertThat(service.closePatientOfAnotherModule(dhdr, TOPIC).isAcknowledged()).isTrue();
     }
 
+    @Test
+    @DisplayName("should evict the open patient when its close is refused, so a later refused open does not restore it")
+    void shouldEvictOpenPatient_whenPatientCloseIsRefused() {
+        service.switchPatient(launch, TOPIC, FIRST, 1001);
+        harness.refuse("Patient-close");
+        harness.refuse("Patient-open");
+
+        assertThat(service.switchPatient(launch, TOPIC, SECOND, 1002).outcome())
+                .isEqualTo(CmsEventResult.Outcome.REFUSED);
+        harness.restart();
+
+        assertThat(service.closeOpenPatient(launch, TOPIC, CmsAttempts.once(0)).outcome())
+                .isEqualTo(CmsEventResult.Outcome.NOT_NEEDED);
+        assertThat(harness.events()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should serialize concurrent patient transitions on the same hub topic")
+    void shouldSerializeConcurrentPatientSwitches_onTheSameHubTopic() throws Exception {
+        service.switchPatient(launch, TOPIC, FIRST, 1001);
+        harness.restart();
+
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Future<CmsEventResult> firstSwitch = pool.submit(() -> {
+                start.await();
+                return service.switchPatient(launch, TOPIC, SECOND, 1002);
+            });
+            java.util.concurrent.Future<CmsEventResult> secondSwitch = pool.submit(() -> {
+                start.await();
+                return service.switchPatient(launch, TOPIC, FIRST, 1001);
+            });
+            start.countDown();
+
+            assertThat(firstSwitch.get(5, java.util.concurrent.TimeUnit.SECONDS).isAcknowledged()).isTrue();
+            assertThat(secondSwitch.get(5, java.util.concurrent.TimeUnit.SECONDS).isAcknowledged()).isTrue();
+        } finally {
+            pool.shutdownNow();
+        }
+
+        // Serialized transitions never open a second patient while another is still open:
+        // either SECOND ran first (close FIRST, open SECOND, close SECOND, open FIRST)
+        // or FIRST ran first as same-patient re-open (open FIRST, close FIRST, open SECOND).
+        java.util.List<String> events = harness.events();
+        assertThat(events).isIn(
+                java.util.List.of("Patient-close " + FIRST_CARD, "Patient-open " + SECOND_CARD,
+                        "Patient-close " + SECOND_CARD, "Patient-open " + FIRST_CARD),
+                java.util.List.of("Patient-open " + FIRST_CARD, "Patient-close " + FIRST_CARD,
+                        "Patient-open " + SECOND_CARD));
+    }
+
     private JsonNode contextOf(int request) throws Exception {
         return new ObjectMapper().readTree(harness.requests().get(request).getBodyBytes()).at("/event/context/0");
     }

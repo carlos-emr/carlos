@@ -396,7 +396,7 @@ class HrmSkippedReportRetryIntegrationTest {
 
     /** The clock of the orchestrator in this class is wrong, as that of a server may be; the database's is right. */
     @ParameterizedTest(name = "a lease that ends {0} from now: {1}")
-    @CsvSource({"PT-1M, SUCCESS", "PT10M, SKIPPED_LOCKED", "PT72H, SUCCESS"})
+    @CsvSource({"PT-1M, SUCCESS", "PT10M, SKIPPED_LOCKED", "PT17M, SKIPPED_LOCKED", "PT72H, SUCCESS"})
     void shouldPollAgain_onceALeftOverLeaseCannotBeAlive(Duration end, String expected) {
         leaseOfAnotherServer(end);
         server.put("report_1.enc", "FAKE report 1");
@@ -447,9 +447,12 @@ class HrmSkippedReportRetryIntegrationTest {
 
     @Test
     void shouldCountRunsThatNeverFinished_towardsTheOutageAlert() {
-        orchestrator.runScheduledPoll();
+        // Pre-success unfinished run (ID < last success) is closed without counting; post-success
+        // unfinished runs count by monotonic ID even when one has a stepped-back startedAt clock.
+        unfinishedRun(clock.instant().minus(Duration.ofMinutes(30)));
+        succeededRun(clock.instant());
         assertThat(status().lastSuccessAt()).isNotNull();
-        for (int minutes : new int[] {-30, 30, 60}) {
+        for (int minutes : new int[] {-15, 60}) {
             unfinishedRun(clock.instant().plus(Duration.ofMinutes(minutes)));
         }
         server.put("report_1.enc", "FAKE report 1");
@@ -964,6 +967,24 @@ class HrmSkippedReportRetryIntegrationTest {
             run.setStatus(RunStatus.RUNNING.name());
             run.setLastUpdateDate(started);
             entities.persist(run);
+        });
+    }
+
+    /** A completed successful run stored directly without running closeUnfinishedRuns first. */
+    private void succeededRun(Instant completed) {
+        transaction.executeWithoutResult(ignored -> {
+            HrmPollRun run = new HrmPollRun();
+            run.setTriggerType("SCHEDULED");
+            run.setStartedAt(completed);
+            run.setCompletedAt(completed);
+            run.setStatus(RunStatus.SUCCESS.name());
+            run.setLastUpdateDate(completed);
+            entities.persist(run);
+            HrmSftpConfig cfg = configDao.findSingletonForUpdate().orElseThrow();
+            cfg.setLastSuccessAt(completed);
+            cfg.setConsecutiveFailureCount(0);
+            cfg.setLastUpdateDate(completed);
+            configDao.saveOrUpdate(cfg);
         });
     }
 

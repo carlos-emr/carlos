@@ -93,13 +93,20 @@ public class JschHrmSftpClient implements HrmSftpClient {
         byte[] keyBytes = spec.copyPrivateKeyBytes();
         byte[] passBytes = spec.copyPassphraseBytes();
         if (keyBytes == null || keyBytes.length == 0) {
+            if (passBytes != null) {
+                Arrays.fill(passBytes, (byte) 0);
+            }
             throw new HrmSftpException(Category.AUTH_FAILED, "SSH private key material is missing");
         }
 
         close();
 
+        JSch jsch = null;
+        Session newSession = null;
+        ChannelSftp sftpChannel = null;
+        boolean connected = false;
         try {
-            JSch jsch = new JSch();
+            jsch = createJsch();
             jsch.addIdentity("hrm-vault", keyBytes, null, passBytes);
 
             HostKeyRepository baseRepo = null;
@@ -117,7 +124,7 @@ public class JschHrmSftpClient implements HrmSftpClient {
                         baseRepo, spec.getHostKeyFingerprint().trim()));
             }
 
-            Session newSession = jsch.getSession(spec.getUsername().trim(), spec.getHost().trim(), spec.getPort());
+            newSession = jsch.getSession(spec.getUsername().trim(), spec.getHost().trim(), spec.getPort());
             Properties config = new Properties();
             config.put("StrictHostKeyChecking", "yes");
             config.put("PreferredAuthentications", "publickey");
@@ -126,18 +133,55 @@ public class JschHrmSftpClient implements HrmSftpClient {
             newSession.setTimeout(spec.getSocketTimeoutMs());
             newSession.connect(spec.getConnectTimeoutMs());
 
-            ChannelSftp sftpChannel = (ChannelSftp) newSession.openChannel("sftp");
+            sftpChannel = (ChannelSftp) newSession.openChannel("sftp");
             sftpChannel.connect(spec.getConnectTimeoutMs());
 
             this.session = newSession;
             this.channel = sftpChannel;
+            connected = true;
         } catch (JSchException e) {
-            close();
             throw classifyJschFailure(e);
         } finally {
+            if (!connected) {
+                disconnectQuietly(sftpChannel);
+                disconnectQuietly(newSession);
+                close();
+            }
+            if (jsch != null) {
+                try {
+                    jsch.removeAllIdentity();
+                } catch (JSchException ignored) {
+                    // Best-effort zeroing of in-memory JSch identity key material.
+                }
+            }
             Arrays.fill(keyBytes, (byte) 0);
             if (passBytes != null) {
                 Arrays.fill(passBytes, (byte) 0);
+            }
+        }
+    }
+
+    /** Package-private factory seam for unit testing SSH connect teardown without opening sockets. */
+    JSch createJsch() {
+        return new JSch();
+    }
+
+    private static void disconnectQuietly(ChannelSftp sftpChannel) {
+        if (sftpChannel != null) {
+            try {
+                sftpChannel.disconnect();
+            } catch (RuntimeException ignored) {
+                // Best-effort teardown after partial connect failure.
+            }
+        }
+    }
+
+    private static void disconnectQuietly(Session sshSession) {
+        if (sshSession != null) {
+            try {
+                sshSession.disconnect();
+            } catch (RuntimeException ignored) {
+                // Best-effort teardown after partial connect failure.
             }
         }
     }

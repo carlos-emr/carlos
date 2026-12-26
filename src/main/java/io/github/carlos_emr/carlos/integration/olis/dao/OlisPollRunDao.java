@@ -80,11 +80,20 @@ public class OlisPollRunDao extends AbstractDaoImpl<OlisPollRun> {
      * @return long number of polls
      */
     public long countPartialPollsStartedAfter(Instant moment) {
-        return entityManager.createQuery(
-                "SELECT COUNT(r) FROM OlisPollRun r WHERE r.startedAt > :moment AND r.status = :partial"
-                        + " AND r.errorCategory <> :leaseLost",
-                Long.class)
-                .setParameter("moment", moment)
+        TypedQuery<Long> query;
+        if (moment == null) {
+            query = entityManager.createQuery(
+                    "SELECT COUNT(r) FROM OlisPollRun r WHERE r.status = :partial"
+                            + " AND (r.errorCategory IS NULL OR r.errorCategory <> :leaseLost)",
+                    Long.class);
+        } else {
+            query = entityManager.createQuery(
+                    "SELECT COUNT(r) FROM OlisPollRun r WHERE r.startedAt > :moment AND r.status = :partial"
+                            + " AND (r.errorCategory IS NULL OR r.errorCategory <> :leaseLost)",
+                    Long.class)
+                    .setParameter("moment", moment);
+        }
+        return query
                 .setParameter("partial", OlisPollRun.RunStatus.PARTIAL.name())
                 .setParameter("leaseLost", OlisPollRun.LEASE_LOST)
                 .getSingleResult();

@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.olis.soap;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultException;
@@ -355,7 +356,7 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
      * and pins outbound TCP connections to the pre-validated {@link InetAddress} list to prevent
      * DNS-rebinding SSRF TOCTOU races while preserving TLS SNI and HTTPS hostname verification.
      */
-    private static final class PinnedTlsSocketFactory extends SSLSocketFactory {
+    static final class PinnedTlsSocketFactory extends SSLSocketFactory {
         private final SSLSocketFactory delegate;
         private final String pinnedHost;
         private final InetAddress[] pinnedAddrs;
@@ -386,9 +387,12 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
          * must not be looked up again there, because the second answer has not been checked.
          */
         @Override
+        @SuppressFBWarnings(
+                value = "UNENCRYPTED_SOCKET",
+                justification = "Pre-TLS unconnected socket pinned to validated IP; JDK HTTPS client immediately layers TLS via createSocket(Socket, host, port, autoClose)")
         public Socket createSocket() throws IOException {
             if (pinnedAddrs == null || pinnedAddrs.length == 0) {
-                return super.createSocket();
+                return delegate.createSocket();
             }
             return new Socket() {
                 @Override

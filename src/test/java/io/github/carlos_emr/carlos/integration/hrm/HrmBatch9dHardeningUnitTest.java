@@ -312,6 +312,45 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldNotStealActiveLeaseOnNtpStepBack_butReclaimFarFutureLease_inHrmPollLockDao() throws Exception {
+        EntityManager em = mock(EntityManager.class);
+        HrmPollLockDao dao = new HrmPollLockDao();
+        Field emField = dao.getClass().getSuperclass().getDeclaredField("entityManager");
+        emField.setAccessible(true);
+        emField.set(dao, em);
+
+        Instant now = Instant.parse("2026-12-20T12:00:00Z");
+        Query databaseClock = mock(Query.class);
+        when(databaseClock.getSingleResult()).thenReturn(now.getEpochSecond());
+        when(em.createNativeQuery("SELECT UNIX_TIMESTAMP()")).thenReturn(databaseClock);
+
+        // Live 15-minute lease observed after a 2-minute NTP backward step (expires at now + 17m).
+        HrmPollLock steppedLock = new HrmPollLock();
+        steppedLock.setLockName(HrmPollLock.DEFAULT_LOCK_NAME);
+        steppedLock.setOwnerNode("node-a:11111111-1111-1111-1111-111111111111");
+        steppedLock.setAcquiredAt(now.plus(Duration.ofMinutes(2)));
+        steppedLock.setExpiresAt(now.plus(Duration.ofMinutes(17)));
+        when(em.find(HrmPollLock.class, HrmPollLock.DEFAULT_LOCK_NAME, LockModeType.PESSIMISTIC_WRITE))
+                .thenReturn(steppedLock);
+
+        assertThat(dao.tryAcquireLease(
+                HrmPollLock.DEFAULT_LOCK_NAME,
+                "node-b:22222222-2222-2222-2222-222222222222",
+                Duration.ofMinutes(15),
+                "SYSTEM")).isFalse();
+        assertThat(steppedLock.getOwnerNode()).isEqualTo("node-a:11111111-1111-1111-1111-111111111111");
+
+        // Genuinely far-future crashed lease (expires 2 hours ahead) is still reclaimed.
+        steppedLock.setExpiresAt(now.plus(Duration.ofHours(2)));
+        assertThat(dao.tryAcquireLease(
+                HrmPollLock.DEFAULT_LOCK_NAME,
+                "node-b:22222222-2222-2222-2222-222222222222",
+                Duration.ofMinutes(15),
+                "SYSTEM")).isTrue();
+        assertThat(steppedLock.getOwnerNode()).isEqualTo("node-b:22222222-2222-2222-2222-222222222222");
+    }
+
+    @Test
     void shouldWipeIntermediateCredentialByteArraysAndMintUniqueLeaseTokens_inOrchestrator() throws Exception {
         HrmSftpConfig cfg = new HrmSftpConfig();
         cfg.setId(HrmSftpConfig.SINGLETON_ID);

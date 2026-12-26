@@ -416,26 +416,29 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
                         + "FROM HRMDocumentToProvider r "
                         + "JOIN HRMDocument d ON d.id = r.hrmDocumentId "
                         + "JOIN HRMDocumentToDemographic l ON l.hrmDocumentId = r.hrmDocumentId "
-                        + "JOIN (SELECT v.sourceFacility, v.sourceFacilityReportNo "
+                        + "LEFT JOIN (SELECT v.sourceFacility, v.sourceFacilityReportNo "
                         + "FROM HRMDocumentToProvider p JOIN HRMDocument v ON v.id = p.hrmDocumentId "
                         + "WHERE LENGTH(v.sourceFacility) > 0 AND LENGTH(v.sourceFacilityReportNo) > 0");
         if (oneProvider) {
             sql.append(" AND p.providerNo = :providerNo");
         }
         sql.append(" GROUP BY v.sourceFacility, v.sourceFacilityReportNo HAVING COUNT(DISTINCT v.id) > 1");
-        if (unclaimed || oneState) {
-            sql.append(" AND SUM(CASE WHEN 1 = 1");
-            if (unclaimed) {
-                sql.append(" AND p.providerNo = :providerNo");
-            }
-            if (oneState) {
-                sql.append(" AND p.signedOff = :signedOff");
-            }
-            sql.append(" THEN 1 ELSE 0 END) > 0");
-        }
+        appendVersionClusterFilter(sql, unclaimed, oneState);
         sql.append(") g ON g.sourceFacility = d.sourceFacility "
                 + "AND g.sourceFacilityReportNo = d.sourceFacilityReportNo "
-                + "WHERE l.demographicNo > 0");
+                + "LEFT JOIN (SELECT CASE WHEN v.parentReport > 0 THEN v.parentReport ELSE v.id END AS originalId "
+                + "FROM HRMDocumentToProvider p JOIN HRMDocument v ON v.id = p.hrmDocumentId "
+                + "WHERE (v.parentReport > 0 OR v.id IN (SELECT ch.parentReport FROM HRMDocument ch WHERE ch.parentReport > 0))");
+        if (oneProvider) {
+            sql.append(" AND p.providerNo = :providerNo");
+        }
+        sql.append(" GROUP BY CASE WHEN v.parentReport > 0 THEN v.parentReport ELSE v.id END "
+                + "HAVING COUNT(DISTINCT v.id) > 1");
+        appendVersionClusterFilter(sql, unclaimed, oneState);
+        sql.append(") c ON c.originalId = CASE WHEN d.parentReport > 0 THEN d.parentReport ELSE d.id END "
+                + "WHERE l.demographicNo IS NOT NULL "
+                + "AND TRIM(CONCAT('', l.demographicNo)) REGEXP '^[0]*[1-9][0-9]*$' "
+                + "AND (g.sourceFacility IS NOT NULL OR c.originalId IS NOT NULL)");
         if (oneProvider) {
             sql.append(" AND r.providerNo = :providerNo");
         }
@@ -452,15 +455,55 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
         List<VersionCandidate> candidates = new ArrayList<>();
         for (Object row : query.getResultList()) {
             Tuple tuple = (Tuple) row;
+            Integer demographicNo = parsePositiveDemographicNo(tuple.get("demographicNo"));
+            if (demographicNo == null) {
+                continue;
+            }
             candidates.add(new VersionCandidate(
                     ((Number) tuple.get("documentId")).intValue(),
                     (String) tuple.get("reportFile"),
-                    // The production column is text, holding a number.
-                    Integer.parseInt(tuple.get("demographicNo").toString().trim()),
+                    demographicNo,
                     ((Number) tuple.get("originalId")).intValue(),
                     ((Number) tuple.get("independent")).intValue() == 1));
         }
         return candidates;
+    }
+
+    private static void appendVersionClusterFilter(StringBuilder sql, boolean unclaimed, boolean oneState) {
+        if (unclaimed || oneState) {
+            sql.append(" AND SUM(CASE WHEN 1 = 1");
+            if (unclaimed) {
+                sql.append(" AND p.providerNo = :providerNo");
+            }
+            if (oneState) {
+                sql.append(" AND p.signedOff = :signedOff");
+            }
+            sql.append(" THEN 1 ELSE 0 END) > 0");
+        }
+    }
+
+    /**
+     * Parses a positive chart demographic number from the legacy text/numeric column without throwing
+     * on corrupt non-numeric values.
+     */
+    static Integer parsePositiveDemographicNo(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (raw instanceof Number number) {
+            long value = number.longValue();
+            return value > 0 && value <= Integer.MAX_VALUE ? (int) value : null;
+        }
+        String text = raw.toString().trim();
+        if (text.isEmpty()) {
+            return null;
+        }
+        try {
+            int value = Integer.parseInt(text);
+            return value > 0 ? value : null;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     private static void applyLiveRepairProbeHints(Query query) {

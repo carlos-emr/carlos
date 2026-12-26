@@ -88,6 +88,9 @@ public final class OlisObservationTime {
      * @return String the time in the handler layout, or the source text
      */
     public static String storedText(String source) {
+        if (source == null) {
+            return "";
+        }
         Date read = source.indexOf('T') > 0 ? read(source) : null;
         return read == null ? source.trim() : new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(read);
     }

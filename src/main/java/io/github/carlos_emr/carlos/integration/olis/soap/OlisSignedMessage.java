@@ -179,14 +179,21 @@ final class OlisSignedMessage {
             String alias = OlisCredentialVaultService.loadAndValidateKeyStore(
                     keystoreBytes, password, "signing keystore").alias();
             PrivateKey key = (PrivateKey) keystore.getKey(alias, password);
-            List<Certificate> chain = Arrays.asList(keystore.getCertificateChain(alias));
+            Certificate[] certChain = keystore.getCertificateChain(alias);
+            if (key == null || certChain == null || certChain.length == 0
+                    || !(certChain[0] instanceof X509Certificate signingCert)) {
+                throw new OlisTransportException(
+                        OlisFailureCause.TLS_OR_SIGNATURE_ERROR, "SIGNING_FAILED",
+                        "The OLIS signing keystore does not contain a usable private key and X.509 certificate chain");
+            }
+            List<Certificate> chain = Arrays.asList(certChain);
 
             ContentSigner signer = new JcaContentSignerBuilder(
                     "EC".equals(key.getAlgorithm()) ? "SHA256withECDSA" : "SHA256withRSA").build(key);
             CMSSignedDataGenerator generator = new CMSSignedDataGenerator();
             generator.addSignerInfoGenerator(
                     new JcaSignerInfoGeneratorBuilder(new JcaDigestCalculatorProviderBuilder().build())
-                            .build(signer, (X509Certificate) chain.getFirst()));
+                            .build(signer, signingCert));
             generator.addCertificates(new JcaCertStore(chain));
             return generator.generate(new CMSProcessableByteArray(content), true).getEncoded("DER");
         } catch (GeneralSecurityException | OperatorCreationException | CMSException | IOException

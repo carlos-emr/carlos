@@ -293,7 +293,7 @@
                                         Download Attachment (${carlos:forHtml(vm.fileExtension())})
                                     </a>
                                 </div>
-                                <img src="${carlos:forHtmlAttribute(attachmentUrl)}"
+                                <img src="${carlos:forHtmlAttribute(attachmentUrl)}&amp;disposition=inline"
                                      alt="HRM Binary Report" class="img-fluid"/>
                             </c:when>
                             <c:when test="${vm.binaryPreviewKind().name() eq 'DOWNLOAD_ONLY'}">

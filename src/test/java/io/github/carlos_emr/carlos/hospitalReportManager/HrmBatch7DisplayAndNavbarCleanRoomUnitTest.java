@@ -159,6 +159,26 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
     }
 
     @Test
+    void shouldRenderInlineImageWithDispositionInline_whenBinaryPreviewIsImage(@TempDir Path tempDir)
+            throws Exception {
+        HrmReportDisplayViewModel vm = sampleViewModel(false, true, BinaryPreviewKind.IMAGE, 1);
+
+        try (JspRenderServer server = JspRenderServer.builder(tempDir)
+                .jsp(DISPLAY_JSP)
+                .grantRole("doctor", "x")
+                .start()) {
+            JspRenderServer.RenderedPage page = server.render(DISPLAY_JSP, req -> {
+                req.getSession().setAttribute("userrole", "doctor");
+                req.getSession().setAttribute("user", "999998");
+                req.setAttribute(HrmReportDisplay2Action.VIEW_MODEL_ATTR, vm);
+            }).assertOk();
+            Document html = page.document();
+
+            assertThat(html.select("#hrmReportContent img[src*='disposition=inline']")).hasSize(1);
+        }
+    }
+
+    @Test
     void shouldFormatAssignedProviderNamesAsFirstLast_whenAssemblingDisplayViewModel() {
         var hrmDocDao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao.class);
         var toDemoDao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class);

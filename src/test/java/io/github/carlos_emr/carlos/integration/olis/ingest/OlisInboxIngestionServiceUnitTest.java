@@ -449,6 +449,29 @@ class OlisInboxIngestionServiceUnitTest {
     }
 
     @Test
+    @ResourceLock("java.util.TimeZone")
+    void shouldKeepEveningClinicDateInObrDate_whenServiceTimeLacksSeconds() {
+        TimeZone before = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("America/Toronto"));
+        try {
+            String eveningHl7 = String.join("\r",
+                    "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|202612172130-0500||ORU^R01|FAKE-EVE-1|P|2.5.1",
+                    "PID|1||9999999991^^^^JHN^^^^ON&Ontario&HL70347||FAKE-PATIENT^FAKE-A||19850101|F",
+                    "ORC|RE||FAKE-FILL-EVE|FAKE-PGN-EVE",
+                    "OBR|1||FAKE-FILL-EVE|TR10101-1^FAKE Panel^HL79901|||202612172115-0500||||||||||||||||||F",
+                    "OBX|1|NM|2345-7^FAKE Glucose^HL79902|1|5.2|mmol/L|3.6-6.0|N|||F");
+
+            OlisNormalizedReport report = new OlisHl7v251ResponseParser().parseSingleReport(eveningHl7);
+            service.ingestNormalizedReport(report, 501, "999998", "999998");
+
+            assertThat(storedInfos.getFirst().getObrDate()).isEqualTo("2026-12-17 21:15:00");
+            assertThat(OlisObservationTime.storedText(null)).isEmpty();
+        } finally {
+            TimeZone.setDefault(before);
+        }
+    }
+
+    @Test
     void shouldNotFileAReportAgain_whenItsStoredCopyHasUtcTimes() {
         String bundle = glucoseBundle("2026-12-17T21:15:00-05:00", "11.8");
         int lab = service.ingestFhirBundle(bundle, false, 501, null, false, "999998").getFirst().labNumber();

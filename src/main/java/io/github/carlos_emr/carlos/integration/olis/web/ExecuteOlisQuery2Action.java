@@ -221,8 +221,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         }
         Demographic patient = demographicDao.getDemographicById(demographicNo);
         String hin = resolveVerifiedHin(request, patient);
-        LocalDate dob = parseDate(
-                firstNonBlank(request.getParameter("birthDate"), OlisPatientIdentity.birthDate(patient)));
+        LocalDate dob = resolveVerifiedBirthDate(request, patient);
         boolean requestedOverride = Boolean.parseBoolean(request.getParameter("consentOverride"));
 
         if (requestedOverride && !consentCoordinator.hasVerifiedActiveOverride(
@@ -682,6 +681,24 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             throw new OlisValidationException("Submitted health card number does not match the selected patient chart");
         }
         return chartHin;
+    }
+
+    /**
+     * OLIS is only asked for the date of birth of the chart, matching {@link #resolveVerifiedHin}:
+     * a submitted {@code birthDate} parameter can only confirm the chart's date of birth, never
+     * substitute a different patient's date of birth.
+     */
+    private static LocalDate resolveVerifiedBirthDate(HttpServletRequest request, Demographic patient) {
+        LocalDate chartDob = parseDate(OlisPatientIdentity.birthDate(patient));
+        String submitted = request.getParameter("birthDate");
+        if (StringUtils.isNotBlank(submitted)) {
+            LocalDate submittedDob = parseDate(submitted);
+            if (chartDob == null || !chartDob.equals(submittedDob)) {
+                throw new OlisValidationException(
+                        "Submitted date of birth does not match the selected patient chart");
+            }
+        }
+        return chartDob;
     }
 
     /** Only the queries about one patient: the other ones bring results of other people to the chart. */

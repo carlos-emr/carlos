@@ -348,6 +348,66 @@ class HrmSftpPollingOrchestratorUnitTest {
         verify(itemDao).releaseQuarantinedFiles("999998", fixedClock.instant());
     }
 
+    @Test
+    void shouldPropagateLeaseLostFromDeleteStoredFiles_andNotResetConsecutiveFailureCount() throws Exception {
+        config.setConsecutiveFailureCount(2);
+        HrmRemoteFile storedFile = new HrmRemoteFile("FAKE-STORED-1.enc", 128L, 1700000001L);
+        HrmPollItem prior = new HrmPollItem();
+        prior.setId(50L);
+        prior.setPollRunId(9L);
+        prior.setRemoteFilenameSha256(HrmRemoteFilenameValidator.sha256Hex(storedFile.filename()));
+        prior.setRemoteSizeBytes(128L);
+        prior.setRemoteModifiedEpochSeconds(1700000001L);
+        prior.setOutcome(Outcome.COMMITTED_ACK_FAILED.name());
+        prior.setHrmDocumentId(77);
+        prior.setPayloadSha256("a".repeat(64));
+        prior.setRemoteDeleted(false);
+
+        when(itemDao.findLastResultsOfFilesLeftOnServer()).thenReturn(List.of(prior));
+        when(sftpClient.listFiles(eq("Test"), eq(Integer.MAX_VALUE), any()))
+                .thenReturn(List.of())
+                .thenReturn(List.of(storedFile));
+        when(lockDao.renewLease(anyString(), anyString(), any(), anyString())).thenReturn(false);
+
+        HrmSftpPollingOrchestrator orchestrator = newOrchestrator("ON");
+        HrmPollRun run = orchestrator.runScheduledPoll();
+
+        assertThat(run.getStatus()).isEqualTo(RunStatus.PARTIAL.name());
+        assertThat(run.getErrorCategory()).isEqualTo("LEASE_LOST");
+        assertThat(config.getConsecutiveFailureCount()).isEqualTo(3);
+        assertThat(config.getLastSuccessAt()).isNull();
+        verify(sftpClient, never()).deleteFile(anyString(), anyString());
+    }
+
+    @Test
+    void shouldCountUnfinishedRunsByMonotonicRunId_evenWhenClockSteppedBackward() throws Exception {
+        config.setLastSuccessAt(Instant.parse("2026-12-20T12:00:00Z"));
+        when(runDao.findLastWithoutFailure()).thenReturn(5L);
+
+        HrmPollRun beforeLastSuccess = new HrmPollRun();
+        beforeLastSuccess.setId(4L);
+        beforeLastSuccess.setStatus(RunStatus.RUNNING.name());
+        beforeLastSuccess.setStartedAt(Instant.parse("2026-12-20T12:30:00Z"));
+
+        HrmPollRun afterLastSuccessWithSteppedBackClock = new HrmPollRun();
+        afterLastSuccessWithSteppedBackClock.setId(6L);
+        afterLastSuccessWithSteppedBackClock.setStatus(RunStatus.RUNNING.name());
+        afterLastSuccessWithSteppedBackClock.setStartedAt(Instant.parse("2026-12-20T11:30:00Z"));
+
+        when(runDao.findByStatus(RunStatus.RUNNING))
+                .thenReturn(List.of(beforeLastSuccess, afterLastSuccessWithSteppedBackClock));
+        doThrow(new HrmSftpException(Category.CONNECTION_FAILED, "FAKE unreachable"))
+                .when(sftpClient).connect(any());
+
+        HrmSftpPollingOrchestrator orchestrator = newOrchestrator("ON");
+        orchestrator.runScheduledPoll();
+
+        assertThat(beforeLastSuccess.getStatus()).isEqualTo(RunStatus.FAILED.name());
+        assertThat(afterLastSuccessWithSteppedBackClock.getStatus()).isEqualTo(RunStatus.FAILED.name());
+        // Only run 6 (id > 5) counts toward consecutive failures, plus the failed connection in this poll = 2.
+        assertThat(config.getConsecutiveFailureCount()).isEqualTo(2);
+    }
+
     private HrmSftpPollingOrchestrator newOrchestrator(String billRegion) {
         return new HrmSftpPollingOrchestrator(
                 new HrmFeatureAvailability(() -> billRegion),

@@ -382,7 +382,9 @@ public class OlisFhirQueryClient {
             windowConsent = windowConsent.merge(consentDetector.inspectBundle(bundle));
             trackWindowReports(bundle, acc, windowReportKeys);
 
-            if (acc.reportsById.size() + windowReportKeys.size() >= maxRecords) {
+            String nextUrl = findNextLinkUrl(bundle);
+            int total = acc.reportsById.size() + windowReportKeys.size();
+            if (total > maxRecords || (total >= maxRecords && nextUrl != null)) {
                 acc.truncated = true;
                 if (acc.errorCategory == null) {
                     acc.errorCategory = "RESULT_TRUNCATED";
@@ -390,7 +392,6 @@ public class OlisFhirQueryClient {
                 break;
             }
 
-            String nextUrl = findNextLinkUrl(bundle);
             if (nextUrl == null) {
                 break;
             }

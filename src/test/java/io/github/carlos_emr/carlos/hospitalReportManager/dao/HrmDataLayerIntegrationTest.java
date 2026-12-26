@@ -372,6 +372,39 @@ class HrmDataLayerIntegrationTest extends CarlosTestBase {
         assertThat(hrmCategoryDao.findByFacilityAndMnemonic("FAKE-A", "FAKE-HD").getId()).isEqualTo(ofOneHospital.getId());
     }
 
+    @Test
+    void shouldIncludeParentReportVersionChains_whenFindingVersionCandidates() {
+        HRMDocument original = persistDocument("FAKE-FAC-LEGACY", "fake-orig.xml", new Date(10_000L), null);
+        HRMDocument resend = persistDocument("FAKE-FAC-LEGACY", "fake-resend.xml", new Date(20_000L), original.getId());
+        HRMDocument singleton = persistDocument("FAKE-FAC-SINGLE", "fake-single.xml", new Date(30_000L), null);
+        persistDemographicLink(original.getId(), 601);
+        persistDemographicLink(resend.getId(), 601);
+        persistDemographicLink(singleton.getId(), 601);
+        persistProviderRoute(original.getId(), "999401", 0, null);
+        persistProviderRoute(resend.getId(), "999401", 0, null);
+        persistProviderRoute(singleton.getId(), "999401", 0, null);
+        entityManager.flush();
+
+        List<HRMDocumentDao.VersionCandidate> candidates = hrmDocumentDao.findVersionCandidates("999401", 0);
+
+        assertThat(candidates).extracting(HRMDocumentDao.VersionCandidate::documentId)
+                .containsExactly(original.getId(), resend.getId());
+        assertThat(candidates).extracting(HRMDocumentDao.VersionCandidate::originalId)
+                .containsOnly(original.getId());
+    }
+
+    @Test
+    void shouldIgnoreNonNumericAndNonPositiveDemographicValues_whenParsingVersionCandidateDemographicNo() {
+        assertThat(HRMDocumentDao.parsePositiveDemographicNo("123abc")).isNull();
+        assertThat(HRMDocumentDao.parsePositiveDemographicNo("")).isNull();
+        assertThat(HRMDocumentDao.parsePositiveDemographicNo(null)).isNull();
+        assertThat(HRMDocumentDao.parsePositiveDemographicNo("0")).isNull();
+        assertThat(HRMDocumentDao.parsePositiveDemographicNo("-5")).isNull();
+        assertThat(HRMDocumentDao.parsePositiveDemographicNo(0L)).isNull();
+        assertThat(HRMDocumentDao.parsePositiveDemographicNo(" 42 ")).isEqualTo(42);
+        assertThat(HRMDocumentDao.parsePositiveDemographicNo(101)).isEqualTo(101);
+    }
+
     private void persistRule(String facility, String mnemonic, String description) {
         HrmFacilitySubClassRule rule = new HrmFacilitySubClassRule();
         rule.setClassName("Diagnostic Imaging");

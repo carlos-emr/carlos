@@ -563,6 +563,57 @@ class OlisPollingOrchestratorAndNomenclatureUnitTest {
         assertThat(scheduler.resolvePollIntervalMillis()).isEqualTo(45L * 60_000L);
     }
 
+    @Test
+    void shouldIncludeTargetInOutageAlertMessage_whenTargetHasNeverSucceeded() {
+        OlisFeatureAvailability onGuard = new OlisFeatureAvailability(() -> "ON");
+        OlisConfigDao configDao = mock(OlisConfigDao.class);
+        OlisProviderPollStateDao stateDao = mock(OlisProviderPollStateDao.class);
+        OlisPollLockDao lockDao = mock(OlisPollLockDao.class);
+        OlisPollRunDao runDao = mock(OlisPollRunDao.class);
+        OlisQueryGateway gateway = mock(OlisQueryGateway.class);
+        OlisAuditLogService audit = mock(OlisAuditLogService.class);
+        SecurityInfoManager sec = mock(SecurityInfoManager.class);
+
+        OlisConfig cfg = new OlisConfig();
+        cfg.setEnabled(true);
+        cfg.setHl7SoapEnabled(true);
+        cfg.setOutageAlertThreshold(1);
+        when(configDao.findSingleton()).thenReturn(Optional.of(cfg));
+        when(configDao.findSingletonForUpdate()).thenReturn(Optional.of(cfg));
+        when(configDao.saveOrUpdate(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(runDao.saveOrUpdate(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(runDao.countPartialPollsStartedAfter(isNull())).thenReturn(1L);
+
+        OlisProviderPollState healthy = target(1L, OlisProviderPollState.SCOPE_PROVIDER_Z04, "MDL", "FAKE-MD-OK");
+        OlisProviderPollState neverSucceeded = target(2L, OlisProviderPollState.SCOPE_PROVIDER_Z04, "MDL", "FAKE-MD-9");
+        neverSucceeded.setLastUpdateDate(null);
+        when(stateDao.findEnabledTargets()).thenReturn(List.of(healthy, neverSucceeded));
+        when(stateDao.find(1L)).thenReturn(healthy);
+        when(stateDao.find(2L)).thenReturn(neverSucceeded);
+        when(stateDao.saveOrUpdate(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        when(lockDao.tryAcquireLease(any(), any(), any(), any(), any())).thenReturn(true);
+        when(lockDao.renewLease(any(), any(), any(), any(), any())).thenReturn(true);
+
+        when(gateway.executeSystemPollQuery(any(OlisHl7QueryRequest.class), eq("SYSTEM")))
+                .thenReturn(new OlisSoapResponse(true, 200, "FAKE-SRV-OK", "MSH|FAKE", null, null, 10L))
+                .thenThrow(new OlisTransportException("OLIS_ERROR", "FAKE_ERR", "FAKE target failure"));
+
+        OlisPollingOrchestrator orchestrator = new OlisPollingOrchestrator(
+                onGuard, configDao, stateDao, lockDao, runDao, gateway, audit, sec,
+                noOpTransactionManager(), Clock.fixed(FIXED_NOW, ZoneOffset.UTC),
+                "node-test", 5,
+                (payload, target, actor) -> new OlisPollIngestionCallback.IngestionPageSummary(0, 0, 0, null,
+                        List.of(), List.of()));
+
+        orchestrator.runScheduledPoll();
+
+        ArgumentCaptor<String> messageCaptor = ArgumentCaptor.forClass(String.class);
+        verify(audit).recordAlertOnce(any(), eq(OlisAlertEvent.Severity.CRITICAL), messageCaptor.capture(), eq("SYSTEM"));
+        assertThat(messageCaptor.getValue())
+                .startsWith("OLIS polling of MDL FAKE-MD-9 has never succeeded");
+    }
+
     private static OlisProviderPollState target(Long id, String scopeType, String licenseType, String licenseNum) {
         OlisProviderPollState s = new OlisProviderPollState();
         s.setId(id);

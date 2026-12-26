@@ -534,8 +534,13 @@ public class HrmSftpPollingOrchestrator {
                 releaseFilesRefusedUnderFormerSettings(creds, auditUser);
             }
             if (!leaseLost && creds.isDeleteRemoteAfterCommit() && earlier.hasUndeletedFiles()) {
-                ackFailureOccurred |= !deleteStoredFiles(
+                DeleteOutcome deleteOutcome = deleteStoredFiles(
                         sftpClient, creds.getRemoteDirectory(), earlier, run.getId(), leaseToken, auditUser);
+                if (deleteOutcome == DeleteOutcome.LEASE_LOST) {
+                    leaseLost = true;
+                } else if (deleteOutcome == DeleteOutcome.DELETE_FAILED) {
+                    ackFailureOccurred = true;
+                }
             }
             if (leaseLost) {
                 return finalizeCompletedRun(
@@ -567,7 +572,8 @@ public class HrmSftpPollingOrchestrator {
 
     /**
      * This poll holds the lease, so a run that is still marked as running is not at work: its server stopped in the
-     * middle of it. Runs from before the last success say nothing about polling now and are only closed.
+     * middle of it. Runs from before the last success say nothing about polling now and are only closed; comparison
+     * uses the monotonic run ID rather than wall-clock {@code startedAt} so clock steps cannot hide or miscount runs.
      */
     private void closeUnfinishedRuns(Instant now, String auditUser) {
         List<HrmPollRun> unfinished = pollRunDao.findByStatus(RunStatus.RUNNING);
@@ -575,6 +581,7 @@ public class HrmSftpPollingOrchestrator {
             return;
         }
         HrmSftpConfig cfg = configDao.findSingletonForUpdate().orElse(null);
+        long lastSuccessRunId = cfg != null ? pollRunDao.findLastWithoutFailure() : 0L;
         int failures = 0;
         for (HrmPollRun run : unfinished) {
             run.setCompletedAt(now);
@@ -584,7 +591,8 @@ public class HrmSftpPollingOrchestrator {
             run.setLastUpdateUser(auditUser);
             run.setLastUpdateDate(now);
             pollRunDao.merge(run);
-            if (cfg != null && (cfg.getLastSuccessAt() == null || run.getStartedAt().isAfter(cfg.getLastSuccessAt()))) {
+            if (cfg != null && (lastSuccessRunId == 0L
+                    || (run.getId() != null && run.getId() > lastSuccessRunId))) {
                 failures = countFailedPoll(cfg, INTERRUPTED, now, auditUser);
             }
         }
@@ -701,13 +709,19 @@ public class HrmSftpPollingOrchestrator {
                 .sorted(byLastTry).limit(maxFilesPerPoll).toList();
     }
 
+    private enum DeleteOutcome {
+        ALL_DELETED,
+        DELETE_FAILED,
+        LEASE_LOST
+    }
+
     /**
      * Tries again to delete files whose report is stored, those left alone for longest first. The directory is
      * listed anew, because fetching the other files takes a while in which a hospital may replace one.
      *
-     * @return boolean whether the server deleted every file it was asked to
+     * @return DeleteOutcome whether all requested files were deleted, a delete/listing failed, or the lease was lost
      */
-    private boolean deleteStoredFiles(
+    private DeleteOutcome deleteStoredFiles(
             HrmSftpClient sftpClient, String directory, EarlierResults earlier,
             Long pollRunId, String leaseToken, String auditUser) {
         List<HrmRemoteFile> files;
@@ -716,7 +730,7 @@ public class HrmSftpPollingOrchestrator {
         } catch (HrmSftpException e) {
             logger.warn("HRM poll run={} could not list the files left to delete, category={}",
                     pollRunId, e.getCategory());
-            return false;
+            return DeleteOutcome.DELETE_FAILED;
         }
         List<HrmRemoteFile> oldestTryFirst = files.stream()
                 .sorted(Comparator.comparing(file -> earlier.lastResultOf(file).getId()))
@@ -724,7 +738,7 @@ public class HrmSftpPollingOrchestrator {
         boolean allDeleted = true;
         for (HrmRemoteFile file : oldestTryFirst) {
             if (!renewLease(leaseToken, auditUser)) {
-                return false;
+                return DeleteOutcome.LEASE_LOST;
             }
             HrmPollItem stored = earlier.lastResultOf(file);
             boolean deleted = false;
@@ -733,7 +747,7 @@ public class HrmSftpPollingOrchestrator {
                 deleted = true;
             } catch (HrmSftpException e) {
                 if (e.getCategory() != Category.DELETE_FAILED) {
-                    return false;
+                    return DeleteOutcome.DELETE_FAILED;
                 }
                 allDeleted = false;
             }
@@ -742,7 +756,7 @@ public class HrmSftpPollingOrchestrator {
                     stored.getHrmDocumentId(), stored.getRemoteFilenameSha256(), stored.getPayloadSha256(),
                     deleted, deleted ? null : stored.getErrorCode()), auditUser);
         }
-        return allDeleted;
+        return allDeleted ? DeleteOutcome.ALL_DELETED : DeleteOutcome.DELETE_FAILED;
     }
 
     private boolean renewLease(String leaseToken, String auditUser) {

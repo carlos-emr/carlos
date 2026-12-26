@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PractitionerInfo;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisParseException;
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.time.LocalDate;
 import java.time.Period;
@@ -1029,15 +1030,26 @@ public class OlisHl7DisplayHandler implements MessageHandler {
         if (raw == null || raw.isBlank()) {
             return "";
         }
-        String digits = raw.replaceAll("[^0-9]", "");
+        String trimmed = raw.trim();
+        String displayed = ObservationTime.display(trimmed);
+        if (!displayed.isEmpty()) {
+            return displayed;
+        }
+        // Strip trailing timezone offsets before digit extraction so offsets like -0400 never become seconds.
+        String withoutZone = trimmed.replaceFirst("[+-]\\d{2}:?\\d{2}$", "");
+        String digits = withoutZone.replaceAll("[^0-9]", "");
         if (digits.length() >= 14) {
             return digits.substring(0, 4) + "-" + digits.substring(4, 6) + "-" + digits.substring(6, 8)
                     + " " + digits.substring(8, 10) + ":" + digits.substring(10, 12) + ":" + digits.substring(12, 14);
         }
+        if (digits.length() >= 12) {
+            return digits.substring(0, 4) + "-" + digits.substring(4, 6) + "-" + digits.substring(6, 8)
+                    + " " + digits.substring(8, 10) + ":" + digits.substring(10, 12);
+        }
         if (digits.length() >= 8) {
             return digits.substring(0, 4) + "-" + digits.substring(4, 6) + "-" + digits.substring(6, 8);
         }
-        return raw.trim();
+        return trimmed;
     }
 
     private static String unescapeComponent(String[] comps, int idx) {

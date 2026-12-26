@@ -402,9 +402,11 @@ public class OlisHl7v251ResponseParser {
         // written by CARLOS marks what it withholds on its own patient, request or result.
         List<ConsentWarning> sharedWarnings = envelopeWarnings;
         if (patients.size() > 1 || patientsLeftOut) {
-            // A 920 warning speaks of one patient: with several, only their own mark says which one.
+            // A 320 or 920 warning speaks of one patient or test request: with several, only their own mark says which one.
             sharedWarnings = envelopeWarnings.stream()
-                    .filter(w -> !PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE.equals(w.code())).toList();
+                    .filter(w -> !PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE.equals(w.code())
+                            && !PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE.equals(w.code()))
+                    .toList();
         }
         int totalEstimatedReports = 0;
         for (PatientBuilder pb : patients) {
@@ -1488,20 +1490,24 @@ public class OlisHl7v251ResponseParser {
             if (anyPartial) {
                 return ReportStatus.PARTIAL;
             }
-            if (anyCancelled && !anyFinal && !anyCorrected && !anyPreliminary) {
+            if (anyCancelled && !anyFinal && !anyCorrected && !anyPreliminary && !anyRegistered) {
                 return ReportStatus.CANCELLED;
             }
             if (anyPreliminary) {
-                return anyFinal || anyCorrected ? ReportStatus.PARTIAL : ReportStatus.PRELIMINARY;
+                return (anyFinal || anyCorrected || anyCancelled || anyRegistered)
+                        ? ReportStatus.PARTIAL
+                        : ReportStatus.PRELIMINARY;
+            }
+            if (anyRegistered) {
+                return (anyFinal || anyCorrected || anyCancelled)
+                        ? ReportStatus.PARTIAL
+                        : ReportStatus.REGISTERED;
             }
             if (anyCorrected) {
                 return ReportStatus.CORRECTED;
             }
             if (anyFinal) {
                 return ReportStatus.FINAL;
-            }
-            if (anyRegistered) {
-                return ReportStatus.REGISTERED;
             }
             return ReportStatus.PARTIAL;
         }

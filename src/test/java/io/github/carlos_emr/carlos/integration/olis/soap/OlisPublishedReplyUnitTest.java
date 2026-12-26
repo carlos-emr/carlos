@@ -344,6 +344,39 @@ class OlisPublishedReplyUnitTest {
         }
     }
 
+    @Test
+    void shouldDelegateCreateSocket_whenPinnedAddressListIsEmpty() throws Exception {
+        javax.net.ssl.SSLSocketFactory delegate = mock(javax.net.ssl.SSLSocketFactory.class);
+        java.net.Socket expected = mock(java.net.Socket.class);
+        when(delegate.createSocket()).thenReturn(expected);
+
+        CxfOlisSoapClient.PinnedTlsSocketFactory factory = new CxfOlisSoapClient.PinnedTlsSocketFactory(
+                delegate, "olis.example.invalid", new java.net.InetAddress[0], 1000, null);
+
+        assertThat(factory.createSocket()).isSameAs(expected);
+        verify(delegate).createSocket();
+    }
+
+    @Test
+    void shouldThrowTransportException_whenSigningKeystoreLacksCertificateChain() throws Exception {
+        java.security.KeyStore emptyStore = java.security.KeyStore.getInstance("PKCS12");
+        emptyStore.load(null, "fake-pass".toCharArray());
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        emptyStore.store(bytes, "fake-pass".toCharArray());
+        OlisDecryptedSoapCredentials creds = mock(OlisDecryptedSoapCredentials.class);
+        when(creds.getWssKeystoreBytes()).thenReturn(bytes.toByteArray());
+        when(creds.getWssPassword()).thenReturn("fake-pass".toCharArray());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> OlisSignedMessage.sign(
+                        "<Request/>".getBytes(StandardCharsets.UTF_8), creds))
+                .isInstanceOf(OlisTransportException.class)
+                .satisfies(ex -> {
+                    OlisTransportException transport = (OlisTransportException) ex;
+                    assertThat(transport.getErrorCategory()).isEqualTo("TLS_OR_SIGNATURE_ERROR");
+                    assertThat(transport.getDiagnosticCode()).isEqualTo("SIGNING_FAILED");
+                });
+    }
+
     private static void assertRefused(String body, String category, String code) throws Exception {
         try (LogCapture log = LogCapture.forLogger(CxfOlisSoapClient.class)) {
             OlisSoapResponse response = ask(body);

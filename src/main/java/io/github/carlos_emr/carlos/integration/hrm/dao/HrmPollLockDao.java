@@ -37,8 +37,11 @@ import java.util.Optional;
  */
 public class HrmPollLockDao extends AbstractDaoImpl<HrmPollLock> {
 
-    /** Leaves room for a small correction of the database clock while a poll is running. */
-    private static final Duration CLOCK_CORRECTION = Duration.ofMinutes(1);
+    /**
+     * Leaves room for a routine NTP backward correction of the database clock while a poll is running
+     * without stealing an active lease, while still reclaiming leases stranded far in the future.
+     */
+    private static final Duration CLOCK_CORRECTION = Duration.ofHours(1);
 
     /**
      * Constructs the DAO bound to {@link HrmPollLock}.

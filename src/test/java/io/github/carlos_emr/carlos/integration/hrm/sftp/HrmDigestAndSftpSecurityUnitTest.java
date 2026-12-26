@@ -24,11 +24,18 @@ package io.github.carlos_emr.carlos.integration.hrm.sftp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.jcraft.jsch.ChannelSftp;
 import com.jcraft.jsch.HostKeyRepository;
+import com.jcraft.jsch.JSch;
+import com.jcraft.jsch.JSchException;
+import com.jcraft.jsch.Session;
 import com.jcraft.jsch.SftpATTRS;
 import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmDigestCalculator;
 import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmReportDigests;
@@ -217,5 +224,55 @@ class HrmDigestAndSftpSecurityUnitTest {
         assertThat(listed)
                 .extracting(HrmRemoteFile::filename)
                 .containsExactly("../escape.enc", "valid_report.enc");
+    }
+
+    @Test
+    void shouldDisconnectSessionAndWipeIdentities_whenSftpChannelOpenOrConnectFails() throws Exception {
+        JSch mockJsch = mock(JSch.class);
+        Session mockSession = mock(Session.class);
+        ChannelSftp mockChannel = mock(ChannelSftp.class);
+        when(mockJsch.getSession(anyString(), anyString(), anyInt())).thenReturn(mockSession);
+        when(mockSession.openChannel("sftp")).thenReturn(mockChannel);
+        doThrow(new JSchException("FAKE channel connect failed")).when(mockChannel).connect(anyInt());
+
+        HrmSftpConnectionSpec spec = new HrmSftpConnectionSpec(
+                "sftp.example.invalid", 22, "fakeuser", null, "SHA256:FAKEPIN",
+                "FAKE-PRIVATE-KEY".getBytes(StandardCharsets.UTF_8),
+                "FAKE-PASS".getBytes(StandardCharsets.UTF_8), 1000, 1000);
+
+        try (JschHrmSftpClient client = new JschHrmSftpClient() {
+            @Override
+            JSch createJsch() {
+                return mockJsch;
+            }
+        }) {
+            assertThatThrownBy(() -> client.connect(spec))
+                    .isInstanceOf(HrmSftpException.class)
+                    .extracting("category").isEqualTo(Category.CONNECTION_FAILED);
+        }
+
+        verify(mockChannel).disconnect();
+        verify(mockSession).disconnect();
+        verify(mockJsch).removeAllIdentity();
+
+        // Also verify openChannel failure disconnects the live session and wipes JSch identities.
+        JSch mockJsch2 = mock(JSch.class);
+        Session mockSession2 = mock(Session.class);
+        when(mockJsch2.getSession(anyString(), anyString(), anyInt())).thenReturn(mockSession2);
+        when(mockSession2.openChannel("sftp")).thenThrow(new JSchException("FAKE openChannel failed"));
+
+        try (JschHrmSftpClient client = new JschHrmSftpClient() {
+            @Override
+            JSch createJsch() {
+                return mockJsch2;
+            }
+        }) {
+            assertThatThrownBy(() -> client.connect(spec))
+                    .isInstanceOf(HrmSftpException.class)
+                    .extracting("category").isEqualTo(Category.CONNECTION_FAILED);
+        }
+
+        verify(mockSession2).disconnect();
+        verify(mockJsch2).removeAllIdentity();
     }
 }

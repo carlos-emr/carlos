@@ -754,7 +754,7 @@ public class OlisPollingOrchestrator {
         auditLogService.recordAlertOnce(
                 mapAlertType(category),
                 OlisAlertEvent.Severity.CRITICAL,
-                (lastSuccess == null ? "OLIS polling has never succeeded"
+                (lastSuccess == null ? "OLIS polling" + ofTarget + " has never succeeded"
                                 : "No OLIS poll" + ofTarget + " succeeded since "
                                         + lastSuccess.truncatedTo(ChronoUnit.SECONDS))
                         + " (category=" + (category != null ? category : "POLL_FAILURE")

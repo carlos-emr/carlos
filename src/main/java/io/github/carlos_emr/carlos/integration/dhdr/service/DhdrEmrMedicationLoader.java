@@ -28,12 +28,12 @@ import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.EmrMedicationRecord;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
+import io.github.carlos_emr.carlos.utility.DoseText;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -43,6 +43,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -65,6 +66,10 @@ public class DhdrEmrMedicationLoader {
 
     /** The most prescriptions listed; a longer record is cut, the most recent kept. */
     static final int MAX_RECORDS = 1_000;
+
+    /** Bare numeric fraction or range without a unit ("1/2", "500/125", "500-1000", "2.5-5"). */
+    private static final Pattern BARE_AMOUNT = Pattern.compile(
+            "\\d++(?:\\.\\d++)?+(?:\\h++\\d++/\\d++|/\\d++(?:\\.\\d++)?+|\\h*+[-\\u2013]\\h*+\\d++(?:\\.\\d++)?+(?:/\\d++(?:\\.\\d++)?+)?+)");
 
     private final DrugDao drugDao;
     private final ProviderDao providerDao;
@@ -118,7 +123,7 @@ public class DhdrEmrMedicationLoader {
                 text(drug.getRegionalIdentifier()),
                 firstText(drug.getBrandName(), drug.getGenericName(), drug.getCustomName()),
                 text(drug.getGenericName()),
-                joined(drug.getDosage(), drug.getUnit()),
+                strength(drug.getDosage(), drug.getUnit()),
                 dose(drug),
                 frequency(drug),
                 joined(drug.getDuration(), drug.getDurUnit()),
@@ -188,14 +193,21 @@ public class DhdrEmrMedicationLoader {
     private static String dose(Drug drug) {
         float min = drug.getTakeMin();
         float max = drug.getTakeMax();
-        if (min <= 0 && max <= 0) {
+        boolean validMin = Float.isFinite(min) && min > 0;
+        boolean validMax = Float.isFinite(max) && max > 0;
+        if (!validMin && !validMax) {
             String imported = text(drug.getCdsDoseText());
             return imported != null
                     ? RxUtil.recordedDoseText(imported, RxUtil.recordedDoseUnit(drug.getUnit(), drug.getDrugForm(),
                             drug.getDosage(), imported))
                     : writtenDirections(drug);
         }
-        String amount = min > 0 && max > min ? number(min) + " to " + number(max) : number(Math.max(min, max));
+        String amount;
+        if (validMin && validMax && max > min) {
+            amount = number(min) + " to " + number(max);
+        } else {
+            amount = number(validMin && validMax ? Math.max(min, max) : (validMin ? min : max));
+        }
         return joined(amount, drug.getDrugForm());
     }
 
@@ -214,8 +226,29 @@ public class DhdrEmrMedicationLoader {
         return code;
     }
 
+    /**
+     * Combines {@code dosage} and {@code unit} only when {@code dosage} is a bare amount without a
+     * unit already attached, preventing doubled units such as {@code "500mg mg"}.
+     */
+    private static String strength(String dosage, String unit) {
+        String amount = text(dosage);
+        if (amount == null) {
+            return null;
+        }
+        String unitText = text(unit);
+        if (unitText == null) {
+            return amount;
+        }
+        boolean bareAmount = DoseText.numberEnd(amount, 0) == amount.length()
+                || BARE_AMOUNT.matcher(amount).matches();
+        return bareAmount ? amount + " " + unitText : amount;
+    }
+
     private static String number(float value) {
-        return new BigDecimal(Float.toString(value)).stripTrailingZeros().toPlainString();
+        if (!Float.isFinite(value)) {
+            return Float.toString(value);
+        }
+        return DoseText.of(value);
     }
 
     private static String joined(String value, String unit) {

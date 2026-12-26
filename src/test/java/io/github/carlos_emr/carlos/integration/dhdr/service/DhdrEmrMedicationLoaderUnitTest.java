@@ -319,4 +319,51 @@ class DhdrEmrMedicationLoaderUnitTest {
 
         assertThat(loader.load(PATIENT)).isEmpty();
     }
+
+    @Test
+    @DisplayName("should not double the unit when dosage already carries its unit")
+    void shouldNotDoubleStrengthUnit_whenDosageAlreadyIncludesUnit() {
+        Drug compact = drug("2026-01-05", null);
+        compact.setDosage("500mg");
+        compact.setUnit("mg");
+        Drug spaced = drug("2026-01-04", null);
+        spaced.setDosage("500 mg");
+        spaced.setUnit("mg");
+        Drug compound = drug("2026-01-03", null);
+        compound.setDosage("2.5 mg/mL");
+        compound.setUnit("mg");
+        Drug bare = drug("2026-01-02", null);
+        bare.setDosage("500");
+        bare.setUnit("mg");
+        Drug range = drug("2026-01-01", null);
+        range.setDosage("500-1000");
+        range.setUnit("mg");
+        when(drugDao.findByDemographicIdOrderByDate(PATIENT, null))
+                .thenReturn(List.of(compact, spaced, compound, bare, range));
+
+        assertThat(loader.load(PATIENT)).extracting(EmrMedicationRecord::strength)
+                .containsExactly("500mg", "500 mg", "2.5 mg/mL", "500 mg", "500-1000 mg");
+    }
+
+    @Test
+    @DisplayName("should handle NaN and infinite dose bounds without throwing")
+    void shouldIgnoreNonFiniteTakeBounds_withoutThrowingNumberFormatException() {
+        Drug bothNonFinite = drug("2026-01-03", null);
+        bothNonFinite.setTakeMin(Float.NaN);
+        bothNonFinite.setTakeMax(Float.POSITIVE_INFINITY);
+        bothNonFinite.setSpecial("FAKEGENERIC\ntake as directed\nQty:30 Repeats:0");
+        Drug nanMinValidMax = drug("2026-01-02", null);
+        nanMinValidMax.setTakeMin(Float.NaN);
+        nanMinValidMax.setTakeMax(2f);
+        nanMinValidMax.setDrugForm("TAB");
+        Drug validMinInfMax = drug("2026-01-01", null);
+        validMinInfMax.setTakeMin(1f);
+        validMinInfMax.setTakeMax(Float.POSITIVE_INFINITY);
+        validMinInfMax.setDrugForm("TAB");
+        when(drugDao.findByDemographicIdOrderByDate(PATIENT, null))
+                .thenReturn(List.of(bothNonFinite, nanMinValidMax, validMinInfMax));
+
+        assertThat(loader.load(PATIENT)).extracting(EmrMedicationRecord::dose)
+                .containsExactly("take as directed", "2 TAB", "1 TAB");
+    }
 }

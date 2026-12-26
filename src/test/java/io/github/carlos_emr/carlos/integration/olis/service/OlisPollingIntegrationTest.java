@@ -1130,6 +1130,62 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
         return orchestrator.runScheduledPoll();
     }
 
+    @Test
+    void shouldCountPartialPollsWithNullMomentAndNullCategory_andProtectPollLockOnClockStep() {
+        tx.executeWithoutResult(status -> {
+            OlisPollRun nullCategory = new OlisPollRun();
+            nullCategory.setTriggerType(OlisPollRun.TriggerType.SCHEDULED.name());
+            nullCategory.setTriggeredByProvider("SYSTEM");
+            nullCategory.setStartedAt(START.minusSeconds(120));
+            nullCategory.setStatus(OlisPollRun.RunStatus.PARTIAL.name());
+            nullCategory.setErrorCategory(null);
+            nullCategory.setLastUpdateUser("SYSTEM");
+            nullCategory.setLastUpdateDate(START.minusSeconds(120));
+            runs.saveOrUpdate(nullCategory);
+
+            OlisPollRun targetFailure = new OlisPollRun();
+            targetFailure.setTriggerType(OlisPollRun.TriggerType.SCHEDULED.name());
+            targetFailure.setTriggeredByProvider("SYSTEM");
+            targetFailure.setStartedAt(START.minusSeconds(60));
+            targetFailure.setStatus(OlisPollRun.RunStatus.PARTIAL.name());
+            targetFailure.setErrorCategory("SOAP_TIMEOUT");
+            targetFailure.setLastUpdateUser("SYSTEM");
+            targetFailure.setLastUpdateDate(START.minusSeconds(60));
+            runs.saveOrUpdate(targetFailure);
+
+            OlisPollRun leaseLost = new OlisPollRun();
+            leaseLost.setTriggerType(OlisPollRun.TriggerType.SCHEDULED.name());
+            leaseLost.setTriggeredByProvider("SYSTEM");
+            leaseLost.setStartedAt(START.minusSeconds(30));
+            leaseLost.setStatus(OlisPollRun.RunStatus.PARTIAL.name());
+            leaseLost.setErrorCategory(OlisPollRun.LEASE_LOST);
+            leaseLost.setLastUpdateUser("SYSTEM");
+            leaseLost.setLastUpdateDate(START.minusSeconds(30));
+            runs.saveOrUpdate(leaseLost);
+        });
+
+        Long allPartial = tx.execute(status -> runs.countPartialPollsStartedAfter(null));
+        Long recentPartial = tx.execute(status -> runs.countPartialPollsStartedAfter(START.minusSeconds(90)));
+        assertThat(allPartial).isEqualTo(2L);
+        assertThat(recentPartial).isEqualTo(1L);
+
+        // Verify OlisPollLockDao protects active leases across small backward clock steps
+        // while reclaiming leases stranded far in the future.
+        Boolean acquired = tx.execute(status -> locks.tryAcquireLease(
+                "OLIS_TEST_LOCK", "node-a:1", START, Duration.ofMinutes(10), "SYSTEM"));
+        assertThat(acquired).isTrue();
+        // 2-minute NTP step-back: remaining lease (12m) stays within 1h tolerance -> rejected.
+        Boolean stepBackStolen = tx.execute(status -> locks.tryAcquireLease(
+                "OLIS_TEST_LOCK", "node-b:2", START.minus(Duration.ofMinutes(2)),
+                Duration.ofMinutes(10), "SYSTEM"));
+        assertThat(stepBackStolen).isFalse();
+        // Far-future stranded lease (> leaseDuration + 1h ahead of now) -> reclaimed.
+        Boolean farFutureReclaimed = tx.execute(status -> locks.tryAcquireLease(
+                "OLIS_TEST_LOCK", "node-b:3", START.minus(Duration.ofHours(3)),
+                Duration.ofMinutes(10), "SYSTEM"));
+        assertThat(farFutureReclaimed).isTrue();
+    }
+
     private OlisProviderPollState target(String scope, Instant start) {
         return target(scope, "FAKE-1", "999998", start);
     }

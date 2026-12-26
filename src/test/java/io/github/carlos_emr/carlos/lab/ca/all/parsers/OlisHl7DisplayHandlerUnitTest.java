@@ -38,6 +38,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.TimeZone;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.pdfbox.Loader;
@@ -46,6 +47,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockPageContext;
 
@@ -246,5 +248,29 @@ class OlisHl7DisplayHandlerUnitTest {
         assertThat(handler.getOBXUnits(0, 0)).isEmpty();
         assertThat(handler.getOBXReferenceRange(0, 0)).isEmpty();
         assertThat(handler.getOBXSegment(0, 0)).isNull();
+    }
+
+    @Test
+    @ResourceLock("java.util.TimeZone")
+    void shouldNotTurnTimezoneOffsetIntoSeconds_whenFormattingObrRequestDate() throws Exception {
+        TimeZone before = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("America/Toronto"));
+        try {
+            String hl7 = String.join("\r",
+                    "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20260714130000-0400||ORU^R01|FAKE-REQ-1|P|2.5.1",
+                    "PID|1||9999999995^^^ON^JHN^AB||FAKE-TIME^FAKE-PT||19850101|F",
+                    "ORC|RE|FAKE-P1|FAKE-F1|FAKE-PGN-TIME",
+                    "OBR|1|FAKE-P1|FAKE-F1|TR10101-1^CBC^LN||202607141230-0400|20260714124500-0400||||||||||||||||||F",
+                    "OBX|1|NM|2823-3^Potassium^LN|1|4.2|mmol/L|3.5-5.1|N|||F");
+
+            OlisHl7DisplayHandler handler = new OlisHl7DisplayHandler();
+            handler.init(hl7);
+
+            assertThat(handler.getRequestDate(0))
+                    .isEqualTo("2026-07-14 12:30")
+                    .doesNotEndWith(":04");
+        } finally {
+            TimeZone.setDefault(before);
+        }
     }
 }

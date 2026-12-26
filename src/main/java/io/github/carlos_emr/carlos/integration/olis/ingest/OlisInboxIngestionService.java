@@ -61,7 +61,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -1039,7 +1038,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             }
             Date parsed = ObservationTime.parse(trimmed);
             if (parsed != null) {
-                return OBR_DATE_FORMAT.format(LocalDateTime.ofInstant(parsed.toInstant(), ZoneOffset.UTC));
+                return OBR_DATE_FORMAT.format(LocalDateTime.ofInstant(parsed.toInstant(), ZoneId.systemDefault()));
             }
             String digits = trimmed.replaceAll("[^0-9]", "");
             if (digits.length() >= 8) {
@@ -1058,7 +1057,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             }
         }
         Instant now = clock.instant();
-        return OBR_DATE_FORMAT.format(LocalDateTime.ofInstant(now, ZoneOffset.UTC));
+        return OBR_DATE_FORMAT.format(LocalDateTime.ofInstant(now, ZoneId.systemDefault()));
     }
 
     private static String resolveDiscipline(OlisNormalizedReport report, OlisHl7DisplayHandler handler) {
