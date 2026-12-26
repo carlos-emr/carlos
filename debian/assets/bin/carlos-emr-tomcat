@@ -43,9 +43,11 @@ CARLOS_JAVA_OPTS="${CARLOS_JAVA_OPTS:-}"
 # application has not been tested against (which fails as class-loading errors
 # halfway through a clinical page rather than as a clean refusal at boot).
 # A candidate only qualifies if it actually IS Java 25 -- the JDK's own
-# release file says so without spawning a JVM.
+# release file also lists the compiler module needed for reports and rules.
 is_java_25() {
-    [ -x "$1/bin/java" ] && grep -q '^JAVA_VERSION="25' "$1/release" 2>/dev/null
+    [ -x "$1/bin/java" ] &&
+        grep -q '^JAVA_VERSION="25[."]' "$1/release" 2>/dev/null &&
+        grep -Eq '^MODULES="([^"]* )?jdk[.]compiler( |")' "$1/release" 2>/dev/null
 }
 
 find_java_home() {
@@ -54,7 +56,7 @@ find_java_home() {
             printf '%s' "${JAVA_HOME}"
             return 0
         fi
-        echo "carlos-emr: JAVA_HOME (${JAVA_HOME}) is not a Java 25 runtime; ignoring it" >&2
+        echo "carlos-emr: JAVA_HOME (${JAVA_HOME}) is not a Java 25 runtime with jdk.compiler; ignoring it" >&2
     fi
     local d
     for d in /usr/lib/jvm/java-25-openjdk-* /usr/lib/jvm/java-25-openjdk \
@@ -68,7 +70,7 @@ find_java_home() {
 }
 
 if ! JAVA_HOME="$(find_java_home)"; then
-    echo "carlos-emr: no Java 25 runtime found. Install openjdk-25-jre-headless." >&2
+    echo "carlos-emr: no Java 25 runtime with jdk.compiler found. Install openjdk-25-jre-headless." >&2
     exit 1
 fi
 export JAVA_HOME
