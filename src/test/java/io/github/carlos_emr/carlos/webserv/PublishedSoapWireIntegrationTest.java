@@ -5,6 +5,8 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.NotAuthorisedException;
 import io.github.carlos_emr.carlos.utility.xml.StrictXmlValidationHandler;
+import io.github.carlos_emr.carlos.webserv.oauth.AuthorizeResource;
+import io.github.carlos_emr.carlos.webserv.rest.StatusService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.catalina.Context;
 import org.apache.catalina.startup.Tomcat;
@@ -27,6 +29,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.IOException;
@@ -39,10 +44,12 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
@@ -61,8 +68,10 @@ import static org.mockito.Mockito.mockStatic;
 class PublishedSoapWireIntegrationTest {
     private static final String NS = "http://ws.oscarehr.org/";
     private static final String VALID = "fixture-only";
+    private final GenericApplicationContext rest = new GenericApplicationContext();
     private final Tomcat tomcat = new Tomcat();
     private final List<Server> servers = new ArrayList<>();
+    private final Set<String> operations = new HashSet<>();
     private final ConcurrentLinkedQueue<String> invocations = new ConcurrentLinkedQueue<>();
     private final HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
     private final Map<String, String> observations = new TreeMap<>();
@@ -78,7 +87,13 @@ class PublishedSoapWireIntegrationTest {
         context.setParentClassLoader(getClass().getClassLoader());
         var servlet = new CXFNonSpringServlet();
         Tomcat.addServlet(context, "cxf", servlet).setLoadOnStartup(1);
-        context.addServletMappingDecoded("/ws/*", "cxf");
+        context.addServletMapping("/ws/*", "cxf");
+        // LogAction uses a database. Stub it on the container thread for both SOAP and REST.
+        context.addServletContainerInitializer((classes, app) -> app.addFilter("auditStub", (request, response, chain) -> {
+            try (var audit = mockStatic(LogAction.class)) {
+                chain.doFilter(request, response);
+            }
+        }).addMappingForUrlPatterns(null, false, "/ws/*"), Set.of());
         tomcat.start();
         int port = tomcat.getConnector().getLocalPort();
         assertThat(port).isPositive();
@@ -96,6 +111,7 @@ class PublishedSoapWireIntegrationTest {
             factory.setWsdlURL("classpath:" + args[2]);
             factory.getInInterceptors().add(new SoapRequestGuardInInterceptor());
             if (secured(service)) factory.getInInterceptors().add(authentication);
+            if (service.equals("SystemInfoService")) factory.getInInterceptors().add(new LoopbackOnlyInInterceptor());
             factory.setInvoker((exchange, input) -> {
                 String name = exchange.getBindingOperationInfo().getName().getLocalPart();
                 invocations.add(service + "." + name);
@@ -110,9 +126,36 @@ class PublishedSoapWireIntegrationTest {
                 };
                 return new MessageContentsList(value);
             });
-            servers.add(factory.create());
+            var server = factory.create();
+            servers.add(server);
+            for (var operation : server.getEndpoint().getBinding().getBindingInfo().getOperations()) {
+                operations.add(service + "." + operation.getName().getLocalPart());
+            }
         }
         assertThat(servers).hasSize(13);
+        startRest(servlet.getBus());
+    }
+
+    /**
+     * Use the three production server definitions, providers and interceptors on the SOAP bus.
+     * Select one resource per server so no clinical service dependencies need to be constructed.
+     */
+    private void startRest(Bus bus) {
+        var source = new DefaultListableBeanFactory();
+        new XmlBeanDefinitionReader(source).loadBeanDefinitions("classpath:spring_ws.xml", "classpath:applicationContextREST.xml");
+        rest.getBeanFactory().registerSingleton(Bus.DEFAULT_BUS_ID, bus);
+        for (String name : List.of("jaxb", "jacksonObjectMapper", "jsonProvider", "smartDateModule",
+                "oauthJacksonObjectMapper", "oauthJsonProvider", "oauthJaxbProvider", "oauthRequestGuardInInterceptor")) {
+            rest.registerBeanDefinition(name, source.getBeanDefinition(name));
+        }
+        for (String name : List.of("jaxrServer", "restServices", "oauthEndpoints")) {
+            var server = source.getBeanDefinition(name);
+            Object resource = name.equals("oauthEndpoints") ? new AuthorizeResource() : new StatusService();
+            server.getPropertyValues().add("serviceBeans", List.of(resource));
+            server.getPropertyValues().add("bus", bus);
+            rest.registerBeanDefinition(name, server);
+        }
+        rest.refresh();
     }
 
     void configureBus(Bus bus) throws Exception {
@@ -130,14 +173,7 @@ class PublishedSoapWireIntegrationTest {
 
     // Keep CARLOS's interceptor and WS-Security processing. Stub only the account lookup and audit sink.
     private static AuthenticationInWSS4JInterceptor authentication() {
-        var interceptor = new AuthenticationInWSS4JInterceptor() {
-            @Override
-            public void handleMessage(SoapMessage message) {
-                try (var audit = mockStatic(LogAction.class)) {
-                    super.handleMessage(message);
-                }
-            }
-        };
+        var interceptor = new AuthenticationInWSS4JInterceptor();
         var validator = new OscarUsernameTokenValidator() {
             @Override
             protected void verifyPlaintextPassword(UsernameToken token, RequestData data) throws WSSecurityException {
@@ -157,6 +193,7 @@ class PublishedSoapWireIntegrationTest {
     @AfterAll
     void stop() throws Exception {
         client.close();
+        rest.close();
         servers.forEach(Server::destroy);
         try {
             tomcat.stop();
@@ -167,8 +204,32 @@ class PublishedSoapWireIntegrationTest {
 
     @Test
     void shouldPreservePublishedContractsAndDispatch_whenUsingTheConfiguredWsdlProvider() throws Exception {
+        checkRestAccess();
+        checkWsdlAndOperations();
+        checkFaults();
+        assertThat(invocations).isEmpty();
+        Properties expected = fixture("responses");
+        assertThat(observations.keySet()).containsExactlyInAnyOrderElementsOf(expected.stringPropertyNames());
+        observations.forEach((key, value) -> assertThat(value).as(key).isEqualTo(expected.getProperty(key)));
+    }
+
+    private void checkRestAccess() throws Exception {
+        for (String path : List.of("rs/status/checkIfAuthed", "services/status/checkIfAuthed", "oauth/authorize")) {
+            var request = HttpRequest.newBuilder(URI.create(authority + "/carlos/ws/" + path))
+                    .timeout(Duration.ofSeconds(30));
+            if ("oauth/authorize".equals(path)) {
+                request.header("Content-Type", "application/x-www-form-urlencoded").POST(HttpRequest.BodyPublishers.noBody());
+            }
+            var response = client.send(request.build(), HttpResponse.BodyHandlers.ofString(UTF_8));
+            assertThat(response.statusCode()).as("%s returned %s", path, response.body()).isEqualTo(401);
+            observations.put(path, response.body());
+        }
+    }
+
+    private void checkWsdlAndOperations() throws Exception {
         Properties requests = fixture("requests");
-        assertThat(requests).hasSize(76);
+        assertThat(operations).hasSize(76);
+        assertThat(requests.stringPropertyNames()).containsExactlyInAnyOrderElementsOf(operations);
         for (var endpoint : PublishedWsdlContractUnitTest.endpoints().toList()) {
             String service = (String) endpoint.get()[0];
             var response = send(service + "?wsdl", null);
@@ -189,6 +250,9 @@ class PublishedSoapWireIntegrationTest {
             assertThat(invocations).isEmpty();
             observations.put(key, response.body());
         }
+    }
+
+    private void checkFaults() throws Exception {
         String appointment = operation("getAppointment", "");
         rejected("missingToken", appointment, null, 400);
         rejected("wrongPassword", appointment, "wrong", 401);
@@ -203,9 +267,6 @@ class PublishedSoapWireIntegrationTest {
             assertThat(invocations.poll()).isEqualTo("LoginService." + method);
             observations.put(method + ".fault", response.body());
         }
-        Properties expected = fixture("responses");
-        assertThat(observations.keySet()).containsExactlyInAnyOrderElementsOf(expected.stringPropertyNames());
-        observations.forEach((key, value) -> assertThat(value).as(key).isEqualTo(expected.getProperty(key)));
     }
 
     private void rejected(String name, String body, String password, int expectedStatus) throws Exception {
