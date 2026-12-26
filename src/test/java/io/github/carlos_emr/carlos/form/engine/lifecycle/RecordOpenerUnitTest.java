@@ -797,6 +797,26 @@ class RecordOpenerUnitTest {
         assertThat(site.drafts()).isEmpty();
     }
 
+    @Test
+    void shouldRetainExcludedRows_whenRestoredAnswersAlreadyMatchTheNewRevision() throws FormRefusal {
+        site.install(WITH_ROWS);
+        site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE one"));
+        String slow = site.open(FORM, "1").token();
+        site.save(edit(site.open(FORM, "1").token()).set("note", "FAKE two"));
+        var partial = new AnswerPatch(values("note", "FAKE two"), Map.of("drugs", List.of(row("new-1", "drug", "FAKE drug"))));
+        site.lifecycle.draft(site.user, site.session, slow, partial);
+        String token = site.open(FORM, "2").token();
+        site.lifecycle.draft(site.user, site.session, token, AnswerPatch.NONE);
+        assertThat(site.drafts()).hasSize(1);
+        draft(token, "note", "FAKE later");
+        assertThat(site.drafts()).hasSize(2);
+        site.lifecycle.draft(site.user, site.session, token, AnswerPatch.NONE);
+        assertThat(site.drafts()).hasSize(1);
+        assertThat(site.open(FORM, "2").draft().notice()).contains("FAKE drugs");
+        site.lifecycle.draft(site.user, site.session, token, null);
+        assertThat(site.drafts()).isEmpty();
+    }
+
     /** The next save removes the draft with what was left out, so the clinician has to know before what that was. */
     @Test
     void shouldNameEverythingThatIsLeftOut_whenTheRestCanBeUsed() throws FormRefusal {
@@ -883,8 +903,14 @@ class RecordOpenerUnitTest {
         assertThat(afterPhoneFixed.draft().patch().values()).isEqualTo(values("note", "FAKE updated", "phone", "555-1234"));
         assertThat(afterPhoneFixed.draft().notice()).isEqualTo(keptToday + GONE);
 
+        // Reverting everything visible must not discard a removed field, even on the same base.
+        site.lifecycle.draft(site.user, site.session, afterPhoneFixed.token(), AnswerPatch.NONE);
+        OpenedForm afterCleanup = site.open(FORM, "new");
+        assertThat(afterCleanup.draft().patch().isEmpty()).isTrue();
+        assertThat(afterCleanup.draft().notice()).contains(GONE);
+
         // Explicit save removes the partial draft completely.
-        site.save(edit(afterPhoneFixed.token()).set("note", "FAKE updated").set("phone", "555-1234"));
+        site.save(edit(afterCleanup.token()).set("note", "FAKE updated").set("phone", "555-1234"));
         assertThat(site.drafts()).isEmpty();
     }
 

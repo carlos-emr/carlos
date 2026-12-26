@@ -99,7 +99,7 @@ export function monthNamed(text, writes, language) {
         }
         return false;
     };
-    return Array.from({length: 12}, (none, index) => Day.of(year, index + 1, 1)).find(isNamed) ?? null;
+    return Array.from({length: 12}, (none, index) => Day.of(year, index + 1, 1)).find((day, index) => isNamed(day, index)) ?? null;
 }
 
 /** People who write in these languages use a comma for decimals. In English 1,000 is a thousand, so a comma is refused there. */

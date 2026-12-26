@@ -9,7 +9,7 @@
  */
 const FIELDS = {
     nativeSave: ['token', 'receipt', 'submission', 'page', 'set', 'rows', 'accepted', 'refresh', 'timed', 'keepDraft'],
-    nativeDraft: ['token', 'action', 'page', 'set', 'rows'],
+    nativeDraft: ['token', 'action', 'automatic', 'page', 'set', 'rows'],
     nativeInvoke: ['token', 'receipt', 'operation', 'input'],
     nativeReport: ['token', 'record', 'report', 'selection', 'set', 'rows', 'refresh'],
     nativeWindow: ['token', 'open']
@@ -79,6 +79,7 @@ function form(kind, type, body) {
             flag('keepDraft');
             break;
         case 'nativeDraft':
+            flag('automatic');
             need(['keep', 'discard'].includes(body.action), 'field action');
             break;
         case 'nativeInvoke':

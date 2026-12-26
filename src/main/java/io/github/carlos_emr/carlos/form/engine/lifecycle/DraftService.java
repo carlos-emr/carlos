@@ -75,7 +75,7 @@ public class DraftService {
     record Offer(RecordRef base, AnswerPatch patch, LocalDateTime saved, boolean isPartly, String notice) { }
 
     /**
-     * Keeps the changes of an open editor, or removes them when the patch is empty. The new draft takes the place of every other
+     * A null patch explicitly discards all drafts of the editor. An empty patch clears only the editable changes. The new draft takes the place of every other
      * one of the window: of an older one that it went on with, and of one that a confirmed repeat has left. Its answers are in
      * the new one, or saved, or taken back, and would be offered again. The draft of another window of the same user is neither
      * replaced nor removed.
@@ -87,9 +87,16 @@ public class DraftService {
         Opening opening = editor.opening();
         FormPlan plan = opening.plan();
         RecordRef base = opening.record() == null ? null : opening.record().ref();
-        if (patch == null || patch.isEmpty()) {
+        if (patch == null) {
             discard(drafts, editor);
             return List.of();
+        }
+        KeptDraft before = opening.drafts().stream().filter(own -> Objects.equals(own.base(), base)).findFirst().orElse(null);
+        // A clean editor says nothing about answers that could not be restored. Keep earlier partial drafts
+        // and, on the same base, replace just the editable part using preserveExcluded below.
+        if (patch.isEmpty() && (before == null || !before.isPartly())) {
+            for (KeptDraft own : opening.drafts()) if (!own.isPartly()) discard(drafts, editor, own);
+            return opening.drafts().stream().filter(KeptDraft::isPartly).toList();
         }
         if ("off".equals(plan.behaviour().lifecycle().autosave())) throw new FormRefusal(Code.INVALID, messages.engine(opening.language(), "refusal.invalid"));
         records.requireUsable(plan, user, opening.language());
@@ -99,7 +106,6 @@ public class DraftService {
                 && patch.rows().entrySet().stream().allMatch(entry -> plan.groups().containsKey(entry.getKey())
                 && entry.getValue().stream().allMatch(row -> plan.groups().get(entry.getKey()).items().containsAll(row.values().keySet())));
         if (!known) throw new FormRefusal(Code.INVALID, messages.engine(opening.language(), "refusal.invalid"));
-        KeptDraft before = opening.drafts().stream().filter(own -> Objects.equals(own.base(), base)).findFirst().orElse(null);
         // The database keeps microseconds. The moment has to be the same when it is read again.
         LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
         String fingerprint = opening.record() == null ? null : opening.record().fingerprint();

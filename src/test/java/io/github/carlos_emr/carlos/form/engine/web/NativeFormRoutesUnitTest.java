@@ -406,6 +406,8 @@ class NativeFormRoutesUnitTest {
     void shouldDiscardADraft_onlyWhenAskedTo() throws Exception {
         assertThat(draft("{'token':'t','action':'discard'}").reply().get("saved").isNull()).isTrue();
         verify(forms).draft(same(WebFixture.USER), any(), eq("t"), eq(null));
+        assertThat(draft("{'token':'t','action':'discard','automatic':true}").reply().get("saved").isNull()).isTrue();
+        verify(forms).draft(same(WebFixture.USER), any(), eq("t"), eq(AnswerPatch.NONE));
 
         assertRefused(draft("{'token':'t'}"), 400, "invalid");
         assertRefused(draft("{'token':'t','action':'delete'}"), 400, "invalid");

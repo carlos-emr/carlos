@@ -677,7 +677,7 @@ export class Session {
             return false;
         }});
         // Nothing was entered after the save, so a draft that it left has nothing that is still wanted.
-        if (this.#hasDraft && this.#isLeaving) void this.#keep('discard', true);
+        if (this.#hasDraft && this.#isLeaving) void this.#keep('discard', true, !this.#isDiscarded);
         return false;
     }
 
@@ -782,7 +782,7 @@ export class Session {
     #leave() {
         if (this.#unread.size) return this.#hold();
         // What was given up, or taken back after it was kept, would be offered as unsaved work at the next opening.
-        if (this.#hasDraft && (this.#isDiscarded || !this.model.isDirty)) void this.#keep('discard', true);
+        if (this.#hasDraft && (this.#isDiscarded || !this.model.isDirty)) void this.#keep('discard', true, !this.#isDiscarded);
         this.#isLeaving = true;
         window.close();
         setTimeout(() => {
@@ -1019,6 +1019,11 @@ export class Session {
                 return;
             }
             this.#kept = {changes, time: clock()};
+            // The response confirms only the snapshot sent. Typing remains possible during the request.
+            if (changes !== JSON.stringify(this.#draftPatch()) || unfinished !== this.#unfinished()) {
+                if (model.isDirty && !this.#isSending) view.setState(say('state.unsaved'));
+                return false;
+            }
         }
         if (!this.#isSending && model.isDirty) view.setState(say(isUnchecked ? 'state.draftUnchecked' : 'state.draft', {time: this.#kept.time}) + without);
         return true;
@@ -1050,7 +1055,7 @@ export class Session {
     async #dropDraftNow(isLast) {
         if (!this.#hasDraft || !this.token || this.#isSending || this.#isStopped || this.#isDiscarded) return;
         const {token} = this;
-        const {state} = await this.#keep('discard', isLast);
+        const {state} = await this.#keep('discard', isLast, true);
         if (token !== this.token || this.#isStopped || this.#isDiscarded) return;
         if (state !== 'ok') this.#kept = null;
         if (state === 'signedOut') return this.#tellEnded();
@@ -1062,9 +1067,9 @@ export class Session {
         if (!this.#isSending && !this.model.isDirty && this.view.state.textContent !== this.#savedWords) this.view.setState('');
     }
 
-    #keep(action, isLast) {
+    #keep(action, isLast, automatic = false) {
         const {model, server, token, data} = this;
-        const body = {token, action, page: model.page ?? null, ...action === 'keep' ? this.#draftPatch() : {set: {}, rows: {}}};
+        const body = {token, action, ...automatic ? {automatic} : {}, page: model.page ?? null, ...action === 'keep' ? this.#draftPatch() : {set: {}, rows: {}}};
         // Browsers refuse to finish a large request after the page is gone.
         return server.send(data.urls.draft, body, {isLast: isLast && JSON.stringify(body).length < 60000});
     }

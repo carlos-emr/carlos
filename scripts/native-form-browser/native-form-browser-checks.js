@@ -4712,6 +4712,44 @@ describe('drafts and timed saves', () => {
             return openData(data);
         };
 
+        it('distinguishes automatic cleanup from explicitly discarding a partially restored draft', async () => {
+            const draft = {saved: '2026-06-14T08:00:00', page: 'walk', isOlder: true, notice: 'FAKE rows left out', set: {guide: 'FAKE old'}, rows: {}};
+            const page = await inTime(1, {draft});
+            await button(page, 'Use them').click();
+            await eventually(() => assert.equal(backend.bodies('nativeDraft')[0]?.automatic, true), 5000);
+            assert.deepEqual(kept(), [['discard', {}]]);
+            const other = await inTime(60, {draft});
+            await button(other, 'Discard them').click();
+            await eventually(() => assert.equal(kept().length, 2));
+            assert.equal(backend.bodies('nativeDraft')[1].automatic, undefined);
+        });
+
+        it('does not confirm newer edits when a private draft response arrives late', async () => {
+            const page = await inTime(60);
+            const hide = () => page.evaluate(() => {
+                Object.defineProperty(document, 'visibilityState', {value: 'hidden', configurable: true});
+                document.dispatchEvent(new Event('visibilitychange'));
+            });
+            let release;
+            const slow = new Promise(resolve => { release = resolve; });
+            backend.next('nativeDraft', async carryOut => { await slow; return carryOut(); });
+            await fill(page, {guide: 'FAKE A'});
+            const reply = page.waitForResponse(response => response.url().includes('/nativeDraft'));
+            await hide();
+            try {
+                await eventually(() => assert.deepEqual(kept(), [['keep', {guide: 'FAKE A'}]]));
+                await fill(page, {guide: 'FAKE B'});
+            } finally {
+                release();
+            }
+            await (await reply).finished();
+            await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 0)));
+            assert.equal(await state(page).textContent(), 'Unsaved changes');
+            await hide();
+            await waitForState(page, 'kept privately');
+            assert.deepEqual(kept()[1], ['keep', {guide: 'FAKE B'}]);
+        });
+
         it('is removed at the next time, so that nothing offers them again', async () => {
             const page = await inTime(1);
             await fill(page, {guide: 'FAKE wrong field'});

@@ -33,7 +33,7 @@ import java.util.Set;
 
 /** {@code form/nativeDraft}: keeps or discards the unsaved work of this user. A draft is not a save and is not audited as one. */
 public class NativeFormDraft2Action extends FormRouteAction {
-    private static final Set<String> FIELDS = Set.of("token", "action", "page", "set", "rows");
+    private static final Set<String> FIELDS = Set.of("token", "action", "automatic", "page", "set", "rows");
 
     private final transient FormLifecycle forms;
 
@@ -48,7 +48,7 @@ public class NativeFormDraft2Action extends FormRouteAction {
         String token = token(body);
         AnswerPatch patch = switch (body.requiredText("action", 16)) {
             case "keep" -> AnswerCodec.patch(body.object("set"), body.object("rows"));
-            case "discard" -> null;
+            case "discard" -> body.flag("automatic") ? AnswerPatch.NONE : null;
             default -> throw new RequestRefused("The field action is not valid.");
         };
         requireSame(forms, call, token);
