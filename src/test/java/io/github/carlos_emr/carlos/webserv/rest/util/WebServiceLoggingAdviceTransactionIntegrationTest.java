@@ -53,6 +53,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.stubbing.Answer;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
+import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.Ordered;
 import org.springframework.core.io.ByteArrayResource;
@@ -194,7 +195,8 @@ class WebServiceLoggingAdviceTransactionIntegrationTest extends CarlosRestTestBa
                     .createSharedEntityManager(context.getBean(EntityManagerFactory.class))));
             return dao;
         });
-        context.registerBean(WebServiceLoggingAdvice.class);
+        context.registerBean(WebServiceLoggingAdvice.class,
+                definition -> definition.setRole(BeanDefinition.ROLE_INFRASTRUCTURE));
         context.registerBean("ticklerWebService", TicklerWebService.class, () -> resource);
         context.refresh();
 
@@ -210,13 +212,10 @@ class WebServiceLoggingAdviceTransactionIntegrationTest extends CarlosRestTestBa
                 <?xml version="1.0" encoding="UTF-8"?>
                 <beans xmlns="http://www.springframework.org/schema/beans"
                        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-                       xmlns:aop="http://www.springframework.org/schema/aop"
                        xmlns:tx="http://www.springframework.org/schema/tx"
                        xsi:schemaLocation="
                            http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd
-                           http://www.springframework.org/schema/aop http://www.springframework.org/schema/aop/spring-aop.xsd
                            http://www.springframework.org/schema/tx http://www.springframework.org/schema/tx/spring-tx.xsd">
-                    <aop:aspectj-autoproxy proxy-target-class="true"/>
                     <tx:annotation-driven proxy-target-class="true"%s/>
                 </beans>
                 """.formatted(order);

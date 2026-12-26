@@ -1008,13 +1008,6 @@
             <groupId>org.springframework</groupId>
             <artifactId>spring-web</artifactId>
         </dependency>
-        <!-- Spring's aspectj-autoproxy and WebServiceLoggingAdvice need the
-             AspectJ runtime/weaver, not Spring's compile-time weaving aspects. -->
-        <dependency>
-            <groupId>org.aspectj</groupId>
-            <artifactId>aspectjweaver</artifactId>
-            <version>1.9.25.1</version>
-        </dependency>
         <dependency>
             <groupId>org.springframework</groupId>
             <artifactId>spring-test</artifactId>
@@ -2177,6 +2170,24 @@
                 <artifactId>maven-antrun-plugin</artifactId>
                 <version>3.2.0</version>
                 <executions>
+                    <execution>
+                        <id>reject-aspectj-sources</id>
+                        <phase>validate</phase>
+                        <goals><goal>run</goal></goals>
+                        <configuration>
+                            <target>
+                                <fail message="Remove AspectJ references from src/ (#7435).">
+                                    <condition>
+                                        <resourcecount when="greater" count="0">
+                                            <fileset dir="src">
+                                                <containsregexp expression="org\.aspectj|aspectj-autoproxy|EnableAspectJAutoProxy"/>
+                                            </fileset>
+                                        </resourcecount>
+                                    </condition>
+                                </fail>
+                            </target>
+                        </configuration>
+                    </execution>
                     <!-- The checked-in flowsheet bindings resolve XMLBeans type handles via
                          the original schemaorg_apache_xmlbeans system. Generate the matching
                          metadata without compiling a second copy of those Java bindings. -->
@@ -2541,6 +2552,21 @@
                 <artifactId>maven-enforcer-plugin</artifactId>
                 <version>3.6.3</version>
                 <executions>
+                    <execution>
+                        <id>ban-aspectj</id>
+                        <goals><goal>enforce</goal></goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>org.aspectj:*</exclude>
+                                    </excludes>
+                                    <searchTransitive>true</searchTransitive>
+                                    <message>Keep AspectJ out of all scopes. Use Spring infrastructure advisors (#7435).</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
                     <!-- HAPI must select its matching core. The floor also prevents an old
                          core entering through a new path after lock regeneration (#5712). -->
                     <execution>

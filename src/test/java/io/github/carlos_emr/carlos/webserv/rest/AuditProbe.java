@@ -24,6 +24,15 @@ package io.github.carlos_emr.carlos.webserv.rest;
 
 /** A REST-package target with no application dependencies. */
 public class AuditProbe {
+    public static class Member {
+        public String read() {
+            return "member";
+        }
+    }
+
+    private String hidden() {
+        return "hidden";
+    }
 
     public String read() {
         return "ok";

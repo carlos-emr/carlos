@@ -21,13 +21,17 @@
  */
 package io.github.carlos_emr.carlos.demographic.cds.security;
 
+import io.github.carlos_emr.carlos.config.ServiceBoundaryAdvisor;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportAccessService;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportAccessService;
 import jakarta.persistence.EntityManagerFactory;
-import org.aspectj.lang.ProceedingJoinPoint;
-import org.aspectj.lang.annotation.Around;
-import org.aspectj.lang.annotation.Aspect;
+import java.lang.reflect.Method;
+import org.aopalliance.intercept.MethodInvocation;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.core.Ordered;
-import org.springframework.core.annotation.Order;
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.context.annotation.Role;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.orm.jpa.EntityManagerHolder;
 import org.springframework.stereotype.Component;
@@ -40,24 +44,36 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * Active transactions/synchronizations retain their existing Spring suspension semantics.
  * Restore the view holder without clearing/detaching another operation's managed entities.
  */
-@Aspect
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE + 100)
-public class CdsFreshAuthorizationReadAspect {
-    private final EntityManagerFactory factory;
+@Role(BeanDefinition.ROLE_INFRASTRUCTURE)
+public class CdsFreshAuthorizationReadAspect extends ServiceBoundaryAdvisor
+        implements SmartInitializingSingleton {
+    private final ObjectProvider<EntityManagerFactory> factories;
 
     public CdsFreshAuthorizationReadAspect(
-            @Qualifier("entityManagerFactory") EntityManagerFactory factory) {
-        this.factory = factory;
+            @Qualifier("entityManagerFactory") ObjectProvider<EntityManagerFactory> factories) {
+        this.factories = factories;
     }
 
-    @Around(
-            "execution(public * io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportAccessService.*(..))"
-                    + " || execution(public * io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportAccessService.*(..))")
+    @Override
+    public void afterSingletonsInstantiated() {
+        // Wait until proxy infrastructure has been built, but fail before accepting any calls.
+        factories.getObject();
+    }
+
+    @Override
+    public boolean matches(Method method, Class<?> targetClass) {
+        return isPublicAndDeclaredBy(method, targetClass,
+                type -> type == CdsExportAccessService.class || type == CdsImportAccessService.class);
+    }
+
+    @Override
     // Cleanup only throws without a primary failure; otherwise its error is suppressed on that
     // failure.
     @SuppressWarnings("java:S1143")
-    public Object freshViewRead(ProceedingJoinPoint operation) throws Throwable {
+    public Object invoke(MethodInvocation operation) throws Throwable {
+        // A lazy proxy would be a different resource key from the view's factory.
+        EntityManagerFactory factory = factories.getObject();
         if (TransactionSynchronizationManager.isActualTransactionActive()
                 || TransactionSynchronizationManager.isSynchronizationActive()
                 || !TransactionSynchronizationManager.hasResource(factory))

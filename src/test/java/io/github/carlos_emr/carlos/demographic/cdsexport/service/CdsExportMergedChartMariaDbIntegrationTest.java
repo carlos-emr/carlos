@@ -36,7 +36,11 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportState;
 import io.github.carlos_emr.carlos.demographic.cdsimport.cli.CdsCliSpringConfiguration;
 import io.github.carlos_emr.carlos.demographic.cdsimport.command.CdsImportCommand;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportAbandonService;
+import io.github.carlos_emr.carlos.demographic.cds.security.CdsFreshAuthorizationReadAspect;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportAccessService;
+import org.springframework.aop.framework.Advised;
+import org.springframework.aop.support.AopUtils;
+import org.springframework.transaction.interceptor.BeanFactoryTransactionAttributeSourceAdvisor;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportJobService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportService;
 import io.github.carlos_emr.CarlosProperties;
@@ -191,6 +195,7 @@ class CdsExportMergedChartMariaDbIntegrationTest {
         context.registerBean("cdsExportProperties", Properties.class, () -> settings);
         context.register(CdsExportCliSpringConfiguration.class);
         context.refresh();
+        assertFreshAuthorizationProxy(context.getBean(CdsExportAccessService.class));
         sql = new JdbcTemplate(context.getBean(DataSource.class));
         assertThat(sql.queryForObject("SELECT DATABASE()", String.class))
                 .isEqualTo("cds_export_test");
@@ -745,6 +750,7 @@ class CdsExportMergedChartMariaDbIntegrationTest {
             importer.registerBean("cdsImportProperties", Properties.class, () -> settings);
             importer.register(CdsCliSpringConfiguration.class);
             importer.refresh();
+            assertFreshAuthorizationProxy(importer.getBean(CdsImportAccessService.class));
             // The import's native helpers read the published bridge and the document store, as
             // in the command-line runtime's own JVM; both are put back afterwards.
             publish(importer);
@@ -766,6 +772,21 @@ class CdsExportMergedChartMariaDbIntegrationTest {
         var field = SpringUtils.class.getDeclaredField("beanFactory");
         field.setAccessible(true);
         field.set(null, factory);
+    }
+
+    private static void assertFreshAuthorizationProxy(Object service) throws Exception {
+        assertThat(AopUtils.isCglibProxy(service)).isTrue();
+        Advised proxy = (Advised) service;
+        assertThat(AopUtils.isAopProxy(proxy.getTargetSource().getTarget())).isFalse();
+        var advisors = proxy.getAdvisors();
+        // Export opens transactions explicitly. Import uses declarative transactions.
+        if (service instanceof CdsImportAccessService) {
+            assertThat(advisors).hasSize(2);
+            assertThat(advisors[1]).isInstanceOf(BeanFactoryTransactionAttributeSourceAdvisor.class);
+        } else {
+            assertThat(advisors).hasSize(1);
+        }
+        assertThat(advisors[0]).isInstanceOf(CdsFreshAuthorizationReadAspect.class);
     }
 
     /** Imports one package as the receiving CARLOS would, and returns the run. */

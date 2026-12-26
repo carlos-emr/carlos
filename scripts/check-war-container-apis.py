@@ -97,6 +97,7 @@ def container_package(entry, rules):
 def inspect_entries(origin, entries, rules, findings, found_required):
     """Record container classes and competing service files among one archive's entries."""
     packages = set()
+    has_aspectj = False
     for entry in entries:
         package = container_package(entry, rules)
         if package:
@@ -104,8 +105,12 @@ def inspect_entries(origin, entries, rules, findings, found_required):
         if entry in rules["containerServices"]:
             findings.append(f"{origin}: {entry} installs a competing container implementation")
         name = VERSIONED.sub("", entry)
+        if name.startswith("org/aspectj/") and name.endswith(".class"):
+            has_aspectj = True
         if name in rules["requiredClasses"]:
             found_required.add(name)
+    if has_aspectj:
+        findings.append(f"{origin}: bundles prohibited org.aspectj classes (#7435)")
     for package in sorted(packages):
         findings.append(f"{origin}: bundles container package {package.rstrip('/').replace('/', '.')}")
 
