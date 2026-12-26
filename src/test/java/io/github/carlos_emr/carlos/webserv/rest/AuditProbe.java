@@ -24,6 +24,17 @@ package io.github.carlos_emr.carlos.webserv.rest;
 
 /** A REST-package target with no application dependencies. */
 public class AuditProbe {
+    public static class Member {
+        public String read() {
+            return "member";
+        }
+    }
+
+    // Inspected reflectively by ServiceBoundaryAdvisorUnitTest to verify non-public exclusion.
+    @SuppressWarnings("java:S1144")
+    private String hidden() {
+        return "hidden";
+    }
 
     public String read() {
         return "ok";
