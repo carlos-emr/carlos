@@ -145,7 +145,7 @@
         <script defer src="${carlos:forHtmlAttribute(ctx)}/js/demographic/custom-selects.js" integrity="sha384-kj97obCmkUFnRG9Khtatsj0Z9nJaPBM9ft65vjyGsYJODOL+cVvHf4GNbe5HZH2N"></script>
         <script defer src="${carlos:forHtmlAttribute(ctx)}/js/demographic/master-record.js" integrity="sha384-hO256Zjw2a9GIi272sg1lsAhvMGbjak/WBuKJGwYJJIvjkApUvrQwDOz/GDJ8YSB"></script>
         <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js" integrity="sha384-vN9dM5J4ospaq8CZuqeh1D+AeQ02LkUodsWOLny6SYTZ6YRNIPkxArDWRU+T/d6B"></script>
-        <script type="text/javascript" src="<%=request.getContextPath() %>/js/check_hin.js" integrity="sha384-0N9DTIPAkj7bgCQjBtZYS342t++3Ek6Q+oqFwy4ltxTphto/Zn0BvpyCMVb7RIcT"></script>
+        <script type="text/javascript" src="<%=request.getContextPath() %>/js/check_hin.js" integrity="sha384-UK2gkt/XKuab4squS7DSA4CFubV0f/2rlZkPPfKEuRGxUwgoav4K5zY9d2FfEipy"></script>
         <%@ include file="/WEB-INF/jspf/demographic-field-length-limits.jspf" %>
         <script src="${pageContext.request.contextPath}/js/demographic/record-inputs.js" integrity="sha384-aF3G4u4qLe4iYA/GN1zQbsVb+mgAuiQuR9mhAJcXMHOAyDQ1RbXoN18VroVoShOm"></script>
 
