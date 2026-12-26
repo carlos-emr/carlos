@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/PatientConsentManagerImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 39,
+    "executableLines": 142,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "07b305d444071c57c90796c73101ab7e6becf5e4"
+    "sourceBlob": "3a851c983977c33edcbddbc6b53cb19a83b7bb0f"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
 }

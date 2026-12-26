@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/RepeatedLabReport.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 19,
+    "executableLines": 24,
     "lines": 100.0,
     "instructions": 97.89473684210526,
     "branches": 81.25,
-    "sourceBlob": "3968d52fe2a9c0976568a6bacac5658fc2a7c931"
+    "sourceBlob": "dcc6eae7d1c3612d8b1cfaac5bdf09e7238da90a"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
 }

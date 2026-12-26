@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/dao/OlisPollRunDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 21,
-    "lines": 80.95238095238095,
-    "instructions": 76.25,
+    "executableLines": 24,
+    "lines": 83.33333333333333,
+    "instructions": 79.12087912087912,
     "branches": 100.0,
-    "sourceBlob": "b66e2c8ffe862918b21339369741e23e2a30fbee"
+    "sourceBlob": "5502ab35fd5a6a981d30df2c8bdc248965f3fc27"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
 }

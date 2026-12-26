@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/fhir/OlisFhirQueryClient.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 307,
-    "lines": 80.13029315960912,
-    "instructions": 82.73591806876371,
-    "branches": 54.752851711026615,
-    "sourceBlob": "86cc94179add34024462abe4079c9253b55febfc"
+    "executableLines": 308,
+    "lines": 81.16883116883118,
+    "instructions": 83.56363636363636,
+    "branches": 55.80524344569288,
+    "sourceBlob": "1de32287a8028f261f1ef292a83e674a099da859"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
 }

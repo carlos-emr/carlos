@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/handlers/DefaultHandler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 23,
+    "executableLines": 88,
     "lines": 78.26086956521739,
     "instructions": 79.24528301886792,
     "branches": 100.0,
-    "sourceBlob": "ba3c4c439fdf108b62488f61713e08b5d73b0385"
+    "sourceBlob": "5a6566d918253a4017fca3568d027e14e6a85db6"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
 }

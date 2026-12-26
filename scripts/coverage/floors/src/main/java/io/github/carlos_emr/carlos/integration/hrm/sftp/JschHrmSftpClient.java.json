@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/sftp/JschHrmSftpClient.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 167,
-    "lines": 27.54491017964072,
-    "instructions": 25.742574257425744,
-    "branches": 26.19047619047619,
-    "sourceBlob": "9078e2c459151956b81e9a39843839260a5d530b"
+    "executableLines": 192,
+    "lines": 50.520833333333336,
+    "instructions": 47.802929427430094,
+    "branches": 38.970588235294116,
+    "sourceBlob": "44f523a0cbb385b4f2a732a267ea502342328149"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
 }

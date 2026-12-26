@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/OlisHl7DisplayHandler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 511,
+    "executableLines": 519,
     "lines": 79.2563600782779,
     "instructions": 80.01534330648255,
     "branches": 59.14179104477612,
-    "sourceBlob": "870e0db08f9cd792decd459c7e1f850bc7eeaa9d"
+    "sourceBlob": "76f3c215518842aded9033b462efe8a60c2fd0c1"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
 }
