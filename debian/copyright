@@ -21,7 +21,10 @@ Copyright: 2001-2026 CARLOS Contributors
            2001-2012 Department of Family Medicine, McMaster University
 License: GPL-2+
 
-Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2003.sql
+Files: .github/workflows/secret-scan.yml
+       .gitleaks.toml
+       .gitleaksignore
+       database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2003.sql
        database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql
        database/mysql/migration/common/V1.0.59.102__preserve_optional_invoice_history.sql
        database/mysql/migration/common/V1.0.59.104__native_form_store.sql
@@ -33,7 +36,8 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        database/mysql/migration/common/V1.0.59.111__widen_chart_copies_of_forms.sql
        database/mysql/migration/common/V1.0.59.112__widen_form_texts_to_oscar_19_lengths.sql
        database/mysql/migration/on/V1.0.59.101__preserve_labreq07_order_fields.sql
-       docs/native-forms/fhir/native-questionnaire.json
+       docs/native-forms/examples/*.json
+       docs/native-forms/fhir/*.json
        docs/native-forms/review/*.sql
        docs/native-forms/storage/contracts.py
        docs/native-forms/storage/mariadb_fixture.py
@@ -143,6 +147,16 @@ License: AGPL-3.0-or-later
 Comment:
  The file-level annotations in database/mysql/REUSE.toml record the terms of
  the native form migrations without changing their Flyway checksums.
+
+Files: docs/native-forms/*.md
+       docs/native-forms/browser-results.json
+       docs/native-forms/evidence/*.json
+       docs/native-forms/storage/results.json
+Copyright: 2026 CARLOS Contributors
+License: CC-BY-4.0
+ This documentation is licensed under the Creative Commons Attribution
+ 4.0 International License. The full text is in LICENSES/CC-BY-4.0.txt
+ in the source tree and at https://creativecommons.org/licenses/by/4.0/legalcode.
 
 Files: database/mysql/migration/on/V1.0.59.103__preserve_antenatal_2020_history.sql
        scripts/migration/o19/fixtures/galaxy-native-tables.sql

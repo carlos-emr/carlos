@@ -39,6 +39,7 @@ path = [
   "migration/o19/fixtures/oscar15-site/**",
   "migration/o19/platform-check/**",
   "native-form-browser/**",
+  "native-form-pixel-check.py",
   "native-forms/**",
   "native-forms-check/**",
   "npm/argparse-compat/**",
@@ -47,10 +48,18 @@ path = [
   "release-maven/**",
   "report-budget-probe/**",
   "sql/**",
+  "test-native-form-history-migrations.py",
+  "VerifyNativeFormProfiles.java",
   "waf/**",
 ]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# OSCAR schema extracts for the form migration fixtures.
+[[annotations]]
+path = ["migration/o19/fixtures/galaxy-native-tables.sql", "migration/o19/fixtures/legacy-invoice.sql"]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"
 
 # Python and shell scripts at the top level, by name: older ones sit beside them.
 [[annotations]]
