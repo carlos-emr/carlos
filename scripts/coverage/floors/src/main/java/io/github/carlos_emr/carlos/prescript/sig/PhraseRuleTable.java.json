@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/PhraseRuleTable.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 62,
+    "executableLines": 89,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "88d1f20038d59e778365d0c607c31a831605b7ff"
+    "sourceBlob": "c0ff2111319cc70ca62ec3d2d9ed36516d93af41"
   },
-  "evidenceSha256": "f76fabf13c357ba8d0273f18ed5d5c59844987e92f9f2905549d249a42b2f4f5"
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
 }

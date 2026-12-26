@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/NoQuantityReason.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 23,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 23,
     "sourceBlob": "bb8965e1daa8b68712094def88af3403d8badc1a"
   },
-  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
 }

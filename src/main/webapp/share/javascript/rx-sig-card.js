@@ -1,4 +1,7 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
 /*
  * Prescribing card calculation, sequence-acknowledgement, retry and status-rendering
  * state machine for SearchDrug3.jsp / prescribe.jsp (#7327).

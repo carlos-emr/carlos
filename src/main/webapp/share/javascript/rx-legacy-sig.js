@@ -1,4 +1,7 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
 /*
  * Server-backed quantity preview and safe administration-unit redraw helpers for
  * WriteScript.jsp (#7327 Stage 2 / S14).

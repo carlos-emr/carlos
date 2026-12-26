@@ -3,17 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/Site.java",
   "kind": "floor",
   "floor": {
-    "lines": 100.0,
-    "instructions": 100.0,
-    "branches": 92.42424242424242,
-    "missedLines": [],
-    "missedBranchLines": [
-      92,
-      95,
-      126
-    ],
-    "executableLines": 24,
-    "sourceBlob": "c3681a14e1278e6b97c9f31d39ac1d9b25f5664b"
+    "executableLines": 33,
+    "lines": 96.96969696969697,
+    "instructions": 99.21875,
+    "branches": 90.47619047619048,
+    "sourceBlob": "0e990fda6ee995091277f997e97b3e2d59dca9e9"
   },
-  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
 }

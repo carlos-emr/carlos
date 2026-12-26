@@ -13,17 +13,19 @@ is no direction, such as a last date, a batch number or a remark about a patient
 empty; run the test with -Dcarlos.sig.record=true to fill them.
 """
 import collections
-import io
 import re
 import sys
 import zipfile
 
 MIN_CASES = 10
 LONGEST = 300
+MONTHS = r"(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*\.?"
 FULL_DATE = re.compile(
-    r"\b\d{1,2}[-/ ]?(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*[-/ ]?(?:19|20)\d\d\b"  # 01-JAN-2018
+    rf"\b\d{{1,2}}[-/ ]?{MONTHS}[-/ ]?(?:19|20)\d\d\b"  # 01-JAN-2018
+    rf"|\b{MONTHS}[-/ ]+\d{{1,2}}(?:st|nd|rd|th)?(?:,\s*|[-/ ]+)(?:19|20)\d\d\b"  # Jan 15, 2024 / JAN-15-2024
     r"|\b\d{1,2}[-/]\d{1,2}[-/](?:19|20)\d\d\b"  # 31/12/2026
-    r"|\b(?:19|20)\d\d-?(?:0[1-9]|1[0-2])-?(?:0[1-9]|[12]\d|3[01])\b",  # 20261231
+    r"|\b(?:19|20)\d\d[-/](?:0?[1-9]|1[0-2])[-/](?:0?[1-9]|[12]\d|3[01])\b"  # 2026-12-31 / 2026/1/5
+    r"|\b(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\b",  # 20261231
     re.IGNORECASE)
 NO_DIRECTION = re.compile(
     r"\b(?:date|until|discontinued in)\b[-: ]{0,3}(?:19|20)\d\d$"  # Last Admin Date: 2024
@@ -31,6 +33,17 @@ NO_DIRECTION = re.compile(
     r"|\blisted among\b",  # AVANDIA WAS NOT LISTED AMONG THE PATIENT'S RECORDS
     re.IGNORECASE)
 HEADING = ["directions", "quantity", "reason", "dose", "frequency", "length", "question"]
+
+
+def decode_line(raw_line):
+    """Decode one FAERS line as UTF-8, falling back to Windows-1252 then Latin-1 without rewinding."""
+    try:
+        return raw_line.decode("utf-8")
+    except UnicodeDecodeError:
+        try:
+            return raw_line.decode("cp1252")
+        except UnicodeDecodeError:
+            return raw_line.decode("latin-1")
 
 
 def dosage_texts(archive):
@@ -41,13 +54,17 @@ def dosage_texts(archive):
         if len(names) != 1:
             raise ValueError(f"{archive}: expected one DRUG text file, found {len(names)}")
         with files.open(names[0]) as raw:
-            lines = io.TextIOWrapper(raw, encoding="latin-1", newline="")
-            heading = [name.strip().lower() for name in next(lines).rstrip("\r\n").split("$")]
+            header_bytes = raw.readline()
+            if not header_bytes:
+                return
+            heading = [name.strip().lower()
+                       for name in decode_line(header_bytes).lstrip("\ufeff").rstrip("\r\n").split("$")]
             column = heading.index("dose_vbm")
             case = heading.index("caseid")
-            for line in lines:
-                cells = line.rstrip("\r\n").split("$")
-                if len(cells) > column:
+            needed = max(column, case)
+            for raw_line in raw:
+                cells = decode_line(raw_line).rstrip("\r\n").split("$")
+                if len(cells) > needed:
                     text = " ".join(cells[column].split())
                     if text:
                         yield cells[case], text

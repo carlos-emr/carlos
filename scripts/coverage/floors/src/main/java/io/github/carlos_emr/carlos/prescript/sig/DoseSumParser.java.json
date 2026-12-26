@@ -3,46 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/DoseSumParser.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 175,
     "lines": 99.42857142857143,
     "instructions": 97.06521739130434,
-    "branches": 88.64864864864865,
-    "missedLines": [
-      306
-    ],
-    "missedBranchLines": [
-      89,
-      96,
-      110,
-      111,
-      113,
-      118,
-      119,
-      122,
-      125,
-      126,
-      134,
-      135,
-      136,
-      152,
-      168,
-      185,
-      200,
-      210,
-      233,
-      301,
-      305,
-      324,
-      329,
-      348,
-      353,
-      359,
-      360,
-      366,
-      368,
-      369
-    ],
-    "executableLines": 175,
+    "branches": 88.91891891891892,
     "sourceBlob": "1089821624974a27d3bc0c8ca4afd3e2717191e2"
   },
-  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
 }

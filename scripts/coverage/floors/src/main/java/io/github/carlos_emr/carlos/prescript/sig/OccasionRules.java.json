@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/OccasionRules.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 159,
-    "lines": 98.11320754716981,
-    "instructions": 96.3265306122449,
-    "branches": 91.86746987951807,
-    "sourceBlob": "7d03849aaa4521be7614220d1ff9ee9cc948d59b"
+    "executableLines": 174,
+    "lines": 98.85057471264368,
+    "instructions": 98.08142255498362,
+    "branches": 93.33333333333333,
+    "sourceBlob": "87c3dc88f08dfbd208b274bc19b95eadacfa4dbb"
   },
-  "evidenceSha256": "af38bfb20c4a8589bb7d223e6ab7334a7f42e5cb0667206fc567a3c145ef789b"
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
 }

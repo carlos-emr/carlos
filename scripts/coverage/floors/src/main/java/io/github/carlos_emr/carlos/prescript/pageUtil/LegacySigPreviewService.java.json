@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/LegacySigPreviewService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 216,
-    "lines": 99.53703703703704,
-    "instructions": 98.08,
-    "branches": 85.21739130434783,
-    "sourceBlob": "efe690b7b1e920a76b62e252b9e376fa5c522a32"
+    "executableLines": 275,
+    "lines": 98.9090909090909,
+    "instructions": 98.26839826839827,
+    "branches": 85.71428571428571,
+    "sourceBlob": "6689057e1be071e49e3c43a7c1ec69e0c3923abd"
   },
-  "evidenceSha256": "f76fabf13c357ba8d0273f18ed5d5c59844987e92f9f2905549d249a42b2f4f5"
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
 }

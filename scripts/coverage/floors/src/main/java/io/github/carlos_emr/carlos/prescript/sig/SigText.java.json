@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigText.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 125,
-    "lines": 100.0,
-    "instructions": 99.74489795918367,
-    "branches": 96.0,
-    "sourceBlob": "edd19f6399ba3902834409d552b3eb7f8eea5f8d"
+    "executableLines": 130,
+    "lines": 99.23076923076923,
+    "instructions": 99.42396313364056,
+    "branches": 94.53125,
+    "sourceBlob": "6de538564d0a6a6e78c037cbcce49f4c129eaac6"
   },
-  "evidenceSha256": "af38bfb20c4a8589bb7d223e6ab7334a7f42e5cb0667206fc567a3c145ef789b"
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
 }

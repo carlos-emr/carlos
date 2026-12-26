@@ -3,17 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/AlternatingDoseParser.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 78,
     "lines": 100.0,
     "instructions": 99.73821989528795,
     "branches": 96.29629629629629,
-    "missedLines": [],
-    "missedBranchLines": [
-      124,
-      130,
-      138
-    ],
-    "executableLines": 78,
     "sourceBlob": "3bde84b520d9811bd4049a9590d4fb10a813dc93"
   },
-  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
 }

@@ -244,7 +244,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <script type="text/javascript" src="${ctx}/share/javascript/Oscar.js"></script>
         <script type="text/javascript" src="${ctx}/js/checkDate.js"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/rx-input-validation.js"></script>
-        <script type="text/javascript" src="${ctx}/share/javascript/rx-sig-card.js" integrity="sha384-3bfzz5Ao9+90n6qExx5UiMGVvc8jxIWsj9xMT47j2lmj9j58697V9w+7r7g45acX"></script>
+        <script type="text/javascript" src="${ctx}/share/javascript/rx-sig-card.js" integrity="sha384-v9Cz8/KQgcMNW4BxB02a9ElQrstWGv+9HXJGwGrDe7RdE2eFC3mCFw3MABMMzC9i"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/rx-hide-cpp.js"></script>
 
 

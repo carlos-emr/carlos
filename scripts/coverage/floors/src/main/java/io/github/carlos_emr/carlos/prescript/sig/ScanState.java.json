@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ScanState.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 91,
-    "lines": 96.7032967032967,
-    "instructions": 98.15303430079156,
+    "executableLines": 99,
+    "lines": 96.96969696969697,
+    "instructions": 98.25,
     "branches": 95.65217391304348,
-    "sourceBlob": "e31be7f7359ee98d82ce6b6094af5585095849bf"
+    "sourceBlob": "cce8a3ced02e69164ae8c7da0e935dde86549f0f"
   },
-  "evidenceSha256": "6e2ba8a7d42b8d9ff0c518de9fe38d0e39a41fa57c487adfc03986188df4f0fa"
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
 }

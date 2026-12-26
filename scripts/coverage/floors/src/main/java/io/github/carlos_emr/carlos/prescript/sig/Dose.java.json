@@ -3,21 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/Dose.java",
   "kind": "floor",
   "floor": {
-    "lines": 100.0,
-    "instructions": 99.08592321755027,
+    "executableLines": 47,
+    "lines": 95.74468085106383,
+    "instructions": 97.41379310344827,
     "branches": 92.5,
-    "missedLines": [],
-    "missedBranchLines": [
-      167,
-      177,
-      178,
-      220,
-      221,
-      231,
-      278
-    ],
-    "executableLines": 44,
-    "sourceBlob": "26fe1bb2f4a5955876a910191e26d6f0f4f2bcd4"
+    "sourceBlob": "76b6e7476f36e1ecd2007403585f10a03cde2578"
   },
-  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
 }

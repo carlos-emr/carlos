@@ -3,31 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/MixtureRules.java",
   "kind": "floor",
   "floor": {
-    "lines": 98.71794871794872,
-    "instructions": 95.87513935340023,
+    "executableLines": 80,
+    "lines": 98.75,
+    "instructions": 95.98262757871879,
     "branches": 86.98630136986301,
-    "missedLines": [
-      106
-    ],
-    "missedBranchLines": [
-      82,
-      83,
-      85,
-      89,
-      100,
-      103,
-      104,
-      105,
-      108,
-      116,
-      146,
-      149,
-      156,
-      159,
-      165
-    ],
-    "executableLines": 78,
-    "sourceBlob": "e1125c05a7b045f707665c69cd8d88fe63b32b9a"
+    "sourceBlob": "9565a8df08e939dce9e1408374486e325d5eefe9"
   },
-  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
 }

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/PhraseBuffer.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 124,
-    "lines": 95.96774193548387,
-    "instructions": 96.38386648122392,
-    "branches": 86.92307692307692,
-    "sourceBlob": "36f9249071114ba2abdf6b62b17e691937d68c03"
+    "executableLines": 138,
+    "lines": 96.3768115942029,
+    "instructions": 95.4320987654321,
+    "branches": 83.09859154929578,
+    "sourceBlob": "0ffb56d0dad2726949a40d155fd2947fca79fcdd"
   },
-  "evidenceSha256": "6e2ba8a7d42b8d9ff0c518de9fe38d0e39a41fa57c487adfc03986188df4f0fa"
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
 }

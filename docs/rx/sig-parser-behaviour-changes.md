@@ -2,16 +2,16 @@
 
 > **Clinical review pending.** This ledger compares the `prescript.sig` parser on [PR #7327](https://github.com/carlos-emr/carlos/pull/7327) against release `2026.08` (`RxUtil` at `43a1cdf8fb`) across all **8,657 rows** in [`src/test/resources/prescript/sig/answer-key/`](../../src/test/resources/prescript/sig/answer-key/) and every reading rule in [`decisions.tsv`](../../src/test/resources/prescript/sig/decisions.tsv). All directions are synthetic or taken from publicly licensed corpora (no real patient records). Clinician and pharmacist review is required before treating these rules as clinically signed off.
 
-A dash (`—`) means the parser withholds a suggested quantity so the prescriber reviews and enters it manually. An eye clarification blocks issue until the directions are clear; other withholding reasons allow manual review and entry. See the [SIG parser guide](../sig-parser.md) for the complete specification.
+A dash (`—`) means the parser withholds a suggested quantity so the prescriber reviews and enters it manually. An eye clarification, a reversed dose/frequency/length range (`REVERSED_BOUNDS`), or a conflicting explicit dispensing count (`DISPENSING`) blocks issue until the directions are clear; other withholding reasons allow manual review and entry. See the [SIG parser guide](../sig-parser.md) for the complete specification.
 
 ## Summary across all 8,657 answer-key rows
 
 | Comparison against release 2026.08 | Rows | Share |
 | --- | ---: | ---: |
-| Identical answer (quantity, fields and question unchanged) | 3,592 | 41.5% |
+| Identical answer (quantity, fields and question unchanged) | 3,591 | 41.5% |
 | Same quantity, updated structured fields or save question | 891 | 10.3% |
 | Quantity changed — `2026.08` gave none, PR #7327 now counts | 2,758 | 31.9% |
-| Quantity changed — `2026.08` guessed a quantity, PR #7327 now withholds (`—`) | 1,058 | 12.2% |
+| Quantity changed — `2026.08` guessed a quantity, PR #7327 now withholds (`—`) | 1,059 | 12.2% |
 | Quantity changed — both return a number, PR #7327 corrects it (or gives exact decimal volume/weight) | 358 | 4.1% |
 | **Total rows in answer key** (across 15 TSV sets) | **8,657** | **100.0%** |
 | Of which: conservative parser gaps (`gap=none`, key retains verified arithmetic) | 61 | 0.7% |
@@ -200,7 +200,7 @@ Every row in the 8,657-row answer key whose answer differs from release `2026.08
 | --- | ---: | --- | --- |
 | `strength-not-known` | 207 | An amount of drug on a product whose strength is not known on file or in its name gives no quantity (STRENGTH_UNKNOWN), unless the unit count is written explicitly (2 x 500 mg) or the typed product name carries a bare number (Lipitor 20). | Owner decision 5: without a known strength, guessing one unit per dose risks wrong quantities on typed drugs. |
 | `form-contradicts` | 178 | Puffs of a tablet, drops of a cream or a tablet to inject give no quantity. | Either the directions or the product is wrong. 2026.08 did not look at the product. |
-| `dose-may-change` | 119 | Directions that allow more doses than the regular ones, or plan another dose at an unknown time, give no quantity. If they name the most per day, or an amount to dispense, that is used. Advice that can only lower the use, such as `hold if HR < 60`, changes nothing. | 2026.08 counted the regular doses alone, which is too few when the extra ones are taken. |
+| `dose-may-change` | 120 | Directions that allow more doses than the regular ones, or plan another dose at an unknown time, give no quantity. If they name the most per day, or an amount to dispense, that is used. Advice that can only lower the use, such as `hold if HR < 60`, changes nothing. | 2026.08 counted the regular doses alone, which is too few when the extra ones are taken. |
 | `word-not-understood` | 89 | A word or number inside the directions that CARLOS does not understand gives no quantity, and the card quotes it. After a complete direction, between commas or in brackets an unknown word is taken as a remark. | It may change the dose. 2026.08 skipped such words and took some numbers for the dose: `Take 1 tab 9 BID x 7 days` came to 126. |
 | `two-readings` | 84 | If the directions can reasonably be read in two ways that give different quantities, there is none, even if one reading is the usual one. Examples are a second dose "at bedtime" that may be one of the daily doses, two schedules that differ, and `biweekly`. | Project owner, 22 December 2026: vague directions are left blank. A guess that is usually right is still wrong for some patients. |
 | `units-not-counted` | 76 | A dose in units (insulin, heparin) gives no quantity and leaves the dose fields empty. A volume beside it is counted (`50 units (0.5 mL)`), and so is an amount that matches one tablet or capsule. | Issue #7335 is open. 2026.08 multiplied the units: `12 units SC QHS x 30 days` came to 360. |

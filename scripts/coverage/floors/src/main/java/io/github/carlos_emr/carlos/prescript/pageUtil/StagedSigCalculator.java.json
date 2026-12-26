@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/StagedSigCalculator.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 138,
-    "lines": 99.74747474747475,
-    "instructions": 99.21453117329406,
-    "branches": 94.375,
-    "sourceBlob": "66c18279df79b1591a6c83a60462416f9bb4acb2"
+    "executableLines": 193,
+    "lines": 99.48186528497409,
+    "instructions": 98.78869448183042,
+    "branches": 92.05607476635514,
+    "sourceBlob": "c1871f4ecd267e8b8022625a4d641923b4c2a6c8"
   },
-  "evidenceSha256": "f76fabf13c357ba8d0273f18ed5d5c59844987e92f9f2905549d249a42b2f4f5"
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
 }
