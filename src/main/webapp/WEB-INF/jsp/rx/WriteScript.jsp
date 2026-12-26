@@ -88,7 +88,7 @@
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/rx/styles.css">
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-ajax.js"></script>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/rx-legacy-sig.js" integrity="sha384-JP4OYYgalR860ygn4rbs6LTe5N5uFUhPGHy79RhzIyiChLaTwx7KtjXNqAjskLGj"></script>
+        <script type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/rx-legacy-sig.js" integrity="sha384-ckBPgLaytxORlFBzfCbUZBKDKLOWcDGZkrOege8hDYkdN5zEASDIBGmTblLtySCx"></script>
         <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
 
 <%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>

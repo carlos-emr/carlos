@@ -4501,6 +4501,27 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentType()).isNull();
     }
 
+    @Test
+    void shouldRenderLocalizedHtmlAlert_whenDirectPersistPageViewHitsReversedDoseRange() throws Exception {
+        card.setDrugForm("TABLET");
+        card.setSpecial("SYNTHETIC DRUG\nTake 1-2 tabs BID x 7 days\nQty:14 Repeats:0");
+        card.setQuantity("14");
+        card.setTakeMin(2f);
+        card.setTakeMax(1f);
+        request.setMethod("POST");
+        request.addPreferredLocale(java.util.Locale.FRENCH);
+        request.setParameter("draftRevision_1", card.getDraftRevision());
+        request.setParameter("calculationAck_1", "0");
+
+        assertThat(action.validateStashForDirectPersist(bean, true)).isFalse();
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentType()).isEqualTo("text/html;charset=UTF-8");
+        assertThat(response.getContentAsString())
+                .contains("<p role=\"alert\">")
+                .contains("La dose maximale doit \u00eatre sup\u00e9rieure ou \u00e9gale \u00e0 la dose minimale.")
+                .doesNotContain("INVALID_RX_DOSE_RANGE");
+    }
+
     /** Exercises Spring synchronization/rollback callbacks without database writes in the unit fixture. */
     private static class NoDatabaseTransactions extends org.springframework.transaction.support.AbstractPlatformTransactionManager {
         @Override protected Object doGetTransaction() { return new Object(); }

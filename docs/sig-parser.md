@@ -659,7 +659,7 @@ A `SigDoubt` is one exact way in which a quantity could be wrong. The prescriber
 | `UNCLEAR` | none; for a doubt that has no reason of its own | | | |
 | `TOO_LONG` | none; the text is not read | | | |
 
-If a direction leaves several doubts, `SigAnswerComposer` shows the one that comes first. If only the use is open (`MAY_REPEAT`, `LIMITED_USE` and the like) and a count for the pharmacy is written, the count is the quantity.
+If a direction leaves several doubts, `SigAnswerComposer` shows the highest-severity one (unread text before a contradiction, a contradiction before an ambiguity, and an ambiguity before an open course; first seen within the same tier). If only the use is open (`MAY_REPEAT`, `LIMITED_USE` and the like) and a count for the pharmacy is written, the count is the quantity.
 
 A question (`saveBlocker`) stops the save only for eye directions, for a reversed range (`REVERSED_BOUNDS`) and for a written dispensing count that differs from the course (`DISPENSING`). Eye directions are those with eye wording (“eye”, “eyes”, “drop”, “drops”, “gtt”, “gtts”, “instill”, `OD`/`OS`/`OU`), an ophthalmic dosage form, or a catalog ophthalmic route/ATC hint (`S01*`). `QuestionResolver` decides this. Every other doubt shows its reason and lets the prescriber type the quantity.
 

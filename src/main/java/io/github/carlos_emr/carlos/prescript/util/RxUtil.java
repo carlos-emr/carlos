@@ -1150,6 +1150,20 @@ public class RxUtil {
     }
 
     /**
+     * Whether {@code doseUnit} matches a simple (non-concentration, non-hourly) strength unit on the product's
+     * recorded {@code dosage} text (including attached-unit DrugRef forms such as {@code "500.0mg"} or
+     * {@code "1.0g"}), or on {@code catalogUnit} when {@code dosage} is blank.
+     *
+     * @param dosage      String catalog dosage strength text, possibly {@code null}
+     * @param catalogUnit String catalog unit fallback used only when {@code dosage} is blank, possibly {@code null}
+     * @param doseUnit    String candidate dose unit label to match, possibly {@code null}
+     * @return boolean {@code true} when {@code doseUnit} matches a simple catalog strength unit
+     */
+    public static boolean matchesSimpleCatalogStrengthUnit(String dosage, String catalogUnit, String doseUnit) {
+        return SigDispense.matchesSimpleCatalogStrengthUnit(dosage, catalogUnit, doseUnit);
+    }
+
+    /**
      * Normalizes a dose or dispensing unit label into a canonical comparable token.
      *
      * @param unit String unit label, possibly {@code null}

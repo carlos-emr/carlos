@@ -347,6 +347,47 @@ class SigDispenseDurationUnitTest {
         assertThat(SigDispense.dispenseAmount(doubtfulQ24h).sameValue(ExactAmount.parse("1.5"))).isTrue();
     }
 
+    @Test
+    void shouldMatchSimpleCatalogStrengthUnits_whenParsingAttachedSpacedAndConcentrationDosages() {
+        // Attached-unit DrugRef monograph formats (e.g. from RxWriteScript2Action.createNewRx) and spaced forms.
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("500.0mg", "mg", "mg")).isTrue();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("500 mg", "mg", "MG")).isTrue();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("1.0g", "g", "g")).isTrue();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("1.0g", "g", "gm")).isTrue();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("25.0mcg", "micg", "\u00B5g")).isTrue();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("875.0mg 125.0mg", "mg", "milligrams")).isTrue();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("500 mg / 125 mg", "mg", "mg")).isTrue();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("1000.0unit", "units", "Units")).isTrue();
+
+        // Concentrations (both attached and spaced), percentage strengths, hourly patches, and zero/mismatched units fail closed.
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("250.0mg/5.0ml", "mg", "mg")).isFalse();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("250 mg / 5 mL", "mg", "mg")).isFalse();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("100 units/mL", "units", "Units")).isFalse();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("100 units / mL", "units", "Units")).isFalse();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("25.0mcg/hr", "mcg", "mcg")).isFalse();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("1%", "%", "mg")).isFalse();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("100%", "%", "g")).isFalse();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("0 mg", "mg", "mg")).isFalse();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("5 mg", "mg", "Units")).isFalse();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("500.0mg", "mg", "g")).isFalse();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("500.0mg ".repeat(1200), "mg", "mg")).isFalse();
+
+        // Blank dosage falls back to catalogUnit; non-simple catalogUnit or doseUnit returns false.
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("", "micg", "\u00B5g")).isTrue();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit(null, "mg", "mg")).isTrue();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("", "mg/mL", "mg")).isFalse();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("", "%", "mg")).isFalse();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("500.0mg", "mg", "mg/5mL")).isFalse();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("500.0mg", "mg", "%")).isFalse();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("500.0mg", "mg", "Tabs")).isFalse();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("500.0mg", "mg", "")).isFalse();
+        assertThat(SigDispense.matchesSimpleCatalogStrengthUnit("500.0mg", "mg", null)).isFalse();
+
+        assertThat(DoseUnit.strengthUnitOf("micg")).isEqualTo(DoseUnit.MICROGRAM);
+        assertThat(DoseUnit.strengthUnitOf("tab")).isNull();
+        assertThat(DoseUnit.strengthUnitOf("unknown")).isNull();
+    }
+
     private static ParsedSig parse(String directions) {
         return SigParser.parse(directions, ProductContext.ofForm("TABLET"));
     }

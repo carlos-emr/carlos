@@ -2522,7 +2522,14 @@ public final class RxWriteScript2Action extends ActionSupport {
                 reportDispensingConflict(conflict);
                 return false;
             } catch (Drug.InvalidDoseRangeException invalid) {
-                reportInvalidDoseRange();
+                if (htmlResponse) {
+                    var messages = java.util.ResourceBundle.getBundle("oscarResources",
+                            io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request));
+                    reportLegacyHtmlError(HttpServletResponse.SC_BAD_REQUEST,
+                            messages.getString("SearchDrug.js.doseRangeInvalid"));
+                } else {
+                    reportInvalidDoseRange();
+                }
                 return false;
             }
             if (card.isUnchangedIssuedRenewal()) continue;

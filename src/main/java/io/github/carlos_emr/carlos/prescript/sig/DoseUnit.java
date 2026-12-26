@@ -358,6 +358,26 @@ enum DoseUnit {
         return written != null && written.unit().isStrength();
     }
 
+    /**
+     * Parses a simple, non-concentration strength unit label (such as {@code mg}, {@code µg}, {@code micg},
+     * {@code gm}, {@code Units}, {@code mEq}, or {@code mmol}) into its canonical {@link DoseUnit}, or returns
+     * {@code null} for concentrations (containing {@code /} or {@code %}), counted units, or unknown text.
+     *
+     * @param text String unit text, possibly {@code null}
+     * @return DoseUnit canonical strength unit, or {@code null}
+     */
+    static DoseUnit strengthUnitOf(String text) {
+        String lower = normalizeLower(text);
+        if (lower.isEmpty() || lower.indexOf('/') >= 0 || lower.indexOf('%') >= 0) {
+            return null;
+        }
+        if (lower.equals("micg")) {
+            return MICROGRAM;
+        }
+        Written written = of(lower);
+        return written != null && written.unit().isStrength() ? written.unit() : null;
+    }
+
     private static boolean isValidUnitDenominator(String denom) {
         int i = 0;
         int len = denom.length();

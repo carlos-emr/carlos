@@ -722,29 +722,7 @@ public final class LegacySigPreviewService {
     }
 
     private static boolean matchesCatalogStrengthUnit(Prescription rx, String doseUnit) {
-        if (rx == null) {
-            return false;
-        }
-        String dosage = StringUtils.trimToEmpty(rx.getDosage());
-        if (!dosage.isEmpty()) {
-            // Concentrations (e.g. "100 units/mL", "1%") do not establish a simple strength unit.
-            for (String token : dosage.split("\\s+")) {
-                if (token.isEmpty() || token.indexOf('/') >= 0 || token.indexOf('%') >= 0) {
-                    continue;
-                }
-                if (RxUtil.isStrengthUnit(token) && RxUtil.isSameDispensingUnit(doseUnit, token)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        String catalogUnit = StringUtils.trimToEmpty(rx.getUnit());
-        if (catalogUnit.isEmpty() || catalogUnit.indexOf('/') >= 0 || catalogUnit.indexOf('%') >= 0) {
-            return false;
-        }
-        return RxUtil.isStrengthUnit(catalogUnit)
-                && (RxUtil.isSameDispensingUnit(doseUnit, catalogUnit)
-                        || RxUtil.isSameDispensingUnit(doseUnit, legacyDoseUnitLabel(catalogUnit)));
+        return rx != null && RxUtil.matchesSimpleCatalogStrengthUnit(rx.getDosage(), rx.getUnit(), doseUnit);
     }
 
     private static String resolveQuantityUnit(String effectiveDoseUnit, String supply) {

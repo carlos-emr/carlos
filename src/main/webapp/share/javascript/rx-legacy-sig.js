@@ -154,9 +154,10 @@ var RxLegacySig = (function () {
         const normalizedValue = normalizeStrengthUnitToken(unitValue);
         const normalizedStrength = normalizeStrengthUnitToken(strengthUnit);
 
-        const isConcentrationUnit = Boolean(doseUnitText.trim()) && (
-            (doseUnitText.includes('/') && isKnownStrengthUnit(doseUnitText))
-            || (unitValue.includes('/') && isKnownStrengthUnit(unitValue))
+        const trimmedDoseText = doseUnitText.trim();
+        const isConcentrationUnit = Boolean(trimmedDoseText) && (
+            ((trimmedDoseText.includes('/') || trimmedDoseText.startsWith('%')) && isKnownStrengthUnit(trimmedDoseText))
+            || ((unitValue.includes('/') || unitValue.startsWith('%')) && isKnownStrengthUnit(unitValue))
         );
         const matchesCatalogStrength = !isDoseUnitUserSelected(unitSelect)
             && Boolean(normalizedStrength) && isKnownStrengthUnit(strengthUnit)

@@ -185,6 +185,39 @@ public final class SigDispense {
     }
 
     /**
+     * Whether {@code doseUnit} matches a simple (non-concentration, non-hourly) strength unit recorded on a
+     * catalog product's {@code dosage} string (such as {@code "500.0mg"}, {@code "500 mg"}, {@code "1.0g"}, or
+     * {@code "875.0mg 125.0mg"}), or on {@code catalogUnit} when {@code dosage} is blank.
+     *
+     * <p>Concentrations per volume (e.g. {@code "250.0mg/5.0ml"}, {@code "250 mg / 5 mL"}, {@code "100 units/mL"}),
+     * percentage concentrations ({@code "1%"}), and hourly patch rates ({@code "25.0mcg/hr"}) return {@code false}.
+     *
+     * @param dosage      String catalog dosage strength text, possibly {@code null}
+     * @param catalogUnit String catalog unit fallback used only when {@code dosage} is blank, possibly {@code null}
+     * @param doseUnit    String candidate dose unit label to match, possibly {@code null}
+     * @return boolean {@code true} when {@code doseUnit} matches a simple catalog strength unit
+     */
+    public static boolean matchesSimpleCatalogStrengthUnit(String dosage, String catalogUnit, String doseUnit) {
+        DoseUnit target = DoseUnit.strengthUnitOf(doseUnit);
+        if (target == null) {
+            return false;
+        }
+        if (dosage != null && !dosage.isBlank()) {
+            SigText text = SigText.of(dosage);
+            if (text.tooLong()) {
+                return false;
+            }
+            ProductStrength strength = ProductStrength.of(text.text());
+            if (strength.volume() != null || strength.hourly()
+                    || strength.ingredients().isEmpty() || strength.isNumberOnly()) {
+                return false;
+            }
+            return strength.ingredients().stream().anyMatch(part -> part.unit() == target);
+        }
+        return DoseUnit.strengthUnitOf(catalogUnit) == target;
+    }
+
+    /**
      * Normalizes a dose or dispensing unit label into a canonical comparable token.
      *
      * @param unit String unit label, possibly {@code null}

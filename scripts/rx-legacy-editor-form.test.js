@@ -2233,3 +2233,26 @@ test('Decision 7: RxLegacySig and WriteScript.jsp accept exact 6-decimal measure
   assert.equal(noticeEl.textContent, '');
 });
 
+test('percentage concentrations map to administrationUnit or fail closed even when explicitly selected', () => {
+  for (const label of ['%', '% w/v']) {
+    const withAdmin = {
+      selectedIndex: 0,
+      value: label,
+      options: [{ text: label, value: label }],
+      dataset: { strengthUnit: '', administrationUnit: 'gm', userSelected: 'true' },
+    };
+    assert.deepEqual(RxLegacySig.resolveAdministrationUnit(withAdmin), { ok: true, unit: 'gm' },
+      `${label} must resolve to server administrationUnit even when userSelected=true`);
+
+    const withoutAdmin = {
+      selectedIndex: 0,
+      value: label,
+      options: [{ text: label, value: label }],
+      dataset: { strengthUnit: '', administrationUnit: '', userSelected: 'true' },
+    };
+    assert.deepEqual(RxLegacySig.resolveAdministrationUnit(withoutAdmin), { ok: false, unit: '' },
+      `${label} must fail closed when administrationUnit is blank`);
+  }
+});
+
+

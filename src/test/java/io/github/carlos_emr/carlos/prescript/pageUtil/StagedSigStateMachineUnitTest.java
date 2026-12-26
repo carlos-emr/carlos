@@ -1327,4 +1327,54 @@ class StagedSigStateMachineUnitTest {
         StagedSigCalculator.applyDirectionsEdit(headingOnlyCarried, headingOnlyTarget, "Take 1 tab BID x 10 days", false);
         assertThat(headingOnlyTarget.getQuantity()).isEqualTo("30");
     }
+
+    @Test
+    void shouldResolveAttachedDrugRefStrengthsAndRejectSpacedConcentrations_inLegacyPreview() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addPreferredLocale(Locale.ENGLISH);
+
+        // DrugRef gram tablet ("1.0g", no space): catalog-seeded "g" maps to "Tabs" -> whole ceiling count (4, not 3.5 g).
+        Prescription gramTablet = newTabletCard("METFORMIN 1G", "1.0g", null);
+        gramTablet.setUnit("g");
+        var gramTabletPreview = LegacySigPreviewService.previewLegacyQuantity(gramTablet,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        "0.5", "0.5", false, false, "OD", "1", "1", "7", "D",
+                        "g", "", "", 1, false, false, false),
+                request);
+        assertThat(gramTabletPreview.available()).isTrue();
+        assertThat(gramTabletPreview.quantityUnit()).isEmpty();
+        assertThat(gramTabletPreview.suggestedMaxText()).isEqualTo("4");
+
+        // DrugRef 500.0mg tablet: mismatched unitName="mg" must withhold, whereas unitName="tabs" previews cleanly.
+        Prescription mgTablet = newTabletCard("AMOXICILLIN 500MG", "500.0mg", null);
+        mgTablet.setUnit("mg");
+        var mismatchedSupply = LegacySigPreviewService.previewLegacyQuantity(mgTablet,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        "1", "1", false, false, "BID", "2", "2", "7", "D",
+                        "mg", "mg", "", 1, false, false, false),
+                request);
+        assertThat(mismatchedSupply.available()).isFalse();
+
+        var matchingTabSupply = LegacySigPreviewService.previewLegacyQuantity(mgTablet,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        "1", "1", false, false, "BID", "2", "2", "7", "D",
+                        "mg", "tabs", "", 1, false, false, false),
+                request);
+        assertThat(matchingTabSupply.available()).isTrue();
+        assertThat(matchingTabSupply.quantityUnit()).isEmpty();
+        assertThat(matchingTabSupply.suggestedMaxText()).isEqualTo("14");
+
+        // Spaced liquid concentration ("250 mg / 5 mL") must NOT match as a simple catalog strength unit.
+        Prescription spacedSusp = new Prescription(0, "999998", 1001);
+        spacedSusp.setDrugForm("ORAL SUSPENSION");
+        spacedSusp.setDosage("250 mg / 5 mL");
+        spacedSusp.setUnit("mg");
+        var spacedConc = LegacySigPreviewService.previewLegacyQuantity(spacedSusp,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        "5", "5", false, false, "BID", "2", "2", "7", "D",
+                        "mg", "", "", 1, false, false, false),
+                request);
+        assertThat(spacedConc.available()).isTrue();
+        assertThat(spacedConc.quantityUnit()).isEmpty();
+    }
 }
