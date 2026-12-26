@@ -234,7 +234,7 @@
         "scripts/job-types-datatable-browser-check.js"
       ],
       "source": "scripts/job-types-datatable-browser-check.js",
-      "sourceSha256": "a494a77c5abb879eeab99675552863ac4bccbfa653c2f4992bb5ef353a8e85aa",
+      "sourceSha256": "db43a2d2480b3dc06f1acb174f745b1d96431d031a77f994d9c57683faa4d9aa",
       "minimumAssertions": 139
     },
     {

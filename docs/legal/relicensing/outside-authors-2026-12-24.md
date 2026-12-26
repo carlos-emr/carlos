@@ -35,8 +35,8 @@ done the work for the owner or the owner's company. The owner answered on 24 Dec
   with fewer than 10 of an author's lines. For Mason it showed no page under `docs/`, but two pages hold
   more than 10 of the author's lines: `docs/eform-instance-rest-api.md` (24) and
   `docs/ui-tests/oauth-clinical-api.md` (29). For José Martínez Ríos it showed one page and no code; the code files below were found later.
-- Not every outside author was in the question. "Authors the owner has not been asked about" below names
-  the others that are known.
+- Not every outside author was in the 24 December question. "Carried-over outside-author files put
+  back under GPL-3.0-or-later (26 December 2026)" below names the others that are known and were reverted.
 - No written permission from any of these authors has been seen, and this page does not claim one. It is a
   different kind of record from [`phc-gpl2-plus-grant.md`](phc-gpl2-plus-grant.md), which covers six other files.
 
@@ -82,13 +82,14 @@ of the author's allergies test, among them its `withDom` function, and went back
 `scripts/ci/test_outside_author_licences.py` checks this table, because a change that relabels a whole
 directory does not see who wrote a file.
 
-## Authors the owner has not been asked about
+## Carried-over outside-author files put back under GPL-3.0-or-later (26 December 2026)
 
 These files also hold work by outside authors and were moved to AGPL-3.0-or-later in the same way. A
 maintainer brought the work in from the author's pull request or from another branch, so `git blame`
-shows the maintainer. The authors were not in the question of 24 December 2026, and no agreement of
-theirs is known. **This is open:** the files keep the AGPL notice until the owner answers. By the rule
-above, they go back to GPL-3.0-or-later without a yes.
+shows the maintainer. On 26 December 2026 the project owner confirmed that these authors are outside
+contributors without AGPL agreement, so all 14 files below — along with
+`DynamicWSS4JInInterceptorUnitTest.java` (adapted from Open-O tests by Deval Italiya) — were put back
+under `GPL-3.0-or-later` and added to `scripts/ci/test_outside_author_licences.py`.
 
 "Share" is the part of the file's lines that are the same in the author's own version. It is
 approximate, because short lines such as a closing brace can match by chance.
@@ -113,8 +114,8 @@ approximate, because short lines such as a closing brace can match by chance.
 - Maintainers added commits to #3406 before it was carried over, so the shares of the two job type files
   can include their work. #5646 credits a maintainer's follow-up with the regression coverage.
 - `src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/DynamicWSS4JInInterceptorUnitTest.java`
-  was "adapted from" tests by Deval Italiya in Open-O, says its first commit (`c74a0137ea`). It was not
-  compared with them.
+  was "adapted from" tests by Deval Italiya in Open-O, says its first commit (`c74a0137ea`), and is now
+  also back under `GPL-3.0-or-later`.
 - Other tests came with fixes that were adapted from Open-O. The commits that added them do not say that
   the tests were taken over, and they were not compared either.
 - This list was made from the names in commit messages and from the pull request commits that were at

@@ -555,7 +555,7 @@
     "scripts/pmm-attach-source-context-checks.test.js": "55e4a5e62334ac3a9e7f06f4e76f8eadc100082630ff02691219ef76140ed055",
     "scripts/pmm-attach-source-fixture.test.js": "83cd79838026e8c3b5533eeaced6aea7f1e887bc1892438350038a7418bd2c4d",
     "scripts/populated-merge-controls.test.js": "e951cf8e1875e3ecef2b4daeb1b63db6cc8a51f0faddc8bdcc45b875c1fba3f6",
-    "scripts/popup-link.test.js": "766679ef05f5a5fd5e1375d5f8d9dedd5841c7be3e295a634b485c59166d8126",
+    "scripts/popup-link.test.js": "051631d6589fac2c99b8a983ca190f9a0eb3daf6b8a41c045b2c7c2915aded1e",
     "scripts/popup-opener-day-sheet-cleanup.test.js": "e4daac66ff96381dbcd023f792b12f4a58a51b0ba31262cb3886872af213f22a",
     "scripts/popup-opener-echart-forms-cleanup.test.js": "90363e20b2864de14b874eca22711d42bcf41525fa57c58a3ff4071a1b201394",
     "scripts/popup-opener-master-postal.test.js": "5cae4e670868148b7e93209c97eb691d97fcd122d6ef578008178c848eb592d5",

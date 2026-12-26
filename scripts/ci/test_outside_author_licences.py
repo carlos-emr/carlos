@@ -14,8 +14,10 @@ ROOT = Path(__file__).resolve().parents[2]
 SPDX = re.compile("SPDX-License-Identifier" + r":\s*([\w.+-]+)")
 
 CHARTSPACE_TESTS = "src/test/java/io/github/carlos_emr/carlos/chartspace"
+EXCEPTION_MAPPING_TESTS = "src/test/java/io/github/carlos_emr/carlos/webserv/rest/exceptionMapping"
 # git blame does not name the author of the ChartSpace work: a maintainer carried it over from another
 # pull request, and four later tests repeat parts of it. Only this list and the record say whose it is.
+# The same applies to the 14 carried-over outside-author files and DynamicWSS4JInInterceptorUnitTest.
 STAYS_UNDER_THE_GPL = (
     "scripts/logout-redirect-playwright-checks.js",
     "scripts/chartspace-allergies.test.js",
@@ -27,8 +29,23 @@ STAYS_UNDER_THE_GPL = (
     "scripts/chartspace-preventions.test.js",
     "scripts/chartspace-rows.test.js",
     "scripts/chartspace-shell.test.js",
+    "scripts/job-types-datatable-browser-check.js",
+    "scripts/popup-link.test.js",
     f"{CHARTSPACE_TESTS}/AllergyBlockLoaderUnitTest.java",
     f"{CHARTSPACE_TESTS}/ChartSpaceParamsUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/admin/JobTypesJspRegressionTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/EpsilonFixtureCoverageUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/integration/mcedt/McedtBaseHrefUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/utility/AppointmentUtilUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/DynamicWSS4JInInterceptorUnitTest.java",
+    f"{EXCEPTION_MAPPING_TESTS}/AccessDeniedExceptionMapperUnitTest.java",
+    f"{EXCEPTION_MAPPING_TESTS}/ConversionExceptionMapperUnitTest.java",
+    f"{EXCEPTION_MAPPING_TESTS}/ErrorResponseUnitTest.java",
+    f"{EXCEPTION_MAPPING_TESTS}/ExceptionMapperIntegrationTest.java",
+    f"{EXCEPTION_MAPPING_TESTS}/GeneralExceptionMapperUnitTest.java",
+    f"{EXCEPTION_MAPPING_TESTS}/IllegalArgumentExceptionMapperUnitTest.java",
+    f"{EXCEPTION_MAPPING_TESTS}/PatientDirectiveExceptionMapperUnitTest.java",
+    f"{EXCEPTION_MAPPING_TESTS}/SecurityExceptionMapperUnitTest.java",
 )
 
 
