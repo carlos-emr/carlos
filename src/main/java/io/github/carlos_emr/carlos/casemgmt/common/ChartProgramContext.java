@@ -318,8 +318,10 @@ public final class ChartProgramContext {
                 throw new SecurityException("Invalid chart context");
             }
             String[] fields = new String(payload, StandardCharsets.US_ASCII).split(former ? ":" : "_", -1);
-            // A former token has two fields, or a third one of 22 characters; the pattern checked the others.
-            if ((former && fields.length != 2 && (fields.length != 3 || !fields[2].matches("[A-Za-z0-9_-]{22}")))
+            // Patient, program and nonce. A former token may have no nonce, or one of 22 characters; the
+            // pattern has checked the nonce of the others.
+            if (fields.length < 2 || fields.length > 3
+                    || (former && fields.length == 3 && !fields[2].matches("[A-Za-z0-9_-]{22}"))
                     || !fields[0].matches("[1-9][0-9]{0,9}")
                     || Integer.parseInt(fields[0]) <= 0
                     || (!fields[1].isEmpty() && !validProgram(fields[1]))) {
