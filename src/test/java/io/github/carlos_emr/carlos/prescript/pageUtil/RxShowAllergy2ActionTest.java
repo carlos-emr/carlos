@@ -131,6 +131,26 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should return an allergy reorder to the submitting module for the same patient")
+    void shouldStayInCarlosRxAfterReorder() throws Exception {
+        mockRequest.setMethod("POST");
+        mockRequest.setServletPath("/carlosrx/allergies");
+        mockRequest.setParameter("method", "reorder");
+        mockRequest.setParameter("demographicNo", "123");
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_allergy"), eq("u"), isNull()))
+                .thenReturn(true);
+        try (var resolver = mockStatic(io.github.carlos_emr.carlos.carlosrx.RxPageResolver.class)) {
+            resolver.when(() -> io.github.carlos_emr.carlos.carlosrx.RxPageResolver.enabled(mockLoggedInInfo))
+                    .thenReturn(true);
+            var chain = new org.springframework.mock.web.MockFilterChain();
+            new io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter().doFilter(mockRequest, mockResponse, chain);
+            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn((HttpServletRequest) chain.getRequest());
+            assertThat(new RxShowAllergy2Action().execute()).isEqualTo(ActionSupport.NONE);
+        }
+        assertThat(mockResponse.getRedirectedUrl()).isEqualTo("/carlosrx/allergies?demographicNo=123");
+    }
+
+    @Test
     @DisplayName("should reject reorder when only read allergy privilege is granted")
     void shouldRejectReorder_whenOnlyReadAllergyPrivilegeIsGranted() {
         mockRequest.setMethod("POST");

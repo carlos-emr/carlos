@@ -60,7 +60,8 @@ public final class UnauthenticatedRejectionResolver {
             "/eform/createpdf",
             "/eform/createcustomedpdf",
             "/form/createpdf",
-            "/form/createcustomedpdf"
+            "/form/createcustomedpdf",
+            "/carlosrx/createcustomedpdf"
     );
 
     private UnauthenticatedRejectionResolver() {

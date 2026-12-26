@@ -357,6 +357,18 @@
         <dispatcher>REQUEST</dispatcher>
     </filter-mapping>
 
+    <!-- Keep the new workspace inside the existing login, request method and CSRF checks. -->
+    <filter>
+        <filter-name>CarlosRxFilter</filter-name>
+        <filter-class>io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>CarlosRxFilter</filter-name>
+        <url-pattern>/carlosrx/*</url-pattern>
+        <dispatcher>REQUEST</dispatcher>
+        <dispatcher>FORWARD</dispatcher>
+    </filter-mapping>
+
 	<filter>
 		<filter-name>struts2-prepare</filter-name>
 		<filter-class>org.apache.struts2.dispatcher.filter.StrutsPrepareFilter</filter-class>
@@ -757,6 +769,7 @@
 	<servlet-mapping>
 		<servlet-name>pdfCustomedCreator</servlet-name>
 		<url-pattern>/form/createcustomedpdf</url-pattern>
+		<url-pattern>/carlosrx/createcustomedpdf</url-pattern>
 	</servlet-mapping>
 	<servlet-mapping>
 		<servlet-name>pdfCreatorEform</servlet-name>

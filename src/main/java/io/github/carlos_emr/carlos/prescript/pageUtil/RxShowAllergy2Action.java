@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -124,7 +125,7 @@ public final class RxShowAllergy2Action extends ActionSupport {
         reorder(request);
         try {
             String chartContext = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request);
-            response.sendRedirect(request.getContextPath() + "/rx/showAllergy?demographicNo=" + Encode.forUriComponent(demoNoParam)
+            response.sendRedirect(request.getContextPath() + CarlosRxFilter.route(request, "/rx/showAllergy", "/carlosrx/allergies") + "?demographicNo=" + Encode.forUriComponent(demoNoParam)
                     + (chartContext == null ? "" : "&chartContext=" + Encode.forUriComponent(chartContext)));
         } catch (IOException e) {
             throw new RuntimeException(e);

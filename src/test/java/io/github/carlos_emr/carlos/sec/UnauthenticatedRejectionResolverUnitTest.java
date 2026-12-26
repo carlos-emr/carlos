@@ -374,6 +374,7 @@ class UnauthenticatedRejectionResolverUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should match status-code path children only on path boundary")
     void shouldMatchStatusCodePathChildren_onPathBoundary() {
+        assertThat(UnauthenticatedRejectionResolver.matchesStatusCodePath("/carlosrx/createcustomedpdf")).isTrue();
         assertThat(UnauthenticatedRejectionResolver.matchesStatusCodePath("/Download")).isTrue();
         assertThat(UnauthenticatedRejectionResolver.matchesStatusCodePath("/Download/file.pdf")).isTrue();
         assertThat(UnauthenticatedRejectionResolver.matchesStatusCodePath("/Downloads")).isFalse();

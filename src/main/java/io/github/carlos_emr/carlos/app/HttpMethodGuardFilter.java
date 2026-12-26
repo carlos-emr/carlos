@@ -203,6 +203,7 @@ public class HttpMethodGuardFilter implements Filter {
     public static final Map<String, Set<String>> MUTATION_INTENT_PARAMS_BY_ROUTE = Map.ofEntries(
             Map.entry("/admin/AuditLogPurge", Set.of("dateBegin")),
             Map.entry("/rx/favoriteGroups", Set.of("command")),
+            Map.entry("/carlosrx/favoriteGroups", Set.of("command")),
             // providerPrivilege.jsp: submit=Add|Delete writes a privilege row, buttonUpdate merges one.
             Map.entry("/admin/ProviderPrivilege", Set.of("submit", "buttonUpdate")),
             // providerRole.jsp: submit (a localized Add or Delete), buttonUpdate and
@@ -446,6 +447,7 @@ public class HttpMethodGuardFilter implements Filter {
             "/report/reportDownload",
             "/form/createpdf",
             "/form/createcustomedpdf",
+            "/carlosrx/createcustomedpdf",
             "/eform/createpdf",
             "/eformViewForPdfGenerationServlet",
             "/EFormViewForPdfGenerationServlet",

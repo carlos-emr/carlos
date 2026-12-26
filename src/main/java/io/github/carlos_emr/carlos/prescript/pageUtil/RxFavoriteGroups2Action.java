@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
@@ -58,7 +59,7 @@ public class RxFavoriteGroups2Action extends ActionSupport {
             return NONE;
         }
         String provider = info.getLoggedInProviderNo();
-        String redirect = request.getContextPath() + "/rx/favoriteGroups?demographicNo=" + bean.getDemographicNo();
+        String redirect = request.getContextPath() + CarlosRxFilter.route(request, "/rx/favoriteGroups", "/carlosrx/favoriteGroups") + "?demographicNo=" + bean.getDemographicNo();
         if (mutation) {
             var attempt = io.github.carlos_emr.carlos.utility.FormSubmissionGuard.attempt(request.getSession(),
                     request.getParameter(io.github.carlos_emr.carlos.utility.FormSubmissionGuard.PARAMETER),

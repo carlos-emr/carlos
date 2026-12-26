@@ -1,0 +1,60 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const web = path.join(__dirname, '../src/main/webapp');
+const views = path.join(web, 'WEB-INF/jsp/carlosrx');
+const read = file => fs.readFileSync(file, 'utf8');
+const routes = read(path.join(web, 'WEB-INF/classes/struts-carlosrx.xml'));
+const context = require(path.join(web, 'carlosrx/js/rx-patient-context.js'));
+
+test('prescribing actions resolve to their own pages, with a separate PDF endpoint', () => {
+    const struts = read(path.join(web, 'WEB-INF/classes/struts.xml'));
+    assert.match(struts, /<include file="struts-prescription.xml"/);
+    assert.match(struts, /<include file="struts-carlosrx.xml"/);
+    const webXml = read(path.join(web, 'WEB-INF/web.xml'));
+    assert.match(webXml, /<filter-name>CarlosRxFilter<\/filter-name>\s*<url-pattern>\/carlosrx\/\*/);
+    assert.match(webXml, /<url-pattern>\/carlosrx\/createcustomedpdf<\/url-pattern>/);
+    const mapped = new Set(Array.from(routes.matchAll(/<action name="([^"]+)"/g), match => match[1]));
+    for (const route of mapped) assert.ok(route.startsWith('carlosrx/'), route);
+    for (const route of ['prescribe', 'allergies', 'WriteScript', 'rePrescribe2', 'favoriteGroups',
+        'ViewListDrugs', 'viewScript', 'saveDigitalSignature', 'managePharmacy']) {
+        assert.ok(mapped.has('carlosrx/' + route), route);
+    }
+    for (const [, page] of routes.matchAll(/>(\/WEB-INF\/jsp\/[^<]+\.jsp)</g)) {
+        assert.ok(fs.existsSync(path.join(web, page)), page);
+        assert.ok(!page.includes('/jsp/rx/'), page);
+    }
+});
+
+test('module forms, redirects and asynchronous updates stay in the same workspace', () => {
+    for (const dir of [views, path.join(web, 'carlosrx/js'), path.join(web, 'carlosrx/print')]) {
+        for (const file of fs.readdirSync(dir).filter(name => /\.(js|jsp|jspf)$/.test(name))) {
+            const source = read(path.join(dir, file));
+            assert.doesNotMatch(source, /\brx\/|\\\/rx\\\/|\/form\/createcustomedpdf|\/share\/javascript\/rx[.-]/, file);
+        }
+    }
+});
+
+test('module popups and requests carry just their own patient and originating chart', () => {
+    const rx = context.create('42', 'chart-A');
+    assert.equal(rx.withPatient('/clinic/carlosrx/WriteScript'),
+        '/clinic/carlosrx/WriteScript?demographicNo=42&chartContext=chart-A');
+    assert.equal(rx.withPatient('/clinic/carlosrx/allergies?demographicNo=42'),
+        '/clinic/carlosrx/allergies?demographicNo=42&chartContext=chart-A');
+    for (const target of ['/clinic/rx/WriteScript', '/clinic/carlosrx/prescribe?demographicNo=99',
+        '/clinic/rx/showAllergy', 'https://other.example/carlosrx/prescribe']) {
+        assert.equal(rx.withPatient(target), target);
+    }
+});
+
+test('the allergy editor posts a separate reaction form and checks the current patient’s write permission', () => {
+    const editor = read(path.join(views, 'ShowAllergies2.jsp'));
+    const records = read(path.join(views, 'allergyRecords.jspf'));
+    assert.match(editor, /hasPrivilege\(allergyLoggedInInfo, "_allergy", "w", patient.getDemographicNo\(\)\)/);
+    assert.match(records, /if \(canAddAllergy\)[\s\S]*id="searchAllergy2"[\s\S]*<\/form>[\s\S]*id="addAllergyDialogue"/);
+    assert.match(records, /if \(canChangeAllergyStatus\)[\s\S]*class="deleteAllergyLink"/);
+});

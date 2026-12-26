@@ -139,6 +139,20 @@ test('CARLOS Rx launches from an empty medication box for the patient whose char
   assert.equal(link.getAttribute('target'), '_blank');
 });
 
+test('a provider who leaves CARLOS Rx off can open legacy Rx from either block', async () => {
+  for (const [id, action] of [['medications', 'choosePatient'], ['allergies', 'showAllergy']]) {
+    const box = { id, load: () => Promise.resolve({ status: 'EMPTY', items: [] }),
+      toViewModel: () => ({ state: 'EMPTY', items: [] }), render() {} };
+    const { card, $ } = await startShell(null, undefined, {
+      carlosRx: false, chartContext: 'ctx', layout: { version: 2, right: [id] }
+    }, { chartSpace: { blocks: { [id]: box } } });
+    assert.equal(card.parentNode, $('cs-right'));
+    const link = byClass(card, 'cs-rx-link')[0];
+    assert.equal(link.getAttribute('href'), '/carlos/rx/' + action + '?demographicNo=2&chartContext=ctx');
+    assert.equal(link.textContent, 'Rx');
+  }
+});
+
 test('CARLOS Rx offers allergies only on successful patient reads, after personal opt-in', async () => {
   for (const json of [OK_JSON, { status: 'EMPTY', items: [] }]) {
     const { card, $ } = await startShell(json, undefined, { carlosRx: true });

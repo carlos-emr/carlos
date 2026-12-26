@@ -1,0 +1,56 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+* { box-sizing: border-box; }
+body { margin: 0; color: #181818; background: white; font: 13px/1.4 Arial, Helvetica, sans-serif; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; background: #a7440e; color: white; padding: 7px 12px; }
+h1, h2 { font-size: 14px; margin: 0; }
+header a { margin-left: auto; color: white; }
+main { max-width: 56rem; padding: 12px; margin: auto; }
+nav { display: flex; margin-bottom: 10px; }
+nav a { border: 1px solid #888; color: #222; text-decoration: none; padding: 6px; text-align: center; flex: 1; }
+nav a + a { margin-left: -1px; }
+nav a:first-child { border-radius: 4px 0 0 4px; }
+nav a:last-child { border-radius: 0 4px 4px 0; }
+nav a[aria-current] { font-weight: bold; background: #e2e1ff; border-color: #4947af; position: relative; }
+article, .empty { border: 1px solid #ccc; padding: 8px 9px; overflow-wrap: anywhere; }
+article + article { border-top: 0; }
+article.severe { border-left: 4px solid #bd1f20; background: #fff1f1; }
+article.moderate { border-left: 4px solid #b75700; background: #fff9ef; }
+article.inactive { background: #f2f2f2; }
+.severity, .status { display: inline-block; border-radius: 3px; padding: 1px 5px; background: #e3e3e3; color: #222; font-size: 12px; font-weight: bold; }
+.severe .severity { background: #b81718; color: white; }
+.moderate .severity { background: #8f4800; color: white; }
+.caution { color: #704000; }
+p { margin: 3px 0; }
+details { font-size: 12px; color: #494949; clear: both; }
+summary { cursor: pointer; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 6px 0 0; }
+dd { margin: 0; }
+dd:empty::before { content: '—'; }
+.actions { float: right; display: flex; gap: 10px; }
+button, input, textarea, select { font: inherit; }
+.actions button { background: none; border: 0; padding: 1px; }
+.actions button, a:not(header a, nav a) { color: #004ab8; }
+button:hover, a:hover { text-decoration: underline; }
+h2 { margin: 16px 0 6px; }
+input:not([type=checkbox], [type=radio]), select, textarea { border: 1px solid #888; padding: 5px 8px; border-radius: 4px; max-width: 100%; }
+input[type=button], input[type=submit] { background: white; cursor: pointer; }
+input[type=button]:hover { background: #eff3ff; }
+input[type=button]:disabled { color: #69737a; cursor: default; border-color: #ccc; }
+input#searchStringButton, input[type=submit] { background: #475664; color: white; border-color: #475664; }
+label[for=searchString] { display: block; margin: 12px 0 2px; font-weight: bold; }
+#allergySearchSelectors, .find { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 6px; }
+#allergySearchSelectors label { white-space: nowrap; }
+input[type=checkbox] { margin: 0 5px 0 0; vertical-align: middle; }
+#searchString { flex: 1 1 150px; min-width: 0; }
+[role=alert] { padding: 8px; color: #902424; background: #fff2f2; margin: 6px 0; }
+table { width: 100%; border-collapse: collapse; }
+td { padding: 2px 0; vertical-align: top; }
+#RxAddAllergyForm { margin-top: 8px; padding-top: 8px; border-top: 1px solid #bbb; }
+#RxAddAllergyForm td { padding: 3px; }
+#RxAddAllergyForm textarea { width: 100%; }
+#addReactionSubheading, .DivContentSectionHead { background: #eee; font-weight: bold; }
+:focus-visible { outline: 2px solid #004ab8; outline-offset: 2px; }
+@media(max-width: 520px) {
+    .actions { float: none; justify-content: flex-end; }
+    #RxAddAllergyForm td { display: block; width: 100%; }
+}

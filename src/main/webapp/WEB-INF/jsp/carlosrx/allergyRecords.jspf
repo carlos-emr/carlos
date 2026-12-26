@@ -1,0 +1,113 @@
+<%-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later --%>
+<%
+    String view = request.getParameter("view");
+    if (!"All".equals(view) && !"Inactive".equals(view)) view = "Active";
+    int active = 0;
+    int nkdaId = 0;
+    boolean hasDrugAllergy = false;
+    for (Allergy entry : records) {
+        if (entry.getArchived()) continue;
+        active++;
+        if (entry.getTypeCode() != null && entry.getTypeCode() > 0) hasDrugAllergy = true;
+        if ("No Known Drug Allergies".equals(entry.getDescription())) nkdaId = entry.getId();
+    }
+    if (hasDrugAllergy) nkdaId = 0;
+%>
+<header>
+    <h1><fmt:message key="carlosrx.allergies"/></h1>
+    <strong><c:out value="${patient.getSurname()}"/>, <c:out value="${patient.getFirstName()}"/></strong>
+    <span><c:out value="${patient.getSex()}"/> <c:out value="${patient.getAge()}"/></span>
+    <a href="<%= request.getContextPath() %>/carlosrx/prescribe?demographicNo=<%= demoNo %>">CARLOS Rx</a>
+</header>
+<main>
+    <nav aria-label="<fmt:message key="carlosrx.allergies"/>">
+        <% for (String tab : new String[]{"Active", "Inactive", "All"}) {
+            int count = "Active".equals(tab) ? active : "Inactive".equals(tab) ? records.length - active : records.length;
+        %>
+        <a href="<%= request.getContextPath() %>/carlosrx/allergies?demographicNo=<%= demoNo %>&amp;view=<%= tab %>"
+           <%= view.equals(tab) ? "aria-current=\"page\"" : "" %>><fmt:message key='<%= "carlosrx.allergies." + tab %>'/> (<%= count %>)</a>
+        <% } %>
+    </nav>
+    <section class="Step1Text">
+        <% boolean visible = false;
+        for (Allergy allergy : records) {
+            boolean archived = allergy.getArchived();
+            if (archived && "Active".equals(view) || !archived && "Inactive".equals(view)) continue;
+            visible = true;
+            String severity = allergy.getSeverityOfReaction();
+            String type = allergy.getTypeCode() == null ? null : allergy.getTypeDesc();
+            String start = partialDateDao.getDatePartial(allergy.getStartDate(), PartialDate.ALLERGIES,
+                    allergy.getAllergyId(), PartialDate.ALLERGIES_STARTDATE);
+            String entered = partialDateDao.getDatePartial(allergy.getEntryDate(), PartialDate.ALLERGIES,
+                    allergy.getAllergyId(), PartialDate.ALLERGIES_ENTRYDATE);
+        %>
+        <article class="<%= archived ? "inactive" : "3".equals(severity) ? "severe" : "2".equals(severity) ? "moderate" : "" %>"
+                 id="allergy_<%= allergy.getAllergyId() %>">
+            <% if (canChangeAllergyStatus) { %>
+            <div class="actions">
+                <% if (!archived && canAddAllergy) { %>
+                <button type="button" class="modifyAllergyLink"
+                        data-params="ID=<%= SafeEncode.forUriComponent(allergy.getDrugrefId()) %>&amp;name=<%= SafeEncode.forUriComponent(allergy.getDescription()) %>&amp;type=<%= allergy.getTypeCode() %>&amp;allergyToArchive=<%= allergy.getId() %>">Modify</button>
+                <% } %>
+                <button type="button" class="deleteAllergyLink"
+                        data-params="ID=<%= allergy.getAllergyId() %>&amp;demographicNo=<%= demoNo %>&amp;action=<%= archived ? "activate" : "delete" %>"><%= archived ? "Reactivate" : "Inactivate" %></button>
+            </div>
+            <% } %>
+            <strong><carlos:encode value='<%= allergy.getDescription() %>' context="html"/></strong>
+            <% if (archived) { %><span class="status"><fmt:message key="carlosrx.allergies.Inactive"/></span><% } %>
+            <span class="severity"><carlos:encode value='<%= allergy.getSeverityOfReactionDesc() %>' context="html"/></span>
+            <p>
+                <% if (allergy.getReaction() == null || allergy.getReaction().isBlank()) { %>
+                    <fmt:message key="carlosrx.noReaction"/>
+                <% } else { %><carlos:encode value='<%= allergy.getReaction() %>' context="html"/><% } %>
+                <% if (start != null && !start.isBlank()) { %> &middot; <fmt:message key="carlosrx.since"/> <%= SafeEncode.forHtmlContent(start) %><% } %>
+            </p>
+            <% if (Boolean.TRUE.equals(allergy.isNonDrug())) { %><p class="caution"><fmt:message key="carlosrx.nonDrug"/></p><% } %>
+            <details>
+                <summary><% if (type != null && !type.isBlank()) { %><%= SafeEncode.forHtmlContent(type) %> &middot; <% } %><fmt:message key="carlosrx.details"/></summary>
+                <dl>
+                    <dt>DIN</dt><dd><carlos:encode value='<%= allergy.getRegionalIdentifier() %>' context="html"/></dd>
+                    <dt>Non-drug</dt><dd><%= allergy.isNonDrug() == null ? "Not set" : allergy.isNonDrug() ? "Yes" : "No" %></dd>
+                    <dt>Onset of reaction</dt><dd><carlos:encode value='<%= allergy.getOnSetOfReactionDesc() %>' context="html"/></dd>
+                    <dt>Life stage</dt><dd><carlos:encode value='<%= allergy.getLifeStageDesc() %>' context="html"/></dd>
+                    <dt>Age of onset</dt><dd><%= SafeEncode.forHtmlContent(allergy.getAgeOfOnset()) %></dd>
+                    <dt>Entered</dt><dd><%= SafeEncode.forHtmlContent(entered) %></dd>
+                    <dt>Last updated</dt><dd><%= allergy.getLastUpdateDate() == null ? "" : SafeEncode.forHtmlContent(DateUtils.formatDate(allergy.getLastUpdateDate(), request.getLocale())) %></dd>
+                </dl>
+            </details>
+        </article>
+        <% } if (!visible) { %><p class="empty"><fmt:message key="carlosrx.none"/></p><% } %>
+    </section>
+    <c:if test="${param.identifiersUnresolved eq 'true'}">
+        <p id="allergyIdentifiersNotice" role="alert"><fmt:message key="rx.showAllergies.identifiersUnresolved"/></p>
+    </c:if>
+    <div id="allergyRequestStatus" role="alert" aria-live="assertive" style="display:none"></div>
+    <input type="hidden" id="iNKDA" value="<%= nkdaId %>">
+    <input type="hidden" id="hasDrugAllergy" value="<%= hasDrugAllergy %>">
+    <% if (canAddAllergy) { %>
+    <h2><fmt:message key="carlosrx.allergies.add"/></h2>
+    <form action="<%= request.getContextPath() %>/carlosrx/searchAllergy2" id="searchAllergy2" name="searchAllergy2" onsubmit="return submitSearchForm()">
+        <input type="button" class="ControlPushButton" onclick="addCustomNKDA()" value="NKDA" <%= hasDrugAllergy || nkdaId > 0 ? "disabled" : "" %>>
+        <input type="button" class="ControlPushButton" onclick="addPenicillinAllergy()" value="Penicillin">
+        <input type="button" class="ControlPushButton" onclick="addSulfonamideAllergy()" value="Sulfa">
+        <label for="searchString"><fmt:message key="carlosrx.allergies.find"/></label>
+        <div id="allergySearchSelectors">
+            <label><input type="checkbox" name="type4" id="type4" checked>Drug classes</label>
+            <label><input type="checkbox" name="type3" id="type3">Ingredients</label>
+            <label><input type="checkbox" name="type2" id="type2">Generic names</label>
+            <label><input type="checkbox" name="type1" id="type1">Brand names</label>
+            <label><input type="checkbox" id="typeSelectAll">All</label>
+        </div>
+        <div class="find">
+            <input type="text" name="searchString" id="searchString" maxlength="16" autocomplete="off">
+            <input type="button" value="Search" id="searchStringButton" class="ControlPushButton">
+            <input type="button" class="ControlPushButton" onclick="addCustomAllergy()" value="Custom Allergy">
+        </div>
+    </form>
+    <%-- Both server fragments return a table cell. Keep the save form separate from the search form. --%>
+    <table role="presentation">
+        <tr><td id="addAllergyDialogue"></td></tr>
+        <tr><td id="searchResultsContainer"></td></tr>
+    </table>
+    <% } %>
+</main>

@@ -439,10 +439,10 @@
     if (typeof cs.setWidgetKeys === 'function') {
       cs.setWidgetKeys(builtKeys);
     }
-    var rxEnabled = options.carlosRx && options.demographicNo && !template;
+    var showRxLinks = typeof options.carlosRx === 'boolean' && options.demographicNo && !template;
     function chartLayout() {
       var view = cs.layout.normalizeLayout(serverLayout, Object.keys(blocks));
-      if (rxEnabled) {
+      if (showRxLinks) {
         // An empty list still has a first prescription or allergy to add. Respect explicit tuck/off.
         ['medications', 'allergies'].forEach(function (id) {
           if (view.modes[id] === 'auto') view.modes[id] = 'always';
@@ -511,14 +511,17 @@
       var head = el('div', 'cs-block-head');
       boxes[id] = box;
       head.appendChild(el('h3', 'cs-block-title', titles[id] || ''));
-      if (rxEnabled && (id === 'medications' || id === 'allergies')) {
-        var link = el('a', 'cs-rx-link text-reset text-nowrap text-decoration-underline', 'CARLOS Rx');
-        var path = id === 'medications' ? '/carlosrx/prescribe' : '/carlosrx/allergies';
+      if (showRxLinks && (id === 'medications' || id === 'allergies')) {
+        var label = options.carlosRx ? 'CARLOS Rx' : 'Rx';
+        var link = el('a', 'cs-rx-link text-reset text-nowrap text-decoration-underline', label);
+        var path = id === 'medications'
+          ? (options.carlosRx ? '/carlosrx/prescribe' : '/rx/choosePatient')
+          : (options.carlosRx ? '/carlosrx/allergies' : '/rx/showAllergy');
         link.setAttribute('href', options.contextPath + path + '?demographicNo=' + encodeURIComponent(options.demographicNo)
             + (options.chartContext ? '&chartContext=' + encodeURIComponent(options.chartContext) : ''));
         link.setAttribute('target', '_blank');
         link.setAttribute('rel', 'noopener');
-        link.setAttribute('aria-label', (titles[id] || '') + ' — CARLOS Rx');
+        link.setAttribute('aria-label', (titles[id] || '') + ' — ' + label);
         rxLinks.set(id, {head: head, link: link});
       }
       var count = el('span', 'cs-block-count');
