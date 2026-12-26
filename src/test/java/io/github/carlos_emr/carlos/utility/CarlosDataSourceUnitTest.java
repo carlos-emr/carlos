@@ -964,6 +964,36 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldResetAndReuseTheSession_whenReturningAnUncommittedTransaction() throws Exception {
+        try (var pool = singleSlotPool(new AtomicReference<>())) {
+            long original;
+            int isolation;
+            int timeout;
+            try (var lease = pool.getConnection()) {
+                original = sessionId(lease);
+                isolation = lease.getTransactionIsolation();
+                timeout = lease.getNetworkTimeout();
+                lease.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
+                lease.setNetworkTimeout(Runnable::run, 12345);
+                startTransaction(lease);
+                var point = lease.setSavepoint("after_insert");
+                lease.rollback(point);
+                lease.releaseSavepoint(point);
+                lease.setReadOnly(true);
+            }
+            try (var next = pool.getConnection()) {
+                assertThat(sessionId(next)).isEqualTo(original);
+                assertThat(next.getTransactionIsolation()).isEqualTo(isolation);
+                assertThat(next.getNetworkTimeout()).isEqualTo(timeout);
+                assertThat(next.getAutoCommit()).isTrue();
+                assertThat(next.isReadOnly()).isFalse();
+                org.junit.jupiter.api.Assertions.assertNull(next.getWarnings());
+                assertNoRows(next);
+            }
+        }
+    }
+
+    @Test
     void shouldKeepTheSessionReusable_whenAnUncheckedDriverFailureOccursOutsideCleanup() throws Exception {
         var driver = new AtomicReference<Connection>();
         try (var pool = singleSlotPool(driver)) {

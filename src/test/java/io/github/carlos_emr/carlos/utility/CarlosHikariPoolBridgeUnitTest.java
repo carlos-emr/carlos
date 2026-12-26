@@ -99,6 +99,20 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldPreserveWrapperIdentityAndNativeUnwrap_whenGuardingPhysicalConnections() throws Exception {
+        var policy = new CarlosHikariPoolBridge.ReturnPolicy();
+        try (var physical = java.sql.DriverManager.getConnection("jdbc:h2:mem:identity_" + UUID.randomUUID())) {
+            var guarded = policy.guard(physical);
+            assertThat(guarded.equals(guarded)).isTrue();
+            assertThat(guarded.equals(physical)).isFalse();
+            assertThat(guarded.hashCode()).isEqualTo(System.identityHashCode(guarded));
+            assertThat(guarded.toString()).isEqualTo(physical.toString());
+            assertThat(guarded.isWrapperFor(org.h2.jdbc.JdbcConnection.class)).isTrue();
+            assertThat(guarded.unwrap(org.h2.jdbc.JdbcConnection.class)).isSameAs(physical);
+        }
+    }
+
+    @Test
     void shouldKeepJdbcBackReferencesOnTheTrackedLease_whenUsingPooledConnections() throws Exception {
         try (var pool = newH2Pool()) {
             try (var lease = pool.getConnection();
