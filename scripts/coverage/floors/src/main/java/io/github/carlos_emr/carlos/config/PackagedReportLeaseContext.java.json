@@ -1,13 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/config/PackagedReportLeaseContext.java",
-  "kind": "floor",
-  "floor": {
-    "executableLines": 278,
-    "lines": 97.84172661870504,
-    "instructions": 97.68,
-    "branches": 86.5,
-    "sourceBlob": "3bd7c54f18559aa5a2c7a73153c7b33282b6783a"
-  },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/config/PackagedReportLeaseContext.java"
 }

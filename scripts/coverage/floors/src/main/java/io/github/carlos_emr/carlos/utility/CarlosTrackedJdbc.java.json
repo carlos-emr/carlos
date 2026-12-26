@@ -1,13 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/utility/CarlosTrackedJdbc.java",
-  "kind": "floor",
-  "floor": {
-    "executableLines": 744,
-    "lines": 100.0,
-    "instructions": 99.64956992672826,
-    "branches": 90.47619047619048,
-    "sourceBlob": "4415e9acd1d4429237fcb11d904c55679764eebb"
-  },
-  "evidenceSha256": "3bb105783f44d3e32a2dde07c98e97e6f0fa74c8f6dc668b4389045397497f88"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/CarlosTrackedJdbc.java"
 }
