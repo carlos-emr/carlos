@@ -1,4 +1,7 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+/*
+ * Copyright (c) 2026 CARLOS Contributors.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
 'use strict';
 
 // scripts/check-war-container-apis.py refuses a WAR that bundles an API Tomcat 11

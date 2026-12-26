@@ -1,3 +1,8 @@
+<!--
+  SPDX-FileCopyrightText: 2026 CARLOS Contributors
+  SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+
 # CARLOS DOM serialization
 
 [Issue #7429](https://github.com/carlos-emr/carlos/issues/7429) removes Saxon-HE for

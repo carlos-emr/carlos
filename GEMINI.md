@@ -1,3 +1,9 @@
+<!--
+  SPDX-FileCopyrightText: 2025 Magenta Health
+  SPDX-FileCopyrightText: 2026 CARLOS Contributors
+  SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
 # CARLOS EMR - Healthcare Electronic Medical Records System
 
 > **⚠️ DEVCONTAINER ENVIRONMENT NOTICE**
