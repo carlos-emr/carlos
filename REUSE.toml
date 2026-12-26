@@ -130,6 +130,15 @@ path = "pom.xml"
 SPDX-FileCopyrightText = "OSCAR, OpenO EMR and CARLOS contributors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
+[[annotations]]
+path = ".devcontainer/development/config/shared/volumes/carlos.properties"
+SPDX-FileCopyrightText = [
+  "2001-2002 Department of Family Medicine, McMaster University",
+  "2024 OpenOSP",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
 # Magenta Health (and pre-fork Jan 2026 and earlier) JSON configs, sealed lockfiles, and
 # write-protected .github files. Recorded here so JSON stays valid, clean-room seals on
 # dependencies-lock.json and package.json stay intact, and .github/ stays untouched.
