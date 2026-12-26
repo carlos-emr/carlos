@@ -856,14 +856,6 @@
     "optional" : false,
     "integrity" : "sha512:w7SiUkGjdv3JLUz+p7bu9udEaczX15M5CvaIJrcWBBrxHvWmHDLxZoJ1EvoHXriGVcjh4TfL/2OX1j/mCBtcIA=="
   }, {
-    "groupId" : "net.sf.saxon",
-    "artifactId" : "Saxon-HE",
-    "version" : "11.6",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:aB39gmLHBZ26IMMsCgHPiqcW6rNNMn96REIa/lqyVtsM7f2VFt9v7oRIJypmhfk3FTi7Vc95LSKCaeXgCt0FDg=="
-  }, {
     "groupId" : "net.shibboleth",
     "artifactId" : "shib-networking",
     "version" : "9.2.3",
@@ -2544,23 +2536,6 @@
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:QApQkuO0a5toOe+E0xhFuINg+YBTy356usoUdy3R5vZWFxvBfey1gO1n+4xDXfNMBJsWfkMYdyWdTjpUaIgNPA=="
-  }, {
-    "groupId" : "org.xmlresolver",
-    "artifactId" : "xmlresolver",
-    "version" : "5.2.1",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:IL8iZzDo/BH6xlm0wBzKH5rTwTHyV++4vU9fuCJWwRYd7bWhhITmH4wvyCmHGNcKKGBUU49qRtXuiPO7FlwLuw==",
-    "classifier" : "data"
-  }, {
-    "groupId" : "org.xmlresolver",
-    "artifactId" : "xmlresolver",
-    "version" : "5.2.1",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:/c+DrZr+2pFneo0VcZHc1HkGA1KXwHqONHJAnLuoNXLVngUKUCPRr55YJi5wSyIVoLXMoSI1RH2xFYwwRZg4nA=="
   }, {
     "groupId" : "wsdl4j",
     "artifactId" : "wsdl4j",

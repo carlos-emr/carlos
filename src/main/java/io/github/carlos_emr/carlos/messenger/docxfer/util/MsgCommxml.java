@@ -35,7 +35,6 @@ import java.io.StringReader;
 
 import org.apache.commons.codec.binary.Base64;
 import io.github.carlos_emr.carlos.util.UtilXML;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import org.w3c.dom.Document;

@@ -15,7 +15,7 @@
 #
 # CARLOS EMR Project
 # https://github.com/carlos-emr/carlos
-"""Refuse a CARLOS WAR that bundles an API Tomcat 11 supplies itself.
+"""Refuse duplicate Tomcat APIs, Saxon and class-path JAXP transformers.
 
 Tomcat always loads jakarta.el, jakarta.servlet, jakarta.annotation and its own
 org.apache.* packages from its lib/ directory, so a copy in WEB-INF/lib is never
@@ -32,7 +32,8 @@ Usage:
     check-war-container-apis.py [--rules FILE] WAR_OR_EXPLODED_WEBAPP...
 
 Exit status: 0 clean, 1 a container API or competing implementation is
-bundled (or JSTL is missing), 2 the input or the rules file is unusable.
+bundled (including Saxon or a JAXP transformer), or JSTL is missing.
+2 means the input or the rules file is unusable.
 """
 
 import argparse
@@ -97,6 +98,7 @@ def container_package(entry, rules):
 def inspect_entries(origin, entries, rules, findings, found_required):
     """Record container classes and competing service files among one archive's entries."""
     packages = set()
+    saxon = False
     for entry in entries:
         package = container_package(entry, rules)
         if package:
@@ -104,8 +106,14 @@ def inspect_entries(origin, entries, rules, findings, found_required):
         if entry in rules["containerServices"]:
             findings.append(f"{origin}: {entry} installs a competing container implementation")
         name = VERSIONED.sub("", entry)
+        if name.startswith("net/sf/saxon/"):
+            saxon = True
+        if name == "META-INF/services/javax.xml.transform.TransformerFactory":
+            findings.append(f"{origin}: {name} overrides the JDK transformer")
         if name in rules["requiredClasses"]:
             found_required.add(name)
+    if saxon:
+        findings.append(f"{origin}: bundles net/sf/saxon/")
     for package in sorted(packages):
         findings.append(f"{origin}: bundles container package {package.rstrip('/').replace('/', '.')}")
 
@@ -203,7 +211,8 @@ def main(argv=None):
         return 2
     if status:
         print("Container APIs belong to Tomcat: give the dependency <scope>provided</scope> "
-              "(see docs/container-provided-apis.md).", file=sys.stderr)
+              "(see docs/container-provided-apis.md). Exclude Saxon and JAXP transformer providers entirely.",
+              file=sys.stderr)
     return status
 
 

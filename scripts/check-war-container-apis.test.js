@@ -85,6 +85,18 @@ test('a WAR that ships JSTL and only application classes passes', () => withTemp
   assert.match(result.stdout, /^PASS .*carlos\.war: 5 jars, no container-supplied API bundled, JSTL present$/m);
 }));
 
+test('Saxon and other JAXP transformer providers are refused even inside unrelated jars', () => withTempDir(directory => {
+  for (const exploded of [false, true]) {
+    const artifact = build({ path: path.join(directory, exploded ? 'webapp' : 'carlos.war'), exploded,
+      jars: { ...JSTL, 'bundle.jar': ['META-INF/versions/21/net/sf/saxon/Version.class'],
+        'other.jar': ['META-INF/services/javax.xml.transform.TransformerFactory'] } });
+    const result = check(artifact);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /bundle\.jar: bundles net\/sf\/saxon\//);
+    assert.match(result.stderr, /other\.jar: .*TransformerFactory overrides the JDK transformer/);
+  }
+}));
+
 test('the EL 5 API jar that issue #5416 found is refused by name and package', () => withTempDir(directory => {
   const war = build({ path: path.join(directory, 'carlos.war'),
     jars: { ...JSTL, 'jakarta.el-api-5.0.1.jar': ['jakarta/el/ELContext.class', 'jakarta/el/ExpressionFactory.class'] } });
