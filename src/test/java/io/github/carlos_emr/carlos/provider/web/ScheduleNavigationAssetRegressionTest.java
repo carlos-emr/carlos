@@ -455,7 +455,40 @@ class ScheduleNavigationAssetRegressionTest {
     }
 
     @Test
-    @DisplayName("legacy zoom and week navigation keep the explicit route, safe URI encoding, review(), Alt+C, and Quick Search")
+    @DisplayName("a single-provider week keeps its name length and details even with five or more providers in the picker")
+    void shouldKeepSingleProviderFormatting_whenWeekPickerListsALargeGroup() throws IOException {
+        String day = normalizeWhitespace(Files.readString(APPOINTMENT_PROVIDER_DAY_JSP, StandardCharsets.UTF_8));
+
+        assertThat(day).containsSubsequence(
+                "len = lenLimitedS = lenLimitedL = NameLength;",
+                "if (!isWeekView && NameLength <= 0) {",
+                "int visibleProviderCount = showAll ? numProvider : numAvailProvider;",
+                "if (visibleProviderCount >= 5) { lenLimitedL = 2;",
+                "int navView = view;",
+                "String viewString =",
+                "if (isWeekView) { view = 1;",
+                "len = bFirstTimeRs&&!bFirstFirstR?lenLimitedS:lenLimitedL;");
+    }
+
+    @Test
+    @DisplayName("a zoomed Quick Search opens the slot provider's schedule and booking popup together")
+    void shouldZoomToSlotProvider_whenQuickSearchFindsAnotherProvidersSlot() throws IOException {
+        String day = normalizeWhitespace(Files.readString(APPOINTMENT_PROVIDER_DAY_JSP, StandardCharsets.UTF_8));
+
+        assertThat(day).containsSubsequence(
+                "sessionStorage.setItem('carlosPendingAppt'",
+                "providerNo: slot.providerNo,",
+                "var navUrl =",
+                "encodeURIComponent(scheduleView)",
+                "encodeURIComponent(slot.providerNo)",
+                "if (scheduleView === '1') {",
+                "navUrl += '&curProvider=' + encodeURIComponent(slot.providerNo) + '&scheduleView=legacy';",
+                "window.location.href = navUrl;",
+                "buildApptUrl(ctx2, pending.demographicNo, pending.providerNo,");
+    }
+
+    @Test
+    @DisplayName("legacy zoom and week navigation keep the explicit route, safe URI encoding, review(), and Alt+C")
     void shouldPreserveResolvedLegacyView_whenChangingDatesOrUpdatingStatus() throws IOException {
         String day = normalizeWhitespace(Files.readString(APPOINTMENT_PROVIDER_DAY_JSP, StandardCharsets.UTF_8));
         assertThat(day).containsSubsequence(
@@ -474,15 +507,12 @@ class ScheduleNavigationAssetRegressionTest {
                 "if (legacyZoom != null) {",
                 "viewString += \"&scheduleView=legacy\";",
                 "id=\"scheduleView\" value=\"<carlos:encode value='<%= String.valueOf(navView) %>' context=\"htmlAttribute\"/>\"",
-                "id=\"scheduleCurProvider\"",
-                "id=\"scheduleLegacyRoute\"",
                 "(day-7):(day-1)%><%=viewString%>",
                 "String calendarView = legacyZoom == null ? \"&view=0\" : viewString;",
                 "URLEncoder.encode(calendarView + \"&displaymode=day&dboperation=searchappointmentday&viewall=\" + encodedCalendarViewAll",
                 "(day+7):(day+1)%><%=viewString%>",
                 "<%=viewString.substring(1)%>",
-                "case <fmt:message key=\"global.calendarShortcut\"/> : popupOscarRx(425, 430, '<carlos:encode value='<%= calendarUrl %>' context=\"javaScript\"/>');",
-                "var targetView = (scheduleView === '1' && scheduleCurProvider) ? '1' : '0';");
+                "case <fmt:message key=\"global.calendarShortcut\"/> : popupOscarRx(425, 430, '<carlos:encode value='<%= calendarUrl %>' context=\"javaScript\"/>');");
 
         String script = Files.readString(SCHEDULE_PAGE_SCRIPT, StandardCharsets.UTF_8);
         assertThat(script).containsSubsequence(

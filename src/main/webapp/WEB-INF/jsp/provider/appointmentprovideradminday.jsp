@@ -760,31 +760,23 @@
                     curProvider_no = new String[]{loggedInInfo1.getLoggedInProviderNo()};  //[numProvider];
                     curProviderName = new String[]{(userlastname + ", " + userfirstname)}; //[numProvider];
                 } else {
-                    if (request.getParameter("viewall") != null && request.getParameter("viewall").equals("1")) {
-                        if (numProvider >= 5) {
+                    // In a week these providers populate the picker, not parallel day columns.
+                    // Only a group day without a custom name length needs column-based limits.
+                    if (!isWeekView && NameLength <= 0) {
+                        boolean showAll = "1".equals(viewall);
+                        int visibleProviderCount = showAll ? numProvider : numAvailProvider;
+                        if (visibleProviderCount >= 5) {
                             lenLimitedL = 2;
                             lenLimitedS = 3;
-                        }
-                    } else {
-                        if (numAvailProvider >= 5) {
-                            lenLimitedL = 2;
-                            lenLimitedS = 3;
-                        }
-                        if (numAvailProvider == 2) {
+                        } else if (!showAll && numAvailProvider == 2) {
                             lenLimitedL = 20;
                             lenLimitedS = 10;
                             len = 20;
-                        }
-                        if (numAvailProvider == 1) {
+                        } else if (!showAll && numAvailProvider == 1) {
                             lenLimitedL = 30;
                             lenLimitedS = 30;
                             len = 30;
                         }
-                    }
-                    if (NameLength > 0) {
-                        //if a custom maximum patient name has been set (NameLength variable)
-                        //use that configured nameLength variable to override the length  
-                        len = lenLimitedS = lenLimitedL = NameLength;
                     }
                     curProvider_no = new String[numProvider];
                     curProviderName = new String[numProvider];
@@ -840,13 +832,7 @@
             numProvider++;
         }
 
-        //the view parameter controls how much information is displayed for each appointment such as the name and the E | M | R links. It is normally set in the URL parameter
-        //an edge case has been identified where there's likely room to show more data, but because view is set to 0, it's not.
-        //author did not feel confident that he could update all references correctly, without introducing regression.
-        //instead, this next section of code explicitly sets view=1 (so more data) in the identified edge case
-
-        //later in the code there is a complex inline ternary function that uses view as a parameter.
-        //the following code "caches" the result of this function (as viewString) before setting view=1
+        // Capture navigation before choosing how much appointment detail to render.
         int navView = view;
         String resolvedCurProvider = (authorizedTarget != null && !isWeekView) ? authorizedTarget.providerNo() : null;
         String resolvedCurProviderName = (authorizedTarget != null && !isWeekView) ? authorizedTarget.name() : null;
@@ -860,9 +846,10 @@
             viewString += "&scheduleView=legacy";
         }
 
-        //Edge case: If the 'displaymode' is set to 'day' and 'viewall' is not equal to 1, then 'view' will be set to 1 to display all links.
-        //This is believe to be a situation where there's only a single clinician displayed, so there should be enough space to display all of the data
-        if ("day".equals(request.getParameter("displaymode")) && !"1".equals(request.getParameter("viewall"))) {
+        // A week shows one provider even when the picker lists a large group.
+        if (isWeekView) {
+            view = 1;
+        } else if ("day".equals(request.getParameter("displaymode")) && !"1".equals(request.getParameter("viewall"))) {
             view = 1;
 
             //when view=1, curProvider_no and curProviderName need to be set as well
@@ -912,8 +899,6 @@
     <%-- Current schedule view parameters needed to rebuild the navigation URL after finding a slot --%>
     <input type="hidden" id="scheduleViewAll" value="<carlos:encode value='<%= request.getParameter("viewall") != null ? request.getParameter("viewall") : "1" %>' context="htmlAttribute"/>"/><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
     <input type="hidden" id="scheduleView" value="<carlos:encode value='<%= String.valueOf(navView) %>' context="htmlAttribute"/>"/>
-    <input type="hidden" id="scheduleCurProvider" value="<carlos:encode value='<%= (navView == 1 && resolvedCurProvider != null) ? resolvedCurProvider : "" %>' context="htmlAttribute"/>"/>
-    <input type="hidden" id="scheduleLegacyRoute" value="<carlos:encode value='<%= legacyZoom != null ? "legacy" : "" %>' context="htmlAttribute"/>"/>
 
     <div id="fixedHeaderWrapper">
     <table id="firstTable" class="noprint">
@@ -2671,8 +2656,6 @@
         // var scheduleVisibleProviderNos = document.getElementById('scheduleVisibleProviderNos').value; // Reserved for future multi-provider slot search
         var scheduleViewAll = document.getElementById('scheduleViewAll').value;
         var scheduleView = document.getElementById('scheduleView').value;
-        var scheduleCurProvider = (document.getElementById('scheduleCurProvider') || {value: ''}).value;
-        var scheduleLegacyRoute = (document.getElementById('scheduleLegacyRoute') || {value: ''}).value;
 
         <%-- OWASP-encode each i18n message for JavaScript string context --%>
         <fmt:message var="qsNoPatientsFound"    key="provider.appointmentProviderAdminDay.quickSearch.noPatientsFound"/>
@@ -2992,22 +2975,19 @@
                         return;
                     }
 
-                    // Navigate the schedule to the next available day (include provider_no to preserve schedule context)
-                    var targetView = (scheduleView === '1' && scheduleCurProvider) ? '1' : '0';
+                    // Keep a group day grouped. A zoom must show the same provider as the booking popup.
                     var navUrl = '<%= request.getContextPath() %>/provider/providercontrol'
                         + '?year='          + encodeURIComponent(String(slot.year))
                         + '&month='         + encodeURIComponent(String(slot.month))
                         + '&day='           + encodeURIComponent(String(slot.day))
-                        + '&view='          + encodeURIComponent(targetView)
+                        + '&view='          + encodeURIComponent(scheduleView)
                         + '&displaymode=day'
                         + '&dboperation=searchappointmentday'
                         + '&viewall='       + encodeURIComponent(scheduleViewAll)
                         + '&provider_no='   + encodeURIComponent(slot.providerNo);
-                    if (targetView === '1') {
-                        navUrl += '&curProvider=' + encodeURIComponent(scheduleCurProvider);
-                        if (scheduleLegacyRoute === 'legacy') {
-                            navUrl += '&scheduleView=legacy';
-                        }
+                    if (scheduleView === '1') {
+                        // Let the server check the slot provider before overriding a saved provider.
+                        navUrl += '&curProvider=' + encodeURIComponent(slot.providerNo) + '&scheduleView=legacy';
                     }
                     window.location.href = navUrl;
                 })
