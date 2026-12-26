@@ -180,11 +180,11 @@ class MappedStore implements FormBackend {
         values.add(demographicNo);
         values.add(layout.source().key());
         values.add(demographicNo);
-        return Optional.ofNullable((Number) persistence.nativeQuery("SELECT " + id + " FROM " + table.quoted() + " t WHERE t." + layout.record().patient().quoted() + " = ?"
+        return persistence.optionalScalar("SELECT " + id + " FROM " + table.quoted() + " t WHERE t." + layout.record().patient().quoted() + " = ?"
                 + String.join("", match.keySet().stream().map(column -> " AND " + column.is()).toList())
                 + " AND NOT EXISTS (SELECT 1 FROM native_form_ledger l WHERE l.native_table = ? AND l.demographic_no = ? AND l.source_id = " + id + ")"
                 + " AND NOT EXISTS (SELECT 1 FROM native_form_instance i WHERE i.source_key = ? AND i.source_record_id = " + id + " AND i.demographic_no = ?)"
-                + " ORDER BY " + (dated ? "t." + edited.quoted() + " DESC, " : "") + id + " DESC LIMIT 1", values).getSingleResultOrNull()).map(Number::intValue);
+                + " ORDER BY " + (dated ? "t." + edited.quoted() + " DESC, " : "") + id + " DESC LIMIT 1", values, Number.class).map(Number::intValue);
     }
 
     @Override

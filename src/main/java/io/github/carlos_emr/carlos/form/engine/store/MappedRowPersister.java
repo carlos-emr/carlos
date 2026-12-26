@@ -511,8 +511,8 @@ class MappedRowPersister {
             String differences = String.join(",", IntStream.range(0, copied.size())
                     .mapToObj(i -> "IF(" + copied.get(i).same("n", "b") + ",NULL,'" + i + "')").toList());
             String id = layout.record().owner().quoted();
-            String different = (String) persistence.nativeQuery("SELECT CONCAT_WS(','," + differences + ") FROM " + table.quoted() + " n JOIN " + table.quoted() + " b ON b." + id + " = ? WHERE n." + id + " = ?",
-                    List.of(revision.base().ref().id(), this.id)).getSingleResult();
+            String different = persistence.scalar("SELECT CONCAT_WS(','," + differences + ") FROM " + table.quoted() + " n JOIN " + table.quoted() + " b ON b." + id + " = ? WHERE n." + id + " = ?",
+                    List.of(revision.base().ref().id(), this.id), String.class);
             if (!different.isEmpty()) throw altered(String.join(", ", List.of(different.split(",")).stream().map(i -> copied.get(Integer.parseInt(i)).name()).toList()));
         }
 

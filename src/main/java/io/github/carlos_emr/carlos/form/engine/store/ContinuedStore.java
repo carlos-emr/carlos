@@ -162,8 +162,8 @@ class ContinuedStore implements FormBackend {
     private void requireOwnChart(MappedLayout layout, int demographicNo, RevisionDao.Row row) {
         if (row.continued() == 0) return;
         var rows = layout.record();
-        int elsewhere = ((Number) persistence.nativeQuery("SELECT COUNT(*) FROM " + rows.table().quoted() + " WHERE " + rows.owner().quoted() + " = ? AND NOT (" + rows.patient().quoted() + " <=> ?)",
-                List.of(row.continued(), demographicNo)).getSingleResult()).intValue();
+        int elsewhere = persistence.scalar("SELECT COUNT(*) FROM " + rows.table().quoted() + " WHERE " + rows.owner().quoted() + " = ? AND NOT (" + rows.patient().quoted() + " <=> ?)",
+                List.of(row.continued(), demographicNo), Number.class).intValue();
         if (elsewhere > 0) throw new StoreRefusal(Code.UNAVAILABLE, "The record continues a row of source " + layout.source().key() + " that is in another chart");
     }
 

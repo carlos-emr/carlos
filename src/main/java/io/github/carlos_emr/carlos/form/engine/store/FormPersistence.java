@@ -25,8 +25,10 @@ import jakarta.persistence.PersistenceException;
 import jakarta.persistence.Query;
 import jakarta.persistence.Tuple;
 import java.util.List;
+import java.util.Optional;
 import java.util.StringJoiner;
 import java.util.function.Supplier;
+import org.hibernate.Session;
 import org.hibernate.exception.SQLGrammarException;
 import org.hibernate.query.NativeQuery;
 import org.springframework.dao.DataAccessException;
@@ -55,8 +57,18 @@ class FormPersistence {
         return entity;
     }
 
-    Query nativeQuery(String statement, List<?> values) {
-        return bind(em.createNativeQuery(statement), values);
+    private Query tupleQuery(String statement, List<?> values) {
+        return bind(em.createNativeQuery(statement, Tuple.class), values);
+    }
+
+    <T> T scalar(String statement, List<?> values, Class<T> type) {
+        var row = (Tuple) tupleQuery(statement, values).getSingleResult();
+        return row.get(0, type);
+    }
+
+    <T> Optional<T> optionalScalar(String statement, List<?> values, Class<T> type) {
+        var row = (Tuple) tupleQuery(statement, values).getSingleResultOrNull();
+        return Optional.ofNullable(row).map(result -> result.get(0, type));
     }
 
     static <Q extends Query> Q bind(Q query, List<?> values) {
@@ -66,7 +78,7 @@ class FormPersistence {
 
     @SuppressWarnings("unchecked")
     List<Tuple> rows(String statement, List<?> values) {
-        return bind(em.createNativeQuery(statement, Tuple.class), values).getResultList();
+        return tupleQuery(statement, values).getResultList();
     }
 
     /** Explicit string scalars keep CHAR(1) empty strings distinct from nulls, including in XML copies. */
@@ -96,7 +108,10 @@ class FormPersistence {
     }
 
     int update(String statement, List<?> values) {
-        return nativeQuery(strictMutation(statement, sessionMode()), values).executeUpdate();
+        // Use the caller's Hibernate session and a mutation-only query for the statement-scoped SQL mode.
+        var mutation = em.unwrap(Session.class).createNativeMutationQuery(strictMutation(statement, sessionMode()));
+        for (int i = 0; i < values.size(); i++) mutation.setParameter(i + 1, values.get(i));
+        return mutation.executeUpdate();
     }
 
     /** The id is read on the same transaction-bound connection. Child rows need no generated key. */
