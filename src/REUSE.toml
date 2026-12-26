@@ -1,3 +1,4 @@
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 version = 1
 
 # Images made for CARLOS in 2026, which cannot carry a notice of their own.
@@ -357,6 +358,23 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "GPL-2.0-or-later"
 
+# Spring bean definitions inherited from OSCAR through OpenO. The original
+# definitions predate CARLOS (69c9d5578d6, e7b3410e905, 35e70db49f5,
+# 0c21373b36a and 29483e00657). Retain the GPL for the combined files.
+[[annotations]]
+path = [
+  "main/resources/applicationContext.xml",
+  "main/resources/applicationContextJobs.xml",
+  "main/resources/applicationContextREST.xml",
+  "main/resources/spring_jpa.xml",
+  "main/resources/spring_ws.xml",
+]
+SPDX-FileCopyrightText = [
+  "OSCAR and OpenO EMR contributors",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
 # Application files written for CARLOS in 2026 that stay as they are: JSON cannot hold a comment,
 # the letter templates and their help page are copied to each clinic and recognized by checksum,
 # the starter letter is offered for download, and the service file is part of the CDS import
@@ -386,6 +404,7 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 # checksum that a test or the clean-room evidence holds. A new sample is added here by name.
 [[annotations]]
 path = [
+  "test/resources/advised-methods.txt",
   "test/resources/cds-export/legacy-job-document-v1.json",
   "test/resources/cds-export/legacy-medication-preparation-duration-days.json",
   "test/resources/cds-spec/coverage.json",

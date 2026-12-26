@@ -1,3 +1,4 @@
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 version = 1
 
 # Repository settings, CI/tooling definitions, and AI instructions written for CARLOS in 2026.
@@ -121,6 +122,16 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 [[annotations]]
 path = ["debian/chromium.pin", "debian/fetch-chromium.sh"]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# The build file descends from OSCAR's Maven conversion (69c9d5578d6).
+# This entry covers the file itself. The licenses element describes the project.
+[[annotations]]
+path = "pom.xml"
+SPDX-FileCopyrightText = [
+  "OSCAR and OpenO EMR contributors",
+  "2026 CARLOS Contributors",
+]
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
 # Magenta Health (and pre-fork Jan 2026 and earlier) JSON configs, sealed lockfiles, and
