@@ -160,7 +160,7 @@ public final class XmlUtils {
      * @throws IllegalArgumentException if the critical ACCESS_EXTERNAL_DTD attribute cannot be set
      */
     public static TransformerFactory createSecureTransformerFactory() {
-        TransformerFactory tf = TransformerFactory.newInstance();
+        TransformerFactory tf = TransformerFactory.newDefaultInstance();
         // Critical protection — fail closed if it cannot be applied
         tf.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
         // Defense-in-depth — warn if unavailable

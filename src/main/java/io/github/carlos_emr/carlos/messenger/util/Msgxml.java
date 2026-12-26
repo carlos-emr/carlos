@@ -31,12 +31,8 @@
 package io.github.carlos_emr.carlos.messenger.util;
 
 import java.io.StringReader;
-import java.io.StringWriter;
 
-import javax.xml.transform.Transformer;
-import javax.xml.transform.dom.DOMSource;
-import javax.xml.transform.stream.StreamResult;
-
+import io.github.carlos_emr.carlos.util.UtilXML;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import org.w3c.dom.Document;
@@ -113,28 +109,14 @@ public class Msgxml {
 
     /**
      * Converts an XML document to its string representation.
-     * Uses JAXP Transformer to serialize the document to XML text format.
+     * Uses the CARLOS wire format.
      * 
      * @param xmlDoc Document the XML document to convert to string
      * @return String the XML document as a string, or empty string if transformation fails
      * @since 2003
      */
     public static String toXML(Document xmlDoc) {
-        StringWriter ret = new StringWriter();
-
-        // Set up DOM source and string result for transformation
-        DOMSource src = new DOMSource(xmlDoc);
-        StreamResult rslt = new StreamResult(ret);
-
-        try {
-            // Transform the document to string representation
-            Transformer trans = XmlUtils.createSecureTransformerFactory().newTransformer();
-            trans.transform(src, rslt);
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
-        }
-
-        return ret.toString();
+        return UtilXML.toXML(xmlDoc);
     }
 
     /**

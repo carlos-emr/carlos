@@ -1,0 +1,165 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+import io.github.carlos_emr.carlos.utility.xml.DomXml;
+
+import java.io.ByteArrayOutputStream;
+import java.io.StringReader;
+import java.io.StringWriter;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Path;
+import java.util.Random;
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.transform.OutputKeys;
+import javax.xml.transform.Transformer;
+import javax.xml.transform.TransformerException;
+import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamResult;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.xml.sax.InputSource;
+
+/** Standalone release check for #7429. The old provider is never on the application class path. */
+public class CompareDomXml {
+    private static final String[] VALUES = {
+        "", " ", "\n  ", "\t", "a", "A&B<>'\"", "é😀", "\r\n\t", "\0", "\u007f\u008a\u009f\u2028",
+        "a\0b\013c\fd", "a\0b\0c\013", "\013\f\037", "\ufffe\uffff", "x".repeat(62), "a\nb", "  text ", "😀".repeat(24)
+    };
+    private static final String[] XML = {
+        "<labUploadResult><outcome>uploaded</outcome><audit>success</audit></labUploadResult>",
+        "<riskFactors><section><!--c--><risk name='risk1' href='https://example.org/long/path/for/a/wrapped/value'>Text</risk></section></riskFactors>",
+        "<root><item value='&quot; &amp; &#x9;'/></root>",
+        "<Results><Row><Column name='a'>a&#xD;b</Column></Row></Results>",
+        "<r xmlns='urn:r' xmlns:t='urn:t'><t:e a='1' t:x='2'><n/></t:e></r>",
+        "<r xmlns:x='x' xmlns:a='a'><x:e xmlns:x='y' a:b='c'><x:f/></x:e></r>",
+        "<r xmlns='a'><c xmlns=''><b/></c></r>",
+        "<r xml:space='preserve'><e xml:space='default'> <z/> <b/></e></r>",
+        "<r>  <c><!--c--><n/>text<p/></c>\n</r>",
+        "<r xmlns='a' xmlns:q='q'><c xmlns='b'><n xmlns:q='p' q:x='3'/></c></r>"
+    };
+    private final DocumentBuilder aware = DocumentBuilderFactory.newDefaultNSInstance().newDocumentBuilder();
+    private final DocumentBuilder plain = DocumentBuilderFactory.newDefaultInstance().newDocumentBuilder();
+    private final TransformerFactory oracle;
+    private int checked;
+    private int differences;
+
+    private CompareDomXml(ClassLoader loader) throws Exception {
+        oracle = TransformerFactory.newInstance("net.sf.saxon.TransformerFactoryImpl", loader);
+        if (!"11.6".equals(loader.loadClass("net.sf.saxon.Version").getMethod("getProductVersion").invoke(null))) {
+            throw new IllegalArgumentException("Expected the 11.6 oracle");
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path repo = Path.of(args[0]);
+        URL[] jars = {
+            repo.resolve("net/sf/saxon/Saxon-HE/11.6/Saxon-HE-11.6.jar").toUri().toURL(),
+            repo.resolve("org/xmlresolver/xmlresolver/5.2.1/xmlresolver-5.2.1.jar").toUri().toURL(),
+            repo.resolve("org/xmlresolver/xmlresolver/5.2.1/xmlresolver-5.2.1-data.jar").toUri().toURL()
+        };
+        try (var loader = new URLClassLoader(jars, ClassLoader.getPlatformClassLoader())) {
+            var comparison = new CompareDomXml(loader);
+            for (long seed : new long[]{7429, 202608}) {
+                comparison.run(seed, args.length > 1 ? Integer.parseInt(args[1]) : 10000);
+            }
+            System.out.printf("%d comparisons, %d differences%n", comparison.checked, comparison.differences);
+            if (comparison.differences != 0) {
+                throw new AssertionError("XML output differs");
+            }
+        }
+    }
+
+    private void run(long seed, int count) throws Exception {
+        Random random = new Random(seed);
+        String[] malformed = {"a\ud800b", "a\udc00b", "\ud800", "\udc00", "a\ud800", "\ud800\ud800"};
+        for (int i = 0; i < count; i++) {
+            boolean parsed = i % 3 == 0;
+            DocumentBuilder builder = random.nextBoolean() ? aware : plain;
+            Document doc = parsed ? builder.parse(new InputSource(new StringReader(XML[random.nextInt(XML.length)])))
+                    : builder.newDocument();
+            if (!parsed) {
+                doc.appendChild(doc.createComment("before"));
+                doc.appendChild(doc.createProcessingInstruction("input", "data"));
+                doc.appendChild(element(doc, random, 0, i % 3 == 1));
+                doc.appendChild(doc.createProcessingInstruction("end", ""));
+                doc.appendChild(doc.createComment("after"));
+            }
+            if (i < malformed.length * 2) {
+                doc = plain.newDocument();
+                Element e = doc.createElement("r");
+                doc.appendChild(e);
+                if (i % 2 == 0) {
+                    e.setAttribute("a", malformed[i / 2]);
+                } else {
+                    e.setTextContent(malformed[i / 2]);
+                }
+            }
+            Element root = doc.getDocumentElement();
+            Node source = switch (random.nextInt(3)) {
+                case 0 -> doc;
+                case 1 -> root;
+                default -> root.getFirstChild() instanceof Element child ? child : root;
+            };
+            for (boolean indent : new boolean[]{false, true}) {
+                for (boolean bytes : new boolean[]{false, true}) {
+                    compare(source, indent, bytes, seed, i);
+                }
+            }
+        }
+    }
+
+    private static Element element(Document doc, Random random, int depth, boolean ns) {
+        Element e = ns ? doc.createElementNS("urn:" + random.nextInt(3), random.nextBoolean() ? "e" : "p:e")
+                : doc.createElement("row");
+        if (random.nextInt(10) == 0) {
+            e.setAttributeNS("http://www.w3.org/XML/1998/namespace", "xml:space", "preserve");
+        }
+        int attributes = random.nextInt(5);
+        for (int i = 0; i < attributes; i++) {
+            String value = VALUES[random.nextInt(VALUES.length)];
+            if (ns && random.nextBoolean()) {
+                e.setAttributeNS("urn:q", "q:a" + i, value);
+            } else {
+                e.setAttribute("a" + i, value);
+            }
+        }
+        int children = random.nextInt(7);
+        for (int i = 0; i < children; i++) {
+            String value = VALUES[random.nextInt(VALUES.length)];
+            e.appendChild(switch (random.nextInt(depth < 3 ? 7 : 5)) {
+                case 0 -> doc.createComment("comment");
+                case 1 -> doc.createProcessingInstruction("note", "value");
+                case 2 -> doc.createCDATASection(value);
+                case 3, 4 -> doc.createTextNode(value);
+                default -> element(doc, random, depth + 1, ns);
+            });
+        }
+        return e;
+    }
+
+    private void compare(Node node, boolean indent, boolean bytes, long seed, int index) throws Exception {
+        Transformer transformer = oracle.newTransformer();
+        transformer.setOutputProperty(OutputKeys.INDENT, indent ? "yes" : "no");
+        StringWriter writer = new StringWriter();
+        ByteArrayOutputStream stream = new ByteArrayOutputStream();
+        Object expected;
+        try {
+            transformer.transform(new DOMSource(node), bytes ? new StreamResult(stream) : new StreamResult(writer));
+            expected = bytes ? stream.toByteArray() : writer.toString();
+        } catch (TransformerException | IndexOutOfBoundsException | IllegalStateException refused) {
+            expected = null;
+        }
+        Object actual;
+        try {
+            actual = bytes ? DomXml.utf8(node, indent) : DomXml.serialize(node, indent);
+        } catch (TransformerException refused) {
+            actual = null;
+        }
+        checked++;
+        if (!java.util.Objects.deepEquals(expected, actual) && differences++ < 8) {
+            System.out.printf("seed %d index %d indent %b bytes %b%n[%s]%n[%s]%n", seed, index, indent, bytes, expected, actual);
+        }
+    }
+}

@@ -35,16 +35,13 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.IOException;
 import java.io.StringReader;
-import java.io.StringWriter;
 import java.util.Properties;
-
-import javax.xml.transform.Transformer;
-import javax.xml.transform.dom.DOMSource;
-import javax.xml.transform.stream.StreamResult;
+import javax.xml.transform.TransformerException;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.xml.DomXml;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -82,31 +79,16 @@ public class UtilXML {
     }
 
     public static String toXML(Document xmlDoc) {
-        StringWriter ret = new StringWriter();
-        DOMSource src = new DOMSource(xmlDoc);
-        StreamResult rslt = new StreamResult(ret);
-        try {
-            Transformer trans = XmlUtils.createSecureTransformerFactory().newTransformer();
-            //trans.setOutputProperty(OutputKeys.INDENT, "yes");
-            //trans.setOutputProperty("{http://xml.apache.org/xslt}baseIndent-amount", "1");
-            trans.transform(src, rslt);
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
-        }
-        return ret.toString();
+        return toXML((Node) xmlDoc);
     }
 
     public static String toXML(Node xmlDoc) {
-        StringWriter ret = new StringWriter();
-        DOMSource src = new DOMSource(xmlDoc);
-        StreamResult rslt = new StreamResult(ret);
         try {
-            Transformer trans = XmlUtils.createSecureTransformerFactory().newTransformer();
-            trans.transform(src, rslt);
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
+            return DomXml.serialize(xmlDoc, false);
+        } catch (TransformerException e) {
+            MiscUtils.getLogger().error("Unable to serialize XML", e);
+            return "";
         }
-        return ret.toString();
     }
 
     public static Document parseXML(String xmlInput) {
@@ -134,19 +116,19 @@ public class UtilXML {
 
 
     public static String getText(Node node) {
-        String ret = "";
-        if (node.hasChildNodes()) {
-
-            for (int i = 0; i < node.getChildNodes().getLength(); i++) {
-                Node sub = node.getChildNodes().item(i);
-                if (sub.getNodeType() == 3)
-                    ret += sub.getNodeValue();
-                if (sub.getNodeType() == 1)
-                    ret += toXML(sub);
+        StringBuilder result = new StringBuilder();
+        for (Node child = node.getFirstChild(); child != null; child = child.getNextSibling()) {
+            if (child.getNodeType() == Node.TEXT_NODE) {
+                result.append(child.getNodeValue());
+            } else if (child.getNodeType() == Node.ELEMENT_NODE) {
+                String xml = toXML(child);
+                if (xml.isEmpty()) {
+                    return "";
+                }
+                result.append(xml);
             }
-
         }
-        return ret;
+        return result.toString();
     }
 
     public static void setText(Node node, String text) {

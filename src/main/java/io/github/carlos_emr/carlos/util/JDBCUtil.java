@@ -31,7 +31,6 @@
 package io.github.carlos_emr.carlos.util;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -47,11 +46,7 @@ import java.util.Set;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
-import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerException;
-import javax.xml.transform.TransformerFactory;
-import javax.xml.transform.dom.DOMSource;
-import javax.xml.transform.stream.StreamResult;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
@@ -59,6 +54,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.xml.DomXml;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -116,20 +112,7 @@ public class JDBCUtil {
     public static void saveAsXML(Document doc, String fileName) throws TransformerException, IOException {
         File newXML = validateFormArchiveFile(fileName);
         try {
-            TransformerFactory transFactory = XmlUtils.createSecureTransformerFactory();
-            Transformer transformer = transFactory.newTransformer();
-            DOMSource source = new DOMSource(doc);
-            try (FileOutputStream os = new FileOutputStream(newXML)) {
-                StreamResult result = new StreamResult(os);
-                transformer.transform(source, result);
-            }
-            //calling the zip function was commented out for a few reasons
-            //practically, it seems to be unsustainable at scale and has resulted in a server being shut down
-            //also, when reviewing the write2Zip function, it seems to be attempting to create a zip file of EVERY xml file EVERY SINGLE TIME a new XML file is generated
-            //the purpose of this approach is unclear
-            /*MiscUtils.getLogger().debug("Next is to call zip function!");
-            zip z = new zip();
-            z.write2Zip("xml");*/
+            Files.write(newXML.toPath(), DomXml.utf8(doc, false));
         } catch (TransformerException | IOException e) {
             try {
                 Files.deleteIfExists(newXML.toPath());

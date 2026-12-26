@@ -31,12 +31,8 @@
 package io.github.carlos_emr.carlos.prescript.util;
 
 import java.io.StringReader;
-import java.io.StringWriter;
 
-import javax.xml.transform.Transformer;
-import javax.xml.transform.dom.DOMSource;
-import javax.xml.transform.stream.StreamResult;
-
+import io.github.carlos_emr.carlos.util.UtilXML;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import org.w3c.dom.Document;
@@ -72,16 +68,7 @@ public class xml {
     }
 
     public static String toXML(Document xmlDoc) {
-        StringWriter ret = new StringWriter();
-        DOMSource src = new DOMSource(xmlDoc);
-        StreamResult rslt = new StreamResult(ret);
-        try {
-            Transformer trans = XmlUtils.createSecureTransformerFactory().newTransformer();
-            trans.transform(src, rslt);
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
-        }
-        return ret.toString();
+        return UtilXML.toXML(xmlDoc);
     }
 
     public static Document parseXML(String xmlInput) {

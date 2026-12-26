@@ -32,13 +32,9 @@ package io.github.carlos_emr.carlos.messenger.docxfer.util;
 
 import java.io.File;
 import java.io.StringReader;
-import java.io.StringWriter;
-
-import javax.xml.transform.Transformer;
-import javax.xml.transform.dom.DOMSource;
-import javax.xml.transform.stream.StreamResult;
 
 import org.apache.commons.codec.binary.Base64;
+import io.github.carlos_emr.carlos.util.UtilXML;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
@@ -129,25 +125,13 @@ public class MsgCommxml {
      * Serializes a DOM node to an XML string.
      * 
      * <p>Converts a DOM Document or Element to its XML string representation
-     * using XSLT transformation.</p>
+     * in the CARLOS wire format.</p>
      * 
      * @param xmlDoc The DOM node to serialize
      * @return The XML string representation, or empty string on error
      */
     public static String toXML(Node xmlDoc) {
-        StringWriter ret = new StringWriter();
-
-        DOMSource src = new DOMSource(xmlDoc);
-        StreamResult rslt = new StreamResult(ret);
-
-        try {
-            Transformer trans = XmlUtils.createSecureTransformerFactory().newTransformer();
-            trans.transform(src, rslt);
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
-        }
-
-        return ret.toString();
+        return UtilXML.toXML(xmlDoc);
     }
 
     /**
