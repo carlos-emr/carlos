@@ -19,26 +19,45 @@
  */
 package io.github.carlos_emr.carlos.form;
 
+import static io.github.carlos_emr.carlos.form.LegacyRourkeRevision.identifier;
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.form.model.FormRourke2009;
+import io.github.carlos_emr.carlos.util.JDBCUtil;
+import io.github.carlos_emr.carlos.util.UtilDateUtilities;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.Column;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
-
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Tuple;
 import java.beans.Introspector;
-import java.sql.Connection;
-import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
-
-import static io.github.carlos_emr.carlos.form.LegacyRourkeRevision.identifier;
+import javax.xml.parsers.ParserConfigurationException;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Carry untouched physical flags forward in the legacy, full-post 2009 editor. */
-final class Rourke2009ChoiceHistory {
+public final class Rourke2009ChoiceHistory {
+    private static final String TABLE = "formRourke2009";
+    private static final DateTimeFormatter DISPLAY_DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.ROOT);
+    private static final DateTimeFormatter POSTED_DATE = DateTimeFormatter.ofPattern("d/M/uuuu", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
+    private static final DateTimeFormatter COMPACT_TIME = DateTimeFormatter.ofPattern("uuuuMMddHHmmss", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
     private static final String VACCINE_OK = "p1_hepatitisVaccine1mOk";
     private static final String VACCINE_NO = "p1_hepatitisVaccine1mNo";
     private static final Set<String> CONTROLS = formControls();
@@ -63,67 +82,156 @@ final class Rourke2009ChoiceHistory {
         return Set.copyOf(result);
     }
 
+    /** Nullable TINYINT fields and site-added flags cannot be hydrated as primitive entity properties. */
+    private static Map<String, String> visit(EntityManager em, List<LegacyFormColumns.Column> columns, int patient, int id, boolean latest) {
+        var query = em.createNativeQuery("SELECT " + LegacyFormColumns.projection(em, columns)
+                + " FROM formRourke2009 WHERE demographic_no = ?"
+                + (latest ? " ORDER BY ID DESC LIMIT 1 FOR UPDATE" : " AND ID = ?"), Tuple.class).setParameter(1, patient);
+        if (!latest) query.setParameter(2, id);
+        var row = (Tuple) query.getSingleResultOrNull();
+        Map<String, String> result = new LinkedHashMap<>();
+        if (row != null) {
+            for (var column : columns) result.put(column.name(), Objects.toString(row.get(column.name()), null));
+        }
+        return result;
+    }
+
+    public static Properties read(EntityManager em, int patient, int id) {
+        var columns = LegacyFormColumns.read(em, TABLE);
+        var values = visit(em, columns, patient, id, false);
+        if (values.isEmpty()) throw new SecurityException("Exact form revision unavailable");
+        var properties = new Properties();
+        for (var column : columns) {
+            String value = values.get(column.name());
+            if (FrmRecordHelp.isBooleanColumnType(column.type())) {
+                value = "1".equals(value) ? "checked='checked'" : "";
+            } else if (column.type().equals("date")) {
+                value = value == null || value.startsWith("0000-") ? "" : LocalDate.parse(value).format(DISPLAY_DATE);
+            } else if (column.type().equals("timestamp")) {
+                value = value == null || value.startsWith("0000-") ? "" : UtilDateUtilities.DateToString(Timestamp.valueOf(value), "yyyy/MM/dd HH:mm:ss");
+            } else {
+                value = Objects.toString(value, "").trim();
+            }
+            properties.setProperty(column.name(), value);
+        }
+        return properties;
+    }
+
+    /** Append on the locked chart. The SQL identifiers come exclusively from the fixed table's physical schema. */
+    public static int append(EntityManager em, Properties posted) throws SQLException {
+        var columns = LegacyFormColumns.read(em, TABLE);
+        var retained = retained(em, columns, posted);
+        SpringUtils.getBean(OriginalFormTable.class).requireWritable(TABLE);
+        int patient = identifier(posted.getProperty("demographic_no"));
+        NativeFormArchive archive = NativeFormArchive.enabled() ? reserve(em, patient) : null;
+        var inputs = columns.stream().filter(column -> !column.name().equalsIgnoreCase("ID")).toList();
+        var fields = String.join(",", inputs.stream().map(LegacyFormColumns.Column::quoted).toList());
+        var bindings = String.join(",", Collections.nCopies(inputs.size(), "?"));
+        String prefix = LegacyFormColumns.isH2(em) ? "" : "SET STATEMENT sql_mode='STRICT_ALL_TABLES,ALLOW_INVALID_DATES' FOR ";
+        var insert = em.createNativeQuery(prefix + "INSERT INTO formRourke2009 (" + fields + ") VALUES (" + bindings + ")");
+        for (int i = 0; i < inputs.size(); i++) {
+            var column = inputs.get(i);
+            Object value = retained.containsKey(column.name()) ? retained.get(column.name()) : input(column, posted, archive);
+            insert.setParameter(i + 1, value);
+        }
+        if (insert.executeUpdate() != 1) throw new FormStorageUnavailableException();
+        String sql = FrmRecordHelp.lastInsertedIdSql(CarlosProperties.getInstance().getProperty("db_type", ""));
+        int id = ((Number) em.createNativeQuery(sql).getSingleResult()).intValue();
+        if (id <= 0) throw new FormStorageUnavailableException();
+        if (archive != null) {
+            try {
+                var row = visit(em, columns, patient, id, false);
+                String storedTime = row.get("formEdited");
+                if (storedTime == null || !archive.timestamp().equals(Timestamp.valueOf(storedTime))) throw new FormStorageUnavailableException();
+                archive.afterCommit(JDBCUtil.formDocument(row));
+            } catch (ParserConfigurationException failure) {
+                throw new IllegalStateException(failure);
+            }
+        }
+        return id;
+    }
+
+    private static NativeFormArchive reserve(EntityManager em, int patient) {
+        Timestamp now = NativeFormArchive.currentSecond();
+        var occupied = new ArrayList<Date>();
+        for (Object value : em.createNativeQuery("SELECT formEdited FROM formRourke2009 WHERE demographic_no = ? AND formEdited >= ?")
+                .setParameter(1, patient).setParameter(2, now).getResultList()) {
+            occupied.add(value instanceof LocalDateTime time ? Timestamp.valueOf(time) : (Date) value);
+        }
+        // The SELECT above pins the table definition. A wide Aria/MyISAM visit survives rollback,
+        // so an INSERT trigger must not be able to invalidate the reserved archive identity after writing.
+        if (!LegacyFormColumns.isH2(em)) {
+            var safe = em.createNativeQuery("""
+                    SELECT 1 FROM information_schema.TABLES t
+                     WHERE t.TABLE_SCHEMA = DATABASE() AND t.TABLE_NAME = ? AND t.TABLE_TYPE = 'BASE TABLE'
+                       AND (t.ENGINE = 'InnoDB' OR NOT EXISTS (
+                            SELECT 1 FROM information_schema.TRIGGERS g
+                             WHERE g.EVENT_OBJECT_SCHEMA = t.TABLE_SCHEMA AND g.EVENT_OBJECT_TABLE = t.TABLE_NAME
+                               AND g.EVENT_MANIPULATION = 'INSERT'))
+                    """).setParameter(1, TABLE).getResultList();
+            if (safe.size() != 1) throw new FormStorageUnavailableException();
+        }
+        return NativeFormArchive.reserve(TABLE, patient, now, occupied);
+    }
+
+    private static Object input(LegacyFormColumns.Column column, Properties posted, NativeFormArchive archive) {
+        String value = posted.getProperty(column.name());
+        if (FrmRecordHelp.isBooleanColumnType(column.type())) return "on".equalsIgnoreCase(value) || "checked='checked'".equalsIgnoreCase(value) ? 1 : 0;
+        boolean edited = "formEdited".equalsIgnoreCase(column.name());
+        // SimpleDateFormat would silently roll an impossible visit date forward, or discard invalid text.
+        try {
+            if (column.type().equals("date")) {
+                if (edited) return LocalDate.now();
+                if (value == null || value.isBlank()) return null;
+                return LocalDate.parse(value.strip(), value.contains("/") ? POSTED_DATE : DateTimeFormatter.ISO_LOCAL_DATE);
+            }
+            if (column.type().equals("timestamp")) {
+                if (edited) return archive == null ? NativeFormArchive.currentSecond() : archive.timestamp();
+                if (value == null || value.isBlank()) return null;
+                return LocalDateTime.parse(value.strip(), COMPACT_TIME);
+            }
+        } catch (DateTimeParseException invalid) {
+            throw new IllegalArgumentException("Invalid Rourke visit date or time");
+        }
+        return value;
+    }
+
     /** Only the exact current revision on the authorized chart can supply missing form controls. */
-    static FrmRecordHelp.RetainedFields retained(Connection connection, Properties posted) throws SQLException {
+    static Map<String, Object> retained(EntityManager em, List<LegacyFormColumns.Column> columns, Properties posted) throws SQLException {
         int patient = identifier(posted.getProperty("demographic_no"));
         String id = posted.getProperty("ID");
         String selected = posted.getProperty("formId");
         int source = identifier(selected == null || selected.isEmpty() ? id : selected);
         if (patient == 0 || id != null && identifier(id) != source) throw new StaleFormRevisionException();
-        lockPatient(connection, patient);
-        if (source == 0) {
-            refuseIf(conflictingVaccination(posted, Map.of()));
-            return FrmRecordHelp.RetainedFields.NONE;
-        }
-
-        // A locking read sees the latest committed revision even if the caller already established
-        // a repeatable-read snapshot before it acquired the patient lock.
-        try (var query = connection.prepareStatement("""
-                SELECT * FROM formRourke2009 WHERE demographic_no = ?
-                ORDER BY ID DESC LIMIT 1 FOR UPDATE
-                """)) {
-            query.setInt(1, patient);
-            try (var row = query.executeQuery()) {
-                if (!row.next() || row.getInt("ID") != source) throw new StaleFormRevisionException();
-                return preservedValues(row, posted);
-            }
-        }
-    }
-
-    /**
-     * Serialize edits and new visits on the same InnoDB patient row as the native writer.
-     * The lock lasts through the append and any enclosing transaction. It cannot undo an
-     * insert into a legacy Aria or MyISAM form table if a later operation fails.
-     */
-    private static void lockPatient(Connection connection, int patient) throws SQLException {
         if (!TransactionSynchronizationManager.isActualTransactionActive()
-                || connection.getAutoCommit() || connection.isReadOnly()) {
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly() || !em.isJoinedToTransaction()) {
             throw new SQLException("Rourke 2009 requires a writable transaction");
         }
-        try (var query = connection.prepareStatement(
-                "SELECT demographic_no FROM demographic WHERE demographic_no = ? FOR UPDATE")) {
-            query.setInt(1, patient);
-            try (var row = query.executeQuery()) {
-                if (!row.next() || row.getInt(1) != patient || row.next()) throw new StaleFormRevisionException();
-            }
+        Number chart = (Number) em.createNativeQuery("SELECT demographic_no FROM demographic WHERE demographic_no = ? FOR UPDATE")
+                .setParameter(1, patient).getSingleResultOrNull();
+        if (chart == null || chart.intValue() != patient) throw new StaleFormRevisionException();
+        if (source == 0) {
+            refuseIf(conflictingVaccination(posted, Map.of()));
+            return Map.of();
         }
+        var row = visit(em, columns, patient, source, true);
+        if (!Integer.toString(source).equals(row.get("ID"))) throw new StaleFormRevisionException();
+        return preservedValues(columns, row, posted);
     }
 
-    private static FrmRecordHelp.RetainedFields preservedValues(ResultSet row, Properties posted) throws SQLException {
+    private static Map<String, Object> preservedValues(List<LegacyFormColumns.Column> columns, Map<String, String> row, Properties posted) {
         String marker = posted.getProperty("__clearedChoices");
         var cleared = clearList(marker);
         boolean filtered = marker != null && "2".equals(posted.getProperty("__choiceHistoryVersion"));
         var submitted = new HashSet<>(posted.stringPropertyNames());
         submitted.retainAll(CONTROLS);
         var retained = new HashMap<String, Integer>();
-        var text = new HashMap<String, String>();
-        var metadata = row.getMetaData();
-        for (int i = 1; i <= metadata.getColumnCount(); i++) {
-            String key = metadata.getColumnName(i);
-            if (UNRENDERED_TEXT.contains(key)) text.put(key, row.getString(i));
-            if (!FrmRecordHelp.isBooleanColumnType(metadata.getColumnTypeName(i))) continue;
-            int value = row.getInt(i);
-            Integer raw = row.wasNull() ? null : value;
+        var values = new HashMap<String, Object>();
+        for (var column : columns) {
+            String key = column.name();
+            if (UNRENDERED_TEXT.contains(key)) values.put(key, row.get(key));
+            if (!FrmRecordHelp.isBooleanColumnType(column.type())) continue;
+            Integer raw = row.get(key) == null ? null : Integer.valueOf(row.get(key));
             String answer = posted.getProperty(key);
             submitted.remove(key);
             if (marker == null) checkOriginalBinding(row, key, raw, answer != null);
@@ -134,7 +242,8 @@ final class Rourke2009ChoiceHistory {
         }
         refuseIf(!cleared.isEmpty() || !submitted.isEmpty());
         verifyVaccination(row, posted, retained);
-        return new FrmRecordHelp.RetainedFields(retained, text);
+        values.putAll(retained);
+        return values;
     }
 
     private static Set<String> clearList(String marker) {
@@ -150,10 +259,9 @@ final class Rourke2009ChoiceHistory {
 
     // An older Guide I window could leave both options checked. Accept only a conflict
     // already present in the source. A deliberate correction to one answer is permitted.
-    private static void verifyVaccination(ResultSet row, Properties posted, Map<String, Integer> retained)
-            throws SQLException {
+    private static void verifyVaccination(Map<String, String> row, Properties posted, Map<String, Integer> retained) {
         if (conflictingVaccination(posted, retained)) {
-            refuseIf(row.getInt(VACCINE_OK) != 1 || row.getInt(VACCINE_NO) != 1);
+            refuseIf(!"1".equals(row.get(VACCINE_OK)) || !"1".equals(row.get(VACCINE_NO)));
         }
     }
 
@@ -171,9 +279,9 @@ final class Rourke2009ChoiceHistory {
 
     // Older Guide III windows displayed the cereal answers in two milk controls. A changed answer
     // matching that display is ambiguous. An edit away from it is an intentional change.
-    private static void checkOriginalBinding(ResultSet row, String key, Integer raw, boolean checked) throws SQLException {
+    private static void checkOriginalBinding(Map<String, String> row, String key, Integer raw, boolean checked) {
         var displayed = OLD_BINDINGS.get(key);
-        if (displayed != null && checked != Integer.valueOf(1).equals(raw) && checked == (row.getInt(displayed) == 1)) {
+        if (displayed != null && checked != Integer.valueOf(1).equals(raw) && checked == "1".equals(row.get(displayed))) {
             throw new StaleFormRevisionException();
         }
     }

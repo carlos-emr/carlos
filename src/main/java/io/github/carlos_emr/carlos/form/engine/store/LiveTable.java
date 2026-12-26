@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.store;
 
+import io.github.carlos_emr.carlos.form.LegacyFormColumns;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.Collections;
@@ -143,7 +144,7 @@ record LiveTable(String name, boolean transactional, Map<String, Column> columns
     }
 
     private static String quote(String identifier) {
-        return "`" + identifier.replace("`", "``") + "`";
+        return LegacyFormColumns.quote(identifier);
     }
 
     static String key(String name) {

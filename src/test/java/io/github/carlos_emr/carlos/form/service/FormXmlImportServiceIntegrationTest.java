@@ -100,6 +100,20 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldUseTheArchiveIdentityAndRejectUnknownPhysicalFieldsAtInsert() {
+        var transaction = new TransactionTemplate(transactionManager);
+        var values = Map.of("ID", "829", "demographic_no", "202", "formEdited", "20260405000000", "notes", "FAKE");
+        long id = transaction.execute(status -> forms.insertImportedRow(table, "101", "2026-10-31T12:34:56", values));
+        assertThat(id).isPositive().isNotEqualTo(829);
+        assertThat(forms.findPatientRecord(table, Math.toIntExact(id), 101)).containsEntry("notes", "FAKE");
+        assertThat(forms.findPatientRecord(table, Math.toIntExact(id), 202)).isNull();
+        assertThatThrownBy(() -> transaction.execute(status ->
+                forms.insertImportedRow(table, "101", "2026-10-31T12:34:57", Map.of("unknownColumn", "FAKE"))))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isOne();
+    }
+
+    @Test
     void shouldCommitGeneratedIdAndTrustedTarget_whenArchiveContainsConflictingBodyIdentity() throws Exception {
         Long id = service.importEntry(input(body("  O&apos;Brien &amp; FAKE  ")), name("2026-10-31T12:34:56"));
         assertThat(id).isPositive().isNotEqualTo(99999L);

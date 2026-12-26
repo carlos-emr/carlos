@@ -20,9 +20,9 @@
 package io.github.carlos_emr.carlos.form.engine.operation;
 
 import io.github.carlos_emr.carlos.form.engine.operation.ResultVersions.SentTime;
+import jakarta.persistence.Tuple;
 import java.nio.charset.StandardCharsets;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
@@ -38,10 +38,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
-import javax.sql.DataSource;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
@@ -79,46 +76,49 @@ class ReportedLabResults {
             ORDER BY x.observation_date_time, x.obx_id
             """;
 
-    private final NamedParameterJdbcTemplate database;
+    private final ChartQueries database;
 
-    ReportedLabResults(DataSource source) {
-        database = new NamedParameterJdbcTemplate(source);
+    ReportedLabResults(ChartQueries database) {
+        this.database = database;
     }
 
     /** @param codes name of the test: the second part of the observation identifier, or the only one */
     List<Reported> read(int demographicNo, Collection<String> codes) {
         if (codes.isEmpty() || !exists()) return List.of();
-        var parameters = new MapSqlParameterSource("patient", demographicNo).addValue("codes", codes.stream().map(code -> code.toUpperCase(Locale.ROOT)).toList());
-        return database.query(QUERY, parameters, (row, _) -> new Reported(row.getString("obx_id"), code(row.getString("observation_identifier")),
-                row.getObject("observation_date_time", LocalDateTime.class), row.getString("observation_results"), row.getString("units"),
-                row.getString("reference_range"), row.getString("abnormal_flags"), row.getString("observation_result_status"),
-                row.getString("message_id"), row.getBoolean("shared")));
+        var parameters = Map.of("patient", demographicNo, "codes", codes.stream().map(code -> code.toUpperCase(Locale.ROOT)).toList());
+        return database.rows(QUERY, parameters).stream().map(row -> new Reported(row.get("obx_id").toString(), code(ChartQueries.text(row, "observation_identifier")),
+                localTime(row.get("observation_date_time")), ChartQueries.text(row, "observation_results"), ChartQueries.text(row, "units"),
+                ChartQueries.text(row, "reference_range"), ChartQueries.text(row, "abnormal_flags"), ChartQueries.text(row, "observation_result_status"),
+                row.get("message_id").toString(), row.get("shared", Number.class).intValue() != 0)).toList();
     }
 
-    /** When the reports that {@link #read} names were sent. One without a readable time is missing. */
+    private static LocalDateTime localTime(Object value) {
+        return value instanceof Timestamp time ? time.toLocalDateTime() : (LocalDateTime) value;
+    }
+
     Map<String, SentTime> reports(Set<String> reports) {
         return times(REPORTS, reports, row -> {
-            var time = row.getObject(2, LocalDateTime.class);
+            var time = localTime(row.get(1));
             return time == null ? null : SentTime.of(time);
         });
     }
 
     /** When the messages were sent from which CARLOS filed measurements. One without a readable time is missing. */
     Map<String, SentTime> messages(Set<String> reports) {
-        return times(MESSAGES, reports, row -> sent(row.getString(2)));
+        return times(MESSAGES, reports, row -> sent(row.get(1, String.class)));
     }
 
     private interface Time {
-        SentTime of(ResultSet row) throws SQLException;
+        SentTime of(Tuple row);
     }
 
     private Map<String, SentTime> times(String query, Set<String> reports, Time time) {
         var numbers = reports.stream().filter(report -> report.matches("\\d{1,9}")).map(Integer::valueOf).toList();
         var times = new HashMap<String, SentTime>();
         if (numbers.isEmpty()) return times;
-        database.query(query, new MapSqlParameterSource("reports", numbers), row -> {
+        database.rows(query, Map.of("reports", numbers)).forEach(row -> {
             var sent = time.of(row);
-            if (sent != null && sent.year() > 1) times.put(row.getString(1), sent);
+            if (sent != null && sent.year() > 1) times.put(row.get(0).toString(), sent);
         });
         return times;
     }
@@ -145,9 +145,7 @@ class ReportedLabResults {
     }
 
     private boolean exists() {
-        var tables = database.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'hl7_obx'",
-                new MapSqlParameterSource(), Integer.class);
-        return tables != null && tables > 0;
+        return !database.rows("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'hl7_obx'", Map.of()).isEmpty();
     }
 
     private static String code(String identifier) {

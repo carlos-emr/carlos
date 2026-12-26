@@ -21,9 +21,9 @@ package io.github.carlos_emr.carlos.form.engine.store;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.form.engine.FormJpa;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -44,7 +44,6 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import javax.sql.DataSource;
 import org.apache.commons.dbcp2.BasicDataSource;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -71,9 +70,10 @@ public final class StoreDatabase implements AutoCloseable {
 
     final String mode;
     final BasicDataSource pool = new BasicDataSource();
-    final DataSourceTransactionManager manager;
+    final FormJpa jpa;
+    final PlatformTransactionManager manager;
     final TransactionTemplate transaction;
-    final StoreJdbc jdbc;
+    final FormPersistence persistence;
     final LiveTableLoader tables;
     final SourceInventory inventory;
     final FormLedgerDao ledger;
@@ -101,22 +101,24 @@ public final class StoreDatabase implements AutoCloseable {
         pool.setUrl(url);
         pool.setMaxTotal(8);
         pool.setConnectionInitSqls(List.of("SET SESSION sql_mode='" + mode + "'"));
-        manager = new DataSourceTransactionManager(pool);
+        jpa = new FormJpa(pool);
+        manager = jpa.transactions;
         transaction = new TransactionTemplate(manager);
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
-        jdbc = new StoreJdbc(pool);
-        tables = new LiveTableLoader(jdbc);
-        inventory = new SourceInventory(jdbc, tables, manager);
-        ledger = new FormLedgerDao(jdbc, inventory);
-        releases = new ReleaseDao(jdbc);
-        revisions = new RevisionDao(jdbc);
-        var loader = new MappedRowLoader(jdbc, ledger);
-        mapped = new MappedStore(jdbc, tables, inventory, loader, new MappedRowPersister(jdbc, loader), ledger, releases);
-        generic = new GenericStore(jdbc, tables, inventory, revisions, releases, ledger);
-        continued = new ContinuedStore(jdbc, inventory, mapped, generic, revisions, ledger);
-        directory = new RecordDirectoryDao(jdbc, tables, inventory, revisions, releases, ledger);
-        drafts = new DraftDao(jdbc);
-        deliveries = new DeliveryDao(jdbc);
+        persistence = new FormPersistence();
+        persistence.em = jpa.em;
+        tables = new LiveTableLoader(persistence);
+        inventory = new SourceInventory(persistence, tables, manager);
+        ledger = new FormLedgerDao(persistence, inventory);
+        releases = new ReleaseDao(persistence);
+        revisions = new RevisionDao(persistence);
+        var loader = new MappedRowLoader(persistence, ledger);
+        mapped = new MappedStore(persistence, tables, inventory, loader, new MappedRowPersister(persistence, loader), ledger, releases);
+        generic = new GenericStore(persistence, tables, inventory, revisions, releases, ledger);
+        continued = new ContinuedStore(persistence, inventory, mapped, generic, revisions, ledger);
+        directory = new RecordDirectoryDao(persistence, tables, inventory, revisions, releases, ledger);
+        drafts = new DraftDao(persistence);
+        deliveries = new DeliveryDao(persistence);
         try {
             own = DriverManager.getConnection(url);
         } catch (SQLException failure) {
@@ -341,7 +343,7 @@ public final class StoreDatabase implements AutoCloseable {
 
     /** The mode of a pooled connection after everything that has happened to it. */
     String pooledMode() {
-        return commit(() -> jdbc.sql("SELECT @@SESSION.sql_mode").query(String.class).single());
+        return commit(() -> persistence.sessionMode());
     }
 
     @Override
@@ -349,6 +351,7 @@ public final class StoreDatabase implements AutoCloseable {
         clean();
         for (String table : created) sql("DROP TABLE IF EXISTS " + table);
         own.close();
+        jpa.close();
         pool.close();
     }
 }

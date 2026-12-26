@@ -229,8 +229,15 @@ class GenericStoreIntegrationTest {
     void shouldRollBack_whenDatabaseChangesWrittenValue() {
         var first = save(plan, null, new Answers(Map.of("comments", Answer.of("one"), "comfortScore", Answer.of("4")), Map.of()));
         try {
+            database.sql("CREATE OR REPLACE TRIGGER native_form_fake_change BEFORE INSERT ON native_form_instance "
+                    + "FOR EACH ROW SET NEW.created_at = NEW.created_at + INTERVAL 1 MICROSECOND");
+            var changedTime = catchThrowableOfType(StoreRefusal.class, () -> save(plan, null, first.answers()));
+            assertThat(changedTime.code()).isEqualTo(Code.ALTERED);
+            assertThat(database.one("SELECT COUNT(*) FROM native_form_instance WHERE demographic_no = ?", PATIENT)).isEqualTo("1");
+            database.sql("DROP TRIGGER native_form_fake_change");
             for (String[] change : new String[][] {{"native_form_answer", "value_text = CONCAT(NEW.value_text, ' ')"}, {"native_form_answer", "value_decimal = NEW.value_decimal + 1"},
                     {"native_form_answer", "answer_state = IF(NEW.answer_state = 'NULL', 'BLANK', NEW.answer_state), NEW.value_text = COALESCE(NEW.value_text, '')"},
+                    {"native_form_revision", "security_no = NEW.security_no + 1"},
                     {"native_form_revision", "submission = 'other'"}, {"native_form_revision", "recorded_at = NEW.recorded_at + INTERVAL 1 MICROSECOND"},
                     {"native_form_revision", "snapshot = REPLACE(NEW.snapshot, 'one', 'two')"}}) {
                 database.sql("CREATE OR REPLACE TRIGGER native_form_fake_change BEFORE INSERT ON " + change[0] + " FOR EACH ROW BEGIN IF NEW.demographic_no = " + PATIENT + " THEN SET NEW." + change[1] + "; END IF; END");
@@ -306,7 +313,10 @@ class GenericStoreIntegrationTest {
         var fresh = new DraftStore.Draft(null, null, plan.manifest(), LocalDate.of(2026, 3, 5), LocalDateTime.of(2026, 3, 5, 10, 0), AnswerPatch.NONE);
         database.commit(() -> {
             database.drafts.keep(128, PROVIDER, PATIENT, "visit-check", new DraftStore.Draft(base, "00", plan.manifest(), LocalDate.of(2026, 3, 3), NOW.withNano(0), AnswerPatch.NONE));
+            assertThat(database.drafts.find(128, PATIENT, "visit-check")).singleElement()
+                    .satisfies(stored -> assertThat(stored.fingerprint()).isEqualTo("00"));
             database.drafts.keep(128, PROVIDER, PATIENT, "visit-check", draft);
+            assertThat(database.drafts.find(128, PATIENT, "visit-check")).containsExactly(draft);
             database.drafts.keep(128, PROVIDER, PATIENT, "visit-check", fresh);
             database.drafts.keep(129, PROVIDER, PATIENT, "visit-check", fresh);
             return null;
@@ -333,6 +343,9 @@ class GenericStoreIntegrationTest {
             var later = draft(record, "later", start.plusMinutes(1));
             assertThat(keep(first, null)).isTrue();
             assertThat(keep(second, null)).isFalse();
+            var differentDay = new DraftStore.Draft(record, first.fingerprint(), first.manifest(), first.openingDay().plusDays(1),
+                    first.kept(), first.patch());
+            assertThat(keep(differentDay, null)).isFalse();
             assertThat(keep(second, start.minusNanos(1_000))).isFalse();
             assertThat(drafts(record)).containsExactly(first);
 

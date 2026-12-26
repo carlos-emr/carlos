@@ -19,6 +19,13 @@
  */
 package io.github.carlos_emr.carlos.form;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2009DAO;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -28,6 +35,8 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
+import java.sql.SQLException;
+import java.util.Properties;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -36,20 +45,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedConstruction;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
-
-import java.sql.SQLException;
-import java.util.Properties;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 @Tag("unit")
 @Tag("form")
@@ -69,7 +66,7 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
     private static final String CURRENT_DATE = "29/02/2020";
     private static final String CURRENT_PREFIX = "K1A";
     private static final String UNCHANGED = "false";
-    private static final String READ = "SELECT * FROM formRourke2009 WHERE demographic_no = ? AND ID = ?";
+    private Rourke2009DAO visits;
     private final LoggedInInfo actor = mock(LoggedInInfo.class);
 
     @Test
@@ -105,27 +102,26 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
         var form = recordWithCurrentChart();
         editorAccess(writable, readable);
         if (writable && readable) {
-            when(createAndRegisterMock(Rourke2009DAO.class).latestRevision(PATIENT)).thenReturn(latest);
+            when(visits.latestRevision(PATIENT)).thenReturn(latest);
         }
         var stored = new Properties();
         stored.setProperty(NAME, STORED_NAME);
         stored.setProperty(BIRTH, STORED_DATE);
         stored.setProperty(POSTAL, "H0H");
-        try (var readers = visits(stored)) {
-            // When the same revision is opened for editing and for a historical report
-            var edit = form.getEditorRecord(actor, PATIENT, SOURCE);
-            var report = form.getFormRecord(actor, PATIENT, SOURCE);
+        when(visits.readVisit(PATIENT, SOURCE)).thenAnswer(_ -> stored.clone());
+        // When the same revision is opened for editing and for a historical report
+        var edit = form.getEditorRecord(actor, PATIENT, SOURCE);
+        var report = form.getFormRecord(actor, PATIENT, SOURCE);
 
-            // Then the report and its age axis always retain the recorded identity
-            assertThat(edit).containsEntry(UPDATED, Boolean.toString(refresh))
-                    .containsEntry(NAME, refresh ? CURRENT_NAME : STORED_NAME)
-                    .containsEntry(BIRTH, refresh ? CURRENT_DATE : STORED_DATE)
-                    .containsEntry(POSTAL, refresh ? CURRENT_PREFIX : "H0H")
-                    .containsEntry(START, refresh ? "28/02/2022" : "01/03/2020");
-            assertThat(report).containsAllEntriesOf(stored).containsEntry(UPDATED, UNCHANGED)
-                    .containsEntry(START, "01/03/2020");
-            assertThat(readers.constructed()).hasSize(2);
-        }
+        // Then the report and its age axis always retain the recorded identity
+        assertThat(edit).containsEntry(UPDATED, Boolean.toString(refresh))
+                .containsEntry(NAME, refresh ? CURRENT_NAME : STORED_NAME)
+                .containsEntry(BIRTH, refresh ? CURRENT_DATE : STORED_DATE)
+                .containsEntry(POSTAL, refresh ? CURRENT_PREFIX : "H0H")
+                .containsEntry(START, refresh ? "28/02/2022" : "01/03/2020");
+        assertThat(report).containsAllEntriesOf(stored).containsEntry(UPDATED, UNCHANGED)
+                .containsEntry(START, "01/03/2020");
+        verify(visits, times(2)).readVisit(PATIENT, SOURCE);
     }
 
     @Test
@@ -135,14 +131,13 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
         var form = recordWithCurrentChart();
         var stored = new Properties();
         stored.setProperty(NAME, STORED_NAME);
-        try (var readers = visits(stored)) {
-            // When the report opens
-            var report = form.getFormRecord(actor, PATIENT, SOURCE);
+        when(visits.readVisit(PATIENT, SOURCE)).thenAnswer(_ -> stored.clone());
+        // When the report opens
+        var report = form.getFormRecord(actor, PATIENT, SOURCE);
 
-            // Then the chart cannot silently supply a date or its derived age axis
-            assertThat(report).containsEntry(NAME, STORED_NAME).doesNotContainKeys(BIRTH, START);
-            verify(readers.constructed().getFirst()).getFormRecord(READ, PATIENT, SOURCE);
-        }
+        // Then the chart cannot silently supply a date or its derived age axis
+        assertThat(report).containsEntry(NAME, STORED_NAME).doesNotContainKeys(BIRTH, START);
+        verify(visits).readVisit(PATIENT, SOURCE);
     }
 
     @Test
@@ -150,12 +145,11 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
     void shouldRejectMissingVisit_forSelectedPatient() {
         // Given no matching row for this chart
         var form = recordWithCurrentChart();
-        try (var readers = visits(new Properties())) {
-            // When history is requested, then the absent visit is visible to the caller
-            assertThatThrownBy(() -> form.getFormRecord(actor, PATIENT, SOURCE))
-                    .isInstanceOf(SecurityException.class);
-            assertThat(readers.constructed()).hasSize(1);
-        }
+        when(visits.readVisit(PATIENT, SOURCE)).thenAnswer(_ -> new Properties().clone());
+        // When history is requested, then the absent visit is visible to the caller
+        assertThatThrownBy(() -> form.getFormRecord(actor, PATIENT, SOURCE))
+                .isInstanceOf(SecurityException.class);
+        verify(visits).readVisit(PATIENT, SOURCE);
     }
 
     @Test
@@ -184,15 +178,14 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
         var stored = new Properties();
         stored.setProperty(NAME, STORED_NAME);
         stored.setProperty(BIRTH, STORED_DATE);
-        try (var readers = visits(stored)) {
-            // When the editor opens the selected visit
-            var edit = form.getEditorRecord(actor, PATIENT, SOURCE);
+        when(visits.readVisit(PATIENT, SOURCE)).thenAnswer(_ -> stored.clone());
+        // When the editor opens the selected visit
+        var edit = form.getEditorRecord(actor, PATIENT, SOURCE);
 
-            // Then the visit retains its own identity and no replacement is offered
-            assertThat(edit).containsAllEntriesOf(stored).containsEntry(UPDATED, UNCHANGED)
-                    .doesNotContainKey(POSTAL);
-            verify(readers.constructed().getFirst()).getFormRecord(READ, PATIENT, SOURCE);
-        }
+        // Then the visit retains its own identity and no replacement is offered
+        assertThat(edit).containsAllEntriesOf(stored).containsEntry(UPDATED, UNCHANGED)
+                .doesNotContainKey(POSTAL);
+        verify(visits).readVisit(PATIENT, SOURCE);
     }
 
     @Test
@@ -201,19 +194,18 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
         // Given the same name, birth date and postal prefix on the visit and chart
         var form = recordWithCurrentChart();
         editorAccess(true, true);
-        when(createAndRegisterMock(Rourke2009DAO.class).latestRevision(PATIENT)).thenReturn(SOURCE);
+        when(visits.latestRevision(PATIENT)).thenReturn(SOURCE);
         var stored = new Properties();
         stored.setProperty(NAME, CURRENT_NAME);
         stored.setProperty(BIRTH, CURRENT_DATE);
         stored.setProperty(POSTAL, CURRENT_PREFIX);
-        try (var readers = visits(stored)) {
-            // When the clinician opens the latest revision
-            var edit = form.getEditorRecord(actor, PATIENT, SOURCE);
+        when(visits.readVisit(PATIENT, SOURCE)).thenAnswer(_ -> stored.clone());
+        // When the clinician opens the latest revision
+        var edit = form.getEditorRecord(actor, PATIENT, SOURCE);
 
-            // Then no update banner is requested
-            assertThat(edit).containsAllEntriesOf(stored).containsEntry(UPDATED, UNCHANGED);
-            verify(readers.constructed().getFirst()).getFormRecord(READ, PATIENT, SOURCE);
-        }
+        // Then no update banner is requested
+        assertThat(edit).containsAllEntriesOf(stored).containsEntry(UPDATED, UNCHANGED);
+        verify(visits).readVisit(PATIENT, SOURCE);
     }
 
     @Test
@@ -257,20 +249,14 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
         var transactions = createAndRegisterMock(PlatformTransactionManager.class);
         var status = new SimpleTransactionStatus();
         when(transactions.getTransaction(any())).thenReturn(status);
-        String append = "SELECT * FROM formRourke2009 WHERE demographic_no=? AND ID=0";
-        try (var writers = mockConstruction(FrmRecordHelp.class, (writer, _) ->
-                when(writer.saveFormRecord(draft, append, "7")).thenReturn(43))) {
-            // When the legacy editor saves
-            int saved = form.saveFormRecord(draft);
+        when(visits.appendVisit(draft)).thenReturn(43);
 
-            // Then a new identifier is returned without changing how dates or patient identity are bound
-            assertThat(saved).isEqualTo(43);
-            var writer = writers.constructed().getFirst();
-            verify(writer).setDateFormat("dd/MM/yyyy");
-            verify(writer).saveFormRecord(draft, append, "7");
-            verify(transactions).commit(status);
-            assertThat(draft).containsEntry(BIRTH, CURRENT_DATE).containsEntry("demographic_no", "7");
-        }
+        int saved = form.saveFormRecord(draft);
+
+        assertThat(saved).isEqualTo(43);
+        verify(visits).appendVisit(draft);
+        verify(transactions).commit(status);
+        assertThat(draft).containsEntry(BIRTH, CURRENT_DATE).containsEntry("demographic_no", "7");
     }
 
     private void editorAccess(boolean writable, boolean readable) {
@@ -294,14 +280,10 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
     }
 
     private FrmRourke2009Record recordWithChart(Demographic chart) {
+        visits = createAndRegisterMock(Rourke2009DAO.class);
         var charts = createAndRegisterMock(DemographicManager.class);
         createAndRegisterMock(DemographicExtDao.class);
         when(charts.getDemographic(actor, PATIENT)).thenReturn(chart);
         return new FrmRourke2009Record();
-    }
-
-    private static MockedConstruction<FrmRecordHelp> visits(Properties stored) {
-        return mockConstruction(FrmRecordHelp.class, (reader, _) ->
-                when(reader.getFormRecord(READ, PATIENT, SOURCE)).thenAnswer(_ -> stored.clone()));
     }
 }

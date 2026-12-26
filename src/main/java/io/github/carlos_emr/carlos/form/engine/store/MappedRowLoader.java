@@ -58,11 +58,11 @@ import org.springframework.stereotype.Component;
 /** Reads complete rows of mapped relations as exact texts and presents them as answers. */
 @Component
 class MappedRowLoader {
-    private final StoreJdbc jdbc;
+    private final FormPersistence persistence;
     private final FormLedgerDao ledger;
 
-    MappedRowLoader(StoreJdbc jdbc, FormLedgerDao ledger) {
-        this.jdbc = jdbc;
+    MappedRowLoader(FormPersistence persistence, FormLedgerDao ledger) {
+        this.persistence = persistence;
         this.ledger = ledger;
     }
 
@@ -101,12 +101,11 @@ class MappedRowLoader {
     }
 
     private List<Map<String, String>> select(LiveTable table, List<Column> columns, String condition, List<Object> values) {
-        String sql = "SELECT " + String.join(",", columns.stream().map(Column::text).toList()) + " FROM " + table.quoted() + condition;
-        return jdbc.sql(sql).params(values).query((result, index) -> {
+        return persistence.textRows(columns.stream().map(Column::text).toList(), table.quoted() + condition, values).stream().map(result -> {
             Map<String, String> row = new LinkedHashMap<>();
-            for (int i = 0; i < columns.size(); i++) row.put(columns.get(i).name(), columns.get(i).exact(result.getString(i + 1)));
+            for (int i = 0; i < columns.size(); i++) row.put(columns.get(i).name(), columns.get(i).exact(result.get(i, String.class)));
             return row;
-        }).list();
+        }).toList();
     }
 
     /** Answers of the record relation alone, in one query for all records of the patient. */

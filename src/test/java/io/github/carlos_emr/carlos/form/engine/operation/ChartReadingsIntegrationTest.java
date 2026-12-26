@@ -27,7 +27,6 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
-
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl;
@@ -98,9 +97,9 @@ class ChartReadingsIntegrationTest {
             var rules = new MeasurementRules(types, chart.connect(new ValidationsDaoImpl()), () -> { });
             var patients = mock(DemographicDao.class);
             when(patients.getDemographicById(OperationFixture.PATIENT)).thenReturn(born(LocalDate.of(2025, 6, 1)));
-            append = new MeasurementAppendOperation(fixture.security, manager, readings, types, rules, new ChartDetailLoader(chart.sql.getDataSource()), patients);
-            history = new MeasurementHistoryOperation(fixture.security, manager, details, new ReportedLabResults(chart.sql.getDataSource()));
-            latest = new MeasurementLatestOperation(fixture.security, manager, details, new ReportedLabResults(chart.sql.getDataSource()));
+            append = new MeasurementAppendOperation(fixture.security, manager, readings, types, rules, new ChartDetailLoader(new ChartQueries(chart.entities)), patients);
+            history = new MeasurementHistoryOperation(fixture.security, manager, details, new ReportedLabResults(new ChartQueries(chart.entities)));
+            latest = new MeasurementLatestOperation(fixture.security, manager, details, new ReportedLabResults(new ChartQueries(chart.entities)));
         }
 
         OperationResult save(LocalDate day) throws Exception {

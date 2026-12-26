@@ -24,15 +24,17 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.Mockito.mock;
-
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.LabRequestReportLinkDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDaoImpl;
+import io.github.carlos_emr.carlos.commn.model.DrugReason;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.LabRequestReportLink;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.form.engine.FormJpa;
 import io.github.carlos_emr.carlos.form.engine.operation.BilledServiceLoader.Billed;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
@@ -80,6 +82,8 @@ class ChartLoadersIntegrationTest {
 
     private SingleConnectionDataSource source;
     private JdbcTemplate sql;
+    private FormJpa jpa;
+    private ChartQueries queries;
     private ChartDetailLoader details;
 
     @BeforeEach
@@ -88,7 +92,9 @@ class ChartLoadersIntegrationTest {
         connection.setAutoCommit(false);
         source = new SingleConnectionDataSource(connection, true);
         sql = new JdbcTemplate(source);
-        details = new ChartDetailLoader(source);
+        jpa = new FormJpa(source, PartialDate.class, MeasurementsDeleted.class, DrugReason.class);
+        queries = new ChartQueries(jpa.em);
+        details = new ChartDetailLoader(queries);
     }
 
     private boolean isOntario() {
@@ -102,6 +108,7 @@ class ChartLoadersIntegrationTest {
 
     @AfterEach
     void rollBack() throws Exception {
+        jpa.close();
         source.getConnection().rollback();
         source.destroy();
     }
@@ -200,7 +207,7 @@ class ChartLoadersIntegrationTest {
         report(987_010, OTHER, "X^INR", "F", "2026-01-06 08:00:00", "9.1");
         for (var type : List.of("HL7", "CML", "MDS")) route(sql, 987_010, type, PATIENT);
 
-        var found = new ReportedLabResults(source).read(PATIENT, List.of("inr"));
+        var found = new ReportedLabResults(queries).read(PATIENT, List.of("inr"));
 
         // The operation decides what a status means, so nothing is left out here.
         assertThat(found).extracting(ReportedLabResults.Reported::value).containsExactly("2.6", "2.1", "2.4", "2.2", "2.9 corrected", "3.1");
@@ -209,14 +216,14 @@ class ChartLoadersIntegrationTest {
         assertThat(found.get(2)).returns(LocalDateTime.parse("2026-01-02T08:15"), ReportedLabResults.Reported::time)
                 .returns("INR", ReportedLabResults.Reported::code).returns("987001", ReportedLabResults.Reported::report).returns("ratio", ReportedLabResults.Reported::unit);
         assertThat(found.getFirst().time()).isNull();
-        assertThat(new ReportedLabResults(source).read(PATIENT, List.of("pt", "INR"))).hasSize(7);
-        assertThat(new ReportedLabResults(source).read(PATIENT, List.of())).isEmpty();
+        assertThat(new ReportedLabResults(queries).read(PATIENT, List.of("pt", "INR"))).hasSize(7);
+        assertThat(new ReportedLabResults(queries).read(PATIENT, List.of())).isEmpty();
     }
 
     /** Neither the numbers nor the order of arrival tell which report the laboratory sent last. */
     @Test
     void shouldTellWhenReportsWereSent_whereTheLaboratorySaysIt() {
-        var stored = new ReportedLabResults(source);
+        var stored = new ReportedLabResults(queries);
         // The last one is not in this format. One is stored in lines, so that the part which is read ends between four letters that belong together.
         for (var message : List.of("MSH|^~\\&|FAKE|LAB|FAKE|FAKE|20260118093015-0500||ORU^R01", "MSH|^~\\&|FAKE|LAB|||202601180930||ORU^R01", "MSH|^~\\&|FAKE|LAB|||20260118||ORU^R01",
                 "MSH|^~\\&|FAKE|LAB|||20261818093015", "MSH|^~\\&|FAKE", "FAKE", "", "*")) {
@@ -254,7 +261,7 @@ class ChartLoadersIntegrationTest {
         report(987_004, PATIENT, "X^INR", "F", "2026-01-05 08:15:00", "2.7");
         for (var type : List.of("HL7", "CML", "MDS")) route(sql, 987_004, type, OTHER);
 
-        assertThat(new ReportedLabResults(source).read(PATIENT, List.of("INR"))).extracting(ReportedLabResults.Reported::value, ReportedLabResults.Reported::shared)
+        assertThat(new ReportedLabResults(queries).read(PATIENT, List.of("INR"))).extracting(ReportedLabResults.Reported::value, ReportedLabResults.Reported::shared)
                 .containsExactly(tuple("2.4", true), tuple("2.5", true), tuple("2.6", false), tuple("2.7", false));
     }
 
@@ -294,7 +301,7 @@ class ChartLoadersIntegrationTest {
     @Test
     void shouldReadNothing_whereTheTablesDoNotExist() throws Exception {
         source.getConnection().setCatalog("information_schema");
-        assertThat(new ReportedLabResults(source).read(PATIENT, List.of("INR"))).isEmpty();
+        assertThat(new ReportedLabResults(queries).read(PATIENT, List.of("INR"))).isEmpty();
     }
 
     @Test
@@ -317,8 +324,8 @@ class ChartLoadersIntegrationTest {
         }
 
         assertThat(expected).as("the schema of a province").hasSizeGreaterThan(2);
-        assertThat(new BilledServiceLoader(source).read(PATIENT, List.of("FAK1A", "FAK2A"))).containsExactlyInAnyOrderElementsOf(expected);
-        assertThat(new BilledServiceLoader(source).read(PATIENT, List.of())).isEmpty();
+        assertThat(new BilledServiceLoader(queries).read(PATIENT, List.of("FAK1A", "FAK2A"))).containsExactlyInAnyOrderElementsOf(expected);
+        assertThat(new BilledServiceLoader(queries).read(PATIENT, List.of())).isEmpty();
     }
 
     private void oldClaim(int number, int patient, String code, String date, String status) {
@@ -335,7 +342,7 @@ class ChartLoadersIntegrationTest {
     private List<Object> fluShots() throws Exception {
         var fixture = new OperationFixture();
         var context = new OperationContext(fixture.user, "example", PATIENT, null, OperationFixture.TODAY, ZoneId.systemDefault(), null, null);
-        return new BillingServicesOperation(fixture.security, new BilledServiceLoader(source)).execute(context, Map.of("codes", List.of("G590A", "G591A")))
+        return new BillingServicesOperation(fixture.security, new BilledServiceLoader(queries)).execute(context, Map.of("codes", List.of("G590A", "G591A")))
                 .rows().stream().map(row -> row.get("date")).toList();
     }
 

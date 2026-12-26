@@ -30,20 +30,17 @@
 
 package io.github.carlos_emr.carlos.commn.dao.forms;
 
-import java.sql.Connection;
+import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
+import io.github.carlos_emr.carlos.form.Rourke2009ChoiceHistory;
+import io.github.carlos_emr.carlos.form.model.FormRourke2009;
+import jakarta.persistence.Query;
+import jakarta.persistence.Tuple;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-
-import org.hibernate.Session;
-
-import jakarta.persistence.Query;
-
+import java.util.Properties;
 import org.springframework.stereotype.Repository;
-import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
-
-import io.github.carlos_emr.carlos.form.model.FormRourke2009;
 
 /**
  * @author rjonasz
@@ -53,6 +50,14 @@ public class Rourke2009DAO extends AbstractDaoImpl<FormRourke2009> {
 
     public Rourke2009DAO() {
         super(FormRourke2009.class);
+    }
+
+    public Properties readVisit(int patient, int id) {
+        return Rourke2009ChoiceHistory.read(entityManager, patient, id);
+    }
+
+    public int appendVisit(Properties submitted) throws SQLException {
+        return Rourke2009ChoiceHistory.append(entityManager, submitted);
     }
 
     /** Resolve the latest revision on this chart without hydrating nullable historical flags. */
@@ -68,13 +73,7 @@ public class Rourke2009DAO extends AbstractDaoImpl<FormRourke2009> {
      * nullable flags that cannot be loaded into the legacy entity's primitive fields.
      */
     public Map<String, String> findGrowthMeasurements(int demographicNo, int recordId) {
-        return entityManager.unwrap(Session.class).doReturningWork(
-                connection -> readGrowthMeasurements(connection, demographicNo, recordId));
-    }
-
-    static Map<String, String> readGrowthMeasurements(Connection connection, int demographicNo, int recordId)
-            throws SQLException {
-        try (var query = connection.prepareStatement("""
+        var rows = entityManager.createNativeQuery("""
                 SELECT c_pName, c_birthDate, c_birthWeight, c_headCirc, c_length,
                        p1_date1w, p1_wt1w, p1_ht1w, p1_hc1w,
                        p1_date2w, p1_wt2w, p1_ht2w, p1_hc2w,
@@ -89,21 +88,16 @@ public class Rourke2009DAO extends AbstractDaoImpl<FormRourke2009> {
                        p4_date24m, p4_wt24m, p4_ht24m, p4_hc24m,
                        p4_date48m, p4_wt48m, p4_ht48m
                   FROM formRourke2009 WHERE demographic_no = ? AND ID = ?
-                """)) {
-            query.setInt(1, demographicNo);
-            query.setInt(2, recordId);
-            try (var row = query.executeQuery()) {
-                if (!row.next()) throw new SecurityException("Growth record unavailable");
-                var result = new HashMap<String, String>();
-                var metadata = row.getMetaData();
-                for (int column = 1; column <= metadata.getColumnCount(); column++) {
-                    String value = row.getString(column);
-                    if (value != null) result.put(metadata.getColumnName(column), value);
-                }
-                if (row.next()) throw new IllegalStateException("Ambiguous growth record");
-                return Map.copyOf(result);
-            }
+                """, Tuple.class).setParameter(1, demographicNo).setParameter(2, recordId).getResultList();
+        if (rows.isEmpty()) throw new SecurityException("Growth record unavailable");
+        if (rows.size() != 1) throw new IllegalStateException("Ambiguous growth record");
+        Tuple row = (Tuple) rows.getFirst();
+        var result = new HashMap<String, String>();
+        for (var column : row.getElements()) {
+            String name = column.getAlias();
+            if (row.get(name) != null) result.put(name, row.get(name).toString());
         }
+        return Map.copyOf(result);
     }
 
     @SuppressWarnings("unchecked")

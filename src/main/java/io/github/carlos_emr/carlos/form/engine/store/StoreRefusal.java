@@ -23,7 +23,6 @@ import java.io.Serial;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Set;
-import org.springframework.dao.DataAccessException;
 
 /**
  * Storage refuses a save or cannot answer. The caller's transaction must roll back. The message and the items never
@@ -35,6 +34,7 @@ public final class StoreRefusal extends RuntimeException {
     /** Errors of the server for a value that a column cannot hold: out of range, truncated, wrong type or character, too long. */
     private static final Set<Integer> REFUSED_VALUE = Set.of(1264, 1265, 1292, 1366, 1406);
     private final Code code;
+    private int databaseCode;
     private final transient List<Item> items;
 
     /** What the caller can tell the clinician. */
@@ -79,9 +79,22 @@ public final class StoreRefusal extends RuntimeException {
         this.items = List.copyOf(items);
     }
 
-    static StoreRefusal database(DataAccessException failure) {
-        int vendor = failure.getMostSpecificCause() instanceof SQLException sql ? sql.getErrorCode() : 0;
-        return new StoreRefusal(REFUSED_VALUE.contains(vendor) ? Code.NOT_STORABLE : Code.UNAVAILABLE, "Form storage failed (" + failure.getClass().getSimpleName() + ", database code " + vendor + ")");
+    static int vendorCode(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sql) return sql.getErrorCode();
+        }
+        return 0;
+    }
+
+    static StoreRefusal database(RuntimeException failure) {
+        int vendor = vendorCode(failure);
+        var refusal = new StoreRefusal(REFUSED_VALUE.contains(vendor) ? Code.NOT_STORABLE : Code.UNAVAILABLE, "Form storage failed (" + failure.getClass().getSimpleName() + ", database code " + vendor + ")");
+        refusal.databaseCode = vendor;
+        return refusal;
+    }
+
+    boolean tableDefinitionChanged() {
+        return databaseCode == 1684 || databaseCode == 1412;
     }
 
     static StoreRefusal unavailable(StorageMismatch mismatch) {

@@ -91,6 +91,9 @@ class JDBCUtilUnitTest extends CarlosUnitTestBase {
         }
 
         Document document = JDBCUtil.toDocument(rs);
+        var projected = new java.util.LinkedHashMap<String, String>();
+        for (int i = 0; i < columns.size(); i++) projected.put(columns.get(i), values.get(i));
+        assertThat(JDBCUtil.formDocument(projected).isEqualNode(document)).isTrue();
         assertThat(document.getElementsByTagName("notes").getLength()).isOne();
         // Pin the existing ordered, length-prefixed UTF-8 archive format independently of the reader.
         var row = (org.w3c.dom.Element) document.getElementsByTagName("Row").item(0);
@@ -234,8 +237,15 @@ class JDBCUtilUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRejectAnEmptyGrowthSnapshotBeforeImport() {
+        var empty = new ByteArrayInputStream("<Results/>".getBytes(StandardCharsets.UTF_8));
+        assertThatThrownBy(() -> JDBCUtil.readImportRequest(empty, "formGrowth0_36_123_20260102112233.xml"))
+                .isInstanceOf(JDBCUtil.XmlImportException.class).hasMessage("Missing native form XML row");
+    }
+
+    @Test
     void shouldHandleAnOrdinaryColumnAndRetainLegacyStructuralCase() throws Exception {
-        var data = "<results><row><Column>ordinary</Column></row></results>".getBytes(StandardCharsets.UTF_8);
+        var data = "<results>\n  <row><Column>ordinary</Column></row>\n</results>".getBytes(StandardCharsets.UTF_8);
         var request = JDBCUtil.readImportRequest(new ByteArrayInputStream(data), "formInvoice_123_20260102112233.xml");
         assertThat(request.values()).containsExactlyEntriesOf(java.util.Map.of("Column", "ordinary"));
         assertThat(new JDBCUtil.FormImportRequest(request.target(), request.values())).isEqualTo(request);

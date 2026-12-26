@@ -22,13 +22,16 @@ package io.github.carlos_emr.carlos.form.engine.store;
 import io.github.carlos_emr.carlos.form.engine.store.RecordChain.Link;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord.Beginning;
+import io.github.carlos_emr.carlos.form.model.nativeforms.NativeFormLedger;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.PersistenceException;
+import jakarta.persistence.Tuple;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -38,11 +41,11 @@ import org.springframework.stereotype.Repository;
 @Repository
 class FormLedgerDao implements FormLedger {
     static final String REVISIONS = "native_form_revision";
-    private final StoreJdbc jdbc;
+    private final FormPersistence persistence;
     private final SourceInventory inventory;
 
-    FormLedgerDao(StoreJdbc jdbc, SourceInventory inventory) {
-        this.jdbc = jdbc;
+    FormLedgerDao(FormPersistence persistence, SourceInventory inventory) {
+        this.persistence = persistence;
         this.inventory = inventory;
     }
 
@@ -59,20 +62,21 @@ class FormLedgerDao implements FormLedger {
 
     @Override
     public void lockPatient(int demographicNo) {
-        jdbc.write(() -> jdbc.sql("SELECT demographic_no FROM demographic WHERE demographic_no = ? FOR UPDATE").param(demographicNo).query(Integer.class).optional())
-                .orElseThrow(() -> new SecurityException("Patient record access denied"));
+        if (persistence.write(() -> persistence.em.createNativeQuery("SELECT demographic_no FROM demographic WHERE demographic_no = ? FOR UPDATE")
+                .setParameter(1, demographicNo).getSingleResultOrNull()) == null) throw new SecurityException("Patient record access denied");
     }
 
     @Override
     public Optional<Receipt> receipt(UUID id) {
-        record Found(String table, Receipt receipt) { }
-        return jdbc.write(() -> jdbc.sql("""
-                SELECT native_table, security_no, provider_no, demographic_no, record_id, source_id, form_key, edition,
-                       LOWER(HEX(manifest_sha256)), LOWER(HEX(command_sha256))
-                  FROM native_form_ledger WHERE editor_id = ? AND origin = 'MOUNTED' FOR UPDATE""").param(id.toString())
-                .query((row, index) -> new Found(row.getString(1), new Receipt(id, row.getInt(2), row.getString(3), row.getInt(4),
-                        new RecordRef(row.getString(7), row.getInt(5)), row.getInt(6), row.getString(7), row.getString(8), row.getString(9), row.getString(10))))
-                .optional().map(found -> found.table().equals(REVISIONS) ? found.receipt() : withSource(found.receipt(), found.table())));
+        return persistence.write(() -> Optional.ofNullable(persistence.em.createQuery("""
+                select l from NativeFormLedger l where l.editorId = :id and l.origin = 'MOUNTED'
+                """, NativeFormLedger.class).setParameter("id", id.toString()).setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .getSingleResultOrNull()).map(row -> {
+                    Receipt receipt = new Receipt(id, row.securityNo(), row.providerNo(), row.demographicNo(),
+                            new RecordRef(row.formKey(), row.recordId()), row.sourceId() == null ? 0 : row.sourceId(), row.formKey(), row.edition(),
+                            HexFormat.of().formatHex(row.manifestSha256()), HexFormat.of().formatHex(row.commandSha256()));
+                    return row.nativeTable().equals(REVISIONS) ? receipt : withSource(receipt, row.nativeTable());
+                }));
     }
 
     private Receipt withSource(Receipt receipt, String table) {
@@ -83,17 +87,14 @@ class FormLedgerDao implements FormLedger {
 
     @Override
     public void write(Receipt receipt) {
-        jdbc.write(() -> {
+        persistence.write(() -> {
             String table = table(receipt);
             try {
-                return jdbc.sql("""
-                        INSERT INTO native_form_ledger (native_table, demographic_no, record_id, form_key, edition, manifest_sha256, origin, security_no,
-                                                        provider_no, editor_id, source_id, command_sha256, lastUpdateUser)
-                        VALUES (?, ?, ?, ?, ?, ?, 'MOUNTED', ?, ?, ?, ?, ?, ?)""")
-                        .params(table, receipt.demographicNo(), receipt.result().id(), receipt.formId(), receipt.edition(), HexFormat.of().parseHex(receipt.manifest()),
-                                receipt.securityNo(), receipt.providerNo(), receipt.id().toString(), receipt.base(), HexFormat.of().parseHex(receipt.command()), receipt.providerNo())
-                        .update();
-            } catch (DuplicateKeyException used) {
+                return persistence.insert(new NativeFormLedger(table, receipt.demographicNo(), receipt.result().id(), receipt.formId(),
+                        receipt.edition(), HexFormat.of().parseHex(receipt.manifest()), "MOUNTED", receipt.securityNo(), receipt.providerNo(),
+                        receipt.id().toString(), receipt.base(), HexFormat.of().parseHex(receipt.command())));
+            } catch (PersistenceException failure) {
+                if (StoreRefusal.vendorCode(failure) != 1062) throw failure;
                 throw new StoreRefusal(Code.ALTERED, "The receipt or the record already has a ledger row");
             }
         });
@@ -102,10 +103,11 @@ class FormLedgerDao implements FormLedger {
 
     private String table(Receipt receipt) {
         // A form id can be the same word as a source key, so the revision itself decides.
-        if (receipt.result().source().equals(receipt.formId()) && jdbc.sql("""
-                SELECT COUNT(*) FROM native_form_revision r JOIN native_form_instance i ON i.instance_id = r.instance_id
-                 WHERE r.revision_id = ? AND r.demographic_no = ? AND r.source_key IS NULL AND i.form_key = ?""")
-                .params(receipt.result().id(), receipt.demographicNo(), receipt.formId()).query(Integer.class).single() == 1) return REVISIONS;
+        if (receipt.result().source().equals(receipt.formId()) && persistence.em.createQuery("""
+                select count(r) from NativeFormRevision r join NativeFormInstance i on i.instanceId = r.instanceId
+                 where r.revisionId = :id and r.demographicNo = :patient and r.sourceKey is null and i.formKey = :form
+                """, Long.class).setParameter("id", receipt.result().id()).setParameter("patient", receipt.demographicNo())
+                .setParameter("form", receipt.formId()).getSingleResult() == 1) return REVISIONS;
         return inventory.find(receipt.result().source()).map(source -> source.relations().get("record").table())
                 .orElseThrow(() -> new StoreRefusal(Code.UNAVAILABLE, "NOT_GRANTED: no record of source " + receipt.result().source()));
     }
@@ -122,16 +124,17 @@ class FormLedgerDao implements FormLedger {
     private Map<String, List<Pin>> pins(List<String> tables, int demographicNo, int record) {
         record Row(String table, Pin pin) { }
         if (tables.isEmpty()) return Map.of();
-        return jdbc.sql("""
-                SELECT l.native_table, l.record_id, COALESCE(l.source_id, 0), IF(r.release_id IS NULL, NULL, l.form_key), LOWER(HEX(r.manifest_sha256)), l.origin
-                  FROM native_form_ledger l LEFT JOIN native_form_release r ON r.manifest_sha256 = l.manifest_sha256
-                 WHERE l.native_table IN (:tables) AND l.demographic_no = :patient AND (:record = 0 OR l.record_id = :record)""")
-                .param("tables", tables).param("patient", demographicNo).param("record", record)
-                .query((row, index) -> new Row(row.getString(1), new Pin(row.getInt(2), row.getInt(3), row.getString(4), row.getString(5), origin(row.getString(6))))).list()
-                .stream().collect(Collectors.groupingBy(Row::table, Collectors.mapping(Row::pin, Collectors.toList())));
+        return persistence.em.createQuery("""
+                select l.nativeTable, l.recordId, coalesce(l.sourceId, 0), l.formKey, r.manifestSha256, l.origin
+                  from NativeFormLedger l left join NativeFormRelease r on r.manifestSha256 = l.manifestSha256
+                 where l.nativeTable in :tables and l.demographicNo = :patient and (:record = 0 or l.recordId = :record)
+                """, Tuple.class).setParameter("tables", tables).setParameter("patient", demographicNo).setParameter("record", record)
+                .getResultList().stream().map(row -> new Row(row.get(0, String.class), new Pin(row.get(1, Integer.class),
+                        row.get(2, Integer.class), row.get(4) == null ? null : row.get(3, String.class),
+                        row.get(4) == null ? null : HexFormat.of().formatHex(row.get(4, byte[].class)), origin(row.get(5, String.class)))))
+                .collect(Collectors.groupingBy(Row::table, Collectors.mapping(Row::pin, Collectors.toList())));
     }
 
-    /** The engine wrote the {@code MOUNTED} rows. The others are verified imports; of those from an earlier CARLOS nobody can say which words the answers were given to. */
     private static String origin(String stored) {
         return switch (stored) {
             case "MOUNTED" -> RecordChain.OWN;
@@ -142,10 +145,12 @@ class FormLedgerDao implements FormLedger {
 
     /** Every ledger row of one patient in one original relation. */
     RecordChain chain(String table, int demographicNo) {
-        return new RecordChain(table, jdbc.sql("""
-                SELECT l.record_id, COALESCE(l.source_id, 0), l.origin, LOWER(HEX(l.manifest_sha256)), r.form_release
-                  FROM native_form_ledger l LEFT JOIN native_form_release r ON r.manifest_sha256 = l.manifest_sha256
-                 WHERE l.native_table = ? AND l.demographic_no = ?""").params(table, demographicNo)
-                .query((row, index) -> new Link(row.getInt(1), row.getInt(2), origin(row.getString(3)), new Beginning(row.getString(4), row.getString(5)))).list());
+        return new RecordChain(table, persistence.em.createQuery("""
+                select l.recordId, coalesce(l.sourceId, 0), l.origin, l.manifestSha256, r.formRelease
+                  from NativeFormLedger l left join NativeFormRelease r on r.manifestSha256 = l.manifestSha256
+                 where l.nativeTable = :table and l.demographicNo = :patient
+                """, Tuple.class).setParameter("table", table).setParameter("patient", demographicNo)
+                .getResultList().stream().map(row -> new Link(row.get(0, Integer.class), row.get(1, Integer.class),
+                        origin(row.get(2, String.class)), new Beginning(HexFormat.of().formatHex(row.get(3, byte[].class)), row.get(4, String.class)))).toList());
     }
 }

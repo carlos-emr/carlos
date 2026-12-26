@@ -30,8 +30,9 @@
 
 package io.github.carlos_emr.carlos.form;
 
+import io.github.carlos_emr.carlos.commn.dao.forms.RourkeGrowthDao;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.sql.ResultSet;
-import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.util.Date;
 import java.util.Properties;
@@ -141,50 +142,8 @@ public class FrmRourke2006Record extends FrmRecord {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @Override
     public Properties getGraph(int demographicNo, int existingID) {
-        Properties props = new Properties();
-
-        String sql;
-
-        if (existingID == 0) {
-            return props;
-        } else {
-            sql = "SELECT c_pName, c_birthDate, c_birthWeight, c_headCirc, c_length, "
-                    + "p1_date1w, p1_date2w, p1_date1m, p2_date2m, p2_date4m, p2_date6m, p3_date9m, p3_date12m, p3_date15m, p4_date18m, p4_date24m, "
-                    + "p1_hc1w, p1_hc2w, p1_hc1m, p2_hc2m, p2_hc4m, p2_hc6m, p3_hc9m, p3_hc12m, p3_hc15m, p4_hc18m, p4_hc24m, "
-                    + "p1_wt1w, p1_wt2w, p1_wt1m, p2_wt2m, p2_wt4m, p2_wt6m, p3_wt9m, p3_wt12m, p3_wt15m, p4_wt18m, p4_wt24m, "
-                    + "p1_ht1w, p1_ht2w, p1_ht1m, p2_ht2m, p2_ht4m, p2_ht6m, p3_ht9m, p3_ht12m, p3_ht15m, p4_ht18m, p4_ht24m, "
-                    + "ROUND((TO_DAYS(CURDATE()) - TO_DAYS(c_birthDate))/7) AS c_Age "
-                    + "FROM formRourke2006 "
-                    + "WHERE demographic_no = ? AND ID = ?";
-
-            try {
-                try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, demographicNo, existingID)) {
-                    if (rs.next()) {
-                        ResultSetMetaData md = rs.getMetaData();
-                        String value;
-
-                        for (int i = 1; i <= md.getColumnCount(); i++) {
-                            String name = md.getColumnName(i);
-
-                            if (md.getColumnTypeName(i).equalsIgnoreCase("date")) {
-                                value = UtilDateUtilities.DateToString(rs.getDate(i), "dd/MM/yyyy");
-                            } else {
-                                value = Misc.getString(rs, i);
-                            }
-
-                            if (value != null) {
-                                props.setProperty(name, value);
-                            }
-                        }
-                    } else {
-                        throw new IllegalStateException("Growth chart record unavailable");
-                    }
-                }
-            } catch (SQLException e) {
-                throw new IllegalStateException("Growth chart read failed (" + e.getSQLState() + ")");
-            }
-        }
-        return props;
+        if (existingID == 0) return new Properties();
+        return SpringUtils.getBean(RourkeGrowthDao.class).fourGuide(demographicNo, existingID);
     }
 
     public String findActionValue(String submit) throws SQLException {

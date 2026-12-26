@@ -27,8 +27,8 @@ import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Access;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Listing;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Relation;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Write;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import io.github.carlos_emr.carlos.form.model.nativeforms.NativeFormSource;
+import jakarta.persistence.LockModeType;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -50,7 +50,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class SourceInventory {
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final String SELECT = "SELECT * FROM native_form_source";
     /** The same statement as in the migration that creates the table. */
     static final String REGISTERED = """
             INSERT IGNORE INTO native_form_source (source_key, label, form_names, origin, relations, access_policy, counts, listed,
@@ -80,12 +79,12 @@ public class SourceInventory {
               LEFT JOIN native_form_source known ON known.source_key = found.relation
              WHERE known.source_key IS NULL
             """;
-    private final StoreJdbc jdbc;
+    private final FormPersistence persistence;
     private final LiveTableLoader tables;
     private final TransactionTemplate own;
 
-    SourceInventory(StoreJdbc jdbc, LiveTableLoader tables, PlatformTransactionManager transactions) {
-        this.jdbc = jdbc;
+    SourceInventory(FormPersistence persistence, LiveTableLoader tables, PlatformTransactionManager transactions) {
+        this.persistence = persistence;
         this.tables = tables;
         own = new TransactionTemplate(transactions);
         own.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -105,17 +104,19 @@ public class SourceInventory {
     }
 
     List<HistorySource> all() {
-        return jdbc.read(() -> jdbc.sql(SELECT + " ORDER BY source_key").query((row, index) -> source(row)).list());
+        return persistence.read(() -> persistence.em.createQuery("select s from NativeFormSource s order by s.sourceKey", NativeFormSource.class)
+                .getResultList().stream().map(SourceInventory::source).toList());
     }
 
     Optional<HistorySource> find(String key) {
         if (key == null) return Optional.empty();
-        return jdbc.read(() -> jdbc.sql(SELECT + " WHERE source_key = ?").param(key).query((row, index) -> source(row)).optional());
+        return persistence.read(() -> Optional.ofNullable(persistence.em.find(NativeFormSource.class, key)).map(SourceInventory::source));
     }
 
     /** Sources that {@link #apply} took from the inventory of the site. */
     Set<String> siteKeys() {
-        return jdbc.read(() -> Set.copyOf(jdbc.sql("SELECT source_key FROM native_form_source WHERE lastUpdateUser = 'inventory'").query(String.class).list()));
+        return persistence.read(() -> Set.copyOf(persistence.em.createQuery(
+                "select s.sourceKey from NativeFormSource s where s.lastUpdateUser = 'inventory'", String.class).getResultList()));
     }
 
     /** Source that owns this row of a record relation. Several sources can share a relation with different fixed columns. */
@@ -123,12 +124,14 @@ public class SourceInventory {
         var candidates = all().stream().filter(source -> source.relations().get("record").table().equals(table)).toList();
         if (candidates.size() == 1) return Optional.of(candidates.getFirst().key());
         for (HistorySource source : candidates) {
-            if (jdbc.sql("SELECT COUNT(*) FROM native_form_revision WHERE source_key = ? AND source_record_id = ? AND demographic_no = ?")
-                    .params(source.key(), record, demographicNo).query(Integer.class).single() > 0) return Optional.of(source.key());
+            if (persistence.em.createQuery("""
+                    select count(r) from NativeFormRevision r where r.sourceKey = :source and r.sourceRecordId = :record and r.demographicNo = :patient
+                    """, Long.class).setParameter("source", source.key()).setParameter("record", record)
+                    .setParameter("patient", demographicNo).getSingleResult() > 0) return Optional.of(source.key());
             try {
                 LiveTable live = tables.find(table).orElseThrow();
                 var scope = MappedLayout.scope(live, source.relations().get("record"));
-                if (!jdbc.sql("SELECT 1 FROM " + live.quoted() + scope.where()).params(scope.values(record, demographicNo)).query(Integer.class).list().isEmpty()) {
+                if (!persistence.rows("SELECT 1 FROM " + live.quoted() + scope.where(), scope.values(record, demographicNo)).isEmpty()) {
                     return Optional.of(source.key());
                 }
             } catch (StorageMismatch unreadable) {
@@ -143,10 +146,14 @@ public class SourceInventory {
      * on {@code native_form_source} is released immediately rather than held across the caller's full save transaction.
      */
     int nextId(String key) {
-        return own.execute(status -> jdbc.write(() -> {
-            int rows = jdbc.sql("UPDATE native_form_source SET next_id = LAST_INSERT_ID(next_id) + 1 WHERE source_key = ? AND write_mode = 'frozen' AND next_id IS NOT NULL").param(key).update();
-            if (rows != 1) throw new StoreRefusal(StoreRefusal.Code.READ_ONLY, "Source " + key + " is not frozen");
-            return jdbc.sql("SELECT LAST_INSERT_ID()").query(Integer.class).single();
+        return own.execute(status -> persistence.write(() -> {
+            NativeFormSource row = persistence.em.find(NativeFormSource.class, key, LockModeType.PESSIMISTIC_WRITE);
+            if (row == null || !"frozen".equals(row.writeMode()) || row.nextId() == null) {
+                throw new StoreRefusal(StoreRefusal.Code.READ_ONLY, "Source " + key + " is not frozen");
+            }
+            int allocated = row.allocate();
+            persistence.em.flush();
+            return allocated;
         }));
     }
 
@@ -160,59 +167,53 @@ public class SourceInventory {
      * @return sources that were refused; the others are applied
      */
     public List<Problem> apply(JsonNode inventory, String province) {
-        return own.execute(status -> jdbc.write(() -> {
-            registerEncounterForms();
-            var problems = new ArrayList<Problem>();
-            if (inventory == null) return problems;
-            var touchedTables = new LinkedHashSet<String>();
-            for (JsonNode source : inventory.path("sources")) {
-                if (source.has("provinces") && !contains(source.get("provinces"), province)) continue;
-                source.path("relations").fields().forEachRemaining(entry -> {
-                    String table = entry.getValue().path("table").asText("");
-                    if (!table.isEmpty()) touchedTables.add(table);
-                });
-            }
-            if (!touchedTables.isEmpty()) tables.forget(touchedTables);
-            for (JsonNode source : inventory.path("sources")) {
-                if (source.has("provinces") && !contains(source.get("provinces"), province)) continue;
-                String key = source.get("key").asText();
-                try {
-                    apply(key, source);
-                } catch (Refused refused) {
-                    problems.add(new Problem(key, refused.getMessage()));
-                }
-            }
-            return problems;
-        }));
-    }
-
-    private void registerEncounterForms() {
+        // A database error marks the JPA transaction rollback-only. Retry with a fresh persistence context.
         for (int attempt = 1; ; attempt++) {
             try {
-                jdbc.update(REGISTERED, List.of());
-                return;
-            } catch (RuntimeException failure) {
-                if (attempt >= 5 || !isTableDefinitionChanged(failure)) throw failure;
+                return own.execute(status -> persistence.write(() -> applyInventory(inventory, province)));
+            } catch (StoreRefusal failure) {
+                if (attempt >= 5 || !failure.tableDefinitionChanged()) throw failure;
             }
         }
     }
 
-    private static boolean isTableDefinitionChanged(Throwable failure) {
-        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-            if (cause instanceof SQLException sql && (sql.getErrorCode() == 1684 || sql.getErrorCode() == 1412)) return true;
+    private List<Problem> applyInventory(JsonNode inventory, String province) {
+        persistence.update(REGISTERED, List.of());
+        var problems = new ArrayList<Problem>();
+        if (inventory == null) return problems;
+        var touchedTables = new LinkedHashSet<String>();
+        for (JsonNode source : inventory.path("sources")) {
+            if (source.has("provinces") && !contains(source.get("provinces"), province)) continue;
+            source.path("relations").fields().forEachRemaining(entry -> {
+                String table = entry.getValue().path("table").asText("");
+                if (!table.isEmpty()) touchedTables.add(table);
+            });
         }
-        return false;
+        if (!touchedTables.isEmpty()) tables.forget(touchedTables);
+        for (JsonNode source : inventory.path("sources")) {
+            if (source.has("provinces") && !contains(source.get("provinces"), province)) continue;
+            String key = source.get("key").asText();
+            try {
+                apply(key, source);
+            } catch (Refused refused) {
+                problems.add(new Problem(key, refused.getMessage()));
+            }
+        }
+        return problems;
     }
 
     /** A row of the table with its JSON columns as trees. */
     private record Row(String label, JsonNode names, String origin, ObjectNode relations, JsonNode access, String counts, String listed, String write,
                        Integer highWater, Integer next) { }
 
+    private static Row settings(NativeFormSource row) {
+        return new Row(row.label(), json(row.formNames()), row.origin(), (ObjectNode) json(row.relations()), json(row.accessPolicy()),
+                row.counts(), row.listed(), row.writeMode(), row.highWaterId(), row.nextId());
+    }
+
     private void apply(String key, JsonNode given) throws Refused {
-        Optional<Row> stored = jdbc.sql(SELECT + " WHERE source_key = ? FOR UPDATE").param(key).query((row, index) -> new Row(row.getString("label"),
-                json(row.getString("form_names")), row.getString("origin"), (ObjectNode) json(row.getString("relations")), json(row.getString("access_policy")),
-                row.getString("counts"), row.getString("listed"), row.getString("write_mode"), row.getObject("high_water_id", Integer.class),
-                row.getObject("next_id", Integer.class))).optional();
+        var entity = persistence.em.find(NativeFormSource.class, key, LockModeType.PESSIMISTIC_WRITE);
+        Optional<Row> stored = Optional.ofNullable(entity).map(SourceInventory::settings);
         Row old = stored.orElseGet(() -> new Row(null, JSON.createArrayNode(), "carlos", JSON.createObjectNode(), JSON.createObjectNode(), "revisions", "listed", "none", null, null));
         ObjectNode relations = relations(old.relations(), given.get("relations"));
         JsonNode record = relations.get("record");
@@ -243,19 +244,18 @@ public class SourceInventory {
         var row = new Row(given.get("label").asText(), JSON.valueToTree(names), given.path("origin").asText(old.origin()), relations,
                 given.has("access") ? given.get("access") : old.access(), given.path("counts").asText(old.counts()), given.path("listed").asText(old.listed()),
                 write, highWater, next);
+        // Repeating the shipped policy is also a site decision. Mark it as such without rewriting equivalent JSON.
         if (row.equals(old)) {
-            // Also a clinic that repeats what CARLOS had decided has made a choice of its own, see siteKeys.
-            jdbc.sql("UPDATE native_form_source SET lastUpdateUser = 'inventory' WHERE source_key = ? AND lastUpdateUser <> 'inventory'").param(key).update();
+            entity.claim();
             return;
         }
-        jdbc.sql("""
-                INSERT INTO native_form_source (label, form_names, origin, relations, access_policy, counts, listed, write_mode, high_water_id, next_id, lastUpdateUser, source_key)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'inventory', ?)
-                ON DUPLICATE KEY UPDATE label = VALUES(label), form_names = VALUES(form_names), origin = VALUES(origin), relations = VALUES(relations),
-                    access_policy = VALUES(access_policy), counts = VALUES(counts), listed = VALUES(listed), write_mode = VALUES(write_mode),
-                    high_water_id = VALUES(high_water_id), next_id = VALUES(next_id), lastUpdateUser = VALUES(lastUpdateUser)""")
-                .params(row.label(), row.names().toString(), row.origin(), row.relations().toString(), row.access().toString(), row.counts(), row.listed(), row.write(),
-                        row.highWater(), row.next(), key).update();
+        if (entity == null) entity = new NativeFormSource(key);
+        entity.configure(row.label(), row.names().toString(), row.origin(), row.relations().toString(), row.access().toString(),
+                row.counts(), row.listed(), row.write(), row.highWater(), row.next());
+        if (stored.isEmpty()) persistence.em.persist(entity);
+        persistence.em.flush();
+        persistence.em.refresh(entity);
+        if (!row.equals(settings(entity))) throw new StoreRefusal(StoreRefusal.Code.ALTERED, "The site inventory was not stored as written");
     }
 
     /** Whether no row can belong to both sources. Otherwise the chart would list a record twice, under two names. */
@@ -270,7 +270,7 @@ public class SourceInventory {
         var values = new ArrayList<Object>();
         String had = condition(table, before, values);
         String keeps = condition(table, after, values);
-        if (!jdbc.sql("SELECT 1 FROM " + table.quoted() + " WHERE " + had + " AND NOT " + keeps + " LIMIT 1").params(values).query(Integer.class).list().isEmpty()) {
+        if (!persistence.rows("SELECT 1 FROM " + table.quoted() + " WHERE " + had + " AND NOT " + keeps + " LIMIT 1", values).isEmpty()) {
             throw new Refused("The source has saved records that do not match");
         }
     }
@@ -314,19 +314,19 @@ public class SourceInventory {
         LiveTable.Column id = table.columns().get(record.path("id").asText());
         if (id == null) throw new Refused("The relation has no identifier column " + record.path("id").asText());
         // The counter also covers rows that were deleted, whose numbers may still be in links and audit records.
-        return jdbc.sql("SELECT GREATEST(COALESCE((SELECT MAX(" + id.quoted() + ") FROM " + table.quoted() + "), 0), COALESCE((SELECT CASE WHEN AUTO_INCREMENT > 0 THEN AUTO_INCREMENT - 1 ELSE 0 END FROM information_schema.TABLES"
-                + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?), 0))").param(table.name()).query(Integer.class).single();
+        return ((Number) persistence.em.createNativeQuery("SELECT GREATEST(COALESCE((SELECT MAX(" + id.quoted() + ") FROM " + table.quoted() + "), 0), COALESCE((SELECT CASE WHEN AUTO_INCREMENT > 0 THEN AUTO_INCREMENT - 1 ELSE 0 END FROM information_schema.TABLES"
+                + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?), 0))").setParameter(1, table.name()).getSingleResult()).intValue();
     }
 
-    private static HistorySource source(ResultSet row) throws SQLException {
+    private static HistorySource source(NativeFormSource row) {
         var relations = new LinkedHashMap<String, Relation>();
-        json(row.getString("relations")).properties().forEach(role -> relations.put(role.getKey(), relation(role.getValue())));
+        json(row.relations()).properties().forEach(role -> relations.put(role.getKey(), relation(role.getValue())));
         var names = new LinkedHashSet<String>();
-        json(row.getString("form_names")).forEach(name -> names.add(name.asText()));
-        boolean frozen = row.getString("write_mode").equals("frozen");
-        return new HistorySource(row.getString("source_key"), row.getString("label"), names, row.getString("origin"), relations,
-                row.getString("counts").equals("revisions"), access(row.getString("access_policy")), Listing.valueOf(row.getString("listed").toUpperCase(Locale.ROOT)),
-                Write.valueOf(row.getString("write_mode").toUpperCase(Locale.ROOT)), frozen ? row.getInt("high_water_id") + 1 : 0);
+        json(row.formNames()).forEach(name -> names.add(name.asText()));
+        boolean frozen = row.writeMode().equals("frozen");
+        return new HistorySource(row.sourceKey(), row.label(), names, row.origin(), relations,
+                row.counts().equals("revisions"), access(row.accessPolicy()), Listing.valueOf(row.listed().toUpperCase(Locale.ROOT)),
+                Write.valueOf(row.writeMode().toUpperCase(Locale.ROOT)), frozen ? row.highWaterId() + 1 : 0);
     }
 
     static Relation relation(JsonNode relation) {

@@ -23,7 +23,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory.SavedRelease;
+import io.github.carlos_emr.carlos.form.model.nativeforms.NativeFormRelease;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -34,25 +36,26 @@ import org.springframework.stereotype.Repository;
 class ReleaseDao {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final int LABEL_LENGTH = 255;
-    private final StoreJdbc jdbc;
+    private final FormPersistence persistence;
 
-    ReleaseDao(StoreJdbc jdbc) {
-        this.jdbc = jdbc;
+    ReleaseDao(FormPersistence persistence) {
+        this.persistence = persistence;
     }
 
     /** Number of this release. The row is written once and never changed. */
     int register(FormPlan plan, String providerNo) {
         byte[] manifest = HexFormat.of().parseHex(plan.manifest());
-        Optional<Integer> known = jdbc.sql("SELECT release_id FROM native_form_release WHERE manifest_sha256 = ?").param(manifest).query(Integer.class).optional();
-        // Another save can register the same release at the same moment. Both get the first row.
-        return known.orElseGet(() -> {
-            jdbc.sql("""
-                    INSERT INTO native_form_release (form_key, edition, form_release, specification, language_tag, label, access_policy, manifest_sha256, lastUpdateUser)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE release_id = release_id""")
-                    .params(plan.id(), plan.edition(), plan.release(), plan.specification(), plan.language(), label(plan), access(plan), manifest, providerNo)
-                    .update();
-            return jdbc.sql("SELECT release_id FROM native_form_release WHERE manifest_sha256 = ?").param(manifest).query(Integer.class).single();
-        });
+        var known = persistence.em.createQuery("select r.releaseId from NativeFormRelease r where r.manifestSha256 = :manifest", Integer.class)
+                .setParameter("manifest", manifest);
+        Integer id = known.getSingleResultOrNull();
+        if (id != null) return id;
+        // A unique-key race must not abort either transaction. Read the winner by digest.
+        persistence.update("""
+                INSERT INTO native_form_release (form_key, edition, form_release, specification, language_tag, label, access_policy, manifest_sha256, lastUpdateUser)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE release_id = release_id""",
+                List.of(plan.id(), plan.edition(), plan.release(), plan.specification(), plan.language(), label(plan), access(plan), manifest, providerNo));
+        return persistence.em.createQuery("select r.releaseId from NativeFormRelease r where r.manifestSha256 = :manifest", Integer.class)
+                .setParameter("manifest", manifest).getSingleResult();
     }
 
     private static String label(FormPlan plan) {
@@ -74,11 +77,11 @@ class ReleaseDao {
     }
 
     Optional<String> label(String formKey) {
-        return newest(formKey, "label");
+        return newest(formKey).map(NativeFormRelease::label);
     }
 
     Optional<String> access(String formKey) {
-        return newest(formKey, "access_policy");
+        return newest(formKey).map(NativeFormRelease::accessPolicy);
     }
 
     Optional<String> accessByManifest(String manifest) {
@@ -89,16 +92,20 @@ class ReleaseDao {
         } catch (IllegalArgumentException invalid) {
             return Optional.empty();
         }
-        return jdbc.sql("SELECT access_policy FROM native_form_release WHERE manifest_sha256 = ?").param(bytes).query(String.class).optional();
+        return Optional.ofNullable(persistence.em.createQuery("""
+                select r.accessPolicy from NativeFormRelease r where r.manifestSha256 = :manifest
+                """, String.class).setParameter("manifest", bytes).getSingleResultOrNull());
     }
 
     Map<String, SavedRelease> all() {
-        return jdbc.sql("SELECT LOWER(HEX(manifest_sha256)), form_key, form_release, label FROM native_form_release")
-                .query((row, index) -> Map.entry(row.getString(1), new SavedRelease(row.getString(2), row.getString(3), row.getString(4)))).list().stream()
-                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        return persistence.em.createQuery("select r from NativeFormRelease r", NativeFormRelease.class).getResultList().stream()
+                .collect(Collectors.toMap(row -> HexFormat.of().formatHex(row.manifestSha256()),
+                        row -> new SavedRelease(row.formKey(), row.formRelease(), row.label())));
     }
 
-    private Optional<String> newest(String formKey, String column) {
-        return jdbc.sql("SELECT " + column + " FROM native_form_release WHERE form_key = ? ORDER BY release_id DESC LIMIT 1").param(formKey).query(String.class).optional();
+    private Optional<NativeFormRelease> newest(String formKey) {
+        return Optional.ofNullable(persistence.em.createQuery("""
+                select r from NativeFormRelease r where r.formKey = :form order by r.releaseId desc
+                """, NativeFormRelease.class).setParameter("form", formKey).setMaxResults(1).getSingleResultOrNull());
     }
 }

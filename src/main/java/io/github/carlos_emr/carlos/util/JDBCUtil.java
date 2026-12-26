@@ -85,42 +85,55 @@ public class JDBCUtil {
      */
     public static Document toDocument(ResultSet rs)
             throws ParserConfigurationException, SQLException {
-        DocumentBuilderFactory factory = XmlUtils.createSecureDocumentBuilderFactory();
-        DocumentBuilder builder = factory.newDocumentBuilder();
-        Document doc = builder.newDocument();
-
-        Element results = doc.createElement("Results");
-        // Legacy readers ignore attributes. A present empty text node still means an empty string.
-        results.setAttribute(NULL_FORMAT, "1");
-        doc.appendChild(results);
-
-        ResultSetMetaData rsmd = rs.getMetaData();
-        int colCount = rsmd.getColumnCount();
-
+        Document doc = newFormDocument();
+        ResultSetMetaData metadata = rs.getMetaData();
+        int count = metadata.getColumnCount();
         while (rs.next()) {
             Element row = doc.createElement("Row");
-            results.appendChild(row);
             var checksum = FormXmlChecksum.startRow();
-
-            for (int i = 1; i <= colCount; i++) {
-                String columnName = rsmd.getColumnName(i);
-                Element node;
-                if (columnName == null || columnName.isEmpty()) throw new SQLException("Missing column name");
-                if (requiresColumnWrapper(columnName)) {
-                    node = doc.createElement(COLUMN_ELEMENT);
-                    node.setAttribute("name", columnName);
-                } else {
-                    node = doc.createElement(columnName);
-                }
-                String value = rs.getString(i);
-                FormXmlChecksum.field(checksum, columnName, value);
-                if (value == null) node.setAttribute(NULL_ATTRIBUTE, "true");
-                else node.appendChild(doc.createTextNode(value));
-                row.appendChild(node);
+            for (int index = 1; index <= count; index++) {
+                String name = metadata.getColumnName(index);
+                if (name == null || name.isEmpty()) throw new SQLException("Missing column name");
+                appendField(row, checksum, name, rs.getString(index));
             }
             row.setAttribute(ROW_CHECKSUM, FormXmlChecksum.finish(checksum));
+            doc.getDocumentElement().appendChild(row);
         }
         return doc;
+    }
+
+    /** Writes the original column order, explicit nulls and checksum for a single native form revision. */
+    public static Document formDocument(Map<String, String> values) throws ParserConfigurationException {
+        Document doc = newFormDocument();
+        Element row = doc.createElement("Row");
+        var checksum = FormXmlChecksum.startRow();
+        values.forEach((columnName, value) -> appendField(row, checksum, columnName, value));
+        row.setAttribute(ROW_CHECKSUM, FormXmlChecksum.finish(checksum));
+        doc.getDocumentElement().appendChild(row);
+        return doc;
+    }
+
+    private static Document newFormDocument() throws ParserConfigurationException {
+        Document doc = XmlUtils.createSecureDocumentBuilderFactory().newDocumentBuilder().newDocument();
+        Element results = doc.createElement("Results");
+        results.setAttribute(NULL_FORMAT, "1");
+        doc.appendChild(results);
+        return doc;
+    }
+
+    private static void appendField(Element row, java.security.MessageDigest checksum, String columnName, String value) {
+        Document doc = row.getOwnerDocument();
+        Element node;
+        if (requiresColumnWrapper(columnName)) {
+            node = doc.createElement(COLUMN_ELEMENT);
+            node.setAttribute("name", columnName);
+        } else {
+            node = doc.createElement(columnName);
+        }
+        FormXmlChecksum.field(checksum, columnName, value);
+        if (value == null) node.setAttribute(NULL_ATTRIBUTE, "true");
+        else node.appendChild(doc.createTextNode(value));
+        row.appendChild(node);
     }
 
     public static void saveAsXML(Document doc, String fileName) throws TransformerException, IOException {

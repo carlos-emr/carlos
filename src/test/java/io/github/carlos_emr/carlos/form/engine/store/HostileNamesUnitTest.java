@@ -26,7 +26,6 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage;
@@ -39,6 +38,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.hibernate.query.sql.internal.ParameterParser;
+import org.hibernate.query.sql.internal.ParameterRecognizerImpl;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -189,7 +190,10 @@ class HostileNamesUnitTest {
 
     @Test
     void shouldStayOneName_whenItHoldsBackticks() {
-        assertThat(column("a`b``; -- ").quoted()).isEqualTo("`a``b````; -- `");
+        var parser = new ParameterRecognizerImpl();
+        ParameterParser.parse(column("a`b``; -- ").quoted() + " = ?", parser, false);
+        assertThat(parser.getAdjustedSqlString()).isEqualTo("`a``b````; -- ` = ?");
+        assertThat(parser.getParameterList()).hasSize(1);
         assertThat(new LiveTable("t`; DROP TABLE x", true, Map.of()).quoted()).isEqualTo("`t``; DROP TABLE x`");
     }
 }

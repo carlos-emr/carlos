@@ -23,11 +23,16 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord.Beginning;
+import io.github.carlos_emr.carlos.form.model.nativeforms.NativeFormAnswer;
+import io.github.carlos_emr.carlos.form.model.nativeforms.NativeFormInstance;
+import io.github.carlos_emr.carlos.form.model.nativeforms.NativeFormRevision;
+import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -45,10 +50,10 @@ class RevisionDao {
     private static final BigDecimal DECIMAL_LIMIT = BigDecimal.TEN.pow(26);
     private static final int DECIMAL_SCALE = 12;
     private static final int CODE_LENGTH = 255;
-    private final StoreJdbc jdbc;
+    private final FormPersistence persistence;
 
-    RevisionDao(StoreJdbc jdbc) {
-        this.jdbc = jdbc;
+    RevisionDao(FormPersistence persistence) {
+        this.persistence = persistence;
     }
 
     /**
@@ -56,7 +61,7 @@ class RevisionDao {
      * @param continued source row that the record continues, 0 when it continues none
      * @param first release of revision 1
      */
-    record Row(int id, int instance, int number, int newest, String source, int record, String provider, String created, String recorded, String submission,
+    record Row(int id, int instance, int number, int newest, String source, int record, String provider, int security, String created, String recorded, String submission,
                boolean complete, String language, String manifest, String snapshot, int continued, Beginning first) {
         RecordRef ref(String formKey) {
             return source == null ? new RecordRef(formKey, id) : new RecordRef(source, record);
@@ -70,24 +75,27 @@ class RevisionDao {
 
     /** One revision of a form. {@code source} null means the engine's own numbering. */
     Optional<Row> find(String formKey, int demographicNo, String source, int id) {
-        return select(source == null ? "r.source_key IS NULL AND r.revision_id = ?" : "r.source_record_id = ? AND r.source_key = ?",
-                source == null ? List.of(formKey, demographicNo, id) : List.of(formKey, demographicNo, id, source));
+        return select(source == null ? "r.sourceKey is null and r.revisionId = ?3" : "r.sourceRecordId = ?3 and r.sourceKey = ?4",
+                source == null ? List.of(formKey, demographicNo, id) : List.of(formKey, demographicNo, id, source), false);
     }
 
-    /** Newest revision of the record of this form and patient that was saved last. Within a record the number counts, not the clock. */
+    /** Rank revisions within a record by sequence, and records by save time. */
     Optional<Row> latest(String formKey, int demographicNo, String source) {
-        return select((source == null ? "r.source_key IS NULL" : "r.source_key = ?")
-                + " AND r.revision_no = (SELECT MAX(m.revision_no) FROM native_form_revision m WHERE m.instance_id = r.instance_id) ORDER BY r.recorded_at DESC, r.revision_id DESC LIMIT 1",
-                source == null ? List.of(formKey, demographicNo) : List.of(formKey, demographicNo, source));
+        return select((source == null ? "r.sourceKey is null" : "r.sourceKey = ?3")
+                + " and r.revisionNo = (select max(m.revisionNo) from NativeFormRevision m where m.instanceId = r.instanceId)"
+                + " order by r.recordedAt desc, r.revisionId desc",
+                source == null ? List.of(formKey, demographicNo) : List.of(formKey, demographicNo, source), true);
     }
 
     Optional<Row> newest(String formKey, int demographicNo, int instance) {
-        return select("r.instance_id = ? ORDER BY r.revision_no DESC LIMIT 1", List.of(formKey, demographicNo, instance));
+        return select("r.instanceId = ?3 order by r.revisionNo desc", List.of(formKey, demographicNo, instance), true);
     }
 
     /** Record that continues one row of a frozen source. */
     Optional<Integer> continuation(String source, int record) {
-        return jdbc.sql("SELECT instance_id FROM native_form_instance WHERE source_key = ? AND source_record_id = ?").params(source, record).query(Integer.class).optional();
+        return Optional.ofNullable(persistence.em.createQuery("""
+                select i.instanceId from NativeFormInstance i where i.sourceKey = :source and i.sourceRecordId = :record
+                """, Integer.class).setParameter("source", source).setParameter("record", record).getSingleResultOrNull());
     }
 
     /**
@@ -96,88 +104,105 @@ class RevisionDao {
      */
     record Listed(int instance, int origin, RecordSummary summary, boolean newest) { }
 
+    private record Summary(int instance, int origin, String source, int record, String form, LocalDateTime created, LocalDateTime recorded,
+                           String provider, byte[] manifest, boolean complete, boolean newest) {
+        RecordSummary summary() {
+            return new RecordSummary(new RecordRef(source == null ? form : source, record), form, created, recorded, provider,
+                    HexFormat.of().formatHex(manifest), "carlos", complete, newest);
+        }
+    }
+
+    private static final String SUMMARY = """
+            select r.instanceId, coalesce(i.sourceRecordId, 0), r.sourceKey, coalesce(r.sourceRecordId, r.revisionId),
+                   i.formKey, i.createdAt, r.recordedAt, r.providerNo, l.manifestSha256, r.isComplete,
+                   r.revisionNo = (select max(n.revisionNo) from NativeFormRevision n where n.instanceId = r.instanceId)
+              from NativeFormRevision r join NativeFormInstance i on i.instanceId = r.instanceId and i.demographicNo = r.demographicNo
+              join NativeFormRelease l on l.releaseId = r.releaseId
+             where r.demographicNo = :patient and
+            """;
+
     /** All revisions of one patient. {@code sources} empty means those with the engine's own numbering. */
     List<Listed> list(int demographicNo, List<String> sources) {
-        return jdbc.sql("""
-                SELECT r.instance_id, COALESCE(i.source_record_id, 0), r.source_key, COALESCE(r.source_record_id, r.revision_id), i.form_key, CAST(i.created_at AS CHAR),
-                       CAST(r.recorded_at AS CHAR), r.provider_no, LOWER(HEX(l.manifest_sha256)), r.is_complete = 1,
-                       r.revision_no = (SELECT MAX(n.revision_no) FROM native_form_revision n WHERE n.instance_id = r.instance_id)
-                  FROM native_form_revision r JOIN native_form_instance i ON i.instance_id = r.instance_id JOIN native_form_release l ON l.release_id = r.release_id
-                 WHERE r.demographic_no = :patient AND\s""" + (sources.isEmpty() ? "r.source_key IS NULL" : "r.source_key IN (:sources)")
-                + " ORDER BY r.recorded_at DESC, r.revision_id DESC").param("patient", demographicNo).param("sources", sources).query((row, index) -> {
-            String source = row.getString(3) == null ? row.getString(5) : row.getString(3);
-            return new Listed(row.getInt(1), row.getInt(2), new RecordSummary(new RecordRef(source, row.getInt(4)), row.getString(5), AnswerText.moment(row.getString(6)),
-                    AnswerText.moment(row.getString(7)), row.getString(8), row.getString(9), "carlos", row.getBoolean(10), row.getBoolean(11)), row.getBoolean(11));
-        }).list();
+        var query = persistence.em.createQuery(SUMMARY + (sources.isEmpty() ? "r.sourceKey is null" : "r.sourceKey in :sources")
+                + " order by r.recordedAt desc, r.revisionId desc", Summary.class).setParameter("patient", demographicNo);
+        if (!sources.isEmpty()) query.setParameter("sources", sources);
+        return query.getResultList().stream().map(row -> new Listed(row.instance(), row.origin(), row.summary(), row.newest())).toList();
     }
 
-    /** Point lookup of one engine-numbered revision for a patient, avoiding a full scan of all patient revisions. */
     Optional<RecordSummary> findSummary(int demographicNo, RecordRef ref) {
-        return jdbc.sql("""
-                SELECT i.form_key, CAST(i.created_at AS CHAR), CAST(r.recorded_at AS CHAR), r.provider_no, LOWER(HEX(l.manifest_sha256)), r.is_complete = 1,
-                       r.revision_no = (SELECT MAX(n.revision_no) FROM native_form_revision n WHERE n.instance_id = r.instance_id)
-                  FROM native_form_revision r JOIN native_form_instance i ON i.instance_id = r.instance_id JOIN native_form_release l ON l.release_id = r.release_id
-                 WHERE r.demographic_no = :patient AND r.source_key IS NULL AND i.form_key = :formKey AND r.revision_id = :revisionId""")
-                .param("patient", demographicNo).param("formKey", ref.source()).param("revisionId", ref.id())
-                .query((row, index) -> new RecordSummary(ref, row.getString(1), AnswerText.moment(row.getString(2)),
-                        AnswerText.moment(row.getString(3)), row.getString(4), row.getString(5), "carlos", row.getBoolean(6), row.getBoolean(7)))
-                .optional();
+        return Optional.ofNullable(persistence.em.createQuery(SUMMARY
+                + "r.sourceKey is null and i.formKey = :form and r.revisionId = :id", Summary.class)
+                .setParameter("patient", demographicNo).setParameter("form", ref.source()).setParameter("id", ref.id())
+                .getSingleResultOrNull()).map(Summary::summary);
     }
 
-    private Optional<Row> select(String condition, List<Object> values) {
-        record Found(Row row, String digest) { }
-        return jdbc.sql("""
-                SELECT r.revision_id, r.instance_id, r.revision_no, (SELECT MAX(n.revision_no) FROM native_form_revision n WHERE n.instance_id = r.instance_id),
-                       r.source_key, COALESCE(r.source_record_id, 0), r.provider_no, CAST(i.created_at AS CHAR), CAST(r.recorded_at AS CHAR), r.submission, r.is_complete = 1,
-                       r.language_tag, LOWER(HEX(l.manifest_sha256)), r.snapshot, LOWER(HEX(r.snapshot_sha256)),
-                       COALESCE(i.source_record_id, 0), LOWER(HEX(b.manifest_sha256)), b.form_release
-                  FROM native_form_revision r
-                  JOIN native_form_instance i ON i.instance_id = r.instance_id AND i.demographic_no = r.demographic_no
-                  JOIN native_form_release l ON l.release_id = r.release_id
-                  JOIN native_form_revision f ON f.instance_id = r.instance_id AND f.revision_no = 1
-                  JOIN native_form_release b ON b.release_id = f.release_id
-                 WHERE i.form_key = ? AND r.demographic_no = ? AND\s""" + condition).params(values)
-                .query((row, index) -> new Found(new Row(row.getInt(1), row.getInt(2), row.getInt(3), row.getInt(4), row.getString(5), row.getInt(6), row.getString(7), row.getString(8),
-                        row.getString(9), row.getString(10), row.getBoolean(11), row.getString(12), row.getString(13), row.getString(14),
-                        row.getInt(16), new Beginning(row.getString(17), row.getString(18))), row.getString(15))).optional()
-                .map(found -> {
-                    if (!HexFormat.of().formatHex(Fingerprint.sha256(found.row().snapshot())).equals(found.digest())) throw new StoreRefusal(Code.ALTERED, "A stored snapshot does not match its digest");
-                    return found.row();
-                });
+    /** Scalar projection also bypasses the persistence context during read-back verification. */
+    private record Stored(int id, int instance, int number, int newest, String source, int record, String provider, int security,
+                          LocalDateTime created, LocalDateTime recorded, String submission, boolean complete, String language,
+                          byte[] manifest, String snapshot, byte[] digest, int continued, byte[] firstManifest, String firstRelease) {
+        Row verified() {
+            if (!Arrays.equals(Fingerprint.sha256(snapshot), digest)) throw new StoreRefusal(Code.ALTERED, "A stored snapshot does not match its digest");
+            return new Row(id, instance, number, newest, source, record, provider, security, created.format(MICROSECOND), recorded.format(MICROSECOND),
+                    submission, complete, language, HexFormat.of().formatHex(manifest), snapshot, continued,
+                    new Beginning(HexFormat.of().formatHex(firstManifest), firstRelease));
+        }
+    }
+
+    private Optional<Row> select(String condition, List<Object> values, boolean first) {
+        var query = FormPersistence.bind(persistence.em.createQuery("""
+                select r.revisionId, r.instanceId, r.revisionNo,
+                       (select max(n.revisionNo) from NativeFormRevision n where n.instanceId = r.instanceId),
+                       r.sourceKey, coalesce(r.sourceRecordId, 0), r.providerNo, r.securityNo, i.createdAt, r.recordedAt, r.submission, r.isComplete,
+                       r.languageTag, l.manifestSha256, r.snapshot, r.snapshotSha256, coalesce(i.sourceRecordId, 0), b.manifestSha256, b.formRelease
+                  from NativeFormRevision r
+                  join NativeFormInstance i on i.instanceId = r.instanceId and i.demographicNo = r.demographicNo
+                  join NativeFormRelease l on l.releaseId = r.releaseId
+                  join NativeFormRevision f on f.instanceId = r.instanceId and f.revisionNo = 1
+                  join NativeFormRelease b on b.releaseId = f.releaseId
+                 where i.formKey = ?1 and r.demographicNo = ?2 and
+                """ + condition, Stored.class), values);
+        if (first) query.setMaxResults(1);
+        return Optional.ofNullable(query.getSingleResultOrNull()).map(Stored::verified);
     }
 
     void lock(int revision) {
-        jdbc.sql("SELECT revision_id FROM native_form_revision WHERE revision_id = ? FOR UPDATE").param(revision).query(Integer.class).optional();
+        persistence.em.createQuery("select r.revisionId from NativeFormRevision r where r.revisionId = :id", Integer.class)
+                .setParameter("id", revision).setLockMode(LockModeType.PESSIMISTIC_WRITE).getSingleResultOrNull();
     }
 
+    private record Instance(int patient, String form, String provider, int security, Integer appointment,
+                            LocalDateTime created, String source, Integer record) { }
+
     int insertInstance(FormPlan plan, Revision revision, LocalDateTime created, String source, Integer record) {
-        return jdbc.insert("""
-                INSERT INTO native_form_instance (demographic_no, form_key, provider_no, security_no, appointment_no, created_at, source_key, source_record_id, lastUpdateUser)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", Arrays.asList(revision.demographicNo(), plan.id(), revision.providerNo(), revision.securityNo(), revision.appointmentNo(),
-                created.format(MICROSECOND), source, record, revision.providerNo()));
+        var time = created.truncatedTo(ChronoUnit.MICROS);
+        int id = persistence.insert(new NativeFormInstance(revision.demographicNo(), plan.id(), revision.providerNo(), revision.securityNo(),
+                revision.appointmentNo(), time, source, record)).instanceId();
+        // Verify the initial chart and appointment too. The first revision alone cannot establish these values.
+        var expected = new Instance(revision.demographicNo(), plan.id(), revision.providerNo(), revision.securityNo(),
+                revision.appointmentNo(), time, source, record);
+        var stored = persistence.em.createQuery("""
+                select i.demographicNo, i.formKey, i.providerNo, i.securityNo, i.appointmentNo, i.createdAt, i.sourceKey, i.sourceRecordId
+                from NativeFormInstance i where i.instanceId = :id
+                """, Instance.class).setParameter("id", id).getSingleResultOrNull();
+        if (!expected.equals(stored)) throw altered("instance");
+        return id;
     }
 
     /** Appends the revision and its answers and returns it as stored, after an exact comparison. */
     Row insert(FormPlan plan, Revision revision, int instance, int number, int release, String source, int record, Snapshot content) {
         String snapshot = content.json(plan);
         String recorded = revision.recorded().format(MICROSECOND);
-        int id = jdbc.insert("""
-                INSERT INTO native_form_revision (instance_id, demographic_no, revision_no, previous_no, source_key, source_record_id, release_id, provider_no, security_no,
-                                                  recorded_at, submission, is_complete, language_tag, snapshot, snapshot_sha256, lastUpdateUser)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", Arrays.asList(instance, revision.demographicNo(), number, number == 1 ? null : number - 1, source,
-                source == null ? null : record, release, revision.providerNo(), revision.securityNo(), recorded, revision.submission(), revision.complete() ? 1 : 0, revision.language(),
-                snapshot, Fingerprint.sha256(snapshot), revision.providerNo()));
+        int id = persistence.insert(new NativeFormRevision(instance, revision.demographicNo(), number, number == 1 ? null : number - 1, source,
+                source == null ? null : record, release, revision.providerNo(), revision.securityNo(), revision.recorded().truncatedTo(ChronoUnit.MICROS),
+                revision.submission(), revision.complete(), revision.language(), snapshot, Fingerprint.sha256(snapshot))).revisionId();
         var answers = answers(plan, content);
-        jdbc.insertAll("""
-                INSERT INTO native_form_answer (revision_id, demographic_no, link_id, row_key, ordinal, answer_state, value_text, value_decimal, value_date, value_code, lastUpdateUser)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", answers.stream().map(answer -> {
-            var values = new ArrayList<Object>(List.of(id, revision.demographicNo()));
-            values.addAll(answer);
-            values.add(revision.providerNo());
-            return values.toArray();
-        }).toList());
+        for (var answer : answers) {
+            persistence.em.persist(new NativeFormAnswer(id, revision.demographicNo(), answer.linkId(), answer.rowKey(), answer.ordinal(),
+                    answer.state(), answer.text(), answer.decimal(), answer.date(), answer.code(), revision.providerNo()));
+        }
+        persistence.em.flush();
         Row stored = newest(plan.id(), revision.demographicNo(), instance).orElseThrow(() -> altered("revision"));
-        var expected = new Row(id, instance, number, number, source, record, revision.providerNo(), stored.created(), recorded, revision.submission(), revision.complete(), revision.language(),
+        var expected = new Row(id, instance, number, number, source, record, revision.providerNo(), revision.securityNo(), stored.created(), recorded, revision.submission(), revision.complete(), revision.language(),
                 plan.manifest(), snapshot, stored.continued(), stored.first());
         if (!stored.equals(expected)) throw altered("revision");
         if (!sorted(answers).equals(sorted(storedAnswers(id, revision.demographicNo())))) throw altered("answers");
@@ -188,23 +213,22 @@ class RevisionDao {
         return new StoreRefusal(Code.ALTERED, "Stored content differs from the submitted revision: " + what);
     }
 
-    private static List<List<String>> sorted(List<List<String>> rows) {
-        return rows.stream().sorted(Comparator.comparing(row -> row.get(0) + "\n" + row.get(1))).toList();
+    private record AnswerRow(String linkId, String rowKey, int ordinal, String state, String text, BigDecimal decimal,
+                             LocalDate date, String code) { }
+
+    private static List<AnswerRow> sorted(List<AnswerRow> rows) {
+        return rows.stream().sorted(Comparator.comparing(AnswerRow::linkId).thenComparing(AnswerRow::rowKey)).toList();
     }
 
-    private List<List<String>> storedAnswers(int revision, int demographicNo) {
-        return jdbc.sql("""
-                SELECT link_id, row_key, CAST(ordinal AS CHAR), answer_state, value_text, CAST(value_decimal AS CHAR), CAST(value_date AS CHAR), value_code
-                  FROM native_form_answer WHERE revision_id = ? AND demographic_no = ?""").params(revision, demographicNo).query((row, index) -> {
-            var values = new ArrayList<String>();
-            for (int i = 1; i <= 8; i++) values.add(row.getString(i));
-            return (List<String>) values;
-        }).list();
+    private List<AnswerRow> storedAnswers(int revision, int demographicNo) {
+        return persistence.em.createQuery("""
+                select a.linkId, a.rowKey, a.ordinal, a.answerState, a.valueText, a.valueDecimal, a.valueDate, a.valueCode
+                  from NativeFormAnswer a where a.revisionId = :revision and a.demographicNo = :patient
+                """, AnswerRow.class).setParameter("revision", revision).setParameter("patient", demographicNo).getResultList();
     }
 
-    /** Columns of the typed copy, as the database prints them. */
-    private static List<List<String>> answers(FormPlan plan, Snapshot content) {
-        var rows = new ArrayList<List<String>>();
+    private static List<AnswerRow> answers(FormPlan plan, Snapshot content) {
+        var rows = new ArrayList<AnswerRow>();
         content.values().forEach((linkId, answer) -> rows.add(answer(plan, linkId, "", 0, answer)));
         content.rows().values().forEach(list -> {
             for (int i = 0; i < list.size(); i++) {
@@ -216,21 +240,24 @@ class RevisionDao {
         return rows;
     }
 
-    private static List<String> answer(FormPlan plan, String linkId, String rowKey, int ordinal, Answer answer) {
+    private static AnswerRow answer(FormPlan plan, String linkId, String rowKey, int ordinal, Answer answer) {
         Question question = plan.questions().get(linkId);
-        String decimal = null;
-        String date = null;
+        BigDecimal decimal = null;
+        LocalDate date = null;
         String code = null;
         if (question != null && answer.state() == Answer.State.VALUE && AnswerText.expresses(question, answer.text())) {
             switch (question.type()) {
-                case DECIMAL -> decimal = AnswerText.decimal(answer.text()).filter(RevisionDao::isInRange).map(value -> value.setScale(DECIMAL_SCALE, RoundingMode.UNNECESSARY).toPlainString()).orElse(null);
+                case DECIMAL -> decimal = AnswerText.decimal(answer.text()).filter(RevisionDao::isInRange).map(value -> value.setScale(DECIMAL_SCALE, RoundingMode.UNNECESSARY)).orElse(null);
                 // Earlier years are outside the range of the column type.
-                case DATE -> date = LocalDate.parse(answer.text()).getYear() < 1000 ? null : answer.text();
+                case DATE -> {
+                    LocalDate parsed = LocalDate.parse(answer.text());
+                    if (parsed.getYear() >= 1000) date = parsed;
+                }
                 case CHOICE -> code = answer.text().codePointCount(0, answer.text().length()) > CODE_LENGTH ? null : answer.text();
                 default -> { } // BOOLEAN, STRING and TEXT have no typed column of their own.
             }
         }
-        return Arrays.asList(linkId, rowKey, Integer.toString(ordinal), answer.state().name(), answer.text(), decimal, date, code);
+        return new AnswerRow(linkId, rowKey, ordinal, answer.state().name(), answer.text(), decimal, date, code);
     }
 
     private static boolean isInRange(BigDecimal value) {

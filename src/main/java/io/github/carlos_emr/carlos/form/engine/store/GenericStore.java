@@ -33,15 +33,15 @@ import org.springframework.stereotype.Component;
 /** Records of new forms, entirely in the engine tables. */
 @Component
 class GenericStore implements FormBackend {
-    private final StoreJdbc jdbc;
+    private final FormPersistence persistence;
     private final LiveTableLoader tables;
     private final SourceInventory inventory;
     private final RevisionDao revisions;
     private final ReleaseDao releases;
     private final FormLedgerDao ledger;
 
-    GenericStore(StoreJdbc jdbc, LiveTableLoader tables, SourceInventory inventory, RevisionDao revisions, ReleaseDao releases, FormLedgerDao ledger) {
-        this.jdbc = jdbc;
+    GenericStore(FormPersistence persistence, LiveTableLoader tables, SourceInventory inventory, RevisionDao revisions, ReleaseDao releases, FormLedgerDao ledger) {
+        this.persistence = persistence;
         this.tables = tables;
         this.inventory = inventory;
         this.revisions = revisions;
@@ -84,18 +84,18 @@ class GenericStore implements FormBackend {
 
     @Override
     public Optional<StoredRecord> latest(FormPlan plan, int demographicNo) {
-        return jdbc.read(() -> revisions.latest(plan.id(), demographicNo, null).map(row -> record(plan, demographicNo, row, true)));
+        return persistence.read(() -> revisions.latest(plan.id(), demographicNo, null).map(row -> record(plan, demographicNo, row, true)));
     }
 
     @Override
     public Optional<RecordRef> latestRef(FormPlan plan, int demographicNo) {
-        return jdbc.read(() -> revisions.latest(plan.id(), demographicNo, null).map(row -> row.ref(plan.id())));
+        return persistence.read(() -> revisions.latest(plan.id(), demographicNo, null).map(row -> row.ref(plan.id())));
     }
 
     @Override
     public Optional<StoredRecord> read(FormPlan plan, int demographicNo, RecordRef ref) {
         if (!ref.source().equals(plan.id())) return Optional.empty();
-        return jdbc.read(() -> revisions.find(plan.id(), demographicNo, null, ref.id()).map(row -> record(plan, demographicNo, row, isLatest(plan, demographicNo, row))));
+        return persistence.read(() -> revisions.find(plan.id(), demographicNo, null, ref.id()).map(row -> record(plan, demographicNo, row, isLatest(plan, demographicNo, row))));
     }
 
     private boolean isLatest(FormPlan plan, int demographicNo, RevisionDao.Row row) {
@@ -104,7 +104,7 @@ class GenericStore implements FormBackend {
 
     @Override
     public RecordRef newest(FormPlan plan, int demographicNo, RecordRef ref) {
-        return jdbc.read(() -> {
+        return persistence.read(() -> {
             var row = plan.registration().longitudinal() ? revisions.latest(plan.id(), demographicNo, null)
                     : revisions.find(plan.id(), demographicNo, null, ref.id()).flatMap(found -> revisions.newest(plan.id(), demographicNo, found.instance()));
             return row.map(found -> found.ref(plan.id())).orElse(ref);
@@ -113,7 +113,7 @@ class GenericStore implements FormBackend {
 
     @Override
     public Optional<StoredRecord> lock(FormPlan plan, int demographicNo, RecordRef ref) {
-        return jdbc.write(() -> {
+        return persistence.write(() -> {
             revisions.lock(ref.id());
             return read(plan, demographicNo, ref);
         });
@@ -121,7 +121,7 @@ class GenericStore implements FormBackend {
 
     @Override
     public StoredRecord append(FormPlan plan, Revision revision) {
-        return jdbc.write(() -> {
+        return persistence.write(() -> {
             try {
                 verify(plan);
             } catch (StorageMismatch mismatch) {

@@ -36,12 +36,12 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class LiveTableLoader {
-    private final StoreJdbc jdbc;
+    private final FormPersistence persistence;
     private final Map<String, LiveTable> known = new ConcurrentHashMap<>();
 
-    LiveTableLoader(StoreJdbc jdbc) {
-        this.jdbc = jdbc;
-        jdbc.whenOutdated(this::forget);
+    LiveTableLoader(FormPersistence persistence) {
+        this.persistence = persistence;
+        persistence.whenOutdated(this::forget);
     }
 
     @FunctionalInterface
@@ -127,7 +127,7 @@ class LiveTableLoader {
 
     /** @return what the database has. Another request can clear the kept lists at any moment, so nobody may look there for the answer. */
     private Map<String, LiveTable> read(List<String> names) {
-        return jdbc.read(() -> {
+        return persistence.read(() -> {
             var found = new HashMap<String, LiveTable>();
             for (String name : names) describe(name).ifPresent(table -> found.put(name, table));
             known.putAll(found);
@@ -141,23 +141,23 @@ class LiveTableLoader {
      */
     private Optional<LiveTable> describe(String name) {
         // The names may be compared without case. Only the exact relation counts.
-        var transactional = jdbc.sql("""
+        var transactional = persistence.rows("""
                 SELECT TABLE_NAME, TABLE_TYPE = 'BASE TABLE' AND COALESCE(ENGINE, '') = 'InnoDB' FROM information_schema.TABLES
-                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :name""").param("name", name)
-                .query((row, index) -> Map.entry(row.getString(1), row.getBoolean(2))).list().stream().filter(row -> row.getKey().equals(name)).findFirst();
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?""", List.of(name))
+                .stream().map(row -> Map.entry(row.get(0, String.class), row.get(1, Number.class).intValue() != 0)).filter(row -> row.getKey().equals(name)).findFirst();
         // A relation that does not exist yet is asked for again: an import or a restore can add it.
         if (transactional.isEmpty()) return Optional.empty();
         var columns = new LinkedHashMap<String, Column>();
-        jdbc.sql("""
+        persistence.rows("""
                 SELECT COLUMN_NAME, DATA_TYPE, COLUMN_TYPE LIKE '%unsigned%', IS_NULLABLE = 'YES', COLUMN_DEFAULT,
                        EXTRA LIKE '%auto_increment%', COALESCE(GENERATION_EXPRESSION, '') <> '', CHARACTER_SET_NAME, COALESCE(CHARACTER_MAXIMUM_LENGTH, 0),
                        COALESCE(CHARACTER_OCTET_LENGTH, 0), COALESCE(NUMERIC_PRECISION, DATETIME_PRECISION, 0), COALESCE(NUMERIC_SCALE, -1)
                   FROM information_schema.COLUMNS
-                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :name
-                 ORDER BY ORDINAL_POSITION""").param("name", name)
-                .query((row, index) -> new Column(row.getString(1), row.getString(2).toLowerCase(Locale.ROOT), row.getBoolean(3), row.getBoolean(4),
-                        row.getString(5), row.getBoolean(6), row.getBoolean(7), row.getString(8), row.getLong(9), row.getLong(10), row.getInt(11), row.getInt(12)))
-                .list().forEach(column -> columns.put(column.name(), column));
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?
+                 ORDER BY ORDINAL_POSITION""", List.of(name))
+                .stream().map(row -> new Column(row.get(0, String.class), row.get(1, String.class).toLowerCase(Locale.ROOT), row.get(2, Number.class).intValue() != 0, row.get(3, Number.class).intValue() != 0,
+                        row.get(4, String.class), row.get(5, Number.class).intValue() != 0, row.get(6, Number.class).intValue() != 0, row.get(7, String.class), row.get(8, Number.class).longValue(), row.get(9, Number.class).longValue(), row.get(10, Number.class).intValue(), row.get(11, Number.class).intValue()))
+                .forEach(column -> columns.put(column.name(), column));
         return Optional.of(new LiveTable(name, transactional.get().getValue(), columns));
     }
 }

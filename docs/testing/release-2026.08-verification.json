@@ -5931,6 +5931,10 @@
               "container": "Writers of the original forms on MariaDB"
             },
             {
+              "name": "shouldRoundTripThePhysicalRourke2009ColumnsAndRefuseAnEngineOwnedTable",
+              "container": "Writers of the original forms on MariaDB"
+            },
+            {
               "name": "shouldImportNothingOfAnArchive_whenOneTableBelongsToTheEngine",
               "container": "Writers of the original forms on MariaDB"
             }
@@ -8815,68 +8819,68 @@
             }
           ]
         },
-        "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest": {
+        "io.github.carlos_emr.carlos.form.engine.store.FormPersistenceIntegrationTest": {
           "check": "java-native-form-store-on",
           "cases": [
             {
               "name": "shouldRefuseInsert_whenRequiredColumnHasNoValue()[1]",
-              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[1]"
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormPersistenceIntegrationTest[1]"
             },
             {
               "name": "shouldRefuseUpdate_whenServerWouldChangeValue()[1]",
-              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[1]"
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormPersistenceIntegrationTest[1]"
             },
             {
               "name": "shouldFindTable_whenListIsForgottenMeanwhile()[1]",
-              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[1]"
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormPersistenceIntegrationTest[1]"
             },
             {
               "name": "shouldRefuseInsert_whenServerWouldChangeValue()[1]",
-              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[1]"
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormPersistenceIntegrationTest[1]"
             },
             {
               "name": "shouldKeepImpossibleDate_ofEarlierRelease()[1]",
-              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[1]"
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormPersistenceIntegrationTest[1]"
             },
             {
               "name": "shouldRefuseInsert_whenRequiredColumnHasNoValue()[2]",
-              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[2]"
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormPersistenceIntegrationTest[2]"
             },
             {
               "name": "shouldRefuseUpdate_whenServerWouldChangeValue()[2]",
-              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[2]"
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormPersistenceIntegrationTest[2]"
             },
             {
               "name": "shouldFindTable_whenListIsForgottenMeanwhile()[2]",
-              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[2]"
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormPersistenceIntegrationTest[2]"
             },
             {
               "name": "shouldRefuseInsert_whenServerWouldChangeValue()[2]",
-              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[2]"
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormPersistenceIntegrationTest[2]"
             },
             {
               "name": "shouldKeepImpossibleDate_ofEarlierRelease()[2]",
-              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[2]"
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormPersistenceIntegrationTest[2]"
             },
             {
               "name": "shouldRefuseInsert_whenRequiredColumnHasNoValue()[3]",
-              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[3]"
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormPersistenceIntegrationTest[3]"
             },
             {
               "name": "shouldRefuseUpdate_whenServerWouldChangeValue()[3]",
-              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[3]"
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormPersistenceIntegrationTest[3]"
             },
             {
               "name": "shouldFindTable_whenListIsForgottenMeanwhile()[3]",
-              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[3]"
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormPersistenceIntegrationTest[3]"
             },
             {
               "name": "shouldRefuseInsert_whenServerWouldChangeValue()[3]",
-              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[3]"
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormPersistenceIntegrationTest[3]"
             },
             {
               "name": "shouldKeepImpossibleDate_ofEarlierRelease()[3]",
-              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[3]"
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormPersistenceIntegrationTest[3]"
             }
           ]
         },

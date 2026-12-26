@@ -20,55 +20,57 @@
 package io.github.carlos_emr.carlos.form.engine.store;
 
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
-import java.util.Arrays;
+import io.github.carlos_emr.carlos.form.model.nativeforms.NativeFormDelivery;
+import jakarta.persistence.PersistenceException;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
 
 /** {@code native_form_delivery}. */
 @Repository
 class DeliveryDao implements DeliveryStore {
-    private final StoreJdbc jdbc;
+    private final FormPersistence persistence;
 
-    DeliveryDao(StoreJdbc jdbc) {
-        this.jdbc = jdbc;
+    DeliveryDao(FormPersistence persistence) {
+        this.persistence = persistence;
     }
 
     @Override
     public List<Delivery> find(UUID receipt) {
-        return find("receipt_id = ? ORDER BY delivery_id", receipt.toString());
+        return persistence.read(() -> persistence.em.createQuery("""
+                select d from NativeFormDelivery d where d.receiptId = :receipt order by d.deliveryId
+                """, NativeFormDelivery.class).setParameter("receipt", receipt.toString())
+                .getResultList().stream().map(DeliveryDao::delivery).toList());
     }
 
     @Override
     public Optional<Delivery> find(int demographicNo, RecordRef record, String effect) {
-        return find("demographic_no = ? AND record_source = ? AND record_id = ? AND effect_key = ? ORDER BY delivery_id DESC LIMIT 1",
-                demographicNo, record.source(), record.id(), effect).stream().findFirst();
+        return persistence.read(() -> Optional.ofNullable(persistence.em.createQuery("""
+                select d from NativeFormDelivery d where d.demographicNo = :patient and d.recordSource = :source
+                and d.recordId = :id and d.effectKey = :effect order by d.deliveryId desc
+                """, NativeFormDelivery.class).setParameter("patient", demographicNo).setParameter("source", record.source())
+                .setParameter("id", record.id()).setParameter("effect", effect).setMaxResults(1).getSingleResultOrNull())
+                .map(DeliveryDao::delivery));
     }
 
-    /** @param condition constant text of this class */
-    private List<Delivery> find(String condition, Object... values) {
-        return jdbc.read(() -> jdbc.sql("""
-                SELECT receipt_id, effect_key, operation, demographic_no, security_no, provider_no, record_source, record_id, delivery_state, LOWER(HEX(command_sha256)), payload, result
-                  FROM native_form_delivery WHERE\s""" + condition).params(values)
-                .query((row, index) -> new Delivery(UUID.fromString(row.getString(1)), row.getString(2), row.getString(3), row.getInt(4), row.getInt(5), row.getString(6),
-                        row.getString(7) == null ? null : new RecordRef(row.getString(7), row.getInt(8)), State.valueOf(row.getString(9)), row.getString(10), row.getString(11), row.getString(12)))
-                .list());
+    private static Delivery delivery(NativeFormDelivery row) {
+        return new Delivery(UUID.fromString(row.receiptId()), row.effectKey(), row.operation(), row.demographicNo(),
+                row.securityNo(), row.providerNo(), row.recordSource() == null ? null : new RecordRef(row.recordSource(), row.recordId()),
+                State.valueOf(row.deliveryState()), HexFormat.of().formatHex(row.commandSha256()), row.payload(), row.result());
     }
 
     @Override
     public void write(Delivery delivery) {
-        jdbc.write(() -> {
+        persistence.write(() -> {
             try {
-                return jdbc.insert("""
-                        INSERT INTO native_form_delivery (receipt_id, effect_key, operation, demographic_no, security_no, provider_no, record_source, record_id, delivery_state, command_sha256,
-                                                          payload, result, lastUpdateUser)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", Arrays.asList(delivery.receipt().toString(), delivery.effect(), delivery.operation(), delivery.demographicNo(),
-                        delivery.securityNo(), delivery.providerNo(), delivery.record() == null ? null : delivery.record().source(), delivery.record() == null ? null : delivery.record().id(),
-                        delivery.state().name(), HexFormat.of().parseHex(delivery.command()), delivery.payload(), delivery.result(), delivery.providerNo()));
-            } catch (DuplicateKeyException used) {
+                return persistence.insert(new NativeFormDelivery(delivery.receipt().toString(), delivery.effect(), delivery.operation(),
+                        delivery.demographicNo(), delivery.securityNo(), delivery.providerNo(), delivery.record() == null ? null : delivery.record().source(),
+                        delivery.record() == null ? null : delivery.record().id(), delivery.state().name(), HexFormat.of().parseHex(delivery.command()),
+                        delivery.payload(), delivery.result()));
+            } catch (PersistenceException failure) {
+                if (StoreRefusal.vendorCode(failure) != 1062) throw failure;
                 throw new StoreRefusal(Code.ALTERED, "This receipt already has a result for the effect");
             }
         });

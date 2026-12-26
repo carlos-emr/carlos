@@ -19,18 +19,17 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import jakarta.persistence.Tuple;
+import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
@@ -39,16 +38,16 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class StoredPreventionDao {
-    private final NamedParameterJdbcTemplate database;
+    private final ChartQueries database;
     private final Clock clock;
 
     @Autowired
-    public StoredPreventionDao(DataSource source) {
-        this(source, Clock.systemDefaultZone());
+    StoredPreventionDao(ChartQueries database) {
+        this(database, Clock.systemDefaultZone());
     }
 
-    StoredPreventionDao(DataSource source, Clock clock) {
-        database = new NamedParameterJdbcTemplate(source);
+    StoredPreventionDao(ChartQueries database, Clock clock) {
+        this.database = database;
         this.clock = clock;
     }
 
@@ -58,23 +57,27 @@ public class StoredPreventionDao {
      * @param extensions details that have a value
      */
     public record Stored(int id, String type, String snomedCode, Date date, Date nextDate, String provider, String refused, String never, Map<String, String> extensions) {
-        private static Stored of(ResultSet row) throws SQLException {
-            return new Stored(row.getInt("id"), row.getString("prevention_type"), row.getString("snomedId"), row.getTimestamp("prevention_date"), row.getDate("next_date"),
-                    row.getString("provider_no"), row.getString("refused"), row.getString("never"), new HashMap<>());
+        private static Stored of(Tuple row) {
+            Object date = row.get("prevention_date");
+            Object next = row.get("next_date");
+            return new Stored(row.get("id", Number.class).intValue(), ChartQueries.text(row, "prevention_type"), ChartQueries.text(row, "snomedId"),
+                    date instanceof LocalDateTime time ? Timestamp.valueOf(time) : (Date) date,
+                    next instanceof LocalDate day ? java.sql.Date.valueOf(day) : (Date) next,
+                    ChartQueries.text(row, "provider_no"), ChartQueries.text(row, "refused"), ChartQueries.text(row, "never"), new HashMap<>());
         }
     }
 
     /** Those that are not deleted, in the order in which they were recorded. */
     public List<Stored> ofPatient(int demographicNo) {
         var found = new LinkedHashMap<Integer, Stored>();
-        database.query("""
+        database.rows("""
                 SELECT p.id, p.prevention_type, p.snomedId, p.prevention_date, p.next_date, p.provider_no, p.refused, p.never, e.keyval, e.val
                   FROM preventions p LEFT JOIN preventionsExt e ON e.prevention_id = p.id
-                 WHERE p.demographic_no = :patient AND COALESCE(p.deleted, '') IN ('', '0') ORDER BY p.id, e.id""", Map.of("patient", demographicNo), row -> {
-            int id = row.getInt("id");
+                 WHERE p.demographic_no = :patient AND COALESCE(p.deleted, '') IN ('', '0') ORDER BY p.id, e.id""", Map.of("patient", demographicNo)).forEach(row -> {
+            int id = row.get("id", Number.class).intValue();
             if (!found.containsKey(id)) found.put(id, Stored.of(row));
-            var key = row.getString("keyval");
-            var value = Row.blankToNull(row.getString("val"));
+            var key = ChartQueries.text(row, "keyval");
+            var value = Row.blankToNull(ChartQueries.text(row, "val"));
             if (key != null && value != null) found.get(id).extensions().put(key, value);
         });
         return List.copyOf(found.values());
@@ -82,7 +85,7 @@ public class StoredPreventionDao {
 
     /** Marks one as deleted and changes nothing else of it. Another reading in the same save sees it at once. */
     boolean retire(int demographicNo, int id) {
-        return database.update("UPDATE preventions SET deleted = '1', lastUpdateDate = :now WHERE id = :id AND demographic_no = :patient AND COALESCE(deleted, '') IN ('', '0')",
-                Map.of("now", LocalDateTime.now(clock), "id", id, "patient", demographicNo)) == 1;
+        return database.em.createNativeQuery("UPDATE preventions SET deleted = '1', lastUpdateDate = :now WHERE id = :id AND demographic_no = :patient AND COALESCE(deleted, '') IN ('', '0')")
+                .setParameter("now", LocalDateTime.now(clock)).setParameter("id", id).setParameter("patient", demographicNo).executeUpdate() == 1;
     }
 }

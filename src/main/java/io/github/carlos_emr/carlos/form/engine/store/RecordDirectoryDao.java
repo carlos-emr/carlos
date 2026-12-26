@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Write;
 import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Column;
 import io.github.carlos_emr.carlos.form.engine.store.MappedLayout.Scope;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch.Reason;
+import jakarta.persistence.Tuple;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -46,7 +47,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class RecordDirectoryDao implements RecordDirectory {
     private static final Comparator<RecordSummary> NEWEST_FIRST = Comparator.comparing(RecordSummary::edited, Comparator.nullsFirst(Comparator.<LocalDateTime>naturalOrder()))
             .thenComparing(record -> record.ref().id()).reversed();
-    private final StoreJdbc jdbc;
+    private final FormPersistence persistence;
     private final LiveTableLoader tables;
     private final SourceInventory inventory;
     private final RevisionDao revisions;
@@ -55,8 +56,8 @@ class RecordDirectoryDao implements RecordDirectory {
     /** Relations in which this engine has a saved record, in lower case. No record is ever taken away, so the answer stays the same. */
     private final Set<String> written = ConcurrentHashMap.newKeySet();
 
-    RecordDirectoryDao(StoreJdbc jdbc, LiveTableLoader tables, SourceInventory inventory, RevisionDao revisions, ReleaseDao releases, FormLedgerDao ledger) {
-        this.jdbc = jdbc;
+    RecordDirectoryDao(FormPersistence persistence, LiveTableLoader tables, SourceInventory inventory, RevisionDao revisions, ReleaseDao releases, FormLedgerDao ledger) {
+        this.persistence = persistence;
         this.tables = tables;
         this.inventory = inventory;
         this.revisions = revisions;
@@ -109,12 +110,12 @@ class RecordDirectoryDao implements RecordDirectory {
 
     @Override
     public List<RecordSummary> engineRecords(int demographicNo) {
-        return jdbc.read(() -> revisions.list(demographicNo, List.of()).stream().map(RevisionDao.Listed::summary).toList());
+        return persistence.read(() -> revisions.list(demographicNo, List.of()).stream().map(RevisionDao.Listed::summary).toList());
     }
 
     @Override
     public Optional<RecordSummary> engineRecord(int demographicNo, RecordRef ref) {
-        return jdbc.read(() -> revisions.findSummary(demographicNo, ref));
+        return persistence.read(() -> revisions.findSummary(demographicNo, ref));
     }
 
     @Override
@@ -134,18 +135,18 @@ class RecordDirectoryDao implements RecordDirectory {
         record Known(String table, boolean frozen) { }
         String remembered = table.toLowerCase(Locale.ROOT);
         if (written.contains(remembered)) return true;
-        return jdbc.read(() -> {
-            var known = jdbc.sql("SELECT JSON_VALUE(relations, '$.record.table'), write_mode = 'frozen' FROM native_form_source WHERE LOWER(JSON_VALUE(relations, '$.record.table')) = LOWER(?)")
-                    .param(table).query((row, index) -> new Known(row.getString(1), row.getBoolean(2))).list();
+        return persistence.read(() -> {
+            var known = persistence.rows("SELECT JSON_VALUE(relations, '$.record.table'), write_mode = 'frozen' FROM native_form_source WHERE LOWER(JSON_VALUE(relations, '$.record.table')) = LOWER(?)",
+                    List.of(table)).stream().map(row -> new Known(row.get(0, String.class), row.get(1, Number.class).intValue() != 0)).toList();
             if (known.stream().anyMatch(Known::frozen)) return true;
             // The ledger has the exact name, and is asked through its index: a few rows for each release. One name at a time, because the index is not used for two.
             var names = new HashSet<>(Set.of(table));
             known.forEach(source -> names.add(source.table()));
             // The structured forms of earlier CARLOS releases write the same kind of row. Only this engine registers its release with every save.
             // A no is never remembered, also not for a moment: another server can save the first record at any time.
-            boolean found = names.stream().anyMatch(name -> jdbc.sql("""
-                    SELECT EXISTS (SELECT 1 FROM native_form_release r STRAIGHT_JOIN native_form_ledger l ON l.manifest_sha256 = r.manifest_sha256
-                                    WHERE l.native_table = ? AND l.origin = 'MOUNTED')""").param(name).query(Boolean.class).single());
+            boolean found = names.stream().anyMatch(name -> !persistence.rows("""
+                    SELECT 1 FROM native_form_release r STRAIGHT_JOIN native_form_ledger l ON l.manifest_sha256 = r.manifest_sha256
+                                    WHERE l.native_table = ? AND l.origin = 'MOUNTED' LIMIT 1""", List.of(name)).isEmpty());
             if (found) rememberWritten(remembered);
             return found;
         });
@@ -218,7 +219,7 @@ class RecordDirectoryDao implements RecordDirectory {
     }
 
     private Map<String, SourceRecords> records(List<Listable> sources, int demographicNo) {
-        return jdbc.read(() -> {
+        return persistence.read(() -> {
             var selects = new ArrayList<String>();
             var values = new ArrayList<Object>();
             for (Listable source : sources) {
@@ -226,8 +227,10 @@ class RecordDirectoryDao implements RecordDirectory {
                 values.addAll(source.values(demographicNo));
             }
             var rows = new LinkedHashMap<Integer, List<Listed>>();
-            jdbc.sql(String.join(" UNION ALL ", selects)).params(values).query((row, index) -> new Listed(row.getInt(1), row.getInt(2), row.getString(3), row.getString(4), row.getString(5)))
-                    .list().forEach(row -> rows.computeIfAbsent(row.position(), unused -> new ArrayList<>()).add(row));
+            persistence.rows(String.join(" UNION ALL ", selects), values).stream()
+                    .map(row -> new Listed(row.get(0, Number.class).intValue(), row.get(1, Number.class).intValue(),
+                            row.get(2, String.class), row.get(3, String.class), row.get(4, String.class)))
+                    .forEach(row -> rows.computeIfAbsent(row.position(), unused -> new ArrayList<>()).add(row));
             var pins = ledger.pins(sources.stream().map(Listable::table).distinct().toList(), demographicNo);
             var frozen = sources.stream().map(Listable::source).filter(source -> source.write() == Write.FROZEN).map(HistorySource::key).toList();
             var continued = frozen.isEmpty() ? List.<RevisionDao.Listed>of() : revisions.list(demographicNo, frozen);
@@ -288,17 +291,17 @@ class RecordDirectoryDao implements RecordDirectory {
 
     @Override
     public Optional<String> releaseLabel(String formKey) {
-        return jdbc.read(() -> releases.label(formKey));
+        return persistence.read(() -> releases.label(formKey));
     }
 
     @Override
     public Optional<HistorySource.Access> releaseAccess(String formKey) {
-        return jdbc.read(() -> releases.access(formKey)).map(SourceInventory::access);
+        return persistence.read(() -> releases.access(formKey)).map(SourceInventory::access);
     }
 
     @Override
     public Optional<HistorySource.Access> releaseAccess(String formKey, String manifest) {
-        return jdbc.read(() -> {
+        return persistence.read(() -> {
             Optional<String> byManifest = manifest == null ? Optional.empty() : releases.accessByManifest(manifest);
             return byManifest.or(() -> formKey == null ? Optional.empty() : releases.access(formKey));
         }).map(SourceInventory::access);
@@ -310,15 +313,15 @@ class RecordDirectoryDao implements RecordDirectory {
             var scope = listable(source).scope();
             var columns = new ArrayList<Column>();
             for (String name : names) columns.add(named(scope.table(), name));
-            return jdbc.read(() -> jdbc.sql("SELECT " + String.join(",", columns.stream().map(Column::text).toList()) + " FROM " + scope.table().quoted() + scope.where())
-                    .params(scope.values(id, demographicNo)).query((row, index) -> {
+            return persistence.read(() -> persistence.textRows(columns.stream().map(Column::text).toList(), scope.table().quoted() + scope.where(),
+                    scope.values(id, demographicNo)).stream().map(row -> {
                         var values = new LinkedHashMap<String, String>();
                         for (int i = 0; i < names.size(); i++) {
-                            String value = columns.get(i).exact(row.getString(i + 1));
+                            String value = columns.get(i).exact(row.get(i, String.class));
                             if (value != null) values.put(names.get(i), value);
                         }
                         return (Map<String, String>) values;
-                    }).optional()).orElseThrow(() -> new StorageMismatch(Reason.UNAVAILABLE, "Source " + source.key() + " does not have this row"));
+                    }).reduce((first, duplicate) -> { throw new StoreRefusal(StoreRefusal.Code.ALTERED, "Duplicate source row"); })).orElseThrow(() -> new StorageMismatch(Reason.UNAVAILABLE, "Source " + source.key() + " does not have this row"));
         } catch (StoreRefusal database) {
             tables.forget();
             throw new StorageMismatch(Reason.UNAVAILABLE, database.getMessage());
@@ -334,10 +337,10 @@ class RecordDirectoryDao implements RecordDirectory {
             match.forEach((column, value) -> values.addAll(column.isValues(value)));
             values.add(source.key());
             String edited = Listable.text(listable.edited());
-            return jdbc.read(() -> jdbc.sql("SELECT SUM(records), MAX(saved) FROM (SELECT COUNT(*) AS records, MAX(" + edited + ") AS saved FROM " + listable.scope().table().quoted()
+            return persistence.read(() -> persistence.rows("SELECT SUM(records), MAX(saved) FROM (SELECT COUNT(*) AS records, MAX(" + edited + ") AS saved FROM " + listable.scope().table().quoted()
                     + (match.isEmpty() ? "" : " WHERE " + String.join(" AND ", match.keySet().stream().map(Column::is).toList()))
-                    + " UNION ALL SELECT COUNT(*), CONVERT(CAST(MAX(recorded_at) AS CHAR) USING utf8mb4) COLLATE utf8mb4_bin FROM native_form_revision WHERE source_key = ?) parts")
-                    .params(values).query((row, index) -> new Usage(row.getLong(1), AnswerText.moment(row.getString(2)))).single());
+                    + " UNION ALL SELECT COUNT(*), CONVERT(CAST(MAX(recorded_at) AS CHAR) USING utf8mb4) COLLATE utf8mb4_bin FROM native_form_revision WHERE source_key = ?) parts", values)
+                    .stream().map(row -> new Usage(row.get(0, Number.class).longValue(), AnswerText.moment(row.get(1, String.class)))).toList().getFirst());
         } catch (StoreRefusal database) {
             tables.forget();
             throw new StorageMismatch(Reason.UNAVAILABLE, database.getMessage());
@@ -357,25 +360,27 @@ class RecordDirectoryDao implements RecordDirectory {
     /** @param registered whether to count the releases that this engine has saved with, or all others that the ledger names */
     private Map<String, Usage> ledgerUsage(boolean registered) {
         var usage = new LinkedHashMap<String, Usage>();
-        jdbc.read(() -> jdbc.sql("""
+        persistence.read(() -> persistence.rows("""
                 SELECT LOWER(HEX(l.manifest_sha256)), COUNT(*), CAST(MAX(l.created_at) AS CHAR)
                   FROM native_form_ledger l LEFT JOIN native_form_release r ON r.manifest_sha256 = l.manifest_sha256
-                 GROUP BY l.manifest_sha256 HAVING (COUNT(r.release_id) > 0) = :registered""").param("registered", registered)
-                .query((row, index) -> Map.entry(row.getString(1), new Usage(row.getLong(2), AnswerText.moment(row.getString(3))))).list())
+                 GROUP BY l.manifest_sha256 HAVING (COUNT(r.release_id) > 0) = ?""", List.of(registered))
+                .stream().map(row -> Map.entry(row.get(0, String.class), new Usage(row.get(1, Number.class).longValue(), AnswerText.moment(row.get(2, String.class))))).toList())
                 .forEach(release -> usage.put(release.getKey(), release.getValue()));
         return usage;
     }
 
     @Override
     public Map<String, SavedRelease> savedReleases() {
-        return jdbc.read(releases::all);
+        return persistence.read(releases::all);
     }
 
     @Override
     public Map<String, Long> deliveries() {
         var states = new LinkedHashMap<String, Long>();
-        jdbc.read(() -> jdbc.sql("SELECT delivery_state, COUNT(*) FROM native_form_delivery WHERE delivery_state <> 'ACKNOWLEDGED' GROUP BY delivery_state ORDER BY delivery_state")
-                .query((row, index) -> Map.entry(row.getString(1), row.getLong(2))).list()).forEach(state -> states.put(state.getKey(), state.getValue()));
+        persistence.read(() -> persistence.em.createQuery("""
+                select d.deliveryState, count(d) from NativeFormDelivery d where d.deliveryState <> 'ACKNOWLEDGED'
+                group by d.deliveryState order by d.deliveryState
+                """, Tuple.class).getResultList()).forEach(row -> states.put(row.get(0, String.class), row.get(1, Long.class)));
         return states;
     }
 }

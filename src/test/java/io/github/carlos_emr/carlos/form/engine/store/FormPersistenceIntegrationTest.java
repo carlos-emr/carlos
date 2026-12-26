@@ -24,8 +24,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.spy;
-
+import jakarta.persistence.PersistenceException;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,13 +35,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.Parameter;
 import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.dao.DataAccessException;
 
 /** Statements that a permissive server would carry out with another value than the one that was given. */
 @Tag("integration")
 @ParameterizedClass
 @ValueSource(strings = {StoreDatabase.PACKAGED, StoreDatabase.STRICT, StoreDatabase.TRADITIONAL})
-class StoreJdbcIntegrationTest {
+class FormPersistenceIntegrationTest {
     /** Column, given value, and what a server with an empty {@code sql_mode} stores instead. */
     private static final Object[][] CHANGED = {
             {"short_text", "abcd", "abc"}, {"short_text", "\u4E2D", "?"}, {"small", 300, "127"}, {"small", "abc", "0"}, {"small", "12x", "12"},
@@ -70,13 +70,13 @@ class StoreJdbcIntegrationTest {
     /** Another request forgets the lists of columns when its save has failed. That can happen at any moment, also between the reading of a list and its use. */
     @Test
     void shouldFindTable_whenListIsForgottenMeanwhile() {
-        var jdbc = spy(database.jdbc);
-        var tables = new LiveTableLoader(jdbc);
+        var persistence = spy(database.persistence);
+        var tables = new LiveTableLoader(persistence);
         doAnswer(call -> {
             var read = call.callRealMethod();
             tables.forget();
             return read;
-        }).when(jdbc).read(any());
+        }).when(persistence).read(any());
 
         assertThat(tables.find("formFakeNarrow")).hasValueSatisfying(table -> assertThat(table.columns()).containsOnlyKeys("id", "short_text", "small", "exact", "day", "kind", "required"));
         assertThat(tables.find("formFakeNowhere")).isEmpty();
@@ -92,11 +92,12 @@ class StoreJdbcIntegrationTest {
             assertThat(database.one("SELECT CAST(" + change[0] + " AS CHAR) FROM formFakeNarrow WHERE id = ?", id)).as("%s", (Object) change).isEqualTo(change[2]);
             database.sql("DELETE FROM formFakeNarrow");
 
-            assertThatThrownBy(() -> database.commit(() -> database.jdbc.insert(insert, List.of(change[1])))).as("%s", (Object) change).isInstanceOf(DataAccessException.class);
+            assertThatThrownBy(() -> database.commit(() -> database.persistence.insertRecord(insert, List.of(change[1])))).as("%s", (Object) change).isInstanceOf(PersistenceException.class);
             assertThatThrownBy(() -> database.commit(() -> {
-                database.jdbc.insertAll(insert, List.of(new Object[] {null}, new Object[] {change[1]}));
+                database.persistence.insertRecord(insert, Collections.singletonList(null));
+                database.persistence.insertRecord(insert, List.of(change[1]));
                 return null;
-            })).as("%s", (Object) change).isInstanceOf(DataAccessException.class);
+            })).as("%s", (Object) change).isInstanceOf(PersistenceException.class);
             assertThat(rows()).isEqualTo("0");
         }
         assertThat(database.pooledMode()).isEqualTo(before);
@@ -107,8 +108,8 @@ class StoreJdbcIntegrationTest {
         String before = database.pooledMode();
         int id = database.sql("INSERT INTO formFakeNarrow (required) VALUES ('x')");
         for (Object[] change : CHANGED) {
-            assertThatThrownBy(() -> database.commit(() -> database.jdbc.update("UPDATE formFakeNarrow SET " + change[0] + " = ? WHERE id = ?", Arrays.asList(change[1], id))))
-                    .as("%s", (Object) change).isInstanceOf(DataAccessException.class);
+            assertThatThrownBy(() -> database.commit(() -> database.persistence.update("UPDATE formFakeNarrow SET " + change[0] + " = ? WHERE id = ?", Arrays.asList(change[1], id))))
+                    .as("%s", (Object) change).isInstanceOf(PersistenceException.class);
         }
         assertThat(database.rows("SELECT short_text, small, exact, day, kind, required FROM formFakeNarrow").toString())
                 .isEqualTo("[{short_text=null, small=null, exact=null, day=null, kind=null, required=x}]");
@@ -121,7 +122,7 @@ class StoreJdbcIntegrationTest {
         assertThat(database.one("SELECT required FROM formFakeNarrow")).isEmpty();
         database.sql("DELETE FROM formFakeNarrow");
 
-        assertThatThrownBy(() -> database.commit(() -> database.jdbc.insert("INSERT INTO formFakeNarrow (small) VALUES (?)", List.of(1)))).isInstanceOf(DataAccessException.class);
+        assertThatThrownBy(() -> database.commit(() -> database.persistence.insertRecord("INSERT INTO formFakeNarrow (small) VALUES (?)", List.of(1)))).isInstanceOf(PersistenceException.class);
         assertThat(rows()).isEqualTo("0");
     }
 
@@ -129,7 +130,7 @@ class StoreJdbcIntegrationTest {
     void shouldKeepImpossibleDate_ofEarlierRelease() {
         String before = database.pooledMode();
         for (String day : List.of("0000-00-00", "2020-02-31", "2020-00-10")) {
-            int id = database.commit(() -> database.jdbc.insert("INSERT INTO formFakeNarrow (required, day) VALUES ('x', ?)", List.of(day)));
+            int id = database.commit(() -> database.persistence.insertRecord("INSERT INTO formFakeNarrow (required, day) VALUES ('x', ?)", List.of(day)));
             assertThat(database.one("SELECT CAST(day AS CHAR) FROM formFakeNarrow WHERE id = ?", id)).isEqualTo(day);
         }
         assertThat(database.pooledMode()).isEqualTo(before);

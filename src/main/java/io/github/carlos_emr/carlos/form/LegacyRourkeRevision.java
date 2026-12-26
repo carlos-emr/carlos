@@ -22,11 +22,12 @@ package io.github.carlos_emr.carlos.form;
 import io.github.carlos_emr.carlos.form.model.BooleanValueForm;
 import io.github.carlos_emr.carlos.form.model.FormRourke2017;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
+import io.github.carlos_emr.carlos.form.model.nativeforms.NativeFormNote;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.Tuple;
 import java.nio.charset.StandardCharsets;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
@@ -36,6 +37,7 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.function.Function;
 import org.springframework.beans.PropertyAccessorFactory;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Shared concurrency, hidden-column preservation, and supplemental-note helpers for the legacy Rourke 2017 and 2020
@@ -54,11 +56,6 @@ public final class LegacyRourkeRevision {
     private static final Set<String> UNDISPLAYED_2017 = Set.of("c_lastVisited", "c_riskFactors");
     // Only these host-declared columns are absent from all four legacy 2020 pages.
     private static final Set<String> UNDISPLAYED_2020 = undisplayed2020();
-
-    private static final String READ_NOTES = """
-            SELECT note_key, note_text FROM native_form_note
-            WHERE form_class='Rourke2017' AND demographic_no=? AND form_id=?""";
-    private static final String LOCK_NOTES = READ_NOTES + " FOR UPDATE";
 
     private LegacyRourkeRevision() {}
 
@@ -128,40 +125,38 @@ public final class LegacyRourkeRevision {
     /**
      * Reads supplemental 2017 immunization notes after chart ownership has been authorized.
      *
-     * @param connection Connection JDBC connection
+     * @param em the transaction-bound persistence context
      * @param patient int demographic number
      * @param id int form revision ID
      * @return Map of supplemental note keys and values
-     * @throws SQLException if querying note storage fails
      */
-    public static Map<String, String> read2017Notes(Connection connection, int patient, int id) throws SQLException {
+    public static Map<String, String> read2017Notes(EntityManager em, int patient, int id) {
         if (patient <= 0 || id <= 0) throw new SecurityException("Missing form identity");
         var notes = new HashMap<String, String>();
-        if (legacyNotesAvailable(connection)) readNotes(connection, patient, id, false, notes);
+        if (legacyNotesAvailable(em)) readNotes(em, patient, id, false, notes);
         return Map.copyOf(notes);
     }
 
     /**
      * Locks the patient, latest 2017 parent row, and supplemental notes in deterministic order.
      *
-     * @param connection Connection transaction-bound JDBC connection
+     * @param em the transaction-bound persistence context
      * @param draft FormRourke2017 new revision draft
      * @param posted Properties submitted form properties
      * @return Locked2017 handle holding the validated source ID and merged notes
-     * @throws SQLException if a locking read fails
      */
-    public static Locked2017 lock2017(Connection connection, FormRourke2017 draft, Properties posted)
-            throws SQLException {
+    public static Locked2017 lock2017(EntityManager em, FormRourke2017 draft, Properties posted) {
         String version = posted.getProperty(NOTE_VERSION);
         if ((version != null && !"1".equals(version))
                 || posted.stringPropertyNames().stream().anyMatch(UNDISPLAYED_2017::contains)) {
             throw new StaleFormRevisionException();
         }
-        int source = lockSource(connection, draft, posted.getProperty("formId"));
+        int source = lockSource(em, draft, posted.getProperty("formId"));
+        SpringUtils.getBean(OriginalFormTable.class).requireWritable(FormRourke2017.FORM_TABLE);
         int patient = draft.choiceOwner();
-        boolean available = legacyNotesAvailable(connection);
+        boolean available = legacyNotesAvailable(em);
         var notes = new HashMap<String, String>();
-        if (available && source != 0) readNotes(connection, patient, source, true, notes);
+        if (available && source != 0) readNotes(em, patient, source, true, notes);
         for (String key : NOTES) {
             mergeNote(notes, key, posted.getProperty(key), version != null);
         }
@@ -220,14 +215,14 @@ public final class LegacyRourkeRevision {
         }
 
         /** Append only to the newly generated revision, then detect truncation or orphaned rows. */
-        public void appendNotes(Connection connection, FormRourke2017 draft) throws SQLException {
+        public void appendNotes(EntityManager em, FormRourke2017 draft) {
             if (draft.getId() == null || draft.getId() <= source || !Integer.valueOf(patient).equals(draft.choiceOwner())) {
                 throw new SecurityException("Invalid saved revision");
             }
             if (!available) return;
-            if (!notes.isEmpty()) writeNotes(connection, patient, draft.getId(), draft.getProviderNo(), notes);
+            if (!notes.isEmpty()) writeNotes(em, patient, draft.getId(), draft.getProviderNo(), notes);
             var persisted = new HashMap<String, String>();
-            readNotes(connection, patient, draft.getId(), true, persisted);
+            readNotes(em, patient, draft.getId(), true, persisted);
             if (!persisted.equals(notes)) throw new FormStorageUnavailableException();
         }
     }
@@ -259,21 +254,20 @@ public final class LegacyRourkeRevision {
     }
 
     /** Check stale writes for callers that do not need the original form ID. */
-    public static void requireCurrent(Connection connection, BooleanValueForm draft, String submitted) throws SQLException {
-        lockSource(connection, draft, submitted);
+    public static void requireCurrent(EntityManager em, BooleanValueForm draft, String submitted) {
+        lockSource(em, draft, submitted);
     }
 
     /**
      * Acquires the patient and latest-row locks on the DAO's own connection.
      * The caller must keep the transaction open through the parent and choice inserts.
      *
-     * @param connection Connection the writable transaction used for the append
+     * @param em the transaction-bound persistence context
      * @param draft BooleanValueForm the new entity built from this submission
      * @param submitted String the editor's most recently acknowledged formId, or an explicit new-visit sentinel
      * @return int the checked source ID, or zero for an independent new visit
-     * @throws SQLException if a locking read fails
      */
-    public static int lockSource(Connection connection, BooleanValueForm draft, String submitted) throws SQLException {
+    public static int lockSource(EntityManager em, BooleanValueForm draft, String submitted) {
         boolean is2020;
         String table;
         if (draft instanceof FormRourke2017) {
@@ -289,152 +283,87 @@ public final class LegacyRourkeRevision {
         if (patient == null || patient <= 0 || draft.getId() != null) throw new SecurityException("Invalid visit");
         int source = identifier(submitted);
         // These are common to every append. The 2017 writer also checks the supplemental table.
-        if (!availableTables(connection, Set.of("demographic", table, "form_boolean_value"))) {
+        if (!availableTables(em, Set.of("demographic", table, "form_boolean_value"))) {
             throw new FormStorageUnavailableException();
         }
-        int latest = lockLatest(connection, is2020, patient);
-        if (source > 0) verifyActive(connection, is2020, patient, source, latest);
+        int latest = lockLatest(em, is2020, patient);
+        if (source > 0) verifyActive(em, is2020, patient, source, latest);
         return source;
     }
 
-    static boolean availableTables(Connection connection, Set<String> tables) throws SQLException {
-        String sql = switch (connection.getMetaData().getDatabaseProductName()) {
-            case "MariaDB", "MySQL" -> """
-                    SELECT TABLE_NAME FROM information_schema.TABLES
-                    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?
-                      AND TABLE_TYPE = 'BASE TABLE' AND ENGINE = 'InnoDB'
-                    """;
-            // Embedded integration tests use transactional H2 base tables.
-            case "H2" -> """
-                    SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES
-                    WHERE TABLE_SCHEMA = CURRENT_SCHEMA() AND TABLE_NAME = UPPER(?)
-                      AND TABLE_TYPE = 'BASE TABLE'
-                    """;
-            default -> throw new IllegalStateException("Unsupported native form database");
-        };
-        try (var query = connection.prepareStatement(sql)) {
-            for (String name : tables) {
-                query.setString(1, name);
-                try (var rows = query.executeQuery()) {
-                    if (!rows.next() || rows.next()) return false;
-                }
-            }
+    static boolean availableTables(EntityManager em, Set<String> tables) {
+        String sql = LegacyFormColumns.isH2(em) ? """
+                SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES
+                 WHERE TABLE_SCHEMA = CURRENT_SCHEMA() AND TABLE_NAME = UPPER(?) AND TABLE_TYPE = 'BASE TABLE'
+                """ : """
+                SELECT TABLE_NAME FROM information_schema.TABLES
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND TABLE_TYPE = 'BASE TABLE' AND ENGINE = 'InnoDB'
+                """;
+        for (String name : tables) {
+            if (em.createNativeQuery(sql).setParameter(1, name).getResultList().size() != 1) return false;
         }
         return true;
     }
 
-    private static int lockLatest(Connection connection, boolean is2020, int patient) throws SQLException {
-        if (connection.getAutoCommit() || connection.isReadOnly()) {
+    private static int lockLatest(EntityManager em, boolean is2020, int patient) {
+        if (!em.isJoinedToTransaction() || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
             throw new IllegalStateException("Missing form write transaction");
         }
-        try (var statement = connection.prepareStatement(
-                "SELECT demographic_no FROM demographic WHERE demographic_no=? FOR UPDATE")) {
-            statement.setInt(1, patient);
-            try (var row = statement.executeQuery()) {
-                if (!row.next() || row.getInt(1) != patient) throw new SecurityException("Chart unavailable");
-            }
-        }
-        String latestSql = is2020
-                ? "SELECT ID FROM formRourke2020 WHERE demographic_no=? ORDER BY ID DESC LIMIT 1 FOR UPDATE"
-                : "SELECT ID FROM formRourke2017 WHERE demographic_no=? ORDER BY ID DESC LIMIT 1 FOR UPDATE";
-        try (var statement = connection.prepareStatement(latestSql)) {
-            statement.setInt(1, patient);
-            try (var row = statement.executeQuery()) {
-                return row.next() ? row.getInt(1) : 0;
-            }
-        }
+        Number chart = (Number) em.createNativeQuery("SELECT demographic_no FROM demographic WHERE demographic_no=? FOR UPDATE")
+                .setParameter(1, patient).getSingleResultOrNull();
+        if (chart == null || chart.intValue() != patient) throw new SecurityException("Chart unavailable");
+        String latest = is2020
+                ? "select r.id from FormRourke2020 r where r.demographicNo = :patient order by r.id desc"
+                : "select r.id from FormRourke2017 r where r.demographicNo = :patient order by r.id desc";
+        Integer id = em.createQuery(latest, Integer.class).setParameter("patient", patient)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).setMaxResults(1).getSingleResultOrNull();
+        return id == null ? 0 : id;
     }
 
-    private static void verifyActive(Connection connection, boolean is2020, int patient,
-                                     int source, int latest) throws SQLException {
+    private static void verifyActive(EntityManager em, boolean is2020, int patient, int source, int latest) {
         if (source == latest && !is2020) return;
-
-        // The 2020 entity omits archived. Lock the exact physical row and never fall back to
-        // the preceding visit if the most recent row was archived. A different chart is refused.
-        try (var query = connection.prepareStatement(is2020
-                ? "SELECT archived FROM formRourke2020 WHERE demographic_no=? AND ID=? FOR UPDATE"
-                : "SELECT 0 FROM formRourke2017 WHERE demographic_no=? AND ID=? FOR UPDATE")) {
-            query.setInt(1, patient);
-            query.setInt(2, source);
-            try (var rows = query.executeQuery()) {
-                if (!rows.next()) throw new SecurityException("Exact form revision unavailable");
-                if (source != latest || rows.getInt(1) != 0 || rows.wasNull()) throw new StaleFormRevisionException();
-            }
-        }
+        // archived is not mapped. A NULL status is different from a missing visit.
+        var rows = em.createNativeQuery(is2020
+                ? "SELECT archived + 0 FROM formRourke2020 WHERE demographic_no=? AND ID=? FOR UPDATE"
+                : "SELECT 0 FROM formRourke2017 WHERE demographic_no=? AND ID=? FOR UPDATE")
+                .setParameter(1, patient).setParameter(2, source).getResultList();
+        if (rows.isEmpty()) throw new SecurityException("Exact form revision unavailable");
+        if (source != latest || !(rows.getFirst() instanceof Number flag) || flag.intValue() != 0) throw new StaleFormRevisionException();
     }
 
-    private static boolean legacyNotesAvailable(Connection connection) throws SQLException {
-        if (availableTables(connection, Set.of(NOTE_TABLE))) return true;
-        String sql = switch (connection.getMetaData().getDatabaseProductName()) {
-            case "MariaDB", "MySQL" -> """
-                    SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
-                      AND TABLE_NAME IN ('native_form_note', 'native_form_ledger')
-                    """;
-            case "H2" -> """
-                    SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = CURRENT_SCHEMA()
-                      AND TABLE_NAME IN ('NATIVE_FORM_NOTE', 'NATIVE_FORM_LEDGER')
-                    """;
-            default -> throw new FormStorageUnavailableException();
-        };
-        try (var query = connection.prepareStatement(sql); var rows = query.executeQuery()) {
-            if (rows.next()) throw new FormStorageUnavailableException();
-        }
+    private static boolean legacyNotesAvailable(EntityManager em) {
+        if (availableTables(em, Set.of(NOTE_TABLE))) return true;
+        String sql = LegacyFormColumns.isH2(em) ? """
+                SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = CURRENT_SCHEMA()
+                  AND TABLE_NAME IN ('NATIVE_FORM_NOTE', 'NATIVE_FORM_LEDGER')
+                """ : """
+                SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
+                  AND TABLE_NAME IN ('native_form_note', 'native_form_ledger')
+                """;
+        if (!em.createNativeQuery(sql).getResultList().isEmpty()) throw new FormStorageUnavailableException();
         return false;
     }
 
-    private static void readNotes(Connection connection, int patient, int id, boolean lock, Map<String, String> notes)
-            throws SQLException {
-        try (var statement = connection.prepareStatement(lock ? LOCK_NOTES : READ_NOTES)) {
-            statement.setInt(1, patient);
-            statement.setInt(2, id);
-            try (var rows = statement.executeQuery()) {
-                while (rows.next()) {
-                    String key = rows.getString(1);
-                    String value = rows.getString(2);
-                    if (!NOTES.contains(key) || value == null || notes.put(key, value) != null) {
-                        throw new IllegalStateException("Ambiguous native note");
-                    }
-                }
+    private static void readNotes(EntityManager em, int patient, int id, boolean lock, Map<String, String> notes) {
+        var query = em.createQuery("""
+                select n.noteKey, n.noteText from NativeFormNote n
+                 where n.formClass = 'Rourke2017' and n.demographicNo = :patient and n.formId = :id
+                """, Tuple.class).setParameter("patient", patient).setParameter("id", id);
+        if (lock) query.setLockMode(LockModeType.PESSIMISTIC_WRITE);
+        for (var row : query.getResultList()) {
+            String key = row.get(0, String.class);
+            String value = row.get(1, String.class);
+            if (!NOTES.contains(key) || value == null || notes.put(key, value) != null) {
+                throw new IllegalStateException("Ambiguous native note");
             }
         }
     }
 
-    private static void writeNotes(Connection connection, int patient, int id, String provider, Map<String, String> notes)
-            throws SQLException {
-        try (var statement = connection.prepareStatement("""
-                INSERT INTO native_form_note(form_class,demographic_no,form_id,note_key,note_text,lastUpdateUser)
-                VALUES ('Rourke2017',?,?,?,?,?)""")) {
-            if (!notes.isEmpty()) {
-                statement.setInt(1, patient);
-                statement.setInt(2, id);
-                statement.setString(5, provider);
-            }
-            for (var entry : notes.entrySet()) {
-                statement.setString(3, entry.getKey());
-                statement.setString(4, entry.getValue());
-                statement.addBatch();
-            }
-            verifyBatch(statement, notes.size());
-        }
+    private static void writeNotes(EntityManager em, int patient, int id, String provider, Map<String, String> notes) {
+        notes.forEach((key, value) -> em.persist(new NativeFormNote("Rourke2017", patient, id, key, value, provider)));
+        em.flush();
     }
 
-    private static void verifyBatch(PreparedStatement statement, int expected) throws SQLException {
-        if (expected == 0) return;
-        int[] counts = statement.executeBatch();
-        if (counts.length != expected) throw new IllegalStateException("Incomplete native batch");
-        for (int count : counts) {
-            if (count != 1 && count != Statement.SUCCESS_NO_INFO) {
-                throw new IllegalStateException("Failed native insert");
-            }
-        }
-    }
-
-    /**
-     * Parses a legacy chart or visit identifier. Only a visit may use the new-record sentinel ({@code 0} or {@code -1}).
-     *
-     * @param submitted String submitted numeric identifier
-     * @return int parsed positive ID, or {@code 0} for a new-visit sentinel
-     */
     public static int identifier(String submitted) {
         if ("0".equals(submitted) || "-1".equals(submitted)) return 0;
         if (submitted == null || !submitted.matches("[1-9]\\d{0,9}")) throw new StaleFormRevisionException();

@@ -42,6 +42,7 @@ class OriginalWritersPolicyUnitTest {
     private static final Pattern STORES = Pattern.compile("\\.(persist|merge|saveEntity|saveOrUpdate|batchPersist\\w*|insertImportedRow|insertRow)\\(|new WCB\\(\\)");
     /** Files with such a statement that add no record of a form, or leave the question to the one class that calls them. */
     private static final Map<String, String> REVIEWED = Map.of(
+            "commn/dao/forms/Rourke2017Dao.java", "locks and checks the chart in LegacyRourkeRevision before saving",
             "form/FrmBCAR20202Action.java", "writes the log of prints",
             "form/pageUtil/ShownEncounterForms.java", "changes the list of forms",
             "form/pageUtil/FrmSelect2Action.java", "changes the list of forms",
@@ -52,6 +53,8 @@ class OriginalWritersPolicyUnitTest {
     @Test
     void shouldAskBeforeItStores_forEveryWriterOfAForm() throws IOException {
         var writers = new TreeSet<String>();
+        assertThat(Files.readString(SOURCES.resolve("form/Rourke2009ChoiceHistory.java"))).contains(".requireWritable(");
+        assertThat(Files.readString(SOURCES.resolve("commn/dao/forms/Rourke2017Dao.java"))).contains("LegacyRourkeRevision.lock2017(");
         for (String directory : new String[] {"form", "commn/dao/forms", "billings/ca/bc/pageUtil"}) {
             try (var files = Files.walk(SOURCES.resolve(directory))) {
                 for (Path file : files.filter(path -> path.toString().endsWith(".java")).toList()) {

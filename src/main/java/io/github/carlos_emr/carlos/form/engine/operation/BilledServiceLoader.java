@@ -26,9 +26,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import javax.sql.DataSource;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /** Billed services of a patient from every place in which the provinces keep them. The existing queries each see one of them. */
@@ -54,20 +51,23 @@ class BilledServiceLoader {
                     FROM billing b JOIN billingdetail d ON d.billing_no = b.billing_no
                     WHERE b.demographic_no = :patient AND d.service_code IN (:codes) AND COALESCE(b.status, '') <> 'D' AND COALESCE(d.status, '') <> 'D'
                     """);
-    private final NamedParameterJdbcTemplate database;
+    private final ChartQueries database;
 
-    BilledServiceLoader(DataSource source) {
-        database = new NamedParameterJdbcTemplate(source);
+    BilledServiceLoader(ChartQueries database) {
+        this.database = database;
     }
 
     List<Billed> read(int demographicNo, Collection<String> codes) {
         if (codes.isEmpty()) return List.of();
-        var present = database.queryForList("SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN (:names)",
-                Map.of("names", QUERIES.keySet()), String.class);
-        var parameters = new MapSqlParameterSource("patient", demographicNo).addValue("codes", codes);
+        var present = database.rows("SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN (:names)",
+                Map.of("names", QUERIES.keySet()));
+        var parameters = Map.of("patient", demographicNo, "codes", codes);
         var found = new ArrayList<Billed>();
-        for (var name : present) {
-            found.addAll(database.query(QUERIES.get(name), parameters, (row, _) -> new Billed(row.getString("code").strip(), day(row.getString("day")))));
+        for (var table : present) {
+            String query = QUERIES.get(table.get(0, String.class));
+            for (var row : database.rows(query, parameters)) {
+                found.add(new Billed(row.get("code").toString().strip(), day(ChartQueries.text(row, "day"))));
+            }
         }
         return found;
     }

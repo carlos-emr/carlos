@@ -37,15 +37,15 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class ContinuedStore implements FormBackend {
-    private final StoreJdbc jdbc;
+    private final FormPersistence persistence;
     private final SourceInventory inventory;
     private final MappedStore mapped;
     private final GenericStore generic;
     private final RevisionDao revisions;
     private final FormLedgerDao ledger;
 
-    ContinuedStore(StoreJdbc jdbc, SourceInventory inventory, MappedStore mapped, GenericStore generic, RevisionDao revisions, FormLedgerDao ledger) {
-        this.jdbc = jdbc;
+    ContinuedStore(FormPersistence persistence, SourceInventory inventory, MappedStore mapped, GenericStore generic, RevisionDao revisions, FormLedgerDao ledger) {
+        this.persistence = persistence;
         this.inventory = inventory;
         this.mapped = mapped;
         this.generic = generic;
@@ -67,7 +67,7 @@ class ContinuedStore implements FormBackend {
     /** What the source never had can still be answered in a continuation. */
     @Override
     public Set<String> unavailable(FormPlan plan) {
-        return jdbc.read(() -> {
+        return persistence.read(() -> {
             var layout = readable(plan);
             return layout.lost().isEmpty() ? Set.of() : layout.unavailable();
         });
@@ -84,7 +84,7 @@ class ContinuedStore implements FormBackend {
         HistorySource source = layout.source();
         MappedLayout.requireWritable(plan.storage(), source.write(), source.key());
         try {
-            verifyFrozen(jdbc, layout.record(), source);
+            verifyFrozen(persistence, layout.record(), source);
         } catch (StoreRefusal database) {
             throw new StorageMismatch(Reason.UNAVAILABLE, database.getMessage());
         }
@@ -92,10 +92,10 @@ class ContinuedStore implements FormBackend {
     }
 
     /** A row above the mark would have the same address as a continuation, so nothing is shown until the site has settled it. */
-    static void verifyFrozen(StoreJdbc jdbc, MappedLayout.Scope rows, HistorySource source) throws StorageMismatch {
+    static void verifyFrozen(FormPersistence persistence, MappedLayout.Scope rows, HistorySource source) throws StorageMismatch {
         String id = rows.owner().quoted();
-        int above = jdbc.read(() -> jdbc.sql("SELECT COUNT(*) FROM (SELECT 1 FROM " + rows.table().quoted() + " WHERE " + id + " >= ? LIMIT 1) above").param(source.firstNewId()).query(Integer.class).single());
-        if (above > 0) throw new StorageMismatch(Reason.UNAVAILABLE, "Source " + source.key() + " has rows above its frozen mark");
+        boolean above = persistence.read(() -> !persistence.rows("SELECT 1 FROM " + rows.table().quoted() + " WHERE " + id + " >= ? LIMIT 1", List.of(source.firstNewId())).isEmpty());
+        if (above) throw new StorageMismatch(Reason.UNAVAILABLE, "Source " + source.key() + " has rows above its frozen mark");
     }
 
     private MappedLayout readable(FormPlan plan) {
@@ -112,7 +112,7 @@ class ContinuedStore implements FormBackend {
 
     @Override
     public Optional<StoredRecord> latest(FormPlan plan, int demographicNo) {
-        return jdbc.read(() -> {
+        return persistence.read(() -> {
             var layout = readable(plan);
             return latest(plan, layout, demographicNo);
         });
@@ -126,7 +126,7 @@ class ContinuedStore implements FormBackend {
 
     @Override
     public Optional<RecordRef> latestRef(FormPlan plan, int demographicNo) {
-        return jdbc.read(() -> {
+        return persistence.read(() -> {
             var layout = readable(plan);
             String source = layout.source().key();
             return revisions.latest(plan.id(), demographicNo, source).map(RevisionDao.Row::record).or(() -> mapped.latestId(layout, demographicNo))
@@ -136,12 +136,12 @@ class ContinuedStore implements FormBackend {
 
     @Override
     public Optional<StoredRecord> read(FormPlan plan, int demographicNo, RecordRef ref) {
-        return jdbc.read(() -> read(plan, readable(plan), demographicNo, ref, false));
+        return persistence.read(() -> read(plan, readable(plan), demographicNo, ref, false));
     }
 
     @Override
     public Optional<StoredRecord> lock(FormPlan plan, int demographicNo, RecordRef ref) {
-        return jdbc.write(() -> read(plan, readable(plan), demographicNo, ref, true));
+        return persistence.write(() -> read(plan, readable(plan), demographicNo, ref, true));
     }
 
     private Optional<StoredRecord> read(FormPlan plan, MappedLayout layout, int demographicNo, RecordRef ref, boolean lock) {
@@ -162,14 +162,14 @@ class ContinuedStore implements FormBackend {
     private void requireOwnChart(MappedLayout layout, int demographicNo, RevisionDao.Row row) {
         if (row.continued() == 0) return;
         var rows = layout.record();
-        int elsewhere = jdbc.sql("SELECT COUNT(*) FROM " + rows.table().quoted() + " WHERE " + rows.owner().quoted() + " = ? AND NOT (" + rows.patient().quoted() + " <=> ?)")
-                .params(row.continued(), demographicNo).query(Integer.class).single();
+        int elsewhere = ((Number) persistence.nativeQuery("SELECT COUNT(*) FROM " + rows.table().quoted() + " WHERE " + rows.owner().quoted() + " = ? AND NOT (" + rows.patient().quoted() + " <=> ?)",
+                List.of(row.continued(), demographicNo)).getSingleResult()).intValue();
         if (elsewhere > 0) throw new StoreRefusal(Code.UNAVAILABLE, "The record continues a row of source " + layout.source().key() + " that is in another chart");
     }
 
     @Override
     public RecordRef newest(FormPlan plan, int demographicNo, RecordRef ref) {
-        return jdbc.read(() -> new RecordRef(ref.source(), newestId(plan, readable(plan), demographicNo, ref.id())));
+        return persistence.read(() -> new RecordRef(ref.source(), newestId(plan, readable(plan), demographicNo, ref.id())));
     }
 
     private int newestId(FormPlan plan, MappedLayout layout, int demographicNo, int id) {
@@ -182,12 +182,12 @@ class ContinuedStore implements FormBackend {
 
     @Override
     public StoredRecord append(FormPlan plan, Revision revision) {
-        return jdbc.write(() -> {
+        return persistence.write(() -> {
             var layout = mapped.current(plan);
             try {
                 HistorySource frozenSource = layout.source();
                 MappedLayout.requireWritable(plan.storage(), frozenSource.write(), frozenSource.key());
-                verifyFrozen(jdbc, layout.record(), frozenSource);
+                verifyFrozen(persistence, layout.record(), frozenSource);
                 MappedStore.verifyComplete(layout);
                 generic.verifyTables();
             } catch (StorageMismatch mismatch) {

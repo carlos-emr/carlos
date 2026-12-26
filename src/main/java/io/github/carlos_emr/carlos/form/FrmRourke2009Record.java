@@ -30,31 +30,27 @@
 
 package io.github.carlos_emr.carlos.form;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2009DAO;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.util.UtilDateUtilities;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.sql.SQLException;
-import java.time.ZoneId;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
 import java.time.temporal.ChronoUnit;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
-import java.util.Set;
-
-import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
-import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.commn.model.Measurement;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-
-import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2009DAO;
-import io.github.carlos_emr.carlos.util.UtilDateUtilities;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -86,10 +82,7 @@ public class FrmRourke2009Record extends FrmRecord {
         if (source <= 0) {
             props = newVisit(chart, patient);
         } else {
-            var reader = new FrmRecordHelp();
-            reader.setDateFormat(DISPLAY_DATE);
-            props = reader.getFormRecord("SELECT * FROM formRourke2009 WHERE demographic_no = ? AND ID = ?",
-                    patient, source);
+            props = SpringUtils.getBean(Rourke2009DAO.class).readVisit(patient, source);
             if (props.isEmpty()) throw new SecurityException("Exact form revision unavailable");
             if (editing && chart != null && Integer.valueOf(patient).equals(chart.getDemographicNo())
                     && Integer.valueOf(source).equals(SpringUtils.getBean(Rourke2009DAO.class).latestRevision(patient))) {
@@ -127,19 +120,18 @@ public class FrmRourke2009Record extends FrmRecord {
         var transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
         try {
             return Objects.requireNonNull(transaction.execute(_ -> {
-                var writer = new FrmRecordHelp(Set.of(), Rourke2009ChoiceHistory::retained);
-                writer.setDateFormat(DISPLAY_DATE);
                 try {
-                    return writer.saveFormRecord(props,
-                            "SELECT * FROM formRourke2009 WHERE demographic_no=? AND ID=0",
-                            props.getProperty("demographic_no"));
+                    return SpringUtils.getBean(Rourke2009DAO.class).appendVisit(props);
                 } catch (SQLException failure) {
-                    // Signal rollback before restoring the checked exception expected by the legacy caller.
-                    throw new UncategorizedSQLException("Append Rourke 2009 visit", null, failure);
+                    throw new IllegalStateException(failure);
                 }
             }));
-        } catch (UncategorizedSQLException failure) {
-            throw failure.getSQLException();
+        } catch (RuntimeException failure) {
+            // Keep the legacy checked exception contract after Spring has rolled back the append.
+            for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+                if (cause instanceof SQLException sql) throw sql;
+            }
+            throw failure;
         }
     }
 

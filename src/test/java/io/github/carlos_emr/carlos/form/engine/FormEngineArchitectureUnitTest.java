@@ -127,6 +127,19 @@ class FormEngineArchitectureUnitTest {
     }
 
     @Test
+    @DisplayName("should access form data through the Jakarta persistence context")
+    void shouldKeepDirectJdbcOutOfFormPersistence() throws IOException {
+        var form = JAVA.getParent();
+        var dao = form.getParent().resolve("commn/dao");
+        var directAccess = Pattern.compile("java\\.sql\\.(?:Connection|DriverManager|PreparedStatement|Statement|ResultSet|ResultSetMetaData)\\b"
+                + "|javax\\.sql\\.DataSource|org\\.springframework\\.jdbc\\.|LegacyJdbcQuery"
+                + "|\\.(?:getConnection|prepareStatement|doWork|doReturningWork)\\s*\\(");
+        assertThat(findings(directAccess, JAVA, form.resolve("model/nativeforms"), form.resolve("LegacyFormColumns.java"),
+                form.resolve("LegacyRourkeRevision.java"), form.resolve("Rourke2009ChoiceHistory.java"),
+                dao.resolve("EncounterFormDaoImpl.java"), dao.resolve("FormImportChecks.java"))).isEmpty();
+    }
+
+    @Test
     @DisplayName("should not use the earlier engine")
     void shouldNotReferToOldEngine_inEngineSources() throws IOException {
         assertThat(findings(Pattern.compile("form\\.structured|(?:js|css)/native-forms/"), JAVA, SCRIPTS, STYLES)).isEmpty();

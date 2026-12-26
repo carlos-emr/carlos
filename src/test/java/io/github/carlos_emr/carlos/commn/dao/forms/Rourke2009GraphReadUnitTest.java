@@ -19,28 +19,23 @@
  */
 package io.github.carlos_emr.carlos.commn.dao.forms;
 
-import jakarta.persistence.EntityManager;
-import org.hibernate.Session;
-import org.hibernate.jdbc.ReturningWork;
-import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
-
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import io.github.carlos_emr.carlos.form.engine.FormJpa;
 import java.sql.DriverManager;
 import java.util.List;
 import java.util.StringJoiner;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 @Tag("unit")
 class Rourke2009GraphReadUnitTest {
     @Test
     void selectsOnlyTheRequestedChartsRevisionIncludingTheFourYearVisit() throws Exception {
         try (var connection = DriverManager.getConnection("jdbc:h2:mem:;DATABASE_TO_UPPER=FALSE");
-             var statement = connection.createStatement()) {
+             var statement = connection.createStatement();
+             var jpa = FormJpa.h2(new SingleConnectionDataSource(connection, true))) {
             var fields = new StringJoiner(", ");
             for (var visit : List.of("1_1w", "1_2w", "1_1m", "2_2m", "2_4m", "2_6m",
                     "3_9m", "3_12m", "3_15m", "4_18m", "4_24m", "4_48m")) {
@@ -59,13 +54,8 @@ class Rourke2009GraphReadUnitTest {
                     VALUES (1, 7, '2020-02-29', '2024-02-29', '20', '108'),
                            (2, 7, '2020-02-29', NULL, NULL, NULL)
                     """);
-            var manager = mock(EntityManager.class);
-            var session = mock(Session.class);
-            when(manager.unwrap(Session.class)).thenReturn(session);
-            when(session.doReturningWork(any())).thenAnswer(invocation ->
-                    invocation.getArgument(0, ReturningWork.class).execute(connection));
             var dao = new Rourke2009DAO() {
-                { entityManager = manager; }
+                { entityManager = jpa.em; }
             };
             assertThat(dao.findGrowthMeasurements(7, 1))
                     .containsEntry("p4_date48m", "2024-02-29")
@@ -75,6 +65,10 @@ class Rourke2009GraphReadUnitTest {
                     .doesNotContainKeys("p4_date48m", "p4_wt48m", "p4_ht48m");
             assertThatThrownBy(() -> dao.findGrowthMeasurements(8, 1))
                     .isInstanceOf(SecurityException.class);
+            statement.execute("ALTER TABLE formRourke2009 DROP PRIMARY KEY");
+            statement.execute("INSERT INTO formRourke2009 (ID, demographic_no) VALUES (1, 7)");
+            assertThatThrownBy(() -> dao.findGrowthMeasurements(7, 1))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("Ambiguous");
         }
     }
 }

@@ -28,9 +28,10 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
-
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WCBAction22Action;
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.FormBPMHDaoImpl;
@@ -40,6 +41,7 @@ import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020TextDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBooleanValueDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao;
 import io.github.carlos_emr.carlos.commn.dao.forms.RehabStudyFormDao;
+import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2009DAO;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2017Dao;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2020Dao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
@@ -54,6 +56,7 @@ import io.github.carlos_emr.carlos.form.model.FormBooleanValue;
 import io.github.carlos_emr.carlos.form.model.FormGrowth0To36;
 import io.github.carlos_emr.carlos.form.model.FormRourke2017;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
+import io.github.carlos_emr.carlos.form.model.nativeforms.NativeFormNote;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2Handler;
 import io.github.carlos_emr.carlos.form.service.FormXmlImportService;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -93,6 +96,7 @@ import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 
@@ -135,7 +139,7 @@ class OriginalWritersMariaDbIntegrationTest {
         database = new StoreDatabase(StoreDatabase.PACKAGED);
         var vendor = new HibernateJpaVendorAdapter();
         var configuration = new Configuration();
-        for (var entity : List.of(FormRourke2017.class, FormRourke2020.class, FormBooleanValue.class, FormBPMH.class, WCB.class, EncounterForm.class,
+        for (var entity : List.of(NativeFormNote.class, FormRourke2017.class, FormRourke2020.class, FormBooleanValue.class, FormBPMH.class, WCB.class, EncounterForm.class,
                 FormBCAR2020.class, FormBCAR2020Data.class, FormBCAR2020Text.class, FormGrowth0To36.class)) configuration.addAnnotatedClass(entity);
         RehabStudyForms.all().forEach(type -> configuration.addAnnotatedClass(type.entity()));
         configuration.setProperty("hibernate.dialect", "io.github.carlos_emr.carlos.util.persistence.OscarMySQL5Dialect").setProperty("hibernate.hbm2ddl.auto", "none");
@@ -163,6 +167,7 @@ class OriginalWritersMariaDbIntegrationTest {
         if (beans != null) beans.close();
         if (factory != null) factory.close();
         if (database == null) return;
+        database.sql("DELETE FROM formRourke2009 WHERE demographic_no IN (?, ?)", PATIENT, OTHER_PATIENT);
         database.sql("DELETE d FROM formBCAR2020Data d JOIN formBCAR2020 f ON f.id = d.form_id WHERE f.demographic_no IN (?, ?)", PATIENT, OTHER_PATIENT);
         for (String table : List.of(Writer.ROURKE_2017.table, Writer.ROURKE_2020.table)) {
             database.sql("DELETE v FROM form_boolean_value v JOIN " + table + " f ON f.ID = v.form_id AND v.form_name = ? WHERE f.demographic_no IN (?, ?)", table, PATIENT, OTHER_PATIENT);
@@ -224,6 +229,68 @@ class OriginalWritersMariaDbIntegrationTest {
         assertThat(rows(writer.table, PATIENT)).isEqualTo(before);
         assertThat(rows(writer.table, OTHER_PATIENT)).isEmpty();
         assertThat(database.one("SELECT COUNT(*) FROM native_form_ledger WHERE native_table = ? AND demographic_no IN (?, ?)", writer.table, PATIENT, OTHER_PATIENT)).isEqualTo("1");
+    }
+
+    @Test
+    void shouldRoundTripThePhysicalRourke2009ColumnsAndRefuseAnEngineOwnedTable() throws Exception {
+        var visits = entity(new Rourke2009DAO());
+        bean(Rourke2009DAO.class, visits);
+        bean(PlatformTransactionManager.class, transactions);
+        bean(DemographicManager.class, mock(DemographicManager.class));
+        bean(DemographicExtDao.class, mock(DemographicExtDao.class));
+        var form = new FrmRourke2009Record();
+        var fields = posted("demographic_no", Integer.toString(PATIENT));
+        fields.setProperty("formId", "0");
+        fields.setProperty("provider_no", PROVIDER);
+        fields.setProperty("formCreated", "01/03/2026");
+        fields.setProperty("c_birthDate", "29/02/2024");
+        fields.setProperty("c_birthRemarks", "FAKE visit");
+        fields.setProperty("p1_breastFeeding1wOk", "on");
+        int first = form.saveFormRecord(fields);
+        assertThat(first).isPositive();
+        assertThat(visits.readVisit(PATIENT, first)).containsEntry("c_birthDate", "29/02/2024")
+                .containsEntry("c_birthRemarks", "FAKE visit").containsEntry("p1_breastFeeding1wOk", "checked='checked'");
+        assertThatThrownBy(() -> visits.readVisit(OTHER_PATIENT, first)).isInstanceOf(SecurityException.class);
+        database.sql("UPDATE formRourke2009 SET c_famHistory = '  FAKE history  ', p1_breastFeeding1wNo = NULL WHERE ID = ?", first);
+        database.sql("UPDATE formRourke2009 SET p1_date1w = '0000-00-00', formEdited = '0000-00-00 00:00:00' WHERE ID = ?", first);
+        assertThat(visits.readVisit(PATIENT, first)).containsEntry("p1_date1w", "").containsEntry("formEdited", "");
+        fields.setProperty("formId", Integer.toString(first));
+        fields.setProperty("__choiceHistoryVersion", "2");
+        fields.setProperty("__clearedChoices", "");
+        fields.setProperty("c_birthRemarks", "FAKE revision");
+        int second = form.saveFormRecord(fields);
+        assertThat(second).isGreaterThan(first);
+        assertThat(database.one("SELECT c_famHistory FROM formRourke2009 WHERE ID = ? AND p1_breastFeeding1wNo IS NULL", second))
+                .isEqualTo("  FAKE history  ");
+        assertThat(visits.readVisit(PATIENT, first)).containsEntry("c_birthRemarks", "FAKE visit");
+        fields.setProperty("formId", Integer.toString(second));
+        // An edit timestamp rewritten by the database would publish a snapshot under the wrong name.
+        try (var settings = mockStatic(CarlosProperties.class)) {
+            var config = mock(CarlosProperties.class);
+            settings.when(CarlosProperties::getInstance).thenReturn(config);
+            when(config.getProperty("db_type", "")).thenReturn("mysql");
+            when(config.getProperty("save_as_xml", "false")).thenReturn("true");
+            when(config.getProperty("form_record_path", "/root")).thenReturn(files.toString());
+            database.sql("CREATE TRIGGER native_form_fake_edited BEFORE INSERT ON formRourke2009 "
+                    + "FOR EACH ROW SET NEW.formEdited = NEW.formEdited + INTERVAL 1 SECOND");
+            try {
+                assertThatThrownBy(() -> form.saveFormRecord(fields)).isInstanceOf(FormStorageUnavailableException.class);
+            } finally {
+                database.sql("DROP TRIGGER native_form_fake_edited");
+            }
+            assertThat(files).isEmptyDirectory();
+            assertThat(rows("formRourke2009", PATIENT)).hasSize(2);
+            int archived = form.saveFormRecord(fields);
+            fields.setProperty("formId", Integer.toString(archived));
+            try (var snapshots = Files.list(files)) {
+                var entries = snapshots.toList();
+                assertThat(entries).hasSize(1);
+                assertThat(Files.readString(entries.getFirst())).contains("FAKE revision", "sourceSha256");
+            }
+        }
+        savedByTheEngine("formRourke2009");
+        assertThatThrownBy(() -> form.saveFormRecord(fields)).isInstanceOf(StaleFormRevisionException.class);
+        assertThat(rows("formRourke2009", PATIENT)).hasSize(3);
     }
 
     /** One transaction for the whole archive: the forms before the refused one are not stored either. */

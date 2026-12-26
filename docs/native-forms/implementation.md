@@ -19,6 +19,14 @@ The [FHIR Questionnaire contract](standards.md) defines the input identities, ty
 | Configurable layout and behavior | The package supplies the ordered layout, bounded grid dimensions, labels by stable resource key, tab and keyboard behavior, prompts, field semantics, images and workflow parameters. Reusable components use HTML5 and the CARLOS shared head with Bootstrap 5.3.8 and Font Awesome 6.7.2. Static scripts have integrity checks. | Compare matched windows at two sizes, keyboard order, focus, navigation, field changes and printed output. Preserve known spelling and punctuation differences by source. Document every intentional correction. |
 | Stable open windows | A structured window retains the exact reviewed definition across replacement. A missing opening after restart fails with a conflict unless its durable receipt proves a completed operation. An older compatible JSP may finish when the session records that it opened before installation. | Test a live install with two windows, including replay. Drain old Rourke 2017 windows before an upgrade. Its earlier writer cannot distinguish untouched defaults or preserve both immunization notes, so a pre-installation post must be refused instead of losing data. |
 
+## Persistence
+
+Spring supplies a transaction-scoped Jakarta `EntityManager` backed by Hibernate. The [form entities](../../src/main/java/io/github/carlos_emr/carlos/form/model/nativeforms) map the existing inventory, release, revision, answer, draft, ledger and delivery tables. The [store](../../src/main/java/io/github/carlos_emr/carlos/form/engine/store) uses the caller’s read-committed transaction for a save. The inventory reserves frozen-source identifiers in a short, separate transaction, so a rollback can leave a gap.
+
+Use typed queries for the mapped data. The entity manager also runs parameterized native queries for physical columns that vary by site or province, MariaDB metadata, row locks and atomic upserts. In particular, replacing a draft tests its previous timestamp in the same statement that writes the new answers. A scalar query checks the result in the database because an upsert can report an affected row even when it kept the original draft.
+
+The MariaDB integration tests use the CARLOS Hibernate dialect and Spring transaction manager. Independent SQL assertions compare physical rows with the expected values. The offline backup checker runs separately with the MariaDB driver while the application is stopped.
+
 ## Manual saves and interrupted connections
 
 The shared editor sends the usual form fields to `/form/formname` with `X-Native-Manual: 1`. The submit event runs after browser validation so the CARLOS request guard can attach the current token. A cancelled submission sends nothing. The request preserves the original form encoding for multiline text. Preview, autosave, dedicated controllers and older pages keep their existing request contracts.

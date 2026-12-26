@@ -19,16 +19,28 @@
  */
 package io.github.carlos_emr.carlos.form.model;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBooleanValueDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2017Dao;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2020Dao;
+import io.github.carlos_emr.carlos.form.FormStorageUnavailableException;
 import io.github.carlos_emr.carlos.form.FrmRecord;
 import io.github.carlos_emr.carlos.form.FrmRourke2017Record;
 import io.github.carlos_emr.carlos.form.FrmRourke2020Record;
+import io.github.carlos_emr.carlos.form.LegacyRourkeRevision;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
-import io.github.carlos_emr.carlos.form.FormStorageUnavailableException;
 import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
+import io.github.carlos_emr.carlos.form.model.nativeforms.NativeFormNote;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.UUID;
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.AfterEach;
@@ -48,18 +60,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
-
-import java.sql.SQLException;
-import java.util.List;
-import java.util.Map;
-import java.util.Properties;
-import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 
 /** Exercise the uninstalled editors through transactional DAO proxies and independent H2 connections. */
 @Tag("integration")
@@ -100,12 +100,14 @@ class LegacyRourkeRevisionIntegrationTest {
                 .addAnnotatedClass(FormRourke2017.class)
                 .addAnnotatedClass(FormRourke2020.class)
                 .addAnnotatedClass(FormBooleanValue.class)
+                .addAnnotatedClass(NativeFormNote.class)
                 .setProperty("hibernate.connection.driver_class", "org.h2.Driver")
                 .setProperty("hibernate.connection.url", url)
                 .setProperty("hibernate.connection.username", "sa")
                 .setProperty("hibernate.connection.password", "")
                 .setProperty("hibernate.hbm2ddl.auto", "create-drop")
                 .buildSessionFactory();
+        jdbc.execute("DROP TABLE IF EXISTS native_form_note");
         jdbc.execute("CREATE TABLE demographic (demographic_no INT PRIMARY KEY)");
         jdbc.update("INSERT INTO demographic VALUES (7), (8)");
         jdbc.execute("ALTER TABLE formRourke2020 ADD archived TINYINT DEFAULT 0");
@@ -156,6 +158,50 @@ class LegacyRourkeRevisionIntegrationTest {
         return jdbc.queryForList(year == 2017
                 ? "SELECT p1_immunization1w FROM formRourke2017 ORDER BY ID"
                 : "SELECT p1_immunization1w FROM formRourke2020 ORDER BY ID", String.class);
+    }
+
+    @Test
+    void shouldRequireAnActiveWritableContextForThePatientLock() {
+        var em = SharedEntityManagerCreator.createSharedEntityManager(factory);
+        var draft = new FormRourke2017();
+        draft.setDemographicNo(7);
+        assertThatThrownBy(() -> LegacyRourkeRevision.requireCurrent(em, draft, "0"))
+                .isInstanceOf(IllegalStateException.class).hasMessage("Missing form write transaction");
+        var readOnly = new TransactionTemplate(manager);
+        readOnly.setReadOnly(true);
+        assertThatThrownBy(() -> readOnly.executeWithoutResult(status -> LegacyRourkeRevision.requireCurrent(em, draft, "0")))
+                .isInstanceOf(IllegalStateException.class).hasMessage("Missing form write transaction");
+        new TransactionTemplate(manager).executeWithoutResult(status -> {
+            LegacyRourkeRevision.requireCurrent(em, draft, "0");
+            var locked = LegacyRourkeRevision.lock2017(em, draft, post(0, FIRST));
+            assertThatThrownBy(() -> locked.appendNotes(em, draft)).isInstanceOf(SecurityException.class);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {2017, 2020})
+    void shouldNeverLoadAChoiceSourceDifferentFromTheLockedRevision(int year) {
+        var request = new Properties() {
+            private int revisionsRead;
+
+            @Override public String getProperty(String name) {
+                if (ID.equals(name)) return revisionsRead++ == 0 ? "0" : "42";
+                return super.getProperty(name);
+            }
+        };
+        request.putAll(post(0, FIRST));
+        if (year == 2017) {
+            var earlier = new FormRourke2017();
+            earlier.setDemographicNo(7);
+            assertThatThrownBy(() -> SpringUtils.getBean(Rourke2017Dao.class).appendRevision(earlier, request))
+                    .isInstanceOf(SecurityException.class);
+        } else {
+            var later = new FormRourke2020();
+            later.setDemographicNo(7);
+            assertThatThrownBy(() -> SpringUtils.getBean(Rourke2020Dao.class).appendRevision(later, request))
+                    .isInstanceOf(SecurityException.class);
+        }
+        assertThat(notes(year)).isEmpty();
     }
 
     @ParameterizedTest

@@ -135,7 +135,7 @@ class FormLedgerIntegrationTest {
             })).isInstanceOf(StoreRefusal.class);
         }
         assertThat(database.one(COUNTS)).isEqualTo(before);
-        assertThat(database.pooledMode()).isEqualTo(database.jdbc.sql("SELECT @@SESSION.sql_mode").query(String.class).single());
+        assertThat(database.pooledMode()).isEqualTo(database.persistence.sessionMode());
     }
 
     @Test

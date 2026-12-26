@@ -23,7 +23,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDaoImpl;
@@ -60,12 +59,12 @@ class PreventionStatesIntegrationTest {
     }
 
     private PreventionListOperation list(MappedChart chart) {
-        return new PreventionListOperation(fixture.security, new StoredPreventionDao(chart.sql.getDataSource()), catalogue, mock(ProviderDao.class),
-                new ChartDetailLoader(chart.sql.getDataSource()));
+        return new PreventionListOperation(fixture.security, new StoredPreventionDao(new ChartQueries(chart.entities)), catalogue, mock(ProviderDao.class),
+                new ChartDetailLoader(new ChartQueries(chart.entities)));
     }
 
     private PreventionRetireOperation retire(MappedChart chart) {
-        return new PreventionRetireOperation(fixture.security, new StoredPreventionDao(chart.sql.getDataSource()), catalogue, mock(WorkFlowDao.class),
+        return new PreventionRetireOperation(fixture.security, new StoredPreventionDao(new ChartQueries(chart.entities)), catalogue, mock(WorkFlowDao.class),
                 mock(io.github.carlos_emr.carlos.provider.model.PreventionManager.class));
     }
 

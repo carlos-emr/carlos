@@ -24,7 +24,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
@@ -38,6 +37,7 @@ import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Relation;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Write;
 import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Column;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch.Reason;
+import jakarta.persistence.Tuple;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -53,8 +53,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.RowMapper;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -64,7 +62,7 @@ class MappedStoreCacheRecoveryUnitTest {
     private static final String TABLE = "formFakeRecover";
     private static final String SOURCE_KEY = "fakeRecover";
 
-    private StoreJdbc jdbc;
+    private FormPersistence persistence;
     private SourceInventory inventory;
     private InMemoryTableLoader tables;
     private MappedStore mapped;
@@ -79,8 +77,8 @@ class MappedStoreCacheRecoveryUnitTest {
         final Map<String, LiveTable> cached = new ConcurrentHashMap<>();
         final AtomicInteger forgets = new AtomicInteger();
 
-        InMemoryTableLoader(StoreJdbc jdbc) {
-            super(jdbc);
+        InMemoryTableLoader(FormPersistence persistence) {
+            super(persistence);
         }
 
         @Override
@@ -151,14 +149,14 @@ class MappedStoreCacheRecoveryUnitTest {
 
     @BeforeEach
     void setUp() {
-        jdbc = mock(StoreJdbc.class);
+        persistence = mock(FormPersistence.class);
         inventory = mock(SourceInventory.class);
-        tables = new InMemoryTableLoader(jdbc);
-        mapped = new MappedStore(jdbc, tables, inventory, mock(MappedRowLoader.class), mock(MappedRowPersister.class),
+        tables = new InMemoryTableLoader(persistence);
+        mapped = new MappedStore(persistence, tables, inventory, mock(MappedRowLoader.class), mock(MappedRowPersister.class),
                 mock(FormLedgerDao.class), mock(ReleaseDao.class));
-        generic = new GenericStore(jdbc, tables, inventory, mock(RevisionDao.class), mock(ReleaseDao.class), mock(FormLedgerDao.class));
-        continued = new ContinuedStore(jdbc, inventory, mapped, generic, mock(RevisionDao.class), mock(FormLedgerDao.class));
-        directory = new RecordDirectoryDao(jdbc, tables, inventory, mock(RevisionDao.class), mock(ReleaseDao.class), mock(FormLedgerDao.class));
+        generic = new GenericStore(persistence, tables, inventory, mock(RevisionDao.class), mock(ReleaseDao.class), mock(FormLedgerDao.class));
+        continued = new ContinuedStore(persistence, inventory, mapped, generic, mock(RevisionDao.class), mock(FormLedgerDao.class));
+        directory = new RecordDirectoryDao(persistence, tables, inventory, mock(RevisionDao.class), mock(ReleaseDao.class), mock(FormLedgerDao.class));
 
         source = new HistorySource(SOURCE_KEY, "FAKE recover", Set.of(SOURCE_KEY), "legacy",
                 Map.of("record", new Relation(TABLE, "ID", "demographic_no", null, "formCreated", "formEdited", "provider_no", Map.of())),
@@ -257,7 +255,7 @@ class MappedStoreCacheRecoveryUnitTest {
         // Cache broken metadata again, then add demographic_no without manual forget.
         tables.load(List.of(TABLE));
         tables.live.put(TABLE, table(TABLE, true, true, true));
-        when(jdbc.read(any())).thenReturn(Map.of(SOURCE_KEY, new RecordDirectory.SourceRecords(List.of(), null)));
+        when(persistence.read(any())).thenReturn(Map.of(SOURCE_KEY, new RecordDirectory.SourceRecords(List.of(), null)));
 
         var recovered = directory.chartRecords(List.of(source), 42);
         assertThat(recovered.get(SOURCE_KEY).failure()).isNull();
@@ -270,7 +268,7 @@ class MappedStoreCacheRecoveryUnitTest {
                 Map.of("record", new Relation(TABLE, "ID", "demographic_no", null, "formCreated", "formEdited", "provider_no", Map.of())),
                 false, new Access(List.of(), Set.of(), false), Listing.LISTED, Write.FROZEN, 100);
         when(inventory.find(SOURCE_KEY)).thenReturn(Optional.of(frozen));
-        when(jdbc.read(any())).thenReturn(0);
+        when(persistence.read(any())).thenReturn(false);
         Storage.RecordColumns record = FakePlans.wideRecord(new Storage.Moment("formCreated", "date", false, false, null), null);
         Storage storage = new Storage(Backend.CONTINUED, SOURCE_KEY, record, Map.of(),
                 Map.of("note", FakePlans.field("note", Codec.TEXT, "null", "null")), Map.of(), List.of(), false);
@@ -299,25 +297,12 @@ class MappedStoreCacheRecoveryUnitTest {
         var hasEngineRow = new AtomicBoolean(true);
         var ledgerLookups = new AtomicInteger();
 
-        var sourceSpec = mock(JdbcClient.StatementSpec.class);
-        var sourceQuery = mock(JdbcClient.MappedQuerySpec.class);
-        when(sourceSpec.param(any())).thenReturn(sourceSpec);
-        when(sourceSpec.query(any(RowMapper.class))).thenReturn(sourceQuery);
-        when(sourceQuery.list()).thenReturn(List.of());
-
-        var ledgerSpec = mock(JdbcClient.StatementSpec.class);
-        var ledgerQuery = mock(JdbcClient.MappedQuerySpec.class);
-        when(ledgerSpec.param(any())).thenReturn(ledgerSpec);
-        when(ledgerSpec.query(Boolean.class)).thenReturn(ledgerQuery);
-        when(ledgerQuery.single()).thenAnswer(invocation -> {
-            ledgerLookups.incrementAndGet();
-            return hasEngineRow.get();
-        });
-
-        when(jdbc.read(any())).thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(0)).get());
-        when(jdbc.sql(any(String.class))).thenAnswer(invocation -> {
+        when(persistence.read(any())).thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(0)).get());
+        when(persistence.rows(any(String.class), any())).thenAnswer(invocation -> {
             String sql = invocation.getArgument(0);
-            return sql.contains("native_form_source") ? sourceSpec : ledgerSpec;
+            if (sql.contains("native_form_source")) return List.of();
+            ledgerLookups.incrementAndGet();
+            return hasEngineRow.get() ? List.of(mock(Tuple.class)) : List.of();
         });
 
         // 1. Rolled-back transaction must NOT poison the written cache.

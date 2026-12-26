@@ -46,7 +46,7 @@ import org.springframework.stereotype.Component;
 class MappedStore implements FormBackend {
     /** Two revisions of a patient cannot have the same second in some relations. The later one then gets the next free second. */
     private static final int LATER_SECONDS = MappedRowPersister.CLOCK_TOLERANCE_SECONDS + 1;
-    private final StoreJdbc jdbc;
+    private final FormPersistence persistence;
     private final LiveTableLoader tables;
     private final SourceInventory inventory;
     private final MappedRowLoader loader;
@@ -54,8 +54,8 @@ class MappedStore implements FormBackend {
     private final FormLedgerDao ledger;
     private final ReleaseDao releases;
 
-    MappedStore(StoreJdbc jdbc, LiveTableLoader tables, SourceInventory inventory, MappedRowLoader loader, MappedRowPersister persister, FormLedgerDao ledger, ReleaseDao releases) {
-        this.jdbc = jdbc;
+    MappedStore(FormPersistence persistence, LiveTableLoader tables, SourceInventory inventory, MappedRowLoader loader, MappedRowPersister persister, FormLedgerDao ledger, ReleaseDao releases) {
+        this.persistence = persistence;
         this.tables = tables;
         this.inventory = inventory;
         this.loader = loader;
@@ -119,7 +119,7 @@ class MappedStore implements FormBackend {
 
     @Override
     public Set<String> unavailable(FormPlan plan) {
-        return jdbc.read(() -> readable(plan).unavailable());
+        return persistence.read(() -> readable(plan).unavailable());
     }
 
     @Override
@@ -149,7 +149,7 @@ class MappedStore implements FormBackend {
 
     @Override
     public Optional<StoredRecord> latest(FormPlan plan, int demographicNo) {
-        return jdbc.read(() -> {
+        return persistence.read(() -> {
             var layout = readable(plan);
             return latestId(layout, demographicNo).flatMap(id -> read(plan, layout, demographicNo, id, false, any -> true));
         });
@@ -157,7 +157,7 @@ class MappedStore implements FormBackend {
 
     @Override
     public Optional<RecordRef> latestRef(FormPlan plan, int demographicNo) {
-        return jdbc.read(() -> {
+        return persistence.read(() -> {
             var layout = readable(plan);
             return latestId(layout, demographicNo).map(id -> new RecordRef(layout.source().key(), id));
         });
@@ -180,21 +180,21 @@ class MappedStore implements FormBackend {
         values.add(demographicNo);
         values.add(layout.source().key());
         values.add(demographicNo);
-        return jdbc.sql("SELECT " + id + " FROM " + table.quoted() + " t WHERE t." + layout.record().patient().quoted() + " = ?"
+        return Optional.ofNullable((Number) persistence.nativeQuery("SELECT " + id + " FROM " + table.quoted() + " t WHERE t." + layout.record().patient().quoted() + " = ?"
                 + String.join("", match.keySet().stream().map(column -> " AND " + column.is()).toList())
                 + " AND NOT EXISTS (SELECT 1 FROM native_form_ledger l WHERE l.native_table = ? AND l.demographic_no = ? AND l.source_id = " + id + ")"
                 + " AND NOT EXISTS (SELECT 1 FROM native_form_instance i WHERE i.source_key = ? AND i.source_record_id = " + id + " AND i.demographic_no = ?)"
-                + " ORDER BY " + (dated ? "t." + edited.quoted() + " DESC, " : "") + id + " DESC LIMIT 1").params(values).query(Integer.class).optional();
+                + " ORDER BY " + (dated ? "t." + edited.quoted() + " DESC, " : "") + id + " DESC LIMIT 1", values).getSingleResultOrNull()).map(Number::intValue);
     }
 
     @Override
     public Optional<StoredRecord> read(FormPlan plan, int demographicNo, RecordRef ref) {
-        return jdbc.read(() -> read(plan, readable(plan), demographicNo, ref, false));
+        return persistence.read(() -> read(plan, readable(plan), demographicNo, ref, false));
     }
 
     @Override
     public Optional<StoredRecord> lock(FormPlan plan, int demographicNo, RecordRef ref) {
-        return jdbc.write(() -> read(plan, readable(plan), demographicNo, ref, true));
+        return persistence.write(() -> read(plan, readable(plan), demographicNo, ref, true));
     }
 
     private Optional<StoredRecord> read(FormPlan plan, MappedLayout layout, int demographicNo, RecordRef ref, boolean lock) {
@@ -208,12 +208,12 @@ class MappedStore implements FormBackend {
 
     @Override
     public RecordRef newest(FormPlan plan, int demographicNo, RecordRef ref) {
-        return jdbc.read(() -> new RecordRef(ref.source(), newestId(plan, readable(plan), demographicNo, ref.id())));
+        return persistence.read(() -> new RecordRef(ref.source(), newestId(plan, readable(plan), demographicNo, ref.id())));
     }
 
     @Override
     public Map<RecordRef, Excerpt> excerpts(FormPlan plan, int demographicNo, List<RecordRef> refs, Set<String> linkIds) {
-        return jdbc.read(() -> {
+        return persistence.read(() -> {
             var layout = readable(plan);
             boolean inRecord = linkIds.stream().allMatch(linkId -> layout.answers().containsKey(linkId) || layout.unavailable().contains(linkId));
             // An answer in a child relation needs the rules of a complete record.
@@ -228,12 +228,12 @@ class MappedStore implements FormBackend {
 
     @Override
     public Set<String> withheld(FormPlan plan, Map<String, String> values) {
-        return jdbc.read(() -> readable(plan).withheld(values));
+        return persistence.read(() -> readable(plan).withheld(values));
     }
 
     @Override
     public StoredRecord append(FormPlan plan, Revision revision) {
-        return jdbc.write(() -> {
+        return persistence.write(() -> {
             var layout = current(plan);
             try {
                 verifyLayout(plan, layout);
@@ -260,7 +260,7 @@ class MappedStore implements FormBackend {
      * Opening a relation in the transaction keeps its definition as it is until the end.
      */
     MappedLayout current(FormPlan plan) {
-        for (LiveTable table : readable(plan).tables()) jdbc.sql("SELECT 1 FROM " + table.quoted() + " LIMIT 0").query(Integer.class).list();
+        for (LiveTable table : readable(plan).tables()) persistence.rows("SELECT 1 FROM " + table.quoted() + " LIMIT 0", List.of());
         tables.refresh(inventory.find(plan.storage().source()).orElseThrow().relations().values().stream().map(HistorySource.Relation::table).toList());
         return readable(plan);
     }
@@ -268,7 +268,7 @@ class MappedStore implements FormBackend {
     @Override
     public String supported(FormPlan plan, String linkId, String text) {
         String supported = text;
-        for (AnswerColumn column : columns(plan, jdbc.read(() -> readable(plan)), linkId).toList()) supported = column.supported(supported);
+        for (AnswerColumn column : columns(plan, persistence.read(() -> readable(plan)), linkId).toList()) supported = column.supported(supported);
         return supported;
     }
 
@@ -279,7 +279,7 @@ class MappedStore implements FormBackend {
 
     @Override
     public List<Difference> unexplained(FormPlan plan, Revision revision, StoredRecord saved, List<Difference> differences) {
-        return differences.isEmpty() ? differences : unexplained(plan, jdbc.read(() -> readable(plan)), revision, saved, differences);
+        return differences.isEmpty() ? differences : unexplained(plan, persistence.read(() -> readable(plan)), revision, saved, differences);
     }
 
     static List<Difference> unexplained(FormPlan plan, MappedLayout layout, Revision revision, List<Difference> differences) {

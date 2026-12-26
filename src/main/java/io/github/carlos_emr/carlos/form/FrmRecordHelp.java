@@ -43,7 +43,6 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
@@ -66,28 +65,6 @@ import io.github.carlos_emr.carlos.utility.CachedDateFormats;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class FrmRecordHelp {
-    /** Values read from the authorized revision, including physical SQL nulls and untrimmed text. */
-    record RetainedFields(Map<String, Integer> choices, Map<String, String> text) {
-        static final RetainedFields NONE = new RetainedFields(Map.of(), Map.of());
-
-        void copyTo(ResultSet target) throws SQLException {
-            for (var entry : choices.entrySet()) {
-                if (entry.getValue() == null) target.updateNull(entry.getKey());
-                else target.updateInt(entry.getKey(), entry.getValue());
-            }
-            for (var entry : text.entrySet()) {
-                if (entry.getValue() == null) target.updateNull(entry.getKey());
-                else target.updateString(entry.getKey(), entry.getValue());
-            }
-        }
-    }
-
-    @FunctionalInterface
-    interface History {
-        RetainedFields retained(Connection connection, Properties submitted) throws SQLException;
-    }
-
-    private final History history;
     private final Set<String> preservedText;
 
     public FrmRecordHelp() {
@@ -96,11 +73,6 @@ public class FrmRecordHelp {
 
     /** Opt selected narrative fields out of the legacy trim-to-empty conversion. */
     FrmRecordHelp(Set<String> preservedText) {
-        this(preservedText, (_, _) -> RetainedFields.NONE);
-    }
-
-    FrmRecordHelp(Set<String> preservedText, History history) {
-        this.history = history;
         this.preservedText = Set.copyOf(preservedText);
     }
 
@@ -230,14 +202,12 @@ public class FrmRecordHelp {
 
         try (Connection connection = LegacyJdbcQuery.getConnection()) {
             LegacyJdbcQuery.TrustedSql saveSql = LegacyJdbcQuery.trustedSelectSql(sql);
-            var retained = history.retained(connection, props);
             int insertedId;
             try (PreparedStatement ps = prepareResultSetStatement(connection, saveSql, true, params);
                  ResultSet rs = ps.executeQuery()) {
                 SpringUtils.getBean(OriginalFormTable.class).requireWritable(rs.getMetaData().getTableName(1));
                 rs.moveToInsertRow();
                 updateResultSet(props, rs, true);
-                retained.copyTo(rs);
                 rs.insertRow();
                 insertedId = getLastInsertedId(connection);
                 String saveAsXml = CarlosProperties.getInstance().getProperty("save_as_xml", "false");

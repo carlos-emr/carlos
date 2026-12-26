@@ -20,19 +20,21 @@
 package io.github.carlos_emr.carlos.form.engine.operation;
 
 import static org.assertj.core.api.Assertions.assertThat;
-
+import io.github.carlos_emr.carlos.form.engine.FormJpa;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Tag("unit")
 @DisplayName("StoredPreventionDao active and retired states")
@@ -42,6 +44,13 @@ class StoredPreventionDaoUnitTest {
 
     private JdbcTemplate jdbc;
     private StoredPreventionDao dao;
+
+    private FormJpa jpa;
+
+    @AfterEach
+    void close() {
+        jpa.close();
+    }
 
     @BeforeEach
     void setUp() {
@@ -68,7 +77,8 @@ class StoredPreventionDaoUnitTest {
                     keyval VARCHAR(60),
                     val VARCHAR(255)
                 )""");
-        dao = new StoredPreventionDao(source, Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+        jpa = FormJpa.h2(source);
+        dao = new StoredPreventionDao(new ChartQueries(jpa.em), Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
     }
 
     private void insert(int id, int patient, String deleted) {
@@ -87,7 +97,10 @@ class StoredPreventionDaoUnitTest {
         insert(4, PATIENT, "1");
         insert(5, PATIENT + 1, "0");
 
+        jdbc.update("UPDATE preventions SET prevention_date = NULL, next_date = '2026-03-04' WHERE id = 2");
         var active = dao.ofPatient(PATIENT);
+        assertThat(active.get(1).date()).isNull();
+        assertThat(active.get(1).nextDate()).isEqualTo(java.sql.Date.valueOf("2026-03-04"));
 
         assertThat(active).extracting(StoredPreventionDao.Stored::id).containsExactly(1, 2, 3);
         assertThat(active).extracting(one -> one.extensions().get("lot")).containsExactly("FAKE-1", "FAKE-2", "FAKE-3");
@@ -101,12 +114,14 @@ class StoredPreventionDaoUnitTest {
         insert(4, PATIENT, "1");
         insert(5, PATIENT + 1, "0");
 
-        assertThat(dao.retire(PATIENT, 1)).isTrue();
-        assertThat(dao.retire(PATIENT, 2)).isTrue();
-        assertThat(dao.retire(PATIENT, 3)).isTrue();
-        assertThat(dao.retire(PATIENT, 3)).isFalse();
-        assertThat(dao.retire(PATIENT, 4)).isFalse();
-        assertThat(dao.retire(PATIENT, 5)).isFalse();
+        new TransactionTemplate(jpa.transactions).executeWithoutResult(status -> {
+            assertThat(dao.retire(PATIENT, 1)).isTrue();
+            assertThat(dao.retire(PATIENT, 2)).isTrue();
+            assertThat(dao.retire(PATIENT, 3)).isTrue();
+            assertThat(dao.retire(PATIENT, 3)).isFalse();
+            assertThat(dao.retire(PATIENT, 4)).isFalse();
+            assertThat(dao.retire(PATIENT, 5)).isFalse();
+        });
 
         assertThat(dao.ofPatient(PATIENT)).isEmpty();
         assertThat(jdbc.queryForObject("SELECT deleted FROM preventions WHERE id = 2", String.class)).isEqualTo("1");

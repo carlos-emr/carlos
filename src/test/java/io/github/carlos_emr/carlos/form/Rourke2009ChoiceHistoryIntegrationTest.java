@@ -19,39 +19,53 @@
  */
 package io.github.carlos_emr.carlos.form;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.RETURNS_SELF;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2009DAO;
+import io.github.carlos_emr.carlos.form.engine.FormJpa;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.util.JDBCUtil;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.util.List;
+import java.util.Properties;
+import java.util.UUID;
+import javax.xml.parsers.ParserConfigurationException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import javax.sql.DataSource;
-import java.sql.Connection;
-import java.sql.SQLException;
-import java.util.Properties;
-import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.when;
-
-/** Exercise the legacy writer with updatable result sets. Simulate the read-only flag H2 ignores. */
+/** Exercise the JPA writer and check the physical history through an independent connection. */
 @DisplayName("Rourke 2009 full-post history")
 @Tag("integration")
 @Tag("form")
@@ -92,6 +106,7 @@ class Rourke2009ChoiceHistoryIntegrationTest {
     private static final String CHECKED = "on";
 
     private Connection keeper;
+    private FormJpa jpa;
     private JdbcTemplate jdbc;
     private PlatformTransactionManager transactions;
     private MockedStatic<SpringUtils> spring;
@@ -103,7 +118,8 @@ class Rourke2009ChoiceHistoryIntegrationTest {
                 + ";MODE=MySQL;DATABASE_TO_UPPER=false;LOCK_TIMEOUT=250", "sa", "");
         keeper = source.getConnection();
         jdbc = new JdbcTemplate(source);
-        transactions = new DataSourceTransactionManager(source);
+        jpa = FormJpa.h2(source);
+        transactions = jpa.transactions;
         jdbc.execute("CREATE TABLE demographic (demographic_no INT PRIMARY KEY)");
         jdbc.update("INSERT INTO demographic VALUES (7), (8)");
         jdbc.execute("""
@@ -122,7 +138,9 @@ class Rourke2009ChoiceHistoryIntegrationTest {
                     (43,8,'other',1,1,1,1,1,1,1,1,1,1,1,1,1)
                 """);
         spring = mockStatic(SpringUtils.class);
-        spring.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(source);
+        var writer = new Rourke2009DAO();
+        ReflectionTestUtils.setField(writer, "entityManager", jpa.em);
+        spring.when(() -> SpringUtils.getBean(Rourke2009DAO.class)).thenReturn(writer);
         var originals = mock(OriginalFormTable.class);
         spring.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(originals);
         spring.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
@@ -142,6 +160,7 @@ class Rourke2009ChoiceHistoryIntegrationTest {
         properties.close();
         spring.close();
         if (!keeper.getAutoCommit()) keeper.rollback();
+        jpa.close();
         keeper.close();
     }
 
@@ -158,11 +177,11 @@ class Rourke2009ChoiceHistoryIntegrationTest {
         return post;
     }
 
-    private void assertAppend(Properties post, int selected, int alternative, int hint) throws SQLException {
+    private int assertAppend(Properties post, int selected, int alternative, int hint) throws SQLException {
         var original = jdbc.queryForMap(SELECT, 42);
-        new FrmRourke2009Record().saveFormRecord(post);
-        // H2 stores the legacy explicit ID=0 instead of allocating MySQL's next sequence value.
-        assertThat(jdbc.queryForMap(SELECT, 0))
+        int saved = new FrmRourke2009Record().saveFormRecord(post);
+        assertThat(saved).isGreaterThan(43);
+        assertThat(jdbc.queryForMap(SELECT, saved))
                 .containsEntry(PATIENT, 7).containsEntry("c_birthRemarks", "updated")
                 .containsEntry(OK, selected).containsEntry(NO, alternative)
                 .containsEntry("p1_breastFeeding1wNotDiscussed", null)
@@ -171,6 +190,7 @@ class Rourke2009ChoiceHistoryIntegrationTest {
                 .containsEntry(CEREAL, 1).containsEntry(MILK, 0).containsEntry(MILK_CONCERNS, 1);
         assertThat(jdbc.queryForMap(SELECT, 42)).isEqualTo(original);
         assertThat(jdbc.queryForObject(COUNT, Integer.class)).isEqualTo(4);
+        return saved;
     }
 
     @ParameterizedTest
@@ -185,9 +205,9 @@ class Rourke2009ChoiceHistoryIntegrationTest {
         // A stray value in an obsolete client must not replace information it cannot display.
         post.setProperty("c_famHistory", "other");
 
-        new FrmRourke2009Record().saveFormRecord(post);
+        int saved = new FrmRourke2009Record().saveFormRecord(post);
 
-        assertThat(jdbc.queryForMap(query, 0)).isEqualTo(original);
+        assertThat(jdbc.queryForMap(query, saved)).isEqualTo(original);
         assertThat(jdbc.queryForMap(query, 42)).isEqualTo(original);
     }
 
@@ -269,10 +289,10 @@ class Rourke2009ChoiceHistoryIntegrationTest {
         post.setProperty(HINT, CHECKED);
 
         // When a genuine first revision is saved
-        new FrmRourke2009Record().saveFormRecord(post);
+        int saved = new FrmRourke2009Record().saveFormRecord(post);
 
         // Then there is no inheritance from an earlier visit
-        assertThat(jdbc.queryForMap(SELECT, 0)).containsEntry(OK, 0)
+        assertThat(jdbc.queryForMap(SELECT, saved)).containsEntry(OK, 0)
                 .containsEntry(HIDDEN, 0).containsEntry(HINT, 1)
                 .containsEntry("p1_breastFeeding1wNotDiscussed", 1);
     }
@@ -382,10 +402,10 @@ class Rourke2009ChoiceHistoryIntegrationTest {
         post.setProperty(OK, CHECKED);
 
         // When only the note changes
-        assertAppend(post, 1, 0, 0);
+        int saved = assertAppend(post, 1, 0, 0);
 
         // Then both answers remain available for review
-        assertThat(jdbc.queryForMap(SELECT, 0)).containsEntry(VACCINE_OK, 1).containsEntry(VACCINE_NO, 1);
+        assertThat(jdbc.queryForMap(SELECT, saved)).containsEntry(VACCINE_OK, 1).containsEntry(VACCINE_NO, 1);
     }
 
     @ParameterizedTest
@@ -400,10 +420,10 @@ class Rourke2009ChoiceHistoryIntegrationTest {
         post.setProperty(OK, CHECKED);
 
         // When the correction is saved
-        assertAppend(post, 1, 0, 0);
+        int saved = assertAppend(post, 1, 0, 0);
 
         // Then the source stays intact and only the selected option remains on the new revision
-        assertThat(jdbc.queryForMap(SELECT, 0)).containsEntry(VACCINE_OK, 0).containsEntry(VACCINE_NO, 1);
+        assertThat(jdbc.queryForMap(SELECT, saved)).containsEntry(VACCINE_OK, 0).containsEntry(VACCINE_NO, 1);
     }
 
     @Test
@@ -453,8 +473,144 @@ class Rourke2009ChoiceHistoryIntegrationTest {
     }
 
     @Test
+    void shouldReadActualVisitDatesAndRetainUntrimmedArchiveValues(@TempDir Path archive) throws Exception {
+        jdbc.execute("ALTER TABLE formRourke2009 ADD formCreated DATE");
+        jdbc.execute("ALTER TABLE formRourke2009 ADD c_birthDate DATE");
+        jdbc.execute("ALTER TABLE formRourke2009 ADD formEdited TIMESTAMP");
+        jdbc.execute("ALTER TABLE formRourke2009 ADD otherTime TIMESTAMP");
+        jdbc.execute("UPDATE formRourke2009 SET formEdited = CURRENT_TIMESTAMP + INTERVAL '2' SECOND WHERE ID = 42");
+        var config = CarlosProperties.getInstance();
+        when(config.getProperty("save_as_xml", "false")).thenReturn("true");
+        when(config.getProperty("form_record_path", "/root")).thenReturn(archive.toString());
+        var post = submitted();
+        post.setProperty("formCreated", "2026-01-02");
+        post.setProperty("c_birthDate", "29/02/2024");
+        post.setProperty("otherTime", "20260304101112");
+        post.setProperty("c_birthRemarks", "  FAKE narrative  ");
+        var form = new FrmRourke2009Record();
+        int saved = form.saveFormRecord(post);
+        var dao = SpringUtils.getBean(Rourke2009DAO.class);
+        var visit = dao.readVisit(7, saved);
+        assertThat(visit).containsEntry("c_birthRemarks", "FAKE narrative").containsEntry("formCreated", "02/01/2026")
+                .containsEntry("c_birthDate", "29/02/2024").containsEntry("otherTime", "2026/03/04 10:11:12")
+                .containsEntry(OK, "checked='checked'").containsEntry(NO, "");
+        assertThat(dao.readVisit(7, 41)).containsEntry("c_birthDate", "").containsEntry("otherTime", "");
+        assertThatThrownBy(() -> dao.readVisit(8, saved)).isInstanceOf(SecurityException.class);
+        try (var files = Files.list(archive)) {
+            var snapshots = files.toList();
+            assertThat(snapshots).hasSize(1);
+            assertThat(Files.readString(snapshots.getFirst())).contains("  FAKE narrative  ", "sourceSha256");
+        }
+
+        post.setProperty(ID, Integer.toString(saved));
+        post.setProperty(FORM_ID, Integer.toString(saved));
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            assertThatCode(() -> form.saveFormRecord(post)).doesNotThrowAnyException();
+            status.setRollbackOnly();
+        });
+        try (var files = Files.list(archive)) {
+            assertThat(files.toList()).hasSize(1);
+        }
+        assertThat(jdbc.queryForObject(COUNT, Integer.class)).isEqualTo(4);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"29/02/2023", "2024-02-30", "1/3/2025extra"})
+    void shouldRejectInvalidDatesWithoutChangingTheVisit(String invalid) {
+        jdbc.execute("ALTER TABLE formRourke2009 ADD p1_date1w DATE");
+        var post = submitted();
+        post.setProperty("p1_date1w", invalid);
+        assertThatThrownBy(() -> new FrmRourke2009Record().saveFormRecord(post))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid Rourke visit date or time");
+        assertThat(jdbc.queryForObject(COUNT, Integer.class)).isEqualTo(3);
+    }
+
+    @Test
+    void shouldKeepBlankDateAndTimeNullAndStampDateOnlyEditColumns() throws SQLException {
+        jdbc.execute("ALTER TABLE formRourke2009 ADD formEdited DATE");
+        jdbc.execute("ALTER TABLE formRourke2009 ADD p1_date1w DATE");
+        jdbc.execute("ALTER TABLE formRourke2009 ADD otherTime TIMESTAMP");
+        var post = submitted();
+        post.setProperty("p1_date1w", " ");
+        post.setProperty("otherTime", "");
+        int saved = new FrmRourke2009Record().saveFormRecord(post);
+        assertThat(jdbc.queryForMap("SELECT formEdited, p1_date1w, otherTime FROM formRourke2009 WHERE ID = ?", saved))
+                .containsEntry("p1_date1w", null).containsEntry("otherTime", null).doesNotContainEntry("formEdited", null);
+    }
+
+    @Test
+    void shouldReserveAfterBothHibernateTimestampRepresentations(@TempDir Path archive) throws SQLException {
+        jdbc.execute("ALTER TABLE formRourke2009 ADD formEdited TIMESTAMP");
+        jdbc.execute("ALTER TABLE formRourke2009 ADD otherTime TIMESTAMP");
+        when(CarlosProperties.getInstance().getProperty("save_as_xml", "false")).thenReturn("true");
+        when(CarlosProperties.getInstance().getProperty("form_record_path", "/root")).thenReturn(archive.toString());
+        var context = mock(EntityManager.class, delegatesTo(jpa.em));
+        var occupied = mock(Query.class, RETURNS_SELF);
+        doReturn(occupied).when(context).createNativeQuery(startsWith("SELECT formEdited FROM formRourke2009"));
+        var now = Timestamp.valueOf("2026-04-05 12:14:16");
+        when(occupied.getResultList()).thenReturn(List.of(now, now.toLocalDateTime().plusSeconds(1)));
+        ReflectionTestUtils.setField(SpringUtils.getBean(Rourke2009DAO.class), "entityManager", context);
+        try (var clock = mockStatic(NativeFormArchive.class, CALLS_REAL_METHODS)) {
+            clock.when(NativeFormArchive::currentSecond).thenReturn(now);
+            int id = new FrmRourke2009Record().saveFormRecord(submitted());
+            assertThat(jdbc.queryForObject("SELECT formEdited FROM formRourke2009 WHERE ID = ?", Timestamp.class, id))
+                    .isEqualTo(Timestamp.valueOf(now.toLocalDateTime().plusSeconds(2)));
+        }
+    }
+
+    public static class ChangeEditTime implements org.h2.api.Trigger {
+        @Override
+        public void fire(Connection connection, Object[] before, Object[] after) {
+            after[after.length - 1] = Timestamp.valueOf("2001-02-03 04:05:06");
+        }
+    }
+
+    @Test
+    void shouldRollBackATransactionalVisitIfTheReservedArchiveTimeChanges(@TempDir Path archive) {
+        jdbc.execute("ALTER TABLE formRourke2009 ADD formEdited TIMESTAMP");
+        jdbc.execute("CREATE TRIGGER changedTime BEFORE INSERT ON formRourke2009 FOR EACH ROW CALL '" + ChangeEditTime.class.getName() + "'");
+        when(CarlosProperties.getInstance().getProperty("save_as_xml", "false")).thenReturn("true");
+        when(CarlosProperties.getInstance().getProperty("form_record_path", "/root")).thenReturn(archive.toString());
+        assertThatThrownBy(() -> new FrmRourke2009Record().saveFormRecord(submitted()))
+                .isInstanceOf(FormStorageUnavailableException.class);
+        assertThat(jdbc.queryForObject(COUNT, Integer.class)).isEqualTo(3);
+        assertThat(archive).isEmptyDirectory();
+    }
+
+    @Test
+    void shouldRollBackOnXmlConstructionFailure(@TempDir Path archive) {
+        jdbc.execute("ALTER TABLE formRourke2009 ADD formEdited TIMESTAMP");
+        when(CarlosProperties.getInstance().getProperty("save_as_xml", "false")).thenReturn("true");
+        when(CarlosProperties.getInstance().getProperty("form_record_path", "/root")).thenReturn(archive.toString());
+        try (var xml = mockStatic(JDBCUtil.class)) {
+            xml.when(() -> JDBCUtil.formDocument(anyMap())).thenThrow(new ParserConfigurationException());
+            assertThatThrownBy(() -> new FrmRourke2009Record().saveFormRecord(submitted()))
+                    .isInstanceOf(IllegalStateException.class).hasCauseInstanceOf(ParserConfigurationException.class);
+        }
+        assertThat(jdbc.queryForObject(COUNT, Integer.class)).isEqualTo(3);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseMissingInsertAcknowledgementOrGeneratedIdentity(boolean missingId) {
+        var context = mock(EntityManager.class, delegatesTo(jpa.em));
+        var result = mock(Query.class, RETURNS_SELF);
+        if (missingId) {
+            doReturn(result).when(context).createNativeQuery("SELECT LAST_INSERT_ID()");
+            when(result.getSingleResult()).thenReturn(0);
+        } else {
+            doReturn(result).when(context).createNativeQuery(startsWith("INSERT INTO formRourke2009"));
+            when(result.executeUpdate()).thenReturn(0);
+        }
+        ReflectionTestUtils.setField(SpringUtils.getBean(Rourke2009DAO.class), "entityManager", context);
+        assertThatThrownBy(() -> new FrmRourke2009Record().saveFormRecord(submitted()))
+                .isInstanceOf(FormStorageUnavailableException.class);
+        assertThat(jdbc.queryForObject(COUNT, Integer.class)).isEqualTo(3);
+    }
+
+    @Test
     void shouldRollBackTransactionalInsert_whenReadingGeneratedIdFails() {
-        // Given a checked SQL error after the updatable result set inserts its row
+        // Given a checked SQL error after the native insert
         when(CarlosProperties.getInstance().getProperty("db_type", "")).thenReturn("unknown");
         var formRecord = new FrmRourke2009Record();
 
@@ -477,29 +633,28 @@ class Rourke2009ChoiceHistoryIntegrationTest {
     }
 
     @Test
-    void shouldRefuseAManualConnectionWithoutASpringTransaction() throws SQLException {
+    void shouldRefuseAManualTransactionWithoutASpringTransaction() throws SQLException {
         // A local JDBC transaction alone must not satisfy the Spring transaction guard.
         keeper.setAutoCommit(false);
-        assertThatThrownBy(() -> Rourke2009ChoiceHistory.retained(keeper, submitted()))
+        assertThatThrownBy(() -> Rourke2009ChoiceHistory.retained(jpa.em, List.of(), submitted()))
                 .isInstanceOf(SQLException.class).hasMessageContaining("writable transaction");
     }
 
     @Test
-    void shouldRefuseAnAutoCommitConnectionEvenInsideASpringTransaction() throws SQLException {
-        assertThat(keeper.getAutoCommit()).isTrue();
-        new TransactionTemplate(transactions).executeWithoutResult(status ->
-                assertThatThrownBy(() -> Rourke2009ChoiceHistory.retained(keeper, submitted()))
-                        .isInstanceOf(SQLException.class).hasMessageContaining("writable transaction"));
+    void shouldRefuseAnUnjoinedEntityManagerEvenInsideASpringTransaction() {
+        try (var other = jpa.em.getEntityManagerFactory().createEntityManager()) {
+            new TransactionTemplate(transactions).executeWithoutResult(status ->
+                    assertThatThrownBy(() -> Rourke2009ChoiceHistory.retained(other, List.of(), submitted()))
+                            .isInstanceOf(SQLException.class).hasMessageContaining("writable transaction"));
+        }
     }
 
     @Test
-    void shouldRefuseAReadOnlyConnectionInsideASpringTransaction() throws SQLException {
-        // H2 ignores setReadOnly. Isolate this condition from both transaction checks.
-        var readOnly = mock(Connection.class);
-        when(readOnly.getAutoCommit()).thenReturn(false);
-        when(readOnly.isReadOnly()).thenReturn(true);
-        new TransactionTemplate(transactions).executeWithoutResult(status ->
-                assertThatThrownBy(() -> Rourke2009ChoiceHistory.retained(readOnly, submitted()))
+    void shouldRefuseAReadOnlySpringTransaction() {
+        var readOnly = new TransactionTemplate(transactions);
+        readOnly.setReadOnly(true);
+        readOnly.executeWithoutResult(status ->
+                assertThatThrownBy(() -> Rourke2009ChoiceHistory.retained(jpa.em, List.of(), submitted()))
                         .isInstanceOf(SQLException.class).hasMessageContaining("writable transaction"));
     }
 

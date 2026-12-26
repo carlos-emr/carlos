@@ -68,11 +68,11 @@ import org.w3c.dom.Document;
 class MappedRowPersister {
     static final int CLOCK_TOLERANCE_SECONDS = 60;
     private static final DateTimeFormatter SECOND = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT);
-    private final StoreJdbc jdbc;
+    private final FormPersistence persistence;
     private final MappedRowLoader loader;
 
-    MappedRowPersister(StoreJdbc jdbc, MappedRowLoader loader) {
-        this.jdbc = jdbc;
+    MappedRowPersister(FormPersistence persistence, MappedRowLoader loader) {
+        this.persistence = persistence;
         this.loader = loader;
     }
 
@@ -180,9 +180,9 @@ class MappedRowPersister {
             boolean archived = storage.xmlArchive() && NativeFormArchive.enabled();
             if (!archived && !moment.oncePerSecond()) return;
             Column column = layout.column(moment.column());
-            List<LocalDateTime> occupied = jdbc.sql("SELECT CAST(" + column.quoted() + " AS CHAR) FROM " + layout.record().table().quoted() + " WHERE "
-                    + layout.record().patient().quoted() + " = ? AND " + column.quoted() + " >= ?").params(patient, edited.format(SECOND)).query(String.class).list()
-                    .stream().map(AnswerText::moment).filter(Objects::nonNull).map(moments -> moments.truncatedTo(ChronoUnit.SECONDS)).toList();
+            List<LocalDateTime> occupied = persistence.rows("SELECT CAST(" + column.quoted() + " AS CHAR) FROM " + layout.record().table().quoted() + " WHERE "
+                    + layout.record().patient().quoted() + " = ? AND " + column.quoted() + " >= ?", List.of(patient, edited.format(SECOND)))
+                    .stream().map(row -> AnswerText.moment(row.get(0, String.class))).filter(Objects::nonNull).map(moments -> moments.truncatedTo(ChronoUnit.SECONDS)).toList();
             if (archived) {
                 archive = NativeFormArchive.reserve(layout.record().table().name(), patient, Timestamp.valueOf(edited),
                         occupied.stream().<Date>map(Timestamp::valueOf).toList());
@@ -406,9 +406,13 @@ class MappedRowPersister {
             return key;
         }
 
+        private int insert(LiveTable table, String sql, List<?> parameters) {
+            return table == layout.record().table() ? persistence.insertRecord(sql, parameters) : persistence.update(sql, parameters);
+        }
+
         private int insertNew(LiveTable table, Map<String, String> values) {
             String columns = String.join(",", values.keySet().stream().map(name -> table.columns().get(name).quoted()).toList());
-            return jdbc.insert("INSERT INTO " + table.quoted() + " (" + columns + ") VALUES (" + String.join(",", Collections.nCopies(values.size(), "?")) + ")",
+            return insert(table, "INSERT INTO " + table.quoted() + " (" + columns + ") VALUES (" + String.join(",", Collections.nCopies(values.size(), "?")) + ")",
                     new ArrayList<>(values.values()));
         }
 
@@ -424,7 +428,7 @@ class MappedRowPersister {
             }
             parameters.addAll(scope.values(owner, patient));
             if (row != null) parameters.add(row);
-            return jdbc.insert("INSERT INTO " + table.quoted() + " (" + String.join(",", columns.stream().map(Column::quoted).toList()) + ") SELECT " + String.join(",", expressions)
+            return insert(table, "INSERT INTO " + table.quoted() + " (" + String.join(",", columns.stream().map(Column::quoted).toList()) + ") SELECT " + String.join(",", expressions)
                     + " FROM " + table.quoted() + scope.where() + (row != null ? " AND " + identity.quoted() + " = ?" : "") + (identity != null ? " ORDER BY " + identity.quoted() : ""), parameters);
         }
 
@@ -469,7 +473,7 @@ class MappedRowPersister {
                 var parameters = new ArrayList<Object>(values.values());
                 parameters.addAll(child.scope().values(id, patient));
                 parameters.addAll(key);
-                jdbc.update((replace ? "UPDATE " + child.table().quoted() + " SET " + String.join(",", values.keySet().stream().map(name -> child.table().columns().get(name).quoted() + " = ?").toList())
+                persistence.update((replace ? "UPDATE " + child.table().quoted() + " SET " + String.join(",", values.keySet().stream().map(name -> child.table().columns().get(name).quoted() + " = ?").toList())
                         : "DELETE FROM " + child.table().quoted()) + conditions, parameters);
             }
             if (value.present() && !replace) {
@@ -507,8 +511,8 @@ class MappedRowPersister {
             String differences = String.join(",", IntStream.range(0, copied.size())
                     .mapToObj(i -> "IF(" + copied.get(i).same("n", "b") + ",NULL,'" + i + "')").toList());
             String id = layout.record().owner().quoted();
-            String different = jdbc.sql("SELECT CONCAT_WS(','," + differences + ") FROM " + table.quoted() + " n JOIN " + table.quoted() + " b ON b." + id + " = ? WHERE n." + id + " = ?")
-                    .params(revision.base().ref().id(), this.id).query(String.class).single();
+            String different = (String) persistence.nativeQuery("SELECT CONCAT_WS(','," + differences + ") FROM " + table.quoted() + " n JOIN " + table.quoted() + " b ON b." + id + " = ? WHERE n." + id + " = ?",
+                    List.of(revision.base().ref().id(), this.id)).getSingleResult();
             if (!different.isEmpty()) throw altered(String.join(", ", List.of(different.split(",")).stream().map(i -> copied.get(Integer.parseInt(i)).name()).toList()));
         }
 
@@ -563,13 +567,18 @@ class MappedRowPersister {
         }
 
         private Document document() {
-            return jdbc.sql("SELECT * FROM " + layout.record().table().quoted() + layout.record().where()).params(layout.record().values(id, patient)).query(rows -> {
-                try {
-                    return JDBCUtil.toDocument(rows);
-                } catch (ParserConfigurationException unavailable) {
-                    throw new IllegalStateException(unavailable);
-                }
-            });
+            var scope = layout.record();
+            var columns = scope.table().columns().values();
+            var rows = persistence.textRows(columns.stream().map(Column::quoted).toList(),
+                    scope.table().quoted() + scope.where(), scope.values(id, patient));
+            if (rows.size() != 1) throw altered("archive row");
+            var values = new LinkedHashMap<String, String>();
+            for (Column column : columns) values.put(column.name(), rows.getFirst().get(values.size(), String.class));
+            try {
+                return JDBCUtil.formDocument(values);
+            } catch (ParserConfigurationException unavailable) {
+                throw new IllegalStateException(unavailable);
+            }
         }
     }
 

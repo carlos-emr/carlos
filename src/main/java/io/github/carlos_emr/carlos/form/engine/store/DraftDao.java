@@ -19,9 +19,12 @@
  */
 package io.github.carlos_emr.carlos.form.engine.store;
 
+import io.github.carlos_emr.carlos.form.model.nativeforms.NativeFormDraft;
+import jakarta.persistence.Query;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
@@ -32,24 +35,32 @@ import org.springframework.stereotype.Repository;
 @Repository
 class DraftDao implements DraftStore {
     private static final DateTimeFormatter MICROSECOND = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSSSSS", Locale.ROOT);
-    private final StoreJdbc jdbc;
+    private final FormPersistence persistence;
 
-    DraftDao(StoreJdbc jdbc) {
-        this.jdbc = jdbc;
+    DraftDao(FormPersistence persistence) {
+        this.persistence = persistence;
     }
+
+    // Scalar projection sees replacements made by the atomic upsert even within a single persistence context.
+    private record Stored(int baseId, String baseSource, String baseFingerprint, byte[] manifestSha256, LocalDate openingDay,
+                          LocalDateTime keptAt, String patch) { }
 
     @Override
     public List<Draft> find(int securityNo, int demographicNo, String formId) {
-        return jdbc.read(() -> jdbc.sql("""
-                SELECT base_source, base_id, base_fingerprint, LOWER(HEX(manifest_sha256)), CAST(opening_day AS CHAR), CAST(kept_at AS CHAR), patch
-                  FROM native_form_draft WHERE security_no = ? AND demographic_no = ? AND form_key = ? ORDER BY kept_at DESC, base_id DESC""").params(securityNo, demographicNo, formId)
-                .query((row, index) -> new Draft(row.getInt(2) == 0 ? null : new RecordRef(row.getString(1), row.getInt(2)), row.getString(3), row.getString(4),
-                        LocalDate.parse(row.getString(5)), AnswerText.moment(row.getString(6)), AnswerJson.readPatch(row.getString(7)))).list());
+        return persistence.read(() -> persistence.em.createQuery("""
+                select d.baseId, d.baseSource, d.baseFingerprint, d.manifestSha256, d.openingDay, d.keptAt, d.patch from NativeFormDraft d
+                 where d.securityNo = :user and d.demographicNo = :patient and d.formKey = :form
+                 order by d.keptAt desc, d.baseId desc
+                """, Stored.class)
+                .setParameter("user", securityNo).setParameter("patient", demographicNo).setParameter("form", formId)
+                .getResultList().stream().map(row -> new Draft(row.baseId() == 0 ? null : new RecordRef(row.baseSource(), row.baseId()),
+                        row.baseFingerprint(), HexFormat.of().formatHex(row.manifestSha256()), row.openingDay(), row.keptAt(),
+                        AnswerJson.readPatch(row.patch()))).toList());
     }
 
     @Override
     public void keep(int securityNo, String providerNo, int demographicNo, String formId, Draft draft) {
-        jdbc.write(() -> jdbc.insert("""
+        persistence.write(() -> persistence.update("""
                 INSERT INTO native_form_draft (provider_no, base_fingerprint, manifest_sha256, opening_day, kept_at, patch, lastUpdateUser, security_no, demographic_no, form_key, base_source, base_id)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON DUPLICATE KEY UPDATE provider_no = VALUES(provider_no), base_fingerprint = VALUES(base_fingerprint), manifest_sha256 = VALUES(manifest_sha256),
@@ -67,8 +78,8 @@ class DraftDao implements DraftStore {
         String source = draft.base() == null ? "" : draft.base().source();
         int id = draft.base() == null ? 0 : draft.base().id();
         String patch = AnswerJson.write(draft.patch()).toString();
-        return jdbc.write(() -> {
-            jdbc.insert("""
+        return persistence.write(() -> {
+            persistence.update("""
                     INSERT INTO native_form_draft (provider_no, base_fingerprint, manifest_sha256, opening_day, kept_at, patch, lastUpdateUser, security_no, demographic_no, form_key, base_source, base_id)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON DUPLICATE KEY UPDATE provider_no = IF(kept_at <=> ?, VALUES(provider_no), provider_no), base_fingerprint = IF(kept_at <=> ?, VALUES(base_fingerprint), base_fingerprint),
@@ -77,20 +88,37 @@ class DraftDao implements DraftStore {
                         kept_at = IF(kept_at <=> ?, VALUES(kept_at), kept_at)""",
                     Arrays.asList(providerNo, draft.fingerprint(), HexFormat.of().parseHex(draft.manifest()), draft.openingDay().toString(), kept, patch, providerNo,
                             securityNo, demographicNo, formId, source, id, before, before, before, before, before, before, before));
-            return jdbc.sql("SELECT COUNT(*) FROM native_form_draft WHERE security_no = ? AND demographic_no = ? AND form_key = ? AND base_source = ? AND base_id = ? AND kept_at = ? AND patch = ?")
-                    .params(securityNo, demographicNo, formId, source, id, kept, patch).query(Integer.class).single() == 1;
+            // A no-op upsert can still report one affected row, depending on the connection settings.
+            return persistence.em.createQuery("""
+                    select count(d) from NativeFormDraft d where d.securityNo = :user and d.demographicNo = :patient
+                    and d.formKey = :form and d.baseSource = :source and d.baseId = :id and d.keptAt = :kept
+                    and d.patch = :patch and d.providerNo = :provider and d.openingDay = :day and d.manifestSha256 = :manifest
+                    and d.baseFingerprint is not distinct from :fingerprint
+                    """, Long.class).setParameter("user", securityNo).setParameter("patient", demographicNo).setParameter("form", formId)
+                    .setParameter("source", source).setParameter("id", id).setParameter("kept", draft.kept().truncatedTo(ChronoUnit.MICROS))
+                    .setParameter("patch", patch).setParameter("provider", providerNo).setParameter("day", draft.openingDay())
+                    .setParameter("manifest", HexFormat.of().parseHex(draft.manifest())).setParameter("fingerprint", draft.fingerprint())
+                    .getSingleResult() == 1;
         });
+    }
+
+    private Query delete(int securityNo, int demographicNo, String formId, RecordRef base, boolean conditional) {
+        return persistence.em.createQuery("""
+                delete from NativeFormDraft d where d.securityNo = :user and d.demographicNo = :patient
+                and d.formKey = :form and d.baseSource = :source and d.baseId = :id
+                """ + (conditional ? " and d.keptAt = :kept" : ""))
+                .setParameter("user", securityNo).setParameter("patient", demographicNo).setParameter("form", formId)
+                .setParameter("source", base == null ? "" : base.source()).setParameter("id", base == null ? 0 : base.id());
     }
 
     @Override
     public boolean discard(int securityNo, int demographicNo, String formId, RecordRef base, LocalDateTime kept) {
-        return jdbc.write(() -> jdbc.sql("DELETE FROM native_form_draft WHERE security_no = ? AND demographic_no = ? AND form_key = ? AND base_source = ? AND base_id = ? AND kept_at = ?")
-                .params(securityNo, demographicNo, formId, base == null ? "" : base.source(), base == null ? 0 : base.id(), kept.format(MICROSECOND)).update()) == 1;
+        return persistence.write(() -> delete(securityNo, demographicNo, formId, base, true)
+                .setParameter("kept", kept.truncatedTo(ChronoUnit.MICROS)).executeUpdate()) == 1;
     }
 
     @Override
     public void discard(int securityNo, int demographicNo, String formId, RecordRef base) {
-        jdbc.write(() -> jdbc.sql("DELETE FROM native_form_draft WHERE security_no = ? AND demographic_no = ? AND form_key = ? AND base_source = ? AND base_id = ?")
-                .params(securityNo, demographicNo, formId, base == null ? "" : base.source(), base == null ? 0 : base.id()).update());
+        persistence.write(() -> delete(securityNo, demographicNo, formId, base, false).executeUpdate());
     }
 }

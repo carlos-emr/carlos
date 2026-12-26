@@ -136,7 +136,7 @@ class MappedStoreIntegrationTest {
         expected.put("w_int", Answer.of("12"));
         assertThat(saved.answers().values()).isEqualTo(expected);
         assertThat(read(plan, saved.ref().id())).isEqualTo(saved);
-        assertThat(database.pooledMode()).isEqualTo(database.jdbc.sql("SELECT @@SESSION.sql_mode").query(String.class).single());
+        assertThat(database.pooledMode()).isEqualTo(database.persistence.sessionMode());
     }
 
     @Test
@@ -1502,14 +1502,14 @@ class MappedStoreIntegrationTest {
         FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/record/edited/oncePerSecond", "true").set("storage", "/xmlArchive", "true"), directory.resolve("package"));
         Path copies = java.nio.file.Files.createDirectory(directory.resolve("copies"));
         // The pool gives the same connection again as long as nobody else has one.
-        database.commit(() -> database.jdbc.sql("SET SESSION time_zone = '" + zone + "'").update());
+        database.commit(() -> database.persistence.em.createNativeQuery("SET SESSION time_zone = ?").setParameter(1, zone).executeUpdate());
         database.sql("SET SESSION time_zone = ?", zone);
 
         withCopies(true, copies, () -> {
             var first = save(plan, null, Map.of("remark", Answer.of("one")), VERSION);
             var second = save(plan, first, Map.of("remark", Answer.of("two")), VERSION);
 
-            assertThat(database.commit(() -> database.jdbc.sql("SELECT @@SESSION.time_zone").query(String.class).single())).isEqualTo(zone);
+            assertThat(database.commit(() -> database.persistence.em.createNativeQuery("SELECT @@SESSION.time_zone").getSingleResult())).isEqualTo(zone);
             assertThat(List.of(first, second, read(plan, second.ref().id()))).extracting(StoredRecord::edited).containsExactly(second(30), second(31), second(31));
             assertThat(List.of(first, second)).extracting(this::editedOf).containsExactly("2026-03-04 10:20:30", "2026-03-04 10:20:31");
             assertThat(database.mapped.latest(plan, PATIENT).orElseThrow().ref()).isEqualTo(second.ref());
@@ -1615,7 +1615,7 @@ class MappedStoreIntegrationTest {
     @Test
     void shouldNoticeFirstSave_ofOtherServer() {
         FormPlan plan = shapes();
-        var other = new RecordDirectoryDao(database.jdbc, database.tables, database.inventory, database.revisions, database.releases, database.ledger);
+        var other = new RecordDirectoryDao(database.persistence, database.tables, database.inventory, database.revisions, database.releases, database.ledger);
         assertThat(other.isWrittenByEngine(SHAPES)).isFalse();
         save(plan, null, Map.of("remark", Answer.of("r")), VERSION);
         assertThat(other.isWrittenByEngine(SHAPES)).isTrue();

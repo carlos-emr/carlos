@@ -22,7 +22,6 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.told;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mockStatic;
-
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
@@ -43,7 +42,6 @@ import java.time.LocalDate;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
-import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -51,7 +49,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -70,9 +67,6 @@ class RecognisedReportsIntegrationTest extends CarlosTestBase {
     private MeasurementDao measurements;
     @Autowired
     private MeasurementsExtDao details;
-    @Autowired
-    @Qualifier("transactionAwareDataSource")
-    private DataSource source;
     @Autowired
     private PlatformTransactionManager transactions;
     @PersistenceContext(unitName = "entityManagerFactory")
@@ -131,7 +125,7 @@ class RecognisedReportsIntegrationTest extends CarlosTestBase {
 
     private OperationResult read(boolean isList) throws Exception {
         entities.clear();
-        var laboratory = new ReportedLabResults(source);
+        var laboratory = new ReportedLabResults(new ChartQueries(entities));
         var manager = new MeasurementManagerImpl();
         ReflectionTestUtils.setField(manager, "securityInfoManager", fixture.security);
         ReflectionTestUtils.setField(manager, "measurementDao", measurements);
