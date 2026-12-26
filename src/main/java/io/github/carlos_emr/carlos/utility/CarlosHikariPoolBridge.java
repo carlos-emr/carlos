@@ -19,6 +19,7 @@ import java.sql.SQLTransientConnectionException;
 import java.sql.Statement;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
@@ -115,6 +116,13 @@ public final class CarlosHikariPoolBridge {
                         CarlosConnectionCheckout.SQL_STATE_CONNECTION_FAILURE,
                         pending.cause);
             }
+            // A successful handoff from Hikari can race the end of the timed wait.
+            if (System.nanoTime() - deadline >= 0L) {
+                Thread.startVirtualThread(() -> owner.returnOrEvict(connection));
+                throw new SQLTransientConnectionException(
+                        CarlosConnectionCheckout.DEADLINE_EXCEEDED,
+                        CarlosConnectionCheckout.SQL_STATE_CONNECTION_FAILURE);
+            }
             return connection;
         }
 
@@ -158,19 +166,16 @@ public final class CarlosHikariPoolBridge {
                     if (!warmCheckout.isBound()) {
                         return super.isValid(timeout);
                     }
-                    return validateWithinDeadline(physical, timeout, warmCheckout.get());
+                    return warmCheckout.get().validate(physical, timeout);
                 }
 
                 @java.lang.Override
                 public void setNetworkTimeout(Executor executor, int milliseconds) throws SQLException {
-                    if (warmCheckout.isBound()) {
-                        PendingValidation pending = warmCheckout.get().pending;
-                        if (pending != null) {
-                            pending.deferNetworkTimeout(executor, milliseconds);
-                            return;
-                        }
+                    if (!warmCheckout.isBound()) {
+                        super.setNetworkTimeout(executor, milliseconds);
+                        return;
                     }
-                    super.setNetworkTimeout(executor, milliseconds);
+                    warmCheckout.get().setNetworkTimeout(physical, new NetworkTimeout(executor, milliseconds));
                 }
 
                 @java.lang.Override
@@ -204,22 +209,18 @@ public final class CarlosHikariPoolBridge {
             };
         }
 
-        private static boolean validateWithinDeadline(
-                Connection physical, int timeout, WarmCheckout checkout) throws SQLException {
-            long remaining = checkout.deadline - System.nanoTime();
-            int boundedSeconds = Math.min(Math.max(1, timeout),
-                    (int) Math.min(Integer.MAX_VALUE,
-                            Math.ceilDiv(Math.max(1L, remaining), TimeUnit.SECONDS.toNanos(1))));
+        private static boolean withinDeadline(
+                Connection physical, WarmCheckout checkout, Callable<Boolean> action) throws SQLException {
             var result = new CompletableFuture<Boolean>();
             Thread worker = Thread.startVirtualThread(() -> {
                 try {
-                    result.complete(physical.isValid(boundedSeconds));
+                    result.complete(action.call());
                 } catch (Throwable failure) {
                     result.completeExceptionally(failure);
                 }
             });
             try {
-                boolean valid = result.get(remaining, TimeUnit.NANOSECONDS);
+                boolean valid = result.get(checkout.deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
                 // Completion can win the race with a timed wait after the deadline.
                 if (System.nanoTime() - checkout.deadline >= 0L) {
                     throw new TimeoutException();
@@ -230,7 +231,7 @@ public final class CarlosHikariPoolBridge {
                 worker.interrupt();
                 checkout.pending = new PendingValidation(physical, result, interrupted);
                 // Let Hikari finish checkout without closing or racing with the in-flight
-                // isValid() call; borrowWarm immediately hands the proxy off asynchronously.
+                // driver call. borrowWarm hands the proxy off asynchronously.
                 return true;
             } catch (TimeoutException timeoutExceeded) {
                 worker.interrupt();
@@ -242,12 +243,54 @@ public final class CarlosHikariPoolBridge {
             }
         }
 
+        private record NetworkTimeout(Executor executor, int milliseconds) {
+            void apply(Connection physical) throws SQLException {
+                physical.setNetworkTimeout(executor, milliseconds);
+            }
+        }
+
         private static final class WarmCheckout {
             private final long deadline;
             private PendingValidation pending;
+            private NetworkTimeout validationTimeout;
+            private boolean valid;
 
             private WarmCheckout(long deadline) {
                 this.deadline = deadline;
+            }
+
+            // Hikari brackets its JDBC4 ping with a validation timeout and a restore
+            // when the driver supports network timeouts. Both setters can block.
+            void setNetworkTimeout(Connection physical, NetworkTimeout change) throws SQLException {
+                if (validationTimeout == null) {
+                    // Apply the first change on the same worker as the ping.
+                    validationTimeout = change;
+                    return;
+                }
+                validationTimeout = null;
+                if (pending != null) {
+                    pending.restore = change;
+                } else if (valid) {
+                    withinDeadline(physical, this, () -> {
+                        change.apply(physical);
+                        return true;
+                    });
+                }
+                // Hikari discards a failed ping immediately. Never leave a worker
+                // changing socket options on a connection it is about to close.
+            }
+
+            boolean validate(Connection physical, int timeout) throws SQLException {
+                NetworkTimeout setup = validationTimeout;
+                valid = false;
+                valid = withinDeadline(physical, this, () -> {
+                    if (setup != null) setup.apply(physical);
+                    long remaining = Math.max(1L, deadline - System.nanoTime());
+                    int seconds = (int) Math.min(Math.max(1, timeout),
+                            Math.ceilDiv(remaining, TimeUnit.SECONDS.toNanos(1)));
+                    return physical.isValid(seconds);
+                });
+                return valid;
             }
         }
 
@@ -255,9 +298,7 @@ public final class CarlosHikariPoolBridge {
             private final Connection physical;
             private final CompletableFuture<Boolean> validation;
             private final Exception cause;
-            private Executor deferredNetworkTimeoutExecutor;
-            private int deferredNetworkTimeoutMs;
-            private boolean hasDeferredNetworkTimeout;
+            private NetworkTimeout restore;
 
             private PendingValidation(
                     Connection physical, CompletableFuture<Boolean> validation, Exception cause) {
@@ -266,21 +307,12 @@ public final class CarlosHikariPoolBridge {
                 this.cause = cause;
             }
 
-            private void deferNetworkTimeout(Executor executor, int milliseconds) {
-                this.deferredNetworkTimeoutExecutor = executor;
-                this.deferredNetworkTimeoutMs = milliseconds;
-                this.hasDeferredNetworkTimeout = true;
-            }
-
             private void finishAsync(CarlosDataSource owner, Connection proxy) {
-                Executor netExecutor = deferredNetworkTimeoutExecutor;
-                int netTimeoutMs = deferredNetworkTimeoutMs;
-                boolean restoreNetTimeout = hasDeferredNetworkTimeout;
                 validation.whenCompleteAsync((valid, failure) -> {
                     if (failure == null && Boolean.TRUE.equals(valid) && !owner.isClosed()) {
-                        if (restoreNetTimeout) {
+                        if (restore != null) {
                             try {
-                                physical.setNetworkTimeout(netExecutor, netTimeoutMs);
+                                restore.apply(physical);
                             } catch (SQLException | RuntimeException restoreFailure) {
                                 CarlosDataSource.logger.warn(
                                         "Failed to restore JDBC network timeout after late validation ({})",

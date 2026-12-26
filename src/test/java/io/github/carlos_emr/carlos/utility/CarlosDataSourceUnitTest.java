@@ -1583,6 +1583,54 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void shouldKeepTheLeaseUntilDriverWorkFinishes_whenValidationTimeoutSetupOrRestoreStalls(int stalledCall)
+            throws Exception {
+        var driver = new AtomicReference<Connection>();
+        var blocked = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var changes = new AtomicInteger();
+        try (var pool = singleSlotPool(driver); var callers = Executors.newSingleThreadExecutor()) {
+            pool.setMinIdle(1);
+            long original;
+            try (var first = pool.getConnection()) {
+                original = sessionId(first);
+            }
+            doAnswer(call -> {
+                if (changes.incrementAndGet() == stalledCall) {
+                    blocked.countDown();
+                    while (release.getCount() != 0) {
+                        try {
+                            if (!release.await(10, TimeUnit.SECONDS)) throw new SQLException("Driver still blocked");
+                        } catch (InterruptedException ignored) {
+                            // Simulate a driver that cannot cancel a socket option change.
+                        }
+                    }
+                }
+                return null;
+            }).when(driver.get()).setNetworkTimeout(any(), anyInt());
+
+            Thread.sleep(Duration.ofMillis(650)); // Hikari validates entries idle for more than 500 ms.
+            pool.setMaxWaitMillis(400);
+            var waiting = callers.submit(() -> pool.getConnection());
+            try {
+                assertThat(blocked.await(3, TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(() -> waiting.get(2, TimeUnit.SECONDS))
+                        .hasCauseInstanceOf(SQLTransientConnectionException.class);
+                assertThat(pool.getNumActive()).isOne();
+                assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
+            } finally {
+                release.countDown();
+            }
+            pool.setMaxWaitMillis(3_000);
+            try (var next = pool.getConnection()) {
+                assertThat(sessionId(next)).isEqualTo(original);
+                assertThat(changes.get()).isEqualTo(2);
+            }
+        }
+    }
+
     @Test
     void shouldBorrowWarmConnectionOnCallerThreadAndValidateAgedConnection_whenPoolIsInitialized() throws Exception {
         var borrowThread = new AtomicReference<Thread>();

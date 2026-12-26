@@ -587,6 +587,22 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldReturnLateWarmHandoff_whenHikariSkipsValidation() throws Exception {
+        var source = mock(HikariDataSource.class);
+        var candidate = mock(Connection.class);
+        when(source.getConnection()).thenReturn(candidate);
+        var policy = new CarlosHikariPoolBridge.ReturnPolicy();
+        try (var pool = new CarlosDataSource()) {
+            long expired = System.nanoTime() - 1L;
+            assertThatThrownBy(() -> policy.borrowWarm(pool, source, 500L, expired))
+                    .isInstanceOf(java.sql.SQLTransientConnectionException.class)
+                    .hasMessage("JDBC checkout deadline exceeded");
+            verify(candidate, org.mockito.Mockito.timeout(3_000)).close();
+            assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
+        }
+    }
+
+    @Test
     void shouldFallbackGracefully_whenWarmPoolIsClosedOrOverridden() throws Exception {
         // 1. Closed HikariDataSource falls back to HikariDataSource.getConnection() and reports closed.
         try (CarlosDataSource pool = newH2Pool()) {
