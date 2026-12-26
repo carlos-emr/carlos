@@ -973,8 +973,7 @@ path = [
 SPDX-FileCopyrightText = "2014 PDFium Authors"
 SPDX-License-Identifier = "BSD-3-Clause"
 
-# Liberation Sans 1.07.4 embeds Red Hat's Liberation Fonts license URL.
-# standard_fonts/LICENSE_LIBERATION includes GPL v2 and both exceptions.
+# Liberation Sans 2.1.5 from the upstream TTF release. See standard_fonts/LICENSE_LIBERATION.
 [[annotations]]
 path = [
   "main/webapp/library/eforms/pdf/vendor/standard_fonts/LiberationSans-Bold.ttf",
@@ -982,8 +981,11 @@ path = [
   "main/webapp/library/eforms/pdf/vendor/standard_fonts/LiberationSans-Italic.ttf",
   "main/webapp/library/eforms/pdf/vendor/standard_fonts/LiberationSans-Regular.ttf",
 ]
-SPDX-FileCopyrightText = "2007 Red Hat, Inc."
-SPDX-License-Identifier = "LicenseRef-Liberation-Fonts-1.07.4"
+SPDX-FileCopyrightText = [
+  "2010 Google Corporation",
+  "2012 Red Hat, Inc.",
+]
+SPDX-License-Identifier = "OFL-1.1-RFN"
 
 # wasm/LICENSE_JBIG2 and wasm/LICENSE_PDFJS_JBIG2
 [[annotations]]
