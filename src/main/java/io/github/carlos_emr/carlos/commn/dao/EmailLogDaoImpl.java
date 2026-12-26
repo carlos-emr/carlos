@@ -24,12 +24,15 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 
-import jakarta.persistence.Query;
 import jakarta.persistence.LockModeType;
-import io.github.carlos_emr.carlos.commn.model.Demographic;
-import org.springframework.transaction.annotation.Transactional;
-
+import jakarta.persistence.PersistenceException;
+import jakarta.persistence.Query;
+import org.hibernate.engine.spi.EntityKey;
+import org.hibernate.engine.spi.PersistenceContext;
+import org.hibernate.engine.spi.SessionImplementor;
+import org.hibernate.persister.entity.EntityPersister;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
 
@@ -68,23 +71,29 @@ public class EmailLogDaoImpl extends AbstractDaoImpl<EmailLog> implements EmailL
     @Override
     @Transactional
     public void persistForCurrentRecipients(EmailLog log) {
-        Demographic patient = entityManager.find(Demographic.class, log.getDemographic().getDemographicNo(),
-                LockModeType.PESSIMISTIC_WRITE);
-        if (patient == null) {
+        if (log == null || log.getDemographic() == null || log.getDemographic().getDemographicNo() == null) {
             throw new RecipientsChangedException();
         }
-        entityManager.refresh(patient, LockModeType.PESSIMISTIC_WRITE);
-        String addresses = patient.getEmail();
+        // Lock only the patient row and read its current email directly; a hydrated PESSIMISTIC_WRITE
+        // find on Demographic would also lock joined provider and demographic_merged rows.
+        @SuppressWarnings("unchecked")
+        List<String> rows = entityManager.createNativeQuery(
+                        "SELECT email FROM demographic WHERE demographic_no = ?1 FOR UPDATE", String.class)
+                .setParameter(1, log.getDemographic().getDemographicNo())
+                .getResultList();
+        if (rows.isEmpty()) {
+            throw new RecipientsChangedException();
+        }
+        String addresses = rows.get(0);
         if (addresses == null || addresses.isBlank()) {
             throw new RecipientsChangedException();
         }
         var approved = java.util.Arrays.asList(addresses.split("[,;\\s()]+"));
         String[] requested = log.getToEmail();
-        if (requested.length == 0 || java.util.Arrays.stream(requested)
-                .anyMatch(address -> address.isBlank() || !approved.contains(address))) {
+        if (requested == null || requested.length == 0 || java.util.Arrays.stream(requested)
+                .anyMatch(address -> address == null || address.isBlank() || !approved.contains(address))) {
             throw new RecipientsChangedException();
         }
-        log.setDemographic(patient);
         entityManager.persist(log);
         entityManager.flush();
     }
@@ -238,15 +247,45 @@ public class EmailLogDaoImpl extends AbstractDaoImpl<EmailLog> implements EmailL
 
     @Override
     public EmailLog findFresh(Integer id) {
-        List<EmailLog> logs = entityManager.createQuery("SELECT e FROM EmailLog e WHERE e.id = :id", EmailLog.class)
-                .setParameter("id", id).setLockMode(LockModeType.PESSIMISTIC_READ).getResultList();
-        if (logs.isEmpty()) {
+        if (id == null) {
             return null;
         }
-        EmailLog log = logs.get(0);
-        // The query above holds the row lock, so no delete can race the refresh, which also bypasses L1 state. The
-        // refresh asks for no lock: it joins the patient, whose row another user's save may hold.
-        entityManager.refresh(log);
-        return log;
+        // Evict any L1-cached EmailLog for this id before the locking query so Hibernate hydrates the fresh
+        // committed row directly from the single-table locking read instead of keeping a stale L1 snapshot or
+        // running an unlocked refresh that would read an older REPEATABLE READ view and join demographic.
+        detachIfManaged(id);
+        List<EmailLog> logs = entityManager.createQuery("SELECT e FROM EmailLog e WHERE e.id = :id", EmailLog.class)
+                .setParameter("id", id).setLockMode(LockModeType.PESSIMISTIC_READ).getResultList();
+        return logs.isEmpty() ? null : logs.get(0);
+    }
+
+    private void detachIfManaged(Integer id) {
+        SessionImplementor session;
+        try {
+            session = entityManager.unwrap(SessionImplementor.class);
+        } catch (PersistenceException | UnsupportedOperationException ignored) {
+            return;
+        }
+        if (session == null || session.getFactory() == null) {
+            return;
+        }
+        var metamodel = session.getFactory().getMappingMetamodel();
+        PersistenceContext persistenceContext = session.getPersistenceContextInternal();
+        if (metamodel == null || persistenceContext == null) {
+            return;
+        }
+        EntityPersister persister = metamodel.getEntityDescriptor(EmailLog.class);
+        if (persister == null) {
+            return;
+        }
+        EntityKey key = session.generateEntityKey(id, persister);
+        Object proxy = persistenceContext.getProxy(key);
+        if (proxy != null) {
+            entityManager.detach(proxy);
+        }
+        Object cached = persistenceContext.getEntity(key);
+        if (cached != null) {
+            entityManager.detach(cached);
+        }
     }
 }

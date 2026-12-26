@@ -1435,6 +1435,9 @@ Before the upgrade:
 - **Encryption key and settings file.** CARLOS does not start when the encryption key is missing although encrypted data
   is stored, or when `carlos.properties` in the home folder exists but cannot be read. See
   [startup encryption key](startup-encryption-key.md).
+- **Pre-release Ontario databases (`V1.0.59.86`).** `on/V1.0.59.86` was updated in place to convert a MyISAM `security`
+  table to InnoDB before adding foreign keys. Published beta databases are unaffected, but any pre-release development
+  or staging database that already applied the earlier unpublished `V1.0.59.86` must be rebuilt before migrating.
 
 After the upgrade, every clinic:
 
@@ -1449,8 +1452,17 @@ After the upgrade, every clinic:
 - **eForms.** Generate forms made with "Strict User Signatures" again. A clinic that installed the Ontario lab
   requisition or the Rourke eForms loads `release/ontarioLab.sql`, `release/RourkeEform.sql` and
   `release/RourkeEformNational.sql` again.
+- **Rourke 2017 and 2020 prints.** Earlier prints could place a few answers off their circle or omit them. Reprint a
+  Rourke 2017 or 2020 record if the clinic relies on an earlier printout.
 - **eForm report tables.** Remove a table of the eForm report tool and add it again to get a column for each long field
   name.
+- **Report by Template.** Templates whose queries lost text around HTML tags still hold the full SQL in their stored XML,
+  and titles or descriptions displaying `&quot;` clear after being saved once more. Open and re-save affected templates.
+- **Spoken languages.** Patients whose record held the garbled Norwegian entry ("Bokmål, Norwegian") display properly
+  right away and update on their next save. Unlisted spoken languages that were erased by an earlier save are not
+  restored automatically.
+- **Removed pages and settings.** The Purge Audit Log page (along with `log.purge.*`) and the unused Tickler email option
+  (`tickler_email_*`) have been removed. Remove any local references to them; an OSCAR 19 import reports them as dropped.
 - **CDM Indicators flowsheet.** A "Yes" entered under the earlier label "Screened" may have meant "screened, negative".
   It now reads "Depressed: Yes". Check such entries.
 - **Custom flowsheets.** Make a copy again that was filled by hand while copying a template did not work. Press Revert on
@@ -1482,7 +1494,8 @@ Ontario:
 - **eReferral and eConsult.** Enter the credential of the messaging partner, and a CMS entry under Subscribed Gateway
   Products.
 - **OLIS.** Upload the Test Request Nomenclature. Complete the licence type of the providers listed on the OLIS settings
-  page.
+  page. OLIS FHIR results now file under their collection date rather than the import date; measurements already imported
+  earlier keep their recorded date and are not rewritten automatically.
 - **Hospital reports.** Two active providers with one licence number leave a report unassigned: correct the records.
   Press Retry Skipped Files once. Mark reports as independent again that were marked before the upgrade.
 

@@ -1,5 +1,0 @@
-{
-  "schemaVersion": 1,
-  "kind": "remove",
-  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/service/EReferralStagedAttachmentPurger.java"
-}

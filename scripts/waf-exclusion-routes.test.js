@@ -45,7 +45,7 @@ const WEB_XML = path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'web.xml');
 /** Pages that a filter answers itself; each must be an exact <filter-mapping> url-pattern in web.xml. */
 const FILTER_PAGES = ['/smart/consent'];
 
-const { CONTEXT, TERMINATOR, exemptArguments, wafRouteRules } = require('./lib/waf-exclusion-rules');
+const { CONTEXT, TERMINATOR, exemptArguments, logicalLines, parseSecRule, wafRouteRules } = require('./lib/waf-exclusion-rules');
 
 // ---------------------------------------------------------------------------------------------
 // Route pattern -> concrete routes
@@ -744,6 +744,33 @@ function resolvePrefix(prefix, { actions = [], servlets = [], jaxrs = [], jaxws 
   return servlet ? { kind: 'servlet mapping', via: `${servlet} (web.xml)` } : null;
 }
 
+/** Splits a top-level `(?:a|b|...)` group into its top-level branches, respecting nested parens. */
+function splitTopLevelAlternation(route) {
+  if (!route.startsWith('(?:') || !route.endsWith(')')) return null;
+  const inner = route.slice(3, -1);
+  const branches = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < inner.length; i += 1) {
+    const c = inner[i];
+    if (c === '\\') {
+      i += 1;
+      continue;
+    }
+    if (c === '(') depth += 1;
+    else if (c === ')') {
+      depth -= 1;
+      if (depth < 0) return null;
+    } else if (c === '|' && depth === 0) {
+      branches.push(inner.slice(start, i));
+      start = i + 1;
+    }
+  }
+  if (depth !== 0) return null;
+  branches.push(inner.slice(start));
+  return branches;
+}
+
 /**
  * Checks every rule; returns one message per route that nothing serves, naming the rule id, the
  * file and line, the pattern and the route tried.
@@ -753,6 +780,21 @@ function unresolvedRoutes(rules, routes) {
   for (const rule of rules) {
     const where = `WAF rule ${rule.id} (${rule.file}:${rule.line})`;
     if (rule.shape === 'prefix') {
+      const branches = splitTopLevelAlternation(rule.route);
+      if (branches) {
+        for (const branch of branches) {
+          if (branch.endsWith(TERMINATOR)) {
+            const exact = branch.slice(0, -TERMINATOR.length);
+            if (!resolvesRuleRoute(rule, exact, routes)) {
+              problems.push(`${where}: route /carlos/${exact} (from "${rule.route}") is neither a Struts action, `
+                + 'a JAX-RS/JAX-WS endpoint, nor a servlet mapping; the exclusion no longer protects anything');
+            }
+          } else if (!resolvePrefix(branch, routes)) {
+            problems.push(`${where}: prefix /carlos/${branch} (from "${rule.route}") has no Struts action, JAX-RS/JAX-WS endpoint, or servlet mapping beneath it`);
+          }
+        }
+        continue;
+      }
       if (!resolvePrefix(rule.route, routes)) {
         problems.push(`${where}: prefix /carlos/${rule.route} has no Struts action, JAX-RS/JAX-WS endpoint, or servlet mapping beneath it`);
       }
@@ -808,7 +850,7 @@ test('shouldFindEveryAnchoredRoute_inTheExclusionFiles', () => {
   // held to a second count that shares no code with the parser: physical lines that open a SecRule on
   // the request path and name /carlos. A rule the parser skips, or one written in a shape it merges
   // with its neighbour, shows up as a difference here.
-  const opensRouteRule = /^\s*SecRule\s+(?:REQUEST_URI|REQUEST_URI_RAW|REQUEST_FILENAME)\S*\s+"@\w+\s+\^?\/carlos\//;
+  const opensRouteRule = /^\s*SecRule\s+(?:REQUEST_URI|REQUEST_URI_RAW|REQUEST_FILENAME)\S*\s+"@\w+\s+\^?\/carlos(?:\(\?:;\[\^\/\]\*\)\?)?\//;
   for (const name of fs.readdirSync(WAF_DIR).filter((entry) => entry.endsWith('.conf')).sort()) {
     const independent = fs.readFileSync(path.join(WAF_DIR, name), 'utf8').split('\n')
       .filter((line) => !/^\s*#/.test(line) && opensRouteRule.test(line)).length;
@@ -1049,4 +1091,78 @@ test('shouldRequireMatchingVerb_whenResolvingMethodScopedEformRoutes', () => {
     assert.equal(resolvesRuleRoute(instance, candidate, { jaxrs: getOnly }), false);
   }
   assert.equal(unresolvedRoutes([instance], { jaxrs: getOnly }).length, 2);
+});
+
+test('shouldTolerateMatrixParamsAndDisableAuditEngine_forSensitiveAuditOffRules', () => {
+  const byFileAndId = new Map();
+  for (const name of ['main.conf', 'REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf']) {
+    for (const { text } of logicalLines(fs.readFileSync(path.join(WAF_DIR, name), 'utf8'))) {
+      const rule = parseSecRule(text);
+      if (!rule) continue;
+      const id = /(?:^|[,\s])id:(\d+)/.exec(rule.actions);
+      if (id) byFileAndId.set(`${name}:${id[1]}`, rule);
+    }
+  }
+  const cases = [
+    ['main.conf:10092', [
+      '/carlos/fhir/r4/Patient?identifier=x',
+      '/carlos;jsessionid=1/fhir;a=1/r4;b=2/Patient',
+      '/carlos/oneId/callback?code=x',
+      '/carlos;a=1/oneId;b=2/callback?code=x',
+      '/carlos/smart/consent?request=x',
+      '/carlos;a=1/smart;b=2/consent;c=3?request=x',
+      '/carlos/logout',
+      '/carlos;a=1/logout;jsessionid=1',
+    ], [
+      '/carlos/fhir/r4',
+      '/carlos/oneIdOther/callback',
+      '/carlos/smart/consentOther',
+      '/carlos/logoutOther',
+      '/carlos/login',
+    ]],
+    ['REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf:1091', [
+      '/carlos/oneId/callback?code=x',
+      '/carlos;a=1/oneId;b=2/callback?code=x',
+    ], ['/carlos/oneIdOther/callback']],
+    ['REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf:1094', [
+      '/carlos/logout',
+      '/carlos;a=1/logout;jsessionid=1',
+    ], ['/carlos/logoutOther']],
+    ['REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf:1312', [
+      '/carlos/fhir/r4/Patient',
+      '/carlos;a=1/fhir;b=2/r4;c=3/Patient',
+    ], ['/carlos/fhir/r4']],
+    ['REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf:1316', [
+      '/carlos/smart/consent',
+      '/carlos;a=1/smart;b=2/consent;c=3?request=x',
+    ], ['/carlos/smart/consentOther']],
+  ];
+  for (const [key, allowed, rejected] of cases) {
+    const rule = byFileAndId.get(key);
+    assert.ok(rule, `missing rule ${key}`);
+    assert.ok(rule.actions.includes('ctl:auditEngine=Off'), `${key} must set ctl:auditEngine=Off`);
+    assert.ok(!rule.actions.includes('ctl:auditLogParts=-ABCEFI'), `${key} must not rely on partial auditLogParts`);
+    const rx = /^@rx\s+(.*)$/.exec(rule.operator);
+    assert.ok(rx, `${key} must use @rx`);
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- regression assertion over packaged ModSecurity rules
+    const pattern = new RegExp(rx[1]);
+    for (const uri of allowed) assert.ok(pattern.test(uri), `${key} should match ${uri}`);
+    for (const uri of rejected) assert.equal(pattern.test(uri), false, `${key} should not match ${uri}`);
+  }
+});
+
+test('shouldExemptJwksJsonWithTargetedFamilies_forSmartSaveClientRule1324', () => {
+  const before = exemptArguments(path.join(WAF_DIR, 'REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf'));
+  const rule = before.get('1324');
+  assert.ok(rule, 'missing rule 1324');
+  assert.equal(rule.route, 'admin/smart/saveClient');
+  assert.deepEqual([...rule.methods], ['POST']);
+  assert.deepEqual([...rule.removals.get('clientSecret')].sort(), ['OWASP_CRS']);
+  assert.deepEqual([...rule.removals.get('jwksJson')].sort(), [
+    'attack-injection-php',
+    'attack-protocol',
+    'attack-rce',
+    'attack-sqli',
+    'attack-xss',
+  ]);
 });

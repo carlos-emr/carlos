@@ -235,7 +235,6 @@ KEYS = {
     # the AES key for fax credentials, MFA secrets and signature images:
     # generated once per host by config.py and escrowed with the backup
     "encryption.util.secret.key": {"d": "deploy-owned"},
-    "log.purge.outputdir": {"d": "deploy-owned"},
     "buildDateTime": {"d": "deploy-owned"},
     "version": {"d": "deploy-owned"},
     "versionDate": {"d": "deploy-owned"},
@@ -246,8 +245,9 @@ KEYS = {
     # a clinic-chosen link target on the provider menu, still read by CARLOS
     # (validated as a plain http(s) URL: the JSPs place it in a JS string)
     "resource_base_url": {"d": "carry", "validate": "url"},
-    # CARLOS has no audit log purge, so neither its dump program nor its age limit has a reader
+    # CARLOS has no audit log purge, so its dump program, output directory and age limit have no reader
     "log.purge.mysqldump": {"d": "dropped-flag"},
+    "log.purge.outputdir": {"d": "dropped-flag"},
     # --- fax ---------------------------------------------------------
     # CARLOS kept fax (SRFax transport); only the OLD MIDDLEWARE
     # TRANSPORT'S settings are gone. The per-feature switches and the

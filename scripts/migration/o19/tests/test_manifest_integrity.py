@@ -848,6 +848,11 @@ class TestPropsManifest(unittest.TestCase):
         "INCOMINGDOCUMENT_DIR", "INVOICE_DIR", "drugref_url",
         "ONEDT_INBOX", "ONEDT_OUTBOX", "ONEDT_SENT", "ONEDT_ARCHIVE",
     }
+    # Keys carlos-ctl/config.py still writes from before CARLOS retired the
+    # feature; the props manifest drops any clinic copy rather than carrying it.
+    RETIRED_DEPLOY_KEYS = {
+        "log.purge.outputdir",
+    }
 
     def test_every_key_the_deployment_writes_is_ruled(self):
         """config.py and the props overlay must agree on who owns a key.
@@ -870,12 +875,15 @@ class TestPropsManifest(unittest.TestCase):
             "{0}: {1}".format(key, o19map_props.KEYS.get(key, {}).get("d"))
             for key in written
             if key not in self.DEPLOY_DEFAULTS_THE_CLINIC_REFINES
+            and key not in self.RETIRED_DEPLOY_KEYS
             and o19map_props.KEYS.get(key, {}).get("d") != "deploy-owned")
         self.assertEqual(
             wrong, [],
             "config.py provisions these but the props overlay does not "
             "rule them deploy-owned (or list them as a default the "
             "clinic's value refines)")
+        for key in self.RETIRED_DEPLOY_KEYS:
+            self.assertEqual(o19map_props.KEYS[key]["d"], "dropped-flag", key)
 
     def test_the_refinement_list_names_only_translated_keys(self):
         # the exemption is "the clinic's translated value is the right

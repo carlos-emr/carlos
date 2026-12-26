@@ -816,6 +816,7 @@
   "labreq_CKD",
   "log.purge.minDays",
   "log.purge.mysqldump",
+  "log.purge.outputdir",
   "ontariomd_cds_diabetes_link",
   "oscarMeasurement_css",
   "oscarMeasurement_css_download_method",

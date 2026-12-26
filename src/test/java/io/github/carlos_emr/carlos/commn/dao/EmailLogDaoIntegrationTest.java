@@ -11,6 +11,9 @@ import io.github.carlos_emr.carlos.commn.model.EmailLog;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import org.hibernate.Session;
+import org.hibernate.SessionFactory;
+import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -18,6 +21,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
@@ -25,8 +29,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -90,6 +96,125 @@ class EmailLogDaoIntegrationTest extends CarlosTestBase {
 
         assertThat(emailLogDao.findFresh(log.getId()).getStatus()).isEqualTo(EmailLog.EmailStatus.RESOLVED);
         assertThat(emailLogDao.findFresh(-1)).isNull();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("should reload fresh status with one single-table locking read and without locking demographic")
+    void shouldReloadFreshRow_viaSingleTableLockingReadWithoutUnlockedRefresh() {
+        var newTransaction = new TransactionTemplate(transactionManager);
+        newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        var patient = new Demographic();
+        patient.setFirstName("FAKE");
+        patient.setLastName("FAKE-FreshRead");
+        patient.setSex("F");
+        patient.setYearOfBirth("1980");
+        patient.setMonthOfBirth("01");
+        patient.setDateOfBirth("01");
+        patient.setEmail("fake.fresh@example.com");
+        EmailLog seeded = new EmailLog();
+        seeded.setDemographic(patient);
+        seeded.setToEmail(new String[] {"fake.fresh@example.com"});
+        seeded.setStatus(EmailLog.EmailStatus.FAILED);
+        newTransaction.executeWithoutResult(status -> {
+            entityManager.persist(patient);
+            entityManager.persist(seeded);
+        });
+
+        List<String> statements = new ArrayList<>();
+        StatementInspector inspector = sql -> {
+            statements.add(sql);
+            return sql;
+        };
+        try (Session session = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).withOptions()
+                .statementInspector(inspector).openSession()) {
+            EmailLogDaoImpl dao = new EmailLogDaoImpl();
+            ReflectionTestUtils.setField(dao, "entityManager", session);
+            session.beginTransaction();
+            EmailLog stale = session.find(EmailLog.class, seeded.getId());
+            assertThat(stale.getStatus()).isEqualTo(EmailLog.EmailStatus.FAILED);
+            session.createMutationQuery("UPDATE EmailLog e SET e.status = :status WHERE e.id = :id")
+                    .setParameter("status", EmailLog.EmailStatus.RESOLVED)
+                    .setParameter("id", seeded.getId())
+                    .executeUpdate();
+            statements.clear();
+
+            EmailLog reloaded = dao.findFresh(seeded.getId());
+
+            assertThat(reloaded).isNotNull();
+            assertThat(reloaded.getStatus()).isEqualTo(EmailLog.EmailStatus.RESOLVED);
+            session.getTransaction().rollback();
+        } finally {
+            newTransaction.executeWithoutResult(status -> {
+                entityManager.remove(entityManager.find(EmailLog.class, seeded.getId()));
+                entityManager.remove(entityManager.find(Demographic.class, patient.getDemographicNo()));
+            });
+        }
+
+        List<String> emailLogSelects = statements.stream()
+                .map(sql -> sql.toLowerCase(Locale.ROOT))
+                .filter(sql -> sql.contains("from emaillog"))
+                .toList();
+        assertThat(emailLogSelects).hasSize(1);
+        assertThat(emailLogSelects.get(0)).doesNotContain("join");
+        assertThat(emailLogSelects.get(0))
+                .matches(sql -> sql.contains("for update") || sql.contains("for share") || sql.contains("lock in share mode"));
+        assertThat(statements.stream()
+                .map(sql -> sql.toLowerCase(Locale.ROOT))
+                .filter(sql -> sql.contains("from demographic")))
+                .noneMatch(sql -> sql.contains("for update") || sql.contains("for share") || sql.contains("lock in share mode"));
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("should lock only demographic without joining provider or demographic_merged when persisting outbox entry")
+    void shouldLockOnlyDemographicTable_whenPersistingForCurrentRecipients() {
+        var newTransaction = new TransactionTemplate(transactionManager);
+        newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        var patient = new Demographic();
+        patient.setFirstName("FAKE");
+        patient.setLastName("FAKE-OutboxLock");
+        patient.setSex("F");
+        patient.setYearOfBirth("1980");
+        patient.setMonthOfBirth("01");
+        patient.setDateOfBirth("01");
+        patient.setEmail("fake.outbox@example.com");
+        newTransaction.executeWithoutResult(status -> entityManager.persist(patient));
+
+        List<String> statements = new ArrayList<>();
+        StatementInspector inspector = sql -> {
+            statements.add(sql);
+            return sql;
+        };
+        try (Session session = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).withOptions()
+                .statementInspector(inspector).openSession()) {
+            EmailLogDaoImpl dao = new EmailLogDaoImpl();
+            ReflectionTestUtils.setField(dao, "entityManager", session);
+            session.beginTransaction();
+            EmailLog log = new EmailLog();
+            log.setDemographic(patient);
+            log.setToEmail(new String[] {"fake.outbox@example.com"});
+            log.setStatus(EmailLog.EmailStatus.UNCONFIRMED);
+
+            dao.persistForCurrentRecipients(log);
+
+            assertThat(log.getId()).isNotNull();
+            session.getTransaction().rollback();
+        } finally {
+            newTransaction.executeWithoutResult(status ->
+                    entityManager.remove(entityManager.find(Demographic.class, patient.getDemographicNo())));
+        }
+
+        List<String> lockingReads = statements.stream()
+                .map(sql -> sql.toLowerCase(Locale.ROOT))
+                .filter(sql -> sql.contains("for update"))
+                .toList();
+        assertThat(lockingReads).hasSize(1);
+        assertThat(lockingReads.get(0))
+                .contains("from demographic")
+                .doesNotContain("join")
+                .doesNotContain("provider")
+                .doesNotContain("demographic_merged");
     }
 
     @Test

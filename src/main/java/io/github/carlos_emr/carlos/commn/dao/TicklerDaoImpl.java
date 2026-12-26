@@ -109,16 +109,14 @@ public class TicklerDaoImpl extends AbstractDaoImpl<Tickler> implements TicklerD
         if (id == null) {
             return null;
         }
-        Tickler tickler = entityManager.find(Tickler.class, id);
-        if (tickler != null && entityManager.getLockMode(tickler) != LockModeType.PESSIMISTIC_WRITE) {
-            // Take the lock with the refresh, not before it: Hibernate leaves FOR UPDATE out of a refresh when
-            // it already holds the lock, and under REPEATABLE READ an ordinary read still returns the state from
-            // before a colleague's save. A row this transaction locked here has its current state already.
-            try {
-                entityManager.refresh(tickler, LockModeType.PESSIMISTIC_WRITE);
-            } catch (EntityNotFoundException deletedBeforeLock) {
-                return null;
-            }
+        Tickler tickler = entityManager.find(Tickler.class, id, LockModeType.PESSIMISTIC_WRITE);
+        if (tickler == null) {
+            return null;
+        }
+        try {
+            entityManager.refresh(tickler, LockModeType.PESSIMISTIC_WRITE);
+        } catch (EntityNotFoundException deletedBeforeLock) {
+            return null;
         }
         return tickler;
     }

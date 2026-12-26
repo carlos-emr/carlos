@@ -386,6 +386,7 @@ public class EmailLog extends AbstractModel<Integer> implements Comparable<Email
      */
     public boolean isStillSending() {
         return status == EmailStatus.UNCONFIRMED
+                && timestamp != null
                 && timestamp.toInstant().isAfter(Instant.now().minus(SENDING_TIME));
     }
 

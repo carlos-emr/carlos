@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -28,7 +29,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>Random text matches the attack signatures by chance, so these fields are exempt from the families
  * that can match them, and the audit log leaves out the rule messages of these two routes, which repeat
- * the value. The password fields of every other page (ids 1322 to 1338) are exempt from the whole rule set.
+ * the value. The password fields of every other page (ids 1322 to 1338) are exempt from the whole rule set,
+ * with SMART client registration (1324) also applying the targeted key-material families to {@code jwksJson}.
  * {@code scripts/waf/check-clinical-policy.py} runs the same fields through the engine.</p>
  *
  * @since 2026-12-25
@@ -41,6 +43,7 @@ class CredentialFormWafExclusionRegressionTest {
             Path.of("debian", "assets", "modsecurity", "REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf"));
     private static final List<String> FAMILIES = List.of(
             "attack-sqli", "attack-rce", "attack-injection-php", "attack-protocol", "attack-xss");
+    private static final Map<String, List<String>> TARGETED_KEY_FIELDS = Map.of("1324", List.of("jwksJson"));
     private static final Pattern CTL_ACTION = Pattern.compile("ctl:([^,\"\\\\\\s]+)");
 
     /** id, route, the exempt fields: the write-only inputs that hold a key, a certificate or a password. */
@@ -125,11 +128,16 @@ class CredentialFormWafExclusionRegressionTest {
                 .contains("SecRule REQUEST_URI \"@rx ^/carlos/" + route + "(?:[;?]|$)\"")
                 .contains("\"id:" + ruleId + ",phase:1,pass,nolog,chain\"")
                 .contains("SecRule REQUEST_METHOD \"@streq POST\"");
+        List<String> targetedFields = TARGETED_KEY_FIELDS.getOrDefault(ruleId, List.of());
+        List<String> expectedActions = Stream.concat(
+                fields.stream().map(field -> "ruleRemoveTargetByTag=OWASP_CRS;ARGS:" + field),
+                targetedFields.stream().flatMap(field -> FAMILIES.stream()
+                        .map(family -> "ruleRemoveTargetByTag=" + family + ";ARGS:" + field))).toList();
         assertThat(CTL_ACTION.matcher(rule).results().map(match -> match.group(1)).toList())
-                .containsExactlyInAnyOrderElementsOf(
-                        fields.stream().map(field -> "ruleRemoveTargetByTag=OWASP_CRS;ARGS:" + field).toList());
+                .containsExactlyInAnyOrderElementsOf(expectedActions);
+        List<String> allFields = Stream.concat(fields.stream(), targetedFields.stream()).toList();
         assertThat(Files.readString(resolveProjectPath(Path.of("src/main/webapp/WEB-INF/jsp", page + ".jsp"))))
-                .contains(fields.stream().map(field -> "name=\"" + field + "\"").toList());
+                .contains(allFields.stream().map(field -> "name=\"" + field + "\"").toList());
     }
 
     private static String readRule(String ruleId) throws IOException {

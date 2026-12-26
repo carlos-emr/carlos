@@ -57,7 +57,8 @@ class WafAuditLogPrivacyRegressionTest {
                 FhirR4RestService.SUPPORTED_TYPES.stream().map(type -> "/carlos/fhir/r4/" + type + QUERY),
                 Stream.of("/carlos/fhir/r4/Patient/123", "/carlos/fhir/r4/$process-message",
                         "/carlos/fhir/r4/%24process-message", "/carlos/fhir/r4/smart/authorize?state=x&launch=y",
-                        "/carlos/fhir/r4/smart/token"));
+                        "/carlos/fhir/r4/smart/token",
+                        "/carlos;jsessionid=x/fhir;a=1/r4;b=2/Patient/123"));
     }
 
     @ParameterizedTest
@@ -73,14 +74,18 @@ class WafAuditLogPrivacyRegressionTest {
     @ParameterizedTest
     @ValueSource(strings = {"/carlos/oneId/callback?code=x&state=y", "/carlos/oneId/callbackContinue",
             "/carlos/oneId/backchannelLogout", "/carlos/oneId/logoutReturn?state=x", "/carlos/oneId/login",
-            "/carlos/smart/consent?request=x", "/carlos/smart/consent"})
-    @DisplayName("the exclusion file should switch the audit record off for a sign-in")
+            "/carlos;x=1/oneId;y=2/callback?code=x&state=y",
+            "/carlos/smart/consent?request=x", "/carlos/smart/consent",
+            "/carlos;x=1/smart;y=2/consent;z=3?request=x",
+            "/carlos/logout", "/carlos/logout?next=x", "/carlos;x=1/logout;jsessionid=1"})
+    @DisplayName("both files should switch the audit record off for sign-in, consent, and logout requests")
     void shouldLeaveOutOfAuditLog_forSignInRequests(String uri) {
-        assertThat(exclusionFile).anyMatch(route -> route.matcher(uri).find());
+        assertThat(exclusionFile).as("REQUEST-900").anyMatch(route -> route.matcher(uri).find());
+        assertThat(mainFile).as("main.conf").anyMatch(route -> route.matcher(uri).find());
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/carlos/login", "/carlos/logout", "/carlos/tickler/ListTicklers?demographic_no=1",
+    @ValueSource(strings = {"/carlos/login", "/carlos/logoutOther", "/carlos/tickler/ListTicklers?demographic_no=1",
             "/carlos/oneIdOther/callback", "/carlos/smart/consentOther", "/carlos/admin/smart/saveClient",
             "/carlos/admin/oneid/settings", "/carlos/fhir/r4", "/other/carlos/fhir/r4/Patient"})
     @DisplayName("every other address should keep its audit record")

@@ -11,6 +11,21 @@
 -- Widening only: no row changes, the indexes stay, and names that were cut before stay cut. The
 -- character set, collation, default and comment are kept. A column that is wide enough is left alone,
 -- so a replay changes nothing.
+-- An adopted OSCAR 19 database can still hold `eform_values` in MyISAM or an older InnoDB row format
+-- (Compact/Redundant), where the composite index `(var_name, var_value(30))` overflows the 767/1000-byte
+-- key limit once `var_name` widens to VARCHAR(255) (ERROR 1071). Convert to InnoDB DYNAMIC first.
+SET @carlos_eform_values_engine_ddl = IFNULL(
+    (SELECT IF(ENGINE <> 'InnoDB' OR ROW_FORMAT IN ('Compact', 'Redundant', 'Fixed'),
+               'ALTER TABLE `eform_values` ENGINE=InnoDB ROW_FORMAT=DYNAMIC',
+               'DO 0')
+       FROM information_schema.TABLES
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'eform_values'),
+    'DO 0');
+PREPARE carlos_eform_values_engine_stmt FROM @carlos_eform_values_engine_ddl;
+EXECUTE carlos_eform_values_engine_stmt;
+DEALLOCATE PREPARE carlos_eform_values_engine_stmt;
+SET @carlos_eform_values_engine_ddl = NULL;
+
 SET @carlos_eform_name_ddl = (
     SELECT CONCAT('ALTER TABLE `eform_values` MODIFY COLUMN `var_name` VARCHAR(255) CHARACTER SET ',
                character_set_name, ' COLLATE ', collation_name,

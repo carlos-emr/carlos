@@ -59,11 +59,11 @@ ALTER TABLE `ereferral_communication`
 ALTER TABLE `ereferral_questionnaire_response`
     MODIFY COLUMN `fhir_qr_id` VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL;
 
--- Until now a waiting correction was a value of the referral status, which the next message replaced. Give the
--- referral the status its last Task stands for and carry the wait over to its own columns.
+-- Until now a waiting correction was a value of the referral status, which the next message replaced. Give every
+-- such referral the status its last Task stands for, and carry the wait over to its own columns when a payload is
+-- still stored.
 UPDATE `ereferral_request`
-SET `pending_correction_json` = `payload_json`,
-    `pending_correction_at` = `lastUpdateDate`,
+SET `pending_correction_json` = CASE WHEN `payload_json` IS NOT NULL THEN `payload_json` ELSE `pending_correction_json` END,
+    `pending_correction_at` = CASE WHEN `payload_json` IS NOT NULL THEN `lastUpdateDate` ELSE `pending_correction_at` END,
     `status` = CASE WHEN `task_status` IN ('completed', 'rejected', 'on-hold') THEN `task_status` ELSE 'active' END
-WHERE `status` = 'data-correction-pending'
-  AND `payload_json` IS NOT NULL;
+WHERE `status` = 'data-correction-pending';

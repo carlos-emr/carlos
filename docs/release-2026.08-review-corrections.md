@@ -520,6 +520,10 @@ Steps for the upgrade are in the
   generated again. (P1-101)
 - Visual eForms with "Include Set Tickler" now create the promised tickler for the patient's main provider, and say so
   when they cannot. (P1-102)
+- Changing the default fax number of a form in the Visual eForm Editor that already had one now saves the new number
+  instead of keeping the old one. (P1-103)
+- Opening a second form in the Visual eForm Editor no longer carries over the previous form's default fax number or
+  "Set Tickler" option into the newly opened form. (P1-104)
 - Saving a change to an existing consultation request no longer replaces its referring practitioner with the signed-in
   user when the form does not show the practitioner list. (P1-105)
 - Times of day in daylight saving time are stored as entered: specialist appointments on consultation requests, visits

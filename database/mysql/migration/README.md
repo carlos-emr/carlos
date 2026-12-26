@@ -225,14 +225,6 @@ Ontario Track 2 integrations occupy `on/V1.0.59.86` (ONE ID), `on/V1.0.59.87` (C
 characters, so that a longer name is no longer cut (#6913); names that were cut before stay cut.
 `bc/V1.0.59.97` widens the payment column of the BC billing history to ten characters, so that a debit or refund
 keeps its cents beside the minus sign.
-`on/V1.0.59.116` adds the column that keeps the appointments a partner
-reports for an eReferral. `on/V1.0.59.117` records the size and time of HRM files, to notice a replaced file.
-`common/V1.0.59.118` marks an HRM report that shares its number with a different report of the patient, in
-an invisible column for the same reason as `V1.0.59.74`.
-`on/V1.0.59.119` records when the present content of an eReferral was taken over, so that a clinician is told when a
-waiting correction is older than it.
-`common/V1.0.59.120` gives CDL reports that were stored without a date the one in their stored message, so that
-corrected versions are linked.
 `common/V1.0.59.98` gives the measurement types GAD7 and CRL the numeric rules their
 seeded rule ids never named; `python3 scripts/test-measurement-validation-migration.py` checks it on both
 provinces' seed rows, run like the regressions below. `bc/V1.0.59.99` grants the system provider `-1` the tickler
@@ -242,7 +234,16 @@ correction beside the referral until a clinician decides on it, records which se
 and compares partner-chosen ids exactly. `on/V1.0.59.112` raises the size limit of an OLIS answer from 4 to
 10 MiB, also for clinics that still have the former default, and clears page pointers, which OLIS polling no
 longer keeps between runs. `on/V1.0.59.114` records in the OLIS transaction log for which
-practitioner OLIS was asked. The next available version is `V1.0.59.121`.
+practitioner OLIS was asked. `on/V1.0.59.116` adds the column that keeps the appointments a partner
+reports for an eReferral. `on/V1.0.59.117` records the size and time of HRM files, to notice a replaced file.
+`common/V1.0.59.118` marks an HRM report that shares its number with a different report of the patient, in
+an invisible column for the same reason as `V1.0.59.74`.
+`on/V1.0.59.119` records when the present content of an eReferral was taken over, so that a clinician is told when a
+waiting correction is older than it.
+`common/V1.0.59.120` gives CDL reports that were stored without a date the one in their stored message, so that
+corrected versions are linked. `V1.0.59.100`–`V1.0.59.109`, `V1.0.59.113`, and `V1.0.59.115` are intentional
+gaps left unused while review-correction migrations were allocated in parallel and renumbered above
+`V1.0.59.95`, and must not be filled now that higher versions exist. The next available version is `V1.0.59.121`.
 
 For these provider ID conversions, review any values longer than six characters before upgrading.
 The migration stops and reports an example if a value will not fit. It restores leading zeros
