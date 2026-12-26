@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "901b4e3f09ee3a5ec9e5787eb9201bd0b5cd04d7",
+  "comparisonSha256": "7d75637df8c8e5695e80451c9ff7fd6f6a52b8918cc11952f52e2d3ebde0495d",
+  "baselineCommit": "8a6a5b759b82c95701143edab0f31d76cc9bcbd7",
+  "baselineSourceTree": "901b4e3f09ee3a5ec9e5787eb9201bd0b5cd04d7",
+  "baselineReportSha256": "3cde4c72bb62e984d5d396d30b968ed7ed2ac1db924979ea8d37c71ca1d0ca80",
+  "baselineLane": "JDK 25 focused JDBC, CDS, lock and cleanup suites",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosConnectionCheckout.java": {
+      "executableLines": 64,
+      "lines": 95.3125,
+      "instructions": 94.13919413919415,
+      "branches": 84.21052631578948,
+      "sourceBlob": "f74e31af4387a53a6718ef39f1373798ef92567b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosConnectionFactory.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5da5e6a0d52aca75d4973ab979d0eff3e93b663f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java": {
+      "executableLines": 667,
+      "lines": 88.30584707646177,
+      "instructions": 87.53162269606072,
+      "branches": 83.44370860927152,
+      "sourceBlob": "a133e020c66cea1bac2d17b7eed1a9a9a28e9264"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDriverConnectionFactory.java": {
+      "executableLines": 16,
+      "lines": 93.75,
+      "instructions": 92.10526315789474,
+      "branches": 66.66666666666667,
+      "sourceBlob": "67aba1d7e639f4ad2be1d07d9797bf8ffacdce08"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosHikariPoolBridge.java": {
+      "executableLines": 192,
+      "lines": 93.22916666666667,
+      "instructions": 92.10526315789474,
+      "branches": 86.36363636363636,
+      "sourceBlob": "467820952a082ec9e1f215cb217ca7ced511c5d7"
+    }
+  }
+}
