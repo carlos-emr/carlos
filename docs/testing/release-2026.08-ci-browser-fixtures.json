@@ -275,7 +275,69 @@
       "source": "scripts/phone-input-browser-check.js",
       "sourceSha256": "13e4f30d66a90848b43f6025e5d2a0235b702f766f531dffcbb92cf1de8e209a",
       "minimumAssertions": 176
+    },
+    {
+      "id": "inbox-classic-list-browser-checks",
+      "command": [
+        "node",
+        "--test",
+        "scripts/inbox-classic-list-browser-checks.js"
+      ],
+      "source": "scripts/inbox-classic-list-browser-checks.js",
+      "sourceSha256": "1c85cf776df301c3e270beae898d96b73198b3f36d7fb940550507f3e96b1fa7",
+      "minimumAssertions": 4687,
+      "requiredCases": [
+        "shouldShowEachItemOnce_whenTheListPageArrives",
+        "shouldShowEachItemOnce_whenThePreviewPageArrives",
+        "shouldRefreshTheSidebarOnce_afterAnItemIsRemoved",
+        "shouldFileTheTickedRows_fromTheCopiedButtons",
+        "shouldEmptyTheList_whileAnotherSelectionLoads",
+        "shouldOfferARetry_whenTheServerFailsForAnotherSelection",
+        "shouldOfferARetry_whenTheConnectionDropsForAnotherSelection",
+        "shouldOfferARetry_whenTheAnswerIsNotAnInboxPageForAnotherSelection",
+        "shouldOfferARetry_whenTheAnswerIsEmptyForAnotherSelection",
+        "shouldRetryTheSamePage_whenALaterPageFails",
+        "shouldReportNoFailure_whenANewerSelectionReplacesARequest",
+        "shouldLoadEveryItem_whenTheListIsShorterThanTheWindow",
+        "shouldLoadOn_whenTheFirstListPageHoldsNothingThisUserMaySee",
+        "shouldAskForOnePage_whenTheListIsLongerThanTheWindow",
+        "shouldLoadEveryItem_whenThePreviewIsShorterThanTheWindow",
+        "shouldLoadOn_whenTheFirstPreviewPageHoldsNothingThisUserMaySee",
+        "shouldAskForOnePage_whenThePreviewIsLongerThanTheWindow",
+        "shouldLoadOn_whenTheWindowIsMadeLarger",
+        "shouldSayThereAreNoReports_whenTheInboxIsEmpty",
+        "shouldListEveryResult_afterFilingInBulk",
+        "shouldListEveryResult_afterReportsAreRemovedByTheirWindows",
+        "shouldFillAShortListAgain_afterFilingInBulk",
+        "shouldListEveryResult_afterADocumentIsFiledInItsPreview",
+        "shouldLoadOn_afterEveryPreviewOnTheScreenIsFiled",
+        "shouldListEveryResult_whenAnItemIsRemovedWhileAPageLoads",
+        "shouldListEveryResult_whenAnItemIsRemovedWhileTheListLoads",
+        "shouldKeepTheRowsAndOfferARetry_whenTheListCannotBeReadAgain"
+      ]
+    },
+    {
+      "id": "document-split-keyboard-browser-checks",
+      "command": [
+        "node",
+        "--test",
+        "scripts/document-split-keyboard-browser-checks.js"
+      ],
+      "source": "scripts/document-split-keyboard-browser-checks.js",
+      "sourceSha256": "7580d3a5a599df72f9c9b0086e6ed69dc1145af0addcfa55ef48186c19c133b7",
+      "minimumAssertions": 292,
+      "requiredCases": [
+        "shouldChooseAndAddPages_withEnter",
+        "shouldChooseAndAddPages_withSpace",
+        "shouldAnnounceTheSelection_whenAPageIsClicked",
+        "shouldRotateRemoveAndOrderPages_withTheKeyboard",
+        "shouldSaveOnceAndLockTheToolbar_withTheKeyboard",
+        "shouldCloseTheWindow_withTheKeyboard",
+        "shouldShowThePageRotated_whenRotatedBeforeItsPictureHasLoaded",
+        "shouldAskBeforeClosing_whenArrangedPagesAreNotSaved",
+        "shouldAskOnlyOnce_whenTheUserConfirmsTheClosing"
+      ]
     }
   ],
-  "workflowSha256": "166a551c4611c5f695428690ee447a8d89267aa49b74ac41daceabd760c8e7f1"
+  "workflowSha256": "0a9271d021f73dd6223756ec3f2db0a6e307cdefc772e502209fe77fd68b9b03"
 }
