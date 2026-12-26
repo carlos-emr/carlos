@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/xml/DomXml.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 166,
+    "lines": 96.98795180722891,
+    "instructions": 95.74468085106383,
+    "branches": 88.31168831168831,
+    "sourceBlob": "5d9fbd93eef05f29fd5f5201a35e151d18a1876b"
+  },
+  "evidenceSha256": "84c91fadfae1fd5834b028d9152c1a477063e25b361fccc6baf537cb71458fbd"
+}
