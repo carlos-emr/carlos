@@ -179,9 +179,13 @@ class ReportConnectionLeaseIntegrationTest {
 
     @Test
     void shouldRetainActiveReportConnection_untilItsQueryDeadline() throws Exception {
-        try (var executor = Executors.newScheduledThreadPool(2); var pool = pool(Map.of());
+        // Upgraded sites can still have the old 15-second policy in carlos.properties.
+        // The second borrower stays quiet across both the old timeout and the pressure borrow.
+        try (var executor = Executors.newScheduledThreadPool(2);
+                var pool = pool(Map.of("db_remove_abandoned", "true",
+                        "db_remove_abandoned_timeout", "15", "db_log_abandoned", "true"));
                 var report = pool.getConnection(); var held = pool.getConnection()) {
-            assertFalse(held.isClosed(), "The other active loan creates near-capacity pressure");
+            long heldSession = sessionId(held);
             long session = sessionId(report);
             long started = System.nanoTime();
             var query = executor.submit(() -> {
@@ -213,6 +217,7 @@ class ReportConnectionLeaseIntegrationTest {
             Boolean found = row;
             assertAll(
                     () -> assertEquals(3, active, "An executing report lost its lease under pressure"),
+                    () -> assertEquals(heldSession, sessionId(held), "The quiet borrower lost its session"),
                     () -> assertNull(observed, "The legitimate query failed before its report deadline"),
                     () -> assertEquals(Boolean.TRUE, found),
                     () -> assertTrue(seconds >= 15 && seconds < ReportResultBudget.TIMEOUT_SECONDS,
