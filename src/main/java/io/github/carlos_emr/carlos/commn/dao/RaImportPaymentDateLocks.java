@@ -150,12 +150,12 @@ final class RaImportPaymentDateLocks implements TransactionSynchronization {
             if (CarlosDataSource.tryEvictFromPool(dataSource, connection)) {
                 return;
             }
-        } catch (IllegalStateException exception) {
+        } catch (RuntimeException exception) {
             MiscUtils.getLogger().error("Could not invalidate the RA import database connection.", exception);
         }
         try {
             connection.abort(Runnable::run);
-        } catch (SQLException abortFailure) {
+        } catch (SQLException | RuntimeException abortFailure) {
             MiscUtils.getLogger().error("Could not abort the RA import database connection.", abortFailure);
         }
     }

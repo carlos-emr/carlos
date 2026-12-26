@@ -185,4 +185,16 @@ class TeleplanRemittanceLocksUnitTest {
         verify(rawHikari, never()).evictConnection(any());
         verify(connection).abort(any());
     }
+
+    @Test
+    void shouldAbortTheSession_whenPoolEvictionThrowsUnexpectedRuntimeException() throws Exception {
+        TeleplanRemittanceLocks.acquire(manager, source, "0000001");
+        doThrow(new RuntimeException("unexpected pool error")).when(source).invalidateConnection(connection);
+        doThrow(new RuntimeException("unexpected abort error")).when(connection).abort(any());
+
+        complete(TransactionSynchronization.STATUS_UNKNOWN);
+
+        verify(source).invalidateConnection(connection);
+        verify(connection).abort(any());
+    }
 }

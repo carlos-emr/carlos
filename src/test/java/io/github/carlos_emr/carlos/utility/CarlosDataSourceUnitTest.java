@@ -1990,6 +1990,124 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldAbortAndUntrackQuarantinedLease_whenPoolClosesBeforeCleanupRetry() throws Exception {
+        var abortFailure = new SQLException("synthetic post-shutdown abort failure", "HY000");
+        var evictionFailure = new IllegalStateException("eviction failed before shutdown");
+        var allowPhysicalAbort = new AtomicBoolean(false);
+        var physicalAborted = new AtomicBoolean(false);
+        try (var pool = new CarlosDataSource() {
+            @Override
+            protected CarlosConnectionFactory createConnectionFactory() throws SQLException {
+                var factory = super.createConnectionFactory();
+                return () -> {
+                    var physical = factory.createConnection();
+                    var wrapped = mock(Connection.class, delegatesTo(physical));
+                    doAnswer(call -> {
+                        if (!allowPhysicalAbort.get()) {
+                            throw abortFailure;
+                        }
+                        physicalAborted.set(true);
+                        physical.close();
+                        return null;
+                    }).when(wrapped).abort(any());
+                    return wrapped;
+                };
+            }
+        }) {
+            pool.setUrl("jdbc:h2:mem:quarantined_shutdown_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+            pool.setMaxTotal(1);
+            var lease = pool.getConnection();
+
+            var ref = hikariReference(pool);
+            var realHikari = ref.get();
+            var failingHikari = spy(realHikari);
+            doThrow(evictionFailure).when(failingHikari).evictConnection(any());
+            ref.set(failingHikari);
+            assertThatThrownBy(() -> pool.invalidateConnection(lease)).isSameAs(evictionFailure);
+            // Restore real Hikari before closing the pool so shutdown runs cleanly.
+            ref.set(realHikari);
+            pool.close();
+
+            // First retry sees the closed pool and attempts abort; failure keeps lease retryable.
+            assertThatThrownBy(lease::close).isSameAs(abortFailure);
+            assertThat(lease.isClosed()).isFalse();
+            assertThat(CarlosDataSource.isConnectionTracked(lease)).isTrue();
+            assertThat(failedCloseRecoveryLeases()).contains(lease);
+
+            // Second retry aborts the physical socket and retires/untracks the lease cleanly.
+            allowPhysicalAbort.set(true);
+            CarlosDataSource.clearTrackingState();
+            assertThat(physicalAborted).isTrue();
+            assertThat(lease.isClosed()).isTrue();
+            assertThat(CarlosDataSource.isConnectionTracked(lease)).isFalse();
+            assertThat(failedCloseRecoveryLeases()).doesNotContain(lease);
+        }
+    }
+
+    @Test
+    void shouldUntrackQuarantinedLease_whenPoolAndDelegateAreAlreadyClosed() throws Exception {
+        var evictionFailure = new IllegalStateException("eviction failed before shutdown");
+        try (var pool = new CarlosDataSource()) {
+            pool.setUrl("jdbc:h2:mem:quarantined_already_closed_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+            pool.setMaxTotal(1);
+            var lease = pool.getConnection();
+
+            var ref = hikariReference(pool);
+            var realHikari = ref.get();
+            var failingHikari = spy(realHikari);
+            doThrow(evictionFailure).when(failingHikari).evictConnection(any());
+            ref.set(failingHikari);
+            assertThatThrownBy(() -> pool.invalidateConnection(lease)).isSameAs(evictionFailure);
+            ref.set(realHikari);
+
+            // Close the underlying Hikari proxy (marking target.isClosed() == true) and close
+            // Hikari directly (leaving hikariDataSource pointing at a closed pool) before retry.
+            Field pooledField = lease.getClass().getDeclaredField("pooledConnection");
+            pooledField.setAccessible(true);
+            var pooled = (Connection) pooledField.get(lease);
+            pooled.close();
+            realHikari.close();
+            assertThat(pooled.isClosed()).isTrue();
+
+            lease.close();
+            assertThat(lease.isClosed()).isTrue();
+            assertThat(CarlosDataSource.isConnectionTracked(lease)).isFalse();
+            assertThat(failedCloseRecoveryLeases()).doesNotContain(lease);
+        }
+    }
+
+    @Test
+    void shouldUntrackQuarantinedLease_whenEvictionFailsAfterDelegateClosed() throws Exception {
+        var evictionFailure = new IllegalStateException("eviction failed after delegate closed");
+        try (var pool = new CarlosDataSource()) {
+            pool.setUrl("jdbc:h2:mem:quarantined_closed_evict_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+            pool.setMaxTotal(1);
+            var lease = pool.getConnection();
+
+            var ref = hikariReference(pool);
+            var realHikari = ref.get();
+            var failingHikari = spy(realHikari);
+            doThrow(evictionFailure).when(failingHikari).evictConnection(any());
+            ref.set(failingHikari);
+            try {
+                assertThatThrownBy(() -> pool.invalidateConnection(lease)).isSameAs(evictionFailure);
+                Field pooledField = lease.getClass().getDeclaredField("pooledConnection");
+                pooledField.setAccessible(true);
+                var pooled = (Connection) pooledField.get(lease);
+                pooled.close();
+                assertThat(pooled.isClosed()).isTrue();
+
+                assertThatThrownBy(lease::close).isSameAs(evictionFailure);
+                assertThat(lease.isClosed()).isTrue();
+                assertThat(CarlosDataSource.isConnectionTracked(lease)).isFalse();
+                assertThat(failedCloseRecoveryLeases()).doesNotContain(lease);
+            } finally {
+                ref.set(realHikari);
+            }
+        }
+    }
+
     private Connection track(Connection delegate) {
         return CarlosDataSource.trackConnection(delegate);
     }

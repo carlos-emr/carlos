@@ -127,4 +127,20 @@ class RaImportPaymentDateLocksUnitTest {
         verify(pool).invalidateConnection(connection);
         verify(connection, never()).abort(any());
     }
+
+    @Test
+    void shouldAbortConnection_whenPoolEvictionThrowsRuntimeException() throws Exception {
+        var connection = mock(Connection.class);
+        var pool = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
+        org.mockito.Mockito.doThrow(new RuntimeException("unexpected pool error"))
+                .when(pool).invalidateConnection(connection);
+        org.mockito.Mockito.doThrow(new RuntimeException("unexpected abort error"))
+                .when(connection).abort(any());
+        var locks = new RaImportPaymentDateLocks(connection, pool, () -> 0L);
+
+        locks.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_UNKNOWN);
+
+        verify(pool).invalidateConnection(connection);
+        verify(connection).abort(any());
+    }
 }

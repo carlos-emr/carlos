@@ -108,12 +108,12 @@ public final class TeleplanRemittanceLocks implements TransactionSynchronization
             if (CarlosDataSource.tryEvictFromPool(source, connection)) {
                 return;
             }
-        } catch (IllegalStateException failure) {
+        } catch (RuntimeException failure) {
             MiscUtils.getLogger().error("Could not invalidate remittance connection", failure);
         }
         try {
             connection.abort(Runnable::run);
-        } catch (SQLException failure) {
+        } catch (SQLException | RuntimeException failure) {
             MiscUtils.getLogger().error("Could not abort remittance connection", failure);
         }
     }

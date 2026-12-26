@@ -1320,16 +1320,33 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             if (!claimed.compareAndSet(false, true)) {
                 throw new IllegalStateException("Lease is already closed");
             }
-            evictClaimed();
-        }
-
-        private void evictClaimed() {
             try {
                 CarlosHikariPoolBridge.evict(ownerPool.hikariDataSource.get(), pooledConnection);
-            } catch (RuntimeException failure) {
+            } catch (RuntimeException | Error failure) {
                 // Preserve the caller's ability to abort when invalidation failed.
                 discardOnly = true;
                 releaseForRecovery();
+                throw failure;
+            }
+            untrackAfterClose();
+        }
+
+        private void closeQuarantined(Connection target) throws SQLException {
+            HikariDataSource pool = ownerPool.hikariDataSource.get();
+            try {
+                if (pool == null || pool.isClosed()) {
+                    if (!target.isClosed()) {
+                        target.abort(Runnable::run);
+                    }
+                } else {
+                    CarlosHikariPoolBridge.evict(pool, pooledConnection);
+                }
+            } catch (SQLException | RuntimeException | Error failure) {
+                if (isDelegateClosedAfterFailure(target, failure)) {
+                    untrackAfterClose();
+                } else {
+                    releaseForRecovery();
+                }
                 throw failure;
             }
             untrackAfterClose();
@@ -1342,7 +1359,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                     return;
                 }
                 if (discardOnly) {
-                    evictClaimed();
+                    closeQuarantined(delegate);
                     return;
                 }
                 Connection target = delegate;

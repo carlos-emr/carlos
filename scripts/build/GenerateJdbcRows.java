@@ -135,9 +135,11 @@ final class GenerateJdbcRows {
             String superClass) throws Exception {
         Path output = packageDir.resolve(className + ".java");
         var source = new StringBuilder();
+        // REUSE-IgnoreStart
         source.append("// Generated from ").append(api.getName())
                 .append(" by scripts/build/GenerateJdbcRows.java. Copyright (C) 2026 CARLOS Contributors.\n")
                 .append("// SPDX-License-Identifier: AGPL-3.0-or-later\n")
+                // REUSE-IgnoreEnd
                 .append("package io.github.carlos_emr.carlos.utility;\n\n")
                 .append("@SuppressWarnings(\"deprecation\")\n")
                 .append(annotations)
