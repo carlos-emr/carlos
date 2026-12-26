@@ -39,6 +39,7 @@ import org.apache.logging.log4j.Logger;
 import ca.uhn.hl7v2.model.Segment;
 import ca.uhn.hl7v2.HL7Exception;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Hl7Utils;
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import ca.uhn.hl7v2.model.v23.datatype.XCN;
 import ca.uhn.hl7v2.model.v23.message.ORU_R01;
 import ca.uhn.hl7v2.parser.DefaultXMLParser;
@@ -1108,12 +1109,14 @@ public class MEDITECHHandler implements MessageHandler {
     }
 
     protected static String formatDateTime(String plain) {
-        if (plain == null || plain.isEmpty()) {
+        if (plain == null || plain.trim().isEmpty()) {
             return "";
         }
 
-        // remove the timezone syntax and a fraction of a second.
-        plain = plain.split("[-+.]", 2)[0].trim();
+        plain = ObservationTime.serverDigits(plain.trim());
+        if (plain.isEmpty() || plain.length() > DATE_FORMAT.length() || !plain.matches("\\d{4,14}")) {
+            return "";
+        }
 
         String dateFormat = DATE_FORMAT.substring(0, plain.length());
         String stringFormat = DATE_STRING_FORMAT.substring(0, DATE_STRING_FORMAT.lastIndexOf(dateFormat.charAt(dateFormat.length() - 1)) + 1);
@@ -1122,6 +1125,7 @@ public class MEDITECHHandler implements MessageHandler {
 
         try {
             simpledateformat = new SimpleDateFormat(dateFormat);
+            simpledateformat.setLenient(false);
             Date date = simpledateformat.parse(plain);
             simpledateformat = new SimpleDateFormat(stringFormat);
             datestring = simpledateformat.format(date);

@@ -873,6 +873,25 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
                 .doesNotContainKey(7);
     }
 
+    @Test
+    void shouldSetInboxPageFiltered_whenLabPageOccupiedYieldsNoRetainedRows() {
+        request.getSession().setAttribute("userrole", "doctor");
+        request.getSession().setAttribute("user", "991820");
+        request.setParameter("view", "labs");
+        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
+
+        java.util.ArrayList<io.github.carlos_emr.carlos.lab.ca.on.LabResultData> occupiedButSkipped = new java.util.ArrayList<>();
+        occupiedButSkipped.add(null);
+        try (var commonLabs = mockConstruction(io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.class,
+                (mockLabs, ctx) -> when(mockLabs.populateLabResultsData(any(), any(), any(), any(), any(), any(),
+                        any(), eq(true), eq(0), eq(20), eq(false), isNull(), isNull(), isNull()))
+                        .thenReturn(occupiedButSkipped))) {
+            assertThat(new DmsInboxManage2Action().prepareForContentPage()).isEqualTo("dms_page");
+            assertThat((List<?>) request.getAttribute("labdocs")).isEmpty();
+            assertThat(request.getAttribute("inboxPageFiltered")).isEqualTo(Boolean.TRUE);
+        }
+    }
+
     private static final class QueueTransactions extends org.springframework.transaction.support.AbstractPlatformTransactionManager {
         int commits, rollbacks; boolean failCommit, failBegin;
         @Override protected Object doGetTransaction() {return new Object();}

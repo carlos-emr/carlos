@@ -42,6 +42,10 @@ package io.github.carlos_emr.carlos.lab.ca.all.parsers;
 import java.text.DateFormat;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.DateTimeException;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.StringJoiner;
@@ -72,11 +76,24 @@ import ca.uhn.hl7v2.validation.impl.NoValidation;
 public class DefaultGenericHandler implements MessageHandler {
 
     /**
-     * A date with or without a time and whatever follows it, or a year or a month with an optional offset. A month
-     * or an hour that cannot be, such as {@code 00} for an unknown month, stays outside the named groups.
+     * A valid HL7 date/time with optional fractional seconds and timezone offset, a year or year-month with an
+     * optional offset, or a year with unknown month {@code 00}. Invalid months {@code 13}–{@code 99}, invalid hours,
+     * and trailing non-timestamp text are rejected rather than truncated.
      */
-    private static final Pattern SENT_TIME = Pattern.compile("(?<time>\\d{8}(?:(?:[01]\\d|2[0-4])\\d{0,4})?).*"
-            + "|(?!0000)(?<partOfDate>\\d{4}(?:0[1-9]|1[0-2])?)(?:\\d{2})?(?:[-+]\\d{4})?");
+    private static final Pattern SENT_TIME = Pattern.compile(
+            "(?!0000)(?:(?<time>\\d{8}(?:(?:[01]\\d|2[0-4])\\d{0,4})?)(?:\\.\\d{1,4})?"
+            + "|(?<partOfDate>\\d{4}(?:0[1-9]|1[0-2])?)"
+            + "|(?<yearOnly>\\d{4})00)(?:[-+]\\d{4})?");
+
+    /** An 8-digit calendar date optionally followed only by a valid HL7 TS time/fraction/offset tail. */
+    private static final Pattern BIRTH_DATE_TS = Pattern.compile(
+            "(\\d{8})(?:\\d{2,6}(?:\\.\\d{1,4})?)?(?:[-+]\\d{4})?");
+
+    private static final DateTimeFormatter STRICT_HL7_DIGITS =
+            DateTimeFormatter.ofPattern("uuuuMMddHHmmss").withResolverStyle(ResolverStyle.STRICT);
+
+    private static final DateTimeFormatter DISPLAYED_TIME =
+            DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss");
 
     Logger logger = MiscUtils.getLogger();
 
@@ -166,19 +183,34 @@ public class DefaultGenericHandler implements MessageHandler {
      * Shows an HL7 time as precisely as it was sent, {@code YYYY[MM[DD[HH[MM[SS]]]]]}, on the clock of the
      * laboratory that wrote it: an offset and a fraction of a second are left out.
      *
-     * @return String formatted time, empty when nothing was sent or the text is not an HL7 time
+     * @return String formatted time, empty when nothing was sent or the text is not a valid calendar HL7 time
      */
     static String safeFormatDateTime(String raw) {
         Matcher sent = SENT_TIME.matcher(raw == null ? "" : raw.trim());
         if (!sent.matches()) {
             return "";
         }
-        String digits = sent.group("time") != null ? sent.group("time") : sent.group("partOfDate");
+        String digits = sent.group("time");
+        if (digits == null) {
+            digits = sent.group("partOfDate");
+        }
+        if (digits == null) {
+            digits = sent.group("yearOnly");
+        }
         // Every part after the year has two digits, and one separator in front of it when it is shown.
         int known = digits.length() / 2 * 2;
-        Date parsed = UtilDateUtilities.StringToDate(digits.substring(0, known), "yyyyMMddHHmmss".substring(0, known));
-        return parsed == null ? "" : UtilDateUtilities.DateToString(parsed,
-                "yyyy-MM-dd HH:mm:ss".substring(0, known + known / 2 - 2));
+        String truncated = digits.substring(0, known);
+        try {
+            // Some systems write the midnight that ends a day as 24:00 of that day.
+            boolean endOfDay = truncated.matches("\\d{8}24(?:00){0,2}");
+            String parseDigits = endOfDay ? truncated.substring(0, 8) : truncated;
+            LocalDateTime parsed = LocalDateTime.parse(
+                    parseDigits + "00000101000000".substring(parseDigits.length()), STRICT_HL7_DIGITS)
+                    .plusDays(endOfDay ? 1 : 0);
+            return DISPLAYED_TIME.format(parsed).substring(0, known + known / 2 - 2);
+        } catch (DateTimeException invalid) {
+            return "";
+        }
     }
 
     /**
@@ -193,8 +225,9 @@ public class DefaultGenericHandler implements MessageHandler {
         if (sent.equals("\"\"")) {
             return ""; // HL7's way to say that a field has no value
         }
-        // A birth date is a calendar day, so a time of day must not move it.
-        String date = sent.matches("\\d{8}.*") ? sent.substring(0, 8) : sent;
+        // A birth date is a calendar day, so a time of day must not move it; reject non-timestamp trailing garbage.
+        Matcher withTime = BIRTH_DATE_TS.matcher(sent);
+        String date = withTime.matches() ? withTime.group(1) : sent;
         String born = safeFormatDateTime(date);
         boolean dayExists = date.startsWith(born.replace("-", ""));
         return born.isEmpty() || !dayExists ? sent : born;

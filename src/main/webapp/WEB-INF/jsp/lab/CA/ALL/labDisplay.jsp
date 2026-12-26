@@ -2894,13 +2894,19 @@ input[id^='acklabel_']{
                     <%} else {%>
                 <td style="text-align:center"><carlos:encode value='<%= handler.getTimeStamp(j, k) %>' context="html"/>
                 </td>
-                    <%}
-
+                    <%}%>
+            </tr>
+                    <%
                                        		} else if (narrativeLine) { %>
             <tr style="background-color:<%=(linenum % 2 == 1 ? highlight : "white")%>;" class="NarrativeRes">
                 <td colspan="5" style="text-align:left">
                     <span><carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/><%=handler.isTestResultBlocked(j, k) ? "<a href='#' title='Do Not Disclose Without Explicit Patient Consent'>(BLOCKED)</a>" : ""%></span>
                 </td>
+                <td style="text-align:center"><carlos:encode value='<%= handler.getTimeStamp(j, k) %>' context="html"/>
+                </td>
+                <td style="text-align:center"><carlos:encode value='<%= handler.getOBXResultStatus(j, k) %>' context="html"/>
+                </td>
+            </tr>
                     <%
                                        		} else {//if it isn't a PATHL7 doc %>
 

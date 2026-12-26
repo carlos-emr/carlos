@@ -185,7 +185,7 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
         } catch (IOException | SecurityException e) {
             // SecurityException covers PathValidationUtils rejecting a misconfigured DOCUMENT_DIR or a
             // bad saved path; fail just this file (like an IOException) instead of aborting the batch.
-            MiscUtils.getLogger().error("Error processing uploaded lab file", e);
+            MiscUtils.getLogger().error("Error processing uploaded lab file: {}", LogSafe.exceptionTrace(e));
             return FileStatus.FAILED;
         }
     }
@@ -254,7 +254,7 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
             documentDir = PathValidationUtils.getRequiredDocumentDirectory();
             fileName = savedFile.getName();
         } catch (IOException | SecurityException e) {
-            MiscUtils.getLogger().error("Invalid saved lab file path", e);
+            MiscUtils.getLogger().error("Invalid saved lab file path: {}", LogSafe.exceptionTrace(e));
             return FileStatus.FAILED;
         }
         String providerNumber = (String) request.getSession().getAttribute("user");

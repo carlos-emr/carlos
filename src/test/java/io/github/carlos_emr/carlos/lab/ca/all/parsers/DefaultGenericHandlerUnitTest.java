@@ -95,6 +95,40 @@ class DefaultGenericHandlerUnitTest {
         assertThat(MessageHandler.hasCurrentAbnormalResult(handler)).isTrue();
     }
 
+    @Test
+    void shouldRejectInvalidMonthsImpossibleDatesAndTrailingGarbage_inSafeFormatDateTimeAndBirthDateAsSent() {
+        // Invalid months 13-99 must never truncate to a year alone.
+        assertThat(DefaultGenericHandler.safeFormatDateTime("198013")).isEmpty();
+        assertThat(DefaultGenericHandler.safeFormatDateTime("198099")).isEmpty();
+        assertThat(DefaultGenericHandler.safeFormatDateTime("202613-0400")).isEmpty();
+        assertThat(DefaultGenericHandler.birthDateAsSent("198013")).isEqualTo("198013");
+        assertThat(DefaultGenericHandler.birthDateAsSent("198099")).isEqualTo("198099");
+
+        // Unknown month 00 remains supported as year-only precision.
+        assertThat(DefaultGenericHandler.safeFormatDateTime("198000")).isEqualTo("1980");
+        assertThat(DefaultGenericHandler.birthDateAsSent("198000")).isEqualTo("1980");
+
+        // Non-timestamp trailing garbage must never be stripped into a valid date.
+        assertThat(DefaultGenericHandler.safeFormatDateTime("19800615XYZ")).isEmpty();
+        assertThat(DefaultGenericHandler.birthDateAsSent("19800615XYZ")).isEqualTo("19800615XYZ");
+        assertThat(DefaultGenericHandler.birthDateAsSent("19800615 12:00")).isEqualTo("19800615 12:00");
+
+        // Impossible calendar dates must fail strictly instead of rolling over.
+        assertThat(DefaultGenericHandler.safeFormatDateTime("20260230")).isEmpty();
+        assertThat(DefaultGenericHandler.safeFormatDateTime("20260600")).isEmpty();
+        assertThat(DefaultGenericHandler.safeFormatDateTime("20230229")).isEmpty();
+        assertThat(DefaultGenericHandler.safeFormatDateTime("20240229")).isEqualTo("2024-02-29");
+        assertThat(DefaultGenericHandler.birthDateAsSent("20260230")).isEqualTo("20260230");
+        assertThat(DefaultGenericHandler.birthDateAsSent("20260600")).isEqualTo("20260600");
+
+        // Valid HL7 TS tails and ISO forms stay supported.
+        assertThat(DefaultGenericHandler.birthDateAsSent("19800615000000.123+1400")).isEqualTo("1980-06-15");
+        assertThat(DefaultGenericHandler.birthDateAsSent("19800615240000")).isEqualTo("1980-06-15");
+        assertThat(DefaultGenericHandler.birthDateAsSent("1980-06-15")).isEqualTo("1980-06-15");
+        assertThat(DefaultGenericHandler.birthDateAsSent("1980-06")).isEqualTo("1980-06");
+        assertThat(DefaultGenericHandler.birthDateAsSent("1980")).isEqualTo("1980");
+    }
+
     private static String report(String version) {
         return "MSH|^~\\&|FAKELAB|TEST|CARLOS|TEST|20260310120000||ORU^R01|FAKE-1|P|" + version + "\r"
                 + "PID|1||9999999998||FAKE^Patient||19800102|F\r"

@@ -156,7 +156,7 @@ public final class MessageUploader {
                     }
                 }
             } catch (Exception e) {
-                logger.error("HHS ERROR", e);
+                logger.error("HHS ERROR: {}", LogSafe.exceptionTrace(e));
             }
         }
 
@@ -336,7 +336,7 @@ public final class MessageUploader {
             String format = "yyyy-MM-dd HH:mm:ss".substring(0, obrDate.length() - 1);
             return UtilDateUtilities.DateToString(UtilDateUtilities.StringToDate(obrDate, format), "yyyy-MM-dd HH:mm:ss").trim();
         } catch (Exception e) {
-            logger.error("Error parsing obr date : ", e);
+            logger.error("Error parsing obr date: {}", LogSafe.exceptionTrace(e));
             throw e;
         }
     }

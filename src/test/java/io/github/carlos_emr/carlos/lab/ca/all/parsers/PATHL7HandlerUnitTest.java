@@ -222,4 +222,33 @@ class PATHL7HandlerUnitTest {
         assertThat(handler.getOBXCount(1)).isZero();
         assertThat(handler.getOBRComment(1, 0)).isEqualTo("FAKE sample not received");
     }
+
+    @Test
+    @DisplayName("should preserve partial and malformed birth dates via birthDateAsSent and guard getAge")
+    void shouldPreserveBirthDateAsSentAndGuardAge_whenDobIsPartialOrInvalid() throws HL7Exception {
+        String template = String.join("\r",
+                "MSH|^~\\&|FAKELAB|TEST|CARLOS|TEST|20260310120000||ORU^R01|FAKE-DOB|P|2.3",
+                "PID|1|9999999999|9999999999||FAKE^PATIENT||%s|F",
+                "OBR|1||FAKEACC|CHEM^Chemistry|||20260310080000",
+                "OBX|1|NM|K^Potassium||4.1|mmol/L|3.5-5.0|N|||F") + "\r";
+
+        PATHL7Handler full = createHandler(String.format(template, "19800102000000+1400"));
+        assertThat(full.getDOB()).isEqualTo("1980-01-02");
+        assertThat(full.getAge()).isNotBlank().isNotEqualTo("N/A");
+
+        for (String[] pair : new String[][]{
+                {"1980", "1980"},
+                {"198001", "1980-01"},
+                {"19800230", "19800230"},
+                {"198013", "198013"},
+                {"19800615XYZ", "19800615XYZ"},
+                {"10-05-1980", "10-05-1980"},
+                {"", ""},
+                {"\"\"", ""}
+        }) {
+            PATHL7Handler handler = createHandler(String.format(template, pair[0]));
+            assertThat(handler.getDOB()).as(pair[0]).isEqualTo(pair[1]);
+            assertThat(handler.getAge()).as(pair[0]).isEqualTo("N/A");
+        }
+    }
 }

@@ -132,7 +132,7 @@ public class PATHL7Handler implements MessageHandler {
 
     public String getDOB() {
         try {
-            return (formatDate(getString(msg.getRESPONSE().getPATIENT().getPID().getDateOfBirth().getTimeOfAnEvent().getValue())));
+            return DefaultGenericHandler.birthDateAsSent(msg.getRESPONSE().getPATIENT().getPID().getDateOfBirth().getTimeOfAnEvent().getValue());
         } catch (Exception e) {
             return ("");
         }
@@ -141,10 +141,15 @@ public class PATHL7Handler implements MessageHandler {
     public String getAge() {
         String age = "N/A";
         String dob = getDOB();
+        // The parser of dates would read "10-05-1980" as a day in the year 10.
+        if (!dob.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            return age;
+        }
         String service = getServiceDate();
         try {
             // Some examples
             DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
+            formatter.setLenient(false);
             java.util.Date birthDate = formatter.parse(dob);
             java.util.Date serviceDate = formatter.parse(service);
             age = UtilDateUtilities.calcAgeAtDate(birthDate, serviceDate);
@@ -984,19 +989,7 @@ public class PATHL7Handler implements MessageHandler {
 
 
     protected static String formatDate(String plain) {
-        if (plain == null) {
-            plain = "";
-        }
-        SimpleDateFormat stringToDate = new SimpleDateFormat("yyyyMMdd");
-        SimpleDateFormat dateToString = new SimpleDateFormat("yyyy-MM-dd");
-
-        try {
-            Date date = stringToDate.parse(plain);
-            plain = dateToString.format(date);
-        } catch (ParseException e) {
-            MiscUtils.getLogger().error("error while parsing date: {}", LogSafe.exceptionTrace(e));
-        }
-        return plain;
+        return DefaultGenericHandler.birthDateAsSent(plain);
     }
 
     private String getString(String retrieve) {

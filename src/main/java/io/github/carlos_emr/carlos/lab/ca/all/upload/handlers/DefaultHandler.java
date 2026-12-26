@@ -51,8 +51,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.w3c.dom.Document;
+import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
-import org.w3c.dom.Text;
 
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
 import io.github.carlos_emr.carlos.lab.ca.all.util.LabFileText;
@@ -91,10 +91,29 @@ public class DefaultHandler implements MessageHandler {
             int msgCount = 0;
             try {
                 NodeList allNodes = xmlDoc.getElementsByTagNameNS("*", "*");
-                for (int i = 1; i < allNodes.getLength(); i++) {
-                    // Only an element's own text: a wrapper repeats the text of the elements in it.
-                    if (!(allNodes.item(i).getFirstChild() instanceof Text text)) continue;
-                    hl7Body = text.getTextContent();
+                for (int i = 0; i < allNodes.getLength(); i++) {
+                    // Only leaf elements: a wrapper element repeats or encloses child elements,
+                    // while pretty-printed CDATA and comment-prefixed leaves split text across sibling nodes.
+                    Node element = allNodes.item(i);
+                    boolean hasChildElement = false;
+                    StringBuilder textBuilder = new StringBuilder();
+                    for (Node child = element.getFirstChild(); child != null; child = child.getNextSibling()) {
+                        short nodeType = child.getNodeType();
+                        if (nodeType == Node.ELEMENT_NODE) {
+                            hasChildElement = true;
+                            break;
+                        }
+                        if (nodeType == Node.TEXT_NODE || nodeType == Node.CDATA_SECTION_NODE) {
+                            String value = child.getNodeValue();
+                            if (value != null) {
+                                textBuilder.append(value);
+                            }
+                        }
+                    }
+                    if (hasChildElement) {
+                        continue;
+                    }
+                    hl7Body = textBuilder.toString().trim();
 
                     if (PATIENT_SEGMENT.matcher(hl7Body).find()) {
                         msgCount++;

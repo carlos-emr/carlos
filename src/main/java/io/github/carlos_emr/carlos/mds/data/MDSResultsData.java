@@ -43,6 +43,7 @@ import java.util.StringJoiner;
 
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
@@ -560,7 +561,7 @@ public class MDSResultsData {
         // being sorted so subtract from a large integer
         int versionStart = accessionNum == null ? -1 : accessionNum.lastIndexOf('-');
         lData.accessionNumber = accessionNum == null ? null : justGetAccessionNumber(accessionNum);
-        lData.finalResultsCount = 100 - (versionStart < 0 ? 0 : Integer.parseInt(accessionNum.substring(versionStart)));
+        lData.finalResultsCount = 100 - (versionStart < 0 ? 0 : NumberUtils.toInt(accessionNum.substring(versionStart), 0));
         return lData;
     }
     //////

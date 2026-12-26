@@ -45,7 +45,7 @@ class LaboratoryTimesUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"BIOTEST", "CLS", "CML", "HHSEMR", "HL7", "MDS", "PATHL7", "Spire", "TRUENORTH"})
+    @ValueSource(strings = {"BIOTEST", "CLS", "CML", "HHSEMR", "HL7", "IHAPOI", "MDS", "MEDITECH", "PATHL7", "Spire", "TRUENORTH"})
     void shouldShowTheMomentOnTheServersClock_whenAnOffsetIsSent(String feed) {
         // Half past nine in the evening here. A laboratory with the first offset writes the next day.
         LocalDateTime shown = LocalDateTime.of(2026, 3, 10, 21, 30);
@@ -68,7 +68,7 @@ class LaboratoryTimesUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"ALPHA", "CDL", "EPSILON", "IHAPOI", "MEDITECH"})
+    @ValueSource(strings = {"ALPHA", "CDL", "EPSILON"})
     void shouldReadTheLaboratorysClock_whenTheReaderPassesOverTheOffset(String feed) {
         for (String sent : List.of("20260310213000-0400", "20260310213000.5", "20260310213000.123-0400",
                 "202603102130-0400", "202603102130+0000")) {
@@ -88,18 +88,18 @@ class LaboratoryTimesUnitTest extends CarlosUnitTestBase {
                 assertThat(List.of(report.getTimeStamp(0, 0), report.getRequestDate(0))).as(sent + suffix).containsOnly(shown);
             }
         });
-        // A month, an hour or a last digit that cannot be is left out; it does not move the date.
-        Map.of("20260310213", "2026-03-10 21", "202600", "2026", "202613-0400", "2026", "2026031099", "2026-03-10",
-                "2026031024", "2026-03-11 00").forEach((sent, shown) ->
+        // An unknown month (00), a half-sent digit, or end-of-day 24:00 is normalized without rolling invalid dates.
+        Map.of("20260310213", "2026-03-10 21", "202600", "2026", "2026031024", "2026-03-11 00").forEach((sent, shown) ->
                 assertThat(report(feed, sent, "19800102").getTimeStamp(0, 0)).as(sent).isEqualTo(shown));
-        // Text that is not a time is not shown as one.
-        for (String sent : List.of("", "202", "0000", "000000", "2026-03-10", "10/03/2026", "unknown")) {
+        // Text that is not a valid calendar HL7 time (including impossible dates, months 13-99, invalid hours, or garbage tails) is not shown.
+        for (String sent : List.of("", "202", "0000", "000000", "2026-03-10", "10/03/2026", "unknown",
+                "202613-0400", "2026031099", "20260230", "20260600", "20260310XYZ")) {
             assertThat(report(feed, sent, "19800102").getTimeStamp(0, 0)).as(sent).isEmpty();
         }
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"ALPHA", "BIOTEST", "CDL", "CLS", "CML", "EPSILON", "HL7", "IHAPOI", "MDS", "MEDITECH", "Spire", "TRUENORTH"})
+    @ValueSource(strings = {"ALPHA", "BIOTEST", "CDL", "CLS", "CML", "EPSILON", "HL7", "IHAPOI", "MDS", "MEDITECH", "PATHL7", "Spire", "TRUENORTH"})
     void shouldKeepTheBirthDate_whateverOffsetIsSentWithIt(String feed) {
         // On the clock of the server the first three are the day before and the last one is the day after.
         for (String sent : List.of("19800102000000+1400", "19800102000000.000+1400", "198001020000+1400", "19800102235959-1200")) {
@@ -110,7 +110,7 @@ class LaboratoryTimesUnitTest extends CarlosUnitTestBase {
     /** The patient search compares what a reader returns here; left blank, it would not compare the birth date at all. */
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"ALPHA", "BIOTEST", "CDL", "CLS", "CML", "EPSILON", "GDML", "HL7", "IHA", "IHAPOI", "MDS", "MEDITECH",
-            "Spire", "TRUENORTH", OLDER_IHA_READER})
+            "PATHL7", "Spire", "TRUENORTH", OLDER_IHA_READER})
     void shouldShowTheBirthDate_asFarAsItWasSent(String feed) {
         for (String whole : List.of("19800102", "1980010224", "19800102240000", "1980-01-02")) {
             MessageHandler report = report(feed, "20260310213000", whole);
@@ -119,9 +119,9 @@ class LaboratoryTimesUnitTest extends CarlosUnitTestBase {
         }
         Map<String, String> shown = new HashMap<>(Map.of("1980", "1980", "1980-0500", "1980", "198000", "1980",
                 "198001", "1980-01", "", "", "\"\"", ""));
-        // Text that is no date is shown as it was sent, and so is a day that no month has.
+        // Text that is no date is shown as it was sent, and so is a day or month that cannot exist or has garbage tails.
         for (String unreadable : List.of("1980-01", "02/01/1980", "02-01-1980", "19801", "0000", "unknown", "19801301",
-                "19800230", "19800000")) {
+                "19800230", "19800000", "198013", "198099", "19800600", "19800615XYZ")) {
             shown.put(unreadable, unreadable);
         }
         shown.forEach((sent, expected) -> {
@@ -139,7 +139,8 @@ class LaboratoryTimesUnitTest extends CarlosUnitTestBase {
             assertThat(report.getDOB()).as(whole).isEqualTo("1980-01-02");
             assertThat(report.getAge()).as(whole).isNotBlank().isNotEqualTo("N/A");
         }
-        Map.of("1980", "1980", "198001", "1980-01", "19800230", "19800230", "02-01-1980", "02-01-1980", "", "", "\"\"", "")
+        Map.of("1980", "1980", "198001", "1980-01", "19800230", "19800230", "02/30/1980", "02/30/1980",
+                        "30 Feb 1980", "30 Feb 1980", "02-01-1980", "02-01-1980", "", "", "\"\"", "")
                 .forEach((sent, expected) -> {
                     MessageHandler report = report("HHSEMR", "20260310213000", sent);
                     assertThat(report.getDOB()).as(sent).isEqualTo(expected);

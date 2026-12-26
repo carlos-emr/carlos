@@ -30,8 +30,12 @@
 
 package io.github.carlos_emr.carlos.integration.hl7.handlers;
 
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.Date;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -52,6 +56,13 @@ import ca.uhn.hl7v2.util.Terser;
 
 public class BasePhsStarHandler {
 
+    private static final DateTimeFormatter STRICT_DATE =
+            DateTimeFormatter.ofPattern("uuuuMMdd").withResolverStyle(ResolverStyle.STRICT);
+    private static final DateTimeFormatter STRICT_DATE_MINUTES =
+            DateTimeFormatter.ofPattern("uuuuMMddHHmm").withResolverStyle(ResolverStyle.STRICT);
+    private static final DateTimeFormatter STRICT_DATE_SECONDS =
+            DateTimeFormatter.ofPattern("uuuuMMddHHmmss").withResolverStyle(ResolverStyle.STRICT);
+
     Logger logger = MiscUtils.getLogger();
 
     /** The explicit null of HL7: the sender asks for the stored value to be deleted. A field left out keeps it. */
@@ -59,9 +70,6 @@ public class BasePhsStarHandler {
 
     Message msg = null;
     Terser t = null;
-
-    SimpleDateFormat sdf = new SimpleDateFormat("yyyyMMddHHmm");
-    SimpleDateFormat sdfShort = new SimpleDateFormat("yyyyMMdd");
 
     /**
      * The value at a Terser path. In an appointment message (SIU), a path that starts with {@code "/."}
@@ -115,18 +123,26 @@ public class BasePhsStarHandler {
     }
 
     protected Date convertToDate(String hl7Data) {
-        Date d = null;
+        if (hl7Data == null) {
+            return null;
+        }
+        String trimmed = hl7Data.trim();
         try {
-            if (hl7Data.length() == 8)
-                d = sdfShort.parse(hl7Data);
-            else if (hl7Data.length() == 12) {
-                d = sdf.parse(hl7Data);
+            LocalDateTime parsed;
+            if (trimmed.length() == 8) {
+                parsed = LocalDate.parse(trimmed, STRICT_DATE).atStartOfDay();
+            } else if (trimmed.length() == 12) {
+                parsed = LocalDateTime.parse(trimmed, STRICT_DATE_MINUTES);
+            } else if (trimmed.length() == 14) {
+                parsed = LocalDateTime.parse(trimmed, STRICT_DATE_SECONDS);
+            } else {
+                return null;
             }
-        } catch (ParseException e) {
+            return Date.from(parsed.atZone(ZoneId.systemDefault()).toInstant());
+        } catch (DateTimeParseException e) {
             logger.warn("Invalid PHS/STAR date");
             return null;
         }
-        return d;
     }
 
 

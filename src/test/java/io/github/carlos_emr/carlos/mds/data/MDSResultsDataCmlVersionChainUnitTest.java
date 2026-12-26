@@ -376,4 +376,37 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> new MDSResultsData().getMatchingCMLLabs("42", true)).isInstanceOf(IllegalStateException.class);
     }
 
+    @Test
+    @DisplayName("should tolerate non-numeric MDS accession suffixes without throwing NumberFormatException")
+    void shouldDefaultFinalResultsCount_whenMdsAccessionSuffixIsNonNumeric() {
+        var plrDao = mock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class, plrDao);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.OscarLogDao.class,
+                mock(io.github.carlos_emr.carlos.commn.dao.OscarLogDao.class));
+
+        Object[] nonNumericSuffixRow = new Object[]{
+                101,
+                "2026-12345-A",
+                "N",
+                "FAKE^PATIENT",
+                "9999999999",
+                "F",
+                "0",
+                java.sql.Timestamp.valueOf("2026-06-15 10:00:00"),
+                "R",
+                "99999^FAKE^DR",
+                "1",
+                "CHEMISTRY"
+        };
+        when(plrDao.findMdsResultResultDataByLabNo(101)).thenReturn(List.<Object[]>of(nonNumericSuffixRow));
+
+        List<io.github.carlos_emr.carlos.lab.ca.on.LabResultData> reports =
+                new MDSResultsData().populateMDSResultsData2("999998", null, null, null, null, "N", 101);
+
+        assertThat(reports).hasSize(1);
+        assertThat(reports.get(0).accessionNumber).isEqualTo("12345");
+        assertThat(reports.get(0).finalResultsCount).isEqualTo(100);
+        assertThat(reports.get(0).patientName).isEqualTo("FAKE, PATIENT");
+    }
+
 }

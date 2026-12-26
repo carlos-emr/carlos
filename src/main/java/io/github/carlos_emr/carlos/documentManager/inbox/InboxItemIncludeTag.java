@@ -72,8 +72,8 @@ public final class InboxItemIncludeTag extends SimpleTagSupport implements Dynam
         request.removeAttribute(RequestDispatcher.ERROR_EXCEPTION);
         String html = item.html();
         if (failure != null || item.refused || html.isBlank()) {
-            logger.warn("Inbox preview: {} did not show item {} (status {})", page,
-                    LogSafe.sanitize(parameters.get("segmentID")), item.status, failure);
+            logger.warn("Inbox preview: {} did not show item {} (status {}){}", page,
+                    LogSafe.sanitize(parameters.get("segmentID")), item.status, LogSafe.exceptionTrace(failure));
             throw new JspException("An inbox item could not be shown", failure);
         }
         // The markup of a CARLOS page, which encodes its own values.

@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Message;
@@ -1224,7 +1225,14 @@ public class IHAHandler implements MessageHandler {
 
 
     private String formatDateTime(String plain) {
+        if (plain == null || plain.trim().isEmpty()) {
+            return "";
+        }
+        plain = ObservationTime.serverDigits(plain.trim());
         String dateFormat = "yyyyMMddHHmmss";
+        if (plain.isEmpty() || plain.length() > dateFormat.length() || !plain.matches("\\d{4,14}")) {
+            return "";
+        }
         dateFormat = dateFormat.substring(0, plain.length());
         String stringFormat = "yyyy-MM-dd HH:mm:ss";
         stringFormat = stringFormat.substring(0, stringFormat.lastIndexOf(dateFormat.charAt(dateFormat.length() - 1)) + 1);

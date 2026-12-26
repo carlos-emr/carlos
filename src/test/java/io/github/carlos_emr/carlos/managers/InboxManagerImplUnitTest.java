@@ -360,4 +360,22 @@ class InboxManagerImplUnitTest {
         assertThat(InboxManagerImpl.visibleDocuments(1, 2, fetch, row -> row != rows.getFirst()).items())
                 .containsExactly(rows.get(3), rows.get(4));
     }
+
+    @Test
+    void shouldKeepDistinctHl7Reports_whenTheyShareAnAccessionNumber() {
+        var hl7One = labOf("HL7", "101", true);
+        var hl7Two = labOf("HL7", "102", true);
+        var mdsOne = labOf("MDS", "201", true);
+        var mdsTwo = labOf("MDS", "202", true);
+        for (var lab : List.of(hl7One, hl7Two, mdsOne, mdsTwo)) {
+            lab.dateTime = "2026-11-05 12:00:00";
+            lab.setDateObj(java.sql.Timestamp.valueOf("2026-11-05 12:00:00"));
+            lab.accessionNumber = "FAKE-SHARED-ACC";
+        }
+
+        List<LabResultData> listed = listSince("2026-01-01", hl7One, hl7Two, mdsOne, mdsTwo);
+
+        assertThat(listed).contains(hl7One, hl7Two);
+        assertThat(listed.stream().filter(lab -> "MDS".equals(lab.labType)).count()).isEqualTo(1);
+    }
 }

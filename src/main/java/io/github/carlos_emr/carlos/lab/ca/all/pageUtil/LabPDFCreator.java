@@ -666,7 +666,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
                             cell.setPaddingTop(3);
 
                             if (!"MEDITECH".equalsIgnoreCase(handler.getMsgType())) {
-                                if ((k > 0 && !anotherName && handler.getOBXIdentifier(j, k).equalsIgnoreCase(handler.getOBXIdentifier(j, k - 1)) && (obxCount > 1))
+                                if ((k > 0 && !anotherName && StringUtils.equalsIgnoreCase(handler.getOBXCode(j, k), handler.getOBXCode(j, k - 1)) && (obxCount > 1))
                                         || (obxName.equalsIgnoreCase(obrName))) {
                                     cell.setPhrase(PdfFonts.phrase("", lineFont));
                                     table.addCell(cell);
@@ -853,17 +853,14 @@ public class LabPDFCreator extends PdfPageEventHelper {
 
                             //	cell.setBorderColor(Color.white);
 
+                            int commentSpan = Math.max(1, table.getNumberOfColumns() - 1);
                             for (int l = 0; l < handler.getOBXCommentCount(j, k); l++) {
 
                                 cell.setPhrase(PdfFonts.phrase("", font));
                                 cell.setColspan(1);
                                 table.addCell(cell);
 
-                                if (handler.getMsgType().equals("ExcellerisON")) {
-                                    cell.setColspan(8);
-                                } else {
-                                    cell.setColspan(7);
-                                }
+                                cell.setColspan(commentSpan);
                                 cell.setPhrase(PdfFonts.phrase(handler.getOBXComment(j, k, l).replaceAll("<br\\s*/*>", "\n"), font));
                                 table.addCell(cell);
 
@@ -909,7 +906,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
 					// Every comment row spans the whole results table. The span is fixed here and
 					// set again on every pass: reading it back from the shared cell shrank it by
 					// one column per comment, so later comments shared rows and drifted.
-					int commentSpan = handler.getMsgType().equals("ExcellerisON") ? 8 : 7;
+					int commentSpan = table.getNumberOfColumns();
 					// cell.setHorizontalAlignment(Element.ALIGN_LEFT);
 					for (int k = 0; k < handler.getOBRCommentCount(j); k++) {
 						cell.setColspan(commentSpan);
@@ -950,7 +947,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
                                 cell.setColspan(1);
                                 cell.setPhrase(PdfFonts.phrase("", font));
                                 table.addCell(cell);
-                                cell.setColspan(commentSpan - 1);
+                                cell.setColspan(Math.max(1, commentSpan - 1));
                                 cell.setPhrase(PdfFonts.phrase(handler.getOBRComment(j, k)
                                         .replaceAll("<br\\s*/*>", "\n"), font));
                             }

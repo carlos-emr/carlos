@@ -879,7 +879,7 @@ public class ExcellerisOntarioHandler implements MessageHandler {
             var obx = msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i).getOBXNTE(j).getOBX();
             return MessageHandler.abnormalFlags(obx.getAbnormalFlags());
         } catch (Exception e) {
-            logger.error("Error retrieving obx abnormal flag", e);
+            logger.error("Error retrieving obx abnormal flag: {}", LogSafe.exceptionTrace(e));
             return ("");
         }
     }

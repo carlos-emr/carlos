@@ -334,10 +334,8 @@ public class MDSHandler implements MessageHandler {
     }
 
     public boolean isOBXAbnormal(int i, int j) {
-        if (getOBXAbnormalFlag(i, j).equals(""))
-            return (false);
-        else
-            return (true);
+        String flag = MessageHandler.effectiveFlag(getOBXAbnormalFlag(i, j));
+        return !flag.isEmpty() && !"N".equals(flag);
     }
 
     public String getOBXAbnormalFlag(int i, int j) {

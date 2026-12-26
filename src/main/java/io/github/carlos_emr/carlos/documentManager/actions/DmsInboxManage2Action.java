@@ -519,6 +519,7 @@ public class DmsInboxManage2Action extends ActionSupport {
 
         ArrayList<LabResultData> labdocs = new ArrayList<>();
         boolean documentPageOccupied = false;
+        boolean labPageOccupied = false;
         boolean hospitalReportPageOccupied = false;
         boolean inboxDocumentsIncomplete = false;
         Date oldestLab = null;
@@ -576,13 +577,17 @@ public class DmsInboxManage2Action extends ActionSupport {
                     startDate,
                     endDate);
             if (labs != null) {
+                labPageOccupied = !labs.isEmpty();
                 for (LabResultData lab : labs) {
-                    if (lab != null && lab.getDateObj() != null
+                    if (lab == null) {
+                        continue;
+                    }
+                    if (lab.getDateObj() != null
                             && (oldestLab == null || oldestLab.compareTo(lab.getDateObj()) > 0)) {
                         oldestLab = lab.getDateObj();
                     }
+                    labdocs.add(lab);
                 }
-                labdocs.addAll(labs);
             }
         }
 
@@ -622,7 +627,7 @@ public class DmsInboxManage2Action extends ActionSupport {
         // Rows this user may not see still took places on this database page, so an empty result
         // is not the end of the inbox: the next offset can hold rows they may see. Page.jsp keeps
         // the infinite scroll going instead of reporting no more reports (Inbox Hub does the same).
-        if ((documentPageOccupied || hospitalReportPageOccupied) && labdocs.isEmpty()) {
+        if ((documentPageOccupied || labPageOccupied || hospitalReportPageOccupied) && labdocs.isEmpty()) {
             request.setAttribute("inboxPageFiltered", true);
         }
         // An int count cannot carry CR/LF; the taint rule cannot model that.

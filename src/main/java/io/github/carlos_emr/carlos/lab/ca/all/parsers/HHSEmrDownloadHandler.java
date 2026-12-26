@@ -31,9 +31,16 @@
 package io.github.carlos_emr.carlos.lab.ca.all.parsers;
 
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.apache.logging.log4j.Logger;
@@ -56,6 +63,17 @@ import ca.uhn.hl7v2.validation.impl.NoValidation;
  * @author wrighd
  */
 public class HHSEmrDownloadHandler extends DefaultGenericHandler implements MessageHandler {
+
+    private static final List<DateTimeFormatter> HHS_DOB_FORMATS = List.of(
+            DateTimeFormatter.ofPattern("M/d/uuuu", Locale.ENGLISH).withResolverStyle(ResolverStyle.STRICT),
+            new DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern("d MMM uuuu")
+                    .toFormatter(Locale.ENGLISH).withResolverStyle(ResolverStyle.STRICT),
+            new DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern("MMM d uuuu")
+                    .toFormatter(Locale.ENGLISH).withResolverStyle(ResolverStyle.STRICT),
+            new DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern("MMM d, uuuu")
+                    .toFormatter(Locale.ENGLISH).withResolverStyle(ResolverStyle.STRICT),
+            new DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern("d-MMM-uuuu")
+                    .toFormatter(Locale.ENGLISH).withResolverStyle(ResolverStyle.STRICT));
 
     Logger logger = MiscUtils.getLogger();
     ArrayList<String> headerList = null;
@@ -88,7 +106,10 @@ public class HHSEmrDownloadHandler extends DefaultGenericHandler implements Mess
 
 
         for (int i = 0; i < getOBRCount(); i++) {
-            headerList.add(getOBRName(i));
+            String header = getOBRName(i);
+            if (!headerList.contains(header)) {
+                headerList.add(header);
+            }
         }
         logger.debug("AFTER");
         try {
@@ -112,8 +133,12 @@ public class HHSEmrDownloadHandler extends DefaultGenericHandler implements Mess
         return headerList;
     }
 
+    @Override
     public String getObservationHeader(int i, int j) {
-        return headerList.get(i);
+        if (i < 0 || i >= getOBRCount()) {
+            return "";
+        }
+        return getOBRName(i);
     }
 
     private void findOBX(Group group, ArrayList<Structure> list) throws Exception {
@@ -270,7 +295,22 @@ public class HHSEmrDownloadHandler extends DefaultGenericHandler implements Mess
             //empty
         }
 
-        return super.getOBRName(i) + addToEnd;
+        String baseName = super.getOBRName(i);
+        if (baseName.isEmpty() && i >= 0) {
+            try {
+                Structure[] orders = ((Group) terser.getFinder().getRoot().get("RESPONSE")).getAll("ORDER_OBSERVATION");
+                if (i < orders.length && orders[i] instanceof Group orderGroup) {
+                    Segment obr = (Segment) orderGroup.get("OBR");
+                    baseName = getString(Terser.get(obr, 4, 0, 2, 1));
+                    if (baseName.isEmpty()) {
+                        baseName = getString(Terser.get(obr, 4, 0, 1, 1));
+                    }
+                }
+            } catch (Exception e) {
+                // Keep empty baseName when the message has no structured RESPONSE/ORDER_OBSERVATION group.
+            }
+        }
+        return baseName + addToEnd;
     }
 
     public String getOBRIdentifier(int i) {
@@ -525,17 +565,23 @@ public class HHSEmrDownloadHandler extends DefaultGenericHandler implements Mess
 //        }
 //    }
 //
+    @Override
     public String getDOB() {
-        String dob = "", year = "", mon = "", day = "";
+        String dob = "";
 
         try {
             dob = getString(terser.get("/.PID-7-1"));
-            Date date = new Date(dob);
-            year = UtilDateUtilities.justYear(date);
-            mon = UtilDateUtilities.justMonth(date);
-            day = UtilDateUtilities.justDay(date);
-
-            return (formatDateTime(year + mon + day));
+            if (!dob.isEmpty()) {
+                for (DateTimeFormatter formatter : HHS_DOB_FORMATS) {
+                    try {
+                        LocalDate date = LocalDate.parse(dob, formatter);
+                        return date.format(DateTimeFormatter.ISO_LOCAL_DATE);
+                    } catch (DateTimeParseException ignored) {
+                        // Try the next legacy HHS date format before falling back to HL7 parsing.
+                    }
+                }
+            }
+            return birthDateAsSent(dob);
         } catch (Exception e) {
             // Left blank, the birth date would not be compared when the report is filed.
             return birthDateAsSent(dob);

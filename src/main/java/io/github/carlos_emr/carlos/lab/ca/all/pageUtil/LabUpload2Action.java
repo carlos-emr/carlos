@@ -383,8 +383,8 @@ public class LabUpload2Action extends ActionSupport implements UploadedFilesAwar
             }
 
         } catch (Exception e) {
-            logger.debug("Could not validate signature: " + e);
-            MiscUtils.getLogger().error("Error", e);
+            logger.debug("Could not validate signature: {}", LogSafe.exceptionTrace(e));
+            MiscUtils.getLogger().error("Error validating signature: {}", LogSafe.exceptionTrace(e));
             return (false);
         }
     }

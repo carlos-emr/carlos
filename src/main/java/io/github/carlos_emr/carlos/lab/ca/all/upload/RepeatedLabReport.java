@@ -51,7 +51,14 @@ public final class RepeatedLabReport {
         for (Hl7TextInfo earlier : possibleRepeats(report)) {
             Hl7TextMessage message = messages.find(earlier.getLabNumber());
             if (message == null || !type.equals(message.getType())) continue;
-            String stored = new String(Base64.getMimeDecoder().decode(message.getBase64EncodedeMessage()), StandardCharsets.UTF_8);
+            String encoded = message.getBase64EncodedeMessage();
+            if (encoded == null || encoded.isBlank()) continue;
+            String stored;
+            try {
+                stored = new String(Base64.getMimeDecoder().decode(encoded), StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException invalidBase64) {
+                continue;
+            }
             if (content.equals(Hl7Utils.reportContentIdentity(stored))) {
                 OscarAuditLogger.getInstance().log(loggedInInfo, "Lab", "Skip",
                         "Duplicate lab skipped - already stored as lab " + message.getId());

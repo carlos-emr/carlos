@@ -108,7 +108,8 @@ class RepeatedAbnormalFlagsUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @CsvSource({
             "MEDITECH, N~N, N, false", "IHA, N~N, N, false", "IHAPOI, N~N, N, false", "CDL, N~N, N, false",
-            "TRUENORTH, N~N, N, false", "SPIRE, N~N, N, false", "BIOTEST, N~N, N, false",
+            "TRUENORTH, N~N, N, false", "SPIRE, N~N, N, false", "BIOTEST, N~N, N, false", "MDS, N~N, N, false",
+            "MDS, N, N, false",
             "MEDITECH, '', U, false", "IHA, '', U, false", "IHAPOI, '', U, false", "CDL, '', U, false",
             "TRUENORTH, '', U, false", "SPIRE, '', U, false", "BIOTEST, '', U, false", "MDS, '', U, false",
             // A code outside the common list counts for some feeds and not for others.

@@ -50,11 +50,14 @@ public final class ReferenceRange {
      *         the range has none
      */
     public static String[] split(String refRangeTxt) {
-        refRangeTxt = refRangeTxt.trim();
         String[] refRange = {"", "", ""};
+        if (refRangeTxt == null) {
+            return refRange;
+        }
+        refRangeTxt = refRangeTxt.trim();
         String numeric = "-. 0123456789";
         boolean textual = false;
-        if (refRangeTxt == null || refRangeTxt.length() == 0) return refRange;
+        if (refRangeTxt.isEmpty()) return refRange;
 
         for (int i = 0; i < refRangeTxt.length(); i++) {
             if (!numeric.contains(refRangeTxt.subSequence(i, i + 1))) {

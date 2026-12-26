@@ -524,9 +524,10 @@ href="${pageContext.request.contextPath}/oscarMDS/SearchPatient?labType=BCP&amp;
                             PathnetLabTest.LabResult thisResult = (PathnetLabTest.LabResult) labs.get(l);
                             //PATHL7LabTest.LabResult thisResult = (PATHL7LabTest.LabResult) labs.get(l);
                             String lineClass = "NormalRes";
-                            if (thisResult.abn != null && (thisResult.abn.equals("A") || thisResult.abn.startsWith("H"))) {
+                            String abnFlag = thisResult.abn != null ? thisResult.abn.trim() : "";
+                            if (abnFlag.startsWith("A") || abnFlag.startsWith("H") || abnFlag.equals(">")) {
                                 lineClass = "AbnormalRes";
-                            } else if (thisResult.abn != null && thisResult.abn.equals("L")) {
+                            } else if (abnFlag.startsWith("L") || abnFlag.equals("<")) {
                                 lineClass = "HiLoRes";
                             }
                             if (thisResult.isLabResult()) {
@@ -614,7 +615,7 @@ href="${pageContext.request.contextPath}/oscarMDS/SearchPatient?labType=BCP&amp;
                             <% if (request.getParameter("providerNo") != null && lab.isReportFound() /*&& ! mDSSegmentData.getAcknowledgedStatus(request.getParameter("providerNo")) */) { %>
                             <input type="submit"
                                    value="<fmt:message key="oscarMDS.segmentDisplay.btnAcknowledge"/>"
-                                   onclick="getComment()"> <% } %> <input type="button"
+                                   onclick="return getComment();"> <% } %> <input type="button"
                                                                           class="smallButton"
                                                                           value="<fmt:message key="oscarMDS.index.btnForward"/>"
                                                                           onClick="popupStart(397, 700, '<%= request.getContextPath() %>/oscarMDS/ViewSelectProvider', 'providerselect')">

@@ -70,7 +70,7 @@ public class LegacyLabInboxDao {
                         + "LEFT JOIN hl7_pid pid ON pid.message_id = plr.lab_no ",
                 "msh.date_time_of_message", null, "message.date_time",
                 "plr.lab_no IN (SELECT p.message_id FROM hl7_pid p JOIN hl7_obr obr ON obr.pid_id = p.pid_id"
-                        + " JOIN hl7_obx obx ON obx.obr_id = obr.obr_id WHERE obx.abnormal_flags IN ('A', 'H', 'HH', 'L'))",
+                        + " JOIN hl7_obx obx ON obx.obr_id = obr.obr_id WHERE obx.abnormal_flags IN ('A', 'AA', 'H', 'HH', 'L', 'LL', '<', '>'))",
                 "pid.patient_name", "pid.patient_name", "pid.external_id");
 
         private final String labType;

@@ -210,9 +210,11 @@ public class PhsStarHandler extends BasePhsStarHandler {
         demo.setFirstName(getFirstName());
         demo.setAddress(getAddress());
         Date dob = this.convertToDate(getDateOfBirth());
-        Calendar cal = Calendar.getInstance();
-        cal.setTime(dob);
-        demo.setBirthDay(cal);
+        if (dob != null) {
+            Calendar cal = Calendar.getInstance();
+            cal.setTime(dob);
+            demo.setBirthDay(cal);
+        }
         demo.setCity(getCity());
         demo.setPatientStatus("AC");
         var home = MachinePhoneInput.read("hl7", "demographic", "phone", demo.phoneAsNumber().stored(), extractXtnPhone(13), null);
@@ -300,9 +302,11 @@ public class PhsStarHandler extends BasePhsStarHandler {
         if (!getFirstName().isBlank()) demo.setFirstName(getFirstName());
         if (!getDateOfBirth().isBlank()) {
             Date dob = this.convertToDate(getDateOfBirth());
-            Calendar cal = Calendar.getInstance();
-            cal.setTime(dob);
-            demo.setBirthDay(cal);
+            if (dob != null) {
+                Calendar cal = Calendar.getInstance();
+                cal.setTime(dob);
+                demo.setBirthDay(cal);
+            }
         }
         updateAddress(demo);
         var home = MachinePhoneInput.read("hl7", "demographic", "phone", demo.phoneAsNumber().stored(),

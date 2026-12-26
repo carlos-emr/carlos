@@ -219,7 +219,6 @@ public class InboxManagerImpl implements InboxManager {
         HashMap<String, LabResultData> labMap = new HashMap<String, LabResultData>();
         LinkedHashMap<String, ArrayList<String>> accessionMap = new LinkedHashMap<String, ArrayList<String>>();
 
-        int accessionNumCount = 0;
         for (LabResultData result : labdocs) {
             // A report without a readable date stays in the list: it may well belong to these dates.
             Date reportDate = result.getDateObj();
@@ -237,19 +236,25 @@ public class InboxManagerImpl implements InboxManager {
             labMap.put(segmentId, result);
             ArrayList<String> labNums = new ArrayList<String>();
 
-            if (result.accessionNumber == null || result.accessionNumber.equals("")) {
+            if ("HL7".equals(result.labType) || result.accessionNumber == null
+                    || result.accessionNumber.equals("") || "null".equals(result.accessionNumber)) {
+                // An HL7 version is an independently reviewed report (matching DmsInboxManage2Action.preserveSelectedReports).
+                // Missing accessions also carry no evidence of a shared family, whatever their source.
+                String uniqueKey = "seg:" + segmentId;
+                if (!accessionMap.containsKey(uniqueKey)) {
+                    labNums.add(segmentId);
+                    accessionMap.put(uniqueKey, labNums);
+                }
+            } else if (!accessionMap.containsKey("acc:" + result.accessionNumber + result.labType)) {
                 labNums.add(segmentId);
-                accessionNumCount++;
-                accessionMap.put("noAccessionNum" + accessionNumCount + result.labType, labNums);
-            } else if (!accessionMap.containsKey(result.accessionNumber + result.labType)) {
-                labNums.add(segmentId);
-                accessionMap.put(result.accessionNumber + result.labType, labNums);
+                accessionMap.put("acc:" + result.accessionNumber + result.labType, labNums);
 
                 // Different MDS Labs may have the same accession Number if they are seperated
                 // by two years. So accession numbers are limited to matching only if their
                 // labs are within one year of eachother
             } else {
-                labNums = accessionMap.get(result.accessionNumber + result.labType);
+                String accessionKey = "acc:" + result.accessionNumber + result.labType;
+                labNums = accessionMap.get(accessionKey);
                 boolean matchFlag = false;
                 for (int j = 0; j < labNums.size(); j++) {
                     LabResultData matchingResult = labMap.get(labNums.get(j));
@@ -272,7 +277,7 @@ public class InboxManagerImpl implements InboxManager {
                 }
                 if (!matchFlag) {
                     labNums.add(segmentId);
-                    accessionMap.put(result.accessionNumber + result.labType, labNums);
+                    accessionMap.put(accessionKey, labNums);
                 }
             }
         }
