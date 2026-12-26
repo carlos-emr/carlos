@@ -10,7 +10,7 @@
             check.dataset.hasWarnings === 'true' || check.dataset.hasUnchecked === 'true';
     }
 
-    function create(form, notice) {
+    function create(form, notice, refreshInteractions) {
         let waiting = false;
         let timedOut = null;
 
@@ -22,19 +22,44 @@
 
         // Never send a modified prescription automatically, even if the user
         // added a second card while the first one's check was running.
-        const snapshot = () => new URLSearchParams(new FormData(form)).toString();
+        function snapshot() {
+            const fields = new URLSearchParams(new FormData(form));
+            fields.delete('searchString');
+            return fields.toString();
+        }
+
+        function visibleInteractions() {
+            const markers = form.querySelectorAll('#interactingDrugErrorMsg, [data-rx-interaction]');
+            return JSON.stringify(Array.from(markers, node => [node.textContent, node.title]));
+        }
+
         const pending = () => Array.from(form.querySelectorAll('[data-check-status="pending"]'));
 
         return function afterChecks(proceed) {
             if (waiting) return;
-            const checks = pending();
-            const previous = timedOut;
-            timedOut = null;
             message('');
+            if (timedOut) {
+                const previous = timedOut;
+                timedOut = null;
+                previous.observer.disconnect();
+                if (previous.draft === snapshot() &&
+                    pending().every(check => previous.checks.includes(check))) return proceed();
+            }
+
+            // Another window may have changed the patient's medication list since
+            // this card was staged. Reuse an in-flight check or refresh a settled one.
+            const interaction = form.querySelector('#interactingDrugErrorMsg');
+            let prior;
+            if (interaction && interaction.dataset.checkStatus === 'checked') {
+                prior = visibleInteractions();
+                refreshInteractions();
+                if (interaction.dataset.checkStatus !== 'pending' && needsReview(interaction)) {
+                    return message('review');
+                }
+            }
+            const checks = pending();
             if (!checks.length) return proceed();
             const draft = snapshot();
-            if (previous && previous.draft === draft &&
-                checks.every(check => previous.checks.includes(check))) return proceed();
 
             waiting = true;
             message('waiting');
@@ -45,19 +70,26 @@
             function finish(expired) {
                 const remaining = pending();
                 if (!expired && remaining.length) return;
-                observer.disconnect();
-                clearTimeout(timer);
-                waiting = false;
-                if (snapshot() !== draft || checks.some(check => !form.contains(check))) {
-                    return message('changed');
-                }
-                if (remaining.length) {
-                    timedOut = {draft, checks: remaining};
+                const changed = snapshot() !== draft || checks.some(check => !form.contains(check));
+                if (expired && remaining.length && !changed) {
+                    // Keep watching for a late warning but never auto-save after a timeout.
+                    waiting = false;
+                    timedOut = {draft, checks: remaining, observer};
                     return message('timeout');
                 }
-                if (checks.some(needsReview)) return message('review');
-                message('');
-                proceed();
+                observer.disconnect();
+                clearTimeout(timer);
+                const resume = waiting;
+                waiting = false;
+                timedOut = null;
+                if (changed) return message('changed');
+                const lateWarning = checks.some(check => needsReview(check) &&
+                    (check !== interaction || prior === undefined || prior !== visibleInteractions()));
+                if (lateWarning) return message('review');
+                if (resume) {
+                    message('');
+                    proceed();
+                }
             }
         };
     }

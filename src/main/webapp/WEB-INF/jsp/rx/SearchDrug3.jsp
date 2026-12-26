@@ -3601,7 +3601,7 @@ function retryRxCalculation(button) {
     }
 
     const afterRxChecks = RxSaveChecks.create(document.getElementById('drugForm'),
-        document.getElementById('rxSaveStatus'));
+        document.getElementById('rxSaveStatus'), () => rxInteractionCheck.refresh());
 
     // Nothing staged: warn instead of posting an empty save (#3869). The ReRx selection is left
     // intact so the prescriber can still stage it; the server also refuses an empty save, and

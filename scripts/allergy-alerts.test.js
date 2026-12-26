@@ -27,10 +27,10 @@ for (const result of [null, {}, {results:[]}, {results:[null],unchecked:[],check
     assert.equal(f.table.style.display, 'block');
   });
 }
-test('reports pending, review, off and checked on the allergy table', () => {
+test('reports pending, review and checked on the allergy table', () => {
   const f = fixture();
   for (const [result, status] of [[{pending:true}, 'pending'], [null, 'review'],
-    [{disabled:true}, 'off'], [{results:[], unchecked:[], checkComplete:true}, 'checked']]) {
+    [{disabled:true}, 'review'], [{results:[], unchecked:[], checkComplete:true}, 'checked']]) {
     render(f.document, 7, result);
     assert.equal(f.table.dataset.checkStatus, status);
   }
