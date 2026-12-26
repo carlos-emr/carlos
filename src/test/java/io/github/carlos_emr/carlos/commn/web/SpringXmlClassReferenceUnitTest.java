@@ -207,7 +207,7 @@ class SpringXmlClassReferenceUnitTest {
     }
 
     @Test
-    @DisplayName("should run Oscar jobs and report expiry during lab recovery and mobile maintenance and stop all registrations")
+    @DisplayName("should run Oscar jobs, SMART expiry and report expiry during lab recovery and mobile maintenance and stop all registrations")
     void shouldRunConfiguredJobsWhileLabRecoveryIsBusy() throws Exception {
         String taskNamespace = "http://www.springframework.org/schema/task";
         Document document = parse(RESOURCES.resolve("applicationContext.xml"));
@@ -229,7 +229,7 @@ class SpringXmlClassReferenceUnitTest {
             assertThat(tasks.put(ref, task)).as("one registration for %s", ref).isNull();
         }
         assertThat(tasks).containsOnlyKeys("labMeasurementFilingService", "mobileAdministration",
-                "reportCsvExpiry", "scopedExportDraftsExpiry");
+                "reportCsvExpiry", "scopedExportDraftsExpiry", "smartExpiryService");
 
         // Hold both background workers in flight while the real stores expire their idle payloads.
         Element recovery = tasks.get("labMeasurementFilingService");
@@ -240,6 +240,12 @@ class SpringXmlClassReferenceUnitTest {
         assertThat(maintenance.getAttribute("initial-delay")).isEqualTo("15000");
         assertThat(maintenance.getAttribute("fixed-delay")).isEqualTo("30000");
         maintenance.setAttribute("initial-delay", "0");
+        Element smartExpiry = tasks.get("smartExpiryService");
+        assertThat(smartExpiry.getAttribute("method")).isEqualTo("removeExpired");
+        assertThat(smartExpiry.getAttribute("initial-delay")).isEqualTo("60000");
+        assertThat(smartExpiry.getAttribute("fixed-delay")).isEqualTo("3600000");
+        smartExpiry.setAttribute("initial-delay", "0");
+        smartExpiry.setAttribute("fixed-delay", "10");
         for (String ref : List.of("reportCsvExpiry", "scopedExportDraftsExpiry")) {
             Element expiry = tasks.get(ref);
             assertThat(expiry.getAttribute("method")).isEqualTo("run");
@@ -250,6 +256,7 @@ class SpringXmlClassReferenceUnitTest {
         var started = new CountDownLatch(2);
         var release = new CountDownLatch(1);
         var oscarJobRan = new CountDownLatch(1);
+        var smartSwept = new CountDownLatch(1);
         var csvSwept = new CountDownLatch(1);
         var scopedSwept = new CountDownLatch(1);
         List<ScheduledFuture<?>> registered = new ArrayList<>();
@@ -278,6 +285,11 @@ class SpringXmlClassReferenceUnitTest {
                 public void recoverPendingFilings() throws InterruptedException {
                     started.countDown();
                     release.await();
+                }
+            });
+            context.getBeanFactory().registerSingleton("smartExpiryService", new Object() {
+                public void removeExpired() {
+                    if (started.getCount() == 0) smartSwept.countDown();
                 }
             });
             context.getBeanFactory().registerSingleton("mobileAdministration", new Object() {
@@ -312,6 +324,7 @@ class SpringXmlClassReferenceUnitTest {
                 assertThat(started.await(5, TimeUnit.SECONDS)).as("lab recovery and mobile maintenance started independently").isTrue();
                 context.getBean("taskScheduler", TaskScheduler.class).schedule(oscarJobRan::countDown, Instant.now());
                 assertThat(oscarJobRan.await(5, TimeUnit.SECONDS)).as("Oscar job ran while both workers were busy").isTrue();
+                assertThat(smartSwept.await(5, TimeUnit.SECONDS)).as("SMART expiry ran while both workers were busy").isTrue();
                 assertThat(csvSwept.await(5, TimeUnit.SECONDS)).as("real report store swept while both workers were busy").isTrue();
                 assertThat(scopedSwept.await(5, TimeUnit.SECONDS)).as("real scoped export store swept while both workers were busy").isTrue();
                 assertThat(ReflectionTestUtils.getField(sessionResults, "bytes")).as("scheduled removal of idle bytes").isEqualTo(0L);
@@ -325,7 +338,7 @@ class SpringXmlClassReferenceUnitTest {
         } finally {
             idleSession.invalidate();
         }
-        assertThat(registered).hasSize(4).doesNotContainNull().allMatch(ScheduledFuture::isCancelled);
+        assertThat(registered).hasSize(5).doesNotContainNull().allMatch(ScheduledFuture::isCancelled);
     }
 
     @Test
