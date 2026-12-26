@@ -119,7 +119,7 @@ public final class RxInteractionWarnings2Action extends ActionSupport {
      */
     private static Collection<CurrentDrug> activeMedications(int demographicNo) {
         return Arrays.stream(new RxPrescriptionData().getActivePrescriptionsByPatient(demographicNo))
-                .filter(rx -> rx.isValidAtcCode() || !rx.isCustomNote())
+                .filter(rx -> !rx.isCustomNote())
                 .map(rx -> new CurrentDrug(rx.getAtcCode(), rx.getPrescribingName()))
                 .toList();
     }

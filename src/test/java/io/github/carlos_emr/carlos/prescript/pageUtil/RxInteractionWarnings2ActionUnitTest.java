@@ -170,7 +170,9 @@ class RxInteractionWarnings2ActionUnitTest {
     void shouldReportTheCatalogueLimit_whenCheckingTheCompleteMedicationList(int count) throws Exception {
         stageCipro();
         request.setParameter("demographicNo", String.valueOf(PATIENT));
-        currentMedications = IntStream.range(1, count).mapToObj(i -> new CurrentDrug("A" + i, "Drug " + i)).toList();
+        currentMedications = new ArrayList<>();
+        IntStream.range(1, count).forEach(i -> currentMedications.add(new CurrentDrug("A" + i, "Drug " + i)));
+        currentMedications.add(new CurrentDrug(null, "Synthetic cream"));
         try (var clients = mockConstruction(SimpleXmlRpcClient.class, (client, context) ->
                 when(client.execute(eq("fetch"), any())).thenAnswer(call -> {
                     Vector<?> parameters = call.getArgument(1);
@@ -185,6 +187,7 @@ class RxInteractionWarnings2ActionUnitTest {
         }
         JsonNode result = json();
         assertThat(result.get("warnings")).isEmpty();
+        assertThat(result.get("uncheckedCurrent")).extracting(JsonNode::asText).containsExactly("Synthetic cream");
         if (count == 128) {
             assertThat(result.get("status").asText()).isEqualTo("checked");
             assertThat(result.has("maxCodes")).isFalse();
@@ -239,19 +242,24 @@ class RxInteractionWarnings2ActionUnitTest {
         note.setCustomNote(true);
         Drug coded = medication(6, "Coded");
         coded.setAtc(CIPRO); // Already on the staged card, so there is still only one distinct code.
+        Drug codedNote = medication(7, "A note with a code");
+        codedNote.setCustomNote(true);
+        codedNote.setAtc(THEOPHYLLINE);
         DrugDao drugs = mock(DrugDao.class);
-        when(drugs.findByDemographicId(PATIENT)).thenReturn(List.of(custom, imported, stopped, expired, note, coded));
+        when(drugs.findByDemographicId(PATIENT)).thenReturn(List.of(custom, imported, stopped, expired, note, coded, codedNote));
         DemographicExtDao settings = mock(DemographicExtDao.class);
         DemographicExt high = new DemographicExt();
         high.setValue("3");
         when(settings.getLatestDemographicExt(PATIENT, RxInteractionWarningLevelResolver.PROPERTY_NAME)).thenReturn(high);
 
-        try (var spring = mockStatic(SpringUtils.class)) {
+        try (var spring = mockStatic(SpringUtils.class);
+             var clients = mockConstruction(SimpleXmlRpcClient.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(securityInfoManager);
             spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(userPropertyDao);
             spring.when(() -> SpringUtils.getBean(DemographicExtDao.class)).thenReturn(settings);
             spring.when(() -> SpringUtils.getBean(DrugDao.class)).thenReturn(drugs);
             new RxInteractionWarnings2Action().execute();
+            assertThat(clients.constructed()).as("a coded note must not trigger a drug lookup").isEmpty();
         }
 
         JsonNode json = json();
@@ -325,6 +333,7 @@ class RxInteractionWarnings2ActionUnitTest {
     @DisplayName("should answer unavailable when DrugRef cannot be asked")
     void shouldReturnUnavailable_whenDrugRefFails() throws Exception {
         stageCipro();
+        currentMedications = List.of(new CurrentDrug(null, "Synthetic cream"), new CurrentDrug(THEOPHYLLINE, "Theophylline"));
         request.setParameter("demographicNo", String.valueOf(PATIENT));
         RxInteractionWarnings2Action failing = new RxInteractionWarnings2Action(securityInfoManager,
                 new RxInteractionWarningLevelResolver(userPropertyDao, mock(DemographicExtDao.class)),
@@ -335,6 +344,7 @@ class RxInteractionWarnings2ActionUnitTest {
         failing.execute();
 
         assertThat(json().get("status").asText()).isEqualTo("unavailable");
+        assertThat(json().get("uncheckedCurrent")).extracting(JsonNode::asText).containsExactly("Synthetic cream");
     }
 
     @Test

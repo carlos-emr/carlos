@@ -142,7 +142,9 @@ class RxInteractionWarningServiceUnitTest {
         assertThat(lookup.calls).containsExactly(List.of(CIPRO, THEOPHYLLINE));
 
         assertThat(service.check(RxInteractionWarningLevelResolver.NONE, cards, current).uncheckedCurrent()).isEmpty();
-        assertThat(new RxInteractionWarningService(codes -> null).check(0, cards, current).uncheckedCurrent()).isEmpty();
+        Result unavailable = new RxInteractionWarningService(codes -> null).check(0, cards, current);
+        assertThat(unavailable.status()).isEqualTo(Status.UNAVAILABLE);
+        assertThat(unavailable.uncheckedCurrent()).containsExactly("Synthetic cream", "");
     }
 
     @Test
