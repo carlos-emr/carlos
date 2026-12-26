@@ -61,6 +61,7 @@ import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2H
 import io.github.carlos_emr.carlos.form.service.FormXmlImportService;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.JDBCUtil;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
@@ -77,6 +78,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 import javax.sql.DataSource;
+import javax.xml.parsers.ParserConfigurationException;
 import org.apache.struts2.ServletActionContext;
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
@@ -280,6 +282,19 @@ class OriginalWritersMariaDbIntegrationTest {
             }
             assertThat(files).isEmptyDirectory();
             assertThat(rows("formRourke2009", PATIENT)).hasSize(2);
+            int durable;
+            try (var xml = mockStatic(JDBCUtil.class)) {
+                xml.when(() -> JDBCUtil.formDocument(any())).thenThrow(new ParserConfigurationException());
+                durable = form.saveFormRecord(fields);
+                xml.verify(() -> JDBCUtil.formDocument(any()));
+            }
+            assertThat(durable).isGreaterThan(second);
+            assertThat(visits.readVisit(PATIENT, durable)).containsEntry("c_birthRemarks", "FAKE revision");
+            assertThat(files).isEmptyDirectory();
+            // A stale retry must not append again. A new edit uses the acknowledged durable ID.
+            assertThatThrownBy(() -> form.saveFormRecord(fields)).isInstanceOf(StaleFormRevisionException.class);
+            assertThat(rows("formRourke2009", PATIENT)).hasSize(3);
+            fields.setProperty("formId", Integer.toString(durable));
             int archived = form.saveFormRecord(fields);
             fields.setProperty("formId", Integer.toString(archived));
             try (var snapshots = Files.list(files)) {
@@ -290,7 +305,7 @@ class OriginalWritersMariaDbIntegrationTest {
         }
         savedByTheEngine("formRourke2009");
         assertThatThrownBy(() -> form.saveFormRecord(fields)).isInstanceOf(StaleFormRevisionException.class);
-        assertThat(rows("formRourke2009", PATIENT)).hasSize(3);
+        assertThat(rows("formRourke2009", PATIENT)).hasSize(4);
     }
 
     /** One transaction for the whole archive: the forms before the refused one are not stored either. */

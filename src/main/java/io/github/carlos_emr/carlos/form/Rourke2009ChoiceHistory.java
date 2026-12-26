@@ -24,6 +24,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.form.model.FormRourke2009;
 import io.github.carlos_emr.carlos.util.JDBCUtil;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.Column;
 import jakarta.persistence.EntityManager;
@@ -88,7 +89,10 @@ public final class Rourke2009ChoiceHistory {
                 + " FROM formRourke2009 WHERE demographic_no = ?"
                 + (latest ? " ORDER BY ID DESC LIMIT 1 FOR UPDATE" : " AND ID = ?"), Tuple.class).setParameter(1, patient);
         if (!latest) query.setParameter(2, id);
-        var row = (Tuple) query.getSingleResultOrNull();
+        return values(columns, (Tuple) query.getSingleResultOrNull());
+    }
+
+    private static Map<String, String> values(List<LegacyFormColumns.Column> columns, Tuple row) {
         Map<String, String> result = new LinkedHashMap<>();
         if (row != null) {
             for (var column : columns) result.put(column.name(), Objects.toString(row.get(column.name()), null));
@@ -127,12 +131,28 @@ public final class Rourke2009ChoiceHistory {
         var inputs = columns.stream().filter(column -> !column.name().equalsIgnoreCase("ID")).toList();
         var fields = String.join(",", inputs.stream().map(LegacyFormColumns.Column::quoted).toList());
         var bindings = String.join(",", Collections.nCopies(inputs.size(), "?"));
-        String prefix = LegacyFormColumns.isH2(em) ? "" : "SET STATEMENT sql_mode='STRICT_ALL_TABLES,ALLOW_INVALID_DATES' FOR ";
-        var insert = em.createNativeQuery(prefix + "INSERT INTO formRourke2009 (" + fields + ") VALUES (" + bindings + ")");
+        boolean h2 = LegacyFormColumns.isH2(em);
+        String prefix = h2 ? "" : "SET STATEMENT sql_mode='STRICT_ALL_TABLES,ALLOW_INVALID_DATES' FOR ";
+        String statement = prefix + "INSERT INTO formRourke2009 (" + fields + ") VALUES (" + bindings + ")";
+        boolean durable = !h2 && archive != null && requiresReturning(em);
+        var insert = durable ? em.createNativeQuery(statement + " RETURNING " + LegacyFormColumns.projection(em, columns), Tuple.class)
+                : em.createNativeQuery(statement);
         for (int i = 0; i < inputs.size(); i++) {
             var column = inputs.get(i);
             Object value = retained.containsKey(column.name()) ? retained.get(column.name()) : input(column, posted, archive);
             insert.setParameter(i + 1, value);
+        }
+        if (durable) {
+            // Aria and MyISAM cannot undo this insert. Obtain the ID and snapshot in that same statement.
+            Tuple saved = (Tuple) insert.getSingleResult();
+            int id = Integer.parseInt(saved.get("ID").toString());
+            try {
+                scheduleCopy(archive, values(columns, saved));
+            } catch (RuntimeException | ParserConfigurationException failure) {
+                // Match NativeFormArchive's optional-copy policy. Retrying a durable insert could duplicate a visit.
+                MiscUtils.getLogger().error("Unable to prepare XML for a saved Rourke visit ({})", failure.getClass().getSimpleName());
+            }
+            return id;
         }
         if (insert.executeUpdate() != 1) throw new FormStorageUnavailableException();
         String sql = FrmRecordHelp.lastInsertedIdSql(CarlosProperties.getInstance().getProperty("db_type", ""));
@@ -140,10 +160,7 @@ public final class Rourke2009ChoiceHistory {
         if (id <= 0) throw new FormStorageUnavailableException();
         if (archive != null) {
             try {
-                var row = visit(em, columns, patient, id, false);
-                String storedTime = row.get("formEdited");
-                if (storedTime == null || !archive.timestamp().equals(Timestamp.valueOf(storedTime))) throw new FormStorageUnavailableException();
-                archive.afterCommit(JDBCUtil.formDocument(row));
+                scheduleCopy(archive, visit(em, columns, patient, id, false));
             } catch (ParserConfigurationException failure) {
                 throw new IllegalStateException(failure);
             }
@@ -158,20 +175,28 @@ public final class Rourke2009ChoiceHistory {
                 .setParameter(1, patient).setParameter(2, now).getResultList()) {
             occupied.add(value instanceof LocalDateTime time ? Timestamp.valueOf(time) : (Date) value);
         }
-        // The SELECT above pins the table definition. A wide Aria/MyISAM visit survives rollback,
-        // so an INSERT trigger must not be able to invalidate the reserved archive identity after writing.
-        if (!LegacyFormColumns.isH2(em)) {
-            var safe = em.createNativeQuery("""
-                    SELECT 1 FROM information_schema.TABLES t
-                     WHERE t.TABLE_SCHEMA = DATABASE() AND t.TABLE_NAME = ? AND t.TABLE_TYPE = 'BASE TABLE'
-                       AND (t.ENGINE = 'InnoDB' OR NOT EXISTS (
-                            SELECT 1 FROM information_schema.TRIGGERS g
-                             WHERE g.EVENT_OBJECT_SCHEMA = t.TABLE_SCHEMA AND g.EVENT_OBJECT_TABLE = t.TABLE_NAME
-                               AND g.EVENT_MANIPULATION = 'INSERT'))
-                    """).setParameter(1, TABLE).getResultList();
-            if (safe.size() != 1) throw new FormStorageUnavailableException();
-        }
         return NativeFormArchive.reserve(TABLE, patient, now, occupied);
+    }
+
+    private static void scheduleCopy(NativeFormArchive archive, Map<String, String> row) throws ParserConfigurationException {
+        String storedTime = row.get("formEdited");
+        if (storedTime == null || !archive.timestamp().equals(Timestamp.valueOf(storedTime))) throw new FormStorageUnavailableException();
+        archive.afterCommit(JDBCUtil.formDocument(row));
+    }
+
+    // The reservation query pins the table definition. Reject triggers that could change the edit
+    // time after an irreversible insert. Transactional tables can still roll the entire visit back.
+    private static boolean requiresReturning(EntityManager em) {
+        var engines = em.createNativeQuery("""
+                SELECT t.ENGINE FROM information_schema.TABLES t
+                 WHERE t.TABLE_SCHEMA = DATABASE() AND t.TABLE_NAME = ? AND t.TABLE_TYPE = 'BASE TABLE'
+                   AND (t.ENGINE = 'InnoDB' OR NOT EXISTS (
+                        SELECT 1 FROM information_schema.TRIGGERS g
+                         WHERE g.EVENT_OBJECT_SCHEMA = t.TABLE_SCHEMA AND g.EVENT_OBJECT_TABLE = t.TABLE_NAME
+                           AND g.EVENT_MANIPULATION = 'INSERT'))
+                """).setParameter(1, TABLE).getResultList();
+        if (engines.size() != 1) throw new FormStorageUnavailableException();
+        return !"InnoDB".equals(engines.getFirst());
     }
 
     private static Object input(LegacyFormColumns.Column column, Properties posted, NativeFormArchive archive) {

@@ -19,7 +19,6 @@
  */
 package io.github.carlos_emr.carlos.form.engine.store;
 
-import io.github.carlos_emr.carlos.form.model.nativeforms.NativeFormDraft;
 import jakarta.persistence.Query;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
