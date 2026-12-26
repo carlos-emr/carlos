@@ -39,6 +39,8 @@ import io.github.carlos_emr.carlos.prescript.data.RxSatelliteClinicAddress;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
+import io.github.carlos_emr.carlos.utility.DigitalSignatureUtils;
+import io.github.carlos_emr.carlos.utility.QrCodeUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
@@ -47,6 +49,16 @@ import io.github.carlos_emr.carlos.web.PrescriptionQrCodeUIBean;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.contentstream.operator.Operator;
+import org.apache.pdfbox.cos.COSBase;
+import org.apache.pdfbox.cos.COSName;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.pdfbox.text.TextPosition;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -64,7 +76,10 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletConfig;
 import org.springframework.mock.web.MockServletContext;
 
+import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.util.ArrayList;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import javax.imageio.ImageIO;
@@ -245,6 +260,11 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     private void serviceWithQrCode(MockHttpServletRequest request,
             MockHttpServletResponse response, java.util.function.Consumer<MockedStatic<PrescriptionQrCodeUIBean>> check)
             throws Exception {
+        serviceWithQrCode(request, response, tinyPng(), check);
+    }
+
+    private void serviceWithQrCode(MockHttpServletRequest request, MockHttpServletResponse response,
+            byte[] qr, java.util.function.Consumer<MockedStatic<PrescriptionQrCodeUIBean>> check) throws Exception {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
@@ -252,14 +272,114 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
             qrCodeMock.when(() -> PrescriptionQrCodeUIBean.isPrescriptionQrCodeEnabledForProvider("999998"))
-                    .thenReturn(true);
+                    .thenReturn(qr != null);
             qrCodeMock.when(() -> PrescriptionQrCodeUIBean.getPrescriptionHl7QrCodeImage(anyInt()))
-                    .thenReturn(tinyPng());
+                    .thenReturn(qr);
             FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
             servlet.init(new MockServletConfig(new MockServletContext()));
             servlet.service(request, response);
             check.accept(qrCodeMock);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PageSize.LETTER", "PageSize.A4", "PageSize.A6", "PageSize.HALFLETTER"})
+    void shouldKeepSignatureClearOfTextAndQrCode_onEveryPage(String paper) throws Exception {
+        stubStoredSignature();
+        when(securityInfoManager.hasPrivilege(any(), eq("_rx"), eq(SecurityInfoManager.WRITE), isNull()))
+                .thenReturn(true);
+        byte[] qr = QrCodeUtils.toSingleQrCodePng("Synthetic prescription", ErrorCorrectionLevel.M, 2);
+        String drug = "Ramipril 10 mg\nTake 1 capsule daily for 30 days\nQty:30 Repeats:3\n\n";
+        for (int count : new int[] {1, 3, 6, 10, 14}) {
+            MockHttpServletRequest request = createPreviewRequest();
+            request.setParameter("rxPageSize", paper);
+            request.setParameter("rx", drug.repeat(count));
+            if (count == 3) {
+                request.setParameter("additNotes", "Blister pack, no childproof caps, deliver to the side door");
+            }
+            if (count == 6) {
+                request.setParameter("rxReprint", "true");
+                request.setParameter("origPrintDate", "2026-05-12");
+                request.setParameter("numPrints", "2");
+            }
+            boolean pad = count == 3 || count == 14;
+            if (pad) {
+                var session = request.getSession();
+                String key = DigitalSignatureUtils.issue(session, "999998", ModuleType.PRESCRIPTION, DEMOGRAPHIC_NO);
+                DigitalSignatureUtils.find(session, "999998", key).write(otherPng());
+                request.setParameter("imgFile", key);
+            }
+            boolean printQr = count >= 10;
+            var response = new MockHttpServletResponse();
+            serviceWithQrCode(request, response, printQr ? qr : null, ignored -> { });
+            try (var pdf = Loader.loadPDF(response.getContentAsByteArray())) {
+                String text = new PDFTextStripper().getText(pdf);
+                assertThat(StringUtils.countMatches(text, "Repeats:3")).isEqualTo(count);
+                if (count == 3) {
+                    assertThat(text).contains("door");
+                }
+                if (count == 6) {
+                    assertThat(text).contains("2026-05-12");
+                }
+                for (int page = 1; page <= pdf.getNumberOfPages(); page++) {
+                    assertSignatureClear(pdf, page, pad ? 8 : 4, printQr && page == pdf.getNumberOfPages());
+                }
+            }
+        }
+    }
+
+    @Test
+    void shouldKeepPrescriptionText_whenPrintingWithoutSignature() throws Exception {
+        stubStoredSignature();
+        when(digitalSignatureManager.getDigitalSignatureMetadata(SIGNATURE_ID)).thenReturn(null);
+        MockHttpServletRequest request = createPreviewRequest();
+        request.setParameter("rx", "Ramipril 10 mg\nQty:30 Repeats:3");
+        request.setParameter("additNotes", "Deliver to side door");
+        var response = new MockHttpServletResponse();
+        String comment = CarlosProperties.getInstance().getProperty("DEFAULT_FAX_COVERPAGE_COMMENT");
+        try {
+            CarlosProperties.getInstance().setProperty("DEFAULT_FAX_COVERPAGE_COMMENT", "");
+            serviceWithQrCode(request, response, null, ignored -> { });
+        } finally {
+            restoreProperty("DEFAULT_FAX_COVERPAGE_COMMENT", comment);
+        }
+        try (var pdf = Loader.loadPDF(response.getContentAsByteArray())) {
+            assertThat(new PDFTextStripper().getText(pdf)).contains("Ramipril 10 mg", "Repeats:3", "Deliver to side door");
+            assertThat(pdf.getPage(0).getResources().getXObjectNames()).isEmpty();
+        }
+    }
+
+    /** Inspect painted image bounds as well as glyphs. Covered text still extracts correctly. */
+    private static void assertSignatureClear(PDDocument pdf, int page, int signaturePixels, boolean hasQr) throws IOException {
+        List<Rectangle2D> text = new ArrayList<>();
+        List<Rectangle2D> signatures = new ArrayList<>();
+        List<Rectangle2D> codes = new ArrayList<>();
+        PDFTextStripper stripper = new PDFTextStripper() {
+            @Override
+            protected void processTextPosition(TextPosition glyph) {
+                text.add(new Rectangle2D.Float(glyph.getX(), glyph.getY() - glyph.getHeight(),
+                        glyph.getWidth(), glyph.getHeight() + 2));
+            }
+
+            @Override
+            protected void processOperator(Operator op, List<COSBase> args) throws IOException {
+                if ("Do".equals(op.getName()) && getResources().getXObject((COSName) args.get(0)) instanceof PDImageXObject image) {
+                    var matrix = getGraphicsState().getCurrentTransformationMatrix();
+                    float top = getCurrentPage().getMediaBox().getHeight() - matrix.getTranslateY() - matrix.getScaleY();
+                    var bounds = new Rectangle2D.Float(matrix.getTranslateX(), top, matrix.getScaleX(), matrix.getScaleY());
+                    (image.getWidth() == signaturePixels ? signatures : codes).add(bounds);
+                }
+                super.processOperator(op, args);
+            }
+        };
+        stripper.setStartPage(page);
+        stripper.setEndPage(page);
+        stripper.getText(pdf);
+        assertThat(signatures).as("signature on page %d", page).hasSize(1);
+        Rectangle2D signature = signatures.getFirst();
+        assertThat(signature.getMaxY()).isLessThan(pdf.getPage(page - 1).getMediaBox().getHeight());
+        assertThat(text).isNotEmpty().noneMatch(signature::intersects);
+        assertThat(codes).hasSize(hasQr ? 1 : 0).allMatch(code -> code.getMaxY() < signature.getMinY());
     }
 
     /** The print path's refusal of a prescription it may not render: a 404 with nothing rendered. */
