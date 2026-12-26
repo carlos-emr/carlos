@@ -213,7 +213,8 @@ jobs:
               cp src/test/resources/over_ride_config.properties.template src/test/resources/over_ride_config.properties
             fi
             echo "Running Tests (JUnit 5 with H2)"
-            /workspace/.github/actions/dev-container/bin/mvn -B -ntp test
+            # Each fork has its own H2 database and up to 2 GiB of heap. Leave room for Maven and native memory.
+            /workspace/.github/actions/dev-container/bin/mvn -B -ntp test -Dtest.forkCount=2
           '
 
       - name: Validate CARLOS EMR Ontario outgoing files from 10,000 fictional H2 claims
