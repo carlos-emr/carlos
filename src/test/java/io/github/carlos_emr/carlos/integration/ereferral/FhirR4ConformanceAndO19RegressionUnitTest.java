@@ -227,7 +227,9 @@ class FhirR4ConformanceAndO19RegressionUnitTest {
                 "src/main/webapp/js/custom/ocean/conreq.js")) {
             Path p = Path.of(jsFile);
             assertThat(p).exists();
+            // REUSE-IgnoreStart
             assertThat(Files.readString(p)).contains("SPDX-License-Identifier: AGPL-3.0-or-later");
+            // REUSE-IgnoreEnd
         }
         assertThat(Path.of("src/main/java/io/github/carlos_emr/carlos/cleanroom/CleanRoomPendingAction.java"))
                 .doesNotExist();

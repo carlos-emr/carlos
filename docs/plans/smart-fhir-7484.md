@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Copyright (c) 2026 CARLOS Contributors -->
+
 # Pan-Canadian SMART and FHIR R4 delivery plan
 
 [Issue #7484](https://github.com/carlos-emr/carlos/issues/7484) tracks the full rollout. The release/2026.08 milestone is Phase 1. MariaDB remains the clinical source of truth. Requests continue through the terminal SMART filter, CARLOS services and JPA. Keep the AGPL-3.0-or-later boundary and the existing HAPI R4 structures and JSON support.

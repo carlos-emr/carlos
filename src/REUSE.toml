@@ -364,7 +364,6 @@ SPDX-License-Identifier = "GPL-2.0-or-later"
 [[annotations]]
 path = [
   "main/resources/META-INF/services/org.mariadb.jdbc.plugin.TlsSocketPlugin",
-  "main/resources/cds-export/source-catalogue.json",
   "main/resources/patient-letter-templates/starter-letter.html",
   "main/webapp/WEB-INF/eform-assets/blank.rtl",
   "main/webapp/WEB-INF/eform-assets/clinic_letter.rtl",
@@ -374,6 +373,16 @@ path = [
 ]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# CARLOS authored the CDS catalogue and its checksum descriptor. Keep both JSON files byte-stable.
+[[annotations]]
+path = [
+  "REUSE.toml",
+  "main/resources/cds-export/source-catalogue.json",
+  "main/resources/cds-export/source-schema/clinical_source_catalogue.json",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 # CARLOS 2026 client-side CSRF helper pinned by SHA-384 subresource integrity hash in
 # src/main/webapp/WEB-INF/jspf/csrf-token.jspf; recorded here so its bytes stay unchanged.

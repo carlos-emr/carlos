@@ -30,10 +30,16 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 path = [
   "updates/update-2026-02*", "updates/update-2026-03*", "updates/update-2026-04*", "updates/update-2026-05*",
   "updates/update-2026-06*", "updates/update-2026-07*", "updates/update-2026-08*", "updates/update-2026-09*",
-  "updates/README.md", "build-demo.sh", "collation-policy.json", "drugref/**", "schema-contract/**", "REUSE.toml",
+  "updates/README.md", "build-demo.sh", "collation-policy.json", "drugref/**", "schema-contract/**",
 ]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# CARLOS recovery metadata. The ON and BC snapshots retain the licence of the shared schema.
+[[annotations]]
+path = ["REUSE.toml", "schema-contract/o19-pre-copy-transitions.json"]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 # The import utilities use long-form notices that REUSE cannot read.
 [[annotations]]
