@@ -59,8 +59,6 @@ import static org.mockito.Mockito.when;
 @Tag("prescription")
 @DisplayName("Unique prescription content")
 class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
-    private static final LocalDate TODAY = LocalDate.now();
-
     private DrugDao dao;
     private RxPrescriptionData data;
 
@@ -72,7 +70,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     private static Date daysFromToday(int days) {
-        return Date.valueOf(TODAY.plusDays(days));
+        return Date.valueOf(LocalDate.now().plusDays(days));
     }
 
     /** A current custom-name prescription with parsed (structured) instructions. */
@@ -554,8 +552,28 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(UniqueMedicationList.currentForDisplay(List.of(stopped))).isEmpty();
     }
 
+    @Test
+    void shouldExcludeStoppedMaintenanceFromCurrentCodes_whenTheLegacyQueryReturnsIt() {
+        Drug active = drug(1, "Synthetic active");
+        active.setAtc("A01AA01");
+        active.setRegionalIdentifier("12345678");
+        Drug stopped = drug(2, "Synthetic stopped");
+        stopped.setAtc("A01AA02");
+        stopped.setRegionalIdentifier("12345679");
+        stopped.setLongTerm(true);
+        stopped.setRxStatus("Suspended");
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(active, stopped));
+
+        // The legacy query supplies candidates. Both code lists check the course before including it.
+        assertThat(data.getPrescriptionsByPatientHideDeleted(1001))
+                .extracting(RxPrescriptionData.Prescription::getDrugId).containsExactly(1, 2);
+        List<?> atcCodes = data.getCurrentATCCodesByPatient(1001);
+        assertThat(atcCodes).isEqualTo(List.of("A01AA01"));
+        assertThat(data.getCurrentRegionalIdentifiersCodesByPatient(1001)).containsExactly("12345678");
+    }
+
     @ParameterizedTest
-    @CsvSource({"Legacy, 0, true", "Legacy, -1, false", ", 0, true", ", -1, false"})
+    @CsvSource({"Legacy, 1, true", "Legacy, -1, false", ", 1, true", ", -1, false"})
     void shouldUseCourseDates_whenNativeStatusIsUnknownOrAbsent(String status, int endDay, boolean expected) {
         Drug nativeDrug = drug(1, "Synthetic course");
         nativeDrug.setRxStatus(status);
