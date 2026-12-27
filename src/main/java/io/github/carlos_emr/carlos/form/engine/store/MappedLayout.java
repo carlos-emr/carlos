@@ -64,6 +64,24 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
                     Set<String> technical) {
 
     private static final String IMPORTED_NUMBER = "import_archived_";
+    static final String ARCHIVED = "archived";
+    static final String IMPORTED_ARCHIVED = IMPORTED_NUMBER + ARCHIVED;
+
+    /** The direct OSCAR marker and the importer's preserved copy are independent of a package's own restrictions. */
+    static boolean archiveMarker(String name) {
+        return ARCHIVED.equalsIgnoreCase(name) || IMPORTED_ARCHIVED.equalsIgnoreCase(name);
+    }
+
+    List<Column> archiveColumns() {
+        return record.table().columns().values().stream().filter(column -> archiveMarker(column.name())).toList();
+    }
+
+    /** Only a row this engine wrote can have no imported status in a table that preserves one. */
+    static boolean blocksEdit(String name, String value, boolean engineRow) {
+        if ("0".equals(value)) return false;
+        if (ARCHIVED.equalsIgnoreCase(name)) return true;
+        return IMPORTED_ARCHIVED.equalsIgnoreCase(name) && !(value == null && engineRow);
+    }
 
     /** Projection and matching values built together from the live relation. */
     record Selection(List<Column> columns, String statement, List<Object> values) { }

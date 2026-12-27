@@ -169,13 +169,17 @@ pair or a restore of the pre-import backup before starting over.
 ### Shared answer flags
 
 Mixed Rourke editions share the same checkbox table and can reuse the same
-numeric IDs. The CLI therefore refuses a source whose `form_boolean_value`
-holds answers of another edition, or answers without their Rourke 2017 form.
+numeric IDs. With map format 9 and carlos-ctl 1.6.2 the clinical copy of
+`form_boolean_value` requires the exact edition and an active parent in
+the reviewed 2017 or 2020 layout. Other flags are retained in
+`o19_archive.form_boolean_value` and `import_archived_form_boolean_value`.
+See [chart archives and split Pro tables](../../../docs/native-forms/import-validation.md#oscar-pro-differences).
+
 Schema map `o19map-11` archived that table instead. For a database imported
 with it, the first clinical startup still copies the answers with an exact
 edition and an imported Rourke 2017 parent, then records completion in
 `property`. It uses `import_archived_ID` and
-`import_archived_form_boolean_value`, which later maps no longer create.
+`import_archived_form_boolean_value` for that recovery.
 
 `PRESERVE_EXPRESSION_INPUTS` keeps the original Ocean queue flag
 and DHIR status alongside their live values. The derived values keep old

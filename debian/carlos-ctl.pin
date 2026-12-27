@@ -17,4 +17,4 @@ tag=1.6.2
 # gate. CI verifies that the published tag resolves to this commit and fetches
 # it directly while the tag is unpublished. Keep both fields synchronized.
 # fetch-carlos-ctl.sh requires the tag's published Debian release asset.
-fallback=2f8e4f89dc9d504527f3d2a8a46ec7eee4474ff7
+fallback=2bec33bebc5b45b800178f9af24d2b92673912d5

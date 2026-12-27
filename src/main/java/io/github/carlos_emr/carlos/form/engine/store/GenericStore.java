@@ -182,11 +182,21 @@ class GenericStore implements FormBackend {
         return new Revision(r.demographicNo(), r.base(), r.answers(), r.patch(), r.values(), r.providerNo(), r.securityNo(), r.appointmentNo(), time(r), r.submission(), r.complete(), r.language(), r.page(), r.openedOn());
     }
 
-    StoredRecord record(FormPlan plan, int demographicNo, RevisionDao.Row row, boolean latest) {
-        Snapshot.View view = Snapshot.parse(row.snapshot()).view(plan);
+    private StoredRecord record(FormPlan plan, int demographicNo, RevisionDao.Row row, boolean latest) {
+        return record(plan, demographicNo, row, latest, false);
+    }
+
+    StoredRecord record(FormPlan plan, int demographicNo, RevisionDao.Row row, boolean latest, boolean originalReadOnly) {
+        Snapshot snapshot = Snapshot.parse(row.snapshot());
+        Snapshot.View view = snapshot.view(plan);
         Behaviour.Submission submission = plan.behaviour().submissions().get(row.submission());
-        boolean readOnly = plan.behaviour().lifecycle().readOnlyAfterSave() || submission != null && submission.readOnlyAfter();
         var chain = row.continued() == 0 ? null : chain(demographicNo, row);
+        // Older snapshots can contain a marker, even when the original column is no longer on this site.
+        boolean readOnly = originalReadOnly || plan.behaviour().lifecycle().readOnlyAfterSave() || submission != null && submission.readOnlyAfter();
+        if (chain != null) {
+            boolean engineRow = RecordChain.OWN.equals(chain.revisionOrigin(row.continued()));
+            readOnly |= snapshot.retained().stream().anyMatch(value -> MappedLayout.blocksEdit(value.column(), value.text(), engineRow));
+        }
         return new StoredRecord(row.ref(plan.id()), demographicNo, row.provider(), AnswerText.moment(row.created()), AnswerText.moment(row.recorded()), row.manifest(),
                 chain == null ? RecordChain.OWN : chain.origin(row.continued()), view.answers(), view.undisplayed(), row.fingerprint(), latest, readOnly, row.complete(),
                 chain == null ? row.first() : chain.beginning(row.continued()), null, Set.of(), RecordChain.OWN);

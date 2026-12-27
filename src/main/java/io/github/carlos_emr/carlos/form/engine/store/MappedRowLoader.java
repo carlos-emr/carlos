@@ -142,6 +142,15 @@ class MappedRowLoader {
     }
 
     StoredRecord record(FormPlan plan, MappedLayout layout, Rows rows, int demographicNo, int id, boolean latest) {
+        return record(plan, layout, rows, demographicNo, id, latest, false);
+    }
+
+    /** Readback before the caller has written the receipt in the same transaction. */
+    StoredRecord inserted(FormPlan plan, MappedLayout layout, Rows rows, int demographicNo) {
+        return record(plan, layout, rows, demographicNo, rows.id(), true, true);
+    }
+
+    private StoredRecord record(FormPlan plan, MappedLayout layout, Rows rows, int demographicNo, int id, boolean latest, boolean inserted) {
         var values = new LinkedHashMap<String, Answer>();
         for (String linkId : plan.questions().keySet()) {
             AnswerColumn column = layout.answers().get(linkId);
@@ -184,7 +193,7 @@ class MappedRowLoader {
         var chain = ledger.chain(layout.record().table().name(), demographicNo);
         return new StoredRecord(new RecordRef(layout.source().key(), id), demographicNo, author, AnswerText.moment(created), AnswerText.moment(edited),
                 pin.map(FormLedgerDao.Pin::manifest).orElse(null), chain.origin(id), new Answers(values, groups), kept(plan, layout, rows).stream().filter(value -> value.disclosed() && !beside.contains(value.column())).map(KeptValue::shown).toList(),
-                fingerprint(layout, rows), latest, isReadOnly(plan, layout, rows) || !unreadable.isEmpty(), null, chain.beginning(id), page(layout.storage().record().page(), rows),
+                fingerprint(layout, rows), latest, isReadOnly(plan, layout, rows, inserted || RecordChain.OWN.equals(chain.revisionOrigin(id))) || !unreadable.isEmpty(), null, chain.beginning(id), page(layout.storage().record().page(), rows),
                 unreadable, chain.revisionOrigin(id), oneDigitTexts(layout, rows, values));
     }
 
@@ -214,9 +223,10 @@ class MappedRowLoader {
         return Stream.of(stored, code).flatMap(text -> saved.codes().entrySet().stream().filter(page -> page.getValue().equals(text)).map(Map.Entry::getKey)).findFirst().orElse(null);
     }
 
-    private static boolean isReadOnly(FormPlan plan, MappedLayout layout, Rows rows) {
+    private static boolean isReadOnly(FormPlan plan, MappedLayout layout, Rows rows, boolean engineRow) {
         var record = layout.storage().record();
         return plan.behaviour().lifecycle().readOnlyAfterSave()
+                || layout.archiveColumns().stream().anyMatch(column -> MappedLayout.blocksEdit(column.name(), rows.record().get(column.name()), engineRow))
                 || record.readOnlyColumn() != null && !record.editableValues().contains(rows.record().get(record.readOnlyColumn()));
     }
 

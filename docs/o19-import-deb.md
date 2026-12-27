@@ -11,7 +11,9 @@ Development tooling (manifest generator, rehearsal fixtures):
 
 ## Other OSCAR variants
 
-Check [the OSCAR Pro differences](native-forms/import-validation.md#oscar-pro-differences) before planning a transfer. A CARLOS form may open an existing record even when this OSCAR 19 importer cannot move the source into the live chart. A preflight stop for archive status, growth chart type or split or shared Rourke data requires a separate conversion and reconciliation. Keep the complete original database.
+With carlos-ctl 1.6.2 and map format 9, review [the OSCAR Pro layouts and archive checks](native-forms/import-validation.md#oscar-pro-differences) before transferring a clinic. Stage the physical Rourke 2009 base and all four page tables together. Review the dry run and source-only tables. Retain the original dump and **back up `o19_archive` separately**. The standard CARLOS backup omits that database. Test restoration of both copies before cleanup.
+
+The importer preserves the complete original table for supported chart forms carrying `archived`. It sends only explicitly active visits to the chart. For growth records with `chart_type`, CDC plots stay in the archive to prevent a change of chart standard. Reconcile any unknown status, chart type, patient or page before proceeding.
 
 ## Clinic settings
 
@@ -956,13 +958,12 @@ before changing versions on an imported database.
 The packaged import and the normal post-import startup handle the following
 safeguards automatically. Clinics do not need to run a conversion script.
 
-- The adaptation ledger shows `form_boolean_value` as copied. The importer
-  copies the answers unchanged, together with their Rourke 2017 records. It
-  stops before the first write when the table holds answers of another
-  edition, such as `formRourke2020`, or answers without a Rourke 2017
-  record. No acknowledgement skips this check. Keep the complete source and
-  see the [native form migration and recovery checks](native-forms/import-validation.md).
-  Spot-check a 2017 form with known answers in the chart after startup.
+- The importer matches `form_boolean_value` by edition and active record ID
+  for reviewed Rourke 2017 and 2020 layouts. Other answers stay in
+  `o19_archive.form_boolean_value` and `import_archived_form_boolean_value`.
+  Verify the full count across active and archived answers. Check a chart
+  with known answers in each applicable edition, including reused IDs.
+  See the [native form migration and recovery checks](native-forms/import-validation.md).
 - An earlier import with `o19map-11` archived `form_boolean_value` instead.
   At clinical startup, CARLOS still loads the archived answers whose form
   edition and ID match an imported Rourke 2017 record. An archived 2020

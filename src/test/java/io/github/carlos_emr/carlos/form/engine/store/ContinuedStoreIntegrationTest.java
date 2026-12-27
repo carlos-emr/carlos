@@ -153,6 +153,32 @@ class ContinuedStoreIntegrationTest {
     }
 
     @Test
+    void shouldProtectArchivedSources_beforeAndAfterAContinuation() {
+        database.sql("ALTER TABLE formFakeShapes ADD import_archived_archived tinyint(1)");
+        database.tables.forget();
+        assertThat(read(old).readOnly()).isTrue();
+        database.sql("UPDATE formFakeShapes SET formEdited = formEdited, import_archived_archived = 1 WHERE ID = ?", old);
+        var archived = read(old);
+        assertThat(database.continued.latest(plan, PATIENT)).contains(archived);
+        assertThat(catchThrowableOfType(StoreRefusal.class, () -> save(archived, Map.of("remark", Answer.of("edited")), NOW)).code()).isEqualTo(Code.READ_ONLY);
+
+        database.sql("UPDATE formFakeShapes SET formEdited = formEdited, import_archived_archived = 0 WHERE ID = ?", old);
+        var first = save(read(old), Map.of("remark", Answer.of("edited")), NOW);
+        assertThat(read(first.ref().id()).readOnly()).isFalse();
+        assertThat(database.one("SELECT snapshot FROM native_form_revision WHERE source_record_id = ? AND source_key = 'fakeShapes'", first.ref().id()))
+                .doesNotContain("import_archived_archived");
+        database.sql("UPDATE formFakeShapes SET formEdited = formEdited, import_archived_archived = 7 WHERE ID = ?", old);
+        var latest = database.continued.latest(plan, PATIENT).orElseThrow();
+        assertThat(latest.readOnly()).isTrue();
+        assertThat(read(first.ref().id())).isEqualTo(latest);
+        assertThat(database.commit(() -> database.continued.lock(plan, PATIENT, first.ref()))).contains(latest);
+        assertThat(catchThrowableOfType(StoreRefusal.class, () -> save(first, Map.of("remark", Answer.of("again")), NOW.plusDays(1))).code()).isEqualTo(Code.READ_ONLY);
+        assertThat(database.one("SELECT COUNT(*) FROM native_form_revision WHERE demographic_no = ?", PATIENT)).isEqualTo("1");
+        var fresh = save(null, Map.of("remark", Answer.of("new")), NOW.plusDays(1));
+        assertThat(read(fresh.ref().id()).readOnly()).isFalse();
+    }
+
+    @Test
     void shouldRefuseWrite_withoutSuitableTransaction() {
         var before = source();
         var base = read(old);

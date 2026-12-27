@@ -120,7 +120,7 @@ class ContinuedStore implements FormBackend {
 
     /** The source takes no more rows. What this engine has saved is therefore newer than all of them, also when an old row has a date in the future. */
     private Optional<StoredRecord> latest(FormPlan plan, MappedLayout layout, int demographicNo) {
-        return revisions.latest(plan.id(), demographicNo, layout.source().key()).map(row -> continuation(plan, layout, demographicNo, row, true))
+        return revisions.latest(plan.id(), demographicNo, layout.source().key()).map(row -> continuation(plan, layout, demographicNo, row, true, false))
                 .or(() -> mapped.latestId(layout, demographicNo).flatMap(id -> mapped.read(plan, layout, demographicNo, id, false, any -> true)));
     }
 
@@ -156,22 +156,31 @@ class ContinuedStore implements FormBackend {
         if (!isContinuation(layout, ref.id())) return mapped.read(plan, layout, demographicNo, ref.id(), lock, id -> newestId(plan, layout, demographicNo, id) == id);
         return revisions.find(plan.id(), demographicNo, ref.source(), ref.id()).map(row -> {
             if (lock) revisions.lock(row.id());
-            return continuation(plan, layout, demographicNo, row, newestId(plan, layout, demographicNo, ref.id()) == ref.id());
+            return continuation(plan, layout, demographicNo, row, newestId(plan, layout, demographicNo, ref.id()) == ref.id(), lock);
         });
     }
 
-    private StoredRecord continuation(FormPlan plan, MappedLayout layout, int demographicNo, RevisionDao.Row row, boolean latest) {
-        requireOwnChart(layout, demographicNo, row);
-        return generic.record(plan, demographicNo, row, latest);
+    private StoredRecord continuation(FormPlan plan, MappedLayout layout, int demographicNo, RevisionDao.Row row, boolean latest, boolean lock) {
+        return generic.record(plan, demographicNo, row, latest, originalReadOnly(layout, demographicNo, row, lock));
     }
 
     /** What continues a row of another chart can hold the answers of another patient, whoever has moved the one or the other. */
-    private void requireOwnChart(MappedLayout layout, int demographicNo, RevisionDao.Row row) {
-        if (row.continued() == 0) return;
+    private boolean originalReadOnly(MappedLayout layout, int demographicNo, RevisionDao.Row row, boolean lock) {
+        if (row.continued() == 0) return false;
         var rows = layout.record();
         int elsewhere = persistence.scalar("SELECT COUNT(*) FROM " + rows.table().quoted() + " WHERE " + rows.owner().quoted() + " = ? AND NOT (" + rows.patient().quoted() + " <=> ?)",
                 List.of(row.continued(), demographicNo), Number.class).intValue();
         if (elsewhere > 0) throw new StoreRefusal(Code.UNAVAILABLE, "The record continues a row of source " + layout.source().key() + " that is in another chart");
+        // An import or a correction to the source can have revealed an archive marker after this continuation began.
+        var columns = layout.archiveColumns();
+        if (columns.isEmpty()) return false;
+        var original = persistence.textRows(rows.recordColumns(columns, row.continued(), demographicNo, List.of(), lock));
+        if (original.size() != 1) return true;
+        boolean engineRow = ledger.pin(rows.table().name(), demographicNo, row.continued()).map(FormLedgerDao.Pin::origin).filter(RecordChain.OWN::equals).isPresent();
+        for (int i = 0; i < columns.size(); i++) {
+            if (MappedLayout.blocksEdit(columns.get(i).name(), original.getFirst().get(i, String.class), engineRow)) return true;
+        }
+        return false;
     }
 
     @Override
@@ -204,7 +213,9 @@ class ContinuedStore implements FormBackend {
             StoredRecord base = revision.base();
             if (base == null) return generic.begin(plan, revision, revision.recorded(), source, null, inventory.nextId(source), Snapshot.EMPTY);
             if (isContinuation(layout, base.ref().id())) {
-                revisions.find(plan.id(), revision.demographicNo(), source, base.ref().id()).ifPresent(row -> requireOwnChart(layout, revision.demographicNo(), row));
+                revisions.find(plan.id(), revision.demographicNo(), source, base.ref().id()).ifPresent(row -> {
+                    if (originalReadOnly(layout, revision.demographicNo(), row, true)) throw new StoreRefusal(Code.READ_ONLY, "The source record is read-only");
+                });
                 return generic.proceed(plan, revision, source, inventory.nextId(source));
             }
             var rows = mapped.base(plan, layout, revision);

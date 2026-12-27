@@ -353,6 +353,54 @@ class MappedStoreIntegrationTest {
         assertThat(catchThrowableOfType(StoreRefusal.class, () -> save(plan, archived, Map.of("remark", Answer.of("x")), Map.of())).code()).isEqualTo(Code.READ_ONLY);
     }
 
+    @Test
+    void shouldRequireActiveStatus_forEveryArchiveColumnEvenWithoutAPackageRule() {
+        var plan = shapes();
+        int id = legacyShape(PATIENT);
+        assertThat(read(plan, id).readOnly()).isFalse();
+        database.sql("ALTER TABLE formFakeShapes ADD Archived tinyint(1), ADD import_archived_archived tinyint(1)");
+        database.tables.forget();
+        for (Integer[] status : new Integer[][] {{null, 0}, {0, null}, {1, 0}, {0, 1}, {0, -1}, {7, 0}}) {
+            database.sql("UPDATE formFakeShapes SET formEdited = formEdited, Archived = ?, import_archived_archived = ? WHERE ID = ?", status[0], status[1], id);
+            var original = read(plan, id);
+            assertThat(original.readOnly()).as("direct %s, preserved %s", status[0], status[1]).isTrue();
+            assertThat(database.mapped.latest(plan, PATIENT).orElseThrow()).isEqualTo(original);
+            assertThat(database.commit(() -> database.mapped.lock(plan, PATIENT, original.ref()))).contains(original);
+            assertThat(refusal(plan, original, Map.of("remark", Answer.of("change"))).code()).isEqualTo(Code.READ_ONLY);
+        }
+        database.sql("UPDATE formFakeShapes SET formEdited = formEdited, Archived = 0, import_archived_archived = 0 WHERE ID = ?", id);
+        var opened = read(plan, id);
+        assertThat(opened.readOnly()).isFalse();
+        database.sql("UPDATE formFakeShapes SET formEdited = formEdited, import_archived_archived = 1 WHERE ID = ?", id);
+        assertThat(refusal(plan, opened, Map.of("remark", Answer.of("change"))).code()).isEqualTo(Code.ALTERED);
+        assertThat(database.one("SELECT COUNT(*) FROM formFakeShapes")).isEqualTo("1");
+    }
+
+    @Test
+    void shouldLeaveImportedStatusOnItsOriginalRow_andAllowNewNativeRecords() {
+        var plan = shapes();
+        database.sql("ALTER TABLE formFakeShapes ADD archived tinyint(1), ADD import_archived_archived tinyint(1), ADD import_archived_other varchar(10)");
+        database.tables.forget();
+        int id = legacyShape(PATIENT);
+        database.sql("UPDATE formFakeShapes SET formEdited = formEdited, archived = 0, import_archived_archived = 0, import_archived_other = 'kept' WHERE ID = ?", id);
+        var original = read(plan, id);
+        var changed = save(plan, original, Map.of("remark", Answer.of("changed")), VERSION);
+        var fresh = save(plan, null, Map.of("remark", Answer.of("new")), VERSION);
+        assertThat(database.one("SELECT import_archived_archived + 0 FROM formFakeShapes WHERE ID = ?", id)).isEqualTo("0");
+        assertThat(database.one("SELECT import_archived_other FROM formFakeShapes WHERE ID = ?", changed.ref().id())).isEqualTo("kept");
+        for (var saved : List.of(changed, fresh)) {
+            int key = saved.ref().id();
+            assertThat(saved.readOnly()).isFalse();
+            assertThat(read(plan, key).readOnly()).isFalse();
+            assertThat(database.one("SELECT COUNT(*) FROM formFakeShapes WHERE ID = ? AND archived = 0 AND import_archived_archived IS NULL", key)).isEqualTo("1");
+            assertThat(save(plan, saved, Map.of("remark", Answer.of("again")), VERSION).readOnly()).isFalse();
+            database.sql("UPDATE formFakeShapes SET formEdited = formEdited, import_archived_archived = 1 WHERE ID = ?", key);
+            assertThat(read(plan, key).readOnly()).isTrue();
+            database.sql("UPDATE formFakeShapes SET formEdited = formEdited, import_archived_archived = NULL, archived = NULL WHERE ID = ?", key);
+            assertThat(read(plan, key).readOnly()).isTrue();
+        }
+    }
+
     /** Three characters for a blood pressure. The earlier programs stored "90 " here like every other answer. */
     @Test
     void shouldSaveWithoutBlanksAtTheEnd_inRealFixedLengthColumn() {

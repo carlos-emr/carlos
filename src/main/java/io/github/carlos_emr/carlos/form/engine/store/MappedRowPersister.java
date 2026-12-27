@@ -353,6 +353,16 @@ class MappedRowPersister {
                 }
                 put(written, layout.column(column.column()), fixed(layout.fixed().get(column.column()), withheld.contains(column.column()) ? null : revision.values().get(column.column())));
             }
+            // An import marker describes that original row alone. A CARLOS revision has its own ledger entry.
+            for (Column column : layout.archiveColumns()) {
+                if (!column.writable()) continue;
+                if (MappedLayout.IMPORTED_ARCHIVED.equalsIgnoreCase(column.name())) {
+                    if (!column.nullable()) throw new StoreRefusal(Code.UNAVAILABLE, "The import archive marker must allow NULL");
+                    written.put(column.name(), null);
+                } else if (base == null && !column.defaulted()) {
+                    written.putIfAbsent(column.name(), "0");
+                }
+            }
             if (base == null) addImplicit(layout.record().table(), written);
         }
 
@@ -496,7 +506,7 @@ class MappedRowPersister {
                 if (child.child().kind() == Child.Kind.ROWS) verifyRows(child, groups.getOrDefault(child.child().group(), List.of()), rows.children().get(role));
                 else verifyCells(role, child, rows.children().get(role));
             });
-            StoredRecord stored = loader.record(plan, layout, rows, patient, id, true);
+            StoredRecord stored = loader.inserted(plan, layout, rows, patient);
             // The last word has the answer itself, whatever the comparisons of rows above have missed.
             before.forEach((linkId, answer) -> {
                 if (!isSavedPage(linkId) && !isStampedAgain(linkId) && !isEdited(answer, after.get(linkId)) && !answer.equals(stored.answers().values().get(linkId))) throw altered(linkId);

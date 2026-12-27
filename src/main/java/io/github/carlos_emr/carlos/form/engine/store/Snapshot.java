@@ -155,7 +155,9 @@ record Snapshot(Map<String, Answer> values, Map<String, List<Answers.Row>> rows,
         }
         if (!faults.isEmpty()) throw new StoreRefusal(Code.NOT_STORABLE, "Answers do not fit their questions", faults);
         // With a row that the clinician removed goes what was stored beside its answers.
-        var left = retained.stream().filter(value -> value.group() == null || !plan.groups().containsKey(value.group())
+        // Archive markers govern the original row, not the new revision. Keep every other retained value.
+        var left = retained.stream().filter(value -> !MappedLayout.archiveMarker(value.column()))
+                .filter(value -> value.group() == null || !plan.groups().containsKey(value.group())
                 || newRows.getOrDefault(value.group(), List.of()).stream().anyMatch(row -> row.key().equals(value.row()))).toList();
         return new Snapshot(newValues, newRows, next, left);
     }
