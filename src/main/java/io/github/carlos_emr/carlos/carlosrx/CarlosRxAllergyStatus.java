@@ -58,7 +58,10 @@ public record CarlosRxAllergyStatus(int nkdaCount, int nkdaId, boolean hasDrugAl
     private static boolean isDrug(Allergy entry) {
         // Free-text reactions have type zero even when identified as a reaction to a drug.
         if (entry.isNonDrug() != null) return !entry.isNonDrug();
-        return entry.getTypeCode() != null && entry.getTypeCode() > 0;
+        // CDS can carry a drug identifier without a catalogue type or classification.
+        // Require review before asserting NKDA, without reclassifying the stored entry.
+        return (entry.getTypeCode() != null && entry.getTypeCode() > 0)
+                || StringUtils.isNotBlank(entry.getAtc()) || StringUtils.isNotBlank(entry.getRegionalIdentifier());
     }
 
     /** Only the current NKDA entry may be amended while it is active. */

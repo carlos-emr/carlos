@@ -57,6 +57,26 @@ class CarlosRxAllergyStatusUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldResolveUnclassifiedCodesBeforeRecordingOrReactivatingNkda() {
+        Allergy coded = entry(1, "Amoxicillin", 0, null, false);
+        coded.setRegionalIdentifier("12345678");
+        Allergy nkda = entry(2, "NKDA", 0, null, true);
+        var status = CarlosRxAllergyStatus.from(new Allergy[]{coded, nkda});
+        assertThat(status.canRecordNkda(null)).isFalse();
+        assertThat(status.canReactivate(nkda)).isFalse();
+
+        coded.setArchived(true);
+        nkda.setArchived(false);
+        status = CarlosRxAllergyStatus.from(new Allergy[]{coded, nkda});
+        assertThat(status.canReactivate(coded)).isFalse();
+        coded.setRegionalIdentifier(null);
+        coded.setAtc("J01CA04");
+        assertThat(status.canReactivate(coded)).isFalse();
+        coded.setNonDrug(true);
+        assertThat(status.canReactivate(coded)).isTrue();
+    }
+
+    @Test
     void shouldAllowNonDrugAllergiesAndAmendingOnlyTheOriginalNkda() {
         Allergy food = entry(1, "Kiwi", 0, true, false);
         Allergy nkda = entry(2, "No Known Drug Allergies", 0, false, false);
