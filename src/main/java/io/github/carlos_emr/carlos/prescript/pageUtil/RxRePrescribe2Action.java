@@ -331,7 +331,9 @@ public final class RxRePrescribe2Action extends ActionSupport {
                 : caseManagementManager.getCurrentPrescriptions(demoNo);
         List<Integer> listLongTermMed = new ArrayList<>();
         for (Drug prescriptDrug : prescriptDrugs) {
-            if (prescriptDrug.isLongTerm() && UniqueMedicationList.isActive(prescriptDrug)) {
+            // The display list includes linked charts. Their medications must be renewed there.
+            if (demoNo.equals(prescriptDrug.getDemographicId())
+                    && prescriptDrug.isLongTerm() && UniqueMedicationList.isActive(prescriptDrug)) {
                 listLongTermMed.add(prescriptDrug.getId());
             }
         }

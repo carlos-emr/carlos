@@ -102,8 +102,8 @@ public class RxReorder2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        RxRequestedPatientAccess.requirePatient(securityInfoManager, loggedInInfo,
-                Integer.parseInt(demographicNo), "_rx", "u");
+        Integer patient = Integer.valueOf(demographicNo);
+        RxRequestedPatientAccess.requirePatient(securityInfoManager, loggedInInfo, patient, "_rx", "u");
         int drugId = Integer.parseInt(drugIdParam);
         int swapDrugId = Integer.parseInt(swapDrugIdParam);
 
@@ -115,6 +115,8 @@ public class RxReorder2Action extends ActionSupport {
         Drug swapDrug = null;
 
         for (Drug drug : drugs) {
+            // The display query also returns linked charts, each with a separate order.
+            if (!patient.equals(drug.getDemographicId())) continue;
             if (drug.getId().intValue() == drugId) {
                 myDrug = drug;
             }
@@ -124,15 +126,15 @@ public class RxReorder2Action extends ActionSupport {
         }
 
         if (myDrug == null || swapDrug == null) {
-            logger.warn("Couldn't find the drugs to swap");
-        } else {
-            int myPosition = myDrug.getPosition();
-            int swapPosition = swapDrug.getPosition();
-            myDrug.setPosition(swapPosition);
-            swapDrug.setPosition(myPosition);
-            drugDao.merge(myDrug);
-            drugDao.merge(swapDrug);
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
         }
+        int myPosition = myDrug.getPosition();
+        int swapPosition = swapDrug.getPosition();
+        myDrug.setPosition(swapPosition);
+        swapDrug.setPosition(myPosition);
+        drugDao.merge(myDrug);
+        drugDao.merge(swapDrug);
 
         try {
             response.setContentType("text/plain");

@@ -198,6 +198,17 @@ class RxReorder2ActionUnitTest extends CarlosUnitTestBase {
         verify(mockDrugDao).merge(second);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRejectSwapsAcrossMergedChartBoundaries(boolean firstIsLinked) throws Exception {
+        (firstIsLinked ? first : second).setDemographicId(DEMOGRAPHIC_NO + 1);
+        assertThat(new RxReorder2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(first.getPosition()).isEqualTo(1);
+        assertThat(second.getPosition()).isEqualTo(2);
+        verify(mockDrugDao, never()).merge(any(Drug.class));
+    }
+
     @Test
     @DisplayName("should change nothing when a drug id is not among the patient's prescriptions")
     void shouldMergeNothing_whenDrugNotOwnedByPatient() throws Exception {

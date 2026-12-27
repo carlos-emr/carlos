@@ -752,7 +752,7 @@ test('unconfirmed preview notes require explicit discard after a failed save', a
 test('printable medication profiles show note text without a drug history link', () => {
     const profile = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
     const link = profile.split('\n').find(line => line.includes('/carlosrx/ViewStaticScript2?'));
-    assert.match(link, /<a<% if \(!Boolean.TRUE.equals\(drug.isCustomNote\(\)\)\) \{ %> href=.*"<% \} %>>/);
+    assert.match(link, /<a<% if \(Integer.valueOf\(bean.getDemographicNo\(\)\).equals\(drug.getDemographicId\(\)\) && !Boolean.TRUE.equals\(drug.isCustomNote\(\)\)\) \{ %> href=.*"<% \} %>>/);
     assert.match(profile, /<% \} %>>\s*<carlos:encode value='<%= Drug.getFullOutLine\(UniqueMedicationList.displayText\(drug\)\)/);
 });
 

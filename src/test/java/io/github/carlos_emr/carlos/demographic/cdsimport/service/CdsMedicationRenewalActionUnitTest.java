@@ -81,9 +81,11 @@ class CdsMedicationRenewalActionUnitTest {
         CaseManagementManager cases = mock(CaseManagementManager.class);
         Drug nativeRow = new Drug();
         nativeRow.setId(6);
+        nativeRow.setDemographicId(1);
         nativeRow.setLongTerm(true);
         Drug importedRow = new Drug();
         importedRow.setId(7);
+        importedRow.setDemographicId(1);
         importedRow.setLongTerm(true);
         when(cases.getPrescriptions(any(), eq(1), eq(true)))
                 .thenReturn(List.of(nativeRow, importedRow));
