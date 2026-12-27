@@ -102,6 +102,7 @@ class OlisPublishedHl7ReplyUnitTest {
         assertThat(nl.hin()).isEqualTo("999999994112");
         assertThat(nl.hinProvince()).isEqualTo("NL");
         assertThat(nl.hinVersion()).isEmpty();
+        assertThat(patientOf("999999994112^^^OT^JHN~999999994112^^^NF^JHN").hinProvince()).isEqualTo("NL");
 
         var on = patientOf("9999999941AB^^^ON^JHN^AB~---^^^BC^JHN");
         assertThat(on.hin()).isEqualTo("9999999941");
