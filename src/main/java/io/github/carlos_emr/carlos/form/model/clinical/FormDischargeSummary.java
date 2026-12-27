@@ -116,7 +116,7 @@ public class FormDischargeSummary extends BigIntClinicalForm {
                     (form, value) -> form.signatureDate = value),
             new Text<FormDischargeSummary>("notes", form -> form.notes, (form, value) -> form.notes = value));
 
-    @Column(name = "clientName", columnDefinition = "varchar(60)")
+    @Column(name = "clientName", columnDefinition = "varchar(102)")
     private String clientName;
     @Temporal(TemporalType.DATE)
     @Column(name = "birthDate", columnDefinition = "date")
@@ -215,7 +215,7 @@ public class FormDischargeSummary extends BigIntClinicalForm {
     private String referralMade5;
     @Column(name = "referralOutcome5", columnDefinition = "varchar(255)")
     private String referralOutcome5;
-    @Column(name = "providerName", columnDefinition = "varchar(60)")
+    @Column(name = "providerName", columnDefinition = "varchar(62)")
     private String providerName;
     @Column(name = "signature", columnDefinition = "varchar(60)")
     private String signature;

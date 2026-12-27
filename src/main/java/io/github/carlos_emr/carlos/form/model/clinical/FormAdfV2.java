@@ -114,7 +114,7 @@ public class FormAdfV2 extends StandardClinicalForm {
             new Text<FormAdfV2>("signature", form -> form.signature, (form, value) -> form.signature = value),
             new Text<FormAdfV2>("sigName", form -> form.sigName, (form, value) -> form.sigName = value));
 
-    @Column(name = "c_patientname", columnDefinition = "varchar(60)")
+    @Column(name = "c_patientname", columnDefinition = "varchar(102)")
     private String cPatientname;
     @Column(name = "sendFacility", columnDefinition = "varchar(80)")
     private String sendFacility;

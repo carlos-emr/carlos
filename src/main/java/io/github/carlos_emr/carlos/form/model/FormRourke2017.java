@@ -631,6 +631,11 @@ public class FormRourke2017 extends AbstractModel<Integer> implements Serializab
         this.providerNo = providerNo;
     }
 
+    @Override
+    public Integer choiceOwner() {
+        return demographicNo;
+    }
+
     public int getDemographicNo() {
         return this.demographicNo;
     }
@@ -2147,10 +2152,8 @@ public class FormRourke2017 extends AbstractModel<Integer> implements Serializab
         setFormProperty(props, "p4_wt24m", getP4Wt24m());
         setFormProperty(props, "p4_wt48m", getP4Wt48m());
 
-        for (FormBooleanValue booleanValue : getBooleanValueMap().values()) {
-            setFormProperty(props, booleanValue.getId().getFieldName(),
-                    Boolean.TRUE.equals(booleanValue.getValue()) ? "checked='checked'" : "");
-        }
+        projectBooleanValues(props, FormRourke2017Constants.BOOLEAN_FIELD_NAMES,
+                FormRourke2017Constants.BOOLEAN_FIELD_SUFFIXES);
         return props;
     }
 }

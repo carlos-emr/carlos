@@ -46,6 +46,10 @@ public record CdsExportNativeCaptureDto(int protocol, String runId, long epoch, 
         for (var table : tables.values()) expectedFields = Math.addExact(expectedFields, Math.multiplyExact(table.rows(), table.columns().size()));
         if (expectedFields != fieldCount) throw new IllegalArgumentException("CDS_EXPORT_NATIVE_CAPTURE_RECEIPT_INVALID");
         for (var entry : tables.entrySet()) {
+            var revision = entry.getValue().reportRevision();
+            if (revision != null && (!entry.getKey().equals(revision.table()) || patient != revision.patient())) {
+                throw new IllegalArgumentException("CDS_EXPORT_CAPTURE_REPORT_REVISION_INVALID");
+            }
             var noteAccess = entry.getValue().noteAccess();
             if (entry.getKey().equals("casemgmt_note") ? noteAccess.size() != entry.getValue().rows()
                     || noteAccess.stream().anyMatch(scope -> scope.patient() != patient) : !noteAccess.isEmpty()) {

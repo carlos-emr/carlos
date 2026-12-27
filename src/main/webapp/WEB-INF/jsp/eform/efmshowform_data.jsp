@@ -46,7 +46,8 @@
 <%@ page import="io.github.carlos_emr.carlos.eform.data.EForm" %>
 
 <%!
-    public void addHiddenEFormAttachments(LoggedInInfo loggedInInfo, EForm eForm, String eFormId, List<String> attachedLabIds) {
+    public void addHiddenEFormAttachments(LoggedInInfo loggedInInfo, EForm eForm, String eFormId, List<String> attachedLabIds,
+                                          List<EctFormData.PatientForm> attachedForms) {
         Integer demographicNo = StringUtils.isInteger(eForm.getDemographicNo()) ? Integer.parseInt(eForm.getDemographicNo()) : null;
         Integer fdid = StringUtils.isInteger(eFormId) ? Integer.parseInt(eFormId) : null;
         if (demographicNo == null || fdid == null) {
@@ -57,13 +58,6 @@
         List<String> attachedDocumentIds = documentAttachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.DOC, demographicNo);
         List<String> attachedEFormIds = documentAttachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.EFORM, demographicNo);
         List<String> attachedHRMDocumentIds = documentAttachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.HRM, demographicNo);
-        // Encounter forms have their own read privilege. A clinician can still
-        // reopen the saved eForm when that attachment type is unavailable.
-        SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
-        List<EctFormData.PatientForm> attachedForms = security.hasPrivilege(
-                loggedInInfo, "_form", SecurityInfoManager.READ, demographicNo)
-                ? documentAttachmentManager.getFormsAttachedToEForms(loggedInInfo, fdid, DocumentType.FORM, demographicNo)
-                : List.of();
         eForm.addHiddenAttachments(attachedDocumentIds, attachedEFormIds, attachedHRMDocumentIds, attachedLabIds, attachedForms);
     }
 
@@ -149,13 +143,20 @@
     // Bind only a saved instance to this rendering. The browser never receives restricted lab data.
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     List<String> attachedLabIds = List.of();
+    List<EctFormData.PatientForm> attachedForms = List.of();
     if (!"-1".equals(eForm.getDemographicNo())) {
         EFormSubmissionGuard.CopySource source = null;
         if (StringUtils.isInteger(fdid) && Integer.parseInt(fdid) > 0) {
             Integer sourceId = Integer.valueOf(fdid);
-            attachedLabIds = SpringUtils.getBean(DocumentAttachmentManager.class).getEFormAttachments(
-                    loggedInInfo, sourceId, DocumentType.LAB, Integer.valueOf(eForm.getDemographicNo()));
-            source = new EFormSubmissionGuard.CopySource(sourceId, java.util.Set.copyOf(attachedLabIds));
+            Integer patientId = Integer.valueOf(eForm.getDemographicNo());
+            DocumentAttachmentManager attachments = SpringUtils.getBean(DocumentAttachmentManager.class);
+            attachedLabIds = attachments.getEFormAttachments(loggedInInfo, sourceId, DocumentType.LAB, patientId);
+            // Bind exactly the forms shown by this rendering. A hidden link cannot be removed by omission.
+            if (SpringUtils.getBean(SecurityInfoManager.class).hasPrivilege(loggedInInfo, "_form", SecurityInfoManager.READ, patientId)) {
+                attachedForms = attachments.getFormsAttachedToEForms(loggedInInfo, sourceId, DocumentType.FORM, patientId);
+            }
+            source = new EFormSubmissionGuard.CopySource(sourceId, java.util.Set.copyOf(attachedLabIds),
+                    attachedForms.stream().map(EctFormData.PatientForm::getFormId).collect(java.util.stream.Collectors.toSet()));
         }
         eForm.setSubmissionToken(EFormSubmissionGuard.issue(session, eForm.getFid(), eForm.getDemographicNo(), source));
     }
@@ -232,7 +233,7 @@
             advisoryIssues == null ? null : String.valueOf(advisoryIssues));
     eForm.addHiddenInputElement("isSuccess_Autoclose", (String) request.getAttribute("isSuccess_Autoclose"));
     // Add EForm attachments
-    addHiddenEFormAttachments(loggedInInfo, eForm, fdid, attachedLabIds);
+    addHiddenEFormAttachments(loggedInInfo, eForm, fdid, attachedLabIds, attachedForms);
 
     // Add email consent properties
     addHiddenEmailProperties(loggedInInfo, eForm, eForm.getDemographicNo());

@@ -51,7 +51,7 @@ public class FormMentalHealthForm14 extends MentalHealthStatutoryForm {
     private String physicianName;
     @Column(name = "nameOfFacility", columnDefinition = "varchar(100)")
     private String nameOfFacility;
-    @Column(name = "clientName", columnDefinition = "varchar(60)")
+    @Column(name = "clientName", columnDefinition = "varchar(102)")
     private String clientName;
     @Column(name = "clientDOB", columnDefinition = "varchar(10)")
     private String clientDOB;

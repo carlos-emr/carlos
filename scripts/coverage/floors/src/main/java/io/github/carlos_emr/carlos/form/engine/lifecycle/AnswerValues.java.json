@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/AnswerValues.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 93.47826086956522,
+    "instructions": 88.35257082896118,
+    "branches": 88.82978723404256,
+    "missedLines": [
+      68,
+      209,
+      210,
+      211,
+      212,
+      213
+    ],
+    "missedBranchLines": [
+      58,
+      67,
+      69,
+      70,
+      81,
+      89,
+      102,
+      107,
+      108,
+      119,
+      134,
+      135,
+      136,
+      158,
+      181,
+      182,
+      210,
+      219
+    ],
+    "executableLines": 92,
+    "sourceBlob": "8f4be80a6527c1b2f5de28ba6aac03a3f64df76f"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

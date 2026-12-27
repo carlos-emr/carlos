@@ -3,11 +3,13 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/upload/DocumentUploadOutcome.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 12,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "d3bc2522e6429fe4574862c20e94866f6be3a39b"
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 19,
+    "sourceBlob": "ecc51c0c8feae42eaf3b9befe3b0d24f29b73423"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
 }

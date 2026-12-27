@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a2958cf34999984b619e56415b0601e0385c2819",
+  "comparisonSha256": "45078c857d6b8eb0aa8a32b0a93af149e2effe5490ed1dc8d56957a2cf2412b9",
+  "baselineCommit": "f8b86c3f3dd36b36d1262b1eff479268fd6aae78",
+  "baselineSourceTree": "a2958cf34999984b619e56415b0601e0385c2819",
+  "baselineReportSha256": "a28d71e580f036495dd038de3944e701a1060ea5f10121890b6262d374d64538",
+  "baselineLane": "Java 25 and JaCoCo 0.8.16, eForm PDF and form attachment regression tests. Prior higher floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentAttachmentManagerImpl.java": {
+      "lines": 86.48648648648648,
+      "instructions": 88.61047835990888,
+      "branches": 93.75,
+      "missedLines": [
+        284,
+        298,
+        299,
+        303,
+        331,
+        694,
+        695,
+        859,
+        860,
+        1328
+      ],
+      "missedBranchLines": [
+        291,
+        297,
+        302,
+        331
+      ],
+      "executableLines": 74,
+      "sourceBlob": "9ef1011b21e78652b0299e27776e73aef3bcf923"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/EformDataManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 1,
+      "sourceBlob": "9f8ea34ea142099b08f545d2df17dcb9a27c2409"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/EformDataManagerImpl.java": {
+      "lines": 84.375,
+      "instructions": 87.27272727272727,
+      "branches": 66.66666666666667,
+      "missedLines": [
+        127,
+        128,
+        129,
+        131,
+        132
+      ],
+      "missedBranchLines": [
+        119,
+        121,
+        122,
+        337
+      ],
+      "executableLines": 32,
+      "sourceBlob": "4de3141a9c17b061c739425e4173ee1bf4aa80b4"
+    }
+  },
+  "exclusions": {},
+  "exclusionSourceBlobs": {}
+}

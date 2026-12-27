@@ -234,7 +234,7 @@ public class FormChf extends StandardClinicalForm {
             new Text<FormChf>("sig2", form -> form.sig2, (form, value) -> form.sig2 = value),
             new Text<FormChf>("sig3", form -> form.sig3, (form, value) -> form.sig3 = value));
 
-    @Column(name = "pName", columnDefinition = "varchar(60)")
+    @Column(name = "pName", columnDefinition = "varchar(102)")
     private String pName;
     @Column(name = "sex", columnDefinition = "varchar(1)")
     private String sex;

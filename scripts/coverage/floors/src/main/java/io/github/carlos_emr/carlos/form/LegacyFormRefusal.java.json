@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/LegacyFormRefusal.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 92.0,
+    "instructions": 95.40229885057471,
+    "branches": 95.0,
+    "missedLines": [
+      67,
+      68
+    ],
+    "missedBranchLines": [
+      73
+    ],
+    "executableLines": 25,
+    "sourceBlob": "243e4e7e9b294dca76c094ab226ddbb32f9b050b"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

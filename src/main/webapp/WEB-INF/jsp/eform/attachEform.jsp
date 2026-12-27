@@ -41,7 +41,9 @@
 <%@ page import="io.github.carlos_emr.carlos.documentManager.EDocUtil" %>
 <%@ page import="io.github.carlos_emr.carlos.documentManager.data.AttachmentLabResultData" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.data.EctFormData" %>
+<%@ page import="io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable" %>
 <%@ page import="io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType" %>
 <%@ page import="java.util.ArrayList" %>
 <%@ page import="java.util.Arrays" %>
@@ -113,12 +115,36 @@
             ? attachmentManager.getAllLabsSortedByVersions(loggedInInfo, demoNo)
             : new ArrayList<>();
     boolean canReadForms = securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", null);
-    List<EctFormData.PatientForm> allForms = canReadForms
-            ? formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, demographicNo, false, true)
-            : new ArrayList<>();
-    List<EctFormData.PatientForm> allFormVersions = canReadForms
-            ? formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, demographicNo, true, true)
-            : new ArrayList<>();
+    List<EctFormData.PatientForm> allForms = new ArrayList<>();
+    List<EctFormData.PatientForm> allFormVersions = new ArrayList<>();
+    String formsUnavailableWarning = null;
+    if (canReadForms) {
+        try {
+            List<EctFormData.PatientForm> loadedForms = formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, demographicNo, false, true);
+            if (loadedForms != null) {
+                for (EctFormData.PatientForm form : loadedForms) {
+                    if (form.problem != null) {
+                        if (formsUnavailableWarning == null) formsUnavailableWarning = form.problem;
+                        continue;
+                    }
+                    allForms.add(form);
+                }
+            }
+            List<EctFormData.PatientForm> loadedVersions = formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, demographicNo, true, true);
+            if (loadedVersions != null) {
+                for (EctFormData.PatientForm form : loadedVersions) {
+                    if (form.problem != null) {
+                        if (formsUnavailableWarning == null) formsUnavailableWarning = form.problem;
+                        continue;
+                    }
+                    allFormVersions.add(form);
+                }
+            }
+        } catch (HistoryUnavailable unavailable) {
+            MiscUtils.getLogger().warn("Encounter forms unavailable for eForm attachment picker (state={})", unavailable.problem().state());
+            formsUnavailableWarning = unavailable.problem().clinical();
+        }
+    }
     List<EFormData> allEForms = securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "r", null)
             ? (fdid != null ? attachmentManager.getAllEFormsExpectFdid(loggedInInfo, demographicNo, fdid) : io.github.carlos_emr.carlos.eform.EFormUtil.listPatientEformsCurrent(demographicNo, true))
             : new ArrayList<>();
@@ -150,17 +176,23 @@
         allFormVersionsById.put(form.getFormId(), form);
     }
     if (fdid != null) {
-        for (EctFormData.PatientForm form : attachmentManager.getFormsAttachedToEForms(loggedInInfo, fdid, DocumentType.FORM, demographicNo)) {
-            String attachedFormId = form.getFormId();
-            attachedFormIds.add(attachedFormId);
-            if (!currentFormIds.contains(attachedFormId)) {
-                EctFormData.PatientForm attachedOlderForm = allFormVersionsById.get(attachedFormId);
-                if (attachedOlderForm != null) {
-                    attachedOlderForms.add(attachedOlderForm);
+        try {
+            for (EctFormData.PatientForm form : attachmentManager.getFormsAttachedToEForms(loggedInInfo, fdid, DocumentType.FORM, demographicNo)) {
+                String attachedFormId = form.getFormId();
+                attachedFormIds.add(attachedFormId);
+                if (!currentFormIds.contains(attachedFormId)) {
+                    EctFormData.PatientForm attachedOlderForm = allFormVersionsById.get(attachedFormId);
+                    if (attachedOlderForm != null) {
+                        attachedOlderForms.add(attachedOlderForm);
+                    }
                 }
             }
+        } catch (HistoryUnavailable unavailable) {
+            MiscUtils.getLogger().warn("Attached encounter forms unavailable for eForm attachment picker (state={})", unavailable.problem().state());
+            if (formsUnavailableWarning == null) formsUnavailableWarning = unavailable.problem().clinical();
         }
     }
+    pageContext.setAttribute("formsUnavailableWarning", formsUnavailableWarning);
 %>
 <fmt:setLocale value="${attachmentLocale}"/>
 <fmt:setBundle basename="oscarResources"/>
@@ -185,6 +217,7 @@
         .hrm { color: red; }
         .eform { color: green; }
         .form { color: #8a5b00; }
+        .alert-warning { background: #fff3cd; border: 1px solid #ffeeba; color: #856404; padding: 6px 8px; margin-bottom: 6px; border-radius: 3px; }
     </style>
 </head>
 <body>
@@ -310,6 +343,9 @@
         <div class="section">
             <h4 class="form">Forms Current Only</h4>
             <div class="list">
+                <% if (formsUnavailableWarning != null && !formsUnavailableWarning.isBlank()) { %>
+                <div class="alert-warning" role="alert"><carlos:encode value='<%= formsUnavailableWarning %>' context="html"/></div>
+                <% } %>
                 <% if (allForms.isEmpty() && attachedOlderForms.isEmpty()) { %>
                 <em class="muted">No encounter forms available</em>
                 <% } else { for (EctFormData.PatientForm form : allForms) { String formId = form.getFormId(); String formCheckboxId = buildDomId("formNo", formId); String formLabelId = buildDomId(formCheckboxId, "label"); String formDateId = buildDomId(formCheckboxId, "date"); %>
