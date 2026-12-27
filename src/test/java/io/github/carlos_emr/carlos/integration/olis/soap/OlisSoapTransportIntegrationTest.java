@@ -33,6 +33,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapEnvelopeCodec.HIAL_NS;
 import static io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapEnvelopeCodec.SOAP_11_NS;
@@ -76,6 +78,95 @@ class OlisSoapTransportIntegrationTest {
     @Test
     void shouldPreserveSignedRequestsAndBoundBothResponsePaths_whenUsingMetroDispatch() throws Exception {
         verifyTransport(new MetroOlisSoapClient(Clock.systemUTC(), false));
+    }
+
+    @Test
+    void shouldDistinguishUnusableSoapRepliesFromHttpFailures_whenThePeerCannotCompleteAQuery() throws Exception {
+        var client = OlisHl7AndSoapUnitTest.generateEphemeralTestMaterial(Instant.now(), false);
+        var server = OlisHl7AndSoapUnitTest.generateEphemeralTestMaterial(Instant.now(), true);
+        var certificate = store(client).getCertificate("fake-olis-alias");
+        var https = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        https.setHttpsConfigurator(requireClientCertificate(server, certificate));
+        // A declared length of zero selects chunked encoding. A negative length sends no entity.
+        record Case(String name, int status, String type, byte[] bytes, long length, String expected) { }
+        String xml = "text/xml; charset=UTF-8";
+        byte[] prefix = "<s:Envelope".getBytes(UTF_8);
+        byte[] incomplete = ("<s:Envelope xmlns:s=\"" + SOAP_11_NS + "\"><s:Body><partial>").getBytes(UTF_8);
+        byte[] empty = new byte[0];
+        byte[] html = "<html><body>offline</body></html>".getBytes(UTF_8);
+        byte[] plain = "Unavailable".getBytes(UTF_8);
+        byte[] json = "{\"error\":\"offline\"}".getBytes(UTF_8);
+        byte[] soap = new Reply(202, SUCCESS, false, xml, UTF_8).body();
+        var stalled = new Case("stalled fault", 500, xml, prefix, 256, "Client");
+        var noHeaders = new Case("no headers", 0, null, empty, -1, "SOAP_TIMEOUT");
+        var cases = List.of(
+                new Case("truncated", 200, xml, prefix, 256, "Client"),
+                new Case("no bytes", 200, xml, empty, 256, "Server"),
+                new Case("empty", 200, xml, empty, -1, "Client"),
+                new Case("no content", 204, xml, empty, -1, "Client"),
+                new Case("malformed", 200, xml, prefix, prefix.length, "Client"),
+                new Case("incomplete XML", 200, xml, incomplete, incomplete.length, "Client"),
+                new Case("HTML success page", 200, "text/html", html, html.length, "Server"),
+                new Case("HTML error page", 500, "text/html", html, html.length, "Server"),
+                new Case("plain error", 500, "text/plain", plain, plain.length, "Client"),
+                new Case("JSON error", 200, "application/json", json, json.length, "Client"),
+                new Case("empty 503", 503, null, empty, -1, "SOAP_DISPATCH_FAILED"),
+                new Case("chunked 503", 503, xml, empty, 0, "SOAP_DISPATCH_FAILED"),
+                new Case("HTML gateway error", 502, "text/html", html, html.length, "SOAP_DISPATCH_FAILED"),
+                new Case("empty acknowledgement", 202, xml, empty, -1, "SOAP_DISPATCH_FAILED"),
+                new Case("acknowledgement with payload", 202, xml, soap, soap.length, "SOAP_DISPATCH_FAILED"),
+                stalled, noHeaders);
+        var scenarios = new ConcurrentLinkedQueue<>(cases);
+        var bodyTimeout = new CountDownLatch(1);
+        var headerTimeout = new CountDownLatch(1);
+        https.createContext("/OLIS", exchange -> {
+            try (exchange) {
+                exchange.getRequestBody().readAllBytes();
+                var reply = scenarios.remove();
+                if (reply == noHeaders) {
+                    headerTimeout.await(20, TimeUnit.SECONDS);
+                    return;
+                }
+                if (reply.type() != null) exchange.getResponseHeaders().set("Content-Type", reply.type());
+                exchange.sendResponseHeaders(reply.status(), reply.length());
+                if (reply.bytes().length > 0) exchange.getResponseBody().write(reply.bytes());
+                exchange.getResponseBody().flush();
+                if (reply == stalled) bodyTimeout.await(20, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        https.start();
+        var transport = new MetroOlisSoapClient(Clock.systemUTC(), false);
+        URI loopback = URI.create("https://127.0.0.1:" + https.getAddress().getPort() + "/OLIS");
+        String endpoint = "https://olis.example.invalid/OLIS";
+        try (var routes = mockStatic(OlisSoapEndpointValidator.class);
+             var credentials = new OlisDecryptedSoapCredentials(endpoint, "fixture", "fixture", "fixture", "Test",
+                     5, 3, LIMIT, client.pkcs12Bytes(), client.password().toCharArray(),
+                     client.pkcs12Bytes(), client.password().toCharArray(), server.certPem())) {
+            routes.when(() -> OlisSoapEndpointValidator.validateEndpointUrl(endpoint)).thenReturn(loopback);
+            for (var scenario : cases) {
+                assertThat(scenarios.element()).isSameAs(scenario);
+                if (scenario.expected().startsWith("SOAP_")) {
+                    assertThatExceptionOfType(OlisTransportException.class).as(scenario.name())
+                            .isThrownBy(() -> transport.send(QUERY, credentials))
+                            .satisfies(error -> assertThat(error.getDiagnosticCode()).isEqualTo(scenario.expected()));
+                } else {
+                    var response = transport.send(QUERY, credentials);
+                    assertThat(response.success()).as(scenario.name()).isFalse();
+                    assertThat(response.httpStatus()).as(scenario.name()).isEqualTo(500);
+                    assertThat(response.faultCategory()).as(scenario.name()).isEqualTo("SOAP_FAULT");
+                    assertThat(response.faultCode()).as(scenario.name()).isEqualTo(scenario.expected());
+                    assertThat(response.hl7ResponsePayload()).as(scenario.name()).isNull();
+                }
+                if (scenario == stalled) bodyTimeout.countDown();
+            }
+            assertThat(scenarios).isEmpty();
+        } finally {
+            bodyTimeout.countDown();
+            headerTimeout.countDown();
+            https.stop(0);
+        }
     }
 
     static void verifyTransport(OlisSoapTransport transport) throws Exception {
@@ -128,8 +219,11 @@ class OlisSoapTransportIntegrationTest {
             assertThat(fault.faultCategory()).isEqualTo("SOAP_FAULT");
             assertThat(fault.faultCode()).isEqualTo("Client");
             assertThat(fault.hl7ResponsePayload()).isNull();
-            assertThatExceptionOfType(OlisTransportException.class).isThrownBy(() -> transport.send(QUERY, credentials))
-                    .satisfies(error -> assertThat(error.getDiagnosticCode()).isEqualTo("SOAP_DISPATCH_FAILED"));
+            var mislabeled = transport.send(QUERY, credentials);
+            assertThat(mislabeled.success()).isFalse();
+            assertThat(mislabeled.faultCategory()).isEqualTo("SOAP_FAULT");
+            assertThat(mislabeled.faultCode()).isEqualTo("Server");
+            assertThat(mislabeled.hl7ResponsePayload()).isNull();
             assertThatExceptionOfType(OlisTransportException.class).isThrownBy(() -> transport.send(QUERY, credentials))
                     .satisfies(error -> assertThat(error.getDiagnosticCode()).isEqualTo("MISSING_PAYLOAD"));
             for (String response : List.of("fixed-length success", "chunked success", "chunked fault")) {

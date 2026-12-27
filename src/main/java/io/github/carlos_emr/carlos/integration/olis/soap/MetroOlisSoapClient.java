@@ -27,10 +27,14 @@ import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultSe
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisDecryptedSoapCredentials;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.xml.SoapMediaType;
+import com.google.common.io.CountingInputStream;
 import com.sun.xml.ws.api.message.Packet;
 import com.sun.xml.ws.api.pipe.Codec;
 import com.sun.xml.ws.api.pipe.ContentType;
+import com.sun.xml.ws.client.ClientTransportException;
 import com.sun.xml.ws.developer.JAXWSProperties;
+import com.sun.xml.ws.server.UnsupportedMediaException;
+import com.sun.xml.ws.streaming.XMLStreamReaderException;
 import io.github.carlos_emr.carlos.integration.MetroHttpsTransport;
 import jakarta.xml.soap.MessageFactory;
 import jakarta.xml.soap.SOAPException;
@@ -73,6 +77,7 @@ import javax.net.ssl.SSLSocketFactory;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
 import javax.xml.namespace.QName;
+import javax.xml.stream.XMLStreamException;
 import org.apache.logging.log4j.Logger;
 import org.apache.wss4j.common.WSEncryptionPart;
 import org.apache.wss4j.common.WSS4JConstants;
@@ -164,7 +169,32 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
             throw new IllegalArgumentException("Expected the loopback OLIS test peer");
         }
         var container = new MetroHttpsTransport(endpoint, cap) {
+            // One container per dispatch. The gateway links inline consent to returned
+            // faults, including when the peer accepted the query but its reply broke.
+            private boolean soapResponse;
+            private String bodyFault;
+
             @Override protected Codec codec(Codec original) { return new OlisCodec(original); }
+
+            @Override protected InputStream readBody(ResponseCache cache, int status, InputStream input, long length)
+                    throws IOException {
+                // Neither an asynchronous acknowledgement nor a gateway rejection completes a query.
+                if (status != 200 && status != 500 && status != 204) {
+                    try (input) {
+                        throw new WebServiceException("Unexpected OLIS HTTP status " + status);
+                    }
+                }
+                soapResponse = true;
+                var entity = new CountingInputStream(input == null ? InputStream.nullInputStream() : input);
+                try {
+                    var replay = super.readBody(cache, status, entity, length);
+                    if (entity.getCount() == 0) bodyFault = "Client";
+                    return replay;
+                } catch (IOException e) {
+                    bodyFault = entity.getCount() == 0 ? "Server" : "Client";
+                    throw e;
+                }
+            }
         };
         var service = container.create(null, SERVICE_QNAME);
         service.addPort(PORT_QNAME, SOAPBinding.SOAP11HTTP_BINDING, endpoint.toString());
@@ -181,15 +211,28 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
         } catch (IOException e) {
             throw new WebServiceException(e);
         } catch (RuntimeException failure) {
-            if (!container.overLimit()) throw failure;
-            // The application expects a local Server fault, including for oversized remote faults.
+            if (!container.soapResponse || failure instanceof SOAPFaultException) throw failure;
+            String code = container.overLimit() ? "Server" : container.bodyFault;
+            if (code == null) code = replyFault(failure);
+            if (code == null) throw failure;
+            // Never include the partial XML, credentials or parsing exception in a local fault.
             try {
-                throw new SOAPFaultException(SOAPFactory.newInstance().createFault("Response exceeded configured limit",
-                        new QName(OlisSoapEnvelopeCodec.SOAP_11_NS, "Server", "s")));
+                throw new SOAPFaultException(SOAPFactory.newInstance().createFault("Invalid OLIS SOAP response",
+                        new QName(OlisSoapEnvelopeCodec.SOAP_11_NS, code, "s")));
             } catch (SOAPException e) {
                 throw new WebServiceException(e);
             }
         }
+    }
+
+    /** Metro rejects HTML before invoking the SOAP codec. Other unusable entities fail in the reader. */
+    private static String replyFault(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ClientTransportException) return "Server";
+            if (cause instanceof UnsupportedMediaException
+                    || cause instanceof XMLStreamReaderException || cause instanceof XMLStreamException) return "Client";
+        }
+        return null;
     }
 
     private record OlisCodec(Codec delegate) implements Codec {

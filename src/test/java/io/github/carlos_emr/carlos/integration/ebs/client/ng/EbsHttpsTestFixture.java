@@ -126,6 +126,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
                 SSLContext tlsServer, Merlin serverCrypto, Merlin rogueCrypto) { }
     record Request(String operation, boolean multipart, List<byte[]> attachments, Set<QName> signedParts,
                    String inlineContent) { }
+    record GatewayReply(int status, String type, String body) { }
     private record Wire(byte[] bytes, String contentType, boolean encryptedAttachment) { }
     private record Identity(KeyPair pair, X509Certificate certificate) { }
 
@@ -137,6 +138,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
     final ConcurrentLinkedQueue<Request> requests = new ConcurrentLinkedQueue<>();
     final AtomicInteger activeRequests = new AtomicInteger();
     volatile Mode mode = Mode.NORMAL;
+    volatile GatewayReply gatewayReply;
     volatile String firstAttachmentId = ATTACHMENT_ID;
     volatile boolean prependUtf8Bom;
     volatile boolean signAttachmentWithDisposition;
@@ -194,6 +196,14 @@ final class EbsHttpsTestFixture implements AutoCloseable {
             }
             Request request = verifyRequest(input, contentType);
             requests.add(request);
+            var gateway = gatewayReply;
+            if (gateway != null) {
+                var bytes = gateway.body().getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", gateway.type());
+                exchange.sendResponseHeaders(gateway.status(), bytes.length);
+                exchange.getResponseBody().write(bytes);
+                return;
+            }
             // The peer accepted the complete request but disconnected before sending any headers.
             if (responseMode == Mode.DROP_REPLY) return;
             Wire reply = response(request.operation(), responseMode);
