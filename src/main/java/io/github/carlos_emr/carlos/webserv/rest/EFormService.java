@@ -621,7 +621,7 @@ public class EFormService extends AbstractServiceImpl {
 	 * provider RBAC alone applies.
 	 */
 	private Set<String> grantedChartWriteScopes() {
-		if (org.apache.cxf.phase.PhaseInterceptorChain.getCurrentMessage() == null) {
+		if (RestRequestContext.current() == null) {
 			return null;
 		}
 		var request = getHttpServletRequest();
@@ -656,7 +656,7 @@ public class EFormService extends AbstractServiceImpl {
 	 */
 	private String applicationUrl() {
 		// No current CXF message outside a REST request; getHttpServletRequest() assumes one.
-		if (org.apache.cxf.phase.PhaseInterceptorChain.getCurrentMessage() == null) {
+		if (RestRequestContext.current() == null) {
 			return "";
 		}
 		jakarta.servlet.http.HttpServletRequest request = getHttpServletRequest();

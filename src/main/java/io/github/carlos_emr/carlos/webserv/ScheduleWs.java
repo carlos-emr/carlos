@@ -57,8 +57,6 @@ import org.springframework.stereotype.Component;
 
 @WebService(targetNamespace = "http://ws.oscarehr.org/")
 @Component
-@org.apache.cxf.interceptor.OutInterceptors(interceptors = {"io.github.carlos_emr.carlos.webserv.ScheduleSyncOutInterceptor"})
-@org.apache.cxf.interceptor.OutFaultInterceptors(interceptors = {"io.github.carlos_emr.carlos.webserv.ScheduleSyncOutInterceptor"})
 public class ScheduleWs extends AbstractWs {
     private static final Logger logger = MiscUtils.getLogger();
     private static final String APPOINTMENT_OBJECT = "_appointment";

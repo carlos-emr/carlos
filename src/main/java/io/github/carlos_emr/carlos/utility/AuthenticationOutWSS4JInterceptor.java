@@ -28,37 +28,45 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
-import java.util.HashMap;
-import javax.security.auth.callback.Callback;
-import javax.security.auth.callback.CallbackHandler;
+import jakarta.xml.ws.ProtocolException;
+import jakarta.xml.ws.handler.MessageContext;
+import jakarta.xml.ws.handler.soap.SOAPHandler;
+import jakarta.xml.ws.handler.soap.SOAPMessageContext;
+import org.apache.wss4j.common.ext.WSSecurityException;
+import org.apache.wss4j.dom.WSConstants;
+import org.apache.wss4j.dom.message.WSSecHeader;
+import org.apache.wss4j.dom.message.WSSecUsernameToken;
 
-import org.apache.cxf.ws.security.wss4j.WSS4JOutInterceptor;
-import org.apache.wss4j.common.ext.WSPasswordCallback;
+import javax.xml.namespace.QName;
+import java.util.Objects;
+import java.util.Set;
 
-public class AuthenticationOutWSS4JInterceptor extends WSS4JOutInterceptor implements CallbackHandler {
-    private String password = null;
+/** Add one PasswordText UsernameToken to outbound JAX-WS requests. */
+public final class AuthenticationOutWSS4JInterceptor implements SOAPHandler<SOAPMessageContext> {
+    private final String user;
+    private final String password;
 
     public AuthenticationOutWSS4JInterceptor(Object user, String password) {
-        this.password = password;
-        HashMap<String, Object> properties = new HashMap();
-        properties.put("action", "UsernameToken");
-        properties.put("user", user.toString());
-        properties.put("passwordType", "PasswordText");
-        properties.put("passwordCallbackRef", this);
-        this.setProperties(properties);
+        this.user = Objects.requireNonNull(user).toString();
+        this.password = Objects.requireNonNull(password);
     }
 
-    public void handle(Callback[] callbacks) {
-        Callback[] arr$ = callbacks;
-        int len$ = callbacks.length;
-
-        for (int i$ = 0; i$ < len$; ++i$) {
-            Callback callback = arr$[i$];
-            if (callback instanceof WSPasswordCallback) {
-                WSPasswordCallback wsPasswordCallback = (WSPasswordCallback) callback;
-                wsPasswordCallback.setPassword(this.password);
-            }
+    @Override public boolean handleMessage(SOAPMessageContext context) {
+        if (!Boolean.TRUE.equals(context.get(MessageContext.MESSAGE_OUTBOUND_PROPERTY))) return true;
+        try {
+            var header = new WSSecHeader(context.getMessage().getSOAPPart());
+            header.insertSecurityHeader();
+            var token = new WSSecUsernameToken(header);
+            token.setUserInfo(user, password);
+            token.setPasswordType(WSConstants.PASSWORD_TEXT);
+            token.build();
+            return true;
+        } catch (WSSecurityException failure) {
+            throw new ProtocolException("Could not create SOAP UsernameToken", failure);
         }
-
     }
+
+    @Override public Set<QName> getHeaders() { return Set.of(); }
+    @Override public boolean handleFault(SOAPMessageContext context) { return true; }
+    @Override public void close(MessageContext context) { }
 }

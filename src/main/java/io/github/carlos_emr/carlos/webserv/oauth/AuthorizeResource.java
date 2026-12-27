@@ -33,7 +33,7 @@
 
 package io.github.carlos_emr.carlos.webserv.oauth;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -44,11 +44,7 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import org.apache.cxf.jaxrs.utils.JAXRSUtils;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -78,18 +74,15 @@ public class AuthorizeResource {
     @Context private HttpServletRequest  request;
     @Context private HttpServletResponse response;
 
-    @Inject  private OscarOAuthDataProvider provider;
+    @Autowired  private OscarOAuthDataProvider provider;
     private ProviderDao providerDao;
     private SecurityDao securityDao;
 
-    @Inject
+    @Autowired
     void setAccountDaos(ProviderDao providerDao, SecurityDao securityDao) {
         this.providerDao = providerDao;
         this.securityDao = securityDao;
     }
-
-    /** The CXF message being served. A field so a unit test can supply one outside a CXF chain. */
-    private Supplier<Message> currentMessage = JAXRSUtils::getCurrentMessage;
 
     private String getLoggedInProviderNo(HttpSession session) {
         Object u = session == null ? null : session.getAttribute("user");
@@ -183,7 +176,7 @@ public class AuthorizeResource {
         od.setAuthenticityToken(OAuthAuthorizationSessionState.stageNonce(request.getSession(), tokenId));
         request.setAttribute("oauthData", od);
         rd.forward(request, response);
-        markResponseWritten();
+        io.github.carlos_emr.carlos.webserv.rest.RestServlet.markResponseWritten();
     }
 
     private boolean canShowConsent(RequestToken token) throws java.io.IOException {
@@ -196,24 +189,6 @@ public class AuthorizeResource {
             return false;
         }
         return true;
-    }
-
-    /**
-     * Tells CXF that the forwarded consent page is the response.
-     *
-     * <p>The forward does not commit the page. Response wrappers in the filter chain
-     * (PrivacyStatementAppendingFilter, LogoutBroadcastFilter, ResponseSanitizationFilter) hold the
-     * output until the chain unwinds. CXF then finished this void method as 204 with
-     * Content-Length 0, which discarded the page, and the browser showed nothing (issue #3446).
-     * With {@link AbstractHTTPDestination#REQUEST_REDIRECTED} on the exchange,
-     * {@code AbstractHTTPDestination.flushHeaders} leaves the status, headers and body alone. CXF
-     * uses the same flag when a servlet redirect has already produced the response.
-     */
-    private void markResponseWritten() {
-        Message message = currentMessage.get();
-        if (message != null && message.getExchange() != null) {
-            message.getExchange().put(AbstractHTTPDestination.REQUEST_REDIRECTED, Boolean.TRUE);
-        }
     }
 
     /** POST /ws/oauth/authorize — approve and redirect (or OOB) */

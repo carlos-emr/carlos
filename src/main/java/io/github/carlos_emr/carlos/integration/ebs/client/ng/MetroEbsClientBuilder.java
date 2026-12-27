@@ -21,14 +21,11 @@ import jakarta.xml.ws.handler.MessageContext;
 import jakarta.xml.ws.handler.soap.SOAPHandler;
 import jakarta.xml.ws.handler.soap.SOAPMessageContext;
 import jakarta.xml.ws.soap.MTOMFeature;
-import org.apache.cxf.io.CachedOutputStream;
 import org.apache.wss4j.common.WSEncryptionPart;
 import org.apache.wss4j.common.crypto.Crypto;
-import org.apache.wss4j.common.crypto.CryptoFactory;
 import org.apache.wss4j.common.ext.Attachment;
 import org.apache.wss4j.common.ext.AttachmentRequestCallback;
 import org.apache.wss4j.common.ext.AttachmentResultCallback;
-import org.apache.wss4j.common.ext.WSSecurityException;
 import org.apache.wss4j.dom.WSConstants;
 import org.apache.wss4j.dom.WSDataRef;
 import org.apache.wss4j.dom.engine.WSSecurityEngine;
@@ -47,10 +44,14 @@ import javax.xml.namespace.QName;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.transform.dom.DOMSource;
 
+import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URI;
+import java.net.URL;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.channels.Channels;
 import java.nio.channels.ReadableByteChannel;
 import java.nio.channels.WritableByteChannel;
@@ -62,53 +63,38 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
+import java.util.function.Supplier;
 import java.util.Set;
 import java.util.UUID;
 
-/** Metro ports backed by the same Ontario service interfaces and WSS4J as the CXF builder. */
-public final class MetroEbsClientBuilder {
+/** The generated Ontario ports share an endpoint-scoped transport and WSS4J policy. */
+final class MetroEbsClientBuilder {
     private static final String SOAP = "http://schemas.xmlsoap.org/soap/envelope/";
     private static final String EBS = "http://ebs.health.ontario.ca/";
     private static final String IDP = "http://idp.ebs.health.ontario.ca/";
     private static final String XOP = "http://www.w3.org/2004/08/xop/include";
     private static final String VERIFIED = MetroEbsClientBuilder.class.getName() + ".verified";
-    private static final long DEFAULT_RESPONSE_BYTES = 1024L * 1024 * 1024;
     private static final int MAX_ATTACHMENTS = 20;
     private final Security security;
     private final SSLSocketFactory tls;
 
-    public MetroEbsClientBuilder(EdtClientBuilderConfig config, Properties properties, SSLSocketFactory tls)
-            throws WSSecurityException {
-        var crypto = CryptoFactory.getInstance(properties, getClass().getClassLoader(),
-                PlaintextCryptoPasswordEncryptor.INSTANCE);
+    MetroEbsClientBuilder(EdtClientBuilderConfig config, Supplier<Crypto> crypto, SSLSocketFactory tls) {
         this.security = new Security(crypto, config);
         this.tls = tls;
     }
 
-    public <T> T build(Service snapshot, QName name, Class<T> type, boolean mtom) {
+    <T> T build(URL wsdl, QName serviceName, QName name, Class<T> type, boolean mtom) {
         URI endpoint = URI.create(security.config().getServiceUrl());
-        var transport = new MetroHttpsTransport(endpoint, DEFAULT_RESPONSE_BYTES) {
+        var transport = new MetroHttpsTransport(endpoint, EbsEnvelope.DEFAULT_MAX_RESPONSE_BYTES) {
             @Override protected Codec codec(Codec original) {
                 return new VerifiedCodec(original, security);
             }
 
-            @Override protected long configureCache(Packet request, CachedOutputStream cache) throws IOException {
-                var options = request.invocationProperties;
-                if (options.get("attachment-directory") != null) {
-                    var directory = Path.of(options.get("attachment-directory").toString()).normalize();
-                    if (!directory.isAbsolute() || !Files.isDirectory(directory) || !Files.isWritable(directory)) {
-                        throw new IOException("Invalid EBS attachment directory");
-                    }
-                    cache.setOutputDir(directory.toFile());
-                }
-                Object threshold = options.get("attachment-memory-threshold");
-                if (threshold != null) cache.setThreshold(positiveBytes(threshold));
-                Object limit = options.get("carlos.mcedt.response-max-size");
-                return limit == null ? cap : positiveBytes(limit);
+            @Override protected ResponseCache cache(Packet request) throws IOException {
+                return responseCache(request.invocationProperties);
             }
         };
-        Service service = transport.create(snapshot.getWSDLDocumentLocation(), snapshot.getServiceName());
+        Service service = transport.create(wsdl, serviceName);
         T client = service.getPort(name, type, new MTOMFeature(mtom, 0));
         var port = (BindingProvider) client;
         var context = port.getRequestContext();
@@ -120,14 +106,33 @@ public final class MetroEbsClientBuilder {
         return client;
     }
 
-    private static long positiveBytes(Object configured) throws IOException {
+    static MetroHttpsTransport.ResponseCache responseCache(Map<String, Object> options) throws IOException {
+        Path directory = null;
+        Object configured = options.get("attachment-directory");
+        if (configured != null) {
+            directory = Path.of(configured.toString()).normalize();
+            if (!directory.isAbsolute() || !Files.isDirectory(directory) || !Files.isWritable(directory)) {
+                throw new IOException("Invalid EBS attachment directory");
+            }
+        }
+        long limit = byteCount(options.getOrDefault(EbsEnvelope.RESPONSE_MAX_SIZE, EbsEnvelope.DEFAULT_MAX_RESPONSE_BYTES), 1);
+        long threshold = byteCount(options.getOrDefault("attachment-memory-threshold", 64 * 1024), 0);
+        return new MetroHttpsTransport.ResponseCache(limit, threshold, directory);
+    }
+
+    private static long byteCount(Object configured, int minimum) throws IOException {
         try {
             long bytes = Long.parseLong(configured.toString().trim());
-            if (bytes > 0) return bytes;
+            if (bytes >= minimum) return bytes;
         } catch (NumberFormatException ignored) {
             // Avoid echoing the configured value.
         }
         throw new IOException("Expected a positive EBS byte limit");
+    }
+
+    /** Match escaped MIME references with the Content-ID supplied by the gateway. */
+    static String contentId(String value) {
+        return URLDecoder.decode(value, StandardCharsets.UTF_8);
     }
 
     /** Verify the original XOP elements before Metro expands them, including on SOAP faults. */
@@ -145,29 +150,47 @@ public final class MetroEbsClientBuilder {
             decode(Channels.newInputStream(input), type, packet);
         }
         @Override public void decode(InputStream input, String type, Packet packet) {
-            try (input; var streams = Closer.create()) {
+            try (var replay = new BufferedInputStream(input); var streams = Closer.create()) {
+                int expected = EbsEnvelope.inspect(replay, type, EbsEnvelope.DEFAULT_MAX_SCAN_BYTES);
                 MimeHeaders headers = new MimeHeaders();
+                // The Ontario root is always the first MIME part, even with a stale start parameter.
+                if (type.regionMatches(true, 0, "multipart/", 0, 10)) {
+                    var mime = new jakarta.activation.MimeType(type);
+                    mime.removeParameter("start");
+                    type = mime.toString();
+                }
                 headers.addHeader("Content-Type", type);
-                var raw = MessageFactory.newInstance().createMessage(headers, input);
-                packet.setMessage(Messages.create(security.verify(raw, streams)));
+                var raw = MessageFactory.newInstance().createMessage(headers, replay);
+                packet.setMessage(Messages.create(security.verify(raw, streams, expected)));
                 packet.invocationProperties.put(VERIFIED, true);
             } catch (Exception e) {
-                throw new WebServiceException("EBS security processing failed", e);
+                // OnlineHCValidator translates an inbound security rejection like other SOAP faults.
+                try {
+                    var fault = jakarta.xml.soap.SOAPFactory.newInstance().createFault(
+                            "EBS security processing failed", new QName(SOAP, "Server", "s"));
+                    throw new jakarta.xml.ws.soap.SOAPFaultException(fault);
+                } catch (jakarta.xml.soap.SOAPException failure) {
+                    throw new WebServiceException("EBS security processing failed", failure);
+                }
             }
         }
     }
 
-    private record Security(Crypto crypto, EdtClientBuilderConfig config) implements SOAPHandler<SOAPMessageContext> {
+    private record Security(Supplier<Crypto> crypto, EdtClientBuilderConfig config) implements SOAPHandler<SOAPMessageContext> {
         @Override public Set<QName> getHeaders() {
             return Set.of(new QName(WSConstants.WSSE_NS, "Security"));
         }
         @Override public boolean handleMessage(SOAPMessageContext context) {
             try {
                 SOAPMessage message = context.getMessage();
-                if (Boolean.TRUE.equals(context.get(MessageContext.MESSAGE_OUTBOUND_PROPERTY))) sign(message);
+                boolean outbound = Boolean.TRUE.equals(context.get(MessageContext.MESSAGE_OUTBOUND_PROPERTY));
+                if (outbound) sign(message);
                 else if (!Boolean.TRUE.equals(context.get(VERIFIED))) throw new WebServiceException("Unverified response");
+                if (config.isLoggingRequired()) EbsDiagnostics.record(outbound, context);
                 context.setMessage(message);
                 return true;
+            } catch (WebServiceException failure) {
+                throw failure;
             } catch (Exception e) {
                 throw new WebServiceException("EBS security processing failed", e);
             }
@@ -215,11 +238,11 @@ public final class MetroEbsClientBuilder {
                     new WSEncryptionPart("IDP", IDP, "Element"),
                     new WSEncryptionPart("Timestamp", WSConstants.WSU_NS, "Element"),
                     new WSEncryptionPart("Body", SOAP, "Element")));
-            signature.build(crypto);
+            signature.build(crypto.get());
             message.saveChanges();
         }
 
-        private SOAPMessage verify(SOAPMessage message, Closer streams) throws Exception {
+        private SOAPMessage verify(SOAPMessage message, Closer streams, int expected) throws Exception {
             var document = DocumentBuilderFactory.newDefaultNSInstance().newDocumentBuilder().newDocument();
             document.appendChild(document.importNode(message.getSOAPPart().getDocumentElement(), true));
             Map<String, Attachment> parts = new LinkedHashMap<>();
@@ -227,7 +250,7 @@ public final class MetroEbsClientBuilder {
             while (input.hasNext()) {
                 var part = input.next();
                 var file = new Attachment();
-                file.setId(part.getContentId().replace("<", "").replace(">", ""));
+                file.setId(contentId(part.getContentId().replace("<", "").replace(">", "")));
                 file.setMimeType(part.getContentType());
                 file.addHeaders(Map.of("Content-ID", part.getContentId()));
                 file.setSourceStream(streams.register(part.getRawContent()));
@@ -236,8 +259,8 @@ public final class MetroEbsClientBuilder {
                 }
             }
             var data = new RequestData();
-            data.setSigVerCrypto(crypto);
-            data.setDecCrypto(crypto);
+            data.setSigVerCrypto(crypto.get());
+            data.setDecCrypto(crypto.get());
             data.setExpandXopInclude(false);
             // Preserve the Ontario binding's existing key transport policy.
             data.setAllowRSA15KeyTransportAlgorithm(true);
@@ -250,7 +273,8 @@ public final class MetroEbsClientBuilder {
                         if (id == null || "Attachments".equals(id)) {
                             request.setAttachments(new ArrayList<>(parts.values()));
                         } else {
-                            request.setAttachments(parts.containsKey(id) ? List.of(parts.get(id)) : List.of());
+                            var part = parts.get(contentId(id));
+                            request.setAttachments(part == null ? List.of() : List.of(part));
                         }
                     } else if (cb instanceof AttachmentResultCallback result) {
                         streams.register(result.getAttachment().getSourceStream());
@@ -274,16 +298,13 @@ public final class MetroEbsClientBuilder {
                         && result.get(WSSecurityEngineResult.TAG_DATA_REF_URIS) instanceof List<?> refs) {
                     for (var ref : refs) {
                         var reference = (WSDataRef) ref;
-                        if (reference.isAttachment()) signedAttachments.add(reference.getWsuId());
+                        if (reference.isAttachment()) signedAttachments.add(contentId(reference.getWsuId()));
                         else signed.add(reference.getProtectedElement());
                     }
                 }
             }
-            var faults = body.getElementsByTagNameNS(SOAP, "Fault");
-            boolean fault = faults.getLength() == 1 && faults.item(0).getParentNode() == body;
             if (!signed.contains(body) || !signed.contains(timestamps.item(0))
-                    || !results.getActionResults().containsKey(WSConstants.TS)
-                    || (!fault && !results.getActionResults().containsKey(WSConstants.ENCR))) {
+                    || !new EbsEnvelope().matches(results.getResults(), expected)) {
                 throw new WebServiceException("Incomplete EBS security");
             }
             var result = MessageFactory.newInstance().createMessage();
@@ -291,10 +312,10 @@ public final class MetroEbsClientBuilder {
             while (includes.getLength() > 0) {
                 var include = (Element) includes.item(0);
                 String href = include.getAttribute("href");
-                if (!href.startsWith("cid:") || !signedAttachments.contains(href)) {
+                if (!href.startsWith("cid:") || !signedAttachments.contains(contentId(href))) {
                     throw new WebServiceException("Unsigned EBS attachment");
                 }
-                var part = parts.get(href.substring(4));
+                var part = parts.get(contentId(href.substring(4)));
                 if (part == null) throw new WebServiceException("Missing EBS attachment");
                 // The generated JAXB return type is byte[]. Expand only the verified attachment.
                 var encoded = Base64.getEncoder().encodeToString(part.getSourceStream().readAllBytes());

@@ -338,7 +338,7 @@ public final class DocumentTransfer {
      * @param loggedInInfo LoggedInInfo the authenticated caller, used for the document-link lookup
      * @param documents List&lt;Document&gt; the selected page, already authorized by the manager
      * @return DocumentTransfer[] the page in the selected profile
-     * @throws org.apache.cxf.binding.soap.SoapFault when the explicit {@code legacy-inline}
+     * @throws jakarta.xml.ws.soap.SOAPFaultException when the explicit {@code legacy-inline}
      *         profile meets an unreadable stored file, or a document carries a CDS source precision
      */
     public static DocumentTransfer[] getTransfers(LoggedInInfo loggedInInfo, List<Document> documents) {

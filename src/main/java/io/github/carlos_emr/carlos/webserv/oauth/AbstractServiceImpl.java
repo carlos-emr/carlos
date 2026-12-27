@@ -40,8 +40,8 @@
  *   OAuth access tokens.
  *
  * Responsibilities:
- *   • Retrieve the current HttpServletRequest from the CXF PhaseInterceptorChain.
- *   • Access the authenticated provider from the current CXF message.
+ *   • Retrieve the current HttpServletRequest from the REST servlet scope.
+ *   • Access the authenticated provider from the current servlet request.
  *   • Resolve provider identifiers (providerNo) stored by OAuthInterceptor.
  *   • Expose convenience methods for retrieving the authenticated Provider
  *     and LoggedInInfo objects.
@@ -52,7 +52,7 @@
  *
  * Notes:
  *   • Assumes OAuthInterceptor has already attached authentication context.
- *   • Stateless; per-request data is always pulled from the current CXF message.
+ *   • Stateless; per-request data is always pulled from the current servlet request.
  *   • Throws IllegalStateException if authentication context is missing,
  *     ensuring endpoints fail fast when accessed without valid OAuth.
  */
@@ -60,11 +60,9 @@
 
 package io.github.carlos_emr.carlos.webserv.oauth;
 
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestContext;
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.phase.PhaseInterceptorChain;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -74,8 +72,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 public abstract class AbstractServiceImpl {
 
     protected HttpServletRequest getHttpServletRequest() {
-        Message message = PhaseInterceptorChain.getCurrentMessage();
-        HttpServletRequest request = (HttpServletRequest) message.get(AbstractHTTPDestination.HTTP_REQUEST);
+        HttpServletRequest request = RestRequestContext.current();
         return (request);
     }
 

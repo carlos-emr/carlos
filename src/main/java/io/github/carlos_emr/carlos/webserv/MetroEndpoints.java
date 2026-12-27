@@ -1,0 +1,140 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+package io.github.carlos_emr.carlos.webserv;
+
+import com.sun.xml.ws.api.BindingID;
+import com.sun.xml.ws.api.message.Packet;
+import com.sun.xml.ws.api.server.Container;
+import com.sun.xml.ws.api.server.Invoker;
+import com.sun.xml.ws.api.server.SDDocumentSource;
+import com.sun.xml.ws.api.server.WSEndpoint;
+import com.sun.xml.ws.api.server.WSWebServiceContext;
+import com.sun.xml.ws.transport.http.servlet.ServletAdapter;
+import com.sun.xml.ws.transport.http.servlet.ServletAdapterList;
+import io.github.carlos_emr.carlos.utility.XmlUtils;
+import jakarta.servlet.ServletContext;
+import jakarta.servlet.ServletException;
+import org.springframework.beans.factory.BeanFactory;
+import org.springframework.core.io.ClassPathResource;
+
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.List;
+import java.util.Set;
+
+/** Bind published contracts to the existing Spring services without constructing a second service instance. */
+public final class MetroEndpoints implements AutoCloseable {
+    private static final Map<String, Class<?>> SERVICES = Map.ofEntries(
+            Map.entry("systemInfoWs", SystemInfoWs.class),
+            Map.entry("loginWs", LoginWs.class),
+            Map.entry("scheduleWs", ScheduleWs.class),
+            Map.entry("bookingWs", BookingWs.class),
+            Map.entry("providerWs", ProviderWs.class),
+            Map.entry("demographicWs", DemographicWs.class),
+            Map.entry("programWs", ProgramWs.class),
+            Map.entry("allergyWs", AllergyWs.class),
+            Map.entry("preventionWs", PreventionWs.class),
+            Map.entry("measurementWs", MeasurementWs.class),
+            Map.entry("documentWs", DocumentWs.class),
+            Map.entry("prescriptionWs", PrescriptionWs.class),
+            Map.entry("labUploadWs", LabUploadWs.class));
+
+    private final MetroSoapHandler.Authentication authentication;
+    private final BeanFactory beans;
+    private final List<WSEndpoint<?>> published = new ArrayList<>();
+    private final Set<String> operations = new HashSet<>();
+
+    MetroEndpoints(BeanFactory beans, OscarUsernameTokenValidator validator) {
+        this.beans = beans;
+        this.authentication = new MetroSoapHandler.Authentication(validator);
+    }
+
+    /** The Spring bean id and endpoint type of each published service. */
+    public static Map<String, Class<?>> services() { return SERVICES; }
+
+    public static String serviceName(Class<?> type) {
+        if (!SERVICES.containsValue(type)) throw new IllegalArgumentException("Unknown SOAP service");
+        String name = type.getSimpleName();
+        return name.substring(0, name.length() - 2) + "Service";
+    }
+
+    /** Login issues tokens. SystemInfo is separately restricted to loopback. */
+    public static boolean requiresAuthentication(Class<?> type) {
+        return type != LoginWs.class && type != SystemInfoWs.class;
+    }
+
+    Set<String> operations() { return Set.copyOf(operations); }
+
+    List<ServletAdapter> publish(ServletContext context) throws ServletException {
+        var adapters = new ServletAdapterList(context);
+        // Each list resolves WSDL port addresses independently. Both paths share one endpoint.
+        var trailingSlash = new ServletAdapterList(context);
+        for (var entry : SERVICES.entrySet()) {
+            String bean = entry.getKey();
+            String service = serviceName(entry.getValue());
+            String address = "/ws/" + service;
+            try {
+                var endpoint = publish(bean, entry.getValue());
+                adapters.createAdapter(bean, address, endpoint);
+                trailingSlash.createAdapter(bean, address + "/", endpoint);
+                for (var method : endpoint.getSEIModel().getJavaMethods()) {
+                    if (!operations.add(service + "." + method.getOperationName())) {
+                        throw new ServletException("Duplicate SOAP operation on " + address);
+                    }
+                }
+            } catch (Exception failure) {
+                throw new ServletException("Could not publish SOAP endpoint " + address, failure);
+            }
+        }
+        var mappings = new ArrayList<ServletAdapter>(adapters);
+        mappings.addAll(trailingSlash);
+        return mappings;
+    }
+
+    private WSEndpoint<?> publish(String bean, Class<?> type) throws Exception {
+        var resource = new ClassPathResource("wsdl/published/" + serviceName(type) + ".wsdl");
+        var parser = XmlUtils.createSecureDocumentBuilderFactory();
+        parser.setNamespaceAware(true);
+        var binding = BindingID.SOAP11_HTTP.createBinding();
+        try (var stream = resource.getInputStream()) {
+            var contract = parser.newDocumentBuilder().parse(stream).getDocumentElement();
+            binding.setHandlerChain(List.of(new MetroSoapHandler(contract, requiresAuthentication(type) ? authentication : null)));
+        }
+        var invoker = new Invoker() {
+            @Override public void start(WSWebServiceContext context, WSEndpoint owner) {
+                beans.getBean(bean, type);
+            }
+
+            @Override public Object invoke(Packet packet, Method method, Object... args)
+                    throws InvocationTargetException, IllegalAccessException {
+                try {
+                    return method.invoke(beans.getBean(bean, type), args);
+                } finally {
+                    MetroSoapServlet.responseHeaders(SoapRequestContext.current());
+                }
+            }
+        };
+        var source = SDDocumentSource.create(resource.getURL());
+        var publishedEndpoint = WSEndpoint.create(type, false, invoker, null, null, Container.NONE, binding, source, List.of(source), null, true);
+        published.add(publishedEndpoint);
+        return publishedEndpoint;
+    }
+
+    @Override public void close() throws java.io.IOException {
+        try (authentication) {
+            RuntimeException failure = null;
+            for (var endpoint : published) {
+                try {
+                    endpoint.dispose();
+                } catch (RuntimeException disposal) {
+                    if (failure == null) failure = disposal;
+                    else failure.addSuppressed(disposal);
+                }
+            }
+            published.clear();
+            if (failure != null) throw failure;
+        }
+    }
+}

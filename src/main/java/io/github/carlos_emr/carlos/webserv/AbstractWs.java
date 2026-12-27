@@ -34,10 +34,7 @@ import java.util.List;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.xml.ws.WebServiceContext;
-import jakarta.xml.ws.handler.MessageContext;
 
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,9 +54,6 @@ public abstract class AbstractWs {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    @Resource
-    protected WebServiceContext context;
-
     /**
      * Injected rather than looked up per call. Optional so an instance created outside the Spring
      * container still resolves a checker through the {@link SpringUtils} fallback below.
@@ -68,13 +62,7 @@ public abstract class AbstractWs {
     private SecurityInfoManager securityInfoManager;
 
     protected HttpServletRequest getHttpServletRequest() {
-        if (SoapRequestContext.servletDispatch()) {
-            return (HttpServletRequest) SoapRequestContext.current().get(
-                    org.apache.cxf.transport.http.AbstractHTTPDestination.HTTP_REQUEST);
-        }
-        MessageContext messageContext = context.getMessageContext();
-        HttpServletRequest request = (HttpServletRequest) messageContext.get(MessageContext.SERVLET_REQUEST);
-        return (request);
+        return SoapRequestContext.current().request();
     }
 
     protected Security getLoggedInSecurity() {
@@ -95,8 +83,7 @@ public abstract class AbstractWs {
      * Resolves the privilege checker.
      *
      * <p>Every concrete {@code *Ws} is a Spring {@code @Component}, so the injected field is
-     * normally what answers here. The {@link SpringUtils} fallback stays for the case where CXF
-     * instantiates a service outside the Spring container: {@link #requirePrivilege} must never
+     * normally what answers here. The {@link SpringUtils} fallback covers a service instantiated outside the Spring container: {@link #requirePrivilege} must never
      * degrade to "no checker, no check". The field matters for cost as much as style — the
      * per-patient loops in {@code DemographicWs} would otherwise pay a container lookup per
      * patient.</p>

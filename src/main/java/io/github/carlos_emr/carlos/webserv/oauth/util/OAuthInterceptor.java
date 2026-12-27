@@ -67,9 +67,9 @@
 
 package io.github.carlos_emr.carlos.webserv.oauth.util;
 
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestFilter;
+import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
-import java.util.Collection;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -81,11 +81,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 
-import org.apache.cxf.interceptor.Fault;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.phase.Phase;
-import org.apache.cxf.phase.PhaseInterceptor;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 import org.apache.logging.log4j.Logger;
 
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -110,7 +105,7 @@ import io.github.carlos_emr.carlos.webserv.oauth.OAuthScopeEnforcement;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes;
 
 @Component
-public class OAuthInterceptor implements PhaseInterceptor<Message> {
+public class OAuthInterceptor implements RestRequestFilter {
 
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -162,19 +157,19 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
     private final FailureAuditBudget knownClientFailureAuditBudget = new FailureAuditBudget();
 
     @Override
-    public String getPhase() { return Phase.READ; }
-
-    @Override
-    public void handleMessage(Message message) throws Fault {
-        HttpServletRequest req =
-            (HttpServletRequest) message.get(AbstractHTTPDestination.HTTP_REQUEST);
-        if (req != null) {
-            req = OAuthRequestGuardInInterceptor.bindBoundedFormParameters(
-                    message,
-                    req,
-                    OAuthRequestGuardInInterceptor.MAX_REST_FORM_BODY_BYTES,
-                    OAuthRequestGuardInInterceptor.MAX_REST_FORM_PARAMETERS);
+    public HttpServletRequest filter(HttpServletRequest request, HttpServletResponse response) {
+        try {
+            return authenticate(request);
+        } catch (OAuth1Exception refused) {
+            OAuthRequestGuardInInterceptor.prepareEarlyRejection(response);
+            throw refused;
         }
+    }
+
+    private HttpServletRequest authenticate(HttpServletRequest request) {
+        HttpServletRequest req = OAuthRequestGuardInInterceptor.bindBoundedFormParameters(request,
+                OAuthRequestGuardInInterceptor.MAX_REST_FORM_BODY_BYTES,
+                OAuthRequestGuardInInterceptor.MAX_REST_FORM_PARAMETERS);
 
         // 1) Fail closed: this interceptor guards the OAuth-only REST surface
         // (/ws/services). A request that carries no OAuth credentials cannot be
@@ -188,7 +183,7 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
         if (req == null || !OAuthRequestParser.isOAuth1Request(req)) {
             String remoteAddr = (req != null) ? req.getRemoteAddr() : null;
             auditAuthFailure(remoteAddr, null, false, false);
-            throw toFault(message, new OAuth1Exception(401, "authentication_required"));
+            throw new OAuth1Exception(401, "authentication_required");
         }
 
         // Hoisted so the audit on both success and the auth-failure paths can record them.
@@ -284,17 +279,18 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
 
             // 6) Audit the successful authentication (parity with SOAP WS_LOGIN_SUCCESS).
             auditAuthSuccess(providerNo, ip, consumerKey);
+            return req;
 
         } catch (OAuth1Exception e) {
             // Explicit auth outcome (e.g. 400 missing param, 401 invalid consumer/token):
             // carries its own intended status code. Record the rejection in the audit trail.
             auditAuthFailure(ip, consumerKey, signed, knownClient);
-            throw toFault(message, e);
+            throw e;
         } catch (IllegalArgumentException badSigOrTime) {
             // from verifier: missing/stale timestamp, bad signature, unknown token, etc.
             // These are client-side authentication failures -> 401.
             auditAuthFailure(ip, consumerKey, false, knownClient);
-            throw toFault(message, new OAuth1Exception(401, ERROR_INVALID_SIGNATURE));
+            throw new OAuth1Exception(401, ERROR_INVALID_SIGNATURE);
         } catch (Exception e) {
             // Anything else is an unexpected server-side failure (e.g. a data-access error),
             // NOT an authentication problem. Log the cause for diagnosis but return a generic
@@ -302,7 +298,7 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
             // body reveals nothing about the internal failure. Deliberately NOT recorded as an
             // OAUTH_LOGIN_FAILURE so the audit trail stays distinct from genuine auth rejections.
             logger.error("Unexpected error during OAuth1 authentication", e);
-            throw toFault(message, new OAuth1Exception(500, "oauth_processing_error"));
+            throw new OAuth1Exception(500, "oauth_processing_error");
         }
     }
 
@@ -509,15 +505,15 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
      * the caller's catch block records the rejection in the audit trail.
      */
     private void enforceScope(HttpServletRequest req, ServiceAccessToken accessToken, String consumerKey) {
-        // Resolve the scope from getPathInfo(): the container-decoded, canonicalized path (dot-segments
-        // collapsed, matrix params stripped) that JAX-RS/CXF actually routes on. Using the raw request URI
-        // here would force us to re-implement that normalization and risk diverging from the real routing.
-        // The raw URI is consulted only for ';': CXF does not strip a .json/.xml extension mapping from a
-        // path with matrix parameters, and getPathInfo() no longer shows them (see OAuthScopes).
+        // The servlet now owns /ws/services/* directly. Restore the historical path prefix
+        // expected by the scope table without decoding the URI a second time.
         String rawUri = req.getRequestURI();
         boolean matrixParameters = rawUri == null || rawUri.indexOf(';') >= 0;
         String method = req.getMethod();
         String path = req.getPathInfo();
+        if ("/ws/services".equals(req.getServletPath())) {
+            path = "/services" + (path == null ? "" : path);
+        }
         // Some endpoints are closed to every OAuth client in every mode: server administration, account
         // reconnaissance and record merges. Checked before the mode, so turning scopes off cannot open them.
         if (OAuthScopes.isAlwaysBlocked(method, path, matrixParameters)) {
@@ -620,22 +616,4 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
         return LogSafe.sanitize(consumerKey);
     }
 
-    /**
-     * Wraps an {@link OAuth1Exception} in a CXF {@link Fault} that carries the intended
-     * HTTP status code. Without {@link Fault#setStatusCode(int)} CXF discards the OAuth
-     * status and defaults an in-interceptor fault to HTTP 500, so a 400/401 authentication
-     * failure would surface to API callers as a server error.
-     */
-    private static Fault toFault(Message message, OAuth1Exception e) {
-        OAuthRequestGuardInInterceptor.prepareEarlyRejection(message);
-        Fault fault = new Fault(e);
-        fault.setStatusCode(e.getHttpCode());
-        return fault;
-    }
-
-    @Override public void handleFault(Message message) { /* no-op */ }
-    @Override public Set<String> getBefore() { return Collections.emptySet(); }
-    @Override public Set<String> getAfter()  { return Collections.emptySet(); }
-    @Override public Collection<PhaseInterceptor<? extends Message>> getAdditionalInterceptors() { return null; }
-    @Override public String getId() { return getClass().getSimpleName(); }
 }

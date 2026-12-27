@@ -15,8 +15,27 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
 import javax.xml.stream.XMLStreamException;
-import org.apache.cxf.jaxrs.provider.JAXBElementProvider;
-import org.apache.cxf.staxutils.DepthExceededStaxException;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.MultivaluedMap;
+import jakarta.ws.rs.ext.MessageBodyReader;
+import jakarta.ws.rs.ext.MessageBodyWriter;
+import jakarta.ws.rs.ext.Providers;
+import jakarta.xml.bind.JAXBContext;
+import jakarta.xml.bind.Marshaller;
+import jakarta.xml.bind.annotation.XmlRootElement;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.lang.annotation.Annotation;
+import java.lang.reflect.ParameterizedType;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import javax.xml.stream.XMLOutputFactory;
+import javax.xml.stream.XMLStreamConstants;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.Logger;
 
@@ -24,7 +43,9 @@ import org.apache.logging.log4j.Logger;
  * Rejects explicit compatibility-value failures while retaining legacy REST XML reader behavior
  * and redacting XML/JAXB parser diagnostics from client error responses.
  */
-public final class CompatibilityJaxbProvider extends JAXBElementProvider<Object> {
+@Consumes({MediaType.APPLICATION_XML, MediaType.TEXT_XML, "application/*+xml"})
+@Produces({MediaType.APPLICATION_XML, MediaType.TEXT_XML, "application/*+xml"})
+public final class CompatibilityJaxbProvider implements MessageBodyReader<Object>, MessageBodyWriter<Object> {
 
     private static final Logger logger = MiscUtils.getLogger();
     private static final String MALFORMED_XML_JSON =
@@ -34,25 +55,138 @@ public final class CompatibilityJaxbProvider extends JAXBElementProvider<Object>
     private static final String INTERNAL_ERROR_JSON =
             "{\"code\":\"INTERNAL_ERROR\",\"message\":\"An unexpected error occurred while processing the request.\"}";
 
-    @Override
-    protected Unmarshaller createUnmarshaller(Class<?> type, Type genericType, boolean collection) throws JAXBException {
-        Unmarshaller reader = super.createUnmarshaller(type, genericType, collection);
-        var original = reader.getEventHandler();
-        reader.setEventHandler(event -> !isCompatibilityFailure(event.getLinkedException()) && original.handleEvent(event));
-        return reader;
+    private final Map<Class<?>, JAXBContext> contexts = new ConcurrentHashMap<>();
+    private Map<String, ?> contextProperties = Map.of();
+    private Map<String, ?> marshallerProperties = Map.of();
+    private boolean singleJaxbContext;
+    private List<Class<?>> extraClass = List.of();
+
+    @Context private Providers providers;
+
+    public void setContextProperties(Map<String, ?> properties) { contextProperties = Map.copyOf(properties); }
+    public void setMarshallerProperties(Map<String, ?> properties) { marshallerProperties = Map.copyOf(properties); }
+    public void setSingleJaxbContext(boolean single) { singleJaxbContext = single; }
+    public void setExtraClass(List<Class<?>> types) { extraClass = List.copyOf(types); }
+
+    /** Build the shared session context at startup from the Spring resource method signatures. */
+    public void initialize(List<Class<?>> services) {
+        if (!singleJaxbContext) return;
+        Set<Class<?>> roots = new LinkedHashSet<>(extraClass);
+        for (var service : services) {
+            for (var method : service.getMethods()) {
+                collect(roots, method.getGenericReturnType());
+                for (var parameter : method.getGenericParameterTypes()) collect(roots, parameter);
+            }
+        }
+        if (roots.isEmpty()) return;
+        var shared = createContext(roots.toArray(Class<?>[]::new));
+        roots.forEach(type -> contexts.put(type, shared));
+    }
+
+    private static void collect(Set<Class<?>> roots, Type type) {
+        if (type instanceof Class<?> candidate) {
+            if (candidate.isArray()) collect(roots, candidate.getComponentType());
+            else if (candidate.isAnnotationPresent(XmlRootElement.class)) roots.add(candidate);
+        } else if (type instanceof ParameterizedType generic) {
+            for (Type argument : generic.getActualTypeArguments()) collect(roots, argument);
+        }
+    }
+
+    private JAXBContext createContext(Class<?>... types) {
+        try {
+            return JAXBContext.newInstance(types, contextProperties);
+        } catch (JAXBException e) {
+            throw new IllegalStateException("Cannot initialize the REST XML bindings", e);
+        }
+    }
+
+    public JAXBContext getJAXBContext(Class<?> type) {
+        if (providers != null) {
+            var resolver = providers.getContextResolver(JAXBContext.class, MediaType.APPLICATION_XML_TYPE);
+            if (resolver != null) {
+                var context = resolver.getContext(type);
+                if (context != null) return context;
+            }
+        }
+        return contexts.computeIfAbsent(type, this::createContext);
     }
 
     @Override
-    protected void handleJAXBException(JAXBException e, boolean read) {
-        throw buildXmlFailure(e, read);
+    public boolean isReadable(Class<?> type, Type genericType, Annotation[] annotations, MediaType mediaType) {
+        return type.isAnnotationPresent(XmlRootElement.class);
     }
 
     @Override
-    protected void handleXMLStreamException(XMLStreamException e, boolean read) {
-        throw buildXmlFailure(e, read);
+    public Object readFrom(Class<Object> type, Type genericType, Annotation[] annotations, MediaType mediaType,
+                           MultivaluedMap<String, String> headers, InputStream stream) {
+        try {
+            Unmarshaller reader = getJAXBContext(type).createUnmarshaller();
+            var original = reader.getEventHandler();
+            reader.setEventHandler(event -> !isCompatibilityFailure(event.getLinkedException()) && original.handleEvent(event));
+            var factory = BoundedXmlInputFactory.create();
+            String charset = mediaType.getParameters().get(MediaType.CHARSET_PARAMETER);
+            var xml = charset == null ? factory.createXMLStreamReader(stream) : factory.createXMLStreamReader(stream, charset);
+            try {
+                while (xml.hasNext() && !xml.isStartElement()) {
+                    if (xml.next() == XMLStreamConstants.DTD) throw new XMLStreamException("DTD disabled");
+                }
+                Object entity = reader.unmarshal(xml);
+                if (!type.isInstance(entity)) throw new JAXBException("Unexpected document type");
+                while (xml.hasNext()) xml.next();
+                return entity;
+            } finally {
+                xml.close();
+            }
+        } catch (JAXBException | XMLStreamException failure) {
+            throw buildXmlFailure(failure, true);
+        }
     }
 
-    private WebApplicationException buildXmlFailure(Exception e, boolean read) {
+    @Override
+    public boolean isWriteable(Class<?> type, Type genericType, Annotation[] annotations, MediaType mediaType) {
+        return itemType(type, genericType).isAnnotationPresent(XmlRootElement.class);
+    }
+
+    private static Class<?> itemType(Class<?> type, Type genericType) {
+        if (type.isArray()) return type.getComponentType();
+        if (Collection.class.isAssignableFrom(type) && genericType instanceof ParameterizedType generic
+                && generic.getActualTypeArguments()[0] instanceof Class<?> element) return element;
+        return type;
+    }
+
+    @Override
+    public void writeTo(Object value, Class<?> type, Type genericType, Annotation[] annotations, MediaType mediaType,
+                        MultivaluedMap<String, Object> headers, OutputStream stream) {
+        try {
+            Class<?> elementType = itemType(type, genericType);
+            Marshaller marshaller = getJAXBContext(elementType).createMarshaller();
+            for (var p : marshallerProperties.entrySet()) marshaller.setProperty(p.getKey(), p.getValue());
+            String encoding = mediaType.getParameters().getOrDefault(MediaType.CHARSET_PARAMETER, "UTF-8");
+            marshaller.setProperty(Marshaller.JAXB_ENCODING, encoding);
+            if (elementType != type) {
+                var items = type.isArray() ? java.util.Arrays.asList((Object[]) value) : (Collection<?>) value;
+                String name = elementType.getAnnotation(XmlRootElement.class).name();
+                if ("##default".equals(name)) name = java.beans.Introspector.decapitalize(elementType.getSimpleName());
+                var xml = compatibilityWriter(XMLOutputFactory.newFactory().createXMLStreamWriter(stream, encoding));
+                xml.writeStartElement(name + "s");
+                marshaller.setProperty(Marshaller.JAXB_FRAGMENT, true);
+                for (Object item : items) marshaller.marshal(item, xml);
+                xml.writeEndElement();
+                xml.flush();
+            } else if (XmlWireProfile.current() == XmlWireProfile.GLASSFISH_LEGACY
+                    || XmlWireProfile.current() == XmlWireProfile.MOXY_LEGACY) {
+                var xml = compatibilityWriter(XMLOutputFactory.newFactory().createXMLStreamWriter(stream, encoding));
+                marshaller.marshal(value, xml);
+                xml.flush();
+            } else {
+                marshaller.marshal(value, stream);
+            }
+        } catch (JAXBException | XMLStreamException failure) {
+            throw buildXmlFailure(failure, false);
+        }
+    }
+
+    WebApplicationException buildXmlFailure(Exception e, boolean read) {
         if (read) {
             RestErrorDiagnostics.log(logger, Level.WARN, e);
             if (isPayloadLimitExceeded(e)) {
@@ -77,7 +211,7 @@ public final class CompatibilityJaxbProvider extends JAXBElementProvider<Object>
     }
 
     /**
-     * Preserves CXF's HTTP 413 mapping when StAX element depth, element count, attribute, or
+     * Preserves the HTTP 413 mapping when StAX element depth, element count, attribute, or
      * text/document size limits fire.
      */
     private static boolean isPayloadLimitExceeded(Throwable failure) {
@@ -88,9 +222,6 @@ public final class CompatibilityJaxbProvider extends JAXBElementProvider<Object>
     private static boolean walkForPayloadLimit(Throwable current, Set<Throwable> seen, int depth) {
         if (current == null || depth >= 16 || !seen.add(current)) {
             return false;
-        }
-        if (current instanceof DepthExceededStaxException) {
-            return true;
         }
         if (current instanceof XMLStreamException && isStaxLimitMessage(current.getMessage())) {
             return true;
@@ -110,31 +241,6 @@ public final class CompatibilityJaxbProvider extends JAXBElementProvider<Object>
                 || message.startsWith("Maximum Attribute")
                 || message.startsWith("Maximum Document")
                 || message.startsWith("Maximum Text");
-    }
-
-    @Override
-    protected void marshalToWriter(jakarta.xml.bind.Marshaller marshaller, Object value,
-            javax.xml.stream.XMLStreamWriter writer, java.lang.annotation.Annotation[] annotations,
-            jakarta.ws.rs.core.MediaType mediaType) throws Exception {
-        super.marshalToWriter(marshaller, value, compatibilityWriter(writer), annotations, mediaType);
-    }
-
-    @Override
-    protected void marshalToOutputStream(jakarta.xml.bind.Marshaller marshaller, Object value,
-            java.io.OutputStream stream, java.lang.annotation.Annotation[] annotations,
-            jakarta.ws.rs.core.MediaType mediaType) throws Exception {
-        if (XmlWireProfile.current() != XmlWireProfile.GLASSFISH_LEGACY
-                && XmlWireProfile.current() != XmlWireProfile.MOXY_LEGACY) {
-            super.marshalToOutputStream(marshaller, value, stream, annotations, mediaType);
-            return;
-        }
-        String encoding = (String) marshaller.getProperty(jakarta.xml.bind.Marshaller.JAXB_ENCODING);
-        javax.xml.stream.XMLStreamWriter writer = stream == null
-                ? org.apache.cxf.staxutils.StaxUtils.createXMLStreamWriter(
-                        (java.io.Writer) getStreamHandlerFromCurrentMessage(java.io.Writer.class))
-                : org.apache.cxf.staxutils.StaxUtils.createXMLStreamWriter(stream, encoding);
-        marshalToWriter(marshaller, value, writer, annotations, mediaType);
-        writer.flush();
     }
 
     public static javax.xml.stream.XMLStreamWriter compatibilityWriter(javax.xml.stream.XMLStreamWriter writer) {

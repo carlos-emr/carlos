@@ -16,13 +16,15 @@ import com.sun.xml.ws.transport.http.client.HttpClientTransport;
 import com.sun.xml.ws.transport.http.client.HttpTransportPipe;
 import jakarta.xml.ws.Service;
 import jakarta.xml.ws.WebServiceException;
-import org.apache.cxf.io.CacheSizeExceededException;
-import org.apache.cxf.io.CachedOutputStream;
 
 import javax.net.ssl.HttpsURLConnection;
 import javax.xml.namespace.QName;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.io.InputStream;
 import java.net.Proxy;
 import java.net.URI;
@@ -105,34 +107,28 @@ public class MetroHttpsTransport extends Container {
         };
     }
 
-    /** The OLIS cap is small enough to avoid spilling sensitive responses to disk. */
-    protected long configureCache(Packet request, CachedOutputStream cache) throws IOException {
-        cache.setThreshold(cap);
-        return cap;
+    /** OLIS responses always stay in memory. EBS permits a separate disk spill threshold. */
+    protected ResponseCache cache(Packet request) throws IOException {
+        return new ResponseCache(cap, cap, null);
     }
 
-    /** Check both HTTP paths before handing any XML to Metro or SAAJ. */
+    /** Read and bound successful responses and HTTP faults before SAAJ parses them. */
     private InputStream boundedResponse(Packet request, HttpsURLConnection connection) {
-        try (var cache = new CachedOutputStream()) {
-            long limit = configureCache(request, cache);
-            cache.setMaxSize(limit);
+        try {
+            ResponseCache cache = cache(request);
             long length = connection.getContentLengthLong();
-            if (length > limit) throw exceeded();
+            if (length > cache.limit()) throw new LimitExceeded();
             String encoding = connection.getContentEncoding();
             if (encoding != null && !"identity".equalsIgnoreCase(encoding)) {
                 throw new WebServiceException("Unexpected SOAP response encoding");
             }
-            try (var input = connection.getResponseCode() >= 400
-                    ? connection.getErrorStream() : connection.getInputStream()) {
-                if (input == null) throw new WebServiceException("Missing SOAP response");
-                input.transferTo(cache);
-            }
-            cache.flush();
-            if (length >= 0 && cache.size() != length) throw new WebServiceException("Truncated SOAP response");
-            // CXF core keeps a spilled file until the final replay reader closes.
-            return cache.getInputStream();
-        } catch (CacheSizeExceededException e) {
-            throw exceeded();
+            var input = connection.getResponseCode() >= 400
+                    ? connection.getErrorStream() : connection.getInputStream();
+            if (input == null) throw new WebServiceException("Missing SOAP response");
+            return cache.read(input, length);
+        } catch (LimitExceeded e) {
+            overLimit = true;
+            throw new WebServiceException("SOAP response exceeds configured limit");
         } catch (IOException e) {
             throw new WebServiceException(e);
         } finally {
@@ -140,8 +136,51 @@ public class MetroHttpsTransport extends Container {
         }
     }
 
-    private WebServiceException exceeded() {
-        overLimit = true;
-        return new WebServiceException("SOAP response exceeds configured limit");
+    private static final class LimitExceeded extends IOException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    /**
+     * One replay per response. Large replies use a unique temporary file deleted on close.
+     * Partial files are removed immediately on failure, including a timeout or truncated reply.
+     */
+    public record ResponseCache(long limit, long threshold, Path directory) {
+        public ResponseCache {
+            if (limit <= 0 || threshold < 0) throw new IllegalArgumentException("Invalid SOAP cache bounds");
+        }
+
+        public InputStream read(InputStream input, long length) throws IOException {
+            Path spill = null;
+            try {
+                byte[] prefix;
+                try (input) {
+                    if (length > limit) throw new LimitExceeded();
+                    int bufferSize = (int) Math.min(Math.min(limit, threshold), Integer.MAX_VALUE - 9L);
+                    prefix = input.readNBytes(bufferSize + 1);
+                    long size = prefix.length;
+                    if (size > limit) throw new LimitExceeded();
+                    if (size > bufferSize) {
+                        spill = directory == null ? Files.createTempFile("ebs-", ".tmp")
+                                : Files.createTempFile(directory, "ebs-", ".tmp");
+                        try (var file = Files.newOutputStream(spill)) {
+                            file.write(prefix);
+                            byte[] buffer = new byte[16384];
+                            for (int n; (n = input.read(buffer)) != -1;) {
+                                if (n > limit - size) throw new LimitExceeded();
+                                file.write(buffer, 0, n);
+                                size += n;
+                            }
+                        }
+                    }
+                    if (length >= 0 && size != length) throw new IOException("Truncated SOAP response");
+                }
+                if (spill == null) return new ByteArrayInputStream(prefix);
+                var replay = Files.newInputStream(spill, StandardOpenOption.DELETE_ON_CLOSE);
+                spill = null;
+                return replay;
+            } finally {
+                if (spill != null) Files.deleteIfExists(spill);
+            }
+        }
     }
 }

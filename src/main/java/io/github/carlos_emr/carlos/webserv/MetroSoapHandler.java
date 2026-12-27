@@ -13,8 +13,7 @@ import jakarta.xml.ws.handler.MessageContext;
 import jakarta.xml.ws.handler.soap.SOAPHandler;
 import jakarta.xml.ws.handler.soap.SOAPMessageContext;
 import jakarta.xml.ws.soap.SOAPFaultException;
-import org.apache.cxf.staxutils.StaxUtils;
-import org.apache.cxf.staxutils.W3CDOMStreamWriter;
+import io.github.carlos_emr.carlos.utility.xml.XmlWriterSupport;
 import org.apache.wss4j.common.cache.MemoryReplayCache;
 import org.apache.wss4j.common.ext.WSSecurityException;
 import org.apache.wss4j.dom.WSConstants;
@@ -46,10 +45,15 @@ final class MetroSoapHandler implements SOAPHandler<SOAPMessageContext> {
     /** One application-wide audit budget, replay cache and immutable-in-use validator configuration. */
     static final class Authentication implements AutoCloseable {
         private final WSSConfig config = SoapAuthentication.buildRestrictedWssConfig(true);
-        private final SoapAuthentication audit = new SoapAuthentication(new FailureAuditBudget());
+        private final SoapAuthentication audit;
         private final MemoryReplayCache nonces = new MemoryReplayCache();
 
         Authentication(OscarUsernameTokenValidator validator) {
+            this(validator, new FailureAuditBudget());
+        }
+
+        Authentication(OscarUsernameTokenValidator validator, FailureAuditBudget budget) {
+            audit = new SoapAuthentication(budget);
             config.setValidator(WSConstants.USERNAME_TOKEN, java.util.Objects.requireNonNull(validator));
         }
 
@@ -133,7 +137,7 @@ final class MetroSoapHandler implements SOAPHandler<SOAPMessageContext> {
         if (header != null && !header.hasChildNodes() && !header.hasAttributes()) header.detachNode();
     }
 
-    /** The published SOAP 1.1 bindings have empty actions. CXF also accepts the default WS-A input URI. */
+    /** The published SOAP 1.1 bindings have empty actions. Existing clients also use the default WS-A input URI. */
     private void checkAction(SOAPMessageContext context, String operation) {
         var request = (HttpServletRequest) context.get(MessageContext.SERVLET_REQUEST);
         String action = request.getHeader("SOAPAction");
@@ -182,13 +186,13 @@ final class MetroSoapHandler implements SOAPHandler<SOAPMessageContext> {
     }
 
     static void reorder(Element payload, XmlWireProfile profile) throws XMLStreamException {
-        var target = new W3CDOMStreamWriter();
+        var fragment = payload.getOwnerDocument().createDocumentFragment();
+        var target = XmlWriterSupport.domWriter(fragment);
         var ordered = profile == XmlWireProfile.MOXY_LEGACY
                 ? MoxyAppointmentOrderWriter.wrap(target) : LegacyDrugOrderWriter.wrap(target);
-        StaxUtils.writeElement(payload, ordered, true);
+        XmlWriterSupport.copy(payload, ordered);
         ordered.flush();
-        payload.getParentNode().replaceChild(payload.getOwnerDocument().importNode(
-                target.getDocument().getDocumentElement(), true), payload);
+        payload.getParentNode().replaceChild(fragment, payload);
     }
 
     private static Element firstElement(Element parent) {

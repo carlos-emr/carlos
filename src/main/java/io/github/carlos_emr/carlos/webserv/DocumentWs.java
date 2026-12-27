@@ -58,8 +58,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 // Authorize and materialize each response against one snapshot of the document and its links.
 @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)
-@org.apache.cxf.interceptor.OutInterceptors(interceptors = {"io.github.carlos_emr.carlos.webserv.DocumentListProfileOutInterceptor"})
-@org.apache.cxf.interceptor.OutFaultInterceptors(interceptors = {"io.github.carlos_emr.carlos.webserv.DocumentListProfileOutInterceptor"})
 public class DocumentWs extends AbstractWs {
     private static final Logger logger = MiscUtils.getLogger();
     private static final String EDOC_OBJECT = "_edoc";
