@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsStatementTimeouts;
+import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportDatabaseUnavailableException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import java.lang.reflect.InvocationTargetException;
@@ -614,6 +615,17 @@ public final class CdsExportStatementWaitReadSupport {
             resentAtArm = resent;
         }
 
+        private static boolean lost(Connection connection, Throwable failure) {
+            if (CdsExportDatabaseUnavailableException.lost(failure)) return true;
+            // A shared read can swallow the original connection failure. Once Hikari evicts
+            // that session, the deadline probes fail on a closed proxy without a SQLState.
+            try {
+                return connection.isClosed();
+            } catch (SQLException | RuntimeException unavailable) {
+                return true;
+            }
+        }
+
         /**
          * Finds whether the server ended a statement of the unit at its deadline that no read sent
          * again, and puts the connection's own deadline back. A connection that cannot be given
@@ -626,16 +638,14 @@ public final class CdsExportStatementWaitReadSupport {
                     unit.expired = true;
             } catch (SQLException | RuntimeException failed) {
                 // Unknown: reading again is always sound, unless the connection itself is gone.
-                if (io.github.carlos_emr.carlos.demographic.cdsexport.support
-                        .CdsExportDatabaseUnavailableException.lost(failed)) unit.lost = true;
+                if (lost(connection, failed)) unit.lost = true;
                 else unit.expired = true;
             }
             try (var set = connection.prepareStatement(DEADLINE)) {
                 set.setDouble(1, deadline);
                 set.execute();
             } catch (SQLException | RuntimeException failed) {
-                if (io.github.carlos_emr.carlos.demographic.cdsexport.support
-                        .CdsExportDatabaseUnavailableException.lost(failed)) unit.lost = true;
+                if (lost(connection, failed)) unit.lost = true;
                 abort(connection);
             }
         }
@@ -654,8 +664,7 @@ public final class CdsExportStatementWaitReadSupport {
                     var rows = count.executeQuery()) {
                 ended = !rows.next() || rows.getLong(1) - seenAtArm > resent - resentAtArm;
             } catch (SQLException | RuntimeException failed) {
-                if (io.github.carlos_emr.carlos.demographic.cdsexport.support
-                        .CdsExportDatabaseUnavailableException.lost(failed)) {
+                if (lost(connection, failed)) {
                     settling.lost = true;
                     throw failed;
                 }
@@ -670,8 +679,7 @@ public final class CdsExportStatementWaitReadSupport {
                 set.setDouble(1, deadline);
                 set.execute();
             } catch (SQLException | RuntimeException failed) {
-                if (io.github.carlos_emr.carlos.demographic.cdsexport.support
-                        .CdsExportDatabaseUnavailableException.lost(failed)) settling.lost = true;
+                if (lost(connection, failed)) settling.lost = true;
                 else settling.expired = true;
                 unit = null;
                 settling.abortedBeforeCommit = abort(connection);

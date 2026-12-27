@@ -4977,6 +4977,11 @@
               "check": "java-cds-transfer-export"
             },
             {
+              "name": "shouldReportTheDatabase_whenAnArmedReadSwallowsTheDisconnect",
+              "container": "",
+              "check": "java-cds-transfer-export"
+            },
+            {
               "name": "shouldPassASharedReadsOwnFailureOn_withoutReadingTheUnitAgain",
               "container": "",
               "check": "java-cds-transfer-export"

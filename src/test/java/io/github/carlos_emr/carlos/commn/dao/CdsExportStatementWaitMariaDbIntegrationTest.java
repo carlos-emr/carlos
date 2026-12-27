@@ -11,6 +11,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 
 import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportSourceReadLock;
+import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportDatabaseUnavailableException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.nio.file.Files;
@@ -358,6 +359,25 @@ class CdsExportStatementWaitMariaDbIntegrationTest {
         // The same physical connection, back in its pool as it was: its own socket timeout and
         // no deadline left behind.
         assertThat(pooled()).containsExactly(1_500, 0.0d);
+    }
+
+    @Test
+    void shouldReportTheDatabase_whenAnArmedReadSwallowsTheDisconnect() {
+        open(60_000);
+        var sendings = new int[1];
+        assertThatThrownBy(() -> CdsExportStatementWaitReadSupport.transaction(units(), status -> {
+            if (++sendings[0] > 1) return "repeated";
+            CdsExportStatementWaitReadSupport.arm();
+            long session = ((Number) em.createNativeQuery("select connection_id()").getSingleResult()).longValue();
+            sql.execute("kill connection " + session);
+            try {
+                em.createNativeQuery("select 1").getSingleResult();
+                return "unexpected";
+            } catch (RuntimeException failed) {
+                return "refused";
+            }
+        })).isInstanceOf(CdsExportDatabaseUnavailableException.class);
+        assertThat(sendings[0]).isOne();
     }
 
     @Test
