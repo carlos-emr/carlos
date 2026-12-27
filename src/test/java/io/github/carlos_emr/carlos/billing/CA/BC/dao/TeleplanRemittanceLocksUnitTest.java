@@ -7,7 +7,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import javax.sql.DataSource;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.resource.jdbc.spi.PhysicalConnectionHandlingMode;
 import org.junit.jupiter.api.AfterEach;
@@ -39,7 +39,7 @@ class TeleplanRemittanceLocksUnitTest {
     private final EntityManager manager = mock(EntityManager.class);
     private final SessionImplementor session = mock(SessionImplementor.class, RETURNS_DEEP_STUBS);
     private final Connection connection = mock(Connection.class);
-    private final BasicDataSource source = mock(BasicDataSource.class);
+    private final CarlosDataSource source = mock(CarlosDataSource.class);
     private final PreparedStatement acquire = mock(PreparedStatement.class);
     private final PreparedStatement release = mock(PreparedStatement.class);
     private final ResultSet result = mock(ResultSet.class);
@@ -146,6 +146,32 @@ class TeleplanRemittanceLocksUnitTest {
     }
 
     @Test
+    void shouldDiscardTheSession_whenTheDriverFailsDuringAcquisition() throws Exception {
+        var failure = new IllegalStateException("lost reply");
+        when(acquire.executeQuery()).thenThrow(failure);
+        assertThatThrownBy(() -> TeleplanRemittanceLocks.acquire(manager, source, "0000001")).isSameAs(failure);
+        complete(TransactionSynchronization.STATUS_ROLLED_BACK);
+        verify(source).invalidateConnection(connection);
+    }
+
+    @Test
+    void shouldDiscardTheSession_whenReleaseThrowsAnUncheckedFailure() throws Exception {
+        TeleplanRemittanceLocks.acquire(manager, source, "0000001");
+        when(release.executeQuery()).thenThrow(new IllegalStateException("release failed"));
+        complete(TransactionSynchronization.STATUS_COMMITTED);
+        verify(source).invalidateConnection(connection);
+    }
+
+    @Test
+    void shouldPropagateDriverErrors_afterDiscardingTheSession() throws Exception {
+        TeleplanRemittanceLocks.acquire(manager, source, "0000001");
+        var failure = new AssertionError("failed to release");
+        when(release.executeQuery()).thenThrow(failure);
+        assertThatThrownBy(() -> complete(TransactionSynchronization.STATUS_COMMITTED)).isSameAs(failure);
+        verify(source).invalidateConnection(connection);
+    }
+
+    @Test
     void shouldDiscardTheSession_whenReleaseIsUnconfirmed() throws Exception {
         TeleplanRemittanceLocks.acquire(manager, source, "0000001");
         when(result.getInt(1)).thenReturn(0);
@@ -170,6 +196,31 @@ class TeleplanRemittanceLocksUnitTest {
         assertThatThrownBy(() -> TeleplanRemittanceLocks.acquire(manager, otherSource, "0000001"))
                 .hasRootCauseMessage("lock result lost");
         complete(TransactionSynchronization.STATUS_ROLLED_BACK);
+        verify(connection).abort(any());
+    }
+
+    @Test
+    void shouldAbortWrappedConnection_whenRawHikariDataSourceCannotEvictNonProxy() throws Exception {
+        var rawHikari = mock(com.zaxxer.hikari.HikariDataSource.class);
+        when(rawHikari.isClosed()).thenReturn(false);
+        TeleplanRemittanceLocks.acquire(manager, rawHikari, "0000001");
+        when(result.getInt(1)).thenReturn(0);
+
+        complete(TransactionSynchronization.STATUS_COMMITTED);
+
+        verify(rawHikari, never()).evictConnection(any());
+        verify(connection).abort(any());
+    }
+
+    @Test
+    void shouldAbortTheSession_whenPoolEvictionThrowsUnexpectedRuntimeException() throws Exception {
+        TeleplanRemittanceLocks.acquire(manager, source, "0000001");
+        doThrow(new RuntimeException("unexpected pool error")).when(source).invalidateConnection(connection);
+        doThrow(new RuntimeException("unexpected abort error")).when(connection).abort(any());
+
+        complete(TransactionSynchronization.STATUS_UNKNOWN);
+
+        verify(source).invalidateConnection(connection);
         verify(connection).abort(any());
     }
 }

@@ -2134,7 +2134,7 @@
           "check": "java-cds-native",
           "cases": [
             {
-              "name": "shouldRetainOrdinaryAdmission_whenDbcpActuallyReclaimsTheJdbcIdleCopyTransaction",
+              "name": "shouldRetainOrdinaryAdmission_whenPoolPressureDuringFileCopyLeavesTransactionIdle",
               "container": ""
             },
             {
@@ -5514,6 +5514,10 @@
               "container": ""
             },
             {
+              "name": "shouldKeepThePurgeLock_whenDumpAndAuditOutlastSessionIdleTimeout",
+              "container": ""
+            },
+            {
               "name": "shouldRetainBackedUpRows_whenAuditRecordingFailsBeforeDelete",
               "container": ""
             },
@@ -5914,7 +5918,7 @@
         "OscarAppointmentDaoStatusFilterIntegrationTest": 9,
         "AppointmentFieldAuditTransactionIntegrationTest": 3,
         "ReportingPatientListAuditMariaDbIntegrationTest": 4,
-        "ReportConnectionLeaseIntegrationTest": 4,
+        "ReportConnectionLeaseIntegrationTest": 10,
         "RxSaveReceiptCommitIntegrationTest": 19,
         "RxConcurrencyIntegrationTest": 6,
         "RxFavoriteGroupIntegrationTest": 6,
@@ -5924,7 +5928,7 @@
         "DemographicWebUnmergeIntegrationTest": 19,
         "BillingObecAlertDaoMariaDbIntegrationTest": 4,
         "SiteRenameClockMariaDbIntegrationTest": 8,
-        "AuditLogPurgeMariaDbIntegrationTest": 7,
+        "AuditLogPurgeMariaDbIntegrationTest": 8,
         "DemographicUpdateDaoTransactionIntegrationTest": 30,
         "LabMeasurementFilingQueueDaoIntegrationTest": 6,
         "FormBPMHDaoPersistenceIntegrationTest": 2,
@@ -12870,7 +12874,7 @@
         "src/test/java/io/github/carlos_emr/carlos/utility/MariaDbJdbcCompatibilityUnitTest.java"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/utility/OscarTrackingBasicDataSource.java": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java": {
       "reason": "Installation/configuration hardening: preserve API and configuration precedence; require native failure/recovery evidence for audit deletion and packaged startup. This binding does not establish release readiness.",
       "workstreams": [
         "T21"

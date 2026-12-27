@@ -1,18 +1,18 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- *
- * This software is published under the GPL GNU General Public License.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
+ * modify it under the terms of the GNU Affero General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -35,7 +35,7 @@ import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 import org.apache.commons.codec.digest.DigestUtils;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.springframework.transaction.support.TransactionSynchronization;
 
 /**
@@ -84,15 +84,17 @@ final class RaImportPaymentDateLocks implements TransactionSynchronization {
                     String key = prefix + date;
                     statement.setString(1, key);
                     statement.setInt(2, timeout);
+                    discardConnection = true;
                     int result = result(statement);
                     if (result == 0) {
+                        discardConnection = false;
                         throw RaImportLockException.busy();
                     }
                     if (result != 1) {
-                        discardConnection = true;
                         throw RaImportLockException.unavailable("MariaDB did not confirm the RA import lock.");
                     }
                     held.add(key);
+                    discardConnection = false;
                 }
             }
         } catch (SQLException exception) {
@@ -117,6 +119,9 @@ final class RaImportPaymentDateLocks implements TransactionSynchronization {
         } catch (SQLException exception) {
             discardConnection = true;
             throw RaImportLockException.unavailable("Could not verify the RA import lock before commit.", exception);
+        } catch (RuntimeException | Error failure) {
+            discardConnection = true;
+            throw failure;
         }
     }
 
@@ -139,25 +144,27 @@ final class RaImportPaymentDateLocks implements TransactionSynchronization {
                     throw new SQLException("MariaDB did not confirm release of the RA import lock.");
                 }
             }
-        } catch (SQLException exception) {
+        } catch (SQLException | RuntimeException | Error exception) {
             MiscUtils.getLogger().error("Could not release an RA import lock after transaction completion.", exception);
             discard();
+            if (exception instanceof Error fatal) throw fatal;
         }
     }
 
     private void discard() {
-        if (dataSource instanceof BasicDataSource pool) {
-            try {
-                pool.invalidateConnection(connection);
-                return;
-            } catch (IllegalStateException exception) {
-                MiscUtils.getLogger().error("Could not invalidate the RA import database connection.", exception);
-            }
-        }
+        boolean evicted = false;
         try {
-            connection.abort(Runnable::run);
-        } catch (SQLException abortFailure) {
-            MiscUtils.getLogger().error("Could not abort the RA import database connection.", abortFailure);
+            evicted = CarlosDataSource.tryEvictFromPool(dataSource, connection);
+        } catch (RuntimeException exception) {
+            MiscUtils.getLogger().error("Could not invalidate the RA import database connection.", exception);
+        } finally {
+            if (!evicted) {
+                try {
+                    connection.abort(Runnable::run);
+                } catch (SQLException | RuntimeException abortFailure) {
+                    MiscUtils.getLogger().error("Could not abort the RA import database connection.", abortFailure);
+                }
+            }
         }
     }
 

@@ -121,6 +121,39 @@ class AuditLogPurgeMariaDbIntegrationTest {
     }
 
     @Test
+    void shouldKeepThePurgeLock_whenDumpAndAuditOutlastSessionIdleTimeout() throws Exception {
+        Path slowDump = temporary.resolve("slow-dump");
+        String real = settings.getProperty("log.purge.mysqldump");
+        Files.writeString(slowDump, "#!/bin/sh\nif [ \"$2\" != --version ]; then sleep 3; fi\nexec '" + real + "' \"$@\"\n");
+        Files.setPosixFilePermissions(slowDump, PosixFilePermissions.fromString("rwx------"));
+        var delayed = new Properties(settings);
+        delayed.setProperty("log.purge.mysqldump", slowDump.toString());
+
+        try (var owner = new CarlosDataSource()) {
+            owner.setUrl(source.getUrl());
+            owner.setUsername(source.getUsername());
+            owner.setPassword(source.getPassword());
+            owner.setConnectionInitSqls(List.of("SET SESSION wait_timeout=2"));
+            assertThat(new AuditLogPurgeService(owner).purge(delayed, through, () -> {
+                try {
+                    Thread.sleep(Duration.ofSeconds(3));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(interrupted);
+                }
+                assertThatThrownBy(() -> new AuditLogPurgeService(source).purge(settings, through, () -> {}))
+                        .isInstanceOf(java.io.IOException.class);
+            })).isEqualTo(2);
+            assertThat(owner.getNumActive()).isZero();
+            var audits = new AtomicInteger();
+            assertThat(new AuditLogPurgeService(owner).purge(settings, through, audits::incrementAndGet))
+                    .isZero();
+            assertThat(audits).hasValue(1);
+        }
+        assertThat(ids()).containsExactly(3L);
+    }
+
+    @Test
     void shouldSerializePurgesAndPreserveLateHistoricalRows_whenAnotherWriterRuns() throws Exception {
         var writer = java.util.concurrent.Executors.newSingleThreadExecutor();
         java.util.concurrent.atomic.AtomicReference<java.util.concurrent.Future<?>> inserted = new java.util.concurrent.atomic.AtomicReference<>();
