@@ -902,6 +902,45 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         assertThat(request.getPayloadJson()).isEqualTo(payload);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"QuestionnaireResponse.answer", "ServiceRequest.reasonCode"})
+    void shouldRejectClinicalUpdate_whenCorrectionIsUnderReview(String changedField) {
+        addReferralForPatient("1001");
+        String source = "https://source.example.test/fhir/r4";
+        String target = "https://emr.example.test/carlos/fhir/r4";
+        ServiceRequest order = buildFakeServiceRequest("fake-sr", "eReferral")
+                .setSubject(new Reference("Patient/1001"));
+        QuestionnaireResponse answers = buildFakeQr("fake-qr");
+        String correction = EReferralMessageBundleBuilder.encode(EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.NOTIFY_DATA_CORRECTION, "mh-correction", source, target,
+                order, null, List.of(answers)));
+        messagingService.processInboundMessage(correction, "fake-client", "999998", 1001, "corr-review");
+        String originalAnswers = qrStore.get("fake-qr").getResponseJson();
+        assertThat(originalAnswers).contains(CANARY_QR_ANSWER);
+
+        order.setStatus(ServiceRequest.ServiceRequestStatus.ONHOLD);
+        boolean changeAnswer = "QuestionnaireResponse.answer".equals(changedField);
+        if (changeAnswer) {
+            answers.getItemFirstRep().getAnswerFirstRep().setValue(new StringType("FAKE-CHANGED-ANSWER"));
+        } else {
+            order.getReasonCodeFirstRep().setText("FAKE-CHANGED-REASON");
+        }
+        String update = EReferralMessageBundleBuilder.encode(EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-update", source, target,
+                order, null, changeAnswer ? List.of(answers) : List.of()));
+
+        assertThatThrownBy(() -> messagingService.processInboundMessage(
+                update, "fake-client", "999998", 1001, "corr-update"))
+                .isInstanceOfSatisfying(EReferralMessageValidationException.class,
+                        error -> assertThat(error.getHttpStatus()).isEqualTo(409));
+        EReferralRequest request = requestStore.get("fake-sr");
+        assertThat(request.awaitsCorrection()).isTrue();
+        assertThat(request.workflowStatus()).isEqualTo("active");
+        assertThat(request.getPayloadJson()).isEqualTo(correction);
+        assertThat(qrStore.get("fake-qr").getResponseJson()).isEqualTo(originalAnswers);
+        assertThat(msgLogStore).doesNotContainKey("mh-update");
+    }
+
     @Test
     void shouldClosePendingCorrection_whenSourceCompletesServiceRequest() {
         addReferralForPatient("1001");

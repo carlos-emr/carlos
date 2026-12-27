@@ -230,7 +230,7 @@ public class ProviderPrivilegeService {
      * @param remoteIp      String client IP address for audit logging
      * @param locale        Locale locale used to format status messages
      * @return PrivilegeWriteResult the status message describing the update outcome, and whether
-     *         the row was found and updated
+     *         the privilege or priority changed
      * @throws SecurityException when the caller lacks {@code _admin w} or attempts an out-of-scope / escalated update
      */
     public PrivilegeWriteResult updatePrivilege(LoggedInInfo actor,
@@ -264,21 +264,23 @@ public class ProviderPrivilegeService {
         }
 
         requireExistingRowCeiling(actor, targetObject, sop.getPrivilege());
+        int priority = parsePriority(newPriority);
+        String message = MessageFormat.format(bundle.getString("admin.providerPrivilege.msgUpdated"),
+                encodedGroup, encodedObject, SafeEncode.forHtml(privilege));
+        if (privilege.equals(sop.getPrivilege()) && priority == sop.getPriority()) {
+            return new PrivilegeWriteResult(message, false);
+        }
         archiveToRecycleBin(actorProviderNo, sop);
 
         sop.setProviderNo(actorProviderNo);
         sop.setPrivilege(privilege);
-        sop.setPriority(parsePriority(newPriority));
+        sop.setPriority(priority);
         secObjPrivilegeDao.merge(sop);
         revokeSmartGrants(targetGroup, List.of(targetObject));
 
         LogAction.addLogSynchronous(actorProviderNo, LogConst.UPDATE, LogConst.CON_PRIVILEGE,
                 targetGroup + "|" + targetObject + "|" + privilege, remoteIp);
-        return new PrivilegeWriteResult(MessageFormat.format(
-                bundle.getString("admin.providerPrivilege.msgUpdated"),
-                encodedGroup,
-                encodedObject,
-                SafeEncode.forHtml(privilege)), true);
+        return new PrivilegeWriteResult(message, true);
     }
 
     /**

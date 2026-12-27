@@ -280,6 +280,36 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should preserve grants when a global privilege is resubmitted and withdraw them on a priority change")
+    void shouldRevokeOnlyOnChange_whenUpdatingGlobalPrivilege() {
+        when(targetValidator.isFullAdmin(actor)).thenReturn(true);
+        when(targetValidator.isSuperAdmin(actor)).thenReturn(true);
+        SecObjPrivilege existing = new SecObjPrivilege();
+        existing.setId(new SecObjPrivilegePrimaryKey("_all", "_edoc"));
+        existing.setPrivilege("r");
+        existing.setPriority(0);
+        existing.setProviderNo("999997");
+        when(secObjPrivilegeDao.find(existing.getId())).thenReturn(existing);
+
+        var unchanged = service.updatePrivilege(actor, "_all", "_edoc", "r", "", "192.0.2.50", Locale.ENGLISH);
+
+        assertThat(unchanged.changed()).isFalse();
+        assertThat(unchanged.message()).contains("_all/_edoc/r");
+        assertThat(existing.getProviderNo()).isEqualTo("999997");
+        verify(secObjPrivilegeDao, never()).merge(any());
+        verifyNoInteractions(recycleBinDao, roleAssignments, smartRevocation);
+
+        var updated = service.updatePrivilege(actor, "_all", "_edoc", "r", "1", "192.0.2.50", Locale.ENGLISH);
+
+        assertThat(updated.changed()).isTrue();
+        assertThat(updated.message()).isEqualTo(unchanged.message());
+        assertThat(existing.getPriority()).isEqualTo(1);
+        verify(recycleBinDao).persist(any(RecycleBin.class));
+        verify(secObjPrivilegeDao).merge(existing);
+        verify(smartRevocation).revokeAll("GLOBAL_PRIVILEGE_CHANGED");
+    }
+
+    @Test
     @DisplayName("should batch the direct target with each distinct active holder in provider order")
     void shouldRevokeOnlyActiveRoleHolders_whenRoleChanges() {
         when(targetValidator.isFullAdmin(actor)).thenReturn(true);
@@ -404,6 +434,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         when(targetValidator.hasPrivilegeCeilingFor(actor, "_demographic", "r")).thenReturn(true);
         when(targetValidator.hasPrivilegeCeilingFor(actor, "_demographic", "x")).thenReturn(false);
         when(targetValidator.hasPrivilegeCeilingFor(actor, "_demographic", "w")).thenReturn(false);
+        when(targetValidator.hasPrivilegeCeilingFor(actor, "_demographic", "o")).thenReturn(true);
 
         // Overwriting explicit NORIGHTS ('o') row without full 'x' ceiling -> refused
         SecObjPrivilege denyRow = new SecObjPrivilege();
@@ -414,6 +445,10 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(() -> service.updatePrivilege(
                 actor, "doctor", "_demographic", "r", "0", "192.0.2.50", Locale.ENGLISH))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+        assertThatThrownBy(() -> service.updatePrivilege(
+                actor, "doctor", "_demographic", "o", "5", "192.0.2.50", Locale.ENGLISH))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
         verify(secObjPrivilegeDao, never()).merge(any());

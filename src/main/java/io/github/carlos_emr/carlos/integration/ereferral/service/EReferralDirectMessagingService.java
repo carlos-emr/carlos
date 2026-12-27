@@ -67,12 +67,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.hl7.fhir.r4.model.Appointment;
+import org.hl7.fhir.r4.model.Base;
 import org.hl7.fhir.r4.model.BooleanType;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.Communication;
@@ -124,6 +126,7 @@ public class EReferralDirectMessagingService {
 
     private static final int MAX_ID_LEN = 128;
     private static final int MAX_STATUS_LEN = 32;
+    private static final Set<String> STATUS_UPDATE_FIELDS = Set.of("id", "meta", "subject", "status");
     private static final int MAX_ACTOR_LEN = 64;
     private static final int MAX_URL_LEN = 255;
 
@@ -642,9 +645,16 @@ public class EReferralDirectMessagingService {
         rejectIfTerminal(entity, "Cannot update a terminal ServiceRequest");
         verifyReferralPatient(bundle, entity.getDemographicNo(), endpoints.resourceBase());
 
-        // Keep the correction under review until reconciliation or an authoritative completion.
-        if (sr.hasStatus()) {
-            entity.applyRelatedStatus(truncate(sr.getStatus().toCode(), MAX_STATUS_LEN));
+        // A routine hold/resume must not replace clinical content behind an open review form.
+        String nextStatus = sr.hasStatus() ? sr.getStatus().toCode() : null;
+        if (entity.awaitsCorrection() && !EReferralRequest.isTerminalStatus(nextStatus)
+                && !isStatusUpdateForCorrection(bundle, sr, entity)) {
+            throw new EReferralMessageValidationException(
+                    409, ISSUE_CONFLICT, "CORRECTION_PENDING",
+                    "Send a replacement data correction or retry the clinical update after reconciliation");
+        }
+        if (nextStatus != null) {
+            entity.applyRelatedStatus(truncate(nextStatus, MAX_STATUS_LEN));
         }
         if (!entity.awaitsCorrection()) {
             entity.setPayloadJson(rawJson);
@@ -653,12 +663,45 @@ public class EReferralDirectMessagingService {
         entity.setLastUpdateDate(now);
         requestDao.merge(entity);
 
-        persistBundleQuestionnaireResponses(bundle, entity, actor, now);
+        if (!entity.awaitsCorrection()) {
+            persistBundleQuestionnaireResponses(bundle, entity, actor, now);
+        }
         emitRedactedAnalytics(entity, EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, sr, false);
 
         Bundle response = buildAcknowledgment(eventCode, header, endpoints, senderEndpoint,
                 srId, entity, "ServiceRequest updated");
         return new DispatchOutcome(response, srId, entity.getDemographicNo());
+    }
+
+    /** Allow a status notice to omit or repeat order fields. Never acknowledge new clinical data as stored. */
+    private boolean isStatusUpdateForCorrection(Bundle bundle, ServiceRequest update, EReferralRequest entity) {
+        if (!update.hasStatus()) {
+            return false;
+        }
+        Bundle pending = parseMessage(entity.getPayloadJson()).bundle();
+        for (var entry : bundle.getEntry()) {
+            Resource resource = entry.getResource();
+            if (resource == update || resource instanceof MessageHeader) {
+                continue;
+            }
+            // A partner may repeat the patient, but answers and other attachments require a new review.
+            if (!(resource instanceof Patient) || pending.getEntry().stream()
+                    .noneMatch(saved -> resource.equalsDeep(saved.getResource()))) {
+                return false;
+            }
+        }
+        ServiceRequest original = requireFirstResource(pending, ServiceRequest.class, ERR_MISSING_SR);
+        // The request id and patient binding have already been verified under the row lock.
+        for (var field : update.children()) {
+            if (!field.hasValues() || STATUS_UPDATE_FIELDS.contains(field.getName())) {
+                continue;
+            }
+            var saved = original.getChildByName(field.getName());
+            if (saved == null || !Base.compareDeep(saved.getValues(), field.getValues(), false)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private DispatchOutcome handleDataCorrection(

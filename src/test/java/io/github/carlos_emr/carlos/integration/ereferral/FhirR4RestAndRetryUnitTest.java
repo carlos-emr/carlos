@@ -110,6 +110,8 @@ class FhirR4RestAndRetryUnitTest {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), eq((String) null))).thenReturn(true);
         when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), eq(id))).thenReturn(true);
+        when(security.readOnlySnapshot(any(), any())).thenCallRealMethod();
+        when(security.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), eq(id))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), eq(demographicNo))).thenReturn(true);
         SmartAuditService audit = mock(SmartAuditService.class);
         var policy = new FhirR4ResourcePolicy(mock(SmartFeatureAvailability.class));
