@@ -995,9 +995,10 @@ public record OlisNormalizedReport(
     }
 
     /**
-     * Resolves the order across one patient's reports. Older copies may omit the assigning
-     * laboratory. They can match a named laboratory only if it is the sole one known to
-     * have used this number, including the laboratory of this report.
+     * Resolves the order across reports routed to one patient. A shared chart can omit
+     * the card issuer. When different provinces issued the cards, an unidentified copy
+     * cannot establish a link between them. Apply the same rule to the assigning laboratory
+     * within the remaining reports.
      *
      * @param candidates stored reports of the same patient, keyed by lab number
      * @return the matching lab numbers in their original order
@@ -1006,6 +1007,14 @@ public record OlisNormalizedReport(
         if (placerGroupNumber.isEmpty()) return List.of();
         var sameNumber = candidates.entrySet().stream()
                 .filter(entry -> placerGroupNumber.equals(entry.getValue().placerGroupNumber())).toList();
+        boolean conflictingProvinces = Stream.concat(Stream.of(patient.hinProvince()),
+                        sameNumber.stream().map(entry -> entry.getValue().patient().hinProvince()))
+                .filter(province -> !province.isEmpty()).distinct().limit(2).count() > 1;
+        if (conflictingProvinces) {
+            sameNumber = sameNumber.stream()
+                    .filter(entry -> patient.hinProvince().equals(entry.getValue().patient().hinProvince()))
+                    .toList();
+        }
         boolean ambiguous = Stream.concat(Stream.of(placerGroupAssigner),
                         sameNumber.stream().map(entry -> entry.getValue().placerGroupAssigner()))
                 .filter(assigner -> !assigner.isEmpty()).distinct().limit(2).count() > 1;

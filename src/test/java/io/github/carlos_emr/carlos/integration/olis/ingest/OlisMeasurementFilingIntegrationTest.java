@@ -360,6 +360,47 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
                 + "\"system\": \"http://ehealthontario.ca/fhir/NamingSystem/ca-on-lab-license-" + licence + "\", ");
     }
 
+    private OlisIngestionResult importWithCardSystem(String system, String bundle) {
+        String identified = forPatient(fromLaboratory("4004", bundle))
+                .replace("1980-01-03", "1980-01-02")
+                .replace("\"value\": \"9999999997\"", "\"system\": \"https://fhir.infoway-inforoute.ca/NamingSystem/"
+                        + system + "\", \"value\": \"9999999997\"");
+        var report = new OlisFhirBundleParser().parseJson(identified).reports().getFirst();
+        var imported = ingestion.importIntoChart(report, patient, patient, "999998");
+        reports.add(imported.labNumber());
+        return imported;
+    }
+
+    @Test
+    void shouldKeepCardIssuersSeparateInFilingAndReview_whenTheChartOmitsTheIssuer() {
+        tx.executeWithoutResult(status -> {
+            var chart = demographics.getDemographicById(patient);
+            chart.setHin("9999999997");
+            chart.setHcType("OT");
+        });
+        String ontario = "ca-on-patient-hcn";
+        int first = importWithCardSystem(ontario,
+                copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final"))).labNumber();
+        var other = importWithCardSystem("ca-bc-patient-healthcare-id",
+                copy("final", "2025-03-06T08:00:00-05:00", result(A1C, "5.4", "final")));
+        String bc = String.valueOf(other.labNumber());
+        assertAll(
+                () -> assertThat(other.priorVersionLabNumbers()).isEmpty(),
+                () -> assertThat(onChart()).containsExactly("5.4", "9.1"),
+                () -> assertThat(archived()).isZero(),
+                () -> assertThat(Hl7textResultsData.getMatchingLabsForDisplay(bc).labIds()).isEqualTo(bc),
+                () -> assertThat(Hl7textResultsData.getMatchingLabsForReview(bc)).isEqualTo(bc));
+
+        var correction = importWithCardSystem(ontario,
+                copy("corrected", "2025-03-07T08:00:00-05:00", result(A1C, "6.8", "corrected")));
+        assertAll(
+                () -> assertThat(correction.priorVersionLabNumbers()).containsExactly(first),
+                () -> assertDisplayOrder(first, correction.labNumber()),
+                () -> assertThat(olderWhenReviewed(correction.labNumber())).containsExactly(first),
+                () -> assertThat(onChart()).containsExactly("5.4", "6.8"),
+                () -> assertThat(archived()).isEqualTo(1));
+    }
+
     @Test
     void shouldKeepBothLabsReadings_whenTheyUseTheSameAccessionOnTheSameDay() {
         String original = fromLaboratory("4004", copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));

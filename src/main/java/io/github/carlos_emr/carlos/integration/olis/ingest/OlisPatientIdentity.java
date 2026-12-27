@@ -94,7 +94,7 @@ public final class OlisPatientIdentity {
     public static boolean sameReportedPatient(PatientSnapshot stored, PatientSnapshot incoming) {
         String storedHin = healthNumber(stored.hin());
         String incomingHin = healthNumber(incoming.hin());
-        if (!isNoConflict(storedHin, incomingHin) || !compatibleIssuers(stored, incoming)
+        if (!isNoConflict(storedHin, incomingHin) || !isNoConflict(stored.hinProvince(), incoming.hinProvince())
                 || !isNoConflict(stored.mrn(), incoming.mrn())
                 || !isNoConflict(stored.mrnAssigningAuthority(), incoming.mrnAssigningAuthority())) {
             return false;
@@ -108,10 +108,6 @@ public final class OlisPatientIdentity {
                 && isNoConflict(plainLetters(stored.firstName()),
                         plainLetters(incoming.firstName()))
                 && stored.dob().equals(incoming.dob()) && stored.sex().equals(incoming.sex());
-    }
-
-    static boolean compatibleIssuers(PatientSnapshot stored, PatientSnapshot incoming) {
-        return isNoConflict(stored.hinProvince(), incoming.hinProvince());
     }
 
     private static boolean isNoConflict(String stored, String incoming) {

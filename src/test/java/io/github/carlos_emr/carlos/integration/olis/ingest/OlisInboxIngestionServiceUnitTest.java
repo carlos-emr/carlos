@@ -1417,6 +1417,15 @@ class OlisInboxIngestionServiceUnitTest {
         assertThat(repeated.priorVersionLabNumbers()).containsExactly(second.labNumber());
         assertThat(storedMessages).hasSize(2);
         assertThat(storedPatientRoutings).extracting(PatientLabRouting::getDemographicNo).containsExactly(420, 420);
+
+        // A third copy with no issuer cannot safely stand for either province or join their chains.
+        var unspecified = new OlisHl7v251ResponseParser().parseSingleReport(
+                ontario.rawHl7Message().replace("^^^ON^JHN", "^^^^JHN"));
+        var third = service.importIntoChart(unspecified, 420, 420, "999997");
+        assertThat(third.status()).isEqualTo(OlisIngestionResult.Status.INGESTED);
+        assertThat(third.priorVersionLabNumbers()).isEmpty();
+        assertThat(service.importIntoChart(bc, 420, 420, "999997").priorVersionLabNumbers())
+                .containsExactly(second.labNumber());
     }
 
     @ParameterizedTest
