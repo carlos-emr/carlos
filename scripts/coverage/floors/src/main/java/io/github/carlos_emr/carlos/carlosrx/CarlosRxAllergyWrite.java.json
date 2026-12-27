@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/carlosrx/CarlosRxAllergyWrite.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 9,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "2bdb10d2c4a82f5872be1a8d0fb90c181e95f5f4"
+  },
+  "evidenceSha256": "26c2d7b460c7375cf84f384e3f0a6c334255c7f6572d28ca27bf8778fdbad82c"
+}

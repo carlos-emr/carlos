@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteGroups2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 85,
-    "lines": 63.53,
-    "instructions": 64.67391304347827,
-    "branches": 61.224489795918366,
-    "sourceBlob": "f6474a54f64cda77189b115bc343d86135149310"
+    "executableLines": 90,
+    "lines": 72.22222222222223,
+    "instructions": 74.87046632124353,
+    "branches": 74.50980392156863,
+    "sourceBlob": "5a22cba8c81dade50cbd9d4a2a53ee60cc1fff62"
   },
-  "evidenceSha256": "be4356b69d8c063b8cae26b2c2969021b910a90218896799e7a92130902ca8e5"
+  "evidenceSha256": "26c2d7b460c7375cf84f384e3f0a6c334255c7f6572d28ca27bf8778fdbad82c"
 }

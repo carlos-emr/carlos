@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxInteractionWarnings2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 69,
+    "executableLines": 77,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "b2a4951f86691d9ae6ddfebe0432cd534fac683e"
+    "sourceBlob": "111c1e559d04d43ea57788a0b0a7cc644ec9a772"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "26c2d7b460c7375cf84f384e3f0a6c334255c7f6572d28ca27bf8778fdbad82c"
 }
