@@ -3,11 +3,15 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/immunization/pageUtil/EctImmSaveSchedule2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 97,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 96.66,
+    "branches": 97.22222222222223,
+    "missedLines": [],
+    "missedBranchLines": [
+      135
+    ],
+    "executableLines": 48,
     "sourceBlob": "04377d5893621c8c12aa286a58f2ddb139ebc55b"
   },
-  "evidenceSha256": "b77daae5f5d8daccb07df1bf1c90bc11f890cc5af22b7c9a4d3b6c1c5086d19e"
+  "evidenceSha256": "e3ae0b90fbe3741de11d3060a118cf23a998346112fb4a206b2f8acda1140c57"
 }

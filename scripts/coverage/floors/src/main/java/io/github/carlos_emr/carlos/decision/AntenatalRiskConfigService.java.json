@@ -3,11 +3,13 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/decision/AntenatalRiskConfigService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 191,
-    "lines": 89.34,
-    "instructions": 91.18,
+    "lines": 100.0,
+    "instructions": 100.0,
     "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 7,
     "sourceBlob": "c498376367d58b6a2218f0e6e05f2d22eaaf5c00"
   },
-  "evidenceSha256": "84c91fadfae1fd5834b028d9152c1a477063e25b361fccc6baf537cb71458fbd"
+  "evidenceSha256": "e3ae0b90fbe3741de11d3060a118cf23a998346112fb4a206b2f8acda1140c57"
 }
