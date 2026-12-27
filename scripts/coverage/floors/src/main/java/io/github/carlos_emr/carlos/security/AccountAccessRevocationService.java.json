@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/security/AccountAccessRevocationService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 265,
     "lines": 98.27586206896552,
     "instructions": 97.29957805907173,
     "branches": 79.11392405063292,
-    "sourceBlob": "1e5c61e1a4f1bdecc673638404e2daf6d4830425"
+    "sourceBlob": "89b4bb7eb5a7fb36c174cf378fd65910477dc397"
   },
-  "evidenceSha256": "ce4a6b4dc7487628e6bbccbfcd43c33efd7807b1e96ea2df0942ffc933b0bfa0"
+  "evidenceSha256": "f74f903b53f6190f6e609ff99ce051ff277c89b5e96a9f3986d3a1b1f1fbb206"
 }

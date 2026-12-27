@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/email/util/EmailNoteUtil.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 173,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "bae44332f8518e065b1ca012035938601c8a5cd1"
+    "executableLines": 9,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "c5662b5c834cf86550fe955d3342814aa6c64db4"
   },
-  "evidenceSha256": "1a7153f6d57aa902fd7acf74baac1d47bbf3452c829b99016f1fffae443bf468"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

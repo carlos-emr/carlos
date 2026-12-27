@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/CDMReminderHlp.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 51,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "06969f515c820e6b4a0dc3f9b451c2150af32846"
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "cc8c2413e69fd50b7c7086899f890ccff9eadf88"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "7dc49764c2d2626db6981c18275dcef3224977245d69bed5755e72bcc1067662"
 }

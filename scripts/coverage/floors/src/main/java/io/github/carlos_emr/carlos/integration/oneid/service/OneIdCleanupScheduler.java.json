@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdCleanupScheduler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 186,
-    "lines": 43.45,
-    "instructions": 46.09,
-    "branches": 31.43,
-    "sourceBlob": "330804425e99ca89246f853e12c595206a7fa7b6"
+    "executableLines": 201,
+    "lines": 64.17910447761194,
+    "instructions": 64.27771556550952,
+    "branches": 42.857142857142854,
+    "sourceBlob": "6625d4249d078a36ac28335976f351509328e091"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

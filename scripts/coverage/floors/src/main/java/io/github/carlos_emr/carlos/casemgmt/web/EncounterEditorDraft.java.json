@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/EncounterEditorDraft.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 30,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 95.0,
+    "sourceBlob": "0cd1d9188af4b85e5206cfc55bec503fbeabae7a"
+  },
+  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
+}

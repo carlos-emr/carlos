@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderRole2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 90,
+    "executableLines": 72,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "05d6aa547011bc3f12a7c1985c88dab8874ee25b"
+    "sourceBlob": "fdc0ca139bf74ced49885e07a2868db139d4a90d"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

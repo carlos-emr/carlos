@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/model/OlisTransactionLog.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 75,
-    "lines": 20.0,
-    "instructions": 34.88,
+    "executableLines": 78,
+    "lines": 97.43589743589743,
+    "instructions": 97.29729729729729,
     "branches": 100.0,
-    "sourceBlob": "01e0306fdea79d32761e07933dcbaee0043a6fe4"
+    "sourceBlob": "cf25d7444137658fe15ba382a9c7af0a9a478f46"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

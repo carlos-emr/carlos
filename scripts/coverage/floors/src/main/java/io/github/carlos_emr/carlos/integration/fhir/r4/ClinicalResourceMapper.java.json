@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/fhir/r4/ClinicalResourceMapper.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 118,
-    "lines": 91.52542372881356,
-    "instructions": 89.27943760984182,
-    "branches": 61.40350877192982,
-    "sourceBlob": "3fff1a86ee83e0c97961d49ed59df031d46bfa42"
+    "lines": 95.2755905511811,
+    "instructions": 94.77124183006536,
+    "branches": 72.1311475409836,
+    "sourceBlob": "4b01407802e00c1a953732a592a0536562eef796"
   },
-  "evidenceSha256": "fff4bc37760f40d98721eb60f48a434bd2ff1eb517b226ea02914837f2799800"
+  "evidenceSha256": "f74f903b53f6190f6e609ff99ce051ff277c89b5e96a9f3986d3a1b1f1fbb206"
 }

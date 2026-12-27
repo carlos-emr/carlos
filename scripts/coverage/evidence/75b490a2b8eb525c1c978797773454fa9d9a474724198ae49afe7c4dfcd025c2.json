@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "10099f65a1dfad198bc74d77dc2ac79f8db78c77",
+  "comparisonSha256": "4a1320def2e8146a85b450c9e4b009f59123c78822225c5da6c32dc49b4a4c7e",
+  "baselineCommit": "29908b3f95a962f660e8fd7384afe561ec6deb1f",
+  "baselineSourceTree": "10099f65a1dfad198bc74d77dc2ac79f8db78c77",
+  "baselineReportSha256": "e4a28689d21dd8e83d2b719624dc8e1bfaac6350789a614022c4d1a49d13930e",
+  "baselineLane": "Local JaCoCo run at 29908b3f95 (OpenJDK 25.0.3): Focused mvn -o -Dtest=<selected classes> jacoco:prepare-agent surefire:test runs for OLIS web actions and HL7 search followed by mvn jacoco:report. Focused run for #7555 across 2 test classes. No zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 199,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.integration.olis.web.OlisHl7SearchUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.web.OlisWebActionsUnitTest"
+  ],
+  "baselineTestReportsSha256": "a3d8ffc3554a7b58905dd8ad79f3355551fcc7499c07ad3e1abb9f88b549d5d2",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/ExecuteOlisQuery2Action.java": {
+      "lines": 88.47926267281106,
+      "instructions": 89.03225806451613,
+      "branches": 74.91039426523298,
+      "sourceBlob": "0ab8d2d1c6b276cfc3b63d33db34059b27c488dc"
+    }
+  }
+}
