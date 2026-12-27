@@ -13,7 +13,7 @@ under the candidate's 1.6.2 minimum and resolves the reviewed 1.6.2 package
 in a simulated transaction. The installed package state is compared before and after both simulations.
 
 Package smoke builds the candidate `carlos-ctl` 1.6.2 from the reviewed commit
-(`2bec33bebc5b45b800178f9af24d2b92673912d5`) on Ubuntu 26.04. It checks the source pin,
+(`438540459d468ac4e536f61f36374ddb47a77625`) on Ubuntu 26.04. It checks the source pin,
 package size, SHA-256 and Debian control fields against `candidateCli`. Release
 packaging still requires a matching published Debian asset with a verified SLSA
 attestation before attaching it to a release.
