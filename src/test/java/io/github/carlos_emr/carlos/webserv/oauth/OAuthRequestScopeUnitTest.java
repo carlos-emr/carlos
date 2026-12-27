@@ -22,6 +22,8 @@ class OAuthRequestScopeUnitTest {
 
         RestRequestContext.bind(outer, new MockHttpServletResponse()).run(() -> {
             assertThat(service.getOAuthProviderNo()).isEqualTo("101");
+            assertThatThrownBy(service::getLoggedInInfo).isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Authentication info is not available.");
             assertThatThrownBy(() -> RestRequestContext.bind(inner, new MockHttpServletResponse()).run(() -> {
                 assertThat(service.getOAuthProviderNo()).isEqualTo("202");
                 throw new IllegalStateException("fixture");

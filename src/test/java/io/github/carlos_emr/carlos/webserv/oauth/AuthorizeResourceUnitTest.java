@@ -18,6 +18,10 @@ import io.github.carlos_emr.carlos.commn.model.ServiceRequestToken;
 import io.github.carlos_emr.carlos.login.OAuthData;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
 import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
+import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SessionConstants;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import jakarta.ws.rs.core.Response;
 
@@ -825,6 +829,49 @@ class AuthorizeResourceUnitTest {
                 .contains("<meta http-equiv=\"refresh\" content=\"0; url=http://[::1]:8080/cb?mode=test&amp;oauth_token=request-token&amp;oauth_verifier=verifier-123\">")
                 .contains("<a href=\"http://[::1]:8080/cb?mode=test&amp;oauth_token=request-token&amp;oauth_verifier=verifier-123\" rel=\"noopener noreferrer\">");
         verify(provider).finalizeAuthorization(token, "999");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"empty", "missingInfo", "missingSecurity", "missingId", "unavailable", "rejected", "verified"})
+    void shouldRequireIndependentProof_forDirectOneIdConsent(String scenario) {
+        var request = approveRequest();
+        var session = request.getSession();
+        session.setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, "fixture");
+        request.setParameter("localPassword", scenario.equals("empty") ? "" : "fixture");
+        if (!scenario.equals("missingInfo")) {
+            var info = new LoggedInInfo();
+            if (!scenario.equals("missingSecurity")) {
+                info.setLoggedInSecurity(scenario.equals("missingId") ? new Security() : activeSecurity());
+            }
+            LoggedInInfo.setLoggedInInfoIntoSession(session, info);
+        }
+        var provider = mock(OscarOAuthDataProvider.class);
+        var token = requestToken("request-token");
+        when(provider.getRequestToken("request-token")).thenReturn(token);
+        when(provider.finalizeAuthorization(token, "999")).thenReturn("verifier");
+        var account = activeSecurity();
+        account.setPassword("fixture-hash");
+        var accounts = mock(SecurityDao.class);
+        when(accounts.find(Integer.valueOf(42))).thenReturn(account);
+        var resource = resource(request, new MockHttpServletResponse(), provider, activeProviderDao(), accounts);
+        var verifier = mock(SecurityManager.class);
+        when(verifier.matchesPassword("fixture", account.getPassword())).thenReturn(scenario.equals("verified"));
+        try (var spring = org.mockito.Mockito.mockStatic(SpringUtils.class)) {
+            if (scenario.equals("unavailable")) {
+                spring.when(() -> SpringUtils.getBean(SecurityManager.class)).thenThrow(new IllegalStateException());
+            } else {
+                spring.when(() -> SpringUtils.getBean(SecurityManager.class)).thenReturn(verifier);
+            }
+            Response result = resource.approve("request-token", "nonce-123", "allow");
+            if (scenario.equals("verified")) {
+                assertThat(result.getStatus()).isEqualTo(200);
+                verify(provider).finalizeAuthorization(token, "999");
+            } else {
+                assertThat(result.getStatus()).isEqualTo(403);
+                assertThat(result.getEntity()).isEqualTo("local_credential_proof_required");
+                verify(provider, never()).finalizeAuthorization(token, "999");
+            }
+        }
     }
 
     private static MockHttpServletRequest approveRequest() {
