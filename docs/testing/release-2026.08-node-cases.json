@@ -171,7 +171,7 @@
     "scripts/deb-server-log-audit.test.js": "fad1c7480f6f558e7e8e02cdc35652952ad88c577fcc3c2c403d85494a186a6b",
     "scripts/deb-server-log-phi-scan.test.js": "ecc43573371ca1f73bfbec605b34331d3f1447a6b3ee7dbbf63ef05468026ef3",
     "scripts/deb-tls-purge.test.js": "6693d5fb12b10b4f8cc2b2802e0c9d051ca9a954fb6192a3f3db787a24d767e4",
-    "scripts/deb-upgrade-snapshot.test.js": "ccf316671ace04068e8bd4da4e6a898ed1349c2ea246038ba5ac482de605c112",
+    "scripts/deb-upgrade-snapshot.test.js": "2ac58be91f0b36487902f5bbcfc1bcd01e39581a53cb2a91b80da6469d4d8aa2",
     "scripts/debian-build.test.js": "7a0212dcf1eb80c36f4bb0a4cc9da758d49ab0f82b9dd99c4b0c2dd469182b59",
     "scripts/debian-proxy-csp.test.js": "34c1dbb23be5a3f8fc5c551257912437edca38715e0aa952eedc1ae82073d090",
     "scripts/decision-support-guidelines-cleanup.test.js": "f21581de0bcad2622f16a707865703f46f0374886954d82a8262e6ce79183c8f",
