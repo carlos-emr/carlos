@@ -174,7 +174,7 @@
                                     <% } %>
                                 </td>
                                 <td>
-                                    <a href="${pageContext.request.contextPath}/carlosrx/ViewStaticScript2?demographicNo=<%= bean.getDemographicNo() %>&amp;regionalIdentifier=<carlos:encode value='<%= drug.getRegionalIdentifier() %>' context="uriComponent"/>&amp;cn=<carlos:encode value='<%= drug.getCustomName() %>' context="uriComponent"/>&amp;bn=<carlos:encode value='<%= drug.getBrandName() %>' context="uriComponent"/>">
+                                    <a<% if (!Boolean.TRUE.equals(drug.isCustomNote())) { %> href="${pageContext.request.contextPath}/carlosrx/ViewStaticScript2?demographicNo=<%= bean.getDemographicNo() %>&amp;regionalIdentifier=<carlos:encode value='<%= drug.getRegionalIdentifier() %>' context="uriComponent"/>&amp;cn=<carlos:encode value='<%= drug.getCustomName() %>' context="uriComponent"/>&amp;bn=<carlos:encode value='<%= drug.getBrandName() %>' context="uriComponent"/>"<% } %>>
                                         <carlos:encode value='<%= drug.getFullOutLine().replace(";", " ") %>' context="html"/>
                                     </a>
                                 </td>
