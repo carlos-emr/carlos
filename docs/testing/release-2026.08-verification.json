@@ -2530,6 +2530,10 @@
               ]
             },
             {
+              "name": "shouldOnlyLoadTheExactPage_whenPlacerValuesCollideAcrossCharts",
+              "container": ""
+            },
+            {
               "name": "shouldPreserveRemovedAdminGrant_whenUpgradingOntario",
               "container": ""
             },

@@ -135,6 +135,37 @@ class SmartReferralDaoMariaDbIntegrationTest {
     }
 
     @Test
+    void shouldOnlyLoadTheExactPage_whenPlacerValuesCollideAcrossCharts() throws Exception {
+        try (var database = new IsolatedJpaTestDatabase("smart_placer")) {
+            var jdbc = legacySchema(database);
+            new ResourceDatabasePopulator(new ClassPathResource(COMMON)).execute(database.dataSource());
+            String[] values = {"Réf-1", "Réf-1", "Ref-1", "réf-1", "Réf-1 "};
+            for (int i = 0; i < values.length; i++) {
+                jdbc.update("INSERT INTO ereferral_request (fhir_service_request_id, demographic_no, provider_no, "
+                                + "placer_identifier, payload_json, created_at, lastUpdateDate) "
+                                + "VALUES (?, ?, '999998', ?, '{}', NOW(3), NOW(3))",
+                        "fake-sr-" + i, 1001 + i, values[i]);
+            }
+            var cfg = new Configuration().addAnnotatedClass(EReferralRequest.class);
+            cfg.getProperties().put("hibernate.connection.datasource", database.dataSource());
+            try (var factory = cfg.buildSessionFactory()) {
+                factory.inTransaction(session -> {
+                    var requests = new EReferralRequestDao();
+                    ReflectionTestUtils.setField(requests, "entityManager", session);
+                    assertThat(requests.searchActive(null, null, null, null, "Réf-1", 1, 1))
+                            .extracting(EReferralRequest::getDemographicNo).containsExactly(1001);
+                    assertThat(session.getStatistics().getEntityCount()).as("only the requested page").isOne();
+                    session.clear();
+                    assertThat(requests.countActive(null, null, null, null, "Réf-1")).isEqualTo(2);
+                    assertThat(requests.countActive(1001, null, null, null, "fake-sr-0")).isOne();
+                    assertThat(requests.countActive(1001, null, null, null, "FAKE-SR-0")).isZero();
+                    assertThat(session.getStatistics().getEntityCount()).as("no payloads for counts").isZero();
+                });
+            }
+        }
+    }
+
+    @Test
     void shouldSeedAdminGrantOnce_whenInstallingSharedSmart() throws Exception {
         try (var database = new IsolatedJpaTestDatabase("smart_seed_grant")) {
             var jdbc = baseSchema(database);

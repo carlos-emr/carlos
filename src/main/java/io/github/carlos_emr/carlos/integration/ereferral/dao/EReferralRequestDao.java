@@ -26,6 +26,12 @@ import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -147,26 +153,15 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
             String identifier,
             int offset,
             int maxResults) {
-        jakarta.persistence.criteria.CriteriaBuilder cb = entityManager.getCriteriaBuilder();
-        jakarta.persistence.criteria.CriteriaQuery<EReferralRequest> cq = cb.createQuery(EReferralRequest.class);
-        jakarta.persistence.criteria.Root<EReferralRequest> root = cq.from(EReferralRequest.class);
-        List<jakarta.persistence.criteria.Predicate> predicates = buildActivePredicates(
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<EReferralRequest> cq = cb.createQuery(EReferralRequest.class);
+        Root<EReferralRequest> root = cq.from(EReferralRequest.class);
+        List<Predicate> predicates = buildActivePredicates(
                 cb, root, demographicNo, status, taskStatus, workflowKind, identifier);
         cq.select(root)
-                .where(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]))
+                .where(predicates.toArray(new Predicate[0]))
                 .orderBy(cb.desc(root.get("createdAt")), cb.desc(root.get("id")));
         TypedQuery<EReferralRequest> query = entityManager.createQuery(cq);
-        if (identifier != null) {
-            // MariaDB's collation can equate distinct identifiers. Check the original values
-            // before pagination and stop once the requested exact matches have been read.
-            try (var candidates = query.getResultStream()) {
-                return candidates.filter(row -> identifier.equals(row.getPlacerIdentifier())
-                                || (demographicNo != null && identifier.equals(row.getFhirServiceRequestId())))
-                        .skip(Math.max(0, offset))
-                        .limit(maxResults > 0 ? maxResults : Long.MAX_VALUE)
-                        .toList();
-            }
-        }
         if (offset > 0) {
             query.setFirstResult(offset);
         }
@@ -192,28 +187,25 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
             String taskStatus,
             String workflowKind,
             String identifier) {
-        if (identifier != null) {
-            return searchActive(demographicNo, status, taskStatus, workflowKind, identifier, 0, 0).size();
-        }
-        jakarta.persistence.criteria.CriteriaBuilder cb = entityManager.getCriteriaBuilder();
-        jakarta.persistence.criteria.CriteriaQuery<Long> cq = cb.createQuery(Long.class);
-        jakarta.persistence.criteria.Root<EReferralRequest> root = cq.from(EReferralRequest.class);
-        List<jakarta.persistence.criteria.Predicate> predicates = buildActivePredicates(
-                cb, root, demographicNo, status, taskStatus, workflowKind, null);
-        cq.select(cb.count(root)).where(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Long> cq = cb.createQuery(Long.class);
+        Root<EReferralRequest> root = cq.from(EReferralRequest.class);
+        List<Predicate> predicates = buildActivePredicates(
+                cb, root, demographicNo, status, taskStatus, workflowKind, identifier);
+        cq.select(cb.count(root)).where(predicates.toArray(new Predicate[0]));
         Long count = entityManager.createQuery(cq).getSingleResult();
         return count != null ? count : 0L;
     }
 
-    private static List<jakarta.persistence.criteria.Predicate> buildActivePredicates(
-            jakarta.persistence.criteria.CriteriaBuilder cb,
-            jakarta.persistence.criteria.Root<EReferralRequest> root,
+    private static List<Predicate> buildActivePredicates(
+            CriteriaBuilder cb,
+            Root<EReferralRequest> root,
             Integer demographicNo,
             String status,
             String taskStatus,
             String workflowKind,
             String identifier) {
-        List<jakarta.persistence.criteria.Predicate> predicates = new java.util.ArrayList<>();
+        List<Predicate> predicates = new java.util.ArrayList<>();
         predicates.add(cb.isFalse(root.get("revoked")));
         if (demographicNo != null) {
             predicates.add(cb.equal(root.get("demographicNo"), demographicNo));
@@ -237,11 +229,18 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
         }
         if (identifier != null) {
             // A logical ID on one chart may equal a placer value on another chart.
-            var placer = cb.equal(root.get("placerIdentifier"), identifier);
+            var placer = exactIdentifier(cb, root.get("placerIdentifier"), identifier);
             predicates.add(demographicNo == null ? placer
-                    : cb.or(placer, cb.equal(root.get("fhirServiceRequestId"), identifier)));
+                    : cb.or(placer, exactIdentifier(cb, root.get("fhirServiceRequestId"), identifier)));
         }
         return predicates;
+    }
+
+    private static Predicate exactIdentifier(CriteriaBuilder cb, Expression<String> column, String value) {
+        // Keep ordinary equality available for index lookup. MariaDB's utf8mb4_general_ci
+        // also equates case, accents and trailing spaces, so compare bytes before COUNT or LIMIT.
+        return cb.and(cb.equal(column, value),
+                cb.equal(column.cast(byte[].class), value.getBytes(StandardCharsets.UTF_8)));
     }
 
     public int convertToReferralIfActive(String fhirServiceRequestId, String actorUser, LocalDateTime now) {
