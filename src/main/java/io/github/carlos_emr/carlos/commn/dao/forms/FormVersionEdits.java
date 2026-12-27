@@ -12,6 +12,14 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 final class FormVersionEdits {
     private FormVersionEdits() { }
 
+    /** Keep the mapped key type. A Long/Integer conditional expression promotes both arms to long. */
+    static Number keyFor(Class<?> mappedType, int value) {
+        if (Long.class.equals(mappedType)) {
+            return (long) value;
+        }
+        return value;
+    }
+
     static List<Date> lockAndFindEditsSince(EntityManager entityManager, Class<?> entity, int patient, Date from) {
         // The patient row serializes saves even before this patient has a version of the form.
         var lockedPatient = entityManager.createNativeQuery(
@@ -23,7 +31,9 @@ final class FormVersionEdits {
         var query = builder.createQuery(Date.class);
         var form = query.from(entity);
         var edited = form.<Date>get("formEdited");
-        query.select(edited).where(builder.equal(form.get("demographicNo"), patient),
+        var demographicNo = form.get("demographicNo");
+        Number patientKey = keyFor(demographicNo.getJavaType(), patient);
+        query.select(edited).where(builder.equal(demographicNo, patientKey),
                 builder.greaterThanOrEqualTo(edited, from));
         // Typed JPA CriteriaQuery (not a SQL string); patient and from are Criteria bind parameters.
         // nosemgrep: java.lang.security.audit.formatted-sql-string-deepsemgrep.formatted-sql-string-deepsemgrep

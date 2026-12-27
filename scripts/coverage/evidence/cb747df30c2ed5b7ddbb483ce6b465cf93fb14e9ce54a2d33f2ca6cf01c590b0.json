@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "607764d5b62e33b19cc47d7218c7e7804b33250b",
+  "comparisonSha256": "0559ddcd71b7da523f3d205d7b8cc21a5968e8bdc7e72d61e434aa12e5b9e005",
+  "baselineCommit": "1831c4a7184703b5cd8c045417ccece00ccdd32b",
+  "baselineSourceTree": "607764d5b62e33b19cc47d7218c7e7804b33250b",
+  "baselineTestSourceTree": "80835e7c051721db925ff7892dcdd38c0eea6104",
+  "baselineReportSha256": "90b15191a8dba70b37ece46f64192f4053bea253df49c05346351b8697d5355e",
+  "baselineTestReportsSha256": "01b0e35b554aedffcbae1d4b41ec2af0a3d1c17120d89ccfffc806499f782da0",
+  "baselineTestCounts": {
+    "tests": 1851,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineLane": "PR #7577 focused clinical forms Surefire and JaCoCo union on identical production classes (form suite plus ClinicalFormServiceUnitTest rerun with statutory provider regression), 1851 test cases across 104 reports, 0 skipped. Full release coverage remains separate.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/forms/ClinicalFormDao.java": {
+      "executableLines": 33,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "534cccb396d38302929d658b550ad57df798f183"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/forms/FormVersionEdits.java": {
+      "executableLines": 19,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6ca8f28de4a26860b2cdca2f21461c045ae92de0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/ClinicalFormService.java": {
+      "executableLines": 461,
+      "lines": 98.2646420824295,
+      "instructions": 99.00090826521344,
+      "branches": 74.63414634146342,
+      "sourceBlob": "3b64817a63affaceabe983368c4cc983bf6f00d6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmConsultantRecord.java": {
+      "executableLines": 7,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f0c3e1598435bbd32bd106dd1ca9062ef3a3faff"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmDischargeSummaryRecord.java": {
+      "executableLines": 7,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "219836318b8d446cd61ce495e72ef0b7481974ef"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmMentalHealthRecord.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "610e3fc1a803aea77d435451a351ba5d6bdd26e6"
+    }
+  }
+}
