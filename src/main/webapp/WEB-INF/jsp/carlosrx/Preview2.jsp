@@ -288,7 +288,7 @@
     <body>
 
     <%
-        Date rxDate = RxUtil.Today();
+        Date rxDate = null;
 //String rePrint = request.getParameter("rePrint");
         // Reprint state is per patient (#3908): only a reprint loaded for the patient this request
         // resolved to renders here, never another open window's reprint.
@@ -301,25 +301,24 @@
         if (previewSnapshot != null || reprintEntry != null) {
             bean = previewSnapshot != null ? previewSnapshot.bean() : reprintEntry.bean();
             signingProvider = bean.getStashItem(0).getProviderNo();
-            rxDate = bean.getStashItem(0).getRxDate();
             provider = new RxProviderData().getProvider(signingProvider);
             String ip = request.getRemoteAddr();
             //LogAction.addLog((String) session.getAttribute("user"), LogConst.UPDATE, LogConst.CON_PRESCRIPTION, String.valueOf(bean.getDemographicNo()), ip);
         } else {
             bean = (RxSessionBean) pageContext.findAttribute("RxSessionBean");
 
-            //set Date to latest in stash
-            Date tmp;
-
-            for (int idx = 0; idx < bean.getStashSize(); ++idx) {
-                tmp = bean.getStashItem(idx).getRxDate();
-                if (tmp.after(rxDate)) {
-                    rxDate = tmp;
-                }
-            }
+            rxDate = RxUtil.Today();
             rePrint = "";
             signingProvider = bean.getProviderNo();
             provider = new RxProviderData().getProvider(bean.getProviderNo());
+        }
+
+        // Saved rows are ordered by profile position. Match the fax header even for past dates.
+        for (int idx = 0; idx < bean.getStashSize(); ++idx) {
+            Date candidate = bean.getStashItem(idx).getRxDate();
+            if (candidate != null && (rxDate == null || candidate.after(rxDate))) {
+                rxDate = candidate;
+            }
         }
 
         DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);

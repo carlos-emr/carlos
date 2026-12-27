@@ -630,3 +630,13 @@ test('preview requests read the workspace token independently of the embedded pr
     field.value = 'second';
     assert.equal(state.getCsrfToken(), 'second');
 });
+
+test('saved preview and reprint use the latest prescription date regardless of profile order', () => {
+    const preview = read('WEB-INF/jsp/carlosrx/Preview2.jsp');
+    const header = preview.slice(preview.indexOf('Date rxDate ='), preview.indexOf('DemographicManager demographicManager'));
+    assert.match(header, /Date rxDate = null;/);
+    assert.doesNotMatch(header, /getStashItem\(0\)\.getRxDate/);
+    assert.match(header, /rxDate = RxUtil.Today\(\);[^}]*}[^{}]*for .*bean.getStashSize/);
+    assert.match(header, /candidate != null && \(rxDate == null \|\| candidate.after\(rxDate\)\)/);
+    assert.match(header, /rxDate = candidate;/);
+});

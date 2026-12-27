@@ -394,11 +394,12 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"J01C, AL", "J01E,"})
-    void shouldRetainReactionType_onlyForSameAtcClass(String atc, String expected) throws Exception {
+    @CsvSource({"J01C, J01C, AL", "J01C, J01E,", "J01,, AL", "J,, AL"})
+    void shouldRetainReactionType_onlyForSameAtcClass(String stored, String atc, String expected) throws Exception {
         Allergy original = new Allergy();
         original.setTypeCode(8);
-        original.setAtc("J01C");
+        original.setAtc(stored);
+        original.setNonDrug(null);
         original.setDescription("Antibiotics");
         original.setReactionType("AL");
         when(mockRxPatient.getAllergy(42)).thenReturn(original);
@@ -406,7 +407,7 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("allergyToArchive", "42");
         mockRequest.setParameter("type", "8");
         mockRequest.setParameter("ID", "");
-        mockRequest.setParameter("atc", atc);
+        if (atc != null) mockRequest.setParameter("atc", atc);
         mockRequest.setParameter("name", "Antibiotics");
 
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
@@ -414,6 +415,8 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         var replacement = org.mockito.ArgumentCaptor.forClass(Allergy.class);
         verify(mockRxPatient).amendActiveAllergy(any(), replacement.capture(), eq(42));
         assertThat(replacement.getValue().getReactionType()).isEqualTo(expected);
+        assertThat(replacement.getValue().getAtc()).isEqualTo(atc == null ? stored : atc);
+        if (expected != null) assertThat(replacement.getValue().isNonDrug()).isNull();
     }
 
     @ParameterizedTest

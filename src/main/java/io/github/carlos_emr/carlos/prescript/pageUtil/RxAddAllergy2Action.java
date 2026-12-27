@@ -240,10 +240,15 @@ public final class RxAddAllergy2Action extends ActionSupport {
                 && java.util.Objects.equals(name, original.getDescription())
                 && (typeCode == 0 || java.util.Objects.equals(StringUtils.trimToNull(id),
                         StringUtils.trimToNull(original.getDrugrefId())))
-                && (typeCode != AllergyAtcClass.TYPE_CODE || java.util.Objects.equals(allergy.getAtc(), original.getAtc()));
+                && (typeCode != AllergyAtcClass.TYPE_CODE || atc == null
+                        || java.util.Objects.equals(allergy.getAtc(), original.getAtc()));
         if (sameAllergen) {
             // CDS distinguishes allergy from adverse reaction separately from the symptom description.
             allergy.setReactionType(original.getReactionType());
+            // CDS also stores broad ATC groups (e.g. J01) omitted by the class shortcut form.
+            if (typeCode == AllergyAtcClass.TYPE_CODE && atc == null) {
+                allergy.setAtc(StringUtils.trimToNull(original.getAtc()));
+            }
         }
         boolean sameFreeTextAllergen = sameAllergen && typeCode == 0;
         if (sameFreeTextAllergen) {
@@ -253,8 +258,8 @@ public final class RxAddAllergy2Action extends ActionSupport {
         }
         if ("on".equals(nonDrug) || "off".equals(nonDrug)) {
             allergy.setNonDrug("on".equals(nonDrug));
-        } else if (sameFreeTextAllergen) {
-            // Older forms omitted this field for imported free-text allergies without a DrugRef ID.
+        } else if (sameAllergen && (typeCode == 0 || typeCode == AllergyAtcClass.TYPE_CODE)) {
+            // Imported records can have an unknown classification that the form omits.
             // A different allergen can replace an NKDA row and must not inherit its classification.
             allergy.setNonDrug(original.isNonDrug());
         }
