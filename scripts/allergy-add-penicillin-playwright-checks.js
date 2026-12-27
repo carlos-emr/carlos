@@ -423,7 +423,7 @@ async function main({ cancellation }) {
     const [amendResponse] = await Promise.all([
       page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/rx/addAllergy2'), { timeout: 30000 }),
       waitForListReload(page),
-      amendForm.locator('input[type="submit"][value="Add Allergy"]').click(),
+      amendForm.locator('input[type="submit"][value="Save Changes"]').click(),
     ]);
     assert(amendResponse.status() < 400, `addAllergy2 (amend) returned HTTP ${amendResponse.status()}`);
     await page.waitForURL(/\/rx\/showAllergy/, { timeout: 30000 });

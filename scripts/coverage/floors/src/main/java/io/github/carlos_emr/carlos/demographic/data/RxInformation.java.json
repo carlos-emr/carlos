@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/data/RxInformation.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 19,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "d02e7f0c32d374404646a94b92b04be79de45e54"
+    "executableLines": 17,
+    "lines": 47.05882352941177,
+    "instructions": 51.64835164835165,
+    "branches": 50.0,
+    "sourceBlob": "c3e1542802633a949edd8bb711778f290a56606b"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "7464106a060ca0f5ec1f9b292613f79e8b12d2c1651caa871d543bc8a769db00"
 }
