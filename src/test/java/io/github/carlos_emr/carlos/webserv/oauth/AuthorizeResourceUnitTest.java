@@ -854,6 +854,7 @@ class AuthorizeResourceUnitTest {
         account.setPassword("fixture-hash");
         var accounts = mock(SecurityDao.class);
         when(accounts.find(Integer.valueOf(42))).thenReturn(account);
+        when(accounts.find(42)).thenReturn(account);
         var resource = resource(request, new MockHttpServletResponse(), provider, activeProviderDao(), accounts);
         var verifier = mock(SecurityManager.class);
         when(verifier.matchesPassword("fixture", account.getPassword())).thenReturn(scenario.equals("verified"));
