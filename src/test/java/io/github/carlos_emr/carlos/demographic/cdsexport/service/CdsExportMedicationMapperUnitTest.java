@@ -552,6 +552,42 @@ class CdsExportMedicationMapperUnitTest {
                 .isEqualTo("REGIONAL_DRUG_IDENTIFIER_AUTHORITY_REQUIRES_REVIEW");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "OD, QD",
+            "od, QD",
+            "O.D., QD",
+            "o.d., QD",
+            "o.d, QD",
+            "od-bid, QD-bid",
+            "OD 2x/wk, QD 2x/wk",
+            "Q24H/OD, Q24H/QD",
+            "OD alternate weeks, QD alternate weeks",
+            "OD-BID, QD-BID",
+            "OD 3 days weekly, QD 3 days weekly",
+            "Q.O.D., Q.O.D.",
+            "q.o.d., q.o.d.",
+            "Q.OD, Q.OD",
+            "QOD, QOD",
+            "QOD alternate weeks, QOD alternate weeks",
+            "POD, POD",
+            "P.O.D., P.O.D.",
+            "O.D.S., O.D.S.",
+            "OD.X, OD.X",
+            "Q1OD, Q1OD",
+            "OD2, OD2",
+            "O.D.1, O.D.1",
+            "1OD, 1OD",
+            "BID, BID"
+    })
+    void shouldRewriteStandaloneOdTokensToQd_inExportedFrequency(String stored, String expected) throws Exception {
+        var fields = baseline();
+        fields.put("freqcode", stored);
+        var mapped = mapper.map(27, medication(fields), List.of());
+        assertThat(mapped.value().fields()).containsEntry(CdsExportMedicationDto.Field.Frequency, expected);
+        assertThat(CdsExportMedicationMapper.replaceOdFrequencyWithQd(null)).isNull();
+    }
+
     static Map<String, String> baseline() {
         var fields = new LinkedHashMap<String, String>();
         CdsExportPatientTableReadSupport.Plan.DRUGS

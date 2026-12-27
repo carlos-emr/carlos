@@ -25,8 +25,9 @@
 package io.github.carlos_emr.carlos.prescript.data;
 
 import io.github.carlos_emr.carlos.commn.model.Drug;
-import io.github.carlos_emr.carlos.utility.DoseText;
+import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
+import io.github.carlos_emr.carlos.utility.DoseText;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
@@ -35,7 +36,6 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -65,10 +65,6 @@ import java.util.stream.Collectors;
  */
 public final class UniqueMedicationList {
 
-    /** The quantity line that {@code RxWriteScript2Action} appends to every written instruction. */
-    private static final Pattern DISPENSE_LINE = Pattern.compile("^(?:qty|mitte)\\s*:.*$",
-            Pattern.CASE_INSENSITIVE);
-
     private UniqueMedicationList() {
     }
 
@@ -82,26 +78,83 @@ public final class UniqueMedicationList {
         List<Drug> newestFirst = new ArrayList<>(drugs);
         newestFirst.sort(new Drug.ComparatorIdDesc());
 
-        Map<Object, Drug> chosen = new LinkedHashMap<>();
+        Map<List<Object>, List<Group>> byProduct = new LinkedHashMap<>();
+        List<Drug> unidentified = new ArrayList<>();
         for (Drug drug : newestFirst) {
-            if (drug == null || drug.isDeleted()) {
+            if (isExcludedDrug(drug)) {
                 continue;
             }
-            // Imported NEW/SUSPENDED/UNKNOWN history stays visible in its category/history view,
-            // but must not become a "Current Medications" line through the legacy fallback.
-            if (drug.getCdsCurrentness() != null && !isActive(drug)) {
-                continue;
-            }
-            Object key = regimenKey(drug);
-            Drug current = chosen.get(key);
-            if (current == null || (!isActive(current) && isActive(drug))) {
-                chosen.put(key, drug);
+            // An unidentified product is its own entry: equal blanks do not make two drugs the same.
+            if (!hasProductIdentity(drug)) {
+                unidentified.add(drug);
+            } else {
+                addToProductGroup(byProduct, drug);
             }
         }
 
-        List<Drug> result = new ArrayList<>(chosen.values());
+        List<Drug> result = new ArrayList<>(unidentified);
+        for (List<Group> groups : byProduct.values()) {
+            for (Group group : groups) {
+                result.add(group.chosen);
+            }
+        }
         result.sort(new Drug.ComparatorIdDesc());
         return result;
+    }
+
+    private static boolean isExcludedDrug(Drug drug) {
+        if (drug == null || drug.isDeleted()) {
+            return true;
+        }
+        // Imported NEW/SUSPENDED/UNKNOWN history stays visible in its category/history view,
+        // but must not become a "Current Medications" line through the legacy fallback.
+        return drug.getCdsCurrentness() != null && !isActive(drug);
+    }
+
+    private static void addToProductGroup(Map<List<Object>, List<Group>> byProduct, Drug drug) {
+        Entry entry = Entry.from(drug);
+        List<Group> groups = byProduct.computeIfAbsent(entry.product(), ignored -> new ArrayList<>());
+        Group match = findMatchingGroup(groups, entry);
+        if (match == null) {
+            groups.add(new Group(drug, entry));
+        } else {
+            match.add(drug, entry);
+        }
+    }
+
+    private static Group findMatchingGroup(List<Group> groups, Entry entry) {
+        for (Group group : groups) {
+            if (group.matches(entry)) {
+                return group;
+            }
+        }
+        return null;
+    }
+
+    private static final class Group {
+        private Drug chosen;
+        private final List<Entry> members = new ArrayList<>();
+
+        private Group(Drug drug, Entry entry) {
+            this.chosen = drug;
+            this.members.add(entry);
+        }
+
+        private boolean matches(Entry candidate) {
+            for (Entry member : members) {
+                if (!member.sameRegimen(candidate)) {
+                    return false;
+                }
+            }
+            return !members.isEmpty();
+        }
+
+        private void add(Drug drug, Entry entry) {
+            members.add(entry);
+            if (!isActive(chosen) && isActive(drug)) {
+                chosen = drug;
+            }
+        }
     }
 
     /** One current row per regimen without the inactive history fallback. */
@@ -128,7 +181,7 @@ public final class UniqueMedicationList {
     private static String directionsWithoutQuantity(String special) {
         return Arrays.stream(special.split("\\R"))
                 .map(String::trim)
-                .filter(line -> !line.isEmpty() && !DISPENSE_LINE.matcher(line).matches())
+                .filter(line -> !line.isEmpty() && !PrescriptionDispensingFooter.isDispensingLine(line))
                 .collect(Collectors.joining("\n"));
     }
 
@@ -165,31 +218,94 @@ public final class UniqueMedicationList {
      * The product and regimen of one row. Text is trimmed and blank text is treated as absent,
      * because legacy rows store the same "nothing" as null, empty or spaces.
      */
-    private record Entry(List<Object> product, List<Object> regimen) {
+    private record Entry(
+            List<Object> product,
+            float takeMin,
+            float takeMax,
+            String freqCode,
+            String route,
+            String method,
+            boolean prn,
+            String freeText,
+            String writtenDirections,
+            String prnDirections) {
+
         private static Entry from(Drug drug) {
+            String written = writtenDirections(drug);
+            String freq = text(drug.getFreqCode());
+            String directions = RxUtil.renewalDirections(drug);
+            // Parsed fields describe only the first step of a taper. Compare later steps
+            // without letting the pharmacy note or repeat count split identical courses.
+            String freeText = written;
+            if (!drug.isCustomInstructions() && freq != null) {
+                freeText = RxUtil.hasMultipleDosingSteps(directions) ? directions : null;
+            }
             return new Entry(
                     values(gcn(drug), text(drug.getBrandName()), text(drug.getCustomName()),
                             strengthText(drug.getGenericName()), text(drug.getAtc()), text(drug.getRegionalIdentifier()),
                             strengthText(drug.getDosage()), text(drug.getUnit()), text(drug.getDrugForm())),
                     // Not unitName: RxWriteScript2Action stores the quantity's unit (and the Mitte marker) there.
-                    values(drug.getTakeMin(), drug.getTakeMax(), text(drug.getFreqCode()), text(drug.getRoute()),
-                            text(drug.getMethod()), drug.isPrn(), freeTextRegimen(drug)));
+                    drug.getTakeMin(), drug.getTakeMax(), freq, text(drug.getRoute()),
+                    text(drug.getMethod()), drug.isPrn(), freeText, written,
+                    drug.isPrn() ? directions : null);
+        }
+
+        private boolean sameRegimen(Entry other) {
+            if (Float.compare(takeMin, other.takeMin) == 0
+                    && Float.compare(takeMax, other.takeMax) == 0
+                    && java.util.Objects.equals(freqCode, other.freqCode)
+                    && java.util.Objects.equals(route, other.route)
+                    && java.util.Objects.equals(method, other.method)
+                    && prn == other.prn
+                    && java.util.Objects.equals(freeText, other.freeText)) {
+                return true;
+            }
+            // A renewal written with the exact same directions after a parser upgrade may fill
+            // structured columns that were empty before; collapse when none contradict each other.
+            return writtenDirections != null
+                    && writtenDirections.equals(other.writtenDirections)
+                    && compatiblePrn(other)
+                    && compatibleDose(takeMin, other.takeMin)
+                    && compatibleDose(takeMax, other.takeMax)
+                    && compatibleText(freqCode, other.freqCode)
+                    && compatibleText(route, other.route)
+                    && compatibleText(method, other.method);
+        }
+
+        private boolean compatiblePrn(Entry other) {
+            if (prn == other.prn) {
+                return true;
+            }
+            return prn ? prnBackfilledFrom(other) : other.prnBackfilledFrom(this);
+        }
+
+        private boolean prnBackfilledFrom(Entry earlier) {
+            boolean filledAnotherField = (isUnspecifiedDose(earlier.takeMin) && !isUnspecifiedDose(takeMin))
+                    || (isUnspecifiedDose(earlier.takeMax) && !isUnspecifiedDose(takeMax))
+                    || (earlier.freqCode == null && freqCode != null)
+                    || (earlier.route == null && route != null)
+                    || (earlier.method == null && method != null);
+            // A filled route or dose alone cannot explain a change from scheduled to as-needed use.
+            return filledAnotherField && RxUtil.directionsSpecifyPrn(prnDirections);
+        }
+
+        private static boolean isUnspecifiedDose(float value) {
+            return Float.isFinite(value) && value <= 0f;
+        }
+
+        private static boolean compatibleDose(float first, float second) {
+            return Float.compare(first, second) == 0 || isUnspecifiedDose(first) || isUnspecifiedDose(second);
+        }
+
+        private static boolean compatibleText(String first, String second) {
+            return first == null || second == null || first.equals(second);
         }
 
         /**
-         * The written instructions, when they are the only record of the regimen. Parsed
-         * instructions also hold free-text duration and the prescriber's wording, which change
-         * between renewals of one regimen, so they count only when nothing was parsed or the course has multiple steps. The
-         * quantity line is dispensing detail and is dropped either way.
+         * The written instructions stripped of blank lines and the dispensing footer.
          */
-        private static String freeTextRegimen(Drug drug) {
+        private static String writtenDirections(Drug drug) {
             String special = StringUtils.defaultString(drug.getSpecial());
-            // Parsed fields describe only the first step of a taper.
-            if (!drug.isCustomInstructions() && StringUtils.isNotBlank(drug.getFreqCode())) {
-                if (!RxUtil.hasMultipleDosingSteps(special)) return null;
-                special = RxUtil.renewalDirections(drug);
-                if (!RxUtil.hasMultipleDosingSteps(special)) return null;
-            }
             String instructions = directionsWithoutQuantity(special);
             return instructions.isEmpty() ? null : instructions;
         }

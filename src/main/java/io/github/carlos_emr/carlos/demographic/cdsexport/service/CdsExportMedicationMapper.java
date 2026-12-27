@@ -152,7 +152,10 @@ public final class CdsExportMedicationMapper {
         text(source, values, "freqcode", Field.Frequency);
         // CARLOS's "OD" (once daily) is CT-024 "QD"; exported as "OD" it reads as "right eye".
         // Shared by the native and the reconciled paths so one value never exports two ways.
-        if ("OD".equals(values.get(Field.Frequency))) values.put(Field.Frequency, "QD");
+        String frequency = values.get(Field.Frequency);
+        if (frequency != null) {
+            values.put(Field.Frequency, replaceOdFrequencyWithQd(frequency));
+        }
         text(source, values, "quantity", Field.Quantity);
         text(source, values, "refill_quantity", Field.RefillQuantity);
         text(source, values, "refill_duration", Field.RefillDuration);
@@ -748,6 +751,22 @@ public final class CdsExportMedicationMapper {
             scope();
             return 0;
         }
+    }
+
+    private static final java.util.regex.Pattern STANDALONE_OD_TOKEN = java.util.regex.Pattern.compile(
+            "(?<![\\p{L}\\p{Nd}.])(?:[Oo]\\.[Dd]\\.?|[Oo][Dd])(?!\\.?[\\p{L}\\p{Nd}])");
+
+    /**
+     * Rewrites every standalone {@code OD} token in a CARLOS frequency string to CT-024 {@code QD}
+     * (for example {@code OD}, {@code od}, {@code O.D.}, {@code OD alternate weeks}, {@code od-bid},
+     * {@code Q24H/OD}) without altering tokens such as {@code QOD}, {@code Q.O.D.}, {@code POD},
+     * {@code O.D.S.}, or digit-adjacent forms like {@code Q1OD}/{@code OD2}.
+     */
+    static String replaceOdFrequencyWithQd(String frequency) {
+        if (frequency == null) {
+            return null;
+        }
+        return STANDALONE_OD_TOKEN.matcher(frequency).replaceAll("QD");
     }
 
     private static void scope() throws IOException {
