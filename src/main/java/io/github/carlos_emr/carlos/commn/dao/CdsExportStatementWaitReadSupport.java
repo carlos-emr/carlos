@@ -419,7 +419,10 @@ public final class CdsExportStatementWaitReadSupport {
                             .CdsExportDatabaseUnavailableException(failed);
                 // Settled: the failure is the commit's own, whose outcome only the caller can
                 // establish. Otherwise only a failure the server made is a reason to send again.
-                if (unit.settled || !CdsStatementTimeouts.retryableWrite(failed, unit.expired))
+                if (unit.settled) throw failed;
+                // JPA can replace Resend with a rollback failure on the lease we just aborted.
+                // Only our own pre-commit abort explains that closed connection.
+                if (!unit.abortedBeforeCommit && !CdsStatementTimeouts.retryableWrite(failed, unit.expired))
                     throw failed;
             } finally {
                 if (previous == null) UNIT.remove();
@@ -525,6 +528,9 @@ public final class CdsExportStatementWaitReadSupport {
 
         /** The connection was lost while this sending was armed on it. */
         private boolean lost;
+
+        /** We deliberately aborted the write because its deadline could not be restored. */
+        private boolean abortedBeforeCommit;
 
         /** A write unit's work returned and every statement of it was answered: only the commit is left. */
         private boolean settled;
@@ -668,7 +674,7 @@ public final class CdsExportStatementWaitReadSupport {
                         .CdsExportDatabaseUnavailableException.lost(failed)) settling.lost = true;
                 else settling.expired = true;
                 unit = null;
-                abort(connection);
+                settling.abortedBeforeCommit = abort(connection);
                 throw new Resend();
             }
             unit = null;
@@ -769,11 +775,13 @@ public final class CdsExportStatementWaitReadSupport {
     }
 
     /** A connection that must never return to its pool as it is: aborted, so the pool drops it. */
-    private static void abort(Connection connection) {
+    private static boolean abort(Connection connection) {
         try {
             connection.abort(Runnable::run);
+            return true;
         } catch (SQLException | RuntimeException ignored) {
             // Aborting is all that is left to do; a lost connection is not reused.
+            return false;
         }
     }
 

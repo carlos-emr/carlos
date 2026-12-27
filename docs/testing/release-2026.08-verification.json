@@ -4992,6 +4992,11 @@
               "check": "java-cds-transfer-export"
             },
             {
+              "name": "shouldRetryAfterDeliberateAbort_whenJpaRollsBackTheRetiredLease",
+              "container": "",
+              "check": "java-cds-transfer-export"
+            },
+            {
               "name": "shouldWriteAUnitAgain_whenItsLockWaitRunsOutBeforeItsDeadline",
               "container": "",
               "check": "java-cds-transfer-export"
