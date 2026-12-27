@@ -221,6 +221,8 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldIncludeTheLinkedChartsDatesWithoutUsingAPartialStartAsAnExactDay() {
         Drug child = drug(1, "Linked medication");
+        child.setDuration("90");
+        child.setDurUnit("D");
         child.setDemographicId(1002);
         child.setCustomName(null);
         child.setRegionalIdentifier("00123456");
@@ -416,6 +418,8 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         imported.setEndDate(null);
         Drug partial = drug(2, "Uncertain start");
         partial.setStartDateUnknown(true);
+        partial.setDuration("90");
+        partial.setDurUnit("D");
         partial.setWrittenDate(daysFromToday(-55));
         for (Drug source : List.of(imported, partial)) {
             source.setArchived(true);
@@ -534,12 +538,68 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepAnIndependentlyEditedEndWithNoStartOrWrittenDate() {
+        Drug edited = drug(1, "Edited imported medication");
+        edited.setRxDate(null);
+        edited.setStartDateUnknown(true);
+        edited.setWrittenDate(null);
+        edited.setEndDate(daysFromToday(-7));
+        edited.setDuration("14");
+        edited.setDurUnit("D");
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(edited));
+        createAndRegisterMock(PartialDateDao.class);
+
+        assertThat(UniqueMedicationList.recordedEnd(edited, false)).isEqualTo(edited.getEndDate());
+        assertThat(UniqueMedicationList.profileStatusDate(edited, false)).isEqualTo(edited.getEndDate());
+        var timeline = MedicationTimeline.load(1001, null);
+        assertThat(timeline.omissions()).isEmpty();
+        var course = timeline.products().get("#1").getFirst();
+        assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.END);
+        assertThat(course.first()).isEqualTo(TODAY.minusDays(7));
+    }
+
+    @Test
+    void shouldDistinguishAnEditedEndFromTheProjectedEndOfAPartialStart() {
+        Drug edited = drug(1, "Edited course");
+        edited.setRxDate(Date.valueOf("2026-01-01"));
+        edited.setWrittenDate(null);
+        edited.setDuration("14");
+        edited.setDurUnit("D");
+        edited.setRepeat(1);
+        edited.setEndDate(Date.valueOf("2026-01-29"));
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(edited));
+        var dates = createAndRegisterMock(PartialDateDao.class);
+        when(dates.findMedicationDates(java.util.Set.of(1001))).thenReturn(List.of(
+                new PartialDate(PartialDate.DRUGS, 1, PartialDate.DRUGS_STARTDATE, PartialDate.YEARMONTH)));
+        assertThat(MedicationTimeline.load(1001, null).omissions()).containsExactly(
+                new MedicationTimeline.Omission("Edited course", MedicationTimeline.Reason.NO_DATE));
+
+        edited.setEndDate(Date.valueOf("2026-04-18"));
+        var timeline = MedicationTimeline.load(1001, null);
+        assertThat(timeline.omissions()).isEmpty();
+        var course = timeline.products().get("#1").getFirst();
+        assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.END);
+        assertThat(course.first()).isEqualTo(LocalDate.of(2026, 4, 18));
+
+        edited.setDuration(null);
+        edited.setUnitName("weeks");
+        edited.setQuantity("2");
+        edited.setEndDate(Date.valueOf("2026-01-29"));
+        assertThat(UniqueMedicationList.recordedEnd(edited, true)).isNull();
+        edited.setEndDate(Date.valueOf("2026-04-18"));
+        assertThat(UniqueMedicationList.recordedEnd(edited, true)).isEqualTo(edited.getEndDate());
+    }
+
+    @Test
     void shouldOnlyPlotKnownDatesAndNeverExtendAnUnknownCourseToToday() {
         Drug start = drug(1, "Open duration");
         start.setEndDate(null);
         Drug end = drug(2, "Unknown start");
         end.setStartDateUnknown(true);
+        end.setEndDate(end.getRxDate());
         Drug written = drug(3, "Partial start");
+        written.setDuration("10");
+        written.setDurUnit("D");
         written.setEndDate(daysFromToday(-50));
         written.setWrittenDate(daysFromToday(-55));
         Drug uncertain = drug(4, "Year only");

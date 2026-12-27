@@ -178,11 +178,12 @@ public final class UniqueMedicationList {
      */
     public static Date recordedEnd(Drug drug, boolean partialStart) {
         Date scheduled = recordedDate(drug.scheduledEndDate());
-        if (scheduled != null && drug.getCdsCurrentness() == null) {
-            Date start = drug.getRxDate();
-            boolean uncertainStart = partialStart || drug.getStartDateUnknown()
-                    || (start != null && recordedDate(start) == null);
-            if (uncertainStart && !RxPrescriptionData.Prescription.requiresAuthoredEnd(drug)) {
+        Date start = drug.getRxDate();
+        // A detailed edit can supply just an end date. A missing start cannot have
+        // generated a calculated end, even if the unknown-start flag was preserved.
+        if (scheduled != null && start != null && drug.getCdsCurrentness() == null) {
+            boolean uncertainStart = partialStart || drug.getStartDateUnknown() || recordedDate(start) == null;
+            if (uncertainStart && RxPrescriptionData.Prescription.matchesCalculatedEnd(drug, scheduled)) {
                 scheduled = null;
             }
         }
@@ -229,7 +230,7 @@ public final class UniqueMedicationList {
     /** A profile reports when a row was archived, even when its scheduled end was in the future. */
     public static Date profileStatusDate(Drug drug, boolean partialStart) {
         if (drug.isArchived()) return recordedDate(drug.getArchivedDate());
-        if (drug.getCdsCurrentness() != null || recordedDate(drug.getRxDate()) == null || sameDateWithoutDuration(drug)) return null;
+        if (drug.getCdsCurrentness() != null || sameDateWithoutDuration(drug)) return null;
         return recordedEnd(drug, partialStart);
     }
 

@@ -1662,11 +1662,17 @@ public class RxPrescriptionData {
                     StringUtils.isBlank(duration) ? RxUtil.mitteEndDateDays(this) : 0);
         }
 
-        /** A course such as "until reviewed" needs the date entered by the prescriber. */
-        static boolean requiresAuthoredEnd(Drug drug) {
-            return StringUtils.isNotBlank(drug.getDuration()) && drug.getRxDate() != null
-                    && calculatedCourseEnd(drug.getRxDate(), drug.getDuration(), drug.getDurUnit(),
-                            Objects.requireNonNullElse(drug.getRepeat(), 0), true, 0) == null;
+        /** Only a matching projection can be an end calculated from a padded start date. */
+        static boolean matchesCalculatedEnd(Drug drug, Date end) {
+            var course = new Prescription(0, null, 0);
+            course.setRxDate(drug.getRxDate());
+            course.setDuration(drug.getDuration());
+            course.setDurationUnit(drug.getDurUnit());
+            course.setRepeat(Objects.requireNonNullElse(drug.getRepeat(), 0));
+            course.setQuantity(drug.getQuantity());
+            course.setUnitName(drug.getUnitName());
+            Date calculated = course.calculatedCourseEnd();
+            return calculated != null && org.apache.commons.lang3.time.DateUtils.isSameDay(calculated, end);
         }
 
         private static Date calculatedCourseEnd(Date start, String duration, String durationUnit,
