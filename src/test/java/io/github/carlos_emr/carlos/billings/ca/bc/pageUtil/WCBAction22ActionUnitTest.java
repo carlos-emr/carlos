@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -52,9 +53,12 @@ import org.springframework.web.context.WebApplicationContext;
 
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.entities.WCB;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
+import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 
 /**
  * {@link WCBAction22Action}, the BC WCB form's save ({@code billing/CA/BC/formwcb}): it writes a
@@ -70,12 +74,14 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse response;
     private MockedStatic<ServletActionContext> servlet;
     private BillingmasterDAO billingmasterDao;
+    private OriginalFormTable originals;
 
     @BeforeEach
     void wire() {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
+        originals = createAndRegisterMock(OriginalFormTable.class);
 
         // The save also finds the DAO through the web context, where it holds two beans of the type
         // until #4864 Part 1 resolves it through SpringUtils; either way this DAO answers.
@@ -119,6 +125,23 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        verifyNoInteractions(billingmasterDao);
+    }
+
+    /** The second report would be the one that goes to billing. */
+    @ParameterizedTest
+    @ValueSource(strings = {"save", "saveAndClose", "saveandbill"})
+    void shouldNeitherSaveNorBill_whenTheReportsBelongToAnInstalledForm(String button) throws Exception {
+        request.setMethod("POST");
+        request.setParameter(button, "FAKE");
+        doThrow(new StaleFormRevisionException()).when(originals).requireWritable("wcb");
+
+        assertThat(postedForm().execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.nativeForm.staleEditor");
+        assertThat(request.getAttribute("WCBFormId")).isNull();
+        assertThat(request.getAttribute("billingcodes")).isNull();
         verifyNoInteractions(billingmasterDao);
     }
 

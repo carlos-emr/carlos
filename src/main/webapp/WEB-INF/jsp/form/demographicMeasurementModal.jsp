@@ -279,8 +279,13 @@
                                     showMeasurementToast("<fmt:message key='form.measurement.saveFailed'/>", "error");
                                 }
                             },
-                            error: function () {
-                                showMeasurementToast("<fmt:message key='form.measurement.saveFailed'/>", "error");
+                            error: function (xhr) {
+                                const errors = xhr?.responseJSON?.errors;
+                                if (xhr?.status === 400 && Array.isArray(errors) && errors.length) {
+                                    refusals = errors;
+                                } else {
+                                    showMeasurementToast("<fmt:message key='form.measurement.saveFailed'/>", "error");
+                                }
                             }
                         });
                     }

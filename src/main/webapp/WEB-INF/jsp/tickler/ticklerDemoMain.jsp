@@ -1049,6 +1049,11 @@
                                 %>
                                 <a href="<carlos:encode value='<%= href %>' context="htmlAttribute"/>" onclick="reportWindow(this.href); return false;" title="<carlos:encode value='<%= attachment.getDisplayName() %>' context="htmlAttribute"/>">ATT</a>
                                 <%
+                                        } else if (attachment.isViewable()) {
+                                            // Which form it is cannot be told now. "No permission" would be wrong.
+                                %>
+                                <span title="<carlos:encode value='<%= attachment.getDisplayName() %>' context="htmlAttribute"/>">ATT</span>
+                                <%
                                         } else {
                                 %>
                                 <span title="<fmt:message key="tickler.attachments.restricted"/>">ATT</span>

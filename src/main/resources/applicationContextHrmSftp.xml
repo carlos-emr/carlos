@@ -36,7 +36,9 @@
       tables, or requiring encryption.util.secret.key at startup.
     -->
 
+    <!-- HRM names this clock explicitly. Keep unqualified Clock injection in OneID unambiguous. -->
     <bean id="hrmClock"
+          autowire-candidate="false"
           class="java.time.Clock"
           factory-method="systemUTC"
           lazy-init="true"/>

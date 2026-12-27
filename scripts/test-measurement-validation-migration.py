@@ -3,7 +3,7 @@
 
 measurementType.validation holds a validations.id without a foreign key, so a seed can name a rule
 that does not exist; the next rule the application adds then takes that id. Covers
-common/V1.0.59.98, which gives GAD7 and CRL a numeric rule, on both provinces' seed rows.
+common/V1.0.59.125, which gives GAD7 and CRL a numeric rule, on both provinces' seed rows.
 
 Requires CREATE DATABASE access. MYSQL_HOST must be local; MYSQL_USER defaults to root.
 Credentials come from the client's option file or MYSQL_PWD.
@@ -18,7 +18,7 @@ import unittest
 import uuid
 
 MIGRATIONS = Path(__file__).resolve().parents[1] / 'database/mysql/migration'
-MIGRATION = next(MIGRATIONS.glob('common/V1.0.59.98__*.sql')).read_text()
+MIGRATION = next(MIGRATIONS.glob('common/V1.0.59.125__*.sql')).read_text()
 BASELINE = (MIGRATIONS / 'common/V1__baseline_schema.sql').read_text()
 # The earlier migrations that add or resolve a rule.
 EARLIER = [next(MIGRATIONS.glob('common/V%s__*.sql' % version)).read_text() for version in ('1.0.32', '1.0.33')]

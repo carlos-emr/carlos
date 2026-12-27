@@ -42,6 +42,8 @@ function setup(history = null, saveResult = {success:true}, DateImpl = Date, typ
     requests.push(options);
     if (options.url.includes('saveMeasurement') && saveResult === 'network-error') {
       if (options.error) options.error();
+    } else if (options.url.includes('saveMeasurement') && saveResult?.status === 400) {
+      options.error(saveResult);
     } else {
       options.success(options.url.includes('saveMeasurement') ? saveResult : (history || {'-1':'No Results Found'}));
     }
@@ -197,6 +199,13 @@ for (const failure of [{success:false}, null, 'network-error']) {
 }
 
 test('a refused Save names the reasons and keeps the dialog open for a correction', () => {
+  const invalidDate = setup(null, {status:400, responseJSON:{success:false, invalidKeys:['dateObserved'],
+    errors:['The date of WT is invalid']}});
+  invalidDate.click('meas-btn-save');
+  assert.equal(invalidDate.document.getElementById('measurementRefusal').children[0].textContent, 'The date of WT is invalid');
+  assert.equal(invalidDate.target.value, '3.4');
+  assert.equal(invalidDate.autosaver.changed, false);
+
   const refusal = {success:false, errors:['WT is not in the range 0 through 300', 'WT must be a numerical value']};
   const f = setup(null, refusal);
   f.document.getElementById('currentMeasurementValue').value = '7,7';

@@ -43,8 +43,21 @@ function rourkeAges(edition, birthDate, zone, now, clicks = 3) {
     for (const name of ['currentAge', 'currentAge2', 'currentAge3', 'currentAge4']) boxes[name] = { value: '' };
     const context = vm.createContext({ Date: Clock, document: { getElementById: id => boxes[id] } });
     for (const script of sharedScripts(include + page.slice(0, page.indexOf('var ageUnits')))) vm.runInContext(script, context);
-    vm.runInContext(own, context);
-    if (context.calcDefaultCurUnit) context.calcDefaultCurUnit();
+    const tag = page.match(/<guides:legacyRourkeAge\s+birthDate="\$\{frmProperties.c_birthDate}"\s+chooseByAge="(true|false)"\/>/);
+    if (tag) {
+      // The server supplies these four completed units for the newer editions. Exercise the
+      // shared tag with the same calendar-day counts used in the measurement dialog.
+      const age = context.completedAge(birthDate, new Clock());
+      context.document.currentScript = {dataset: {adaptive: tag[1]}};
+      for (const unit of ['day', 'week', 'month', 'year']) {
+        context.document.currentScript.dataset[unit] = String(age?.[unit + 's'] ?? '');
+      }
+      context.window = context;
+      const source = fs.readFileSync(path.join(WEBAPP, 'WEB-INF/tags/legacyRourkeAge.tag'), 'utf8');
+      vm.runInContext(source.match(/<script\b[^>]*>([\s\S]*?)<\/script>/)[1], context);
+    } else {
+      vm.runInContext(own, context);
+    }
     const shown = [];
     for (let i = 0; i <= clicks; i++) {
       context.calcAge();
@@ -76,9 +89,10 @@ const AGES = [
 for (const edition of ['2009', '2017', '2020']) {
   for (const zone of ZONES) {
     test(`Rourke ${edition} shows the completed age in ${zone}`, () => {
+      const label = (count, unit) => count + ' ' + unit + (count === 1 && edition !== '2009' ? '' : 's');
       for (const [birth, now, days, weeks, months, years] of AGES) {
         assert.deepEqual(rourkeAges(edition, birth, zone, now),
-          [`${days} days`, `${weeks} weeks`, `${months} months`, `${years} years`].sort(), `born ${birth}, on ${now}`);
+          [label(days, 'day'), label(weeks, 'week'), label(months, 'month'), label(years, 'year')].sort(), `born ${birth}, on ${now}`);
       }
     });
   }
@@ -93,7 +107,7 @@ for (const edition of ['2009', '2017', '2020']) {
 test('Rourke 2020 opens with days, then with months, and from two years with years', () => {
   const first = (birth, now) => rourkeAges('2020', birth, 'America/Toronto', now, 0)[0];
   assert.equal(first('31/1/2026', '2026-02-28T09:00'), '28 days');
-  assert.equal(first('31/1/2026', '2026-03-01T09:00'), '1 months');
+  assert.equal(first('31/1/2026', '2026-03-01T09:00'), '1 month');
   assert.equal(first('31/1/2024', '2026-01-30T09:00'), '23 months');
   assert.equal(first('31/1/2024', '2026-01-31T09:00'), '2 years');
 });

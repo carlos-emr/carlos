@@ -3,11 +3,13 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/FrmBCAR20202Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 43,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "7ec02f58de58f5c7a31a07773cdf3b56680458cf"
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 61,
+    "sourceBlob": "4db0fca6d940d96a60610b88dcf82e0ec172b86d"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
 }

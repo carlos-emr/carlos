@@ -68,6 +68,7 @@ path = [
   "migration/ebs-without-jasypt.md",
   "mobile-oauth.md",
   "modern-chart-cutover.md",
+  "native-forms/**/*.md",
   "o19-*.md",
   "oauth-configuration-contracts.md",
   "oneid-identity-profile.md",
@@ -192,6 +193,9 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 path = [
   "cds-export-spec-review.json",
   "cds-spec-review.json",
+  "native-forms/browser-results.json",
+  "native-forms/evidence/*.json",
+  "native-forms/storage/results.json",
   "testing/issue-5721-native-xml-cases.json",
   "testing/issue-5721-native-xml-dispositions.json",
   "testing/release-2026.08-ci-browser-fixtures.json",
@@ -206,6 +210,18 @@ path = [
 ]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
+
+# CARLOS form profiles, authored examples and review tools.
+[[annotations]]
+path = [
+  "native-forms/examples/*.json",
+  "native-forms/fhir/*.json",
+  "native-forms/review/*.sql",
+  "native-forms/storage/*.py",
+  "native-forms/storage/optional-invoice.sql",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 # The Schedule Workspace's screenshots cannot carry a notice. Its plan carries one, and quotes others
 # in its text. This entry comes after the first one, which matches both, so it is the one that counts.

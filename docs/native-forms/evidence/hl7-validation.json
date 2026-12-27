@@ -1,0 +1,63 @@
+{
+  "tool": "HL7 Java ValidationEngine 7.0.10",
+  "validatorSha256": "ffbde7e60e6a949a0bc6f73461732f06f47fad96e2df13bd95094c83e5143e37",
+  "httpAccess": "disabled",
+  "externalTerminology": "disabled",
+  "fhir": "4.0.1",
+  "sdc": "4.0.0",
+  "profile": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-render",
+  "terminologyPackage": "hl7.terminology.r4#6.5.0",
+  "extensionsPackage": "hl7.fhir.uv.extensions.r4#5.3.0-ballot-tc1",
+  "results": [
+    {
+      "id": "https://carlos-emr.github.io/native-forms/StructureDefinition/native-layout",
+      "version": "1.0.0",
+      "sha256": "04bd96986eb54f03fdb68bdbe26ea3e6f1a107d904de563f82f81fa8263d67ea",
+      "core": {
+        "error": 0,
+        "fatal": 0,
+        "warning": 1,
+        "information": 0
+      }
+    },
+    {
+      "id": "https://carlos-emr.github.io/native-forms/Questionnaire/rourke-2017",
+      "version": "2.2.0",
+      "sha256": "d17042e1d7746c164e891ac857b5b1139e354bc373fa803ea33946a2287fb729",
+      "core": {
+        "error": 0,
+        "fatal": 0,
+        "warning": 2,
+        "information": 25
+      },
+      "sdc": {
+        "error": 0,
+        "fatal": 0,
+        "warning": 2,
+        "information": 2
+      }
+    },
+    {
+      "id": "https://carlos-emr.github.io/native-forms/Questionnaire/bc-ar-2020",
+      "version": "0.5.0",
+      "sha256": "2e095fd08407444449050d73bf95078369631d43f01ab6adf2cd4053b7183942",
+      "core": {
+        "error": 0,
+        "fatal": 0,
+        "warning": 2,
+        "information": 221
+      },
+      "sdc": {
+        "error": 0,
+        "fatal": 0,
+        "warning": 2,
+        "information": 2
+      }
+    }
+  ],
+  "limitations": [
+    "dom-6 best-practice narrative omitted",
+    "Offline validation could not verify BCP 47 language, IANA MIME type or local answer codes against an external terminology server.",
+    "The native-layout extension is locally defined, outside the named open extension slices in the SDC profile."
+  ]
+}

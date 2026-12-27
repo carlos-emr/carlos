@@ -32,7 +32,7 @@ compares binary strings after character-set conversion instead.
 The ids that a partner system chooses for its FHIR resources and messages use `utf8mb4_bin` too, because
 FHIR ids are case-sensitive: `ereferral_request.fhir_service_request_id`,
 `ereferral_communication.fhir_communication_id`, `ereferral_questionnaire_response.fhir_qr_id` and the id,
-reference and sender columns of `ereferral_message_log` (`on/V1.0.59.111`). These tables exist only on
+reference and sender columns of `ereferral_message_log` (`on/V1.0.59.115`). These tables exist only on
 Ontario databases, so the exceptions are pinned by the Ontario schema contract, not by the shared policy
 file.
 

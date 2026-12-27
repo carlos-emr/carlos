@@ -394,7 +394,7 @@
 		<element kind="textField" uuid="4976c509-dab7-4fb6-b5bb-c80d09fa8119" x="364" y="52" width="229" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{t_patientAddress}]]></expression>
 		</element>
-		<element kind="textField" uuid="e87ac03c-0524-4f20-a297-4d39a4246667" x="364" y="74" width="76" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
+		<element kind="textField" uuid="e87ac03c-0524-4f20-a297-4d39a4246667" x="364" y="73" width="76" height="15" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{t_patientCity}]]></expression>
 		</element>
 		<element kind="textField" uuid="0f92348d-2a36-43c8-964f-d17dffb28ff6" x="364" y="97" width="229" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
@@ -405,7 +405,7 @@
 		<element kind="textField" uuid="24a6497f-c0e6-4a4b-8ad0-94b6bc59b779" x="364" y="120" width="229" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{t_patientHIN}]]></expression>
 		</element>
-		<element kind="textField" uuid="686b822f-3961-4577-86d2-0a24439f97c7" x="440" y="74" width="76" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
+		<element kind="textField" uuid="686b822f-3961-4577-86d2-0a24439f97c7" x="440" y="73" width="76" height="15" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{t_patientProvince}]]></expression>
 		</element>
 		<element kind="textField" uuid="e3011fd0-55aa-4357-8c1b-3728cdcd24e0" x="516" y="74" width="77" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">

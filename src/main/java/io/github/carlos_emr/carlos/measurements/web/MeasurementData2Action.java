@@ -32,7 +32,11 @@ package io.github.carlos_emr.carlos.measurements.web;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.text.MessageFormat;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
@@ -60,11 +64,11 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.Hea
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.HealthTrackerMeasurementPersister;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctValidation;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
 
 import org.apache.commons.text.StringEscapeUtils;
@@ -108,6 +112,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @see io.github.carlos_emr.carlos.managers.MeasurementManager
  */
 public class MeasurementData2Action extends ActionSupport {
+    private static final String SUCCESS_KEY = "success";
     private static final String JSON_CONTENT_TYPE = "application/json; charset=UTF-8";
     /**
      * Strict allowlist for measurement type identifiers, aligned with the characters
@@ -323,6 +328,25 @@ public class MeasurementData2Action extends ActionSupport {
     }
 
     /**
+     * Both measurement dialogs submit a single ISO calendar day. Preserve the server's local
+     * day even across daylight-saving transitions. A malformed or skipped day must never roll
+     * into a different date or silently become the current time.
+     */
+    private static Date observationDate(String[] submitted) {
+        if (submitted == null || submitted.length != 1 || submitted[0] == null || submitted[0].length() != 10) {
+            return null;
+        }
+        try {
+            var day = LocalDate.parse(submitted[0]);
+            if (day.getYear() < 1000) return null; // Minimum year for the native DATETIME column.
+            var start = day.atStartOfDay(ZoneId.systemDefault());
+            return start.toLocalDate().equals(day) ? Date.from(start.toInstant()) : null;
+        } catch (DateTimeParseException _) {
+            return null;
+        }
+    }
+
+    /**
      * Saves a new measurement object to the database.
      * Request object contains the demographic number, appointment number, measurement type, value and instruction.
      * A request that names no valid patient, or a caller without write access to that patient, is refused before
@@ -343,7 +367,17 @@ public class MeasurementData2Action extends ActionSupport {
         String measurementType = request.getParameter("type");
         String measurementValue = request.getParameter("value");
         String measurementInstruction = request.getParameter("instruction");
-        String dateObservedString = request.getParameter("dateObserved");
+        String[] dates = request.getParameterValues("dateObserved");
+        Date dateObserved = observationDate(dates);
+        if (dateObserved == null) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            List<String> errors = isValidMeasurementType(measurementType)
+                    ? List.of(plainText(MessageFormat.format(LocaleUtils.getMessage(request, "errors.invalidDate"), measurementType)))
+                    : List.of();
+            writeJson(objectMapper.writeValueAsString(Map.of(SUCCESS_KEY, false, "invalidKeys", List.of("dateObserved"),
+                    "errors", errors)));
+            return NONE;
+        }
         HashMap<String, Object> hashMap = new HashMap<String, Object>();
         int appointmentNo = 0;
         try {
@@ -353,30 +387,30 @@ public class MeasurementData2Action extends ActionSupport {
         }
         boolean complete = isValidMeasurementType(measurementType) && !StringUtils.isNullOrEmpty(measurementValue);
         List<String> refusals = complete
-                ? refusals(measurementType, measurementInstruction, measurementValue, dateObservedString) : List.of();
+                ? refusals(measurementType, measurementInstruction, measurementValue, dates[0]) : List.of();
 
         if (complete && refusals.isEmpty()) {
             Measurement measurement = new Measurement();
             measurement.setDataField(measurementValue);
             measurement.setType(measurementType);
-            measurement.setDateObserved(ConversionUtils.fromDateString(dateObservedString));
+            measurement.setDateObserved(dateObserved);
             measurement.setDemographicId(demographicNo);
             measurement.setMeasuringInstruction(measurementInstruction);
             measurement.setProviderNo(providerNo);
             measurement.setAppointmentNo(appointmentNo);
             measurementDao.persist(measurement);
 
-            hashMap.put("success", true);
+            hashMap.put(SUCCESS_KEY, true);
             String json = objectMapper.writeValueAsString(hashMap);
             writeJson(json);
         } else {
-            hashMap.put("success", false);
+            hashMap.put(SUCCESS_KEY, false);
             hashMap.put("errors", refusals);
             String json = objectMapper.writeValueAsString(hashMap);
             writeJson(json);
         }
 
-        return null;
+        return NONE;
     }
 
     /**
@@ -444,7 +478,7 @@ public class MeasurementData2Action extends ActionSupport {
             }
             if (!invalidKeys.isEmpty()) {
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                writeJson(objectMapper.writeValueAsString(Map.of("success", false, "invalidKeys", invalidKeys)));
+                writeJson(objectMapper.writeValueAsString(Map.of(SUCCESS_KEY, false, "invalidKeys", invalidKeys)));
                 return NONE;
             }
             List<Measurement> batch = new ArrayList<>(measurements.size());
@@ -468,14 +502,14 @@ public class MeasurementData2Action extends ActionSupport {
 
             if (isJsonRequest) {
                 HashMap<String, Object> hashMap = new HashMap<String, Object>();
-                hashMap.put("success", true);
+                hashMap.put(SUCCESS_KEY, true);
                 String json = objectMapper.writeValueAsString(hashMap);
                 writeJson(json);
             }
 
         } catch (Exception e) {
             HashMap<String, Object> hashMap = new HashMap<String, Object>();
-            hashMap.put("success", false);
+            hashMap.put(SUCCESS_KEY, false);
             MiscUtils.getLogger().error("Couldn't save measurements", e);
             String json = objectMapper.writeValueAsString(hashMap);
             writeJson(json);

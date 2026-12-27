@@ -19,7 +19,7 @@ function slice(from, to) {
 }
 const source = (slice('    getComment = function (', '    printPDF = function (')
   + slice('    function addComment(', '    function confirmAck('))
-  .replace(/<%=version%>/g, '0')
+  .replaceAll('${pageScope.displayLabVersion}', '0')
   .replace(/<%=\s*request\.getContextPath\(\)\s*%>/g, '/carlos')
   .replace(/<fmt:message key="([\w.]+)"\/>/g, '$1');
 

@@ -51,8 +51,10 @@
     }
 %>
 
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib prefix="guides" tagdir="/WEB-INF/tags" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
      encoded where it is used: a translation may contain a quote (French "dates d'observation"),
@@ -78,7 +80,10 @@
     int formId = Integer.parseInt(request.getParameter("formId"));
     int provNo = Integer.parseInt((String) session.getAttribute("user"));
     FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-    java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
+    LoggedInInfo editorActor = LoggedInInfo.getLoggedInInfoFromSession(request);
+    java.util.Properties props = rec instanceof FrmRourke2017Record && !"1".equals(request.getParameter("view"))
+            ? ((FrmRourke2017Record) rec).getEditorRecord(editorActor, demoNo, formId)
+            : rec.getFormRecord(editorActor, demoNo, formId);
     request.setAttribute("frmProperties", props);
     request.setAttribute("frmRecord", rec);
 %>
@@ -117,8 +122,12 @@
     </script>
 
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-    <script type="text/javascript"
-            src="<%=request.getContextPath()%>/share/javascript/forms/forms-timed-autosave.js"></script>
+    <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js?v=3" integrity="sha384-vU0vntY7QfcnOlPBu5SXKj/K3ERd1w+gde/tcIlsWRuB1IJmFPKYNXUkgLKaRDrg"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-saved-revision.js?v=2" integrity="sha384-BiG9mXJV8jCxMA3fD/Z2G/9fIM1BG+y1+7RmQZbDswA7/fR85W4glZb9vrjSTWH8"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/forms-timed-autosave.js?v=7" integrity="sha384-ful4P68ksGcW8uMHBb6HCnIewPRnWKxjsiPc3uMhJ9wts2/PjKWmk+sSxqxP9TDE"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-revision-autosave.js?v=9" integrity="sha384-xZjHycsi5/Spu1vXGHyzKFWrqrc/4MHfGg5lqq1wSFnYlZEDUwBhywqnPhEDLFBi"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-choice-history.js?v=3" integrity="sha384-E/1lX2jxVaJ9kPmd6wN+UsKeInj2nNe84eLdbHAqwWLZCcjA5OO/LMaWAwh/DpCf"></script>
+    <guides:legacyRourkeAge birthDate="${frmProperties.c_birthDate}" chooseByAge="false"/>
     <link rel="stylesheet" type="text/css" href="rourkeStyle.css">
     <!-- calendar stylesheet -->
     <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/calendar/calendar.css" title="win2k-cold-1"/>
@@ -287,8 +296,13 @@
         }
 
         function onGraph(url, name) {
-            if (checkMeasures()) {
-                popPage(url, name);
+            if (formsTimedAutosaver?.reportBlocked()) return false;
+            // After confirmation the chart reads the saved revision. An incomplete draft
+            // still blocks every save and must stay in this window for correction.
+            if (formsTimedAutosaver?.hasEdits() || checkMeasures()) {
+                const graph = new URL(url, document.baseURI);
+                graph.searchParams.set('formId', document.forms.frmP1.elements.namedItem('formId').value);
+                popPage(graph.href, name);
             } else {
                 alert('${carlos:forJavaScript(rourkeMeasurementError)}');
             }
@@ -302,14 +316,18 @@
 
         // The server makes the PDF from the stored record, so unsaved entries are stored first.
         function onPrintAll() {
-            if (printWaiting) {
-                return false;
-            }
-            const unsaved = formsTimedAutosaver.hasUnsavedEntries();
+            if (printWaiting || formsTimedAutosaver?.manualPending) return false;
+            const notice = document.getElementById('unavailable-print');
+            if (notice && !window.confirm(notice.textContent)) return false;
+            let unsaved = formsTimedAutosaver?.hasUnsavedEntries();
             const entryError = unsaved ? findEntryError() : '';
-            if (entryError) {
-                alert(entryError);
-                return false;
+            if (entryError) alert(entryError);
+            // A draft that cannot be saved can only print the previous revision,
+            // with explicit confirmation. Never resubmit an unconfirmed write.
+            if (entryError || formsTimedAutosaver?.saveBlocked || !unsaved && formsTimedAutosaver?.demographicsRefreshed) {
+                if (!Number(document.forms.frmP1.elements.namedItem('formId').value)
+                        || formsTimedAutosaver.reportBlocked()) return false;
+                unsaved = false;
             }
 
             const form = document.forms["frmP1"];
@@ -420,6 +438,7 @@
                 if (confirm("Are you sure you want to change " + weight + " pounds to " + weightM + "kg?")) {
                     //document.forms[0].c_ppWt.value = weightM;
                     obj.value = weightM;
+                    obj.dispatchEvent(new Event('change', {bubbles: true}));
                 }
             }
         }
@@ -439,6 +458,7 @@
                 height = Math.round((feet * 30.48 + inch * 2.54) * 10) / 10;
                 if (confirm("Are you sure you want to change " + feet + " feet " + inch + " inch(es) to " + height + "cm?")) {
                     obj.value = height;
+                    obj.dispatchEvent(new Event('change', {bubbles: true}));
                 }
             } else {
                 alert("You must enter height in feet'inches format for conversion")
@@ -460,37 +480,13 @@
                 var mth = date.getMonth() + 1;
                 textbox.value = date.getDate() + "/" + mth + "/" + date.getFullYear();
             }
-        }
-
-
-        var ageUnits = new Array("days", "weeks", "months", "years");
-        var curUnit = 0;
-
-        function calcAge() {
-            var ageElements = new Array("currentAge", "currentAge2", "currentAge3", "currentAge4");
-            var age;
-
-            if (curUnit == ageUnits.length) {
-                curUnit = 0;
-            }
-
-            var completed = completedAge(document.getElementById("c_birthDate").value, new Date());
-
-            if (completed) {
-                age = completed[ageUnits[curUnit]] + " " + ageUnits[curUnit];
-                ++curUnit;
-            } else {
-                age = "N/A";
-            }
-
-            for (var idx = 0; idx < ageElements.length; ++idx) {
-                document.getElementById(ageElements[idx]).value = age;
-            }
+            textbox.dispatchEvent(new Event('change', {bubbles: true}));
         }
 
         //set as default "not discussed" for all radio buttons if no value is set for a group
         //e.g. if no value is found for p3_formulaFeeding9m then set p3_formulaFeeding9mNotDiscussed to checked
         function setDefaultValues() {
+            const unanswered = new Set(document.getElementById('frmP1').dataset.emptyChoices.split(' '));
             var currentElem;
             var currentgroup;
             var notDiscussed;
@@ -513,7 +509,7 @@
                             if (currentgroup != currentElem) {
                                 if (!isChecked) {
                                     notDiscussed = document.getElementById(currentgroup + "NotDiscussed");
-                                    if (notDiscussed != null) {
+                                    if (showFormChoiceHint(notDiscussed, unanswered)) {
                                         notDiscussed.checked = true;
                                         setColour(notDiscussed);
                                     }
@@ -533,7 +529,7 @@
                 //capture last element if necessary
                 if (!isChecked) {
                     notDiscussed = document.getElementById(currentgroup + "NotDiscussed");
-                    if (notDiscussed != null) {
+                    if (showFormChoiceHint(notDiscussed, unanswered)) {
                         notDiscussed.checked = true;
                     }
                 }
@@ -695,12 +691,14 @@
 
             //adjust height of divs/tables so they align properly
             adjustSizes();
+            // The opening state includes the hints assigned above.
+            if (formsTimedAutosaver) formsTimedAutosaver.matchesSaved = formsTimedAutosaver.captureControls();
 
             var updated = "<%=SafeEncode.forJavaScript(props.getProperty("updated",""))%>";
             if (updated == "true") {
+                if (formsTimedAutosaver) formsTimedAutosaver.demographicsRefreshed = true;
                 alert("Synchronizing demographic information\nRemember to save changes");
             }
-            formsTimedAutosaver.markStored();
         }
 
     </script>
@@ -729,7 +727,35 @@
 </head>
 <body onload="init()">
 
-<form id="frmP1" name="frmP1" action="${pageContext.request.contextPath}/form/formname" method="post">
+<fmt:message key="error.nativeForm.staleAutosave" var="staleAutosaveMessage"/>
+<fmt:message key="error.nativeForm.savedReport" var="savedReportMessage"/>
+<fmt:message key="error.nativeForm.pendingSave" var="pendingSaveMessage"/>
+<fmt:message key="error.nativeForm.failedSave" var="failedSaveMessage"/>
+<fmt:message key="error.nativeForm.staleEditor" var="staleSaveMessage"/>
+<fmt:message key="error.nativeForm.unconfirmedSave" var="unconfirmedSaveMessage"/>
+<fmt:message key="error.nativeForm.newerEdits" var="newerEditsMessage"/>
+<fmt:message key="chartspace.layout.reload" var="reloadChartMessage"/>
+<fmt:message key="error.nativeForm.savedForm" var="savedFormMessage"/>
+<fmt:message key="error.nativeForm.addressNotUpdated" var="addressWarningMessage"/>
+<form id="frmP1" name="frmP1"
+      data-stale-save="<carlos:encode value='${staleSaveMessage}' context='htmlAttribute'/>"
+      data-unconfirmed-save="<carlos:encode value='${unconfirmedSaveMessage}' context='htmlAttribute'/>"
+      data-newer-edits="<carlos:encode value='${newerEditsMessage}' context='htmlAttribute'/>"
+      data-reload-chart="<carlos:encode value='${reloadChartMessage}' context='htmlAttribute'/>"
+      data-saved-form="<carlos:encode value='${savedFormMessage}' context='htmlAttribute'/>"
+      data-saved-report="<carlos:encode value='${savedReportMessage}' context='htmlAttribute'/>"
+      data-pending-save="<carlos:encode value='${pendingSaveMessage}' context='htmlAttribute'/>"
+      data-failed-save="<carlos:encode value='${failedSaveMessage}' context='htmlAttribute'/>"
+      data-stale-autosave="<carlos:encode value='${staleAutosaveMessage}' context='htmlAttribute'/>"
+      data-address-warning="<carlos:encode value='${addressWarningMessage}' context='htmlAttribute'/>"
+      data-empty-choices="<carlos:encode value='${frmProperties.__emptyChoices}' context='htmlAttribute'/>"
+      action="${pageContext.request.contextPath}/form/formname" method="post">
+    <c:if test="${frmProperties.__unavailableChoices eq 'true'}">
+        <div id="unavailable-choices" role="alert" data-fields="<carlos:encode value='${frmProperties.__unavailableFields}' context='htmlAttribute'/>">
+            <fmt:message key="form.rourke.unavailableChoices"/>
+        </div>
+        <span id="unavailable-print" hidden><fmt:message key="form.rourke.printUnavailableChoices"/></span>
+    </c:if>
     <div id="rourke2017-tabs">
         <ul id="tab-list">
             <li><a href="#tab-cp1"><fmt:message key="form.rourke.pageI"/></a></li>
@@ -759,18 +785,25 @@
 <form id="graph" method="post" action=""></form>
 <script type="text/javascript">
     let validationFailedMessage = 'Unable to autosave: Measurements must be numeric and observation dates for each measurement are required.';
-    let formsTimedAutosaver = new FormsTimedAutosave('frmP1', 10000, '<%=request.getContextPath()%>/form/formname', () => {
-        formsTimedAutosaver.validationFailedMessage = checkMeasures()
-            ? 'Unable to autosave: ${carlos:forJavaScript(rourkeStartOfPregnancyError)}' : validationFailedMessage;
-        return !findEntryError();
-    }, validationFailedMessage, 'saveMessageDiv', true);
+    const unavailable = document.getElementById('unavailable-choices');
+    const captureRevision = bindFormChoiceHistory(document.getElementById('frmP1'), unavailable,
+        () => formsTimedAutosaver?.formChangedEvent());
+    let formsTimedAutosaver = unavailable ? null : new RevisionedFormAutosave({
+        formId: 'frmP1', interval: 10000, endpoint: '<%=request.getContextPath()%>/form/formname',
+        validate: () => {
+            formsTimedAutosaver.validationFailedMessage = checkMeasures()
+                ? 'Unable to autosave: ${carlos:forJavaScript(rourkeStartOfPregnancyError)}' : validationFailedMessage;
+            return !findEntryError();
+        },
+        invalidMessage: validationFailedMessage, status: 'saveMessageDiv', captureRevision
+    });
 
     function onSave() {
-        return saveRourkeForm("?submit=save", "<fmt:message key='global.msgWannaSave'/>");
+        return saveRourkeForm('save', "<fmt:message key='global.msgWannaSave'/>");
     }
 
     function onSaveExit() {
-        return saveRourkeForm("?submit=exit", "<fmt:message key='global.msgSaveExit'/>");
+        return saveRourkeForm('exit', "<fmt:message key='global.msgSaveExit'/>");
     }
 
     function saveRourkeForm(action, confirmation) {
@@ -779,14 +812,14 @@
             formsTimedAutosaver.setMessageDivs('${carlos:forJavaScript(rourkePreparingPrintMessage)}');
             return false;
         }
+        if (unavailable || formsTimedAutosaver.manualBlocked()) return false;
         const entryError = findEntryError();
         if (entryError) {
             alert(entryError);
         } else if (confirm(confirmation)) {
             reset();
-            document.getElementById("frmP1").action += action;
-            formsTimedAutosaver.setChangedFalse();
-            document.forms["frmP1"].submit();
+            document.getElementById("frmP1").action += "?submit=" + action;
+            formsTimedAutosaver.submitManual(action);
         }
         return false;
     }

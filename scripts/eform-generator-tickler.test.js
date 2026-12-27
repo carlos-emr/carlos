@@ -131,7 +131,7 @@ function draw(fields, saved) {
  * `answer` is what the server says to the tickler request, `pageScript: false` leaves the form on its own.
  */
 async function use(form, { now = AFTERNOON, saved = null, answer = { status: 200, body: '{"status":"SUCCESS"}' },
-  pageScript = true, act = () => document.getElementById('SubmitButton').click() } = {}) {
+  pageScript = true, submits = true, act = () => document.getElementById('SubmitButton').click() } = {}) {
   const [head, fields] = form.split('<!--fields-->');
   const context = await browser.newContext({ timezoneId: 'America/Toronto' });
   const page = await context.newPage();
@@ -163,7 +163,8 @@ async function use(form, { now = AFTERNOON, saved = null, answer = { status: 200
     });
     await page.goto('http://carlos.invalid/carlos/eform/page');
     await page.evaluate(act);
-    await page.waitForFunction(() => document.title === 'saved', null, { timeout: 2000 }).catch(() => {});
+    // Read the captured form only after the browser has loaded the save response.
+    if (submits) await page.waitForFunction(() => document.title === 'saved');
     return seen;
   } finally {
     await context.close();
@@ -254,7 +255,7 @@ test('a form generated now keeps the chosen weeks and says what went wrong witho
 test('a button of a clinic\'s own form that only sets a tickler sets one each time', async () => {
   const own = OLDER_FORM.replace(/\$\.when\(setAtickler\(\)\)[^]*?\}\);/, "document.getElementById('FormName').submit();");
   assert.notEqual(own, OLDER_FORM);
-  const { ticklers, messages, forms } = await use(own, { saved: {}, act: async () => {
+  const { ticklers, messages, forms } = await use(own, { saved: {}, submits: false, act: async () => {
     document.getElementById('tickler_patient_id').value = '123';
     await window.setAtickler();
     await window.setAtickler();

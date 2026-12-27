@@ -392,7 +392,8 @@ $P{s_highestEducation}]]></expression>
 		<element kind="textField" uuid="2bd484ce-0f92-46fb-8a0e-20de14d1117e" x="285" y="64" width="74" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{t_ageAtEDD}]]></expression>
 		</element>
-		<element kind="textField" uuid="8814daed-d81e-4fc2-a6e7-3e10ef6ee18f" x="209" y="87" width="74" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
+		<!-- The longest language needs two lines of 6 points between the caption and the rule. -->
+		<element kind="textField" uuid="8814daed-d81e-4fc2-a6e7-3e10ef6ee18f" x="209" y="86" width="74" height="15" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{s_languagePreferred}]]></expression>
 		</element>
 		<element kind="textField" uuid="4b6eb655-89e2-45c1-a43c-439a8f065da8" x="285" y="87" width="74" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
@@ -417,7 +418,7 @@ $P{s_relationshipStatus}]]></expression>
 		<element kind="textField" uuid="4976c509-dab7-4fb6-b5bb-c80d09fa8119" x="364" y="52" width="229" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{t_patientAddress}]]></expression>
 		</element>
-		<element kind="textField" uuid="e87ac03c-0524-4f20-a297-4d39a4246667" x="364" y="74" width="76" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
+		<element kind="textField" uuid="e87ac03c-0524-4f20-a297-4d39a4246667" x="364" y="73" width="76" height="15" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{t_patientCity}]]></expression>
 		</element>
 		<element kind="textField" uuid="0f92348d-2a36-43c8-964f-d17dffb28ff6" x="364" y="97" width="229" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
@@ -428,7 +429,7 @@ $P{s_relationshipStatus}]]></expression>
 		<element kind="textField" uuid="24a6497f-c0e6-4a4b-8ad0-94b6bc59b779" x="364" y="120" width="229" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{t_patientHIN}]]></expression>
 		</element>
-		<element kind="textField" uuid="686b822f-3961-4577-86d2-0a24439f97c7" x="440" y="74" width="76" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
+		<element kind="textField" uuid="686b822f-3961-4577-86d2-0a24439f97c7" x="440" y="73" width="76" height="15" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{t_patientProvince}]]></expression>
 		</element>
 		<element kind="textField" uuid="e3011fd0-55aa-4357-8c1b-3728cdcd24e0" x="516" y="74" width="77" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
@@ -640,35 +641,37 @@ $P{s_relationshipStatus}]]></expression>
 		<element kind="textField" uuid="24101b32-d138-4b3e-b43b-48c2a2497fcb" x="170" y="320" width="36" height="13" hTextAlign="Center" vTextAlign="Middle" fontSize="6.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{t_obHistoryLabourDuration5}]]></expression>
 		</element>
-		<element kind="textField" uuid="161f5bf2-5d86-4ff0-a7ab-7162340b58e4" x="209" y="257" width="25" height="13" vTextAlign="Middle" fontSize="6.0" blankWhenNull="true" textAdjust="ScaleFont">
-			<expression><![CDATA[$P{t_obHistoryBirthMode1}]]></expression>
+		<!-- "C-section" takes both lines of its box. The longer choices of the page, such as "Vacuum and Forceps", stand in
+		     front of the comments of the same row, because three lines have no room between the rules. -->
+		<element kind="textField" uuid="161f5bf2-5d86-4ff0-a7ab-7162340b58e4" x="209" y="256" width="25" height="14" vTextAlign="Middle" fontSize="6.0" blankWhenNull="true" textAdjust="ScaleFont">
+			<expression><![CDATA[StringUtils.length($P{t_obHistoryBirthMode1}) > 9 ? "See right" : $P{t_obHistoryBirthMode1}]]></expression>
 		</element>
-		<element kind="textField" uuid="253a4e6b-4874-4418-bd59-46e4fb06bc2d" x="209" y="273" width="25" height="13" vTextAlign="Middle" fontSize="6.0" blankWhenNull="true" textAdjust="ScaleFont">
-			<expression><![CDATA[$P{t_obHistoryBirthMode2}]]></expression>
+		<element kind="textField" uuid="253a4e6b-4874-4418-bd59-46e4fb06bc2d" x="209" y="272" width="25" height="14" vTextAlign="Middle" fontSize="6.0" blankWhenNull="true" textAdjust="ScaleFont">
+			<expression><![CDATA[StringUtils.length($P{t_obHistoryBirthMode2}) > 9 ? "See right" : $P{t_obHistoryBirthMode2}]]></expression>
 		</element>
-		<element kind="textField" uuid="962e3d13-04ee-4870-89ae-14cfe6845f09" x="209" y="288" width="25" height="13" vTextAlign="Middle" fontSize="6.0" blankWhenNull="true" textAdjust="ScaleFont">
-			<expression><![CDATA[$P{t_obHistoryBirthMode3}]]></expression>
+		<element kind="textField" uuid="962e3d13-04ee-4870-89ae-14cfe6845f09" x="209" y="287" width="25" height="14" vTextAlign="Middle" fontSize="6.0" blankWhenNull="true" textAdjust="ScaleFont">
+			<expression><![CDATA[StringUtils.length($P{t_obHistoryBirthMode3}) > 9 ? "See right" : $P{t_obHistoryBirthMode3}]]></expression>
 		</element>
-		<element kind="textField" uuid="e29a6744-25c6-4e4a-bcd5-8fe80913c9a3" x="209" y="304" width="25" height="13" vTextAlign="Middle" fontSize="6.0" blankWhenNull="true" textAdjust="ScaleFont">
-			<expression><![CDATA[$P{t_obHistoryBirthMode4}]]></expression>
+		<element kind="textField" uuid="e29a6744-25c6-4e4a-bcd5-8fe80913c9a3" x="209" y="303" width="25" height="14" vTextAlign="Middle" fontSize="6.0" blankWhenNull="true" textAdjust="ScaleFont">
+			<expression><![CDATA[StringUtils.length($P{t_obHistoryBirthMode4}) > 9 ? "See right" : $P{t_obHistoryBirthMode4}]]></expression>
 		</element>
-		<element kind="textField" uuid="792c4c1a-cb86-42cf-b1e8-0914fd94c49d" x="209" y="320" width="25" height="13" vTextAlign="Middle" fontSize="6.0" blankWhenNull="true" textAdjust="ScaleFont">
-			<expression><![CDATA[$P{t_obHistoryBirthMode5}]]></expression>
+		<element kind="textField" uuid="792c4c1a-cb86-42cf-b1e8-0914fd94c49d" x="209" y="319" width="25" height="14" vTextAlign="Middle" fontSize="6.0" blankWhenNull="true" textAdjust="ScaleFont">
+			<expression><![CDATA[StringUtils.length($P{t_obHistoryBirthMode5}) > 9 ? "See right" : $P{t_obHistoryBirthMode5}]]></expression>
 		</element>
-		<element kind="textField" uuid="2e95d02b-0e45-47d1-a903-8cf046808f26" x="236" y="257" width="231" height="13" vTextAlign="Middle" fontSize="6.0" blankWhenNull="true" textAdjust="ScaleFont">
-			<expression><![CDATA[$P{t_obHistoryComments1}]]></expression>
+		<element kind="textField" uuid="2e95d02b-0e45-47d1-a903-8cf046808f26" x="236" y="256" width="231" height="14" vTextAlign="Middle" fontSize="6.0" blankWhenNull="true" textAdjust="ScaleFont">
+			<expression><![CDATA[(StringUtils.length($P{t_obHistoryBirthMode1}) > 9 ? "Mode of birth: " + $P{t_obHistoryBirthMode1} + ". " : "") + StringUtils.defaultString($P{t_obHistoryComments1})]]></expression>
 		</element>
-		<element kind="textField" uuid="9ca210a7-2f7b-4c61-a399-f54e6d9a0d53" x="236" y="273" width="231" height="13" vTextAlign="Middle" fontSize="6.0" blankWhenNull="true" textAdjust="ScaleFont">
-			<expression><![CDATA[$P{t_obHistoryComments2}]]></expression>
+		<element kind="textField" uuid="9ca210a7-2f7b-4c61-a399-f54e6d9a0d53" x="236" y="272" width="231" height="14" vTextAlign="Middle" fontSize="6.0" blankWhenNull="true" textAdjust="ScaleFont">
+			<expression><![CDATA[(StringUtils.length($P{t_obHistoryBirthMode2}) > 9 ? "Mode of birth: " + $P{t_obHistoryBirthMode2} + ". " : "") + StringUtils.defaultString($P{t_obHistoryComments2})]]></expression>
 		</element>
-		<element kind="textField" uuid="7066d0a0-7843-4d18-9fb1-37ff5aea879d" x="236" y="288" width="231" height="13" vTextAlign="Middle" fontSize="6.0" blankWhenNull="true" textAdjust="ScaleFont">
-			<expression><![CDATA[$P{t_obHistoryComments3}]]></expression>
+		<element kind="textField" uuid="7066d0a0-7843-4d18-9fb1-37ff5aea879d" x="236" y="287" width="231" height="14" vTextAlign="Middle" fontSize="6.0" blankWhenNull="true" textAdjust="ScaleFont">
+			<expression><![CDATA[(StringUtils.length($P{t_obHistoryBirthMode3}) > 9 ? "Mode of birth: " + $P{t_obHistoryBirthMode3} + ". " : "") + StringUtils.defaultString($P{t_obHistoryComments3})]]></expression>
 		</element>
-		<element kind="textField" uuid="1fe3715c-fe35-48b6-9d52-78bfaa84912b" x="236" y="304" width="231" height="13" vTextAlign="Middle" fontSize="6.0" blankWhenNull="true" textAdjust="ScaleFont">
-			<expression><![CDATA[$P{t_obHistoryComments4}]]></expression>
+		<element kind="textField" uuid="1fe3715c-fe35-48b6-9d52-78bfaa84912b" x="236" y="303" width="231" height="14" vTextAlign="Middle" fontSize="6.0" blankWhenNull="true" textAdjust="ScaleFont">
+			<expression><![CDATA[(StringUtils.length($P{t_obHistoryBirthMode4}) > 9 ? "Mode of birth: " + $P{t_obHistoryBirthMode4} + ". " : "") + StringUtils.defaultString($P{t_obHistoryComments4})]]></expression>
 		</element>
-		<element kind="textField" uuid="b867d920-728c-424f-b4e1-208f69a72ca5" x="236" y="320" width="231" height="13" vTextAlign="Middle" fontSize="6.0" blankWhenNull="true" textAdjust="ScaleFont">
-			<expression><![CDATA[$P{t_obHistoryComments5}]]></expression>
+		<element kind="textField" uuid="b867d920-728c-424f-b4e1-208f69a72ca5" x="236" y="319" width="231" height="14" vTextAlign="Middle" fontSize="6.0" blankWhenNull="true" textAdjust="ScaleFont">
+			<expression><![CDATA[(StringUtils.length($P{t_obHistoryBirthMode5}) > 9 ? "Mode of birth: " + $P{t_obHistoryBirthMode5} + ". " : "") + StringUtils.defaultString($P{t_obHistoryComments5})]]></expression>
 		</element>
 		<element kind="textField" uuid="190be41d-c3d6-4e83-9567-b36b8f3abfe3" x="469" y="257" width="16" height="13" hTextAlign="Center" vTextAlign="Middle" fontSize="6.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{s_obHistorySex1}]]></expression>
@@ -1666,10 +1669,11 @@ $P{s_relationshipStatus}]]></expression>
 			<property name="com.jaspersoft.studio.unit.height" value="px" />
 			<printWhenExpression><![CDATA[$P{c_commentsNP}.equals("X")]]></printWhenExpression>
 		</element>
-		<element kind="textField" uuid="7799d9ca-9053-4885-92ce-4c69489f6b61" x="482" y="744" width="47" height="10" hTextAlign="Left" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
+		<!-- A first name and a surname need two lines above the rule. The comments end where they begin. -->
+		<element kind="textField" uuid="7799d9ca-9053-4885-92ce-4c69489f6b61" x="482" y="740" width="47" height="14" hTextAlign="Left" vTextAlign="Bottom" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{t_commentsCareProvider}]]></expression>
 		</element>
-		<element kind="textField" uuid="7d3f3f64-b3ba-4b80-9a4a-17b20c9cda4c" x="419" y="660" width="173" height="84" vTextAlign="Top" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
+		<element kind="textField" uuid="7d3f3f64-b3ba-4b80-9a4a-17b20c9cda4c" x="419" y="660" width="173" height="80" vTextAlign="Top" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{t_comments}]]></expression>
 		</element>
 		<element kind="textField" uuid="74a8db33-2855-460c-a8fa-177386432173" x="200" y="650" width="50" height="10" hTextAlign="Center" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">

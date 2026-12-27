@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/Opening.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.42857142857143,
+    "instructions": 98.52289512555392,
+    "branches": 100.0,
+    "missedLines": [
+      124,
+      219
+    ],
+    "missedBranchLines": [],
+    "executableLines": 56,
+    "sourceBlob": "85128695f096b85ff38dfbc060421704743594db"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

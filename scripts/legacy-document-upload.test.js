@@ -76,8 +76,9 @@ async function withUploadPage(answers, steps) {
     await page.goto(PAGE);
     await steps({
       page, sent,
+      // Transferring the 8 MiB fixtures to Chromium can exceed five seconds before the upload even starts.
       choose: (...names) => page.setInputFiles('div.noswfupload input[type=file]', names.map((name) => ({ name,
-        mimeType: 'application/pdf', buffer: answers[name]?.content || Buffer.from('%PDF-FAKE') }))),
+        mimeType: 'application/pdf', buffer: answers[name]?.content || Buffer.from('%PDF-FAKE') })), { timeout: 30000 }),
       upload: () => page.click('#noswfuploadSubmit'),
       // Chromium itself repeats a request when a connection it kept open breaks.
       names: () => sent.map(({ name }) => name).filter((name, i, all) => name !== all[i - 1]),

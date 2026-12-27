@@ -12,9 +12,15 @@ Design and rationale: `docs/oscar19-to-carlos-migration-plan.md`.
 Development tooling (manifest generator, rehearsal fixtures):
 `scripts/migration/o19/README.md`.
 
+## Other OSCAR variants
+
+With carlos-ctl 1.6.2 and map format 9, review [the OSCAR Pro layouts and archive checks](native-forms/import-validation.md#oscar-pro-differences) before transferring a clinic. Stage the physical Rourke 2009 base and all four page tables together. Review the dry run and source-only tables. Retain the original dump and **back up `o19_archive` separately**. The standard CARLOS backup omits that database. Test restoration of both copies before cleanup.
+
+The importer preserves the complete original table for supported chart forms carrying `archived`. It sends only explicitly active visits to the chart. For growth records with `chart_type`, CDC plots stay in the archive to prevent a change of chart standard. Reconcile any unknown status, chart type, patient or page before proceeding.
+
 ## Clinic settings
 
-Use `carlos-ctl` 1.5.2 or later with this package. After copying the OSCAR 19
+Use the matching `carlos-ctl` package with schema format 9 support. After copying the OSCAR 19
 facilities, the importer replaces four installation defaults in
 `SystemPreferences`. Digital signatures, group notes and encounter time are
 each enabled if any enabled facility used that feature. The drug interaction
@@ -129,6 +135,36 @@ before checkpoints; keyless tables are checked by content and multiplicity.
 Final verification checks the physical schema and declared foreign keys, then
 refreshes optimizer statistics. See [the collation and index policy](database-collation-policy.md)
 for the reviewed column exceptions and the forward migrations for existing hosts.
+
+### OSCAR Galaxy native form histories
+
+The [native form migration and recovery checks](native-forms/import-validation.md)
+apply to Rourke 2017, BC-AR 2020 and the optional Personal Invoice in Ontario
+and BC. Use a matching importer that recognizes schema format 9. The
+importer checks the six tables when present and blocks incomplete,
+conflicting or changed histories. Retain any archive from an older import
+and assess old and live records in isolation before recovery.
+
+**Rourke 2009 in Ontario and BC.** Both profiles preserve blank flags
+(SQL NULL), explicit zeros and original zero dates. Ontario keeps its
+existing 1,227 columns.
+
+The new BC destination combines the 813 columns of
+the OSCAR 19 BC edition with the 1,227 columns of the later edition. The
+two editions share 525 columns. Migration `V1.0.59.113` adds the 288 BC-only
+flags to the standard CARLOS table, preserving their names. The resulting
+1,515 columns can hold the answers of either edition. An existing visit
+keeps SQL NULL for each newly added field. An import cannot reconstruct
+answers that the source never stored.
+
+An adopted narrower or locally changed table is left untouched. Check
+the actual source and destination using the matching CLI dry run. A
+column count alone cannot establish compatibility. Keep a complete
+backup of the original, including blank answers and earlier versions.
+If a saved form cannot be represented, resolve the reported difference
+before copying. For a copy already begun with an older map, finish with
+the original package pair or restore the pre-import snapshot and start
+again.
 
 ### Beta8 package pair and a beta7 import already in progress
 
@@ -890,22 +926,24 @@ gate has no override.
 
 ## Tables from OSCAR stable
 
-With `o19map-11`, both provinces recognize 18 additional tables from OSCAR's
-June 2026 `stable` schema. The importer copies 17 directly and CARLOS loads
-eligible Rourke answers from the remaining table at first clinical startup. These include consultation
+Since `o19map-13`, both provinces recognize 21 additional tables from OSCAR's
+June 2026 `stable` schema, and the importer copies all of them. These include consultation
 history and its extensions, eForm document links, additional document
-reviewers, Rourke 2017 records, CVC vaccine data, DHIR submission logs and
-eReferral attachments. BC also imports `formBCAR2020`, `formBCAR2020Data`
+reviewers, Rourke 2017 records with their answers, CVC vaccine data, DHIR submission logs,
+eReferral attachments, and `formBCAR2020`, `formBCAR2020Data`
 and `formBCAR2020Text`. The importer skips tables absent from older dumps.
+The Rourke 2017 and BC-AR 2020 tables follow the stricter rules of the
+[native form histories](#oscar-galaxy-native-form-histories).
 
 Export a fresh standalone preflight from the updated package before
 assessing the source. Check the adaptation ledger for the expected
 `copy` entries and spot-check linked records after import. The five
 additional `CVCImmunization` fields and `DHIRSubmissionLog.contentLocation`
 have no native destination and remain available as archived columns.
-The importer also preserves the original Rourke ID, submission status and
-referral archive flag in `import_archived_ID`, `import_archived_status`
-and `import_archived_archived` on their respective tables. The ledger labels
+The importer also preserves the original submission status and
+referral archive flag in `import_archived_status`
+and `import_archived_archived` on their respective tables. An earlier import
+with `o19map-11` also added `import_archived_ID` to `formRourke2017`. The ledger labels
 the preserved source values `dropped` even when a derived value also
 appears in the live column.
 On these new live tables Query by Example excludes all `import_archived_`
@@ -940,12 +978,17 @@ before changing versions on an imported database.
 The packaged import and the normal post-import startup handle the following
 safeguards automatically. Clinics do not need to run a conversion script.
 
-- The adaptation ledger shows `form_boolean_value` as archived. Both archive
-  copies retain the original answers. CARLOS loads only answers whose form
+- The importer matches `form_boolean_value` by edition and active record ID
+  for reviewed Rourke 2017 and 2020 layouts. Other answers stay in
+  `o19_archive.form_boolean_value` and `import_archived_form_boolean_value`.
+  Verify the full count across active and archived answers. Check a chart
+  with known answers in each applicable edition, including reused IDs.
+  See the [native form migration and recovery checks](native-forms/import-validation.md).
+- An earlier import with `o19map-11` archived `form_boolean_value` instead.
+  At clinical startup, CARLOS still loads the archived answers whose form
   edition and ID match an imported Rourke 2017 record. An archived 2020
   form or an answer without a matching parent stays in the archive, even if
-  a new patient later gets the same form number. Spot-check a 2017 form
-  with known answers in the chart after startup. Preserve the archive for
+  a new patient later gets the same form number. Preserve that archive for
   access to other editions.
 - CARLOS keeps imported Ocean attachment batches as history. It never sends
   them with a new referral. For a referral that was in progress at cutover,

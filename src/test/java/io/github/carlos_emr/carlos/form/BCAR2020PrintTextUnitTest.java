@@ -142,7 +142,7 @@ class BCAR2020PrintTextUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldNameThePatientPageAndField_forAnEntryTooLongForItsBox() throws Exception {
+    void shouldLinkThePatientPageAndBox_toAnEntryTooLongForItsBox() throws Exception {
         Map<String, String> entries = blankPage(2);
         String comment = WORDS.substring(0, 150);
         entries.put("t_investigationsHIVComment", comment);
@@ -150,11 +150,11 @@ class BCAR2020PrintTextUnitTest extends CarlosUnitTestBase {
         List<PrintedPage> printed = print(2, entries);
 
         assertThat(printed).hasSize(2);
-        assertThat(printed.getFirst().holds(comment)).as("complete in its box").isTrue();
+        assertThat(printed.getFirst().holds("(a)")).as("reference in its original box").isTrue();
         PrintedPage attached = printed.getLast();
         assertThat(attached.holds("FAKE-ANTENATAL")).isTrue();
-        assertThat(attached.holds("9876543210")).isTrue();
-        assertThat(attached.holds("Page 2: Investigations HIV Comment")).isTrue();
+        assertThat(attached.holds("12/05/1990")).isTrue();
+        assertThat(attached.holds("(a) Page 2")).isTrue();
         assertThat(attached.smallestLetterOf(comment)).isGreaterThanOrEqualTo(9f);
     }
 

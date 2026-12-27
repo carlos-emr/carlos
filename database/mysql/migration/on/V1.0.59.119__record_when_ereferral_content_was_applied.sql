@@ -23,7 +23,7 @@
 -- older than an update that arrived meanwhile; the details page then warns that accepting it puts the older values back,
 -- and a decision made on a page that did not show the update is refused.
 --
--- Rows stored before stay NULL. A correction that on/V1.0.59.111 carried over for them holds the same message as the
+-- Rows stored before stay NULL. A correction that on/V1.0.59.115 carried over for them holds the same message as the
 -- referral itself, so there is no newer content to warn about.
 --
 -- Plain idempotent MariaDB DDL only (no prepared or dynamic SQL).

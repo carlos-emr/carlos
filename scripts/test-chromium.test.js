@@ -25,6 +25,7 @@ test('uses the installed Google Chrome before that browser is downloaded', () =>
 
 test('uses the browser that the environment names', () => {
   assert.deepEqual(launchOptions(OWN, { CHROME_BIN: '/opt/chrome' }, has(OWN, CHROME)), { executablePath: '/opt/chrome' });
+  assert.deepEqual(launchOptions(OWN, { CHROMIUM: '/opt/chromium' }, has()), { executablePath: '/opt/chromium' });
 });
 
 test("leaves the error message to Playwright when there is no browser", () => {

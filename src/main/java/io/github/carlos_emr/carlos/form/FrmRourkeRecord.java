@@ -30,8 +30,9 @@
 
 package io.github.carlos_emr.carlos.form;
 
+import io.github.carlos_emr.carlos.commn.dao.forms.RourkeGrowthDao;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.sql.ResultSet;
-import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.util.Date;
 import java.util.Properties;
@@ -110,63 +111,10 @@ public class FrmRourkeRecord extends FrmRecord {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    @Override
     public Properties getGraph(int demographicNo, int existingID) {
-        Properties props = new Properties();
-
-
-        ResultSet rs;
-        String sql;
-
-        if (existingID == 0) {
-            return props;
-        } else {
-            sql = "SELECT c_pName, c_birthDate, c_birthWeight, c_headCirc, c_length, "
-                    + "p1_date1w, p1_date2w, p1_date1m, p1_date2m, "
-                    + "p2_date4m, p2_date6m, p2_date9m, p2_date12m, p3_date18m, p3_date2y, "
-                    + "p1_hc1w, p1_hc2w, p1_hc1m, p1_hc2m, "
-                    + "p2_hc4m, p2_hc6m, p2_hc9m, p2_hc12m, p3_hc18m, "
-                    + "p1_wt1w, p1_wt2w, p1_wt1m, p1_wt2m, "
-                    + "p2_wt4m, p2_wt6m, p2_wt9m, p2_wt12m, p3_wt18m, p3_wt2y, "
-                    + "p1_ht1w, p1_ht2w, p1_ht1m, p1_ht2m, "
-                    + "p2_ht4m, p2_ht6m, p2_ht9m, p2_ht12m, p3_ht18m, p3_ht2y "
-                    + "FROM formRourke "
-                    + "WHERE demographic_no = ? AND ID = ?";
-
-
-            try {
-                rs = LegacyJdbcQuery.getPreparedResultSet(sql, demographicNo, existingID);
-
-                if (rs.next()) {
-                    ResultSetMetaData md = rs.getMetaData();
-                    String value;
-
-                    for (int i = 1; i <= md.getColumnCount(); i++) {
-                        String name = md.getColumnName(i);
-
-                        if (md.getColumnTypeName(i).equalsIgnoreCase("date")) {
-                            value = UtilDateUtilities.DateToString(rs.getDate(i), "yyyy/MM/dd");
-                        } else {
-                            value = Misc.getString(rs, i);
-                        }
-
-                        // The charts know a column by its name without the page prefix (c_, p1_, p2_, p3_).
-                        name = name.substring(name.indexOf('_') + 1);
-
-                        if (value != null) {
-                            props.setProperty(name, value);
-                        }
-                    }//end for
-
-                }//end if
-                rs.close();
-            } catch (SQLException e) {
-
-                MiscUtils.getLogger().error("", e);
-            }
-
-
-        }
-        return props;
+        if (existingID == 0) return new Properties();
+        return SpringUtils.getBean(RourkeGrowthDao.class).original(demographicNo, existingID);
     }
 
     public static double age(String dob, String today) {

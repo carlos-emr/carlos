@@ -38,6 +38,7 @@
       a user in or to change an account may depend on oneIdDeploymentTrustRoots or oneIdKeyring.
     -->
 
+    <!-- OneID resolves Clock by type. OLIS names its own clock with @Qualifier. -->
     <bean id="oneIdClock"
           class="java.time.Clock"
           factory-method="systemUTC"

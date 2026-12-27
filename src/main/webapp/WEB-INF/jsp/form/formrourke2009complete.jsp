@@ -64,7 +64,10 @@
     int formId = Integer.parseInt(request.getParameter("formId"));
     int provNo = Integer.parseInt((String) session.getAttribute("user"));
     FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-    java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
+    LoggedInInfo editorActor = LoggedInInfo.getLoggedInInfoFromSession(request);
+    java.util.Properties props = rec instanceof FrmRourke2009Record && !"1".equals(request.getParameter("view"))
+            ? ((FrmRourke2009Record) rec).getEditorRecord(editorActor, demoNo, formId)
+            : rec.getFormRecord(editorActor, demoNo, formId);
     request.setAttribute("frmProperties", props);
     request.setAttribute("frmRecord", rec);
 %>
@@ -74,6 +77,7 @@
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/forms/completed-age.js"></script>
 
+    <script src="${pageContext.request.contextPath}/share/javascript/forms/form-choice-history.js?v=2"></script>
     <title><%= SafeEncode.forHtmlContent("Rourke2009 Record for " + props.getProperty("c_pName", "") + " DOB: " + props.getProperty("c_birthDate", ""))%>
     </title>
     <link rel="stylesheet" type="text/css" href="rourkeStyle.css">
@@ -674,5 +678,8 @@
 </form>
 <form id="frmPopUp" method="get" action="" target="_blank"></form>
 <form id="graph" method="post" action=""></form>
+<script>
+    bindFormChoiceHistory(document.getElementById('frmP1'));
+</script>
 </body>
 </html>

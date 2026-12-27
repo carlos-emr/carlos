@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "reports": {
+    "map": {
+      "title": "Shape map",
+      "file": "shape-map",
+      "shows": "saved",
+      "sheets": [
+        {
+          "id": "front",
+          "size": [612, 792],
+          "background": {"asset": "assets/grid.png"},
+          "marks": [
+            {"kind": "caption", "text": "FAKE shape map", "x": 72, "y": 740, "font": {"size": 14, "bold": true}},
+            {"kind": "text", "value": {"format": [{"item": "measuredOn"}, "yyyy-MM-dd"]}, "item": ["measuredOn"], "x": 72, "y": 710},
+            {"kind": "mark", "when": {"item": "circleSeen"}, "item": ["circleSeen"], "x": 72, "y": 690, "symbol": "x"},
+            {"kind": "mark", "when": {"item": "squareSeen"}, "item": ["squareSeen"], "x": 72, "y": 670, "symbol": "x"},
+            {"kind": "mark", "when": {"item": "outline"}, "item": ["outline"], "x": 72, "y": 650, "symbol": "check"},
+            {"kind": "text", "value": {"map": [{"item": "shapeSize"}, {"1": "small", "2": "medium", "3": "large"}]}, "item": ["shapeSize"], "x": 72, "y": 630},
+            {"kind": "text", "value": {"item": "edgeTop"}, "x": 72, "y": 610},
+            {"kind": "text", "value": {"item": "edgeLeft"}, "x": 72, "y": 590},
+            {"kind": "text", "value": {"item": "edgeSum"}, "x": 72, "y": 570},
+            {"kind": "text", "value": {"item": "remark"}, "x": 72, "y": 550, "width": 400, "height": 60, "wrap": true, "minSize": 7, "overflow": "continue"}
+          ]
+        }
+      ],
+      "unplaced": [{"item": "area", "label": "Area", "print": "list"}]
+    }
+  }
+}

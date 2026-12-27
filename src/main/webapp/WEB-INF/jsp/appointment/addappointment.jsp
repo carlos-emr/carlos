@@ -1596,12 +1596,7 @@ Ontario, Canada
                     if ((formTblName != null) && !formTblName.equals("")) {
                         for (EncounterForm ef : encounterFormDao.findByFormTable(formTblName)) {
                             String formName = ef.getFormName();
-                            boolean formComplete = false;
-                            EctFormData.PatientForm[] ptForms = EctFormData.getPatientFormsFromLocalAndRemote(loggedInInfo, demoNo, formTblName);
-                            if (ptForms.length > 0) {
-                                formComplete = true;
-                            }
-                            formResults.add(new String[]{formName, formComplete ? "true" : "false"});
+                            formResults.add(new String[]{formName, EctFormData.completion(loggedInInfo, demoNo, formTblName).messageKey()});
                             numForms++;
                         }
                     }
@@ -1612,13 +1607,9 @@ Ontario, Canada
                 <div class="card">
                     <div class="card-header"><fmt:message key="appointment.addappointment.msgFormsSaved"/></div>
                     <ul class="list-group list-group-flush">
-                        <% for (String[] fr : formResults) { %>
+                        <% for (String[] fr : formResults) { pageContext.setAttribute("formCompletion", fr[1]); %>
                         <li class="list-group-item"><strong><carlos:encode value='<%= fr[0] %>' context="html"/>:</strong>
-                            <% if ("true".equals(fr[1])) { %>
-                            <fmt:message key="appointment.addappointment.msgFormCompleted"/>
-                            <% } else { %>
-                            <fmt:message key="appointment.addappointment.msgFormNotCompleted"/>
-                            <% } %>
+                            <fmt:message key="${formCompletion}"/>
                         </li>
                         <% } %>
                     </ul>

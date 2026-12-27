@@ -3,11 +3,13 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/forms/ClinicalFormDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 33,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "534cccb396d38302929d658b550ad57df798f183"
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 47,
+    "sourceBlob": "9bfca822fa60013c3dd8a8a4cd78e18cf5f3bb8d"
   },
-  "evidenceSha256": "cb747df30c2ed5b7ddbb483ce6b465cf93fb14e9ce54a2d33f2ca6cf01c590b0"
+  "evidenceSha256": "55d32a20ca25ae2a3d5d8e2503e5a3c0ad6d7d26d3722f251c3607f6af6940fc"
 }

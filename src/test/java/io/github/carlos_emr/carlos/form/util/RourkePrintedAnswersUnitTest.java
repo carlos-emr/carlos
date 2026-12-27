@@ -260,6 +260,7 @@ class RourkePrintedAnswersUnitTest {
     /** One compiled template with its own check and X; the background is replaced because only positions matter. */
     private static final class Page {
         private final String edition;
+        private final int page;
         private final JasperReport template;
         private final Map<String, Object> images = new HashMap<>();
         private final byte[] check;
@@ -267,6 +268,7 @@ class RourkePrintedAnswersUnitTest {
 
         private Page(String edition, int page) throws Exception {
             this.edition = edition;
+            this.page = page;
             String directory = "/oscar/form/rourke" + edition + "/";
             try (InputStream input = resource(directory + "page" + page + ".jrxml")) {
                 template = JasperCompileManager.getInstance(Rourke2020PdfReport.context()).compile(input);
@@ -290,8 +292,10 @@ class RourkePrintedAnswersUnitTest {
         private Filled fill(Map<String, String> values) throws Exception {
             Map<String, Object> parameters = new HashMap<>(images);
             parameters.putAll(values);
-            var print = Rourke2020PdfReport.fill(template, parameters, Rourke2020PdfReport.fontFamily("Rourke " + edition),
-                    "Rourke " + edition);
+            var textsForPrint = Rourke2020PdfReport.texts(Rourke2020PdfReport.fontFamily("Rourke " + edition));
+            var print = Rourke2020PdfReport.fill(textsForPrint, template,
+                    () -> resource("/oscar/form/rourke" + edition + "/page" + page + ".jrxml"), parameters, page,
+                    edition.equals("2017") ? Rourke2020PdfReport.Edition.GUIDE_2017 : Rourke2020PdfReport.Edition.GUIDE_2020);
             assertThat(print.getPages()).hasSize(1);
             List<Mark> marks = new ArrayList<>();
             List<JRPrintText> texts = new ArrayList<>();

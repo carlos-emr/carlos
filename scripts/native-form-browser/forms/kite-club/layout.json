@@ -1,0 +1,124 @@
+{
+  "sheet": {"look": "plain", "style": {"width": "900px"}, "print": {"size": "a4", "orientation": "landscape", "pages": "all"}},
+  "styles": [
+    {"select": "td, th", "set": {"padding": "3px", "font-family": "Arial, sans-serif", "font-size": "13px"}},
+    {"select": ".strong", "set": {"background-color": "#ffe08a"}},
+    {"select": ".btn", "set": {"color": "#004400"}},
+    {"select": "input[type=radio]:checked + b", "set": {"text-decoration": "underline"}, "media": "screen"},
+    {"select": "h3", "set": {"color": "#333366"}, "important": true}
+  ],
+  "navigation": {"style": "links", "show": "one", "placement": "both", "classes": ["nav-row"], "saveOnLeave": "never"},
+  "actions": {
+    "placement": "both", "align": "center", "classes": ["bar"], "style": {"margin": "4px 0"},
+    "items": [
+      {"kind": "button", "command": "save"}, " ", {"kind": "button", "command": "saveExit", "label": "Keep and close"}, " ", {"kind": "button", "command": "exit"}, " ",
+      {"kind": "button", "command": "print"}, " ", {"kind": "button", "command": "report", "label": "PDF", "icon": "file-pdf"}, " ", {"kind": "button", "command": "land", "label": "Land"}, " ",
+      {"kind": "button", "command": "nextPage"}, {"kind": "button", "command": "previousPage"}, {"kind": "button", "command": "refreshChart"}
+    ]
+  },
+  "controls": {
+    "flownOn": {"control": "date", "date": {"order": "month-first", "separator": "-", "picker": true}},
+    "wind": {"control": "number", "size": 5, "label": "Wind in knots", "number": {"min": 0, "max": 90}},
+    "gust": {"control": "number", "size": 5},
+    "force": {"control": "number", "size": 5},
+    "lift": {"control": "readout"},
+    "pull": {"control": "number", "size": 5},
+    "tail": {"control": "checkbox"},
+    "legacy": {"control": "hidden"},
+    "looseDate": {"control": "date", "size": 12, "date": {"accept": "text", "typed": true}},
+    "remark": {"control": "textarea", "rows": 3, "cols": 50, "newline": "shift-enter", "wrap": "soft"}
+  },
+  "pages": [
+    {
+      "id": "flight", "label": "Flight", "style": {"border": "1px solid #888888", "padding": "6px"},
+      "items": [
+        {"kind": "element", "tag": "h3", "items": ["Kite"]},
+        {
+          "kind": "element", "tag": "table", "attributes": {"border": 1, "cellspacing": 0},
+          "items": [
+            {
+              "kind": "element", "tag": "tbody",
+              "items": [
+                {
+                  "kind": "element", "tag": "tr", "alignRow": "top",
+                  "items": [
+                    {"kind": "element", "tag": "td", "for": "flownOn", "items": ["Flown on"]},
+                    {"kind": "element", "tag": "td", "items": [{"kind": "field", "item": "flownOn"}]},
+                    {"kind": "element", "tag": "td", "items": [{"kind": "element", "tag": "label", "for": "looseDate", "items": ["Built on"]}, {"kind": "field", "item": "looseDate"}, {"kind": "icon", "icon": "calendar", "calendar": "looseDate"}]}
+                  ]
+                },
+                {
+                  "kind": "element", "tag": "tr",
+                  "items": [
+                    {"kind": "element", "tag": "td", "items": ["Wind ", {"kind": "field", "item": "wind", "commands": {"doubleClick": {"name": "pickNumber", "with": {"target": "wind", "title": "Wind"}}, "key": {"F2": {"name": "pickNumber", "with": {"target": "wind", "title": "Wind"}}}}, "styleWhen": [{"when": {"gt": [{"item": "wind"}, 40]}, "classes": ["strong"]}]}]},
+                    {"kind": "element", "tag": "td", "items": ["Gust ", {"kind": "field", "item": "gust"}, " Force ", {"kind": "field", "item": "force"}]},
+                    {"kind": "element", "tag": "td", "items": ["Lift ", {"kind": "field", "item": "lift"}, " Pull ", {"kind": "field", "item": "pull"}]}
+                  ]
+                },
+                {
+                  "kind": "element", "tag": "tr",
+                  "items": [
+                    {
+                      "kind": "element", "tag": "td",
+                      "items": [{"kind": "field", "item": "colour", "option": "R"}, {"kind": "element", "tag": "b", "items": [" red "]}, {"kind": "field", "item": "colour", "option": "B"}, {"kind": "element", "tag": "b", "items": [" blue "]}]
+                    },
+                    {"kind": "element", "tag": "td", "items": [{"kind": "field", "item": "tail", "label": "Tail"}, " tail ", {"kind": "mirror", "item": "wind"}]},
+                    {"kind": "element", "tag": "td", "items": [{"kind": "field", "item": "line1"}, {"kind": "field", "item": "line2"}, {"kind": "field", "item": "legacy"}]}
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {"kind": "text", "text": {"text": "windText", "with": {"wind": {"item": "wind"}}}, "when": {"answered": {"item": "wind"}}},
+        {"kind": "element", "tag": "p", "when": {"gt": [{"item": "wind"}, 60]}, "items": ["Do not fly."]},
+        {"kind": "image", "asset": "assets/board.png", "alt": "Board", "attributes": {"width": 40, "height": 40}, "command": "about"},
+        {"kind": "element", "tag": "div", "classes": ["cell"], "command": "ask", "items": ["Ask for the pull"]},
+        {"kind": "button", "command": "swap", "label": "Swap lines", "appearance": "link", "key": "w"},
+        {"kind": "button", "command": "wipe", "label": "Wipe lines", "appearance": "plain", "enabledWhen": {"answered": {"item": "line1"}}},
+        {"kind": "button", "command": "again", "label": "Calculate pull"},
+        {
+          "kind": "element", "tag": "ul",
+          "items": [{"kind": "each", "from": {"result": "earlier"}, "as": "one", "items": [{"kind": "element", "tag": "li", "items": [{"kind": "value", "value": {"var": "one", "field": "date"}}, ": ", {"kind": "value", "value": {"var": "one", "field": "value"}}]}], "empty": [{"kind": "element", "tag": "li", "items": ["No earlier flight"]}]}]
+        },
+        {"kind": "plot", "plot": "windPlot", "style": {"width": "320px"}}
+      ]
+    },
+    {
+      "id": "crew", "label": "Crew",
+      "items": [
+        {
+          "kind": "element", "tag": "table",
+          "items": [
+            {
+              "kind": "element", "tag": "tbody",
+              "items": [
+                {
+                  "kind": "repeat", "group": "crew",
+                  "items": [
+                    {
+                      "kind": "element", "tag": "tr",
+                      "items": [
+                        {"kind": "element", "tag": "td", "items": [{"kind": "field", "item": "crewName"}]},
+                        {"kind": "element", "tag": "td", "items": [{"kind": "field", "item": "crewRole", "commands": {"doubleClick": {"name": "pickRole", "with": {"target": "crewRole"}}}}]},
+                        {"kind": "element", "tag": "td", "items": [{"kind": "button", "command": {"name": "rowUp"}}, {"kind": "button", "command": {"name": "rowDown"}}, {"kind": "button", "command": {"name": "rowRemove"}}]}
+                      ]
+                    }
+                  ],
+                  "empty": [{"kind": "element", "tag": "tr", "items": [{"kind": "element", "tag": "td", "items": ["Nobody yet"]}]}]
+                }
+              ]
+            }
+          ]
+        },
+        {"kind": "button", "command": {"name": "rowAdd", "with": {"group": "crew"}}}, {"kind": "button", "command": "fillCrew", "label": "Fill crew"},
+        {"kind": "button", "command": "fold", "label": "More"},
+        {"kind": "element", "tag": "div", "region": "more", "collapsed": true, "items": ["Folded ", {"kind": "field", "item": "secret"}]},
+        {"kind": "element", "tag": "p", "items": ["Judge ", {"kind": "field", "item": "judge"}, {"kind": "field", "item": "judgePhone"}, {"kind": "button", "command": "findJudge", "icon": "magnifying-glass", "attributes": {"title": "Find a judge"}}, {"kind": "button", "command": "openList", "label": "Club list"}]},
+        {"kind": "field", "item": "remark"},
+        {"kind": "value", "value": {"item": "remark"}, "lines": true, "empty": "No remark"}
+      ]
+    },
+    {"id": "about", "label": "About", "when": {"item": "tail"}, "items": [{"kind": "element", "tag": "p", "items": ["About tails.", {"kind": "button", "command": {"name": "page", "with": {"page": "flight"}}, "label": "Back to the flight"}]}]}
+  ]
+}

@@ -172,6 +172,8 @@
         }
     }
 
+    pageContext.setAttribute("displayLabVersion", version);
+
     String ackLabFunc;
     if (skipComment) {
         ackLabFunc = "handleLab('acknowledgeForm_" + SafeEncode.forJavaScriptAttribute(segmentID) + "','" + SafeEncode.forJavaScriptAttribute(segmentID) + "','ackLab');";
@@ -223,7 +225,7 @@
     labCommentProviderNo = '<carlos:encode value='<%= loggedInInfo.getLoggedInProviderNo() %>' context="javaScript"/>';
 
     getComment = function (labid, action, version) {
-        var ver = (version !== undefined && version !== null) ? version : <%=version%>;
+        var ver = (version !== undefined && version !== null) ? version : ${pageScope.displayLabVersion};
         var ret = true;
         var text = "V" + ver + "commentText" + labid + labCommentProviderNo;
 
@@ -323,7 +325,7 @@
     }
 
     function addComment(formid, labid, version) {
-        var ver = (version !== undefined && version !== null) ? version : <%=version%>;
+        var ver = (version !== undefined && version !== null) ? version : ${pageScope.displayLabVersion};
         var url = '<%=request.getContextPath()%>' + "/oscarMDS/UpdateStatus?method=addComment";
         var status = "status_" + labid;
 
@@ -467,7 +469,7 @@
                                        value="<fmt:message key="oscarMDS.segmentDisplay.btnAcknowledge"/>"
                                        onclick="<carlos:encode value='<%= ackLabFunc %>' context="htmlAttribute"/>">
                                 <input type="button" value="<fmt:message key="oscarMDS.segmentDisplay.btnComment"/>"
-                                       onclick="return getComment('<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>','addComment',<%= version %>);">
+                                       onclick="return getComment('<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>','addComment',${pageScope.displayLabVersion});">
                                 <% } %>
                                                     <c:set var="__enc_1"><carlos:encode value='<%= segmentID %>' context="uriComponent"/></c:set>
                                        <c:set var="__enc_2"><carlos:encode value='<%= providerNo %>' context="uriComponent"/></c:set>
@@ -1437,7 +1439,7 @@ bgcolor="#003399">
                         <input type="button" value="<fmt:message key="oscarMDS.segmentDisplay.btnAcknowledge"/>"
                                onclick="<carlos:encode value='<%= ackLabFunc %>' context="htmlAttribute"/>">
                         <input type="button" value="<fmt:message key="oscarMDS.segmentDisplay.btnComment"/>"
-                               onclick="getComment('<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>','addComment',<%= version %>)">
+                               onclick="getComment('<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>','addComment',${pageScope.displayLabVersion})">
                         <% } %>
                         <input type="button" class="smallButton" value="<fmt:message key="oscarMDS.index.btnForward"/>"
                                onClick="popupStart(300, 400, '${pageContext.request.contextPath}/oscarMDS/ViewSelectProviderAltView?doc_no=<carlos:encode value='${__enc_20}' context="javaScriptAttribute"/>&providerNo=<carlos:encode value='${__enc_21}' context="javaScriptAttribute"/>&searchProviderNo=<carlos:encode value='${__enc_22}' context="javaScriptAttribute"/>', 'providerselect')">

@@ -8,7 +8,7 @@ adaptive-column rule, its source fingerprint and its adaptation ledger were buil
 against this schema.
 
 `reproduce.py` rebuilds the schema as an empty MariaDB database. It then runs carlos-ctl's checks
-over that database in both of the modes a migration uses. `expected/` holds what carlos-ctl 1.5.2
+over that database in both of the modes a migration uses. `expected/` holds what carlos-ctl 1.5.5
 reported with this repository's manifests, so another person or agent can repeat the run and
 compare.
 
@@ -69,9 +69,10 @@ and carries no value for them.
 You need the following:
 
 - A MariaDB server reachable over a local socket. The recorded run used MariaDB 11.8.8.
-- Python 3. The recorded run used 3.12.
-- A carlos-ctl tree. The recorded outputs use the pinned CLI at `4d2d2e9` with the
-  standalone preflight exported from this repository's current manifests.
+- Python 3. The recorded run used 3.13.
+- A carlos-ctl tree. The recorded outputs use the pinned CLI at `33df991` with the
+  standalone preflight exported from the manifests at the time. The current check uses the
+  CLI pinned in `debian/carlos-ctl.pin` and the current manifests.
 
 The script imports nothing from outside the standard library and carlos-ctl.
 
@@ -100,7 +101,9 @@ python3 scripts/migration/o19/fixtures/oscar15-site/reproduce.py \
 4. Build the adaptation ledger from the copy's columns. P2 writes the same ledger as
    `adaptation-ledger.txt` and `adaptation-ledger.json`.
 5. Drop the scratch database it created (`--keep` keeps it), then compare five outputs byte for
-   byte with `expected/`:
+   byte with `expected/`. The check substitutes the reviewed Ontario manifest version
+   `o19map-14+410dc7ca` for the recorded `o19map-13+11e82b0d` in both ledgers. All other
+   ledger content must still match exactly.
 
    - `adaptation-ledger.txt`
    - `adaptation-ledger.json`
@@ -168,15 +171,15 @@ assumptions:
 
 ## What the run reports
 
-The figures below come from carlos-ctl `4d2d2e9` with this repository's manifest
-`o19map-11+9886470c`, province `on`. Both modes use the same table classifications.
+The figures below come from carlos-ctl `33df991` with this repository's manifest
+`o19map-13+11e82b0d`, province `on`. Both modes use the same table classifications.
 
 ### Ledger summary
 
 `adaptation ledger: 524 table(s) (7 unknown to the manifest); columns: 11 adaptive, 7
-needs-ruling, 0 archived, 15 dropped, 4 absent`
+needs-ruling, 0 archived, 15 dropped, 14 absent`
 
-Tables: 89 archive, 344 copy, 27 drop, 40 merge, 17 reference, 7 unknown. Another 81 manifest
+Tables: 89 archive, 344 copy, 27 drop, 40 merge, 17 reference, 7 unknown. Another 85 manifest
 tables are not in this schema, so CARLOS's own empty or seeded tables stand in for them; none of
 them is one whose rows P4 would clear instead.
 
@@ -229,9 +232,12 @@ CARLOS has a column of the same name but does not fill it from these. Each is ke
     `integratorPassword`, `integratorUrl`, `integratorUser`.
   - `ProviderPreference`: `encryptedMyOscarPassword`, `eRx_SSO_URL`, `eRxEnabled`,
     `eRxFacility`, `eRxPassword`, `eRxTrainingMode`, `eRxUsername`.
-- **Absent (4).** These are mapped but missing from this schema; CARLOS's default applies.
+- **Absent (14).** These are mapped but missing from this schema; CARLOS's default applies.
   - `DemographicContact.programNo`
   - `DigitalSignature.ModuleType`
+  - `formLabReq07`: `copy2clinician`, `copyAddress`, `copyFname`, `copyLname`, `fobt_CCC`,
+    `fobt_nonCCC`, `psa_free`, `psa_insured`, `psa_total`, `psa_uninsured`. CARLOS keeps these
+    order fields since `V1.0.59.101`.
   - `lst_orgcd.codeCsv`
   - `lst_orgcd.fullCode`
 
@@ -283,7 +289,7 @@ CARLOS schema to compare against.
 
 ## Troubleshooting a failed check
 
-**Only the ledger's second line differs (`manifest o19map-11+…`).** The manifests in
+**Only the ledger's second line differs (`manifest o19map-13+…`).** The manifests in
 `debian/assets/o19-manifest` were regenerated after `expected/` was recorded. Read the rest of the
 diff. If every other change is intended, record the run with `--write-expected` and commit it with
 the manifest change, along with the manifest version named under "What the run reports".

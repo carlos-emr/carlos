@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.measurements.web;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -26,6 +27,7 @@ class MeasurementDataPostGuardUnitTest extends CarlosWebTestBase {
     private void withAction(ThrowingConsumer work) throws Exception {
         Object previous = ReflectionTestUtils.getField(MeasurementData2Action.class, "measurementDao");
         replaceSpringUtilsBean(MeasurementDao.class, measurements);
+        replaceSpringUtilsBean(MeasurementTypeDao.class, mock(MeasurementTypeDao.class));
         replaceSpringUtilsBean(OscarAppointmentDao.class, appointments);
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
         // The base grants every privilege; the chart's own restriction is a separate check (granted here, denied in
@@ -84,7 +86,7 @@ class MeasurementDataPostGuardUnitTest extends CarlosWebTestBase {
         addRequestParameter("appointmentNo", "17"); addRequestParameter("dateObserved", "2026-09-30");
         addRequestParameter("type", "WT"); addRequestParameter("value", "5.5"); addRequestParameter("instruction", "kg");
         withAction(action -> {
-            assertThat(action.execute()).isNull(); assertThat(mockResponse.getStatus()).isEqualTo(200);
+            assertThat(action.execute()).isEqualTo("none"); assertThat(mockResponse.getStatus()).isEqualTo(200);
             assertThat(mockResponse.getContentAsString()).contains("\"success\":true");
             ArgumentCaptor<Measurement> saved = ArgumentCaptor.forClass(Measurement.class); verify(measurements).persist(saved.capture());
             assertThat(saved.getValue().getDemographicId()).isEqualTo(123); assertThat(saved.getValue().getAppointmentNo()).isEqualTo(17);

@@ -31,6 +31,7 @@
 package io.github.carlos_emr.carlos.form;
 
 import java.io.IOException;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -64,8 +65,6 @@ import io.github.carlos_emr.carlos.utility.CachedDateFormats;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class FrmRecordHelp {
-    private static final Pattern INSERT_ROW_ID_FILTER = Pattern.compile("(?i)\\bID\\s*=\\s*0\\b");
-
     private final Set<String> preservedText;
 
     public FrmRecordHelp() {
@@ -81,6 +80,8 @@ public class FrmRecordHelp {
         return preservedText.contains(name) ? Objects.toString(rs.getString(index), "")
                 : Misc.getString(rs, index);
     }
+
+    private static final Pattern INSERT_ROW_ID_FILTER = Pattern.compile("(?i)\\bID\\s*=\\s*0\\b");
 
     /**
      * JDBC type names these legacy form tables report for the 1-bit columns the JSPs
@@ -204,6 +205,7 @@ public class FrmRecordHelp {
             int insertedId;
             try (PreparedStatement ps = prepareResultSetStatement(connection, saveSql, true, params);
                  ResultSet rs = ps.executeQuery()) {
+                SpringUtils.getBean(OriginalFormTable.class).requireWritable(rs.getMetaData().getTableName(1));
                 rs.moveToInsertRow();
                 updateResultSet(props, rs, true);
                 rs.insertRow();

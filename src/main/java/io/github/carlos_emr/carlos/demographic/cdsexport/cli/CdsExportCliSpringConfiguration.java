@@ -79,6 +79,8 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
     io.github.carlos_emr.carlos.commn.dao.DigitalSignatureDaoImpl.class,
     io.github.carlos_emr.carlos.managers.DigitalSignatureManagerImpl.class,
     CdsExportConsultationLetterComposer.class,
+    // Without the form engine: a visit of an installed form package has only its data summary, which says why.
+    CdsExportEngineFormComposer.class,
     CdsExportRourkeChartComposer.class,
     io.github.carlos_emr.carlos.commn.dao.CdsExportHospitalReportReadDao.class,
     CdsExportHospitalReportScopeSourceReader.class,

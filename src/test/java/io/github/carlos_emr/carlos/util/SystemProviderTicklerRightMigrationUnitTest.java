@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Tickler right of the system provider (BC)")
 class SystemProviderTicklerRightMigrationUnitTest {
     private static final Path MIGRATION =
-            Path.of("database/mysql/migration/bc/V1.0.59.99__grant_system_provider_ticklers.sql");
+            Path.of("database/mysql/migration/bc/V1.0.59.126__grant_system_provider_ticklers.sql");
 
     private static Connection database(String existingRow) throws SQLException {
         Connection connection = DriverManager.getConnection("jdbc:h2:mem:;MODE=MySQL;DATABASE_TO_LOWER=TRUE");

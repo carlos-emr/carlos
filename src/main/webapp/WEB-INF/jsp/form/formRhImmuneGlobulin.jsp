@@ -142,6 +142,7 @@
 <%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
+<%@ page import="io.github.carlos_emr.carlos.form.LegacyPregnancyWeeks" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 <html>
     <head>
@@ -261,10 +262,11 @@
                 }
 
                 if (h != null) {
-                    String gestAge = "";
-                    try {
-                        gestAge = "" + UtilDateUtilities.calculateGestationAge(new Date(), (Date) h.get("completion_date"));
-                    } catch (Exception gestAgeEx) {
+                    // Completed weeks: calculateGestationAge() counts the week that is still running.
+                    String gestAge = LegacyPregnancyWeeks.weeks(UtilDateUtilities.getToday("yyyy-MM-dd"),
+                            UtilDateUtilities.DateToString((Date) h.get("completion_date")));
+                    if (gestAge.isEmpty()) {
+                        gestAge = "Unknown";
                     }
             %> <span style="margin-right: 20px;">EDD: <carlos:encode value='<%= String.valueOf(h.get("completion_date")) %>' context="html"/></span>
             <!-- span style="margin-right:20px;">Start date: <carlos:encode value='<%= String.valueOf(h.get("create_date_time")) %>' context="html"/> </span -->
@@ -665,6 +667,7 @@
             <%}%>
 
 
+            <fmt:message key="form.rhInjectionDisplay.notDeleted" var="notDeleted"/>
             function deleteCall() {
                 var url = "<%=request.getContextPath()%>/prevention/AddPrevention";
                 var data = new URLSearchParams(new FormData(document.getElementById('deleteForm'))).toString();
@@ -675,7 +678,10 @@
                     credentials: 'same-origin',
                     headers: {'Content-Type': 'application/x-www-form-urlencoded', 'CSRF-TOKEN': csrfToken, 'X-Requested-With': 'XMLHttpRequest'},
                     body: data
-                }).then(function() { getInjectionInformation(); });
+                }).then(function(answer) {
+                    if (!answer.ok) alert('<carlos:encode value="${notDeleted}" context="javaScript"/>');
+                    getInjectionInformation();
+                });
             }
 
             function deleteInjection(idval, prevDate) {

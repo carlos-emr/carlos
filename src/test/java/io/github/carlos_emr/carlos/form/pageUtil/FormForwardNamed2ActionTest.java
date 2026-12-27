@@ -13,12 +13,15 @@
  */
 package io.github.carlos_emr.carlos.form.pageUtil;
 
+import java.net.URI;
 import jakarta.servlet.RequestDispatcher;
+import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.form.RehabStudyFormService;
 import io.github.carlos_emr.carlos.form.RehabStudyForms;
+import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -29,6 +32,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -36,6 +42,7 @@ import org.mockito.MockitoAnnotations;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
@@ -44,6 +51,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @DisplayName("FormForwardNamed2Action Tests")
@@ -65,11 +73,15 @@ class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
     private HttpServletResponse mockResponse;
     @Mock
     private RequestDispatcher mockDispatcher;
+    @Mock
+    private ServletContext servletContext;
+    @Mock
+    private RemovedForms removedForms;
 
     private FormForwardNamed2Action action;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         mocks = MockitoAnnotations.openMocks(this);
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
 
@@ -83,10 +95,17 @@ class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
 
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eChart"), eq("r"), isNull()))
                 .thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"))).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123))).thenReturn(true);
         when(mockRequest.getParameter("form_link")).thenReturn("formannual.jsp");
         when(mockRequest.getParameter("demographic_no")).thenReturn("123");
         when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/form/formannual.jsp?demographic_no=123"))
                 .thenReturn(mockDispatcher);
+
+        when(mockRequest.getServletContext()).thenReturn(servletContext);
+        when(servletContext.getResource("/WEB-INF/jsp/form/formannual.jsp")).thenReturn(URI.create("file:/FAKE/formannual.jsp").toURL());
+        when(servletContext.getResource("/WEB-INF/jsp/form/formSF36.jsp")).thenReturn(URI.create("file:/FAKE/formSF36.jsp").toURL());
+        registerMock(RemovedForms.class, removedForms);
 
         action = new FormForwardNamed2Action();
     }
@@ -118,6 +137,39 @@ class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
         verify(mockDispatcher).forward(mockRequest, mockResponse);
     }
 
+    /** A new and a saved record, a page that has a package in CARLOS and one that has none, and the answer to a save. */
+    @ParameterizedTest
+    @CsvSource({"formannual.jsp,0,", "formannual.jsp,456,", "formBCAR2020pg1.jsp,0,", "formBCAR2020pg1.jsp,456,", "formannual.jsp,456,true"})
+    void shouldRefuseAChartThatIsClosedForThisClinician_beforeAnythingIsRead(String link, String record, String saved) throws Exception {
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123))).thenReturn(false);
+        when(mockRequest.getParameter("form_link")).thenReturn(link);
+        when(mockRequest.getParameter("formId")).thenReturn(record);
+        when(mockRequest.getParameter("saved")).thenReturn(saved);
+        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+        verify(mockRequest, never()).getRequestDispatcher(any());
+        verifyNoInteractions(removedForms);
+    }
+
+    @Test
+    void shouldRefuseAForm_withoutTheRightToReadForms() {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"))).thenReturn(false);
+
+        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_form)");
+
+        verify(mockRequest, never()).getRequestDispatcher(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "007", "+7", "7 ", "2147483648", "x"})
+    void shouldRejectAnAmbiguousPatientNumber_beforeAnythingIsRead(String patient) throws Exception {
+        when(mockRequest.getParameter("demographic_no")).thenReturn(patient);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        verify(mockResponse).sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid demographic number");
+        verify(mockRequest, never()).getRequestDispatcher(any());
+    }
+
     @Test
     void shouldRejectInvalidSavedRecord_beforeRefreshRedirect() throws Exception {
         when(mockRequest.getParameter("saved")).thenReturn("true");
@@ -137,6 +189,27 @@ class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
         verify(mockResponse).setContentType("text/html;charset=UTF-8");
         verify(mockDispatcher).forward(mockRequest, mockResponse);
         verify(mockDispatcher, never()).include(any(), any());
+    }
+
+    @Test
+    void shouldExplainARemovedPage_insteadOfForwardingToIt() throws Exception {
+        when(servletContext.getResource("/WEB-INF/jsp/form/formannual.jsp")).thenReturn(null);
+        when(removedForms.explainPage(mockRequest, mockResponse, "/form/formannual", true)).thenReturn(true);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        verify(mockDispatcher, never()).forward(any(), any());
+        verify(mockResponse, never()).sendError(anyInt());
+    }
+
+    @Test
+    void shouldAnswerNotFound_forAPageThatNeverExisted() throws Exception {
+        when(mockRequest.getParameter("form_link")).thenReturn("FAKEpage.jsp");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        verify(removedForms).explainPage(mockRequest, mockResponse, "/form/FAKEpage", false);
+        verify(mockResponse).sendError(HttpServletResponse.SC_NOT_FOUND);
     }
 
     @Test

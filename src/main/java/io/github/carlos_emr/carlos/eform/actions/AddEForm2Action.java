@@ -568,6 +568,10 @@ public class AddEForm2Action extends ActionSupport {
             });
         } catch (IllegalArgumentException e) {
             if (!claim.canRetry()) throw e;
+            if (e instanceof DocumentAttachmentManager.UnresolvedFormLinksException) {
+                return answerConflict("The eForm was not saved. Reload and review the attached forms. "
+                        + "If a form is still unavailable, ask your administrator to restore its report.");
+            }
             if (e instanceof DocumentAttachmentManager.AmbiguousLabLinksException) {
                 return answerConflict("The eForm was not saved. "
                         + DocumentAttachmentManager.AmbiguousLabLinksException.REVIEW_MESSAGE);

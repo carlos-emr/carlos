@@ -32,7 +32,33 @@ public record CdsExportCapturedTableDto(
         long rows,
         String schemaSha256,
         @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Column> receiptColumns,
-        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<CdsExportNoteAccessDto> noteAccess) {
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<CdsExportNoteAccessDto> noteAccess,
+        @JsonInclude(JsonInclude.Include.NON_NULL) ReportRevision reportRevision) {
+    /**
+     * Only the latest revision produces a printed guide. Capture its identity together with the
+     * optional immutable release pin. An absent revision means a pre-provenance capture, whereas
+     * an explicitly unpinned legacy revision has a known identity and no package fields.
+     */
+    public record ReportRevision(int patient, String table, int record, String form, String edition, String digest) {
+        public ReportRevision {
+            if (patient <= 0 || record <= 0 || table == null || !Set.of("formRourke2017", "formRourke2020").contains(table)
+                    || ((form != null || edition != null || digest != null)
+                            && (form == null || edition == null || digest == null
+                                    || !form.matches("[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
+                                    || !edition.matches("[A-Za-z0-9][A-Za-z0-9_.-]{0,127}") || !SHA256.matcher(digest).matches()))) {
+                throw new IllegalArgumentException("CDS_EXPORT_CAPTURE_REPORT_REVISION_INVALID");
+            }
+        }
+
+        @Override public String toString() { return "ReportRevision[protected]"; }
+    }
+
+    public CdsExportCapturedTableDto(
+            Set<String> columns, long rows, String schemaSha256, List<Column> receiptColumns,
+            List<CdsExportNoteAccessDto> noteAccess) {
+        this(columns, rows, schemaSha256, receiptColumns, noteAccess, null);
+    }
+
     // Compiled once: a capture manifest is read back by every reader of the patient's capture.
     private static final java.util.regex.Pattern COLUMN = java.util.regex.Pattern.compile("[A-Za-z0-9_]{1,128}");
     private static final java.util.regex.Pattern SHA256 = java.util.regex.Pattern.compile("[0-9a-f]{64}");
@@ -49,6 +75,9 @@ public record CdsExportCapturedTableDto(
 
     public CdsExportCapturedTableDto {
         columns = Set.copyOf(columns);
+        if (reportRevision != null && (rows < 1 || !columns.containsAll(Set.of("ID", "demographic_no")))) {
+            throw new IllegalArgumentException("CDS_EXPORT_CAPTURE_REPORT_REVISION_INVALID");
+        }
         receiptColumns = receiptColumns == null ? List.of() : List.copyOf(receiptColumns);
         noteAccess = noteAccess == null ? List.of() : List.copyOf(noteAccess);
         // Any number of notes: a chart is not refused for how many it has. The scopes must be
