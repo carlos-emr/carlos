@@ -34,6 +34,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.commons.io.IOUtils;
 import org.apache.logging.log4j.Logger;
@@ -89,10 +90,10 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 public final class DroolsHelper {
 
     // Scoped to the web application. Command-line and standalone callers use KIE's defaults.
-    private static volatile ClassLoader buildLoader;
+    private static final AtomicReference<ClassLoader> BUILD_LOADER = new AtomicReference<>();
 
     static void setBuildLoader(ClassLoader loader) {
-        buildLoader = loader;
+        BUILD_LOADER.set(loader);
     }
 
     private static final Logger log = MiscUtils.getLogger();
@@ -267,7 +268,7 @@ public final class DroolsHelper {
             kfs.generateAndWritePomXML(releaseId);
             kfs.write("src/main/resources/rules/generated.drl", drl);
 
-            ClassLoader loader = buildLoader;
+            ClassLoader loader = BUILD_LOADER.get();
             KieBuilder kb = loader == null ? ks.newKieBuilder(kfs) : ks.newKieBuilder(kfs, loader);
             kb.buildAll();
 
