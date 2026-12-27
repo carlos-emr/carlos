@@ -68,12 +68,33 @@ class PublishedSoapWireIntegrationTest {
             var missing = new MockHttpServletResponse();
             servlet.doGet(unmapped, missing);
             assertThat(missing.getStatus()).isEqualTo(404);
-            var outsideContext = new MockHttpServletRequest("GET", "/other/ws/LoginService");
-            outsideContext.setContextPath("/carlos");
-            outsideContext.setServletPath("/ws/LoginService");
-            var outsideResponse = new MockHttpServletResponse();
-            servlet.doGet(outsideContext, outsideResponse);
-            assertThat(outsideResponse.getStatus()).isEqualTo(404);
+
+            // Tomcat strips trailing ;jsessionid= and decodes benign %xx escapes into servletPath.
+            var staleSession = new MockHttpServletRequest("GET", "/carlos/ws/LoginService;jsessionid=old");
+            staleSession.setContextPath("/carlos");
+            staleSession.setServletPath("/ws/LoginService");
+            staleSession.setQueryString("wsdl");
+            staleSession.setScheme("https");
+            staleSession.setServerName("clinic.example");
+            staleSession.setServerPort(443);
+            var staleResponse = new MockHttpServletResponse();
+            servlet.doGet(staleSession, staleResponse);
+            assertThat(staleResponse.getStatus()).isEqualTo(200);
+            assertThat(staleResponse.getContentAsString())
+                    .contains("location=\"https://clinic.example/carlos/ws/LoginService\"");
+
+            var escapedPath = new MockHttpServletRequest("GET", "/carlos/ws/%4CoginService");
+            escapedPath.setContextPath("/carlos");
+            escapedPath.setServletPath("/ws/LoginService");
+            escapedPath.setQueryString("wsdl");
+            escapedPath.setScheme("https");
+            escapedPath.setServerName("clinic.example");
+            escapedPath.setServerPort(443);
+            var escapedResponse = new MockHttpServletResponse();
+            servlet.doGet(escapedPath, escapedResponse);
+            assertThat(escapedResponse.getStatus()).isEqualTo(200);
+            assertThat(escapedResponse.getContentAsString())
+                    .contains("location=\"https://clinic.example/carlos/ws/LoginService\"");
         } finally {
             servlet.destroy();
             servlet.destroy();

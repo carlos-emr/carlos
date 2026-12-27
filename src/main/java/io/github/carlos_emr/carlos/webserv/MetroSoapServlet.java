@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.webserv;
 
 import com.google.common.net.MediaType;
 import com.sun.xml.ws.transport.http.HttpAdapter;
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import io.github.carlos_emr.carlos.utility.xml.BoundedXmlInputFactory;
 import io.github.carlos_emr.carlos.utility.xml.SoapMediaType;
@@ -122,8 +123,10 @@ public final class MetroSoapServlet extends HttpServlet {
         try {
             input.selectProfile();
             endpoints.handleMessage(request);
-            if ("/ws/SystemInfoService".equals(request.getServletPath())
-                    || "/ws/SystemInfoService/".equals(request.getServletPath())) loopback.handleMessage(request);
+            String path = ContainerRequestPath.of(request);
+            if ("/ws/SystemInfoService".equals(path) || "/ws/SystemInfoService/".equals(path)) {
+                loopback.handleMessage(request);
+            }
             if (metadata) {
                 dispatchEndpoint(metadataRequest(request), response);
                 return;
@@ -154,10 +157,7 @@ public final class MetroSoapServlet extends HttpServlet {
             customDispatcher.dispatch(request, response);
             return;
         }
-        String uri = Objects.requireNonNullElse(request.getRequestURI(), "");
-        String contextPath = Objects.requireNonNullElse(request.getContextPath(), "");
-        HttpAdapter adapter = uri.startsWith(contextPath)
-                ? adapters.get(uri.substring(contextPath.length())) : null;
+        HttpAdapter adapter = adapters.get(ContainerRequestPath.of(request));
         if (adapter == null) {
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
             return;
@@ -182,10 +182,9 @@ public final class MetroSoapServlet extends HttpServlet {
             response.setHeader(ScheduleSyncHeaders.PROFILE, selection.wireName());
             response.setHeader("Cache-Control", "no-store");
             response.setHeader("X-Carlos-Schedule-Reconciliation", "required");
-            if (input.attributes().get(ScheduleSyncHeaders.RESULT)
-                    instanceof ScheduleSyncHeaders.Result(boolean more, String next)) {
-                response.setHeader(ScheduleSyncHeaders.MORE, Boolean.toString(more));
-                if (next != null) response.setHeader(ScheduleSyncHeaders.NEXT, next);
+            if (input.attributes().get(ScheduleSyncHeaders.RESULT) instanceof ScheduleSyncHeaders.Result page) {
+                response.setHeader(ScheduleSyncHeaders.MORE, Boolean.toString(page.more()));
+                if (page.next() != null) response.setHeader(ScheduleSyncHeaders.NEXT, page.next());
             }
         }
     }

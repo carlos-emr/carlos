@@ -56,9 +56,8 @@ class ProviderInventoryTest(unittest.TestCase):
             lock.write_text(json.dumps({"dependencies": [{
                 "groupId": coords[0], "artifactId": coords[1], "version": coords[2], "scope": "compile",
             }]}))
-            with redirect_stdout(StringIO()):
-                with self.assertRaisesRegex(SystemExit, "Retired service dependency"):
-                    check_release(cp, web, lock, self.root / "target")
+            with redirect_stdout(StringIO()), self.assertRaisesRegex(SystemExit, "Retired service dependency"):
+                check_release(cp, web, lock, self.root / "target")
         with redirect_stdout(StringIO()):
             lock.write_text('{"dependencies":[]}')
             check_release(cp, web, lock, self.root / "target")

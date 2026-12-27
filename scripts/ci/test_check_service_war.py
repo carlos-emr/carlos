@@ -9,7 +9,7 @@ from zipfile import ZipFile
 import check_service_war
 
 
-def _jar_bytes(*entries):
+def _jar_bytes(*entries: str) -> bytes:
     buf = BytesIO()
     with ZipFile(buf, "w") as jar:
         for entry in entries:
@@ -18,7 +18,12 @@ def _jar_bytes(*entries):
 
 
 class CheckServiceWarTest(unittest.TestCase):
-    def _build_war(self, directory, extra_jars=None, extra_classes=None):
+    def _build_war(
+        self,
+        directory: str,
+        extra_jars: dict[str, tuple[str, ...]] | None = None,
+        extra_classes: tuple[str, ...] | None = None,
+    ) -> Path:
         war_path = Path(directory) / "carlos.war"
         archive = check_service_war.ROOT / "archive/config/MCEDT-WSDL-SNAPSHOT"
         with ZipFile(war_path, "w") as war:
@@ -48,11 +53,13 @@ class CheckServiceWarTest(unittest.TestCase):
             ({}, ("org/glassfish/ha/store/api/BackingStoreException.class",), "retired service classes"),
         )
         for extra_jars, extra_classes, expected in cases:
-            with self.subTest(expected=expected, extra_jars=extra_jars, extra_classes=extra_classes):
-                with tempfile.TemporaryDirectory() as directory:
-                    war = self._build_war(directory, extra_jars=extra_jars, extra_classes=extra_classes)
-                    with self.assertRaisesRegex(ValueError, expected):
-                        check_service_war.check(war)
+            with (
+                self.subTest(expected=expected, extra_jars=extra_jars, extra_classes=extra_classes),
+                tempfile.TemporaryDirectory() as directory,
+            ):
+                war = self._build_war(directory, extra_jars=extra_jars, extra_classes=extra_classes)
+                with self.assertRaisesRegex(ValueError, expected):
+                    check_service_war.check(war)
 
 
 if __name__ == "__main__":
