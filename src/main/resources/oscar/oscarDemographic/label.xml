@@ -77,7 +77,7 @@
 					+ $F{doc_first_name}.strip())]]></expression>
 		</element>
 		<element fontName="DejaVu Sans" kind="textField" positionType="Float" mode="Opaque" x="17" y="28" width="330" height="17">
-			<expression><![CDATA[$F{address} + " " + $F{city} + ", " + $F{province} + ". " + $F{postal}]]></expression>
+			<expression><![CDATA[$F{address} + " " + $F{city} + ", " + io.github.carlos_emr.carlos.commn.ISO36612.forAddress($F{province}) + ". " + $F{postal}]]></expression>
 		</element>
 		<element fontName="DejaVu Sans" kind="textField" positionType="Float" mode="Opaque" x="17" y="43" width="330" height="17">
 			<expression><![CDATA["HOME: " + io.github.carlos_emr.carlos.phone.PhoneColumn.shown($F{phone})

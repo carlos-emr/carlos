@@ -61,8 +61,6 @@
 
     String available = "checked", strHour = "", strReason = "value=''", strCreator = "Me";
     ResourceBundle scheduleBundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
-    String submitSave = scheduleBundle.getString("schedule.scheduledatepopup.btnSave");
-    String submitDelete = scheduleBundle.getString("schedule.scheduledatepopup.btnDelete");
     strCreator = scheduleBundle.getString("schedule.scheduledatepopup.me");
     // The session map contains manual overrides only; read the active day for this provider.
     ScheduleDate scheduleDate = SpringUtils.getBean(ScheduleDateDao.class).findByProviderNoAndDate(
@@ -219,12 +217,12 @@
                                            value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provider_no")) %>' context="htmlAttribute"/>"> <input
                                             type="button"
                                             value='<fmt:message key="schedule.scheduledatepopup.btnSave"/>'
-                                            onclick="document.forms['schedule'].Submit.value='<%= submitSave %>'; document.forms['schedule'].submit();">
+                                            onclick="document.forms['schedule'].Submit.value='Save'; document.forms['schedule'].submit();">
                                     <input type="button" name="Button"
                                            value='<fmt:message key="schedule.scheduledatepopup.btnCancel"/>'
                                            onClick="window.close()"> <input type="button"
                                                                             value='<fmt:message key="schedule.scheduledatepopup.btnDelete"/>'
-                                                                            onclick="document.forms['schedule'].Submit.value='<%= submitDelete %>'; document.forms['schedule'].submit();">
+                                                                            onclick="document.forms['schedule'].Submit.value='Delete'; document.forms['schedule'].submit();">
                                 </div>
                             </td>
                         </tr>

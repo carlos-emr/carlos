@@ -32,6 +32,7 @@
 <%-- 
 demographicAudit.jsp
 - provides the log entries for the passed demographic_no for audit purposes
+- shows every entry; an action stored only as the name of a method is shown in words (AuditActionLabels)
 - DataTables enables filtering ("search") and pagation functions
 
 @param demographic_no
@@ -47,6 +48,7 @@ demographicAudit.jsp
 <%@page import="io.github.carlos_emr.carlos.commn.dao.OscarLogDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
+<%@page import="io.github.carlos_emr.carlos.log.AuditActionLabels" %>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
@@ -142,18 +144,14 @@ demographicAudit.jsp
         ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
         int index = 0;
         for (OscarLog log : logs) {
-
-            if (log.getContent() == null && log.getContentId() == null) {
-                continue;
-            }
-
+            pageContext.setAttribute("actionMessage", AuditActionLabels.messageKey(log.getAction()));
     %>
     <tr>
         <td><%=fmt.format(log.getCreated()) %>
         </td>
         <td><carlos:encode value='<%= providerDao.getProviderName(log.getProviderNo()) %>' context="html"/>
         </td>
-        <td><carlos:encode value='<%= log.getAction() %>' context="html"/>
+        <td><% if (pageContext.getAttribute("actionMessage") != null) { %><fmt:message key="${actionMessage}"/><% } else { %><carlos:encode value='<%= log.getAction() %>' context="html"/><% } %>
         </td>
         <td><carlos:encode value='<%= log.getContent() %>' context="html"/>
         </td>

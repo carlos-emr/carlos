@@ -48,7 +48,7 @@ class FakeForm {
   querySelector() { return null; }
 }
 
-function load({ formDataEvent = true, FormData } = {}) {
+function load({ formDataEvent = true, FormData, formScript = '' } = {}) {
   const listeners = [];
   const alerts = [];
   let nativeSubmits = 0;
@@ -67,10 +67,10 @@ function load({ formDataEvent = true, FormData } = {}) {
     alert: (msg) => alerts.push(msg),
     clearWorkflowFlags: () => { clearedFlags++; },
     HideSpin: () => { hiddenSpins++; },
-    URL, Map, Set, WeakMap, Array, Uint8Array, RangeError, crypto, Element: class {},
+    URL, Map, Set, WeakMap, Uint8Array, RangeError, crypto, Element: class {},
     setTimeout: () => {},
   };
-  vm.runInNewContext(carrierSource + '\nthis.carrier = eformProseCarrier;', context);
+  vm.runInNewContext(formScript + carrierSource + '\nthis.carrier = eformProseCarrier;', context);
   return {
     carrier: context.carrier,
     listeners,
@@ -117,10 +117,26 @@ test('carries clinical prose in author-named fields while leaving structural, nu
   ]);
 });
 
+test('carries prose under a nonce the server accepts in a form that brings an old Prototype.js', () => {
+  const formScript = fs.readFileSync(path.join(__dirname, 'fixtures/eform/old-prototype-imitation.js'), 'utf8');
+  const { carrier } = load({ formScript });
+  const nonces = new Set();
+  for (let save = 0; save < 50; save++) { // enough saves for bytes below 16, which need a leading zero
+    const data = new FormData();
+    data.append('ClinicalNotes', 'Wound clean, day 3 post op');
+    assert.equal(carrier.carryFormData(data), 1);
+    const nonce = data.get('carlos-eform-prose-nonce');
+    assert.match(nonce, /^[0-9a-f]{32}$/);
+    assert.equal(data.get('ClinicalNotes'), `carlos-eform-prose:${nonce}:0`);
+    nonces.add(nonce);
+  }
+  assert.equal(nonces.size, 50);
+});
+
 test('never carries reserved CARLOS structural parameters even if they contain prose', () => {
   const { carrier } = load();
   for (const name of ['efmfid', 'EFMFID', 'efmdemographic_no', 'eform_link', 'CSRF-TOKEN',
-    'docNo', 'recipientFaxNumber', 'carlosEformSubmission', 'carlos-data-uri', 'carlos-eform-prose']) {
+    'docNo', 'recipientFaxNumber', 'carlosEformSubmission', 'carlos-data-uri', 'carlos-choice-state', 'carlos-eform-prose']) {
     assert.equal(carrier.isCarriable(name, 'day 3 post op\nSutures out'), false, name);
   }
 });

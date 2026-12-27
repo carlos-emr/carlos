@@ -20,7 +20,7 @@
     CARLOS EMR Project
     https://github.com/carlos-emr/carlos
 
-    Ontario ONE Access Provider Gateway PHI-Free Transaction Log Viewer
+    Ontario ONE Access Provider Gateway Transaction Log Viewer
     @since 2026-12-05
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
@@ -41,16 +41,28 @@
     <h1 class="h4 mb-2"><fmt:message key="oneid.admin.gatewayLog.heading"/></h1>
     <p class="text-muted small mb-3"><fmt:message key="oneid.admin.gatewayLog.subtitle"/></p>
 
+    <c:if test="${not empty oneIdGatewayFilterErrors}">
+        <div class="alert alert-danger" role="alert"><fmt:message key="oneid.admin.gatewayLog.filterErrors"/></div>
+    </c:if>
+
     <form method="get" action="${pageContext.request.contextPath}/admin/oneId/gatewayLog" class="row g-2 mb-3">
         <div class="col-md-2">
             <label for="gwFromDate" class="form-label small mb-1"><fmt:message key="oneid.admin.gatewayLog.fromDate"/></label>
-            <input id="gwFromDate" name="fromDate" type="date" class="form-control form-control-sm"
+            <input id="gwFromDate" name="fromDate" type="date" class="form-control form-control-sm${empty oneIdGatewayFilterErrors.fromDate ? '' : ' is-invalid'}"
+                   <c:if test="${not empty oneIdGatewayFilterErrors.fromDate}">aria-invalid="true" aria-describedby="gwFromDateError"</c:if>
                    value="<carlos:encode value='${not empty oneIdFromDate ? oneIdFromDate : param.fromDate}' context='htmlAttribute'/>"/>
+            <c:if test="${not empty oneIdGatewayFilterErrors.fromDate}">
+                <div id="gwFromDateError" class="invalid-feedback"><fmt:message key="${oneIdGatewayFilterErrors.fromDate}"/></div>
+            </c:if>
         </div>
         <div class="col-md-2">
             <label for="gwToDate" class="form-label small mb-1"><fmt:message key="oneid.admin.gatewayLog.toDate"/></label>
-            <input id="gwToDate" name="toDate" type="date" class="form-control form-control-sm"
+            <input id="gwToDate" name="toDate" type="date" class="form-control form-control-sm${empty oneIdGatewayFilterErrors.toDate ? '' : ' is-invalid'}"
+                   <c:if test="${not empty oneIdGatewayFilterErrors.toDate}">aria-invalid="true" aria-describedby="gwToDateError"</c:if>
                    value="<carlos:encode value='${not empty oneIdToDate ? oneIdToDate : param.toDate}' context='htmlAttribute'/>"/>
+            <c:if test="${not empty oneIdGatewayFilterErrors.toDate}">
+                <div id="gwToDateError" class="invalid-feedback"><fmt:message key="${oneIdGatewayFilterErrors.toDate}"/></div>
+            </c:if>
         </div>
         <div class="col-md-2">
             <label for="gwServiceCode" class="form-label small mb-1"><fmt:message key="oneid.admin.gatewayLog.serviceCode"/></label>
@@ -69,8 +81,12 @@
         </div>
         <div class="col-md-2">
             <label for="gwDemographicNo" class="form-label small mb-1"><fmt:message key="oneid.admin.gatewayLog.demographicNo"/></label>
-            <input id="gwDemographicNo" name="demographicNo" type="number" min="1" class="form-control form-control-sm"
+            <input id="gwDemographicNo" name="demographicNo" type="number" min="1" class="form-control form-control-sm${empty oneIdGatewayFilterErrors.demographicNo ? '' : ' is-invalid'}"
+                   <c:if test="${not empty oneIdGatewayFilterErrors.demographicNo}">aria-invalid="true" aria-describedby="gwDemographicNoError"</c:if>
                    value="<carlos:encode value='${param.demographicNo}' context='htmlAttribute'/>"/>
+            <c:if test="${not empty oneIdGatewayFilterErrors.demographicNo}">
+                <div id="gwDemographicNoError" class="invalid-feedback"><fmt:message key="${oneIdGatewayFilterErrors.demographicNo}"/></div>
+            </c:if>
         </div>
         <div class="col-md-4">
             <label for="gwRef" class="form-label small mb-1"><fmt:message key="oneid.admin.gatewayLog.requestOrSupportRef"/></label>
@@ -82,11 +98,15 @@
         </div>
     </form>
 
+    <%-- No list after a filter that could not be read: "no matches" would be untrue. --%>
+    <c:if test="${empty oneIdGatewayFilterErrors}">
     <div class="table-responsive">
         <table class="table table-sm table-striped bg-white">
             <thead>
                 <tr>
                     <th><fmt:message key="oneid.admin.gatewayLog.colStarted"/></th>
+                    <th><fmt:message key="oneid.admin.gatewayLog.providerNo"/></th>
+                    <th><fmt:message key="oneid.admin.gatewayLog.demographicNo"/></th>
                     <th><fmt:message key="oneid.admin.gatewayLog.colService"/></th>
                     <th><fmt:message key="oneid.admin.gatewayLog.colMethodPath"/></th>
                     <th><fmt:message key="oneid.admin.gatewayLog.colStatus"/></th>
@@ -94,6 +114,7 @@
                     <th><fmt:message key="oneid.admin.gatewayLog.colDuration"/></th>
                     <th><fmt:message key="oneid.admin.gatewayLog.colXRequestId"/></th>
                     <th><fmt:message key="oneid.admin.gatewayLog.colXGtwyTxId"/></th>
+                    <th><fmt:message key="oneid.admin.gatewayLog.colXLobTxId"/></th>
                     <th><fmt:message key="oneid.admin.gatewayLog.colFhirIssue"/></th>
                     <th><fmt:message key="oneid.admin.gatewayLog.colSupportRef"/></th>
                 </tr>
@@ -102,6 +123,8 @@
                 <c:forEach var="row" items="${oneIdGatewayRows}">
                     <tr>
                         <td><carlos:encode value="${row.startedAt}" context="html"/></td>
+                        <td><carlos:encode value="${row.initiatingProviderNo}" context="html"/></td>
+                        <td><carlos:encode value="${row.demographicNo}" context="html"/></td>
                         <td><carlos:encode value="${row.serviceCode}" context="html"/></td>
                         <td><code><carlos:encode value="${row.httpMethod}" context="html"/> <carlos:encode value="${row.endpointPath}" context="html"/></code></td>
                         <td><carlos:encode value="${row.httpStatus}" context="html"/></td>
@@ -109,13 +132,14 @@
                         <td><carlos:encode value="${row.durationMs}" context="html"/></td>
                         <td><code><carlos:encode value="${row.XRequestId}" context="html"/></code></td>
                         <td><code><carlos:encode value="${row.XGtwyTxId}" context="html"/></code></td>
+                        <td><code><carlos:encode value="${row.XLobTxId}" context="html"/></code></td>
                         <td><carlos:encode value="${row.fhirIssueCode}" context="html"/></td>
                         <td><code><carlos:encode value="${row.supportRef}" context="html"/></code></td>
                     </tr>
                 </c:forEach>
                 <c:if test="${empty oneIdGatewayRows}">
                     <tr>
-                        <td colspan="10" class="text-center text-muted py-3">
+                        <td colspan="13" class="text-center text-muted py-3">
                             <fmt:message key="oneid.admin.gatewayLog.empty"/>
                         </td>
                     </tr>
@@ -145,6 +169,7 @@
             </c:if>
         </div>
     </nav>
+    </c:if>
 </main>
 </body>
 </html>

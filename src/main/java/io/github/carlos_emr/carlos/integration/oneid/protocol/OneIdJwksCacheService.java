@@ -40,6 +40,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -51,6 +52,9 @@ import java.util.concurrent.locks.ReentrantLock;
  *   <li>1-hour cache TTL.</li>
  *   <li>Single-flight unknown-{@code kid} refresh throttled to at most once every 60 seconds per
  *       cache key with an observable miss counter.</li>
+ *   <li>Single-flight means one result for everyone who waits: a caller that arrives while a fetch
+ *       runs gets its keys, or its failure. A failure is remembered for a few seconds, so that a
+ *       broker that does not answer is not asked again for each caller in turn.</li>
  *   <li>Strict duplicate-key JSON parsing before JWK evaluation.</li>
  *   <li>Rejection of duplicate {@code kid} entries, non-RSA keys, RSA keys smaller than 2048 bits,
  *       and incompatible {@code use}/{@code alg}/{@code key_ops} metadata.</li>
@@ -67,10 +71,19 @@ public class OneIdJwksCacheService {
     /** Minimum interval between unknown-{@code kid} forced refreshes (60 seconds). */
     public static final Duration UNKNOWN_KID_REFRESH_MIN_INTERVAL = Duration.ofSeconds(60);
 
+    /** How long a failed fetch answers for the callers that waited for it or come right after it. */
+    static final Duration FAILURE_MEMORY = Duration.ofSeconds(5);
+
+    /** Longest wait for the fetch of another caller: a little more than a fetch can take. */
+    private static final Duration MAX_WAIT_FOR_REFRESH =
+            OneIdPinnedHttpsTransport.DEFAULT_WALL_CLOCK_TIMEOUT.plusSeconds(3);
+
     private final OneIdPinnedHttpsTransport transport;
     private final Clock clock;
+    private final Duration maxWaitForRefresh;
     private final ConcurrentHashMap<CacheKey, CacheEntry> cache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<CacheKey, Instant> lastForcedRefreshAttempts = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<CacheKey, FailedFetch> failedFetches = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<CacheKey, ReentrantLock> refreshLocks = new ConcurrentHashMap<>();
     private final AtomicLong unknownKidMissCounter = new AtomicLong();
 
@@ -90,6 +103,13 @@ public class OneIdJwksCacheService {
             Instant expiresAt) {
     }
 
+    private record FailedFetch(RuntimeException failure, Instant failedAt) {
+        /** A clock that was set back does not make the failure last longer. */
+        boolean isRecent(Instant now) {
+            return !now.isBefore(failedAt) && now.isBefore(failedAt.plus(FAILURE_MEMORY));
+        }
+    }
+
     /**
      * Constructs the JWKS cache service.
      *
@@ -97,13 +117,19 @@ public class OneIdJwksCacheService {
      * @param clock     Clock injectable UTC clock
      */
     public OneIdJwksCacheService(OneIdPinnedHttpsTransport transport, Clock clock) {
+        this(transport, clock, MAX_WAIT_FOR_REFRESH);
+    }
+
+    OneIdJwksCacheService(OneIdPinnedHttpsTransport transport, Clock clock, Duration maxWaitForRefresh) {
         this.transport = Objects.requireNonNull(transport, "transport");
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.maxWaitForRefresh = Objects.requireNonNull(maxWaitForRefresh, "maxWaitForRefresh");
     }
 
     /**
      * Resolves a validated RSA (&gt;= 2048-bit) signing public key by {@code kid}, performing a
      * single-flight fetch on cache miss/expiry or a 60s-throttled forced refresh on unknown {@code kid}.
+     * An unknown {@code kid} is refused only after a fetch that is already running has ended without it.
      *
      * @param key         CacheKey {@code (profileGeneration, issuer, jwksUrl)}
      * @param kid         String required JWS header {@code kid}
@@ -123,16 +149,11 @@ public class OneIdJwksCacheService {
                 return Optional.of(hit);
             }
             unknownKidMissCounter.incrementAndGet();
-            Instant lastAttempt = lastForcedRefreshAttempts.get(key);
-            if (lastAttempt != null
-                    && Duration.between(lastAttempt, now).compareTo(UNKNOWN_KID_REFRESH_MIN_INTERVAL) < 0) {
-                return Optional.empty();
-            }
-            CacheEntry refreshed = refreshSingleFlight(key, overrideSsl, true);
+            CacheEntry refreshed = refreshSingleFlight(key, overrideSsl, kid);
             return refreshed == null ? Optional.empty() : Optional.ofNullable(refreshed.keysByKid().get(kid));
         }
 
-        CacheEntry loaded = refreshSingleFlight(key, overrideSsl, false);
+        CacheEntry loaded = refreshSingleFlight(key, overrideSsl, null);
         if (loaded == null) {
             return Optional.empty();
         }
@@ -149,6 +170,7 @@ public class OneIdJwksCacheService {
     public void invalidateAll() {
         cache.clear();
         lastForcedRefreshAttempts.clear();
+        failedFetches.clear();
     }
 
     /**
@@ -160,16 +182,28 @@ public class OneIdJwksCacheService {
         return unknownKidMissCounter.get();
     }
 
-    private CacheEntry refreshSingleFlight(CacheKey key, SSLContext overrideSsl, boolean forcedUnknownKid) {
+    /**
+     * Returns the keys of one fetch to every caller that needs one at the same time.
+     *
+     * @param unknownKid String the {@code kid} a still valid key set lacks, or {@code null} when no
+     *                   valid key set is cached
+     */
+    private CacheEntry refreshSingleFlight(CacheKey key, SSLContext overrideSsl, String unknownKid) {
         ReentrantLock lock = refreshLocks.computeIfAbsent(key, k -> new ReentrantLock());
-        lock.lock();
+        awaitTurn(lock);
         try {
             Instant now = clock.instant();
+            // What another caller fetched while this one waited for its turn.
             CacheEntry existing = cache.get(key);
-            if (!forcedUnknownKid && existing != null && now.isBefore(existing.expiresAt())) {
+            if (existing != null && now.isBefore(existing.expiresAt())
+                    && (unknownKid == null || existing.keysByKid().containsKey(unknownKid))) {
                 return existing;
             }
-            if (forcedUnknownKid) {
+            FailedFetch failed = failedFetches.get(key);
+            if (failed != null && failed.isRecent(now)) {
+                throw failed.failure();
+            }
+            if (unknownKid != null) {
                 Instant lastAttempt = lastForcedRefreshAttempts.get(key);
                 if (lastAttempt != null
                         && Duration.between(lastAttempt, now)
@@ -180,33 +214,59 @@ public class OneIdJwksCacheService {
                 lastForcedRefreshAttempts.put(key, now);
             }
 
-            OneIdPinnedHttpsTransport.HttpResponseData response = transport.get(
-                    key.jwksUrl(), OneIdPinnedHttpsTransport.Lane.JWKS, overrideSsl, null);
-            if (response.statusCode() != 200) {
-                throw new OneIdTokenValidationException(
-                        OneIdTokenValidationException.Reason.JWKS_UNAVAILABLE,
-                        "Broker JWKS endpoint returned HTTP " + response.statusCode());
+            try {
+                CacheEntry updated = new CacheEntry(fetchKeys(key, overrideSsl), now, now.plus(CACHE_TTL));
+                cache.put(key, updated);
+                failedFetches.remove(key);
+                return updated;
+            } catch (RuntimeException failure) {
+                // An interrupt ended this caller's request only: the next one asks for itself.
+                if (!Thread.currentThread().isInterrupted()) {
+                    failedFetches.put(key, new FailedFetch(failure, clock.instant()));
+                }
+                throw failure;
             }
-            if (response.contentType() == null
-                    || !response.contentType().toLowerCase(Locale.ROOT).contains("json")) {
-                throw new OneIdTokenValidationException(
-                        OneIdTokenValidationException.Reason.JWKS_UNAVAILABLE,
-                        "Broker JWKS endpoint returned non-JSON content type");
-            }
-
-            Map<String, RSAPublicKey> parsedKeys = parseAndValidateJwks(response.bodyBytes());
-            if (parsedKeys.isEmpty()) {
-                throw new OneIdTokenValidationException(
-                        OneIdTokenValidationException.Reason.JWKS_INVALID,
-                        "Broker JWKS contains zero valid RS256 signing keys (>= 2048 bits)");
-            }
-
-            CacheEntry updated = new CacheEntry(parsedKeys, now, now.plus(CACHE_TTL));
-            cache.put(key, updated);
-            return updated;
         } finally {
             lock.unlock();
         }
+    }
+
+    private void awaitTurn(ReentrantLock lock) {
+        boolean acquired = false;
+        try {
+            acquired = lock.tryLock(maxWaitForRefresh.toMillis(), TimeUnit.MILLISECONDS); // NOSONAR java:S2222 - the caller, refreshSingleFlight, unlocks it in its finally
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        if (!acquired) {
+            throw new OneIdTokenValidationException(
+                    OneIdTokenValidationException.Reason.JWKS_UNAVAILABLE,
+                    "Gave up waiting for the running fetch of the broker JWKS");
+        }
+    }
+
+    private Map<String, RSAPublicKey> fetchKeys(CacheKey key, SSLContext overrideSsl) {
+        OneIdPinnedHttpsTransport.HttpResponseData response = transport.get(
+                key.jwksUrl(), OneIdPinnedHttpsTransport.Lane.JWKS, overrideSsl, null);
+        if (response.statusCode() != 200) {
+            throw new OneIdTokenValidationException(
+                    OneIdTokenValidationException.Reason.JWKS_UNAVAILABLE,
+                    "Broker JWKS endpoint returned HTTP " + response.statusCode());
+        }
+        if (response.contentType() == null
+                || !response.contentType().toLowerCase(Locale.ROOT).contains("json")) {
+            throw new OneIdTokenValidationException(
+                    OneIdTokenValidationException.Reason.JWKS_UNAVAILABLE,
+                    "Broker JWKS endpoint returned non-JSON content type");
+        }
+
+        Map<String, RSAPublicKey> parsedKeys = parseAndValidateJwks(response.bodyBytes());
+        if (parsedKeys.isEmpty()) {
+            throw new OneIdTokenValidationException(
+                    OneIdTokenValidationException.Reason.JWKS_INVALID,
+                    "Broker JWKS contains zero valid RS256 signing keys (>= 2048 bits)");
+        }
+        return parsedKeys;
     }
 
     /**

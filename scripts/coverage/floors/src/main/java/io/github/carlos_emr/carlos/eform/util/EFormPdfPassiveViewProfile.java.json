@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfPassiveViewProfile.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 190,
-    "lines": 80.53,
-    "instructions": 84.24,
-    "branches": 66.95,
-    "sourceBlob": "bf469522f686ef2d68af6081a7992338c56bd44a"
+    "executableLines": 188,
+    "lines": 91.48936170212765,
+    "instructions": 92.25967540574283,
+    "branches": 77.58620689655173,
+    "sourceBlob": "15f42cd305c6e2f4ba4e001ad7622e1e8e3285a5"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

@@ -117,6 +117,7 @@ class SmartSecurityPersistenceIntegrationTest {
                 .addAnnotatedClass(SmartJtiReplay.class)
                 .addAnnotatedClass(SmartLaunchContext.class)
                 .addAnnotatedClass(SmartClient.class)
+                .setProperty("hibernate.connection.handling_mode", "DELAYED_ACQUISITION_AND_HOLD")
                 .setProperty("hibernate.hbm2ddl.auto", "create-drop")
                 .setProperty("hibernate.show_sql", "false");
         cfg.getProperties().put("hibernate.connection.datasource", ds);
@@ -331,6 +332,7 @@ class SmartSecurityPersistenceIntegrationTest {
     @Test
     void shouldCommitOrRollBackAllProviderBatchesWithThePrivilegeTransaction() {
         var manager = new JpaTransactionManager(sessionFactory);
+        manager.setJpaDialect(new org.springframework.orm.jpa.vendor.HibernateJpaDialect());
         var tx = new TransactionTemplate(manager);
         var em = SharedEntityManagerCreator.createSharedEntityManager(sessionFactory);
         var revoker = new SmartGrantRevocationCollaborator(
@@ -629,6 +631,7 @@ class SmartSecurityPersistenceIntegrationTest {
     @Test
     void shouldRollBackSuccessAuditWithCaller_andKeepDistinctActorAndTarget() {
         var manager = new JpaTransactionManager(sessionFactory);
+        manager.setJpaDialect(new org.springframework.orm.jpa.vendor.HibernateJpaDialect());
         var tx = new TransactionTemplate(manager);
         var em = SharedEntityManagerCreator.createSharedEntityManager(sessionFactory);
         var target = new SmartAuditService(wireDao(new SmartAuditLogDao(), em), Clock.fixed(T0, ZoneOffset.UTC));

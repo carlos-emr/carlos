@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import java.io.IOException;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -161,7 +162,7 @@ public class ViewInrBillingGeneration2Action extends ActionSupport {
         }
         String demoNo = String.valueOf(demographicNo);
         String demoName = inr.getDemographicName();
-        String demoHin = demo.getHin() + demo.getVer();
+        String demoHin = Objects.toString(demo.getHin(), "") + Objects.toString(demo.getVer(), "");
         String demoDob = demo.getYearOfBirth() + demo.getMonthOfBirth() + demo.getDateOfBirth();
         String providerNo = String.valueOf(inr.getProviderNo());
         String providerOhipNo = inr.getProviderOhipNo();

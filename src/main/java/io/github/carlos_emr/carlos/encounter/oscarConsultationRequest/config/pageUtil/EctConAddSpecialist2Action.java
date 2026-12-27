@@ -35,15 +35,20 @@ import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import io.github.carlos_emr.carlos.phone.PhoneFormResult;
 
 import java.io.IOException;
+import java.text.MessageFormat;
+import java.util.ArrayList;
+import java.util.Locale;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -90,15 +95,16 @@ public class EctConAddSpecialist2Action extends ActionSupport {
             var checked = phones.check();
             if (checked.refused()) return phones.refuse(checked, response);
             populateFields(professionalSpecialist);
+            if (lastNameMissing() || anyValueTooLong(professionalSpecialist)) return showFormAgain();
             if (professionalSpecialist.getReferralNo() != null && professionalSpecialist.getReferralNo().length() > 0) {
                 if (referralNoValid(professionalSpecialist.getReferralNo())) {
                     if (referralNoInUse(professionalSpecialist.getReferralNo())) {
                         request.setAttribute("refnoinuse", true);
-                        return SUCCESS;
+                        return showFormAgain();
                     }
                 } else {
                     request.setAttribute("refnoinvalid", true);
-                    return SUCCESS;
+                    return showFormAgain();
                 }
             }
             if (!saveSpecialist(professionalSpecialist, phones, checked)) return NONE;
@@ -118,15 +124,16 @@ public class EctConAddSpecialist2Action extends ActionSupport {
             var checked = phones.check();
             if (checked.refused()) return phones.refuse(checked, response);
             populateFields(professionalSpecialist);
+            if (lastNameMissing() || anyValueTooLong(professionalSpecialist)) return showFormAgain();
             if (professionalSpecialist.getReferralNo() != null && professionalSpecialist.getReferralNo().length() > 0) {
                 if (referralNoValid(professionalSpecialist.getReferralNo())) {
                     if (referralNoInUse(professionalSpecialist.getReferralNo(), specId)) {
                         request.setAttribute("refnoinuse", true);
-                        return SUCCESS;
+                        return showFormAgain();
                     }
                 } else {
                     request.setAttribute("refnoinvalid", true);
-                    return SUCCESS;
+                    return showFormAgain();
                 }
             }
             if (!saveSpecialist(professionalSpecialist, phones, checked)) return NONE;
@@ -135,11 +142,52 @@ public class EctConAddSpecialist2Action extends ActionSupport {
             return NONE;
         }
 
+        boolean editing = whichType == 2;
         this.resetForm();
 
-        String added = "" + professionalSpecialist.getFirstName() + " " + professionalSpecialist.getLastName();
+        String added = (StringUtils.trimToEmpty(professionalSpecialist.getFirstName()) + " "
+                + professionalSpecialist.getLastName()).trim();
         request.setAttribute("Added", added);
+        // An emptied form in update mode names no specialist, so its next Update could only fail.
+        return editing ? "edited" : SUCCESS;
+    }
+
+    /** The form keeps what was typed. It reads these two names here and every other entry from this action. */
+    private String showFormAgain() {
+        request.setAttribute("fName", getFirstName());
+        request.setAttribute("lName", getLastName());
+        request.setAttribute("actionErrors", new ArrayList<>(getActionErrors()));
         return SUCCESS;
+    }
+
+    /** The lists show a specialist by the last name, so one without it cannot be found or opened again. */
+    private boolean lastNameMissing() {
+        if (!StringUtils.isBlank(getLastName())) return false;
+        addActionError(LocaleUtils.getMessage(LocaleUtils.resolveBundleLocale(request),
+                "encounter.oscarConsultationRequest.config.AddSpecialist.msgLastNameRequired"));
+        return true;
+    }
+
+    /**
+     * Refuses a value that is wider than its {@code professionalSpecialists} column. The packaged database
+     * cuts such a value without an error, and a shortened referral number can belong to another doctor.
+     */
+    private boolean anyValueTooLong(ProfessionalSpecialist specialist) {
+        requireFits("firstName", specialist.getFirstName(), 32);
+        requireFits("lastName", specialist.getLastName(), 32);
+        requireFits("professionalLetters", specialist.getProfessionalLetters(), 20);
+        requireFits("address", specialist.getStreetAddress(), 255);
+        requireFits("website", specialist.getWebSite(), 128);
+        requireFits("email", specialist.getEmailAddress(), 128);
+        requireFits("referralNo", specialist.getReferralNo(), 6);
+        return hasActionErrors();
+    }
+
+    private void requireFits(String label, String value, int width) {
+        if (value == null || value.codePointCount(0, value.length()) <= width) return;
+        Locale locale = LocaleUtils.resolveBundleLocale(request);
+        addActionError(MessageFormat.format(LocaleUtils.getMessage(locale, "Appointment.textTooLong"),
+                LocaleUtils.getMessage(locale, "encounter.oscarConsultationRequest.config.AddSpecialist." + label), width));
     }
 
     private boolean saveSpecialist(ProfessionalSpecialist specialist, PhoneColumnForm phones, PhoneFormResult checked) throws IOException {
@@ -205,11 +253,19 @@ public class EctConAddSpecialist2Action extends ActionSupport {
         professionalSpecialist.setSpecialtyType(this.getSpecType());
         professionalSpecialist.setAnnotation(this.getAnnotation());
         professionalSpecialist.setReferralNo(this.getReferralNo());
+        // The browser posts nothing for a list that has no option for the stored value, for example a department
+        // that was removed from the institution. That value is kept; only a chosen "0" clears it.
+        if (StringUtils.isBlank(getInstitution())) setInstitution(storedId(professionalSpecialist.getInstitutionId()));
+        if (StringUtils.isBlank(getDepartment())) setDepartment(storedId(professionalSpecialist.getDepartmentId()));
         professionalSpecialist.setInstitutionId(Integer.parseInt(this.getInstitution()));
         professionalSpecialist.setDepartmentId(Integer.parseInt(this.getDepartment()));
         professionalSpecialist.setSalutation(this.getSalutation());
         professionalSpecialist.setHideFromView(this.getHideFromView());
         professionalSpecialist.setEformId(this.getEformId());
+    }
+
+    private static String storedId(Integer id) {
+        return id == null ? "0" : id.toString();
     }
 
     String fName;

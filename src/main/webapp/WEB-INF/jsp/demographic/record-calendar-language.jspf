@@ -27,26 +27,26 @@
 <fmt:message key="global.javascript.calendar" var="calendarLanguage"/>
 <c:choose>
     <c:when test="${calendarLanguage eq 'calendar-es.js'}">
-        <script src="${pageContext.request.contextPath}/share/calendar/lang/calendar-es.js" integrity="sha384-DM80hdyQFm4JnybjrjqTU9ZWFEhtw8ARqx3eT4/Ay9iJ2XV7aaA6iiiPr742gALz"></script>
+        <script src="${pageContext.request.contextPath}/share/calendar/lang/calendar-es.js" integrity="sha384-Q5yhphU5jQ2k6/O/qvRbv0GXOFhPQhp3yzgevUe6BLrpxYli8cGumF/5k5uJziKp"></script>
         <script src="${pageContext.request.contextPath}/library/flatpickr/l10n/es.js" integrity="sha384-X8jiY4hkvr++s6V9ffdLyq6AzUjZTuxoi4a13od1eXCoxh40z3Ud7skAWyCbdAx9"></script>
         <script src="${pageContext.request.contextPath}/js/demographic/calendar-locale.js" integrity="sha384-S4uPkw2eZ/9a7wtMBh3rLjH/IoOpfB/gk0Z9ghwXV4vbayImZ+9jCk5MKI8gDgVG"></script>
     </c:when>
     <c:when test="${calendarLanguage eq 'calendar-fr.js'}">
-        <script src="${pageContext.request.contextPath}/share/calendar/lang/calendar-fr.js" integrity="sha384-GQFC2lg7VL1QKfqU5vuMoGZ3VugwElt9cE2+/deYH2qrv5rU85wWvBlh6qNnTDw/"></script>
+        <script src="${pageContext.request.contextPath}/share/calendar/lang/calendar-fr.js" integrity="sha384-w8yxb5jKiW5cpB5PKhC+pNjfemTa/iLv6ZXp1DqlGDF8usbHjjUQxDSyzN2DyZFF"></script>
         <script src="${pageContext.request.contextPath}/library/flatpickr/l10n/fr.js" integrity="sha384-f0/T54Pmc8t5I/N+9oJFQbXBAOAyEvPHfb5I5ZZLWR9JqPXDUKXCgvMG4Ta2wNwA"></script>
         <script src="${pageContext.request.contextPath}/js/demographic/calendar-locale.js" integrity="sha384-S4uPkw2eZ/9a7wtMBh3rLjH/IoOpfB/gk0Z9ghwXV4vbayImZ+9jCk5MKI8gDgVG"></script>
     </c:when>
     <c:when test="${calendarLanguage eq 'calendar-pl.js'}">
-        <script src="${pageContext.request.contextPath}/share/calendar/lang/calendar-pl.js" integrity="sha384-4lKzv+LeRBgS4TIWQBu0dgd+gy1Us3PoDZ6oGbhGkhaWYoMvqfqbeUUrFlFIGubE"></script>
+        <script src="${pageContext.request.contextPath}/share/calendar/lang/calendar-pl.js" integrity="sha384-tgzXAlL96Wy5GO6j33cq7gQAV6ksflUK0N/5x0IVZMx+/OK8x5QG7CsF0G4cJSiQ"></script>
         <script src="${pageContext.request.contextPath}/library/flatpickr/l10n/pl.js" integrity="sha384-UvlbEwqoCbeeUZepHVWaswz69it+7/vc8UVLvyIqxndFlH2n1gFXEW1kq2zhFbDL"></script>
         <script src="${pageContext.request.contextPath}/js/demographic/calendar-locale.js" integrity="sha384-S4uPkw2eZ/9a7wtMBh3rLjH/IoOpfB/gk0Z9ghwXV4vbayImZ+9jCk5MKI8gDgVG"></script>
     </c:when>
     <c:when test="${calendarLanguage eq 'calendar-pt.js'}">
-        <script src="${pageContext.request.contextPath}/share/calendar/lang/calendar-pt.js" integrity="sha384-v3VVvbY485ChtvnF05Lugicws+BOzJiMy1H/KwaByruND5UxJ0J5+CfZ4XVk8NSJ"></script>
+        <script src="${pageContext.request.contextPath}/share/calendar/lang/calendar-pt.js" integrity="sha384-IhWr1yWG/V+IuSmS6h4ePwN0kXrRq7PS5udg3nRHF32v0DtK+8s47NKqzEG8UcQC"></script>
         <script src="${pageContext.request.contextPath}/library/flatpickr/l10n/pt.js" integrity="sha384-ZLWG4v4C8y8fgKaaWyBv9mx2aT/7MDqO1+c2ObJuZtzxJPB3PTdwUXS5bIoDLe4T"></script>
         <script src="${pageContext.request.contextPath}/js/demographic/calendar-locale.js" integrity="sha384-S4uPkw2eZ/9a7wtMBh3rLjH/IoOpfB/gk0Z9ghwXV4vbayImZ+9jCk5MKI8gDgVG"></script>
     </c:when>
     <c:otherwise>
-        <script src="${pageContext.request.contextPath}/share/calendar/lang/calendar-en.js" integrity="sha384-nOCT6utFAEnINxHmISBT4v0cJvw4ZCfNTRpLaZt4jBdlkDbMvG/BeKF4zM7iXHvG"></script>
+        <script src="${pageContext.request.contextPath}/share/calendar/lang/calendar-en.js" integrity="sha384-etVtB4GL8CxWuVQoK4MbGN9dcqBnOZMVgyEMuCNbOd9hoQXQmxKBpFuq15+sasyh"></script>
     </c:otherwise>
 </c:choose>

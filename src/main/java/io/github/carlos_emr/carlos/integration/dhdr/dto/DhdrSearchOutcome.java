@@ -51,7 +51,9 @@ public enum DhdrSearchOutcome {
     REQUEST_REJECTED(Status.FAILURE),
     /** HTTP 401: the ONE ID connection was refused. */
     UNAUTHORIZED(Status.FAILURE),
-    /** HTTP 403, 404 or 405: not available with the current settings. */
+    /** HTTP 404 with a not-found error: the provincial registry does not know the health card number. */
+    PATIENT_NOT_FOUND(Status.FAILURE),
+    /** HTTP 403, 405, or any other 404: not available with the current settings. */
     NOT_AVAILABLE(Status.FAILURE),
     /** Any other HTTP status. */
     UNEXPECTED_STATUS(Status.FAILURE),

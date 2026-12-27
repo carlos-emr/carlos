@@ -27,11 +27,15 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntry2Action;
+import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.SecRole;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.FlowSheetItem;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -160,6 +164,43 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should refuse a reading dated in the future and store nothing")
+    void shouldRefuseReading_whenObservationDateIsInTheFuture() throws Exception {
+        MeasurementDao measurements = createAndRegisterMock(MeasurementDao.class);
+        request.getSession().setAttribute("user", "999998");
+        request.setParameter("demographicNo", "123");
+        request.setParameter("numType", "1");
+        request.setParameter("ajax", "true");
+        request.setParameter("skipCreateNote", "true");
+        postReading(0, "WT", "70", "");
+        request.setParameter("date-0", java.time.LocalDate.now().plusYears(1) + " 09:30:00");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getContentAsString()).contains("errors.futureDate");
+        org.mockito.Mockito.verifyNoInteractions(measurements);
+    }
+
+    @Test
+    @DisplayName("should accept a reading of today, and of the day a browser east of the server has already reached")
+    void shouldStoreReading_forTodayAndTheNextCalendarDay() throws Exception {
+        MeasurementDao measurements = createAndRegisterMock(MeasurementDao.class);
+        request.getSession().setAttribute("user", "999998");
+        request.setParameter("demographicNo", "123");
+        request.setParameter("numType", "2");
+        request.setParameter("ajax", "true");
+        request.setParameter("skipCreateNote", "true");
+        postReading(0, "WT", "70", "");
+        request.setParameter("date-0", java.time.LocalDate.now() + " 23:59:59");
+        postReading(1, "WT", "71", "");
+        request.setParameter("date-1", java.time.LocalDate.now().plusDays(1).toString());
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        org.mockito.Mockito.verify(measurements, org.mockito.Mockito.times(2)).persist(any(Measurement.class));
+    }
+
+    @Test
     @DisplayName("should audit each stored reading against the patient without its value or comment")
     void shouldAuditEachStoredReadingAgainstThePatient_whenReadingsAreEntered() throws Exception {
         io.github.carlos_emr.carlos.commn.dao.MeasurementDao measurements =
@@ -193,6 +234,36 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
                 "702", "192.0.2.7", "123", null));
         // The clinical values are never copied into the audit data column.
         logActionMock.verifyNoMoreInteractions();
+    }
+
+    @Test
+    void shouldStoreReading_forFlowsheetKnownOnlyToThePatientsChart() throws Exception {
+        registerMock(MeasurementDao.class, mock(MeasurementDao.class));
+        var customizations = mock(FlowSheetCustomizationDao.class);
+        when(customizations.getFlowSheetCustomizations("fpat", "999998", 123)).thenReturn(List.of());
+        registerMock(FlowSheetCustomizationDao.class, customizations);
+        var sheet = new MeasurementFlowSheet();
+        sheet.addListItem(new FlowSheetItem(new java.util.Hashtable<>(
+                java.util.Map.of("measurement_type", "WT", "display_name", "Weight at home"))));
+        var config = mock(MeasurementTemplateFlowSheetConfig.class);
+        when(config.getFlowSheet("fpat", "999998", 123, List.of())).thenReturn(sheet);
+        request.getSession().setAttribute("user", "999998");
+        request.setParameter("demographicNo", "123");
+        request.setParameter("numType", "2");
+        request.setParameter("ajax", "true");
+        request.setParameter("skipCreateNote", "true");
+        request.setParameter("template", "fpat");
+        postReading(0, "WT", "70", "");
+        // An item removed from the flowsheet while the entry window was open.
+        postReading(1, "HR", "72", "");
+
+        try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
+            configLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        }
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).contains("Weight at home    70").contains("HR    72");
     }
 
     @Test

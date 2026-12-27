@@ -15,10 +15,36 @@ const path = require('node:path');
 
 /** The context path every packaged exclusion is anchored on. */
 const CONTEXT = '/carlos/';
+/** Per-segment matrix parameter suffix tolerated on Tomcat-routed paths, matching nginx. */
+const MATRIX_PARAM = '(?:;[^/]*)?';
 /** Request variables that carry the URL path. */
 const PATH_VARIABLES = new Set(['REQUEST_URI', 'REQUEST_URI_RAW', 'REQUEST_FILENAME']);
 /** The terminator every anchored exclusion ends with: the route ends at `;` (path parameter), `?` or the end. */
 const TERMINATOR = '(?:[;?]|$)';
+
+/** Strips the anchored `/carlos/` (or `/carlos(?:;[^/]*)?/`) prefix and interior matrix-param groups. */
+function parseAnchoredRxRoute(pattern, where) {
+  const matrixPrefix = `^/carlos${MATRIX_PARAM}/`;
+  let route;
+  if (pattern.startsWith(matrixPrefix)) {
+    route = pattern.slice(matrixPrefix.length);
+  } else {
+    assert.ok(pattern.startsWith(`^${CONTEXT}`),
+      `${where}: the @rx pattern "${pattern}" names /carlos but is not anchored as ^${CONTEXT}<route>; `
+      + 'teach this test the new shape before relying on it');
+    route = pattern.slice(`^${CONTEXT}`.length);
+  }
+  route = route.replaceAll(MATRIX_PARAM, '');
+  let shape = 'prefix';
+  if (route.endsWith(TERMINATOR)) {
+    route = route.slice(0, -TERMINATOR.length);
+    shape = 'exact';
+  } else if (route.endsWith('$')) {
+    route = route.slice(0, -1);
+    shape = 'exact';
+  }
+  return { route, shape };
+}
 
 // ---------------------------------------------------------------------------------------------
 // ModSecurity configuration -> route exclusions
@@ -77,19 +103,7 @@ function wafRouteRules(file) {
     const where = `${path.basename(file)}:${line} (rule id ${currentId})`;
     const rx = /^@rx\s+(.*)$/.exec(rule.operator);
     if (rx) {
-      const pattern = rx[1];
-      assert.ok(pattern.startsWith(`^${CONTEXT}`),
-        `${where}: the @rx pattern "${pattern}" names /carlos but is not anchored as ^${CONTEXT}<route>; `
-        + 'teach this test the new shape before relying on it');
-      let route = pattern.slice(`^${CONTEXT}`.length);
-      let shape = 'prefix';
-      if (route.endsWith(TERMINATOR)) {
-        route = route.slice(0, -TERMINATOR.length);
-        shape = 'exact';
-      } else if (route.endsWith('$')) {
-        route = route.slice(0, -1);
-        shape = 'exact';
-      }
+      const { route, shape } = parseAnchoredRxRoute(rx[1], where);
       rules.push({ file: path.basename(file), line, id: currentId, shape, route });
       continue;
     }
@@ -164,17 +178,9 @@ function exemptArguments(file) {
 /** The route and shape of a head rule that names /carlos (the reading wafRouteRules does for @rx). */
 function routeOf(file, line, id, rule) {
   const rx = /^@rx\s+(.*)$/.exec(rule.operator);
-  assert.ok(rx && rx[1].startsWith(`^${CONTEXT}`), `${path.basename(file)}:${line} (rule id ${id}): not an anchored ^${CONTEXT}<route> @rx`);
-  let route = rx[1].slice(`^${CONTEXT}`.length);
-  let shape = 'prefix';
-  if (route.endsWith(TERMINATOR)) {
-    route = route.slice(0, -TERMINATOR.length);
-    shape = 'exact';
-  } else if (route.endsWith('$')) {
-    route = route.slice(0, -1);
-    shape = 'exact';
-  }
-  return { route, shape };
+  const where = `${path.basename(file)}:${line} (rule id ${id})`;
+  assert.ok(rx, `${where}: not an anchored ^${CONTEXT}<route> @rx`);
+  return parseAnchoredRxRoute(rx[1], where);
 }
 
-module.exports = { CONTEXT, PATH_VARIABLES, TERMINATOR, exemptArguments, logicalLines, parseSecRule, variableNames, wafRouteRules };
+module.exports = { CONTEXT, MATRIX_PARAM, PATH_VARIABLES, TERMINATOR, exemptArguments, logicalLines, parseSecRule, variableNames, wafRouteRules };

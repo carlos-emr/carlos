@@ -31,6 +31,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportException;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -44,6 +45,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * The target-safety catalogue reads run on the maintenance owner's connection and wait for the
@@ -51,6 +53,7 @@ import org.junit.jupiter.api.Test;
  * keeping the pins already taken, instead of failing the import at a fixed ten seconds.
  */
 @Tag("unit")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class CdsImportTargetSafetyServiceUnitTest {
     private final Connection owner = mock(Connection.class);
     private final PreparedStatement tables = mock(PreparedStatement.class);

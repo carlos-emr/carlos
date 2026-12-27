@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmVersionOrdering.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 44,
-    "lines": 79.55,
-    "instructions": 85.06,
-    "branches": 66.67,
-    "sourceBlob": "ad3b70bde9771acf884bc51b3c87f5f4438104c8"
+    "executableLines": 40,
+    "lines": 100.0,
+    "instructions": 99.61089494163424,
+    "branches": 87.5,
+    "sourceBlob": "4de5b47a56812c942edaf5ca398cd31be2dec5da"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

@@ -129,6 +129,48 @@ for (const language of ['en', 'fr']) test(`the public fatal-supervisor alert blo
   assert.equal(f.node('cdsOperationalAlert').hidden, true);
 });
 
+for (const language of ['en', 'fr']) test(`a stopped import that saved nothing says how to open CARLOS again in ${language}`, async () => {
+  const f = browser({language}); const opened = f.open(); await settle();
+  const stopped = status(1);
+  stopped.job.state = 'FAILED_BEFORE_WRITE';
+  Object.assign(stopped.summary, {maintenanceActive: true, committedUnits: 0, alreadyCompleteUnits: 0, operationTerminal: true});
+  f.jobs()[0].respond(stopped); await opened;
+  assert.equal(f.node('cdsOperationalAlert').hidden, false);
+  assert.match(f.node('cdsOperationalAlert').textContent, language === 'fr' ? /annuler pour rouvrir CARLOS/ : /cancel it to open CARLOS again/);
+
+  // After the cancel has opened CARLOS the warning goes away.
+  const refreshed = f.open(); await settle();
+  const cancelled = status(2);
+  cancelled.job.state = 'CANCELLED_BEFORE_WRITE';
+  Object.assign(cancelled.summary, {maintenanceActive: false, committedUnits: 0, alreadyCompleteUnits: 0, operationTerminal: true,
+    cancelRequested: true, maintenanceReleaseState: 'RELEASED'});
+  f.jobs()[1].respond(cancelled); await refreshed;
+  assert.equal(f.node('cdsOperationalAlert').hidden, true);
+});
+
+for (const language of ['en', 'fr']) test(`a cancelled import whose release was deferred never sends the operator to Resume in ${language}`, async () => {
+  const f = browser({language}); const opened = f.open(); await settle();
+  // Resume would import a cancelled file again and close CARLOS for everybody.
+  const resume = /Resume|Reprendre|Clinical commits|validations cliniques/;
+  const deferred = (generation, maintenanceActive) => {
+    const value = status(generation);
+    value.job.state = 'CANCELLED_BEFORE_WRITE';
+    Object.assign(value.summary, {maintenanceActive, committedUnits: 0, alreadyCompleteUnits: 0, cancelRequested: true,
+      cleanupComplete: false, cleanupState: 'PENDING', maintenanceReleasePending: true, maintenanceReleaseState: 'RELEASE_DEFERRED'});
+    return value;
+  };
+  f.jobs()[0].respond(deferred(1, true)); await opened;
+  assert.match(f.node('cdsOperationalAlert').textContent, language === 'fr' ? /encore fermé/ : /still closed/);
+  assert.doesNotMatch(f.node('cdsOperationalAlert').textContent, resume);
+
+  // The import that held a chart is finished and CARLOS is open.
+  const reopened = f.open(); await settle();
+  f.jobs()[1].respond(deferred(2, false)); await reopened;
+  assert.equal(f.node('cdsOperationalAlert').hidden, false);
+  assert.match(f.node('cdsOperationalAlert').textContent, language === 'fr' ? /CARLOS est ouvert/ : /CARLOS is open/);
+  assert.doesNotMatch(f.node('cdsOperationalAlert').textContent, resume);
+});
+
 for (const oldTerminal of [false, true]) test(`a late ${oldTerminal ? 'terminal' : 'pending'} same-run response cannot replace the reopened terminal observation`, async () => {
   const f = browser(); const old = f.open(); await settle(); const fresh = f.open(); await settle();
   assert.equal(f.jobs().length, 2);

@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/model/SmartClient.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 43,
-    "lines": 86.04651162790698,
-    "instructions": 79.0909090909091,
+    "lines": 93.02325581395348,
+    "instructions": 85.45454545454545,
     "branches": 100.0,
-    "sourceBlob": "e33038cffa34f7cda03ca605adceacf68e2c4e71"
+    "sourceBlob": "792d471dd0894aa2071957abae3d77473fdfcdf9"
   },
-  "evidenceSha256": "727eb3d634e84bb6f0e78a803d695b8c8c72ca25f3c2290738337c9156d9e09a"
+  "evidenceSha256": "f74f903b53f6190f6e609ff99ce051ff277c89b5e96a9f3986d3a1b1f1fbb206"
 }

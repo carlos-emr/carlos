@@ -39,6 +39,7 @@ import org.apache.logging.log4j.Logger;
 import ca.uhn.hl7v2.model.Segment;
 import ca.uhn.hl7v2.HL7Exception;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Hl7Utils;
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import ca.uhn.hl7v2.model.v23.datatype.XCN;
 import ca.uhn.hl7v2.model.v23.message.ORU_R01;
 import ca.uhn.hl7v2.parser.DefaultXMLParser;
@@ -70,6 +71,9 @@ public class MEDITECHHandler implements MessageHandler {
     public static enum OBX_DATA_TYPES {NM, ST, CE, TX, FT} // Numeric, String, Coded Element, Text, FreeText
 
     public static enum ORDER_STATUS {F, C, S, P, X, I} // complete(or final), corrected, signed, preliminary, cancelled, incomplete
+
+    /** A longer value is hard to read in the narrow column for results. */
+    private static final int LONGEST_COLUMN_VALUE = 100;
 
     //	public static final boolean USE_OBR_HEADERS_FOR_OBR_NAME = Boolean.TRUE;
     public static final String DEFAULT_LAB_NAME = "LAB";
@@ -290,7 +294,7 @@ public class MEDITECHHandler implements MessageHandler {
     @Override
     public boolean isOBXAbnormal(int i, int j) {
         try {
-            String abn = getOBXAbnormalFlag(i, j);
+            String abn = MessageHandler.effectiveFlag(getOBXAbnormalFlag(i, j));
             if (!abn.equals("") && !NORMAL_LAB.equalsIgnoreCase(abn)) {
                 return (true);
             } else {
@@ -304,7 +308,7 @@ public class MEDITECHHandler implements MessageHandler {
     @Override
     public String getOBXAbnormalFlag(int i, int j) {
         try {
-            return (getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags(0).getValue()));
+            return MessageHandler.abnormalFlags(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags());
         } catch (Exception e) {
             logger.error("Error retrieving obx abnormal flag", e);
             return ("");
@@ -412,6 +416,24 @@ public class MEDITECHHandler implements MessageHandler {
         }
     }
 
+    /**
+     * The lines of a narrative text have no name; the full viewer prints them as plain text below their heading.
+     * A row with a test code, an abnormal flag, a range or a unit is a result, whatever its value type, and an
+     * embedded document is no text.
+     */
+    @Override
+    public boolean isOBXNameWithheld(int i, int j) {
+        return isText(i, j) && getOBXCode(i, j).isBlank();
+    }
+
+    /** Text without an abnormal flag, a range or a unit. */
+    private boolean isText(int i, int j) {
+        String type = getOBXValueType(i, j);
+        boolean text = OBX_DATA_TYPES.TX.name().equals(type) || OBX_DATA_TYPES.FT.name().equals(type)
+                || (isUnstructured() || isReportData()) && !isOBXEmbeddedDocument(i, j);
+        return text && !isOBXAbnormal(i, j) && (getOBXReferenceRange(i, j) + getOBXUnits(i, j)).isBlank();
+    }
+
     @Override
     public String getOBXNameLong(int i, int j) {
         try {
@@ -430,7 +452,7 @@ public class MEDITECHHandler implements MessageHandler {
     @Override
     public String getOBXResult(int i, int j) {
         try {
-            return (getString(Terser.get(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX(), 5, 0, 1, 1)));
+            return TextObservationValue.read(getOBXSegment(i, j), MEDITECHHandler::getString);
         } catch (Exception e) {
             return ("");
         }
@@ -468,12 +490,11 @@ public class MEDITECHHandler implements MessageHandler {
      * {@link #getObservationHeader(int, int)}, or the OBR name when that is empty. A heading two
      * OBRs share is listed once.
      *
-     * <p>The lab viewer and the lab PDF list a result line under the heading equal to its OBR's
-     * {@link #getObservationHeader(int, int)}, and show an OBR's comments under that same heading,
-     * so a heading must never combine two OBRs. An OBR without result lines (for example the first
-     * exam of a two-exam radiology report) keeps its own heading, as in OSCAR 19; joining it to the
-     * next OBR's heading ("A/B") left every result line of the report without a matching heading,
-     * and the viewer showed none of them.
+     * <p>The lab viewer, the inbox preview and the lab PDF list a result line, and the comments of its OBR, under
+     * {@link #getHeading(int)}, so a heading must never combine two OBRs. An OBR without result
+     * lines (for example the first exam of a two-exam radiology report) keeps its own heading, as in OSCAR 19;
+     * joining it to the next OBR's heading ("A/B") left every result line of the report without a matching
+     * heading, and the viewer showed none of them.
      */
     @Override
     public ArrayList<String> getHeaders() {
@@ -487,8 +508,9 @@ public class MEDITECHHandler implements MessageHandler {
 
     /**
      * The heading OBR {@code obr} is listed under in {@link #getHeaders()}: its
-     * {@link #getObservationHeader(int, int)}, or its OBR name when that is empty. The lab PDF prints an OBR's
-     * unnamed report text only under this heading, so a report with two headings does not print it twice.
+     * {@link #getObservationHeader(int, int)}, or its OBR name when that is empty. The report views show an OBR's
+     * results, report text and comments only under this heading, so a report with two headings does not show
+     * them twice.
      *
      * @param obr the OBR's index
      * @return the OBR's heading
@@ -496,6 +518,38 @@ public class MEDITECHHandler implements MessageHandler {
     public String getHeading(int obr) {
         String header = getObservationHeader(obr, 0);
         return header.isEmpty() ? getOBRName(obr) : header;
+    }
+
+    /**
+     * Whether everything listed under a heading is narrative text or an embedded document. Only then can the report
+     * views do without the columns for name, flag, range and unit: imaging and pathology systems, and reports that
+     * begin with a line of text, also send measured results.
+     */
+    public boolean isNarrative(String heading) {
+        boolean narrative = isUnstructured();
+        for (int i = 0; i < getOBRCount(); i++) {
+            if (getOBXCount(i) > 0 && heading.equals(getHeading(i))) {
+                if (!isNarrative(i)) return false;
+                narrative = true;
+            }
+        }
+        return narrative;
+    }
+
+    /**
+     * An order's rows are narrative when none of them has a name, or when they are the text of one test, which
+     * Interior Health repeats on every line. One short value of a named test is a result like any other.
+     */
+    private boolean isNarrative(int obr) {
+        int rows = getOBXCount(obr);
+        boolean unnamed = true;
+        boolean oneTest = rows > 1 || getOBXResult(obr, 0).length() > LONGEST_COLUMN_VALUE;
+        for (int j = 0; j < rows; j++) {
+            unnamed &= getOBXName(obr, j).isBlank() && isOBXNameWithheld(obr, j) || isOBXEmbeddedDocument(obr, j);
+            oneTest &= isText(obr, j) && getOBXIdentifier(obr, j).equals(getOBXIdentifier(obr, 0))
+                    && getOBXName(obr, j).equals(getOBXName(obr, 0));
+        }
+        return unnamed || oneTest;
     }
 
     @Override
@@ -566,7 +620,7 @@ public class MEDITECHHandler implements MessageHandler {
     @Override
     public String getDOB() {
         try {
-            return (formatDateTimeToDate(getString(msg.getRESPONSE().getPATIENT().getPID().getDateOfBirth().getTimeOfAnEvent().getValue())));
+            return DefaultGenericHandler.birthDateAsSent(msg.getRESPONSE().getPATIENT().getPID().getDateOfBirth().getTimeOfAnEvent().getValue());
         } catch (Exception e) {
             return ("");
         }
@@ -576,6 +630,10 @@ public class MEDITECHHandler implements MessageHandler {
     public String getAge() {
         int age = 0;
         String dob = getDOB();
+        // The parser of dates would read "10-05-1980" as a day in the year 10.
+        if (!dob.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            return "N/A";
+        }
         String service = getServiceDate();
 
         // get the document date if the service/observation date was not used.
@@ -1051,13 +1109,13 @@ public class MEDITECHHandler implements MessageHandler {
     }
 
     protected static String formatDateTime(String plain) {
-        if (plain == null || plain.isEmpty()) {
+        if (plain == null || plain.trim().isEmpty()) {
             return "";
         }
 
-        // remove the timezone syntax.
-        if (plain.contains("-")) {
-            plain = plain.split("-")[0].trim();
+        plain = ObservationTime.serverDigits(plain.trim());
+        if (plain.isEmpty() || plain.length() > DATE_FORMAT.length() || !plain.matches("\\d{4,14}")) {
+            return "";
         }
 
         String dateFormat = DATE_FORMAT.substring(0, plain.length());
@@ -1067,6 +1125,7 @@ public class MEDITECHHandler implements MessageHandler {
 
         try {
             simpledateformat = new SimpleDateFormat(dateFormat);
+            simpledateformat.setLenient(false);
             Date date = simpledateformat.parse(plain);
             simpledateformat = new SimpleDateFormat(stringFormat);
             datestring = simpledateformat.format(date);
@@ -1075,19 +1134,6 @@ public class MEDITECHHandler implements MessageHandler {
         }
 
         return datestring;
-    }
-
-    /**
-     * Filters out unwanted time zone and time strings from a date stamp
-     * Used mostly for filtering a Date of Birth Time Stamp.
-     * Assumed parameter is in the format yyyy-mm-dd
-     */
-    protected static String formatDateTimeToDate(String datestring) {
-        if (datestring == null || datestring.isEmpty()) {
-            return "";
-        }
-
-        return formatDateTime(datestring).substring(0, 10);
     }
 
     public static String getFullDocName(XCN docSeg) {

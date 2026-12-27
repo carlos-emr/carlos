@@ -46,7 +46,7 @@ import com.sun.xml.ws.developer.JAXWSProperties;
 import com.sun.xml.ws.developer.WSBindingProvider;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EbsHttpsTestFixture.GatewayReply;
-import io.github.carlos_emr.carlos.integration.mchcv.HCValidator;
+import io.github.carlos_emr.carlos.integration.mchcv.HCValidationResult;
 import io.github.carlos_emr.carlos.integration.mchcv.OnlineHCValidator;
 import java.io.Closeable;
 import javax.net.ssl.HttpsURLConnection;
@@ -212,23 +212,33 @@ class EdtClientBuilderTransportUnitTest {
                     new GatewayReply(500, "text/plain", "Service unavailable"),
                     new GatewayReply(500, "text/xml", "<error>Service unavailable</error>"))) {
                 peer.gatewayReply = reply;
-                assertThatThrownBy(() -> validator.validate("1234567890", "AB")).as(reply.toString())
+                // Batch callers see the transport failure. A single card has no Ministry decision.
+                assertThatThrownBy(() -> validator.validate(hcvRequest, "en")).as(reply.toString())
                         .isInstanceOf(WebServiceException.class).isNotInstanceOf(SOAPFaultException.class)
                         .hasMessage("Unable to read EBS SOAP envelope").hasNoCause();
+                var result = validator.validate("1234567890", "AB");
+                assertNotChecked(result);
+                assertThat(result.getEbsFault()).as(reply.toString()).isNull();
             }
 
             peer.gatewayReply = new GatewayReply(500, "text/xml", "<s:Envelope");
             var malformed = validator.validate("1234567890", "AB");
-            assertThat(malformed.getResponseCode()).isEqualTo(HCValidator.NOT_VALID_RESPONSE_CODE);
+            assertNotChecked(malformed);
             assertThat(malformed.getEbsFault().getCode()).endsWith(":Server");
             peer.gatewayReply = null;
             peer.mode = EbsHttpsTestFixture.Mode.ENCRYPTED_SOAP_FAULT;
             var fault = validator.validate("1234567890", "AB");
-            assertThat(fault.getResponseCode()).isEqualTo(HCValidator.NOT_VALID_RESPONSE_CODE);
+            assertNotChecked(fault);
             assertThat(fault.getEbsFault().getMessage()).isEqualTo("synthetic service fault");
             peer.assertHealthy();
-            assertThat(peer.requests).hasSize(5);
+            assertThat(peer.requests).hasSize(8);
         }
+    }
+
+    private static void assertNotChecked(HCValidationResult result) {
+        assertThat(result.isChecked()).isFalse();
+        assertThat(result.isValid()).isFalse();
+        assertThat(result.getResponseCode()).isNull();
     }
 
     @ParameterizedTest
@@ -242,7 +252,7 @@ class EdtClientBuilderTransportUnitTest {
 
         var result = validator.validate("0000000000", "ZZ");
 
-        assertThat(result.getResponseCode()).isEqualTo(HCValidator.NOT_VALID_RESPONSE_CODE);
+        assertNotChecked(result);
         assertThat(result.getEbsFault().getCode()).endsWith(":" + faultCode);
         if (scenario.equals("encrypted-setting")) {
             assertThat(result.getEbsFault().getMessage()).contains("docs/migration/ebs-without-jasypt.md")

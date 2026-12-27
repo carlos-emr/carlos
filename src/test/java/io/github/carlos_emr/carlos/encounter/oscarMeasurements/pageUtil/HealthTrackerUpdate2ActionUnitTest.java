@@ -393,7 +393,7 @@ class HealthTrackerUpdate2ActionUnitTest {
         grantPrivilege(true);
         when(flowSheetCustomizationDao.getFlowSheetCustomizations(anyString(), nullable(String.class), anyInt()))
                 .thenReturn(List.of());
-        when(flowSheetConfig.getFlowSheet(anyString(), any(List.class)))
+        when(flowSheetConfig.getFlowSheet(anyString(), nullable(String.class), anyInt(), any(List.class)))
                 .thenReturn(mock(MeasurementFlowSheet.class));
     }
 
@@ -406,7 +406,7 @@ class HealthTrackerUpdate2ActionUnitTest {
         grantPrivilege(true);
         when(flowSheetCustomizationDao.getFlowSheetCustomizations(anyString(), nullable(String.class), anyInt()))
                 .thenReturn(List.of());
-        when(flowSheetConfig.getFlowSheet(anyString(), any(List.class))).thenReturn(null);
+        when(flowSheetConfig.getFlowSheet(anyString(), nullable(String.class), anyInt(), any(List.class))).thenReturn(null);
 
         String result = action.execute();
 

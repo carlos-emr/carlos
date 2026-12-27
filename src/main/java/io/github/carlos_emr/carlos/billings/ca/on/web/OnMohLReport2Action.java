@@ -25,15 +25,19 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler.AssemblyResult;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingMohReportHtmlComposer;
 import io.github.carlos_emr.carlos.billings.ca.on.support.OnEdtFolder;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.OnMohFilenameValidator;
+import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.OnMohLReportViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.Locale;
 import java.util.Optional;
 import org.apache.struts2.ActionSupport;
@@ -47,7 +51,8 @@ import org.springframework.stereotype.Component;
  * Struts 7 Pattern-2 prototype action serving {@code billing/CA/ON/billingLreport}.
  *
  * <p>Enforces {@code _admin.billing} write privilege before validating folder and filename inputs
- * and delegating XML loading to {@link OnMohLReportViewModelAssembler}.</p>
+ * and delegating XML loading to {@link OnMohLReportViewModelAssembler} and its transformation to
+ * {@link BillingMohReportHtmlComposer}.</p>
  *
  * @since 2026-12-19
  */
@@ -64,10 +69,17 @@ public class OnMohLReport2Action extends ActionSupport {
     /** Request attribute storing a fixed non-PHI read error message when present. */
     public static final String ERROR_MESSAGE_ATTR = "mohLReportError";
 
+    /**
+     * Request attribute storing the report as an HTML fragment whose report values are escaped, absent when the
+     * report could not be read or built.
+     */
+    public static final String REPORT_HTML_ATTR = "mohLReportHtml";
+
     /** Request attribute storing the resolved ISO language code for {@code <html lang>}. */
     public static final String PAGE_LANG_ATTR = "pageLang";
 
     private static final String INVALID_REQUEST_MESSAGE = "Invalid MOH report request.";
+    private static final String STYLESHEET_FOLDER = "/billing/CA/ON/";
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OnMohFilenameValidator filenameValidator;
@@ -133,14 +145,24 @@ public class OnMohLReport2Action extends ActionSupport {
         request.setAttribute(VIEW_MODEL_ATTR, result.viewModel());
         if (result.readErrorMessage() != null) {
             request.setAttribute(ERROR_MESSAGE_ATTR, result.readErrorMessage());
+            request.removeAttribute(REPORT_HTML_ATTR);
         } else {
             request.removeAttribute(ERROR_MESSAGE_ATTR);
+            request.setAttribute(REPORT_HTML_ATTR, composeHtml(request.getServletContext(), result.viewModel()));
         }
 
         Locale locale = LocaleUtils.resolveBundleLocale(request);
         request.setAttribute(PAGE_LANG_ATTR, locale.getLanguage());
 
         return SUCCESS;
+    }
+
+    /** Applies the WAR's own {@code ES.xsl} or {@code OU.xsl}; {@code null} when there is no report to show. */
+    private static String composeHtml(ServletContext context, OnMohLReportViewModel report) throws IOException {
+        try (InputStream stylesheet = context.getResourceAsStream(
+                STYLESHEET_FOLDER + report.stylesheetName() + ".xsl")) {
+            return BillingMohReportHtmlComposer.compose(report.reportXml(), stylesheet).orElse(null);
+        }
     }
 
     private static OnEdtFolder resolveDirectlyAccessibleFolder(String rawFolder) {

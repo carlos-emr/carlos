@@ -131,7 +131,11 @@ public class HrmSftpPollingScheduler {
             }
             Instant now = clock.instant();
             Instant previous = lastRunAt.get();
-            if (previous != null && Duration.between(previous, now).toMinutes() < intervalMinutes) {
+            // A server clock set back puts the last run in the future. Waiting for that time to come round
+            // again could take days, so the poll runs now and the interval counts from the corrected time.
+            boolean clockSetBack = previous != null && now.isBefore(previous);
+            if (previous != null && !clockSetBack
+                    && Duration.between(previous, now).toMinutes() < intervalMinutes) {
                 return;
             }
             lastRunAt.set(now);

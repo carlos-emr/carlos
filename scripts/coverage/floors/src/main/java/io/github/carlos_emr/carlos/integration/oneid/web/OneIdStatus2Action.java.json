@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/web/OneIdStatus2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 57,
-    "lines": 96.49,
-    "instructions": 95.37,
-    "branches": 73.08,
-    "sourceBlob": "b10aa39d0e2a4614ffb1120f567389f730afdfd4"
+    "executableLines": 69,
+    "lines": 97.10144927536231,
+    "instructions": 97.73371104815864,
+    "branches": 87.5,
+    "sourceBlob": "2958052ef805e764e8158dd5c81a12698c7b2490"
   },
-  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

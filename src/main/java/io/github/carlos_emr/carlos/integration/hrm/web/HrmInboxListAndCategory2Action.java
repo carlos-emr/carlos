@@ -27,6 +27,8 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmReportDate;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
@@ -568,7 +570,8 @@ public class HrmInboxListAndCategory2Action extends ActionSupport {
         row.put("patient_dob", safe(doc.getDob()));
         row.put("patient_hcn", safe(doc.getHcn()));
         row.put("patient_gender", safe(doc.getGender()));
-        row.put("report_date", formatDate(doc.getReportDate(), dateFormat));
+        row.put("report_date", HrmReportDate.text(
+                doc, HRMReportParser.parseReport(null, doc.getReportFile()), dateFormat));
         row.put("sending_facility", safe(doc.getSourceFacility()));
         row.put("class_subclass", formatClassSubClass(doc));
         row.put("received_date", formatDate(doc.getTimeReceived(), dateFormat));

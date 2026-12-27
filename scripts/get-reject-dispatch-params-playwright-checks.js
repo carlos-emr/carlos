@@ -8,7 +8,7 @@
  * parameter of its own, so until #3394 a GET (which CSRFGuard never checks) wrote with the
  * clinician's session from a link or an <img>:
  *   - admin/ProviderPrivilege   buttonUpdate rewrote a role's privilege bits (#2862's exploit);
- *   - admin/ProviderRole        submit (a LOCALIZED Add/Delete), buttonUpdate and
+ *   - admin/ProviderRole        submit (Add/Delete), buttonUpdate and
  *                               buttonSetPrimaryRole changed a provider's role;
  *   - messenger/HandleMessages  delete deleted the message;
  *   - report/DxresearchReport   method=editDesc rewrote a shared code description (the value
@@ -197,7 +197,7 @@ async function workflow(s) {
     const before = rolesOf();
     await rows().first().locator('select[name="roleNew"]').selectOption(added);
     roleAdd = await captureRequest(page, (url) => url.pathname.endsWith('/admin/ProviderRole'),
-      () => clickAndAwaitReload(page, rows().first().locator('input[name="submit"]').first(), { label: 'role Add' }));
+      () => clickAndAwaitReload(page, rows().first().locator('button[name="submit"]').first(), { label: 'role Add' }));
     h.assert(roleAdd.status === 200 && roleAdd.params.get('roleNew') === added && roleAdd.params.get('providerId') === throwawayNo,
       `The role Add did not post the chosen role for the throwaway (HTTP ${roleAdd.status})`);
     assertTokenPosted(roleAdd, 'The role Add');
@@ -226,7 +226,7 @@ async function workflow(s) {
     // `doctor` is gone now: a GET that wrote would bring it back, add it, or remove the row.
     await ledger.probe(s, { label: 'admin/ProviderRole submit=Add',
       path: roleAdd.path, params: replayParams(roleAdd.params, { roleNew: 'doctor' }), snapshot: rolesOf });
-    await ledger.probe(s, { label: 'admin/ProviderRole submit=Ajouter (the label a French browser posts)',
+    await ledger.probe(s, { label: 'admin/ProviderRole submit=Ajouter (a translated label)',
       path: roleAdd.path, params: replayParams(roleAdd.params, { roleNew: 'doctor', submit: 'Ajouter' }), snapshot: rolesOf });
     await ledger.probe(s, { label: 'admin/ProviderRole buttonUpdate',
       path: roleUpdate.path, params: replayParams(roleUpdate.params, { roleOld: changed, roleNew: 'doctor' }), snapshot: rolesOf });

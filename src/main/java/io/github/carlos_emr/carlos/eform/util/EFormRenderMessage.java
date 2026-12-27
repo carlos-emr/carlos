@@ -11,7 +11,8 @@ import io.github.carlos_emr.carlos.utility.LocaleUtils;
 /**
  * The messages staff see when an eForm cannot be fully rendered, or its PDF cannot be produced: on the
  * missing-content pages (Add to Documents, Download, Fax), in the document preview, and in the eForm page's
- * error and warning alerts, plus the document fax path's preparation failure beside the eForm one. Each is a key in
+ * error and warning alerts, plus the document fax path's preparation failure beside the eForm one, and the
+ * follow-up tickler a visual eForm promises. Each is a key in
  * {@code oscarResources} (#6162); they were English-only before.
  *
  * <p>The text is resolved with {@link LocaleUtils#resolveBundleLocale}: the first Accept-Language preference that
@@ -42,6 +43,16 @@ public enum EFormRenderMessage {
     /** The eForm was saved, but its PDF preview failed. */
     PREVIEW_NOT_GENERATED("eform.save.previewWarning",
             "This eForm was saved, but its PDF preview could not be generated."),
+    /** The text of the tickler a visual eForm promises: {0} is the eForm's subject or name, {1} the date. */
+    FOLLOW_UP_TICKLER("eform.followUpTickler.text", "Check for results of {0} ordered {1}"),
+    /** The eForm was saved, but the patient has nobody to send its promised tickler to. */
+    FOLLOW_UP_NO_PROVIDER("eform.followUpTickler.msgNoProvider",
+            "The eForm is saved, but its follow-up tickler was not created because the patient has no active most"
+                    + " responsible provider. Please arrange this follow-up yourself."),
+    /** The eForm was saved, but its promised tickler could not be stored. */
+    FOLLOW_UP_NOT_CREATED("eform.followUpTickler.msgNotCreated",
+            "The eForm is saved, but its follow-up tickler could not be created."
+                    + " Please arrange this follow-up yourself."),
     /** Document preview: the render is incomplete and needs approval. */
     PREVIEW_MISSING_CONTENT("eform.preview.msgMissingContent",
             "This eForm could not be fully rendered because required content or behavior is missing. "

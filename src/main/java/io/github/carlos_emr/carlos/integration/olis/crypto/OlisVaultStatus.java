@@ -31,7 +31,7 @@ import java.time.Instant;
  *
  * @param enabled                   boolean master OLIS switch
  * @param fhirEnabled               boolean FHIR R4 Provider Query transport switch
- * @param hl7SoapEnabled            boolean HL7 v2.5.1 SOAP/WS-Security transport switch
+ * @param hl7SoapEnabled            boolean HL7 transport switch
  * @param fhirServiceCode           String ONE Access Gateway service code (default {@code OLIS})
  * @param fhirEndpointPath          String relative FHIR R4 endpoint path
  * @param soapEndpointUrl           String configured HIAL SOAP HTTPS URL
@@ -50,9 +50,9 @@ import java.time.Instant;
  * @param mtlsKeystoreConfigured    boolean whether an encrypted mTLS keystore is stored
  * @param mtlsCertSubject           String X.509 subject DN of the stored mTLS certificate, or {@code null}
  * @param mtlsCertExpiresAt         Instant expiry timestamp of the stored mTLS certificate, or {@code null}
- * @param wssKeystoreConfigured     boolean whether an encrypted WS-Security keystore is stored
- * @param wssCertSubject            String X.509 subject DN of the stored WS-Security certificate, or {@code null}
- * @param wssCertExpiresAt          Instant expiry timestamp of the stored WS-Security certificate, or {@code null}
+ * @param wssKeystoreConfigured     boolean whether an encrypted message signing keystore is stored
+ * @param wssCertSubject            String X.509 subject DN of the stored message signing certificate, or {@code null}
+ * @param wssCertExpiresAt          Instant expiry timestamp of the stored message signing certificate, or {@code null}
  * @param truststoreConfigured      boolean whether trusted CA PEM certificates are stored
  * @param customClientSecretConfigured boolean whether an optional encrypted client secret is stored
  * @param lastSuccessAt             Instant timestamp of last successful poll

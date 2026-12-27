@@ -50,7 +50,6 @@ Administrative functions for system configuration, user management, and maintena
 
 | Action Name | Class Name | Description |
 |-------------|------------|-------------|
-| admin/AuditLogPurge | io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action | Purges old audit log entries from the system |
 | admin/Flowsheet | io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action | Manages flowsheet templates and configurations |
 | admin/ForwardingRules | io.github.carlos_emr.carlos.oscarLab.pageUtil.ForwardingRules2Action | Configures lab result forwarding rules |
 | admin/GroupPreference | io.github.carlos_emr.carlos.commn.web.GroupPreference2Action | Manages user group preferences and settings |
@@ -301,6 +300,7 @@ Electronic forms management and processing.
 | eform/manageEForm | io.github.carlos_emr.carlos.eform.actions.ManageEForm2Action | Manages electronic forms |
 | eform/removeEForm | io.github.carlos_emr.carlos.eform.actions.RemEForm2Action | Removes forms |
 | eform/restoreEForm | io.github.carlos_emr.carlos.eform.actions.RestoreEForm2Action | Restores deleted forms |
+| eform/searchLetterAddressee | io.github.carlos_emr.carlos.eform.actions.LetterAddresseeSearch2Action | Finds consultants for the addressee box of a Rich Text Letter |
 | eforms/delGroup | io.github.carlos_emr.carlos.eform.actions.DeleteGroup2Action | Deletes form groups |
 | eforms/removeFromGroup | io.github.carlos_emr.carlos.eform.actions.RemoveFromGroup2Action | Removes forms from groups |
 | eform/unRemoveEForm | io.github.carlos_emr.carlos.eform.actions.UnRemEForm2Action | Un-removes forms |
@@ -391,6 +391,8 @@ Hospital report management and integration.
 | Action Name | Class Name | Description |
 |-------------|------------|-------------|
 | hospitalReportManager/Display | io.github.carlos_emr.carlos.hospitalReportManager.HRMDisplayReport2Action | Displays hospital reports |
+| hospitalReportManager/ViewFetchReports | io.github.carlos_emr.carlos.integration.hrm.web.ViewFetchHrmReports2Action | Page on which a user with `_hrm` read fetches hospital reports at once and sees how that ended (Ontario) |
+| hospitalReportManager/FetchReports | io.github.carlos_emr.carlos.integration.hrm.web.FetchHrmReports2Action | Fetches hospital reports (POST-only; five minutes between two fetches by hand), then redirects to `ViewFetchReports` |
 | hospitalReportManager/HRMDownloadFile | io.github.carlos_emr.carlos.hospitalReportManager.HRMDownloadFile2Action | Downloads HRM files |
 | hospitalReportManager/hrmKeyUploader | io.github.carlos_emr.carlos.hospitalReportManager.HRMUploadKey2Action | Uploads HRM encryption keys |
 | hospitalReportManager/hrm | io.github.carlos_emr.carlos.hospitalReportManager.v2018.HRM2Action | Main HRM interface |
@@ -438,7 +440,7 @@ Laboratory result management and integration.
 
 | Action Name | Class Name | Description |
 |-------------|------------|-------------|
-| lab/CA/ALL/createLabLabel | io.github.carlos_emr.carlos.lab.ca.all.pageUtil.CreateLabLabel2Action | Creates lab labels for HL7 results |
+| lab/CA/ALL/createLabLabel | io.github.carlos_emr.carlos.lab.ca.all.web.CreateHl7LabLabel2Action | Sets the label of an HL7 result, or takes it off with `removeLabel=true` |
 | lab/CA/ALL/Forward | io.github.carlos_emr.carlos.mds.pageUtil.ReportReassign2Action | Forwards lab reports to providers |
 | lab/CA/ALL/insideLabUpload | io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUpload2Action | Uploads inside lab results |
 | lab/CA/ALL/oruR01Upload | io.github.carlos_emr.carlos.lab.ca.all.pageUtil.OruR01Upload2Action | Uploads ORU R01 lab messages |
@@ -572,7 +574,7 @@ Clinical encounter management and workflow.
 | encounter/displayDiagrams | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayDiagram2Action | Displays clinical diagrams |
 | encounter/displayDisease | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayDx2Action | Displays diagnoses |
 | encounter/displayDocuments | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayDocs2Action | Displays encounter documents |
-| encounter/displayEconsultation | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEconsult2Action | Displays e-consultations |
+| encounter/displayEconsultation | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEconsult2Action | Displays the imported eConsult reports, with links that open eConsult when its launch is configured; an empty answer when there is neither |
 | encounter/displayEForms | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEForm2Action | Displays electronic forms |
 | encounter/displayEHR | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEHR2Action | Displays electronic health records |
 | encounter/displayEpisodes | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEpisode2Action | Displays clinical episodes |

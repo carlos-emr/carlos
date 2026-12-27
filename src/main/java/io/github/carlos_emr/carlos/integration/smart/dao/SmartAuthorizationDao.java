@@ -118,6 +118,53 @@ public class SmartAuthorizationDao extends AbstractDaoImpl<SmartAuthorization> {
     }
 
     /**
+     * Revokes what an application holds now: its authorization codes and the grants it can still use. The
+     * refresh tokens it has used up are left out, so that the number counts connections.
+     *
+     * @param clientId String registered client identifier
+     * @param reason   String bounded reason code
+     * @param now      Instant current UTC instant
+     * @return int number of revoked rows
+     */
+    public int revokeByClientId(String clientId, String reason, Instant now) {
+        if (clientId == null || clientId.isBlank()) {
+            return 0;
+        }
+        // Acquire row locks before filtering exact-case clientId in Java (utf8mb4_general_ci ignores case)
+        // so concurrent refresh-token exchanges commit before the candidate set is finalized.
+        List<SmartAuthorization> matched = entityManager.createQuery(
+                "SELECT a FROM SmartAuthorization a "
+                        + "WHERE a.clientId = :clientId AND a.status IN (:issued, :active) "
+                        + "ORDER BY a.id ASC",
+                SmartAuthorization.class)
+                .setParameter("clientId", clientId)
+                .setParameter("issued", SmartAuthorization.STATUS_CODE_ISSUED)
+                .setParameter("active", SmartAuthorization.STATUS_ACTIVE)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .getResultList()
+                .stream()
+                .filter(a -> clientId.equals(a.getClientId()))
+                .toList();
+        if (matched.isEmpty()) {
+            return 0;
+        }
+        List<Long> ids = matched.stream().map(SmartAuthorization::getId).toList();
+        int updated = entityManager.createQuery(
+                "UPDATE SmartAuthorization a SET a.status = :revoked, a.revokedAt = :now, "
+                        + "a.revocationReason = :reason, a.lastUpdateDate = :now "
+                        + "WHERE a.id IN :ids AND a.status IN (:issued, :active)")
+                .setParameter("ids", ids)
+                .setParameter("issued", SmartAuthorization.STATUS_CODE_ISSUED)
+                .setParameter("active", SmartAuthorization.STATUS_ACTIVE)
+                .setParameter("revoked", SmartAuthorization.STATUS_REVOKED)
+                .setParameter("reason", reason)
+                .setParameter("now", now)
+                .executeUpdate();
+        matched.forEach(entityManager::detach);
+        return updated;
+    }
+
+    /**
      * Atomically consumes an active refresh token during rotation via compare-and-set.
      *
      * @param id  Long row primary key
@@ -226,29 +273,6 @@ public class SmartAuthorizationDao extends AbstractDaoImpl<SmartAuthorization> {
     }
 
     /**
-     * Revokes all active or issued SMART grants belonging to a specific OAuth2 {@code client_id}.
-     *
-     * @param clientId String OAuth2 client identifier
-     * @param reason   String non-PHI revocation reason token
-     * @param now      Instant current UTC instant
-     * @return int number of revoked rows
-     */
-    public int revokeByClientId(String clientId, String reason, Instant now) {
-        if (clientId == null || clientId.isBlank()) {
-            return 0;
-        }
-        return entityManager.createQuery(
-                "UPDATE SmartAuthorization a SET a.status = :revoked, a.revokedAt = :now, "
-                        + "a.revocationReason = :reason, a.lastUpdateDate = :now "
-                        + "WHERE a.clientId = :clientId AND a.status <> :revoked")
-                .setParameter("clientId", clientId.trim())
-                .setParameter("revoked", SmartAuthorization.STATUS_REVOKED)
-                .setParameter("reason", reason)
-                .setParameter("now", now)
-                .executeUpdate();
-    }
-
-    /**
      * Revokes all active or issued SMART grants bound to a specific patient {@code demographic_no}.
      *
      * @param demographicNo Integer target patient demographic number
@@ -287,7 +311,6 @@ public class SmartAuthorizationDao extends AbstractDaoImpl<SmartAuthorization> {
                 .setParameter("now", now)
                 .executeUpdate();
     }
-
     public int revokeByOneIdBrowserGrantId(Long oneIdBrowserGrantId, String reason, Instant now) {
         return entityManager.createQuery(
                 "UPDATE SmartAuthorization a SET a.status = :revoked, a.revokedAt = :now, "

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/MDSLabHL7Generator.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 157,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "0a16236b62dd71d0eafc959ba74f646c6fb733d3"
+    "executableLines": 35,
+    "lines": 100.0,
+    "instructions": 99.63235294117646,
+    "branches": 75.0,
+    "sourceBlob": "900d9652d74a1d019ce26e0a2d077aa3510a075d"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

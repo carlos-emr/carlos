@@ -102,14 +102,21 @@ class EctDisplayMeasurements2ActionPreviewUnitTest extends CarlosUnitTestBase {
     @DisplayName("should use catalogue keys and honour disabled flowsheets with or without Health Tracker")
     void shouldUseCatalogueKeys_whenStoredCodesDiffer(boolean trackerEnabled) {
         var security = createAndRegisterMock(SecurityInfoManager.class);
-        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
+        var privileges = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
+        var refusedRow = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
+        refusedRow.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("doctor", "_flowsheet.U9"));
+        refusedRow.setPrivilege("o");
+        org.mockito.Mockito.when(privileges.findByObjectNames(java.util.List.of("_flowsheet.U9")))
+                .thenReturn(java.util.List.of(refusedRow));
         var user = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+        org.mockito.Mockito.when(user.getLoggedInProviderNo()).thenReturn("999998");
         org.mockito.Mockito.when(security.hasPrivilege(org.mockito.ArgumentMatchers.eq(user),
                 org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq("r"),
                 org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
         org.mockito.Mockito.when(security.hasPrivilege(org.mockito.ArgumentMatchers.eq(user),
                 org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq("r"),
                 org.mockito.ArgumentMatchers.eq("101"))).thenReturn(true);
+        org.mockito.Mockito.when(security.hasPrivilege(user, "_flowsheet.U9", "r", "101")).thenReturn(false);
 
         var flowsheetDao = mock(FlowsheetDao.class);
         org.mockito.Mockito.when(flowsheetDao.findDisabledNames(java.util.List.of(
@@ -159,6 +166,12 @@ class EctDisplayMeasurements2ActionPreviewUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.when(flowsheetConfig.getDisplayName("copd")).thenReturn("COPD");
         org.mockito.Mockito.when(flowsheetConfig.getDisplayName("diab")).thenReturn("Diabetes");
         org.mockito.Mockito.when(flowsheetConfig.getDisplayName("prog_on")).thenReturn("Program Flowsheet");
+        var ownSheet = scopedFlowsheet("U7", "Own Sheet", true);
+        var untriggered = scopedFlowsheet("U8", "Not For This Diagnosis", false);
+        var refused = scopedFlowsheet("U9", "Refused Sheet", true);
+        org.mockito.Mockito.when(flowsheetConfig.getScopedFlowsheets("999998", 101,
+                java.util.Set.of("copd", "diab", "prog_on")))
+                .thenReturn(java.util.List.of(ownSheet, untriggered, refused));
 
         var panel = new NavBarDisplayDAO();
         var properties = org.mockito.Mockito.spy(CarlosProperties.getInstance());
@@ -193,7 +206,16 @@ class EctDisplayMeasurements2ActionPreviewUnitTest extends CarlosUnitTestBase {
             assertThat(titles).startsWith("Health Tracker");
             titles.remove(0);
         }
-        assertThat(titles).hasSize(4).startsWith("COPD", "Diabetes", "Program Flowsheet");
-        assertThat(titles.get(3)).startsWith("BP 122/78 ");
+        assertThat(titles).hasSize(5).startsWith("COPD", "Diabetes", "Program Flowsheet", "Own Sheet");
+        assertThat(titles.get(4)).startsWith("BP 122/78 ");
+    }
+
+    private static io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet scopedFlowsheet(
+            String name, String title, boolean triggered) {
+        var sheet = mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet.class);
+        org.mockito.Mockito.when(sheet.getName()).thenReturn(name);
+        org.mockito.Mockito.when(sheet.getDisplayName()).thenReturn(title);
+        org.mockito.Mockito.when(sheet.isTriggeredBy(org.mockito.ArgumentMatchers.any())).thenReturn(triggered);
+        return sheet;
     }
 }

@@ -171,6 +171,8 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         // binds to the int overload of hasPrivilege.
         lenient().when(securityInfoManager.hasPrivilege(any(), eq("_con"), org.mockito.ArgumentMatchers.anyString(), anyInt())).thenReturn(true);
         lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
+        lenient().when(consultationManager.getProfessionalSpecialist(7))
+                .thenReturn(new io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist());
         // REST saves verify the owning patient exists before any conversion or write.
         lenient().when(demographicDao.findForUpdate(DEMOGRAPHIC_NO))
                 .thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
@@ -1045,6 +1047,58 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         org.mockito.Mockito.verifyNoInteractions(demographicManager);
         verify(consultationManager, never()).saveConsultationRequest(any(), any());
         verify(consultationManager, never()).saveConsultRequestDoc(any(), any());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"true,", "true,8", "false,", "false,8"})
+    @DisplayName("should refuse a referring doctor without a number, or with an unknown one, before anything is stored")
+    void shouldRejectResponseSave_whenReferringDoctorIsUnknown(boolean newResponse, Integer doctor) {
+        var stored = storedResponse();
+        var submitted = responseSubmission(DEMOGRAPHIC_NO);
+        submitted.getReferringDoctor().setId(doctor);
+        if (newResponse) {
+            submitted.setId(null);
+        } else {
+            when(consultationManager.getResponse(loggedInInfo, 456)).thenReturn(stored);
+        }
+        var transaction = responseTransaction();
+
+        assertThatThrownBy(() -> service.saveResponse(submitted))
+                .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+
+        assertThat(stored.getPlan()).isEqualTo("original plan");
+        verify(consultationManager, never()).saveConsultationResponse(any(), any());
+        verify(consultationManager, never()).saveConsultResponseDoc(any(), any());
+        verify(transaction).rollback(any());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({",", "8,", "7,7"})
+    @DisplayName("should return a stored response with its referring doctor, or without one when there is none")
+    void shouldReturnTheResponse_withOrWithoutAReferringDoctor(Integer storedDoctor, Integer returnedDoctor) {
+        var stored = storedResponse();
+        stored.setDemographicNo(DEMOGRAPHIC_NO);
+        stored.setReferringDocId(storedDoctor);
+        when(consultationManager.getResponse(loggedInInfo, 456)).thenReturn(stored);
+        // As the entity manager does for a missing number.
+        lenient().when(consultationManager.getProfessionalSpecialist(null)).thenThrow(new IllegalArgumentException("id to load is required"));
+        lenient().when(consultationManager.getProfessionalSpecialist(7))
+                .thenReturn(new io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist(7));
+        ConsultationWebService reading = org.mockito.Mockito.spy(service);
+        org.mockito.Mockito.doReturn(List.of()).when(reading).getResponseAttachments(456, DEMOGRAPHIC_NO, true);
+        when(demographicManager.getDemographicWithExt(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(new Demographic());
+        for (String lookup : List.of("providerDao", "faxConfigDao", "userPropertyDAO")) {
+            ReflectionTestUtils.setField(reading, lookup, org.mockito.Mockito.mock(
+                    org.springframework.util.ReflectionUtils.findField(ConsultationWebService.class, lookup).getType()));
+        }
+        var clinics = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.ClinicDAO.class);
+        when(clinics.getClinic()).thenReturn(new io.github.carlos_emr.carlos.commn.model.Clinic());
+        ReflectionTestUtils.setField(reading, "clinicDAO", clinics);
+
+        ConsultationResponseTo1 response = reading.getResponse(456, null);
+
+        assertThat(response.getPlan()).isEqualTo("original plan");
+        assertThat(response.getReferringDoctor() == null ? null : response.getReferringDoctor().getId()).isEqualTo(returnedDoctor);
     }
 
     @Test

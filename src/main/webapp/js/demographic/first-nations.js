@@ -59,13 +59,18 @@ document.addEventListener('DOMContentLoaded', function () {
     // The editable fields are already rendered; no global focus handler is required.
 
 
-    document.getElementById('statusNum').addEventListener('blur', function () {
-        evaluateNumber(document.getElementById('statusNum').value);
+    // The First Nation answer follows the number only when the user changes the number: a patient
+    // without one, such as a non-status patient, keeps the recorded answer when the field is left.
+    var statusNumber = document.getElementById('statusNum');
+    var lastStatusNumber = statusNumber.value;
+    statusNumber.addEventListener('blur', function () {
+        evaluateNumber(statusNumber.value);
 
         var identity = document.querySelector("[name='aboriginal']");
-        if (identity && !identity.disabled) {
-            identity.value = document.getElementById('statusNum').value ? "Yes" : "";
+        if (identity && !identity.disabled && statusNumber.value !== lastStatusNumber) {
+            identity.value = statusNumber.value ? "Yes" : "";
         }
+        lastStatusNumber = statusNumber.value;
     });
 
     // Same guard, and it matters more here: an unguarded addEventListener on a

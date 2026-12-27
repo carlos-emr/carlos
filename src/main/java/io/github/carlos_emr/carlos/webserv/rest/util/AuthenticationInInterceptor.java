@@ -109,7 +109,7 @@ public class AuthenticationInInterceptor implements RestRequestFilter {
                 oscarLog.setAction(NOT_AUTHORIZED);
                 if (request != null) {
                     oscarLog.setContent(request.getRequestURL().toString());
-                    oscarLog.setData(request.getParameterMap().toString());
+                    oscarLog.setData(RestAuditIdentifiers.describe(request));
                 }
             } else {
                 String scope = decision == FailureAuditBudget.Decision.SUPPRESS_ADDRESS_FROM_NOW

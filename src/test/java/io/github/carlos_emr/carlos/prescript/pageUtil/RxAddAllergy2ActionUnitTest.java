@@ -836,6 +836,90 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         verify(mockRxPatient, times(2)).addAllergy(any(), any());
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"2024-02-30", "2024-04-31", "2023-02-29", "2024-13-45", "2024-00-10", "2024-05-00",
+            "2024-13", "2024-00", "0000", "0000-05-01", "2024/02/15", "2024-", "20240215", "2024-05-1x", "abcd", "12"})
+    @DisplayName("should refuse a start date that is not on the calendar, name the field and keep the saveToken usable")
+    void shouldRejectSave_whenStartDateIsNotOnTheCalendar(String startDate) throws Exception {
+        mockRequest.setParameter("saveToken", "11111111-2222-3333-4444-555555555555");
+        mockRequest.setParameter("startDate", startDate);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        assertThat(mockResponse.getHeader("X-Allergy-Invalid-Field")).isEqualTo("startDate");
+        verify(mockRxPatient, never()).addAllergy(any(), any());
+        logActionMock.verifyNoInteractions();
+
+        // The dialogue keeps its token: the corrected date is saved with it.
+        mockRequest.setParameter("startDate", "2024-03-01");
+        assertThat(new RxAddAllergy2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(mockRxPatient, times(1)).addAllergy(any(), any());
+    }
+
+    @ParameterizedTest(name = "{0} -> {1} ({2})")
+    @CsvSource({"2024-02-29, 2024-02-29, ", "2024-5-3, 2024-05-03, ", "2024-05, 2024-05, YYYY-MM",
+            "2024-5, 2024-05, YYYY-MM", "2019, 2019, YYYY", "'2019 ', 2019, YYYY"})
+    @DisplayName("should store a real start date with the precision it was typed in")
+    void shouldStoreStartDate_withItsTypedPrecision(String typed, String shown, String format) throws Exception {
+        mockRequest.setParameter("startDate", typed);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        org.mockito.ArgumentCaptor<Allergy> saved = org.mockito.ArgumentCaptor.forClass(Allergy.class);
+        verify(mockRxPatient).addAllergy(any(), saved.capture());
+        assertThat(saved.getValue().getStartDateFormatted()).isEqualTo(shown);
+        assertThat(saved.getValue().getStartDateFormat()).isEqualTo(format);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"abc", "12y", "-1", "1.5", "1234"})
+    @DisplayName("should refuse a new age of onset that is not a whole number of years")
+    void shouldRejectSave_whenAgeOfOnsetIsNotANumber(String ageOfOnset) throws Exception {
+        mockRequest.setParameter("ageOfOnset", ageOfOnset);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        assertThat(mockResponse.getHeader("X-Allergy-Invalid-Field")).isEqualTo("ageOfOnset");
+        verify(mockRxPatient, never()).addAllergy(any(), any());
+        logActionMock.verifyNoInteractions();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"0", "7", "102"})
+    @DisplayName("should store a numeric age of onset as typed")
+    void shouldStoreAgeOfOnset_whenItIsANumber(String ageOfOnset) throws Exception {
+        mockRequest.setParameter("ageOfOnset", ageOfOnset);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        org.mockito.ArgumentCaptor<Allergy> saved = org.mockito.ArgumentCaptor.forClass(Allergy.class);
+        verify(mockRxPatient).addAllergy(any(), saved.capture());
+        assertThat(saved.getValue().getAgeOfOnset()).isEqualTo(ageOfOnset);
+    }
+
+    @Test
+    @DisplayName("should keep an imported age of onset that an amendment leaves unchanged, and refuse another text")
+    void shouldKeepImportedAgeOfOnset_whenAmendmentLeavesItUnchanged() throws Exception {
+        Allergy original = new Allergy();
+        original.setAgeOfOnset("40s");
+        when(mockRxPatient.getAllergy(42)).thenReturn(original);
+        when(mockRxPatient.amendActiveAllergy(any(), any(), eq(42))).thenReturn(true);
+        mockRequest.setParameter("allergyToArchive", "42");
+
+        mockRequest.setParameter("ageOfOnset", "50s");
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        verify(mockRxPatient, never()).amendActiveAllergy(any(), any(), anyInt());
+
+        mockRequest.setParameter("ageOfOnset", "40s");
+        assertThat(new RxAddAllergy2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        org.mockito.ArgumentCaptor<Allergy> replacement = org.mockito.ArgumentCaptor.forClass(Allergy.class);
+        verify(mockRxPatient).amendActiveAllergy(any(), replacement.capture(), eq(42));
+        assertThat(replacement.getValue().getAgeOfOnset()).isEqualTo("40s");
+    }
+
     /**
      * Opens Rx for patient 123 in this session (per-patient Rx state, #3875) and seeds the
      * resolver's per-request patient cache with the mock, so no demographic lookup runs.

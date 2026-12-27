@@ -358,10 +358,11 @@
 			<property name="com.jaspersoft.studio.unit.height" value="px" />
 			<printWhenExpression><![CDATA[$P{c_plannedBirthAt36WksCopyHospital}.equals("X")]]></printWhenExpression>
 		</element>
-		<element kind="textField" uuid="8853aaa3-e689-4f0e-943d-0838bf4d0146" x="57" y="43" width="59" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
+		<!-- Two 6-point lines fit between the planned birth captions and the rule below. -->
+		<element kind="textField" uuid="8853aaa3-e689-4f0e-943d-0838bf4d0146" x="57" y="40" width="59" height="14" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{t_plannedBirthAt20Wks}]]></expression>
 		</element>
-		<element kind="textField" uuid="199f014a-5341-42b4-8167-7acc2eb4c56a" x="182" y="43" width="60" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
+		<element kind="textField" uuid="199f014a-5341-42b4-8167-7acc2eb4c56a" x="182" y="40" width="60" height="14" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{t_plannedBirthAt36Wks}]]></expression>
 		</element>
 		<element kind="textField" uuid="0f6ef9b7-c323-4269-8a3f-0c709b934fc9" x="308" y="43" width="51" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">

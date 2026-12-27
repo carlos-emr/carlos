@@ -36,6 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.test.annotation.Rollback;
 import org.springframework.test.context.TestPropertySource;
 
+import io.github.carlos_emr.carlos.log.LogActionTestHooks;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.mockito.MockitoAnnotations;
@@ -168,6 +169,9 @@ public abstract class CarlosTestBase {
         this.testInfo = testInfo;
         // Also rebind reused test instances after another test context ran.
         initializeSpringUtils();
+        // LogAction keeps the first audit DAO of the JVM. Without this, a mock left by an earlier class
+        // swallows the audit rows of this test. A subclass may still set its own DAO in @BeforeEach.
+        LogActionTestHooks.useOscarLogDao(null);
         MockitoAnnotations.openMocks(this);
 
         logger.info("Running test: {} in class: {}",

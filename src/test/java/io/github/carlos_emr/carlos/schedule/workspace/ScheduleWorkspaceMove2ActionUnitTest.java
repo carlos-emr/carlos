@@ -60,7 +60,7 @@ class ScheduleWorkspaceMove2ActionUnitTest {
     private static final ScheduleMoveValidator.Move MOVE = new ScheduleMoveValidator.Move(42, "1766300000000",
             SELF, null, OTHER,
             new ScheduleWallClock.Stored(LocalDate.of(2026, 12, 22), LocalTime.of(10, 30), LocalTime.of(10, 59)),
-            Set.of());
+            Set.of(), Set.of());
 
     private SecurityInfoManager security;
     private ScheduleMoveValidator validator;

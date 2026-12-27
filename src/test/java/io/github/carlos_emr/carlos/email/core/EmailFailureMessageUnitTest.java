@@ -33,6 +33,10 @@ import java.util.Properties;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import io.github.carlos_emr.carlos.utility.EmailSendingException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -86,6 +90,25 @@ class EmailFailureMessageUnitTest {
                 // Formats in that locale and ends with the reference (catches unbalanced braces).
                 assertThat(EmailFailureMessage.format(Locale.forLanguageTag(locale.replace('_', '-')), key, "FAKE-ref"))
                         .as("%s %s formatted", locale, key).endsWith(" FAKE-ref").doesNotContain("{");
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(EmailSendingException.Reason.class)
+    @DisplayName("should say what to do after a failed send in every shipped locale, without the mail service's words")
+    void shouldWordTheEndOfASend_inEveryLocale(EmailSendingException.Reason reason) {
+        var failure = new EmailSendingException(reason, 550, "FAKE words of a mail service", null);
+        String english = EmailFailureMessage.ofSend(null, failure);
+
+        assertThat(english).isEqualTo(EmailFailureMessage.ofSend(Locale.ENGLISH, failure)).isNotBlank();
+        for (String locale : LOCALES) {
+            String text = EmailFailureMessage.ofSend(Locale.forLanguageTag(locale.replace('_', '-')), failure);
+            assertThat(text).as("%s in %s", reason, locale).doesNotContain("FAKE").doesNotContain("{");
+            assertThat(text.contains("550")).as("%s in %s names the code", reason, locale)
+                    .isEqualTo(reason == EmailSendingException.Reason.REFUSED);
+            if (!"en".equals(locale)) {
+                assertThat(text).as("%s in %s", reason, locale).isNotEqualTo(english);
             }
         }
     }

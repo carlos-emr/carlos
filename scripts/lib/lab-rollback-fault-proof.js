@@ -92,7 +92,7 @@ function createFaultReceipt(directory, intent) {
   };
 }
 
-/** Validate only the two actual errors caused by this recorded owned negative request. */
+/** Validate only the one actual error caused by this recorded owned negative request. */
 function verifyOwnedFaultWindow(text, receipt, expectedSources, auditText) {
   assert.deepEqual(Object.keys(expectedSources || {}).sort(), ['handlerSourceSha256','helperSourceSha256','testSourceSha256','wrapperSourceSha256']);
   for (const key of ['testSourceSha256','helperSourceSha256','handlerSourceSha256','wrapperSourceSha256']) {
@@ -100,13 +100,10 @@ function verifyOwnedFaultWindow(text, receipt, expectedSources, auditText) {
     assert.equal(receipt[key], expectedSources[key], 'Fault receipt source differs from the reviewed source');
   }
   const auditLines = String(auditText || '').trim().split(/\r?\n/);
-  assert.equal(auditLines.length, 3, 'The raw strict audit must contain only the exact two fault signatures and summary');
-  const auditSourceLines = auditLines.slice(0, 2).map(line => {
-    const match = /^UNKNOWN\s+1\s+ERROR handlers\.CMLHandler \(CMLHandler\.java:(96|97)\) @AbstractDaoImpl\.persist :: org\.hibernate\.exception\.GenericJDBCException java\.sql\.SQLException$/.exec(line);
-    assert(match, 'Unrelated strict audit signatures cannot be accounted');return match[1];
-  });
-  assert.deepEqual(auditSourceLines.sort(), ['96','97']);
-  assert.match(auditLines[2], /^FAIL server log audit: 2 unexplained signature\(s\), 0 known, 2 event\(s\) since [0-9 :\-]+ UTC$/);
+  assert.equal(auditLines.length, 2, 'The raw strict audit must contain only the exact fault signature and summary');
+  assert.match(auditLines[0], /^UNKNOWN\s+1\s+ERROR handlers\.CMLHandler \(CMLHandler\.java:97\) @MariaDbCompatibilityDriver\$JdbcHandler\.invokeNative :: org\.hibernate\.exception\.JDBCConnectionException java\.sql\.SQLTransientConnectionException$/,
+    'Unrelated strict audit signatures cannot be accounted');
+  assert.match(auditLines[1], /^FAIL server log audit: 1 unexplained signature\(s\), 0 known, 1 event\(s\) since [0-9 :\-]+ UTC$/);
   const completedFields = ['schemaVersion','databaseMessage','triggerName','accession','testSourceSha256','helperSourceSha256',
     'handlerSourceSha256','wrapperSourceSha256','payloadSha256','logTimeZone','intentWrittenAt','requests','triggerSqlSha256',
     'expectedTriggerBodySha256','observedTriggerBodySha256','observedTriggerScope','logCursorBeforeFault','logSource',
@@ -148,17 +145,12 @@ function verifyOwnedFaultWindow(text, receipt, expectedSources, auditText) {
   const request = receipt.requests.fault;
   assert(!/HHH000099|hibernate\.AssertionFailure|has a null identifier/.test(text), 'Poisoned-session errors remain failures');
   const errors = faultErrorRecords(text, MESSAGE);
-  assert.equal(errors.length, 2, 'Only two exact intentional CML error events are permitted');
-  const lines = [];
-  for (const event of errors) {
-    const line = /^handlers\.CMLHandler \(CMLHandler\.java:(96|97)\) - /.exec(event[2]);
-    assert(line, 'Unrelated error logger/source must remain a strict failure');lines.push(line[1]);
-    assert(event[3].startsWith('org.hibernate.exception.GenericJDBCException:'));
-    assert(event[3].includes('[' + MESSAGE + ']') && event[3].includes('java.sql.SQLException: ' + MESSAGE));
-    const at = Date.parse(event[1].replace(' ', 'T').replace(',', '.') + 'Z');
-    assert(at >= Date.parse(request.startedAt) && at <= Date.parse(request.finishedAt), 'Error falls outside actual failed request');
-  }
-  assert.deepEqual(lines.sort(), ['96', '97']);
-  return {intentionalFaultEvents: 2, allOtherErrorsRefused: true, rawStrictAuditUnmodified: true};
+  assert.equal(errors.length, 1, 'Only the one exact intentional CML error event is permitted');
+  const [event] = errors;
+  assert(/^handlers\.CMLHandler \(CMLHandler\.java:97\) - \[lab-upload [a-f0-9-]{36}\] Could not upload message: *$/.test(event[2]),
+    'Unrelated error logger/source must remain a strict failure');
+  const at = Date.parse(event[1].replace(' ', 'T').replace(',', '.') + 'Z');
+  assert(at >= Date.parse(request.startedAt) && at <= Date.parse(request.finishedAt), 'Error falls outside actual failed request');
+  return {intentionalFaultEvents: 1, allOtherErrorsRefused: true, rawStrictAuditUnmodified: true};
 }
 module.exports = {normalize, createFaultReceipt, verifyOwnedFaultWindow, ownedTriggerStatements, observeOwnedTrigger, dropOwnedTrigger, sha};

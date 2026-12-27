@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "0cbce1a8b340ba68931f4208aa2767bfb89e2b0fcb775a935a5b00542f6cf478",
+ "migration_sha256": "55f322b747f261efb329b4d54a388b5cb025d7ed443a79298ac50342df7848d2",
  "province": "bc",
  "schema": {
   "checks": [
@@ -3791,6 +3791,18 @@
     null,
     null,
     1
+   ],
+   [
+    "HRMDocument",
+    "independent",
+    "tinyint(1)",
+    "NO",
+    "0",
+    "INVISIBLE",
+    null,
+    null,
+    null,
+    26
    ],
    [
     "HRMDocument",
@@ -9927,7 +9939,7 @@
    [
     "billing_history",
     "amount_received",
-    "varchar(7)",
+    "varchar(10)",
     "NO",
     "''",
     "",
@@ -26403,7 +26415,7 @@
    [
     "eform_values",
     "var_name",
-    "varchar(30)",
+    "varchar(255)",
     "NO",
     "''",
     "",
@@ -187151,6 +187163,18 @@
     null,
     null,
     3
+   ],
+   [
+    "ticklerdocs",
+    "eform_follow_up",
+    "tinyint(1)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    11
    ],
    [
     "ticklerdocs",

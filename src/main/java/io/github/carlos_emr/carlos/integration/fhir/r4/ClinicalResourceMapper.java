@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.fhir.r4;
 
+import org.hl7.fhir.r4.model.Coding;
+import org.hl7.fhir.r4.model.StringType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -68,8 +70,19 @@ public final class ClinicalResourceMapper {
         patient.setId(String.valueOf(demo.getDemographicNo()));
         String hin = demo.getHin() == null ? "" : demo.getHin().replaceAll("[^0-9A-Za-z]", "");
         if (!hin.isEmpty()) {
-            CanadianIdentifierSystems.forHealthCardType(demo.getHcType()).ifPresent(system ->
-                    patient.addIdentifier(new Identifier().setSystem(system).setValue(hin)));
+            // An unknown issuer leaves system unset. The chart still owns the recorded number.
+            var system = CanadianIdentifierSystems.forHealthCardType(demo.getHcType());
+            Identifier number = new Identifier().setValue(hin);
+            system.ifPresent(number::setSystem);
+            number.setType(new CodeableConcept().addCoding(new Coding()
+                    .setSystem("http://terminology.hl7.org/CodeSystem/v2-0203").setCode("JHN"))
+                    .setText("Health card number"));
+            if (system.isPresent() && system.equals(CanadianIdentifierSystems.forHealthCardType("ON"))
+                    && demo.getVer() != null && !demo.getVer().isBlank()) {
+                number.addExtension("http://ehealthontario.ca/fhir/StructureDefinition/ext-id-health-card-version-code",
+                        new StringType(demo.getVer().trim()));
+            }
+            patient.addIdentifier(number);
         }
         var name = patient.addName();
         if (demo.getLastName() != null && !demo.getLastName().isBlank()) {

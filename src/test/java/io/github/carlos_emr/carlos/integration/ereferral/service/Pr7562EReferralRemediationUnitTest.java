@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.service;
 
+import org.mockito.ArgumentCaptor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -436,7 +437,7 @@ class Pr7562EReferralRemediationUnitTest {
         ActionContext.of().bind();
         ServletActionContext.setRequest(postReq);
         try {
-            // ConvertEConsultToReferral2Action runs locked TX and skips staging for non-https URL.
+            // The local conversion is recorded, but no delivery can be queued for a relative route.
             MockHttpServletResponse r1 = new MockHttpServletResponse();
             ServletActionContext.setResponse(r1);
             ConvertEConsultToReferral2Action conv = new ConvertEConsultToReferral2Action(
@@ -446,13 +447,19 @@ class Pr7562EReferralRemediationUnitTest {
             assertThat(r1.getStatus()).isEqualTo(303);
             assertThat(txCommits.get()).isEqualTo(1);
             verify(reqDao).findByFhirServiceRequestIdForUpdate("FAKE-sr-mut");
-            verify(msgLogDao, never()).persist(any());
+            var history = ArgumentCaptor.forClass(EReferralMessageLog.class);
+            verify(msgLogDao).persist(history.capture());
+            assertThat(history.getValue().getOutcome()).isEqualTo(EReferralMessageLog.OUTCOME_CANCELLED);
+            assertThat(history.getValue().getSourceEndpoint()).isEmpty();
+            assertThat(history.getValue().getNextRetryAt()).isNull();
+            org.mockito.Mockito.clearInvocations(msgLogDao);
 
             // ReconcileEReferralCorrection2Action runs locked TX and skips staging for non-https URL.
             MockHttpServletResponse r2 = new MockHttpServletResponse();
             ServletActionContext.setResponse(r2);
-            ReconcileEReferralCorrection2Action rec = new ReconcileEReferralCorrection2Action(
-                    sec, onAvail, reqDao, workflow);
+            ReconcileEReferralCorrection2Action rec = new ReconcileEReferralCorrection2Action(sec, onAvail, reqDao,
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService.class),
+                    null, workflow);
             reqRow.beginCorrectionReview();
             reqRow.setPayloadJson("""
                     {"resourceType":"Bundle","type":"message","entry":[
@@ -489,7 +496,10 @@ class Pr7562EReferralRemediationUnitTest {
             ServletActionContext.setResponse(r4);
             conv.execute();
             assertThat(r4.getStatus()).isEqualTo(303);
-            verify(msgLogDao).persist(any(EReferralMessageLog.class));
+            verify(msgLogDao).persist(history.capture());
+            assertThat(history.getValue().getOutcome()).isEqualTo(EReferralMessageLog.OUTCOME_RETRY_PENDING);
+            assertThat(history.getValue().getSourceEndpoint()).isEqualTo(relativeCfg.getPccgEndpointUrl());
+            assertThat(history.getValue().getNextRetryAt()).isNotNull();
         } finally {
             ActionContext.clear();
         }

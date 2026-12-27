@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/Utilities.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 112,
-    "lines": 78.57,
-    "instructions": 85.5,
+    "executableLines": 4,
+    "lines": 100.0,
+    "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "e0621cebcb7b6ca01789e6a57607ce16986cd7d0"
+    "sourceBlob": "4cfb0a97204d57d448984ac09071530936ddf791"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

@@ -37,6 +37,8 @@ import java.io.InputStreamReader;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Hashtable;
@@ -61,6 +63,7 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.Recommendation;
@@ -343,6 +346,14 @@ public class MeasurementFlowSheet {
     }
 
     /**
+     * @param dxCodes a patient's diagnosis codes, in {@code "codingSystem:code"} format
+     * @return whether one of them triggers this flowsheet
+     */
+    public boolean isTriggeredBy(Collection<?> dxCodes) {
+        return dxTriggers != null && Arrays.stream(dxTriggers).anyMatch(dxCodes::contains);
+    }
+
+    /**
      * Returns the array of program-based triggers for this flowsheet.
      *
      * @return String[] array of program identifiers, or {@code null} if none configured
@@ -584,6 +595,24 @@ public class MeasurementFlowSheet {
                 FlowSheetItem item = getFlowSheetItem(id);
                 return item != null && !item.isHide();
             })
+            .collect(Collectors.toList());
+    }
+
+    /**
+     * The items this patient's flowsheet shows, in display order: the visible ones without an item
+     * a rule hides for the patient (by sex or age, for example), and without a measurement whose
+     * type the clinic does not have, which can be neither shown nor entered.
+     *
+     * @param mi the patient's information after {@link #getMessages(MeasurementInfo)} ran the rules
+     * @return the item names in display order
+     */
+    public List<String> getDisplayedMeasurementList(MeasurementInfo mi) {
+        EctMeasurementTypeBeanHandler measurementTypes = new EctMeasurementTypeBeanHandler();
+        return getVisibleMeasurementList()
+            .stream()
+            .filter(id -> !mi.getHidden(id))
+            .filter(id -> getFlowSheetItem(id).getMeasurementType() == null
+                    || measurementTypes.getMeasurementType(id) != null)
             .collect(Collectors.toList());
     }
 
@@ -1247,12 +1276,17 @@ public class MeasurementFlowSheet {
      * Returns the CSS colour value for a given indicator severity key.
      *
      * @param key String the indicator key (e.g., "HIGH", "LOW")
-     * @return String the CSS colour value, or {@code null} if the key is not found or is {@code null}
+     * @return String the CSS colour value, or {@code null} if the key is not found or is {@code null}.
+     *         A numbered strength ("HIGH 1") without a colour of its own has the colour of the plain one
      */
     public String getIndicatorColour(String key) {
         String ret = null;
         if (key != null) {
             ret = indicatorHash.get(key);
+            if (ret == null) {
+                // Copies made in the flowsheet manager keep the colours their template had at that time.
+                ret = indicatorHash.get(key.replaceFirst(" \\d+$", ""));
+            }
         }
         return ret;
     }

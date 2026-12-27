@@ -291,6 +291,8 @@ async function checkCompactSaveAndIssueHistory(s, { fixture }) {
       await h.gotoApp(page, config.baseUrl, `/encounter/IncomingEncounter?${new URLSearchParams({ demographicNo: patients[0].id,
         providerNo: writer.providerNo, programId: program })}`);
       await waitForNavbars(page, 90000);
+      // The notes and their editor come on their own request, which can end after the side boxes have loaded.
+      await page.locator('#caseManagementEntryForm textarea').first().waitFor({ state: 'attached' });
       await page.waitForFunction(() => !window.autoSaveXhr && !window.autoSaveOperation);
       await page.evaluate(() => clearAutoSaveTimer());
       tokens.push(await page.locator('#caseManagementEntryForm input[name="chartContext"]').inputValue());

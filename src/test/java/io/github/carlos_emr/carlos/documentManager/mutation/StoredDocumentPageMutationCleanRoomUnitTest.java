@@ -394,6 +394,8 @@ class StoredDocumentPageMutationCleanRoomUnitTest extends CarlosUnitTestBase {
 
         Document doc = activeDocument(46, "doc46.pdf", 3);
         doc.setDocdesc("Original Source Description");
+        doc.setDoccreator("900001");
+        doc.setResponsible("900002");
         doc.setDoctype("consult");
         doc.setSource("fax-line");
         doc.setProgramId(17);
@@ -454,6 +456,8 @@ class StoredDocumentPageMutationCleanRoomUnitTest extends CarlosUnitTestBase {
         assertThat(created.getDescription()).doesNotContain("Original Source Description");
         assertThat(created.getType()).isEmpty();
         assertThat(created.getSource()).isEmpty();
+        assertThat(created.getCreatorId()).isEqualTo("999998");
+        assertThat(created.getResponsibleId()).as("the creator of the source document (FR-SPL-6)").isEqualTo("900001");
         assertThat(created.getDocPublic()).isEqualTo("0");
         assertThat(created.getContentType()).isEqualTo("application/pdf");
         assertThat(created.getProgramId()).isEqualTo(17);

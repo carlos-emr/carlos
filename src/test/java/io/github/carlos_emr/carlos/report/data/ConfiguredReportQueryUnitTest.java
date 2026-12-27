@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.report.data;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
@@ -31,11 +32,13 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 /** Exercises detached metadata, null and whitespace compatibility, budgets, and cleanup on failure. */
 @Tag("unit")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class ConfiguredReportQueryUnitTest {
     @Test
     void shouldPreserveLabelsNullsAndRawText_whenDetachingReportRows() throws Exception {

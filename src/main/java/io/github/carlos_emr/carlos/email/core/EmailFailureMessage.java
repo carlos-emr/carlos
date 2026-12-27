@@ -27,12 +27,18 @@ import java.util.MissingResourceException;
 import java.util.ResourceBundle;
 import java.util.UUID;
 
+import io.github.carlos_emr.carlos.utility.EmailSendingException;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
+
 /**
  * The generic message staff see when an email's attachments could not be prepared.
  *
  * <p>The underlying exception's text can name files or repeat document content, so it goes
  * neither to the page nor to the log. Instead each failure gets a reference: the log line records
  * it with the exception's class, and the page shows it, so an administrator can match the two.</p>
+ *
+ * <p>{@link #ofSend} words a failed or unconfirmed send in the same way: a mail server's reply can name
+ * the patient's address, so only its code is shown and stored.</p>
  *
  * @since 2026-10-08
  */
@@ -52,6 +58,27 @@ public final class EmailFailureMessage {
     /** @return a fresh reference for one failure: random, so it carries nothing from the request */
     public static String newReference() {
         return UUID.randomUUID().toString();
+    }
+
+    /**
+     * @param locale the reader's locale, or null for English
+     * @param failure the end of an attempt to send an email
+     * @return what staff can do now, without the words of the mail service
+     */
+    public static String ofSend(Locale locale, EmailSendingException failure) {
+        if (failure.getReason() == null) {
+            return failure.getMessage();
+        }
+        String key = "email.compose.msg." + switch (failure.getReason()) {
+            case UNREACHABLE -> "serviceUnreachable";
+            case SIGN_IN_REFUSED -> "serviceRefusedSignIn";
+            case REFUSED -> "serviceRefusedEmail";
+            case UNCONFIRMED -> "deliveryUnconfirmed";
+            case OTHER -> "sendingFailed";
+        };
+        Locale reader = locale == null ? Locale.ENGLISH : locale;
+        return new MessageFormat(LocaleUtils.getMessage(reader, key), reader)
+                .format(new Object[] {String.valueOf(failure.getReplyCode())});
     }
 
     /**

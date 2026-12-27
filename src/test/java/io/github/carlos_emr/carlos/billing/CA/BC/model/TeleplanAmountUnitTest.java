@@ -32,6 +32,7 @@ class TeleplanAmountUnitTest {
         assertThat(TeleplanAmount.isUnparsed(stored)).isFalse();
         assertThat(TeleplanAmount.knownOrZero(stored)).isEqualTo(new BigDecimal(dollars));
         assertThat(TeleplanAmount.dollars(stored)).isEqualTo("$" + dollars);
+        assertThat(TeleplanAmount.plain(stored)).isEqualTo(dollars);
         assertThat(TeleplanAmount.dollarsOrMark(stored)).isEqualTo("$" + dollars);
     }
 
@@ -42,6 +43,7 @@ class TeleplanAmountUnitTest {
         assertThat(TeleplanAmount.known(stored)).isEqualTo(new BigDecimal("0.00"));
         assertThat(TeleplanAmount.isUnparsed(stored)).isFalse();
         assertThat(TeleplanAmount.dollars(stored)).isEqualTo("$0.00");
+        assertThat(TeleplanAmount.plain(stored)).isEqualTo("0.00");
         assertThat(TeleplanAmount.unparsedNote("", stored)).isNull();
     }
 
@@ -52,6 +54,7 @@ class TeleplanAmountUnitTest {
         assertThat(TeleplanAmount.isUnparsed(null)).isFalse();
         assertThat(TeleplanAmount.unparsedCount((String) null)).isZero();
         assertThat(TeleplanAmount.dollarsOrMark(null)).isEqualTo("$0.00");
+        assertThat(TeleplanAmount.plain(null)).isEqualTo("0.00");
     }
 
     @ParameterizedTest
@@ -66,6 +69,7 @@ class TeleplanAmountUnitTest {
         // Totals add nothing for it; the cell and the note show it is not an amount.
         assertThat(TeleplanAmount.knownOrZero(stored)).isEqualByComparingTo(BigDecimal.ZERO);
         assertThat(TeleplanAmount.dollars(stored)).isEqualTo("Unparsed Teleplan amount: " + stored);
+        assertThat(TeleplanAmount.plain(stored)).isEqualTo("Unparsed Teleplan amount: " + stored);
         assertThat(TeleplanAmount.dollarsOrMark(stored)).isEqualTo("?");
         assertThat(TeleplanAmount.unparsedNote("", stored)).isEqualTo("Unparsed Teleplan amount: " + stored);
     }

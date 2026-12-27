@@ -507,21 +507,27 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
     }
 
     @Override
+    public List<Provider> getProvidersByPractitionerNo(String practitionerNo) {
+        if (practitionerNo == null || practitionerNo.isBlank()) {
+            return List.of();
+        }
+        String sSQL = "From Provider p where p.practitionerNo=?1 order by p.providerNo";
+        return (List<Provider>) JpqlQueryHelper.find(entityManager(), sSQL, practitionerNo);
+    }
+
+    @Override
     public Provider getProviderByPractitionerNo(String practitionerNo) {
-        if (practitionerNo == null || practitionerNo.length() <= 0) {
-            return null;
+        return soleOrSoleActive(getProvidersByPractitionerNo(practitionerNo));
+    }
+
+    /** The first of several rows would be a guess, and the caller acts on it as if the number had settled it. */
+    private static Provider soleOrSoleActive(List<Provider> sameNumber) {
+        List<Provider> candidates = sameNumber;
+        if (candidates.size() > 1) {
+            candidates = candidates.stream().filter(provider -> "1".equals(provider.getStatus())).toList();
+            log.warn("Several provider records share one licence number; {} of them are active", candidates.size());
         }
-
-        String sSQL = "From Provider p where p.practitionerNo=?1";
-        List<Provider> providerList = (List<Provider>) JpqlQueryHelper.find(entityManager(), sSQL, practitionerNo);
-
-        if (providerList.size() > 1) {
-            log.warn("Found more than 1 providers with practitionerNo=" + practitionerNo);
-        }
-        if (providerList.size() > 0)
-            return providerList.get(0);
-
-        return null;
+        return candidates.size() == 1 ? candidates.get(0) : null;
     }
 
     @Override
@@ -542,15 +548,7 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
         Map<String, Object> params = new HashMap<>();
         params.put("types", Arrays.asList(practitionerNoTypes));
         params.put("practNo", practitionerNo);
-        List<Provider> providerList = (List<Provider>) JpqlQueryHelper.find(entityManager(), sSQL, params);
-
-        if (providerList.size() > 1) {
-            log.warn("Found more than 1 providers with practitionerNo=" + practitionerNo);
-        }
-        if (providerList.size() > 0)
-            return providerList.get(0);
-
-        return null;
+        return soleOrSoleActive((List<Provider>) JpqlQueryHelper.find(entityManager(), sSQL, params));
     }
 
     @Override
@@ -601,8 +599,8 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
 
     @Override
     @NativeSql({"provider"})
-    @SuppressFBWarnings(value = "SQL_INJECTION_JPA", justification = "Only server-owned charset identifiers validated by cdsNameCharsets enter SQL structure; source names remain bound parameters")
-    // Charset identifiers come only from bounded schema metadata validated as [A-Za-z0-9_]{1,64}; names are bound values.
+    @SuppressFBWarnings(value = "SQL_INJECTION_JPA", justification = "Only server-owned charset and collation identifiers validated by cdsNameCharsets enter SQL structure; source names remain bound parameters")
+    // Charset and collation identifiers come only from bounded schema metadata validated as [A-Za-z0-9_]{1,64}; names are bound values.
     @SuppressWarnings("java:S2077")
     public List<String> findCdsProviderNosByExactName(String firstName, String lastName) {
         if (!cdsUsesMysqlTextSemantics()) {
@@ -615,8 +613,8 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
         }
         CdsNameCharsets charsets = cdsNameCharsets();
         return entityManager().createNativeQuery("select provider_no from provider where provider_no <> '-1' "
-                + "and first_name=CONVERT(:first USING " + charsets.first() + ") "
-                + "and last_name=CONVERT(:last USING " + charsets.last() + ") "
+                + "and first_name=CONVERT(:first USING " + charsets.first() + ") COLLATE " + charsets.firstCollation() + " "
+                + "and last_name=CONVERT(:last USING " + charsets.last() + ") COLLATE " + charsets.lastCollation() + " "
                 + "and CAST(CONVERT(first_name USING utf8mb4) AS BINARY) = CAST(CONVERT(:first USING utf8mb4) AS BINARY) "
                 + "and CAST(CONVERT(last_name USING utf8mb4) AS BINARY) = CAST(CONVERT(:last USING utf8mb4) AS BINARY) "
                 + "order by provider_no", String.class)
@@ -632,7 +630,11 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
         throw new IllegalStateException("Unsupported database dialect for exact CDS provider matching");
     }
 
-    private record CdsNameCharsets(String first, String last) { }
+    /**
+     * The character set and collation of the two name columns. A converted value has the server's default collation of
+     * its character set, which MariaDB 11.4 refuses to compare with the migrated name columns.
+     */
+    private record CdsNameCharsets(String first, String firstCollation, String last, String lastCollation) { }
     private final AtomicReference<CdsNameCharsets> cdsNameCharsets = new AtomicReference<>();
 
     /** Deployment schema metadata is bounded and immutable for the lifetime of this DAO. */
@@ -642,21 +644,23 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
         synchronized (this) {
             result = cdsNameCharsets.get();
             if (result != null) return result;
-            List<?> metadata = entityManager().createNativeQuery("select COLUMN_NAME,CHARACTER_SET_NAME "
+            List<?> metadata = entityManager().createNativeQuery("select COLUMN_NAME,CHARACTER_SET_NAME,COLLATION_NAME "
                     + "from information_schema.COLUMNS where TABLE_SCHEMA=DATABASE() and TABLE_NAME='provider' "
                     + "and COLUMN_NAME in ('first_name','last_name')").setMaxResults(3).getResultList();
-            String first = null, last = null;
+            String first = null, firstCollation = null, last = null, lastCollation = null;
             for (Object item : metadata) {
                 Object[] row = (Object[]) item;
                 String name = row[0].toString(), charset = row[1] == null ? "" : row[1].toString();
-                // Only server-owned charset identifiers enter SQL structure; source names remain bound values.
-                if (!charset.matches("[A-Za-z0-9_]{1,64}")) throw new IllegalStateException("Unsupported provider name character set");
-                if (name.equals("first_name") && first == null) first = charset;
-                else if (name.equals("last_name") && last == null) last = charset;
+                String collation = row[2] == null ? "" : row[2].toString();
+                // Only server-owned charset and collation identifiers enter SQL structure; source names remain bound values.
+                if (!charset.matches("[A-Za-z0-9_]{1,64}") || !collation.matches("[A-Za-z0-9_]{1,64}"))
+                    throw new IllegalStateException("Unsupported provider name character set or collation");
+                if (name.equals("first_name") && first == null) { first = charset; firstCollation = collation; }
+                else if (name.equals("last_name") && last == null) { last = charset; lastCollation = collation; }
                 else throw new IllegalStateException("Ambiguous provider name column metadata");
             }
             if (metadata.size() != 2 || first == null || last == null) throw new IllegalStateException("Missing provider name column metadata");
-            result = new CdsNameCharsets(first, last);
+            result = new CdsNameCharsets(first, firstCollation, last, lastCollation);
             cdsNameCharsets.set(result);
             return result;
         }

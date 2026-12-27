@@ -125,16 +125,21 @@ public class EReferralWorkflowService {
             EReferralRequest request, String providerNo, LocalDateTime now, String headerPrefix,
             EReferralEventCode event, String operation) {
         String correlationId = UUID.randomUUID().toString();
-        if (configDao.findSingleton().flatMap(EReferralConfig::directPartnerEndpoint).isPresent()) {
+        Optional<String> endpoint = configDao.findSingleton().flatMap(EReferralConfig::directPartnerEndpoint);
+        boolean deliver = endpoint.isPresent();
+        // A local conversion is part of the referral history even without an outbound endpoint.
+        if (deliver || EReferralMessageLog.CONVERSION_HEADER_PREFIX.equals(headerPrefix)) {
             EReferralMessageLog staged = new EReferralMessageLog();
             staged.setMessageHeaderId(headerPrefix + UUID.randomUUID());
             staged.setEventCode(event.getCode());
             staged.setDirection(EReferralMessageLog.DIRECTION_OUTBOUND);
             staged.setServiceRequestRef(request.getFhirServiceRequestId());
             staged.setCorrelationId(correlationId);
-            staged.setOutcome(EReferralMessageLog.OUTCOME_RETRY_PENDING);
+            endpoint.ifPresent(staged::setPartnerAddress);
+            staged.setOutcome(deliver ? EReferralMessageLog.OUTCOME_RETRY_PENDING
+                    : EReferralMessageLog.OUTCOME_CANCELLED);
             staged.setRetryCount(0);
-            staged.setNextRetryAt(now);
+            staged.setNextRetryAt(deliver ? now : null);
             staged.setDeadLettered(false);
             staged.setCreatedAt(now);
             staged.setLastUpdateUser(providerNo);

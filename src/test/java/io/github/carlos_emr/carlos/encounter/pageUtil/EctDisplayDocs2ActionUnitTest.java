@@ -5,6 +5,7 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
@@ -40,7 +41,12 @@ class EctDisplayDocs2ActionUnitTest {
         UserPropertyDAO preferences = mock(UserPropertyDAO.class);
         LoggedInInfo viewer = mock(LoggedInInfo.class);
         when(viewer.getLoggedInProviderNo()).thenReturn("viewer");
-        when(security.hasPrivilege(viewer, "_edoc", "r", null)).thenReturn(true);
+        // A reader of the eConsult box: the eConsult report is listed there, not here.
+        when(security.isAllowedAccessToPatientRecord(viewer, 1)).thenReturn(true);
+        when(security.hasPrivilege(viewer, "_con", "r", "1")).thenReturn(true);
+        for (String object : List.of("_con", "_edoc", "_newCasemgmt.documents")) {
+            when(security.hasPrivilege(viewer, object, "r", null)).thenReturn(true);
+        }
         if (storedValue != null) {
             UserProperty property = new UserProperty();
             property.setValue(storedValue);
@@ -63,6 +69,7 @@ class EctDisplayDocs2ActionUnitTest {
              MockedStatic<EDocUtil> docs = mockStatic(EDocUtil.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(preferences);
+            spring.when(() -> SpringUtils.getBean(SecObjPrivilegeDao.class)).thenReturn(mock(SecObjPrivilegeDao.class));
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
             docs.when(() -> EDocUtil.listDocs(viewer, "demographic", "1", null,
                     EDocUtil.PRIVATE, EDocUtil.EDocSort.OBSERVATIONDATE, "active")).thenReturn(documents);
@@ -83,6 +90,40 @@ class EctDisplayDocs2ActionUnitTest {
             assertThat(dao.getItem(1).getFolder()).isEqualTo(grouped ? "consult" : "");
             assertThat(dao.getItem(2).getFolder()).isEqualTo(grouped ? "encounter.LeftNavBar.docs.otherFolder" : "");
             verify(preferences).getProp("viewer", UserProperty.ECHART_GROUP_DOCUMENTS_BY_TYPE);
+        }
+    }
+
+    /** The eConsult box lists an imported report only for its own readers; for anyone else it stays here. */
+    @Test
+    void shouldListEconsultReports_whenTheReaderHasNoEconsultBox() {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        LoggedInInfo viewer = mock(LoggedInInfo.class);
+        when(security.hasPrivilege(viewer, "_edoc", "r", null)).thenReturn(true);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.getSession().setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", viewer);
+        EctSessionBean bean = new EctSessionBean();
+        bean.demographicNo = "1";
+        ArrayList<EDoc> documents = new ArrayList<>(List.of(
+                document("1", "FAKE letter", "consult", "2020-01-01"),
+                document("4", "FAKE eConsult reply", "econsult", "2026-10-27")));
+
+        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
+             MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+             MockedStatic<IsPropertiesOn> properties = mockStatic(IsPropertiesOn.class);
+             MockedStatic<EDocUtil> docs = mockStatic(EDocUtil.class)) {
+            spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+            spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(mock(UserPropertyDAO.class));
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            docs.when(() -> EDocUtil.listDocs(viewer, "demographic", "1", null,
+                    EDocUtil.PRIVATE, EDocUtil.EDocSort.OBSERVATIONDATE, "active")).thenReturn(documents);
+            EctDisplayDocs2Action action = spy(new EctDisplayDocs2Action());
+            doAnswer(call -> call.getArgument(0)).when(action).getText(anyString());
+            NavBarDisplayDAO dao = new NavBarDisplayDAO();
+
+            assertThat(action.getInfo(bean, request, dao)).isTrue();
+
+            assertThat(dao.numItems()).isEqualTo(2);
+            assertThat(dao.getItem(0).getTitle()).isEqualTo("FAKE eConsult reply");
         }
     }
 

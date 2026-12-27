@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/handlers/HL7Handler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 45,
+    "executableLines": 28,
     "lines": 100.0,
     "instructions": 97.47,
-    "branches": 90.0,
-    "sourceBlob": "e2ebca0e9f6e4663e701c24c4dac4eb91adc7c69"
+    "branches": 92.85714285714286,
+    "sourceBlob": "e5525d8d4c8d4145e426e4f99fa9cb9492ffb80d"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

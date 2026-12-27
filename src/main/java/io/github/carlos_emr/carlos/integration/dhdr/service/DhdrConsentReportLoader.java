@@ -126,9 +126,10 @@ public class DhdrConsentReportLoader {
                     || demographicDao.isLastNameStartingWith(command.demographicNo(), command.lastName());
             patients = named ? List.of(command.demographicNo()) : List.of();
         } else if (command.lastName() != null) {
-            // Patients' names come from the chart; every patient matches whatever the user's domain.
-            List<Demographic> matches = demographicDao.searchDemographicByName(command.lastName(),
-                    MAX_NAME_MATCHES + 1, 0, null, true);
+            // Patients' names come from the chart; every patient matches whatever the user's domain,
+            // and so does a chart merged into another since: its decisions stay under its number.
+            List<Demographic> matches = demographicDao.searchDemographicByNameAndStatus(command.lastName(), null,
+                    MAX_NAME_MATCHES + 1, 0, null, null, true, false, false);
             if (matches.size() > MAX_NAME_MATCHES) {
                 return new DhdrConsentReport(DhdrAuditPage.empty(PAGE_SIZE), true);
             }

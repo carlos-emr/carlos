@@ -105,6 +105,31 @@ class CdsExportDataSummaryHtmlComposerUnitTest {
                 .isEqualTo(html);
     }
 
+    /** The page prints a value exactly as stored, so a UTC value has to say that it is one. */
+    @Test
+    void shouldSayThatAnEReferralTimeIsUtc_besideTheStoredValue() {
+        for (var column : Map.of(
+                "ereferral_request", "created_at",
+                "ereferral_communication", "sent_at",
+                "ereferral_questionnaire_response", "authored_at").entrySet()) {
+            var values = new LinkedHashMap<String, Value>();
+            values.put(column.getValue(), Value.text("2026-12-25 01:30:00.123"));
+            values.put("status", Value.text("active"));
+            assertThat(new CdsExportDataSummaryHtmlComposer()
+                            .compose(group(column.getKey(), Kind.EREFERRAL, values), PATIENT))
+                    .as(column.getKey())
+                    .contains("<span class=\"name\">" + column.getValue()
+                            + "</span> <span class=\"state\">23 characters, date and time in UTC</span>"
+                            + "<div class=\"value\">2026-12-25 01:30:00.123</div>")
+                    .contains("<span class=\"name\">status</span> <span class=\"state\">6 characters</span>");
+        }
+        var local = new LinkedHashMap<String, Value>();
+        local.put("service_date", Value.text("2024-03-10 09:30:00"));
+        assertThat(new CdsExportDataSummaryHtmlComposer().compose(group("tickler", Kind.TICKLER, local), PATIENT))
+                .contains("<span class=\"state\">19 characters</span>")
+                .doesNotContain("UTC");
+    }
+
     @Test
     void shouldPrintLongTextWhole_andEmbedOnlyRealImages() throws Exception {
         String longText = "Whole clinical narrative 😀 ".repeat(20_000) + "END-OF-TEXT";

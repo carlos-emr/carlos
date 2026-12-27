@@ -42,18 +42,30 @@
         }
         try {
             const response = await fetch(context + '/status/SessionHeartbeat?autoRefresh=true',
-                owner.controller ? {signal: owner.controller.signal} : {});
+                {signal: owner.controller?.signal});
             if (owner.retired) return;
+            // A filter that sends this request on to the sign-out page says the same as an idle answer.
+            if (response.redirected && /\/(?:logoutPage|index)(?:[?#;]|$)/.test(response.url)) endSession();
             if (response.status === 401 || response.status === 403) logout(true);
-            if (!response.ok) return;
+            if (done || !response.ok) return;
             const data = await response.json();
             if (owner.retired) return;
             if (data?.valid === true) lastOk = Date.now();
+            if (data?.valid === false && data.idle === true) endSession();
             if (data?.valid === false) logout(true);
         } catch (error) {
             if (!owner.retired) console.warn('CARLOS session heartbeat error:', error);
         }
     }, 60000);
+
+    // The server still holds this session and would turn the next sign-in away. The sign-out page ends it and
+    // tells the other windows, so this window goes there and is not closed first.
+    function endSession() {
+        if (done) return;
+        done = true;
+        cover();
+        window.location.href = context + '/logoutPage';
+    }
 
     function logout(broadcast) {
         if (done) return;
@@ -71,12 +83,16 @@
                 console.warn('CARLOS logout localStorage failed:', error);
             }
         }
+        cover();
+        setTimeout(() => { window.location.href = context + '/index'; }, 500);
+        window.close();
+    }
+
+    function cover() {
         const overlay = document.createElement('div');
         overlay.style.cssText = 'position:fixed;inset:0;background:#fff;z-index:999999;display:flex;' +
             'align-items:center;justify-content:center;font-family:sans-serif;font-size:1.5em;color:#333;';
         overlay.textContent = settings.logoutMessage;
         document.body?.appendChild(overlay);
-        setTimeout(() => { window.location.href = context + '/index'; }, 500);
-        window.close();
     }
 })(document.currentScript.dataset);

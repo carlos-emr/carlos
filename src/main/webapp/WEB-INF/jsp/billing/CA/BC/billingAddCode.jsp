@@ -30,7 +30,9 @@
 --%>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<fmt:message key="billing.bc.fee.invalidPrice" var="invalidPriceMessage"/>
 
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
@@ -59,23 +61,15 @@
               href="<%= request.getContextPath() %>/encounter/encounterStyles.css">
         <script type="text/javascript">
 
-            function isNumeric(strString) {
-                var validNums = "0123456789.";
-                var strChar;
-                var retval = true;
-
-                for (i = 0; i < strString.length && retval == true; i++) {
-                    strChar = strString.charAt(i);
-                    if (validNums.indexOf(strChar) == -1) {
-                        retval = false;
-                    }
-                }
-                return retval;
+            // The server refuses the same prices (BillingCodeData.isPrice).
+            function isPrice(text) {
+                var price = text.trim();
+                return price.length <= 8 && /^(\d+(\.\d{1,2})?|\.\d{1,2})$/.test(price);
             }
 
             function checkUnits() {
-                if (!isNumeric(document.BillingAddCodeForm.value.value)) {
-                    alert("Price has to be a numeric value");
+                if (!isPrice(document.BillingAddCodeForm.value.value)) {
+                    alert('<carlos:encode value="${invalidPriceMessage}" context="javaScript"/>');
                     document.BillingAddCodeForm.value.focus();
                     return false;
                 }

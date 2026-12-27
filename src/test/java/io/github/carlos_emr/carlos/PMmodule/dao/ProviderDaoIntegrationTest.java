@@ -1068,6 +1068,68 @@ public class ProviderDaoIntegrationTest extends CarlosTestBase {
         }
     }
 
+    /** Licence number lookups when the clinic holds the same number more than once. */
+    @Nested
+    @DisplayName("practitioner number held by several providers")
+    class SharedPractitionerNo {
+
+        @Test
+        @Tag("query")
+        @DisplayName("should return every record with the number in provider number order")
+        void shouldReturnAllRecords_byPractitionerNo() {
+            withLicence("PN202", "1", "CPSO");
+            withLicence("PN201", "0", "OCP");
+            withLicence("PN203", "1", null);
+
+            assertThat(providerDao.getProvidersByPractitionerNo("77123"))
+                .extracting(Provider::getProviderNo)
+                .containsExactly("PN201", "PN202", "PN203");
+            assertThat(providerDao.getProvidersByPractitionerNo("NONEXISTENT")).isEmpty();
+            assertThat(providerDao.getProvidersByPractitionerNo(" ")).isEmpty();
+            assertThat(providerDao.getProvidersByPractitionerNo(null)).isEmpty();
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should return the active provider when an inactive one has the same number")
+        void shouldReturnActiveProvider_whenInactiveOneHasSameNumber() {
+            withLicence("PN201", "0", "CPSO");
+            withLicence("PN202", "1", "CPSO");
+
+            assertThat(providerDao.getProviderByPractitionerNo("77123").getProviderNo()).isEqualTo("PN202");
+            assertThat(providerDao.getProviderByPractitionerNo("CPSO", "77123").getProviderNo()).isEqualTo("PN202");
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should return null when the number does not tell which provider is meant")
+        void shouldReturnNull_whenTwoActiveProvidersHaveSameNumber() {
+            withLicence("PN201", "1", "CPSO");
+            withLicence("PN202", "1", "CPSO");
+
+            assertThat(providerDao.getProviderByPractitionerNo("77123")).isNull();
+            assertThat(providerDao.getProviderByPractitionerNo("CPSO", "77123")).isNull();
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should return the only holder of the number even when inactive")
+        void shouldReturnInactiveProvider_whenItIsTheOnlyHolder() {
+            withLicence("PN201", "0", "CPSO");
+
+            assertThat(providerDao.getProviderByPractitionerNo("77123").getProviderNo()).isEqualTo("PN201");
+            assertThat(providerDao.getProviderByPractitionerNo("CPSO", "77123").getProviderNo()).isEqualTo("PN201");
+        }
+
+        private void withLicence(String providerNo, String status, String type) {
+            Provider provider = persistProvider(providerNo, "FAKE", "FAKE-" + providerNo, status, "doctor");
+            provider.setPractitionerNo("77123");
+            provider.setPractitionerNoType(type);
+            hibernateTemplate.update(provider);
+            hibernateTemplate.flush();
+        }
+    }
+
     /**
      * Tests for getProviderByPractitionerNo(String type, String no).
      *

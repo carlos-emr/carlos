@@ -20,7 +20,10 @@ async function workflow(s) {
     const fixture = createOwnedHrmReport({ sql, marker, suffix, description: `${marker} ${suffix}`, reportText: `${marker} report` });
     fixtures.push(fixture);
     const id = fixture.create();
-    if (grouped) fs.writeFileSync(fixture.file, hrmXml(marker, group, `${marker} report`));
+    // The page reads the date from the report's own file, so a report without a date has none there either.
+    const xml = hrmXml(marker, group, `${marker} report`);
+    if (grouped) fs.writeFileSync(fixture.file, date ? xml
+      : xml.replace(/\s*<(EventDateTime|ObservationDateTime)>[\s\S]*?<\/\1>/g, ''));
     sql.execute(`UPDATE HRMDocument SET reportDate=${date ? h.sqlString(date) : 'NULL'},timeReceived='2026-02-01 12:00:00',
       sourceFacilityReportNo=${h.sqlString(grouped ? group : `${marker}-${suffix}`)} WHERE id=${id};
       INSERT INTO HRMDocumentToDemographic (demographicNo,hrmDocumentId,timeAssigned) VALUES (${patient},${h.sqlString(id)},NOW());

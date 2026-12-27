@@ -104,7 +104,7 @@ class PhsStarHandlerProgramMappingUnitTest extends CarlosUnitTestBase {
                 .extractInternalPatientIds();
         doReturn("FAKE900").when(handler).getApptPractitionerNo();
         doReturn(new Date(0L)).when(handler).getApptStartDate();
-        doReturn(new Date(60_000L)).when(handler).getApptEndDate();
+        doReturn(new Date(60_000L)).when(handler).getApptEndDate(any());
         doReturn("FAKE-SERVICE").when(handler).getValueAndTryGroup("/PV1-10", "INSURANCE");
         doReturn("FAKE-TYPE").when(handler).getValueAndTryGroup("/PV1-18", "INSURANCE");
         doReturn("FAKE-LOCATION").when(handler).getValueAndTryGroup("/PV2-23-3", "INSURANCE");
