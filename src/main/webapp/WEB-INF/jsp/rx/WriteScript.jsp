@@ -183,7 +183,8 @@
                     && (parts.length === 1 || scaledDose(parts[0]) <= scaledDose(parts[1]));
                 frm.takeOther.setCustomValidity(valid ? '' : '${carlos:forJavaScript(rxMsgInvalidDose)}');
                 if (!valid) {
-                    clearUnconfirmedQuantitySuggestion();
+                    // An incomplete dose invalidates the previous automatic count until the next preview.
+                    clearUnconfirmedQuantitySuggestion({available: false, quantityNotice: frm.takeOther.validationMessage});
                     return;
                 }
                 frm.takeMin.value = parts[0].trim();

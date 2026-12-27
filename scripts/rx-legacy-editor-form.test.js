@@ -2065,6 +2065,38 @@ function editAutomaticDuration() {
   return {...editor, server, ajax};
 }
 
+test('clearing and retyping a custom dose refreshes only automatic quantities on Save and Print', () => {
+  for (const automatic of [true, false]) {
+    for (const saveBeforePreview of [true, false]) {
+      const quantity = automatic ? '7' : '10';
+      const {frm, context, submissions} = legacyEditorForRedraw(
+        `Test Drug\nTake 1 Tabs PO OD for 7 Days\nQty:${quantity} Repeats:0`);
+      frm.take.value = 'Other';
+      frm.takeOther = {
+        value: '1', parentElement: {}, validity: {valid: true},
+        setCustomValidity(message) { this.validity.valid = !message; },
+        reportValidity() { return this.validity.valid; },
+      };
+      frm.quantity.value = frm.quantity.defaultValue = quantity;
+      frm.autoQty.checked = automatic;
+      frm._rxWrittenPrescription = context.writtenPrescription();
+      RxLegacySig.seedInitialPreview(frm, context.freqMin, context.freqMax);
+      context.CarlosAjax = stubPreviewServer({frm, async: true});
+      vm.runInNewContext(functionSource('takeChg', 'function brandChg'), context);
+
+      frm.takeOther.value = '';
+      context.takeChg(180);
+      frm.takeOther.value = '2';
+      context.takeChg(0);
+      if (!saveBeforePreview) context.CarlosAjax.pending[0].deliver();
+      context.submitForm('updateAndPrint');
+      assert.deepEqual(submissions, [
+        `Test Drug\nTake 2 Tabs PO OD for 7 Days\nQty:${automatic ? '14' : '10'} Repeats:0`,
+      ]);
+    }
+  }
+});
+
 test('a directions edit during an automatic preview requires a confirmed quantity before saving', () => {
   const {frm, context, server, ajax, submissions} = editAutomaticDuration();
   server.failStatus = 0;
