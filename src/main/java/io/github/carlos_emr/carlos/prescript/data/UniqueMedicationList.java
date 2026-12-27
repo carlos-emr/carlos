@@ -128,15 +128,17 @@ public final class UniqueMedicationList {
 
     /** Shared by stored drugs and their prescription views, including chart printouts. */
     static boolean isActiveCourse(boolean longTerm, Date startDate, Date endDate, boolean past, String status) {
-        if (longTerm) return true;
-        if (endDate == null) {
-            // Do not infer an open-ended course from a planned, historical or stopped entry.
-            if (past || (startDate != null && DateUtils.truncatedCompareTo(startDate, new Date(), Calendar.DATE) > 0)) return false;
-            return switch (StringUtils.trimToEmpty(status).toUpperCase(Locale.ROOT)) {
-                case "NEW", "SUSPENDED", "ABORTED", "COMPLETED", "OBSOLETE", "NULLIFIED" -> false;
-                default -> true;
-            };
+        // An explicit stop overrides maintenance status and remaining days on the prescription.
+        String state = StringUtils.trimToEmpty(status).toUpperCase(Locale.ROOT);
+        switch (state) {
+            case "SUSPENDED", "ABORTED", "COMPLETED", "OBSOLETE", "NULLIFIED" -> { return false; }
         }
+        if (endDate == null) {
+            // Do not infer an open-ended course from a planned or historical entry.
+            return !past && !"NEW".equals(state)
+                    && (startDate == null || DateUtils.truncatedCompareTo(startDate, new Date(), Calendar.DATE) <= 0);
+        }
+        if (longTerm) return true;
         // Compare calendar days, including the whole last day of the course.
         return !DateUtils.truncate(new Date(), Calendar.DATE).after(endDate);
     }

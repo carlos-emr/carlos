@@ -50,6 +50,26 @@ class ConsultationClinicalData2ActionUnitTest extends CarlosUnitTestBase {
                 .isEqualTo("Current Once Daily\n");
     }
 
+    @Test
+    void keepsAvailableDirectionsAndHonoursExplicitStopsOnMaintenanceDrugs() {
+        Drug active = medication(1, "Current");
+        active.setFreqCode("OD");
+        Drug renewal = medication(2, "Current");
+        renewal.setFreqCode("OD");
+        renewal.setSpecial(null);
+        Drug maintenance = medication(3, "Maintenance");
+        maintenance.setLongTerm(true);
+        maintenance.setEndDate(Date.valueOf(LocalDate.now().minusDays(1)));
+        List<Drug> medications = List.of(active, renewal, maintenance);
+        assertThat(ConsultationClinicalData2Action.currentMedicationText(medications))
+                .isEqualTo("Maintenance Once Daily\nCurrent Once Daily\n");
+        for (String status : List.of("Completed", "Suspended")) {
+            maintenance.setRxStatus(status);
+            assertThat(ConsultationClinicalData2Action.currentMedicationText(medications))
+                    .isEqualTo("Current Once Daily\n");
+        }
+    }
+
     private static Drug medication(int id, String name) {
         Drug drug = new Drug();
         drug.setId(id);

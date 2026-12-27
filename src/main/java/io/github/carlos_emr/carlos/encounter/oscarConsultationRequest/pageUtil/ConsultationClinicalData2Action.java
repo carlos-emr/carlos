@@ -353,12 +353,12 @@ public class ConsultationClinicalData2Action extends ActionSupport {
     /** Use the same medication selection as the initial consultation form. */
     static String currentMedicationText(List<Drug> medications) {
         StringBuilder text = new StringBuilder();
-        for (Drug medication : UniqueMedicationList.select(medications)) {
+        // A renewal without display text must not displace a usable copy of the same regimen.
+        List<Drug> printable = medications.stream().filter(drug -> drug.getSpecial() != null).toList();
+        for (Drug medication : UniqueMedicationList.select(printable)) {
             if (!UniqueMedicationList.isActive(medication)) continue;
-            String prescription = medication.getSpecial();
-            if (prescription != null) {
-                text.append(WordUtils.capitalizeFully(prescription.replace('\n', ' ').replace('\r', ' '))).append('\n');
-            }
+            String prescription = medication.getSpecial().replace('\n', ' ').replace('\r', ' ');
+            text.append(WordUtils.capitalizeFully(prescription)).append('\n');
         }
         return text.toString();
     }
