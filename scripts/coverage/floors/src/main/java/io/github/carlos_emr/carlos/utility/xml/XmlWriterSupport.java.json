@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/xml/XmlWriterSupport.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 29,
+    "executableLines": 50,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 92.85714285714286,
-    "sourceBlob": "474f2ef1c107b4c213b8ca148320b85b1035d3b8"
+    "branches": 96.875,
+    "sourceBlob": "0fc2f160e2939a95f807ece294721816d7946b3f"
   },
-  "evidenceSha256": "ecab4ff4b02b91297765ec642e8b4649ee218f8df9949f1b8c62c3636f85e3f6"
+  "evidenceSha256": "ba82657a0e72088fc20eee217e29481824b32b58cb2a314439390bdd519fbb99"
 }
