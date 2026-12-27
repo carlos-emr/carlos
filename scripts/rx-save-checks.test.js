@@ -43,6 +43,37 @@ function fixture(t, ...states) {
 }
 
 for (const action of ['save', 'print']) {
+    for (const [from, to] of [[1, 2], [1, 3], [2, 3], [1, 4]]) {
+        test(`${action} pauses once when level ${to} hides a warning shown at level ${from}`, t => {
+            const f = fixture(t, 'checked');
+            const interaction = f.checks[0];
+            f.form.interaction = interaction;
+            Object.assign(interaction.dataset, {interactionLevel: String(from), hasWarnings: 'true'});
+            interaction.textContent = to === 2 ? 'Minor interaction' : 'Moderate interaction';
+            const status = to === 4 ? 'off' : 'checked';
+            const flags = {interactionLevel: String(to), hasWarnings: 'false'};
+
+            f.save(action);
+            interaction.textContent = 'Warnings suppressed';
+            f.answer(0, status, flags);
+            assert.equal(f.state(), 'review');
+            assert.deepEqual(f.saved, []);
+
+            f.save(action);
+            f.answer(0, status, flags);
+            assert.deepEqual(f.saved, [action]);
+        });
+    }
+
+    test(action + ' allows a less restrictive setting when no warnings appear', t => {
+        const f = fixture(t, 'checked');
+        f.form.interaction = f.checks[0];
+        f.form.interaction.dataset.interactionLevel = '3';
+        f.save(action);
+        f.answer(0, 'checked', {interactionLevel: '2'});
+        assert.deepEqual(f.saved, [action]);
+    });
+
     test(action + ' waits for both results and resumes once if clear', t => {
         const f = fixture(t, 'pending', 'pending');
         f.save(action);
@@ -117,11 +148,36 @@ for (const [status, flags] of [['review'], ['unavailable'], ['too_many_codes'],
     });
 }
 
-test('existing notices and an off response do not ask twice', t => {
+test('existing notices and an unchanged off setting do not ask twice', t => {
     const f = fixture(t, 'review', 'unavailable', 'pending');
+    f.form.interaction = f.checks[2];
+    f.form.interaction.dataset.interactionLevel = '4';
     f.save();
     f.answer(2, 'off');
     assert.deepEqual(f.saved, ['save']);
+});
+
+test('an unchanged off setting during a timeout retry does not ask twice', t => {
+    const f = fixture(t, 'off');
+    f.form.interaction = f.checks[0];
+    f.form.interaction.dataset.interactionLevel = '4';
+    f.save();
+    t.mock.timers.tick(4000);
+    f.save();
+    f.answer(0, 'off', {interactionLevel: '4'});
+    assert.deepEqual(f.saved, ['save']);
+});
+
+test('a retry of a pending check pauses when warnings are switched off', t => {
+    const f = fixture(t, 'checked');
+    f.form.interaction = f.checks[0];
+    f.form.interaction.dataset.interactionLevel = '1';
+    f.save();
+    t.mock.timers.tick(4000);
+    f.save();
+    f.answer(0, 'off', {interactionLevel: '4'});
+    assert.equal(f.state(), 'review');
+    assert.deepEqual(f.saved, []);
 });
 
 test('a timeout requires an explicit second click, with no automatic late save', t => {
@@ -281,6 +337,19 @@ for (const change of ['card', 'warning', 'pending']) {
         assert.equal(f.state(), change === 'card' ? 'changed' : 'review');
     });
 }
+
+test('a threshold change during ReRx cleanup pauses submission even if the text is unchanged', t => {
+    const f = fixture(t, 'checked');
+    f.form.interaction = f.checks[0];
+    f.form.interaction.dataset.interactionLevel = '1';
+    let cleared;
+    f.save('print', callback => { cleared = callback; });
+    f.answer(0, 'checked');
+    f.answer(0, 'checked', {interactionLevel: '3'});
+    cleared();
+    assert.equal(f.state(), 'review');
+    assert.deepEqual(f.saved, []);
+});
 
 test('only the latest unchanged ReRx cleanup callback can submit', t => {
     const f = fixture(t, 'checked');

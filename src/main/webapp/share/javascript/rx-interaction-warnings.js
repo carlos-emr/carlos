@@ -61,9 +61,14 @@
         marker.title = '';
     }
 
-    function setStatus(document, status, hasWarnings, hasUnchecked) {
+    function setStatus(document, status, hasWarnings, hasUnchecked, level = 1) {
         var message = document.getElementById('interactingDrugErrorMsg');
         if (!message) return;
+        // Keep the last displayed threshold during a refresh, including a timeout retry.
+        // Default (0) and Low (1) both show all grades. Off (4) suppresses every grade.
+        if (status !== 'pending') {
+            message.setAttribute('data-interaction-level', String(status === 'off' ? 4 : Math.max(1, level)));
+        }
         message.setAttribute('data-has-warnings', String(!!hasWarnings));
         message.setAttribute('data-has-unchecked', String(!!hasUnchecked));
         message.setAttribute('data-check-status', status);
@@ -155,7 +160,7 @@
             marker.style.display = 'inline';
             hasWarnings = true;
         });
-        setStatus(document, 'checked', hasWarnings, hasUnchecked);
+        setStatus(document, 'checked', hasWarnings, hasUnchecked, result.level);
     }
 
     /**
