@@ -461,7 +461,7 @@ test('Reset binds the displayed revisions and leaves newer cards visible on conf
     const cards = {inert: false};
     const fields = [{name: 'draftRevision_42', value: 'shown'}];
     const state = {
-        ctx: '', URLSearchParams, document: {querySelectorAll: () => fields, getElementById: name => name === 'rxText' ? cards : {name, value: '3'}},
+        ctx: '', URLSearchParams, selectedReRxIDs: new Set(), document: {querySelectorAll: () => fields, getElementById: name => name === 'rxText' ? cards : {name, value: '3'}},
         changeDraft: (send, options) => send(options),
         CarlosAjax: {request(url, options) { request = options; }},
         clearStashDisplay() { cleared++; },
@@ -574,4 +574,30 @@ test('reloading a favorite or long-term renewal link cannot restage a saved or r
         assert.deepEqual(calls, expected);
         assert.equal(location.href, base + (query === 'otherltm=true' ? '&' + query : '') + '#profile');
     }
+});
+
+test('Reset preserves renewals selected while its request was pending', () => {
+    let request;
+    const boxes = [11, 22].map(id => ({id: 'reRxCheckBox_' + id, checked: true}));
+    const state = {
+        ctx: '', URLSearchParams, selectedReRxIDs: new Set([11]),
+        document: {
+            getElementById: () => ({focus() {}}),
+            querySelectorAll: selector => selector.startsWith('input') ? boxes : []
+        },
+        stagedRenewals: () => new Set(), renderRxStage() {}, updateReRxStageConfirmBoxVisibility() {},
+        changeDraft: (send, options) => send(options),
+        CarlosAjax: {request(url, options) { request = options; }}
+    };
+    vm.runInNewContext(page.slice(page.indexOf('function clearStashDisplay('), page.indexOf('function iterateStash()'))
+        + page.slice(page.indexOf('function syncRenewals()'), page.indexOf('function updateReRxStatusForPrescribedDrug(')), state);
+    state.resetStash();
+    state.selectedReRxIDs.add(22);
+    request.onSuccess();
+    request.onComplete();
+    assert.deepEqual([...state.selectedReRxIDs], [22]);
+    assert.deepEqual(boxes.map(box => box.checked), [false, true]);
+    state.clearStashDisplay();
+    assert.equal(state.selectedReRxIDs.size, 0);
+    assert.deepEqual(boxes.map(box => box.checked), [false, false]);
 });

@@ -1652,13 +1652,10 @@ function renderRxStage() {
             }
         });
     }
-    function clearStashDisplay() {
+    function clearStashDisplay(renewalsToClear = selectedReRxIDs) {
         document.getElementById('rxText').textContent = '';
-        document.querySelectorAll('input[id^="reRxCheckBox_"]').forEach(function (checkbox) {
-            checkbox.checked = false;
-        });
-        selectedReRxIDs.clear();
-        updateReRxStageConfirmBoxVisibility();
+        for (const id of renewalsToClear) selectedReRxIDs.delete(id);
+        syncRenewals();
         renderRxStage();
         document.getElementById('searchString').focus();
     }
@@ -1680,12 +1677,14 @@ function renderRxStage() {
         const cards = document.getElementById('rxText');
         if (cards.inert) return;
         const data = displayedDrafts();
+        // The profile stays interactive. Reset only the renewals selected when it began.
+        const renewalsToClear = new Set(selectedReRxIDs);
         cards.inert = true;
         try {
             changeDraft(tracked => CarlosAjax.request(url, tracked), {
                 method: 'post', parameters: data,
                 onSuccess() {
-                    if (displayedDrafts() === data) clearStashDisplay();
+                    if (displayedDrafts() === data) clearStashDisplay(renewalsToClear);
                     else showRxRecoveryNotice(jsMsg.reopenToContinue);
                 },
                 onFailure(transport) {
