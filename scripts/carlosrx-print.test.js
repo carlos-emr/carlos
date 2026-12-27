@@ -564,11 +564,16 @@ test('reopening Reprint fetches fresh history and ignores an older response', as
     pending[0]([]);
     await earlier;
     assert.deepEqual(list.rows, ['saved']);
-    const refresh = state.toggleReprints(button, true);
+    state.document.querySelector = () => button;
+    let profileRefreshes = 0;
+    state.rxProfileLoader = {refresh() { profileRefreshes++; }};
+    vm.runInNewContext(page.slice(page.indexOf('function refreshDrugProfile('), page.indexOf('const initialView =')), state);
+    state.refreshDrugProfile();
+    assert.equal(profileRefreshes, 1);
     assert.equal(list.hidden, false);
     assert.deepEqual(list.rows, []);
     pending[2](['reprinted']);
-    await refresh;
+    await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(list.rows, ['reprinted']);
 });
 

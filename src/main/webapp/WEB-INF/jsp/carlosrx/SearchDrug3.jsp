@@ -2205,7 +2205,7 @@ function popForm2(scriptId, saveAndPrint){
 
     function refreshDrugProfile() {
         const historyButton = document.querySelector('[aria-controls="reprint"][aria-expanded="true"]');
-        if (historyButton) toggleReprints(historyButton);
+        if (historyButton) toggleReprints(historyButton, true);
         rxProfileLoader.refresh();
     }
 
