@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ef51f11d35ea99fda27036a86d0bbdbe30719acd",
+  "comparisonSha256": "353be2c8ab3e57f889210749f9ff473c28b8930f3d13e86067825448dcceff1a",
+  "baselineCommit": "fe884605d48c7208416451e8f6467d9242bf0c53",
+  "baselineSourceTree": "ef51f11d35ea99fda27036a86d0bbdbe30719acd",
+  "baselineReportSha256": "b56050d031e59269cc499ec8d5222ba31f49a77f3a0718f1c520c5a1fe7d6b63",
+  "baselineLane": "JDK 25 integrated medication profile, renewal, history, and favourite regressions",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPatientData.java": {
+      "executableLines": 143,
+      "lines": 48.95104895104895,
+      "instructions": 49.84939759036145,
+      "branches": 61.458333333333336,
+      "sourceBlob": "ea1ac68f4fcaae9d61020677573795484d6bb9b4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxAddFavorite2Action.java": {
+      "executableLines": 134,
+      "lines": 91.7910447761194,
+      "instructions": 94.32739059967585,
+      "branches": 89.36170212765957,
+      "sourceBlob": "df3b6526e93d2393bdbd9cc0c5190dcda6a2f152"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxRePrescribe2Action.java": {
+      "executableLines": 453,
+      "lines": 92.05298013245033,
+      "instructions": 94.12087912087912,
+      "branches": 86.0,
+      "sourceBlob": "f8d02c1eeed897105e58bbb7adeb6ab7be7805e4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/web/RxReorder2Action.java": {
+      "executableLines": 53,
+      "lines": 94.33962264150944,
+      "instructions": 95.28301886792453,
+      "branches": 85.71428571428571,
+      "sourceBlob": "b0afc367143d49a1d41d120e90aa957405883a0e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/rx/StaticScriptBean.java": {
+      "executableLines": 81,
+      "lines": 81.48148148148148,
+      "instructions": 77.28613569321534,
+      "branches": 58.333333333333336,
+      "sourceBlob": "66a34d41b0937245c473ee30166cb6d9e8d14fb9"
+    }
+  }
+}
