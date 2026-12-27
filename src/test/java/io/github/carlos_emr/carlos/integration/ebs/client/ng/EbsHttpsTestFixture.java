@@ -117,7 +117,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
         }
     }
 
-    enum Mode { NORMAL, SIGNED_ONLY, MULTIPLE_DOWNLOAD_FILES, UNSIGNED, TAMPERED_SIGNATURE, UNTRUSTED_SIGNER, EXPIRED,
+    enum Mode { NORMAL, COMPLETE_SIGNATURE, SIGNED_ONLY, MULTIPLE_DOWNLOAD_FILES, UNSIGNED, TAMPERED_SIGNATURE, UNTRUSTED_SIGNER, EXPIRED,
         STALLED_HEADERS, STALLED_BODY, PROGRESSING_BODY, TRUNCATED, TAMPERED_ATTACHMENT, UNQUOTED_START, MISSING_START_INFO,
         EMPTY_HTTP_PARAMETER, DUPLICATE_ATTACHMENT,
         SOAP_FAULT, ENCRYPTED_SOAP_FAULT, DECLARED_FAULT, DROP_REPLY }
@@ -139,7 +139,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
     volatile Mode mode = Mode.NORMAL;
     volatile String firstAttachmentId = ATTACHMENT_ID;
     volatile boolean prependUtf8Bom;
-    volatile boolean signAttachmentHeaders;
+    volatile boolean signAttachmentWithDisposition;
     volatile boolean sentEncryptedAttachment;
     volatile String negotiatedProtocol;
 
@@ -312,7 +312,8 @@ final class EbsHttpsTestFixture implements AutoCloseable {
                 .getBytes(StandardCharsets.UTF_8));
         Element body = (Element) doc.getElementsByTagNameNS(SOAP, "Body").item(0);
         Map<String, Attachment> attachments = new LinkedHashMap<>();
-        boolean completeSignature = signAttachmentHeaders;
+        boolean includeDisposition = signAttachmentWithDisposition;
+        boolean completeSignature = responseMode == Mode.COMPLETE_SIGNATURE || includeDisposition;
         String disposition = "attachment; filename=synthetic.bin";
         List<byte[]> payloads = responseMode == Mode.MULTIPLE_DOWNLOAD_FILES
                 ? List.of(PAYLOAD, SECOND_PAYLOAD) : List.of(PAYLOAD);
@@ -347,11 +348,9 @@ final class EbsHttpsTestFixture implements AutoCloseable {
                 xop.setAttribute("href", "cid:" + attachmentId); content.appendChild(xop);
                 Attachment attachment = new Attachment(); attachment.setId(attachmentId);
                 attachment.setMimeType("application/octet-stream");
-                attachment.addHeaders(Map.of("Content-ID", "<" + attachmentId + ">"));
-                if (completeSignature) {
-                    attachment.addHeader("Content-Type", attachment.getMimeType());
-                    attachment.addHeader("Content-Disposition", disposition);
-                }
+                attachment.addHeaders(Map.of("Content-ID", "<" + attachmentId + ">",
+                        "Content-Type", attachment.getMimeType()));
+                if (includeDisposition) attachment.addHeader("Content-Disposition", disposition);
                 attachment.setSourceStream(new ByteArrayInputStream(payloads.get(i)));
                 attachments.put(attachmentId, attachment);
             }
@@ -405,7 +404,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
             encrypted |= !Arrays.equals(bytes, payloads.get(ordinal++));
             if (responseMode == Mode.TAMPERED_ATTACHMENT) bytes[bytes.length / 2] ^= 1;
             String part = "\r\n--" + boundary + "\r\nContent-Type: " + attachment.getMimeType()
-                    + (completeSignature ? "\r\nContent-Disposition: " + disposition : "")
+                    + (includeDisposition ? "\r\nContent-Disposition: " + disposition : "")
                     + "\r\nContent-ID: <" + attachment.getId() + ">\r\nContent-Transfer-Encoding: binary\r\n\r\n";
             write(wire, part);
             wire.write(bytes);

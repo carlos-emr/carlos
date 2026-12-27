@@ -120,12 +120,21 @@ final class CompatibilityProbe {
         code.setCode((char) 1);
         var document = new DocumentTransfer();
         document.setStatus((char) 1);
-        characterResponse("ScheduleService.getScheduleTemplateCodes",
+        characterResponse("ScheduleService.getScheduleTemplateCodes", "",
                 new ScheduleTemplateCodeTransfer[] {null, new ScheduleTemplateCodeTransfer(), code}, "code");
         dayWorkScheduleResponses();
-        characterResponse("DocumentService.getDocument", document, "status");
-        characterResponse("DocumentService.getDocumentsByDemographicIdAfter",
-                new DocumentTransfer[] {null, new DocumentTransfer(), document}, "status");
+        characterResponse("DocumentService.getDocument", "", document, "status");
+        var documents = new DocumentTransfer[] {null, new DocumentTransfer(), document};
+        characterResponse("DocumentService.getDocumentsByDemographicIdAfter", "", documents, "status");
+        String updates = "DocumentService.getDocumentsUpdateAfterDate";
+        characterResponse(updates, "<arg1>1</arg1>", documents, "status");
+        document.setStatus('A');
+        responseOverride = documents;
+        try {
+            post("valid-documents", "uncaptured", updates, "<arg1>1</arg1>", "published", 200);
+        } finally {
+            responseOverride = null;
+        }
     }
 
     private void dayWorkScheduleResponses() throws Exception {
@@ -147,17 +156,17 @@ final class CompatibilityProbe {
             responseOverride = null;
         }
         slot.setScheduleCode((char) 1);
-        characterResponse(operation, day, "scheduleCode");
+        characterResponse(operation, "", day, "scheduleCode");
     }
 
-    private void characterResponse(String operation, Object result, String field) throws Exception {
+    private void characterResponse(String operation, String args, Object result, String field) throws Exception {
         responseOverride = result;
         try {
             var factory = MessageFactory.newInstance();
             for (var profile : XmlWireProfile.values()) {
                 boolean numeric = profile.numericCharacters();
                 String key = "character-" + operation + "-" + profile.wireName();
-                var bytes = exchange(key, "uncaptured", request(operation, "", profile.wireName()),
+                var bytes = exchange(key, "uncaptured", request(operation, args, profile.wireName()),
                         numeric ? 200 : 500, operation);
                 var body = factory.createMessage(null, new ByteArrayInputStream(bytes)).getSOAPBody();
                 if (numeric) {
@@ -333,6 +342,31 @@ final class CompatibilityProbe {
         assertThat(received).isEqualTo(List.of(0));
         post("no-bool", "arguments", "ScheduleService.getAppointment2", "<arg0>42</arg0>", "published", 200);
         assertThat(received).isEqualTo(List.of(42, false));
+        for (String method : List.of("getAppointmentsForProvider2", "getAppointmentsUpdatedAfterDate",
+                "getAppointmentArchivesUpdatedAfterDate", "getAppointmentsForPatient2",
+                "getAppointmentsForDateRangeAndProvider2", "getAppointmentsByProgramProviderDemographicDate",
+                "getAppointmentsByDemographicIdAfter", "testTimeZone_1492_05_12_18_26_32")) {
+            String args = switch (method) {
+                case "getAppointmentsForProvider2" -> "<arg0>42</arg0><arg1>2026-01-01T00:00:00Z</arg1>";
+                case "getAppointmentsUpdatedAfterDate", "getAppointmentArchivesUpdatedAfterDate" -> "<arg1>1</arg1>";
+                case "getAppointmentsForPatient2" -> "<arg1>1</arg1><arg2>1</arg2>";
+                case "getAppointmentsByProgramProviderDemographicDate" -> "<arg4>1</arg4>";
+                default -> "";
+            };
+            post("no-gmt-" + method, "uncaptured", "ScheduleService." + method, args, "published", 200);
+            assertThat(received.getLast()).as(method).isEqualTo(false);
+        }
+        post("no-active", "uncaptured", "ProviderService.getProviders", "", "published", 200);
+        assertThat(received).isEqualTo(List.of(false));
+        post("calendar-date", "uncaptured", "ScheduleService.getAppointmentsForProvider2",
+                "<arg0>42</arg0><arg1>2026-01-01Z</arg1><arg2>true</arg2>", "published", 200);
+        assertThat(((Calendar) received.get(1)).toInstant().toString()).isEqualTo("2026-01-01T00:00:00Z");
+        post("range-dates", "uncaptured", "ScheduleService.getAppointmentsForDateRangeAndProvider2",
+                "<arg0>2026-01-01Z</arg0><arg1>2026-01-02+02:00</arg1><arg2>42</arg2>", "published", 200);
+        assertThat(((Date) received.get(1)).toInstant().toString()).isEqualTo("2026-01-01T22:00:00Z");
+        assertThat(received.getLast()).isEqualTo(false);
+        post("invalid-calendar", "uncaptured", "ScheduleService.getAppointmentsForProvider2",
+                "<arg1>2026-02-30</arg1><arg2>true</arg2>", "published", 500);
         for (String flag : List.of("True", "1", "true")) {
             post("bool-" + flag, "arguments", "ScheduleService.getAppointment2",
                     "<arg0>42</arg0><arg1>" + flag + "</arg1>", "published", 200);

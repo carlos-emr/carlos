@@ -76,6 +76,7 @@ import ca.ontario.health.hcv.Requests;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -84,7 +85,7 @@ import static org.mockito.Mockito.when;
 /** Real builder, TLS, WS-Security and MTOM exchanges with an independent synthetic peer. */
 @Tag("unit")
 @Tag("mcedt")
-@Isolated("Temporarily supplies synthetic JVM key and trust stores")
+@Isolated("Temporarily supplies synthetic JVM key and trust stores and a proxy selector")
 @Timeout(30)
 class EdtClientBuilderTransportUnitTest {
     private static final List<BigInteger> RESOURCE_IDS = List.of(BigInteger.ONE);
@@ -357,7 +358,7 @@ class EdtClientBuilderTransportUnitTest {
     void shouldVerifyCompleteAttachmentSignature_includingMimeHeaders(EbsHttpsTestFixture.Mode mode) throws Exception {
         EDTDelegate client = client(EDTDelegate.class);
         peer.mode = mode;
-        peer.signAttachmentHeaders = true;
+        peer.signAttachmentWithDisposition = true;
 
         var result = client.download(RESOURCE_IDS);
 
@@ -368,8 +369,9 @@ class EdtClientBuilderTransportUnitTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = EbsHttpsTestFixture.Mode.class, names = {"UNQUOTED_START", "MISSING_START_INFO", "EMPTY_HTTP_PARAMETER"})
-    void shouldDownloadEncryptedAttachment_withLegacyMimeParameters(EbsHttpsTestFixture.Mode mode) throws Exception {
+    @EnumSource(value = EbsHttpsTestFixture.Mode.class,
+            names = {"UNQUOTED_START", "MISSING_START_INFO", "EMPTY_HTTP_PARAMETER", "COMPLETE_SIGNATURE"})
+    void shouldDownloadEncryptedAttachment_withMimeVariants(EbsHttpsTestFixture.Mode mode) throws Exception {
         EDTDelegate client = client(EDTDelegate.class);
         peer.mode = mode;
 
@@ -550,6 +552,23 @@ class EdtClientBuilderTransportUnitTest {
         context(client).put(JAXWSProperties.SSL_SOCKET_FACTORY, tls.getSocketFactory());
         assertThat(client.validate(hcvRequest, "en").getAuditUID()).isEqualTo(EbsHttpsTestFixture.AUDIT);
         assertThat(peer.negotiatedProtocol).isEqualTo(protocol);
+        peer.assertHealthy();
+    }
+
+    @Test
+    void shouldConsultClinicProxySelector_forOntarioEndpoint() throws Exception {
+        var client = client(EDTDelegate.class);
+        var endpoint = URI.create(peer.address() + "/ebs");
+        var previous = ProxySelector.getDefault();
+        var selector = mock(ProxySelector.class);
+        when(selector.select(endpoint)).thenReturn(List.of(Proxy.NO_PROXY));
+        try {
+            ProxySelector.setDefault(selector);
+            client.download(RESOURCE_IDS);
+        } finally {
+            ProxySelector.setDefault(previous);
+        }
+        verify(selector, atLeastOnce()).select(endpoint);
         peer.assertHealthy();
     }
 

@@ -7,7 +7,9 @@ import org.w3c.dom.Element;
 
 import javax.xml.XMLConstants;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -19,35 +21,60 @@ final class MetroLegacyInputs {
     private static final Pattern DATE_ONLY = Pattern.compile("(-?[0-9]{4,}-[0-9]{2}-[0-9]{2})(Z|[+-][0-9]{2}:[0-9]{2})?");
     private static final String XSI = XMLConstants.W3C_XML_SCHEMA_INSTANCE_NS_URI;
 
-    private MetroLegacyInputs() { }
+    private record Argument(String name, boolean date) { }
+    private final Map<String, List<Argument>> arguments = new HashMap<>();
 
-    static Element forValidation(Element input) {
-        return switch (input.getLocalName()) {
+    // Read direct arguments once from the published document/literal wrappers. Optional
+    // Boolean values must retain null, unlike a missing primitive trailing flag.
+    MetroLegacyInputs(Element schema, Set<String> operations) {
+        String xsd = XMLConstants.W3C_XML_SCHEMA_NS_URI;
+        var wrappers = schema.getElementsByTagNameNS(xsd, "complexType");
+        for (int i = 0; i < wrappers.getLength(); i++) {
+            var wrapper = (Element) wrappers.item(i);
+            String operation = wrapper.getAttribute("name");
+            if (!operations.contains(operation)) continue;
+            var fields = wrapper.getElementsByTagNameNS(xsd, "element");
+            for (int j = 0; j < fields.getLength(); j++) {
+                var field = (Element) fields.item(j);
+                String type = field.getAttribute("type");
+                int colon = type.indexOf(':');
+                if (!xsd.equals(field.lookupNamespaceURI(colon < 0 ? null : type.substring(0, colon)))) continue;
+                String local = type.substring(colon + 1);
+                boolean date = local.equals("dateTime");
+                boolean flag = local.equals("boolean") && j == fields.getLength() - 1
+                        && !"0".equals(field.getAttribute("minOccurs"));
+                if (date || flag) arguments.computeIfAbsent(operation, key -> new ArrayList<>())
+                        .add(new Argument(field.getAttribute("name"), date));
+            }
+        }
+    }
+
+    Element forValidation(Element input) {
+        String operation = input.getLocalName();
+        return switch (operation) {
             case "login", "login2" -> login(validationCopy(input));
             case "uploadGammaDynacare" -> gammaDynacare(input);
-            case "getAppointment", "getAppointment2" -> appointment(validationCopy(input));
+            case "getAppointment", "getAppointment2" -> directArguments(appointment(validationCopy(input)));
             case "addMeasurement", "addAppointment", "updateAppointment" -> dates(validationCopy(input));
-            case "getAppointmentsForDateRangeAndProvider", "getAppointmentsForDateRangeAndProvider2" ->
-                    dateArguments(input, "arg0", "arg1");
-            case "getAllergiesUpdatedAfterDate", "getAppointmentArchivesUpdatedAfterDate",
-                    "getAppointmentsUpdatedAfterDate", "getDocumentsUpdateAfterDate",
-                    "getMeasurementsCreatedAfterDate", "getPrescriptionUpdatedAfterDate",
-                    "getPreventionsUpdatedAfterDate" -> dateArguments(input, "arg0");
-            case "getAppointmentsForProvider", "getAppointmentsForProvider2", "getDayWorkSchedule" ->
-                    dateArguments(input, "arg1");
-            case "findAppointment" -> dateArguments(input, "arg2");
-            case "getAllergiesByProgramProviderDemographicDate", "getAppointmentsByProgramProviderDemographicDate",
-                    "getDocumentsByProgramProviderDemographicDate", "getMeasurementsByProgramProviderDemographicDate",
-                    "getPrescriptionsByProgramProviderDemographicDate", "getPreventionsByProgramProviderDemographicDate" ->
-                    dateArguments(input, "arg3");
-            case "searchDemographicsByAttributes" -> dateArguments(input, "arg4");
-            case "getActiveDemographicsAfter", "getActiveDemographicsAfter2", "getConsentedDemographicIdsAfter",
-                    "getAllergiesByDemographicIdAfter", "getAppointmentsByDemographicIdAfter",
-                    "getDocumentsByDemographicIdAfter", "getMeasurementsByDemographicIdAfter",
-                    "getPrescriptionsByDemographicIdAfter", "getPreventionsByDemographicIdAfter" ->
-                    dateArguments(input, "lastUpdate");
-            default -> null;
+            default -> arguments.containsKey(operation) ? directArguments(validationCopy(input)) : null;
         };
+    }
+
+    // CXF bound date-only Date and Calendar arguments as midnight in the given zone.
+    // Unlike optional DTO fields, these arguments reject blank values. The WSDL
+    // validator still checks the calendar date, offset and all other arguments.
+    private Element directArguments(Element copy) {
+        for (var argument : arguments.getOrDefault(copy.getLocalName(), List.of())) {
+            if (!argument.date()) {
+                primitiveFlag(copy, argument.name());
+                continue;
+            }
+            var field = child(copy, argument.name());
+            if (field == null || hasElementChildren(field)) continue;
+            var date = DATE_ONLY.matcher(field.getTextContent().trim());
+            if (date.matches()) field.setTextContent(date.replaceFirst("$1T00:00:00$2"));
+        }
+        return copy;
     }
 
     // QName values such as xsi:type can use prefixes declared on Body or Envelope.
@@ -97,19 +124,20 @@ final class MetroLegacyInputs {
     private static Element appointment(Element copy) {
         var id = child(copy, "arg0");
         if (id != null && !hasElementChildren(id) && id.getTextContent().trim().isEmpty()) id.setTextContent("0");
-        if ("getAppointment2".equals(copy.getLocalName())) {
-            var gmt = child(copy, "arg1");
-            if (gmt == null) {
-                gmt = copy.getOwnerDocument().createElementNS(null, "arg1");
-                copy.appendChild(gmt);
-            }
-            // CXF leaves the primitive at its default for blank and capitalized spellings.
-            if (!hasElementChildren(gmt)
-                    && Set.of("", "True", "False", "TRUE", "FALSE").contains(gmt.getTextContent().trim())) {
-                gmt.setTextContent("false");
-            }
-        }
         return copy;
+    }
+
+    private static void primitiveFlag(Element copy, String name) {
+        var flag = child(copy, name);
+        if (flag == null) {
+            flag = copy.getOwnerDocument().createElementNS(null, name);
+            copy.appendChild(flag);
+        }
+        // CXF leaves the primitive at its default for blank and capitalized spellings.
+        if (!hasElementChildren(flag)
+                && Set.of("", "True", "False", "TRUE", "FALSE").contains(flag.getTextContent().trim())) {
+            flag.setTextContent("false");
+        }
     }
 
     private static Element child(Element parent, String name) {
@@ -121,24 +149,6 @@ final class MetroLegacyInputs {
 
     private static boolean hasElementChildren(Element field) {
         return field.getElementsByTagName("*").getLength() != 0;
-    }
-
-    // CXF bound date-only Date and Calendar arguments as midnight in the given zone.
-    // Unlike optional DTO fields, these arguments reject blank values. The WSDL
-    // validator still checks the calendar date, offset and all other arguments.
-    private static Element dateArguments(Element input, String... names) {
-        var copy = validationCopy(input);
-        boolean changed = false;
-        for (var name : names) {
-            var field = child(copy, name);
-            if (field == null || hasElementChildren(field)) continue;
-            var date = DATE_ONLY.matcher(field.getTextContent().trim());
-            if (date.matches()) {
-                field.setTextContent(date.replaceFirst("$1T00:00:00$2"));
-                changed = true;
-            }
-        }
-        return changed ? copy : null;
     }
 
     /**

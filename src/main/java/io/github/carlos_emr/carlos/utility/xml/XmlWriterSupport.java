@@ -1,6 +1,10 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.utility.xml;
 
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+
+import javax.xml.XMLConstants;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamWriter;
@@ -19,6 +23,41 @@ public abstract class XmlWriterSupport implements XMLStreamWriter {
     @Override public void writeStartDocument(String version) throws XMLStreamException { delegate.writeStartDocument(version); }
     @Override public void writeStartDocument(String encoding, String version) throws XMLStreamException {
         delegate.writeStartDocument(encoding, version);
+    }
+
+    @FunctionalInterface
+    public interface ElementWriter {
+        /** Return true if this writer has handled the entire element. */
+        boolean write(Element element) throws XMLStreamException;
+    }
+
+    /** Copy a subtree, allowing binary-aware writers to replace verified XOP includes. */
+    public static void copy(Element element, XMLStreamWriter out, ElementWriter custom) throws XMLStreamException {
+        if (custom.write(element)) return;
+        start(out, element.getPrefix(), element.getLocalName(), element.getNamespaceURI());
+        var attributes = element.getAttributes();
+        for (int i = 0; i < attributes.getLength(); i++) {
+            var attr = attributes.item(i);
+            if (XMLConstants.XMLNS_ATTRIBUTE_NS_URI.equals(attr.getNamespaceURI())) {
+                if (attr.getPrefix() == null) out.writeDefaultNamespace(attr.getNodeValue());
+                else out.writeNamespace(attr.getLocalName(), attr.getNodeValue());
+            } else if (attr.getNamespaceURI() == null) {
+                out.writeAttribute(attr.getNodeName(), attr.getNodeValue());
+            } else {
+                out.writeAttribute(attr.getPrefix(), attr.getNamespaceURI(), attr.getLocalName(), attr.getNodeValue());
+            }
+        }
+        for (Node child = element.getFirstChild(); child != null; child = child.getNextSibling()) {
+            switch (child.getNodeType()) {
+                case Node.ELEMENT_NODE -> copy((Element) child, out, custom);
+                case Node.TEXT_NODE -> out.writeCharacters(child.getNodeValue());
+                case Node.CDATA_SECTION_NODE -> out.writeCData(child.getNodeValue());
+                case Node.COMMENT_NODE -> out.writeComment(child.getNodeValue());
+                case Node.PROCESSING_INSTRUCTION_NODE -> out.writeProcessingInstruction(child.getNodeName(), child.getNodeValue());
+                default -> throw new XMLStreamException("Unsupported node in SOAP payload");
+            }
+        }
+        out.writeEndElement();
     }
 
     private static void start(XMLStreamWriter out, String prefix, String local, String namespace) throws XMLStreamException {

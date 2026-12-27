@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.integration.ebs.client.ng;
 
+import ca.ontario.health.edt.EDTDelegate;
 import ca.ontario.health.hcv.HCValidation;
 import com.sun.xml.ws.api.message.Packet;
 import com.sun.xml.ws.client.ClientTransportException;
@@ -62,28 +63,29 @@ class EbsTransportPolicyUnitTest {
     @Test
     void shouldRejectUnknownContract_beforeOpeningTheTransport() {
         var builder = new EdtClientBuilder();
-        assertThatThrownBy(() -> builder.build(Runnable.class)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> builder.build(Runnable.class))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Unknown Ontario service");
     }
 
-    @Test
-    void shouldReportMissingWsdl_whenTheInstallationIsIncomplete() throws Exception {
-        // Hide just the packaged HCV contract without modifying the shared test classpath.
+    @ParameterizedTest
+    @ValueSource(classes = {HCValidation.class, EDTDelegate.class})
+    void shouldReportMissingWsdl_whenTheInstallationIsIncomplete(Class<?> contract) throws Exception {
+        // Hide just the selected contract without modifying the shared test classpath.
+        var resource = contract == HCValidation.class ? "hcv/" : "edt/";
         var classes = EdtClientBuilder.class.getProtectionDomain().getCodeSource().getLocation();
-        var builderName = EdtClientBuilder.class.getName();
         try (var loader = new URLClassLoader(new URL[]{classes}, EdtClientBuilder.class.getClassLoader()) {
-            @Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-                if (name.equals(builderName) && findLoadedClass(name) == null) return findClass(name);
-                return super.loadClass(name, resolve);
+            Class<?> loadBuilder() throws ClassNotFoundException {
+                return findClass(EdtClientBuilder.class.getName());
             }
             @Override public URL getResource(String name) {
-                return name.startsWith("META-INF/ontario/hcv/") ? null : super.getResource(name);
+                return name.startsWith("META-INF/ontario/" + resource) ? null : super.getResource(name);
             }
         }) {
-            var type = loader.loadClass(builderName);
+            var type = loader.loadBuilder();
             var builder = type.getConstructor().newInstance();
             var build = type.getMethod("build", Class.class);
-            assertThatThrownBy(() -> build.invoke(builder, HCValidation.class))
-                    .cause().isInstanceOf(WebServiceException.class).hasMessageContaining("Missing packaged Ontario WSDL: hcv/");
+            assertThatThrownBy(() -> build.invoke(builder, contract))
+                    .cause().isInstanceOf(WebServiceException.class).hasMessageContaining("Missing packaged Ontario WSDL: " + resource);
         }
     }
 
@@ -106,6 +108,34 @@ class EbsTransportPolicyUnitTest {
         var fromFile = builder.crypto();
         assertThat(fromClasspath.get().getDefaultX509Identifier()).isEqualTo("synthetic-classpath");
         assertThatThrownBy(fromFile::get).isInstanceOf(WebServiceException.class).hasCauseInstanceOf(IOException.class);
+    }
+
+    @Test
+    void shouldLoadClasspathProvider_andReportMissingFileUri() {
+        var builder = new EdtClientBuilder();
+        builder.setClientKeystoreFilename("ebs/fixture-client.properties");
+        assertThat(builder.crypto().get()).isInstanceOf(org.apache.wss4j.common.crypto.Merlin.class);
+        builder.setClientKeystoreFilename(directory.resolve("missing.properties").toUri().toString());
+        assertThatThrownBy(() -> builder.crypto().get()).isInstanceOf(WebServiceException.class)
+                .hasMessageContaining("Failed to load EBS keystore properties");
+    }
+
+    @Test
+    void shouldKeepVerifiedContentBinary_untilTheGeneratedPortReadsIt() throws Exception {
+        var doc = javax.xml.parsers.DocumentBuilderFactory.newDefaultNSInstance().newDocumentBuilder().newDocument();
+        var payload = doc.createElementNS(null, "content");
+        var include = doc.createElementNS("http://www.w3.org/2004/08/xop/include", "xop:Include");
+        payload.appendChild(include);
+        byte[] bytes = new byte[1024 * 1024];
+        var data = new org.jvnet.staxex.Base64Data();
+        data.set(bytes, bytes.length, "application/octet-stream", true);
+        var buffer = MetroEbsClientBuilder.binaryPayload(payload, Map.of(include, data));
+        var reader = buffer.readAsXMLStreamReader();
+        reader.nextTag();
+        reader.next();
+        assertThat(reader.getPCDATA()).isInstanceOf(org.jvnet.staxex.Base64Data.class);
+        assertThat(((org.jvnet.staxex.Base64Data) reader.getPCDATA()).getExact()).isSameAs(bytes);
+        reader.close();
     }
 
     @Test
