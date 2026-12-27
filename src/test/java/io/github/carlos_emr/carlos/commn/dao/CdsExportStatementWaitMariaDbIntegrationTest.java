@@ -362,6 +362,16 @@ class CdsExportStatementWaitMariaDbIntegrationTest {
     }
 
     @Test
+    void shouldRecognizeLostSnapshot_whenJpaRollbackReplacesTheDisconnect() {
+        open(60_000);
+        assertThatThrownBy(() -> snapshot.executeWithoutResult(status -> {
+            long session = ((Number) em.createNativeQuery("select connection_id()").getSingleResult()).longValue();
+            sql.execute("kill connection " + session);
+            em.createNativeQuery("select 1").getSingleResult();
+        })).matches(CdsExportDatabaseUnavailableException::lost);
+    }
+
+    @Test
     void shouldReportTheDatabase_whenAnArmedReadSwallowsTheDisconnect() {
         open(60_000);
         var sendings = new int[1];

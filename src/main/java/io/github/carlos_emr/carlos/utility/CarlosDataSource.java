@@ -1631,6 +1631,34 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         }
 
         @Override
+        public void rollback() throws SQLException {
+            try {
+                delegate.rollback();
+            } catch (SQLException failure) {
+                throw rollbackFailure(failure);
+            }
+        }
+
+        @Override
+        public void rollback(java.sql.Savepoint savepoint) throws SQLException {
+            try {
+                delegate.rollback(savepoint);
+            } catch (SQLException failure) {
+                throw rollbackFailure(failure);
+            }
+        }
+
+        private SQLException rollbackFailure(SQLException failure) {
+            // Spring can replace a query's disconnect with the rollback exception.
+            // Hikari's already-evicted proxy reports that second error without a state.
+            if (failure.getSQLState() == null && CarlosHikariPoolBridge.isHikariProxy(pooledConnection)
+                    && isDelegateClosedAfterFailure(pooledConnection, failure)) {
+                return new SQLException("JDBC connection is closed", SQL_STATE_CONNECTION_CLOSED, failure);
+            }
+            return failure;
+        }
+
+        @Override
         public Statement createStatement() throws SQLException {
             return ownedStatement(delegate.createStatement());
         }

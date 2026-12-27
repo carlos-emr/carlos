@@ -4985,6 +4985,11 @@
               "check": "java-cds-transfer-export"
             },
             {
+              "name": "shouldRecognizeLostSnapshot_whenJpaRollbackReplacesTheDisconnect",
+              "container": "",
+              "check": "java-cds-transfer-export"
+            },
+            {
               "name": "shouldReportTheDatabase_whenAnArmedReadSwallowsTheDisconnect",
               "container": "",
               "check": "java-cds-transfer-export"
