@@ -127,6 +127,10 @@ class SourceInventoryIntegrationTest {
 
         assertThat(apply("ON", shared.formatted("a"), shared.replace("fakeA", "fakeB").formatted("b"), shared.replace("fakeA", "fakeC").formatted("a")))
                 .extracting(SourceInventory.Problem::source).containsExactly("fakeC");
+
+        database.sql("INSERT INTO formFakeOne (ID, demographic_no, kind) VALUES (7, ?, 'b')", StoreDatabase.PATIENT);
+        assertThat(database.inventory.keyOf("formFakeOne", StoreDatabase.PATIENT, 7)).contains("fakeB");
+        assertThat(database.inventory.keyOf("formFakeOne", StoreDatabase.OTHER_PATIENT, 7)).isEmpty();
     }
 
     @Test

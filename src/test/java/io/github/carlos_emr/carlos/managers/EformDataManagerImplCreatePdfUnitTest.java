@@ -274,7 +274,7 @@ class EformDataManagerImplCreatePdfUnitTest extends CarlosUnitTestBase {
     }
 
     @org.junit.jupiter.api.Test
-    void shouldRefuseSavingAnEform_whenRevisionBelongsToAnotherPatient() {
+    void shouldRefuseSavingAnEform_whenRevisionBelongsToAnotherPatientOrTemplate() {
         var form = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.eform.data.EForm.class);
         when(form.getDemographicNo()).thenReturn("42");
         when(form.getFdid()).thenReturn("901");
@@ -288,8 +288,19 @@ class EformDataManagerImplCreatePdfUnitTest extends CarlosUnitTestBase {
         when(eFormDataDao.find(Integer.valueOf(901))).thenReturn(prior);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> manager.saveEformData(loggedInInfo, form))
                 .isInstanceOf(SecurityException.class);
+        prior.setDemographicId(42);
+        prior.setFormId(6);
+        assertThatThrownBy(() -> manager.saveEformData(loggedInInfo, form)).isInstanceOf(SecurityException.class);
         org.mockito.Mockito.verify(eFormDataDao, org.mockito.Mockito.never()).persist(org.mockito.ArgumentMatchers.any());
     }
+
+    @Test
+    void shouldLeaveTheFormAndAttachmentsUntouched_whenRemovalIsDenied() {
+        assertThatThrownBy(() -> manager.removeEFormData(loggedInInfo, 901, 42)).isInstanceOf(SecurityException.class);
+        verify(eFormDataDao, never()).lockForAttachmentSync(901);
+        verifyNoInteractions(documentAttachmentManager);
+    }
+
     @org.junit.jupiter.api.Test
     void shouldRecheckTheOwnerUnderLock_beforeRemovingASentEform() {
         var stored = new io.github.carlos_emr.carlos.commn.model.EFormData();

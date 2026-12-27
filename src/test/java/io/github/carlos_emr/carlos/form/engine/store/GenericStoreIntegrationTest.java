@@ -158,6 +158,12 @@ class GenericStoreIntegrationTest {
         assertThat(read(saved)).isEqualTo(saved);
         assertThat(saved.manifest()).isEqualTo(plan.manifest());
         assertThat(saved.latest()).isTrue();
+
+        // A revision must keep the original text if a typed copy would round it.
+        var precise = Answer.of("7.1234567890123");
+        var next = save(plan, saved, changed(saved, Map.of("comfortScore", precise)));
+        assertThat(projection(next.ref().id())).contains("comfortScore||0|VALUE|7.1234567890123|~|~|~");
+        assertThat(read(next).answers().values()).containsEntry("comfortScore", precise);
     }
 
     @Test

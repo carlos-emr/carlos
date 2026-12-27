@@ -1053,6 +1053,22 @@ class RecordOpenerUnitTest {
     }
 
     @Test
+    void shouldKeepThePreviousDraft_whenTheNewPatchMisplacesRowAnswers() throws FormRefusal {
+        site.install(WITH_ROWS);
+        String token = site.open(FORM, "new").token();
+        draft(token, "note", "FAKE saved draft");
+        var before = Map.copyOf(site.drafts());
+        var misplaced = List.of(new AnswerPatch(values("drug", "FAKE"), Map.of()),
+                new AnswerPatch(Map.of(), Map.of("unknown", List.of(row("new-1", "drug", "FAKE")))),
+                new AnswerPatch(Map.of(), Map.of("drugs", List.of(row("new-1", "note", "FAKE")))));
+        for (var patch : misplaced) {
+            assertThatThrownBy(() -> site.lifecycle.draft(site.user, site.session, token, patch))
+                    .isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.INVALID));
+            assertThat(site.drafts()).isEqualTo(before);
+        }
+    }
+
+    @Test
     void shouldRefuseADraft_ofQuestionsThatDoNotExist() throws FormRefusal {
         String token = site.open(FORM, "new").token();
 
