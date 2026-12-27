@@ -59,6 +59,15 @@ Files inherited from OSCAR or OpenO and code contributed under the GPL keep
 their original copyright notices under GPL-3.0-or-later. Three Schedule Workspace
 files carry both licences. Their headers identify the parts from the older day sheet.
 
+## Prescription Directions
+
+Original CARLOS code for the prescription direction parser, the prescribing
+card and their new tests is under AGPL-3.0-or-later. Code adapted from the
+older prescription editor keeps GPL-3.0-or-later. The headers of
+`RxDraftVersion.java`, `StagedSigCalculator.java`, `DoseUnit.java`,
+`rx-sig-card.js` and `rx-legacy-sig.js` identify the inherited portions
+and their sources. Both licences apply to their respective portions.
+
 ## Database Files
 
 Most files under `database/mysql/` carry no notice of their own. Flyway

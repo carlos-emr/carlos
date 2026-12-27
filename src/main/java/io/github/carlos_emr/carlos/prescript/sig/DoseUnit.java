@@ -1,24 +1,33 @@
-/**
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later AND GPL-3.0-or-later
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
- * This software is published under the GNU Affero General Public License.
+ * The list of dosage forms in FORMS_IN_A_STRENGTH adapts COUNTED_FORMS
+ * from RxUtil.java.
+ * These portions retain GPL-3.0-or-later and the notice below.
+ * The remaining original CARLOS code is AGPL-3.0-or-later.
+ *
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Affero General Public License
+ * modify it under the terms of the GNU General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
+ * GNU General Public License for more details.
  *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
- * SPDX-License-Identifier: AGPL-3.0-or-later
- *
- * CARLOS EMR Project
- * https://github.com/carlos-emr/carlos
+ * This software was written for the
+ * Department of Family Medicine
+ * McMaster University
+ * Hamilton
+ * Ontario, Canada
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 

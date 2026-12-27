@@ -1,6 +1,34 @@
 /*
+ * SPDX-License-Identifier: AGPL-3.0-or-later AND GPL-3.0-or-later
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * The calculation handlers and their helpers come from SearchDrug3.jsp.
+ * These include dose formatting, input and focus handling, requestRxCalculation,
+ * applyRxCalculation, validation, conflict detection, status display and retry.
+ * These portions retain GPL-3.0-or-later and the notice below.
+ * The remaining original CARLOS code is AGPL-3.0-or-later.
+ *
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * This software was written for the
+ * Department of Family Medicine
+ * McMaster University
+ * Hamilton
+ * Ontario, Canada
  */
 /*
  * Prescribing card calculation, sequence-acknowledgement, retry and status-rendering

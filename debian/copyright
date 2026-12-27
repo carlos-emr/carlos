@@ -188,26 +188,102 @@ License: Statistics-Canada-Open-Licence and OGL-Yukon-2.0
  data with other databases to attempt to identify a person, business or
  organization. Third-party rights remain with their respective owners.
 
-Files: scripts/rx-sig-card.test.js
+Files: scripts/rx-card-calculation-order.test.js
+       scripts/rx-card-input-handoff.test.js
+       scripts/rx-legacy-editor-form.test.js
+       scripts/rx-save-check.test.js
+       scripts/rx-sig-card.test.js
+       scripts/rx-stash-card.test.js
+       scripts/rx-strength-quantity-playwright-checks.js
        scripts/rx/faers-dosage-texts.py
-       src/main/java/io/github/carlos_emr/carlos/prescript/data/RxDraftVersion.java
+       src/main/java/io/github/carlos_emr/carlos/chartspace/MedicationBlockLoader.java
        src/main/java/io/github/carlos_emr/carlos/prescript/data/StagedSig.java
        src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/LegacySigPreviewService.java
-       src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/StagedSigCalculator.java
        src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/StagedSigNoticeFormatter.java
        src/main/java/io/github/carlos_emr/carlos/prescript/sig/*
-       src/main/webapp/share/javascript/rx-legacy-sig.js
-       src/main/webapp/share/javascript/rx-sig-card.js
+       src/test/java/io/github/carlos_emr/carlos/chartspace/MedicationBlockLoaderUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationMapperUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2ActionTitleUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataDoseDisplayUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataNullRepeatUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/data/RxUniquePrescriptionsUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/prescript/data/StagedSigUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxCorrectionSaveRollbackIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxLegacyUnitParityUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/StagedSigCalculatorNoticeUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/StagedSigStateMachineUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/prescript/sig/*
+       src/test/java/io/github/carlos_emr/carlos/prescript/util/RxSettingsUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilComprehensiveParserUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilEyeDirectionsUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilOralDirectionsUnitTest.java
 Copyright: 2026 CARLOS Contributors
+           2026 CARLOS EMR Project
 License: AGPL-3.0-or-later
 Comment:
- Prescription direction parser, staged-card state machine, and associated test
- suites written for CARLOS in 2026. Matches the SPDX-License-Identifier headers
- inside the files.
+ Original CARLOS prescription direction parser, prescribing card, tooling
+ and tests. The following entry identifies files containing GPL code.
+
+Files: src/main/java/io/github/carlos_emr/carlos/prescript/data/RxDraftVersion.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/StagedSigCalculator.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/sig/DoseUnit.java
+       src/main/webapp/share/javascript/rx-legacy-sig.js
+       src/main/webapp/share/javascript/rx-sig-card.js
+Copyright: 2026 CARLOS Contributors
+           2001-2002 Department of Family Medicine, McMaster University
+License: AGPL-3.0-or-later and GPL-3+
+Comment:
+ The parts adapted from RxPrescriptionData, RxWriteScript2Action, RxUtil,
+ SearchDrug3.jsp and WriteScript.jsp retain GPL-3+. The original CARLOS
+ portions are AGPL-3.0-or-later. Each file identifies its source and parts.
+
+Files: src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationMapper.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java
+       src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxChooseDrug2ActionUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteWriteUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPatientWriteAuthorizationUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxViewScript2ActionUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionCardCorrectionUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionCreateNewRxUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionListPreviousInstructionsUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionWriteIsolationUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilInstrucParserUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilPrivacyUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilQuantityTextUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilRegexUnitTest.java
+Copyright: 2026 CARLOS Contributors
+           2026 CARLOS EMR Contributors
+License: GPL-3+
+
+Files: src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxAddFavorite2Action.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxChooseDrug2Action.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSessionBean.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxViewScript2Action.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/util/RxInstructionPolicy.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java
+       src/main/resources/oscar/eform/apconfig.xml
+       src/main/resources/oscarResources_en.properties
+       src/main/resources/oscarResources_es.properties
+       src/main/resources/oscarResources_fr.properties
+       src/main/resources/oscarResources_pl.properties
+       src/main/resources/oscarResources_pt_BR.properties
+       src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp
+       src/main/webapp/WEB-INF/jsp/rx/WriteScript.jsp
+       src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp
+Copyright: 2001-2002 Department of Family Medicine, McMaster University
+           2001-2002 Département de médecine familiale, Université McGill
+           2001-2010 Department of Family Medicine, McMaster University and Piotr Czapski
+           2026 CARLOS Contributors
+License: GPL-3+
+Comment:
+ The French and Polish resource bundles carry the McGill and Piotr Czapski
+ notices respectively. The original notices remain in the individual files.
 
 Files: src/test/resources/prescript/sig/*
 Copyright: 2026 CARLOS Contributors

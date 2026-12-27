@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "37022d82820a6ae81dd62614563984798d1c6511",
+  "comparisonSha256": "3d8918acba0c9fed10391acab06e0bd1220cb843e110f5ea80284e5cdb6c5d9c",
+  "baselineCommit": "e4ac0938f448f72332cb7ad72dd16c18058a0d5b",
+  "baselineSourceTree": "37022d82820a6ae81dd62614563984798d1c6511",
+  "baselineReportSha256": "d7324495557a36ed53f9383288e2e3b96af6d729cf78af6547f5fe725c7cff63",
+  "baselineLane": "Prescription unit and prescription editor integration tests after licence header corrections",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxDraftVersion.java": {
+      "executableLines": 9,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7da3c82e22bf6783155ad1439ccc1eee440a4c8b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/StagedSigCalculator.java": {
+      "executableLines": 197,
+      "lines": 99.49238578680203,
+      "instructions": 98.8110964332893,
+      "branches": 92.27272727272727,
+      "sourceBlob": "2646b986af3e92eda8faf5060c582f0a232e5431"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/DoseUnit.java": {
+      "executableLines": 249,
+      "lines": 97.99196787148594,
+      "instructions": 99.52928870292887,
+      "branches": 90.94827586206897,
+      "sourceBlob": "73619d76d6068556050b39f2ba029951db9c3ed7"
+    }
+  }
+}
