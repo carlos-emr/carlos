@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Clinic.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 97,
+    "executableLines": 115,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "fb4e0dae94b47e12fa9076e6cba66493935d8655"
+    "sourceBlob": "33999247fcd098c800aa1f09c5f8b4dd2cf06593"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "41a12f87db8aca9a8704e778f17fc9bf1bc0d2e049212e381f85c428df5f9ccc"
 }
