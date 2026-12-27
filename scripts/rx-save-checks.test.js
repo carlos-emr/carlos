@@ -5,7 +5,9 @@ const {create} = require('../src/main/webapp/share/javascript/rx-save-checks');
 
 function fixture(t, ...states) {
     const checks = states.map(checkStatus => ({dataset: {checkStatus}}));
+    const pharmacy = {value: '{"id":11}'};
     const form = {
+        ownerDocument: {getElementById: id => id === 'Calcs' ? pharmacy : null},
         fields: {drugName_1: 'FAKE'}, contains: check => checks.includes(check),
         querySelector: () => form.interaction,
         querySelectorAll: selector => selector.startsWith('#') ? [form.interaction].filter(Boolean) :
@@ -31,7 +33,7 @@ function fixture(t, ...states) {
         checks.find(check => check.dataset.rxAllergy === id).dataset.checkStatus = 'pending';
     });
     const saved = [];
-    return {form, checks, saved, state: () => notice.dataset.state,
+    return {form, pharmacy, checks, saved, state: () => notice.dataset.state,
         save: (action = 'save', confirm) => afterChecks(() => saved.push(action), confirm),
         answer(index, checkStatus, flags = {}) {
             const oldValue = checks[index].dataset.checkStatus;
@@ -53,7 +55,54 @@ for (const action of ['save', 'print']) {
         assert.deepEqual(f.saved, [action]);
         assert.equal(f.state(), '');
     });
+
+    for (const status of ['unavailable', 'too_many_codes', 'off']) {
+        test(action + ' rechecks interactions after ' + status + ' and pauses for a new warning', t => {
+            const f = fixture(t, status, 'pending');
+            f.form.interaction = f.checks[0];
+            f.form.interaction.textContent = status;
+            f.save(action);
+            f.answer(1, 'checked');
+            assert.equal(f.state(), 'waiting');
+            assert.deepEqual(f.saved, []);
+            f.form.interaction.textContent = 'Major interaction';
+            f.answer(0, 'checked', {hasWarnings: 'true'});
+            assert.equal(f.state(), 'review');
+            assert.deepEqual(f.saved, []);
+        });
+    }
+
+    test(action + ' stops when the pharmacy changes during checks', t => {
+        const f = fixture(t, 'pending');
+        f.save(action);
+        f.pharmacy.value = '{"id":22}';
+        f.answer(0, 'checked');
+        assert.equal(f.state(), 'changed');
+        assert.deepEqual(f.saved, []);
+        f.save(action);
+        assert.deepEqual(f.saved, [action]);
+    });
+
+    test(action + ' stops when the pharmacy changes during ReRx cleanup', t => {
+        const f = fixture(t, 'checked');
+        let cleared;
+        f.save(action, callback => { cleared = callback; });
+        f.pharmacy.value = '';
+        cleared();
+        assert.equal(f.state(), 'changed');
+        assert.deepEqual(f.saved, []);
+    });
 }
+
+test('a persistent interaction outage allows submission after the same notice is reviewed', t => {
+    const f = fixture(t, 'unavailable');
+    f.form.interaction = f.checks[0];
+    f.form.interaction.textContent = 'Check unavailable';
+    f.save();
+    assert.equal(f.state(), 'waiting');
+    f.answer(0, 'unavailable');
+    assert.deepEqual(f.saved, ['save']);
+});
 
 for (const [status, flags] of [['review'], ['unavailable'], ['too_many_codes'],
         ['checked', {hasWarnings: 'true'}], ['checked', {hasUnchecked: 'true'}]]) {
@@ -210,7 +259,7 @@ test('a retry lets a consistently slow recheck finish without bypassing it', t =
 });
 
 test('a newly scheduled interaction check joins the wait and pauses on a warning', t => {
-    const f = fixture(t, 'pending', 'off');
+    const f = fixture(t, 'pending', 'idle');
     f.form.interaction = f.checks[1];
     f.save();
     f.answer(1, 'pending');
