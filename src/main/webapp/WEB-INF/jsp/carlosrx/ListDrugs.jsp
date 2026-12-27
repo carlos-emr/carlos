@@ -215,7 +215,7 @@
                 boolean partial = UniqueMedicationList.partialDate(precision);
                 boolean startDateUnknown = UniqueMedicationList.recordedStart(prescriptDrug, partial) == null;
                 boolean showExpiry = UniqueMedicationList.recordedEnd(prescriptDrug, partial) != null
-                        && !UniqueMedicationList.uncertainDuration(prescriptDrug);
+                        && !prescriptDrug.isArchived() && !UniqueMedicationList.uncertainDuration(prescriptDrug);
                 String styleColor = getClassColour(prescriptDrug, showExpiry, now, month);
                 // A Note (Rx page ▸ Note) has no name, brand or identifier, so the static script the row's links
                 // open would match nothing and show an empty page. Its three cells keep the same element, id and

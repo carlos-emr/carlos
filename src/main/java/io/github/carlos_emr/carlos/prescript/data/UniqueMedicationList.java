@@ -180,13 +180,16 @@ public final class UniqueMedicationList {
             }
         }
         if (!drug.isDiscontinued()) return scheduled;
-        // Re-prescribing an expired course archives it today. Preserve the gap between courses.
-        Date stopped = recordedDate(drug.getArchivedDate());
-        if (stopped == null || scheduled == null) return stopped;
-        // A documented discontinuation is independent of a copied start. A renewal only
-        // tells us when the next prescription was written, not how long the old one lasted.
-        if (!Drug.REPRESCRIBED.equals(drug.getArchivedReason()) && sameDateWithoutDuration(drug)) return stopped;
-        return scheduled.before(stopped) ? scheduled : stopped;
+        Date archived = recordedDate(drug.getArchivedDate());
+        if (Drug.REPRESCRIBED.equals(drug.getArchivedReason())) {
+            // A replacement can shorten an existing interval. Its creation date alone
+            // cannot establish a treatment end, e.g. for an open-ended CDS import.
+            if (scheduled == null || archived == null) return scheduled;
+        } else if (archived == null || scheduled == null || sameDateWithoutDuration(drug)) {
+            // An explicit discontinuation supplies an independent stop.
+            return archived;
+        }
+        return scheduled.before(archived) ? scheduled : archived;
     }
 
     /**

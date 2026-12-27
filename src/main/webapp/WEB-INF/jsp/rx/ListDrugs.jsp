@@ -253,7 +253,7 @@
                 String precision = partialDateDao.getFormat(PartialDate.DRUGS, prescriptDrug.getId(), PartialDate.DRUGS_STARTDATE);
                 boolean partial = UniqueMedicationList.partialDate(precision);
                 boolean showExpiry = UniqueMedicationList.recordedEnd(prescriptDrug, partial) != null
-                        && !UniqueMedicationList.uncertainDuration(prescriptDrug);
+                        && !prescriptDrug.isArchived() && !UniqueMedicationList.uncertainDuration(prescriptDrug);
                 String styleColor = getClassColour(prescriptDrug, active, showExpiry, now, month);
                 Integer prescriptIdInt = prescriptDrug.getId();
                 String bn = prescriptDrug.getBrandName();

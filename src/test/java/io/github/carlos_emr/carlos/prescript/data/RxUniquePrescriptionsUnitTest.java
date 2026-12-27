@@ -388,6 +388,34 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldNotTurnAnAdministrativeRenewalIntoAnEndDateForAnOpenCourse() {
+        Drug imported = drug(1, "Imported compound");
+        imported.setCdsCurrentness("CURRENT");
+        imported.setEndDate(null);
+        Drug partial = drug(2, "Uncertain start");
+        partial.setStartDateUnknown(true);
+        partial.setWrittenDate(daysFromToday(-55));
+        for (Drug source : List.of(imported, partial)) {
+            source.setArchived(true);
+            source.setArchivedReason(Drug.REPRESCRIBED);
+            source.setArchivedDate(daysFromToday(-1));
+            assertThat(UniqueMedicationList.recordedEnd(source, false)).isNull();
+        }
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(imported, partial));
+        createAndRegisterMock(PartialDateDao.class);
+        var timeline = MedicationTimeline.load(1001, null);
+        var course = timeline.products().get("#1").getFirst();
+        assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.START);
+        assertThat(course.first()).isEqualTo(TODAY.minusDays(60));
+        var written = timeline.products().get("#2").getFirst();
+        assertThat(written.kind()).isEqualTo(MedicationTimeline.Kind.WRITTEN);
+        assertThat(written.first()).isEqualTo(TODAY.minusDays(55));
+
+        imported.setArchivedReason(Drug.ALLERGY);
+        assertThat(UniqueMedicationList.recordedEnd(imported, false)).isEqualTo(imported.getArchivedDate());
+    }
+
+    @Test
     void shouldKeepAnExplicitSameDayOrderSeparateFromALaterRenewal() {
         Drug order = drug(1, "One-time order");
         order.setEndDate(order.getRxDate());
