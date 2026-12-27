@@ -483,6 +483,7 @@ public class OlisHl7v251ResponseParser {
         pb.reportingLab = mshFacility;
 
         // PID-3 patient identifier list (HIN + MRN)
+        var cards = new OlisHealthCardIdentifiers();
         String pid3 = field(fields, 3);
         if (!pid3.isEmpty()) {
             for (String rep : pid3.split("~", -1)) {
@@ -496,14 +497,9 @@ public class OlisHl7v251ResponseParser {
                     continue;
                 }
                 // A hospital record number (MR) can have ten digits too: only a number without a type is judged by them.
-                if ("JHN".equals(idType) || "HC".equals(idType) || "OHIP".equals(idType)
-                        || (idType.isEmpty() && pb.hin.isEmpty() && isLikelyHin(val))) {
-                    String previousNumber = pb.hin;
-                    extractHinAndVersion(val, extraVer, pb);
-                    String issuer = provinceOf(component(c, 8), auth);
-                    if (!issuer.isEmpty() || !pb.hin.equals(previousNumber)) {
-                        pb.hinProvince = issuer;
-                    }
+                if (isHealthCardType(idType) || (idType.isEmpty() && isLikelyHin(val))) {
+                    String version = OlisHl7EscapeCodec.unescape(extraVer, false).trim().toUpperCase(Locale.ROOT);
+                    cards.add(val, provinceOf(component(c, 8), auth), version, idType.isEmpty());
                 } else if ("MR".equals(idType) || pb.mrn.isEmpty()) {
                     pb.mrn = val;
                     pb.mrnAuth = auth;
@@ -511,30 +507,26 @@ public class OlisHl7v251ResponseParser {
             }
         }
 
-        // PID-2 fallback HIN
-        if (pb.hin.isEmpty()) {
-            String pid2 = field(fields, 2);
-            if (!pid2.isEmpty()) {
-                String[] c = pid2.split("\\^", -1);
+        // PID-2 can also supply an issuer omitted from the same health number in PID-3.
+        String pid2 = field(fields, 2);
+        if (!pid2.isEmpty()) {
+            String[] c = pid2.split("\\^", -1);
+            String type = OlisHl7EscapeCodec.unescape(component(c, 4), false).trim().toUpperCase(Locale.ROOT);
+            if (type.isEmpty() || isHealthCardType(type)) {
                 String val = OlisHl7EscapeCodec.unescape(component(c, 0), false).trim();
-                if (!val.isEmpty()) {
-                    extractHinAndVersion(val, "", pb);
-                    pb.hinProvince = provinceOf(component(c, 8), OlisHl7EscapeCodec.unescape(component(c, 3), false));
-                }
+                String auth = OlisHl7EscapeCodec.unescape(component(c, 3), false);
+                cards.add(val, provinceOf(component(c, 8), auth), "", true);
             }
         }
 
         // PID-19 SSN / Ontario HIN + Version fallback (OSCAR 19 convention)
         String pid19 = field(fields, 19).trim();
         if (!pid19.isEmpty()) {
-            String cleaned = OlisHl7EscapeCodec.unescape(pid19, false).replaceAll("\\s+", "");
-            if (pb.hin.isEmpty()) {
-                extractHinAndVersion(cleaned, "", pb);
-            } else if (pb.hinVersion.isEmpty() && cleaned.length() == pb.hin.length() + 2
-                    && cleaned.startsWith(pb.hin)) {
-                pb.hinVersion = cleaned.substring(pb.hin.length()).toUpperCase(Locale.ROOT);
-            }
+            cards.add(OlisHl7EscapeCodec.unescape(pid19, false), "", "", true);
         }
+        pb.hin = cards.number();
+        pb.hinVersion = cards.version();
+        pb.hinProvince = cards.issuer();
 
         // PID-5 patient name (last^first^middle)
         String pid5 = field(fields, 5);
@@ -551,16 +543,8 @@ public class OlisHl7v251ResponseParser {
         return pb;
     }
 
-    private static void extractHinAndVersion(String raw, String explicitVersion, PatientBuilder pb) {
-        String compact = PatientSnapshot.canonicalHin(raw);
-        // Twelve digits are a whole number, as Newfoundland and Labrador issues them.
-        if (compact.matches("\\d{10}[A-Za-z]{2}")) {
-            pb.hin = compact.substring(0, 10);
-            pb.hinVersion = compact.substring(10).toUpperCase(Locale.ROOT);
-        } else {
-            pb.hin = compact;
-            pb.hinVersion = OlisHl7EscapeCodec.unescape(explicitVersion, false).trim().toUpperCase(Locale.ROOT);
-        }
+    private static boolean isHealthCardType(String type) {
+        return "JHN".equals(type) || "HC".equals(type) || "OHIP".equals(type);
     }
 
     /** OLIS uses the assigning jurisdiction (CX.9), CARLOS the authority's namespace (CX.4.1). */
@@ -576,7 +560,7 @@ public class OlisHl7v251ResponseParser {
     }
 
     private static boolean isLikelyHin(String val) {
-        String compact = val.replaceAll("\\s+", "");
+        String compact = PatientSnapshot.canonicalHin(val);
         return compact.length() >= 10
                 && compact.substring(0, 10).chars().allMatch(Character::isDigit);
     }

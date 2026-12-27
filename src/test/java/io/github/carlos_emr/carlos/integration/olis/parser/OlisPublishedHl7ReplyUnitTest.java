@@ -87,6 +87,10 @@ class OlisPublishedHl7ReplyUnitTest {
         // OSCAR 19 and CARLOS copies have the version behind the type, or behind the number itself.
         assertThat(patientOf("9999999941^^^ON^JHN^AB").hinVersion()).isEqualTo("AB");
         assertThat(patientOf("9999999941AB^^^ON^JHN").hinVersion()).isEqualTo("AB");
+        assertThat(patientOf("9999999941AB^^^ON^JHN~9999999942^^^BC^JHN~9999999941^^^^JHN").hinVersion())
+                .isEqualTo("AB");
+        assertThat(patientOf("9999999941AB^^^ON^JHN~9999999942^^^^JHN").hinProvince()).isEmpty();
+        assertThat(patientOf("9999999941AB^^^ON^JHN~9999999942^^^^JHN").hinVersion()).isEmpty();
         assertThat(patientOf("9999999941^^^^JHN^^^^ON&Ontario&HL70347").hinVersion()).isEmpty();
         assertThat(patientOf("654789^^^FAKE-SITE^MR^^^^^^ZZ~9999999941^^^^JHN^^^^ON&Ontario&HL70347").hinVersion())
                 .isEmpty();

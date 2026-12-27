@@ -607,7 +607,14 @@ class OlisFhirAndHl7ParserUnitTest {
             "PID|1|9999999997^^^BC^JHN|", "PID|1||9999999997^^^CA-BC^JHN",
             "PID|1||9999999997^^^BC&1.2.3&ISO^JHN", "PID|1||9999999997^^^LAB^JHN^^^^BC",
             "PID|1||9999999997^^^BC^JHN~9999999997^^^^JHN",
-            "PID|1||9999999997^^^BC^JHN~9999-999-997^^^^JHN"
+            "PID|1||9999999997^^^BC^JHN~9999-999-997^^^^JHN",
+            "PID|1|9999999997^^^BC^JHN|9999999997^^^^JHN",
+            "PID|1|9999-999-997AB^^^BC^HC|9999999997^^^^JHN",
+            "PID|1||9999999997^^^BC^JHN~9999999974^^^ON^JHN~9999999997^^^^JHN",
+            "PID|1||9999999997^^^^JHN~9999999997^^^BC",
+            "PID|1||9999999997^^^BC^JHN~9999999997^^^OT^JHN",
+            "PID|1|9999999997^^^ON^MR|9999999997^^^BC^JHN",
+            "PID|1|9999999974^^^ON^JHN|9999999997^^^BC^JHN"
     })
     void shouldKeepTheIssuer_whenReadingAHealthCardFromEitherPatientIdField(String identifiers) {
         String message = String.join("\r",
@@ -989,6 +996,23 @@ class OlisFhirAndHl7ParserUnitTest {
 
             assertThat(patient.hin()).isEqualTo("9999999999");
             assertThat(patient.hinProvince()).isEqualTo("BC");
+        }
+    }
+
+    @Test
+    void shouldKeepOnlyTheSelectedCardsDetails_whenOtherIdentifiersIntervene() {
+        String bare = "{\"type\": {\"coding\": [{\"code\": \"JHN\"}]}, \"value\": \"9999999999\"}";
+        String old = bare.replace("9999999999", "9999999974AB");
+        String provincial = "{\"system\": \"https://fhir.infoway-inforoute.ca/NamingSystem/ca-bc-patient-healthcare-id\","
+                + " \"value\": \"9999-999-999\"}";
+        for (String identifiers : List.of(old + "," + provincial + "," + bare,
+                provincial + "," + old + "," + bare, old + "," + bare + "," + provincial)) {
+            String bundle = FAKE_CONTAINED_CULTURE_JSON.replace(bare, identifiers);
+            var patient = new OlisFhirBundleParser().parseJson(bundle).reports().getFirst().patient();
+
+            assertThat(patient.hin()).isEqualTo("9999999999");
+            assertThat(patient.hinProvince()).isEqualTo("BC");
+            assertThat(patient.hinVersion()).isEmpty();
         }
     }
 

@@ -1124,9 +1124,7 @@ public class OlisFhirBundleParser {
         if (patient == null) {
             return new PatientSnapshot("", "", "", "", "", "", "", "", "", false, reportNotes);
         }
-        String hin = "";
-        String hinVersion = "";
-        String hinProvince = "";
+        var cards = new OlisHealthCardIdentifiers();
         String mrn = "";
         String mrnAuth = "";
         for (Identifier id : patient.getIdentifier()) {
@@ -1146,25 +1144,7 @@ public class OlisFhirBundleParser {
             boolean legacySystem = !"MR".equals(typeCode)
                     && (sys.contains("health-card") || sys.contains("on-hcn") || sys.contains("ohip"));
             if (provincialCard || "JHN".equals(typeCode) || legacySystem) {
-                String raw = PatientSnapshot.canonicalHin(id.getValue());
-                // Twelve digits are a whole number, as Newfoundland and Labrador issues them.
-                boolean hasVersion = raw.matches("\\d{10}[A-Za-z]{2}");
-                String number = hasVersion ? raw.substring(0, 10) : raw;
-                // A bare JHN can repeat a number that also has its own provincial system.
-                // Never transfer the issuer or version between different numbers.
-                if (!number.equals(hin)) {
-                    if (provincialCard && !hin.isEmpty()) {
-                        continue;
-                    }
-                    hin = number;
-                    hinVersion = "";
-                    hinProvince = issuer;
-                } else if (!issuer.isEmpty() && (!provincialCard || hinProvince.isEmpty())) {
-                    hinProvince = issuer;
-                }
-                if (hasVersion) {
-                    hinVersion = raw.substring(10).toUpperCase(Locale.ROOT);
-                }
+                String hinVersion = "";
                 // The published place is the value of the identifier (ext-id-health-card-version-code), so it wins.
                 List<Extension> extensions = new ArrayList<>(id.getExtension());
                 extensions.addAll(id.getValueElement().getExtension());
@@ -1175,6 +1155,7 @@ public class OlisFhirBundleParser {
                         hinVersion = st.getValue().trim().toUpperCase(Locale.ROOT);
                     }
                 }
+                cards.add(id.getValue(), issuer, hinVersion, provincialCard);
             } else if ("MR".equals(typeCode) || sys.contains("mrn")) {
                 mrn = id.getValue().trim();
                 mrnAuth = id.hasSystem() ? id.getSystem().trim() : "";
@@ -1198,8 +1179,8 @@ public class OlisFhirBundleParser {
         String sex = mapFhirGender(patient.hasGender() ? patient.getGender().toCode() : null);
 
         return new PatientSnapshot(
-                hin, hinVersion, mrn, mrnAuth, lastName, firstName, middleName, dob, sex,
-                false, reportNotes, hinProvince);
+                cards.number(), cards.version(), mrn, mrnAuth, lastName, firstName, middleName, dob, sex,
+                false, reportNotes, cards.issuer());
     }
 
     private static String mapFhirGender(String code) {
