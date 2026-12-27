@@ -62,28 +62,14 @@ function populatePharmacy(data) {
 }
 
 function showpic(picture) {
-    if (document.getElementById) { // Netscape 6 and IE 5+
-        var targetElement = document.getElementById(picture);
-        var bal = document.getElementById("Calcs");
-
-        var offsetTrail = document.getElementById("Calcs");
-        var offsetLeft = 0;
-        var offsetTop = 0;
-        while (offsetTrail) {
-            offsetLeft += offsetTrail.offsetLeft;
-            offsetTop += offsetTrail.offsetTop;
-            offsetTrail = offsetTrail.offsetParent;
-        }
-        if (navigator.userAgent.includes("Mac") &&
-            document.body.leftMargin !== undefined) {
-            offsetLeft += document.body.leftMargin;
-            offsetTop += document.body.topMargin;
-        }
-
-        targetElement.style.left = offsetLeft + bal.offsetWidth;
-        targetElement.style.top = offsetTop;
-        targetElement.style.visibility = 'visible';
-    }
+    const panel = document.getElementById(picture);
+    const selector = document.getElementById('Calcs').getBoundingClientRect();
+    // The header sticks to the viewport as the medication list scrolls.
+    const left = Math.min(selector.left, document.documentElement.clientWidth - panel.offsetWidth - 8);
+    const top = Math.min(selector.bottom + 4, document.documentElement.clientHeight - panel.offsetHeight - 8);
+    panel.style.left = Math.max(8, left) + 'px';
+    panel.style.top = Math.max(8, top) + 'px';
+    panel.style.visibility = 'visible';
 }
 
 function hidepic(picture) {

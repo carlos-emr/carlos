@@ -688,13 +688,14 @@ function renderRxStage() {
 </script>
       <style media="screen">
         #Layer1 {
-          position: absolute;
-          left: 130px;
-          top: 50px;
-          width: 350px;
-          height: auto;
+          position: fixed;
+          box-sizing: border-box;
+          width: min(350px, 100vw - 16px);
+          max-height: calc(100vh - 16px);
+          overflow: auto;
+          overflow-wrap: anywhere;
           visibility: hidden;
-          z-index: 1;
+          z-index: 101;
           background-color: white;
           border: 2px solid grey;
           box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);

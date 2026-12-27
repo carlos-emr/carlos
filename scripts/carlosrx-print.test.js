@@ -748,3 +748,20 @@ test('printable medication profiles show note text without a drug history link',
     assert.match(link, /<a<% if \(!Boolean.TRUE.equals\(drug.isCustomNote\(\)\)\) \{ %> href=.*"<% \} %>>/);
     assert.match(profile, /<% \} %>>\s*<carlos:encode value='<%= drug.getFullOutLine\(\)/);
 });
+
+test('pharmacy details open below the sticky selector and stay within the viewport', () => {
+    const script = read('carlosrx/js/rx.js');
+    const panel = {style: {}, offsetWidth: 350, offsetHeight: 210};
+    const viewport = {clientHeight: 650, clientWidth: 900};
+    const selector = {getBoundingClientRect: () => ({left: 480, bottom: 38})};
+    const state = {document: {documentElement: viewport, getElementById: id => id === 'Calcs' ? selector : panel}};
+    assert.match(read('WEB-INF/jsp/carlosrx/SearchDrug3.jsp'), /#Layer1\s*\{\s*position: fixed/);
+    vm.runInNewContext(script.slice(script.indexOf('function showpic('), script.indexOf('function hidepic(')), state);
+    state.showpic('Layer1');
+    assert.deepEqual(panel.style, {left: '480px', top: '42px', visibility: 'visible'});
+    viewport.clientWidth = 410;
+    viewport.clientHeight = 230;
+    state.showpic('Layer1');
+    assert.equal(panel.style.left, '52px');
+    assert.equal(panel.style.top, '12px');
+});
