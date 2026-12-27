@@ -93,6 +93,19 @@ class CompatibilityJaxbProviderUnitTest {
     }
 
     @Test
+    void shouldWriteExplicitJaxbRootsForVendorXmlOnly() {
+        var xml = MediaType.valueOf("application/vnd.carlos+XML");
+        var type = jakarta.xml.bind.JAXBElement.class;
+        assertThat(provider.isWriteable(type, type, NO_ANNOTATIONS, xml)).isTrue();
+        assertThat(provider.isWriteable(type, type, NO_ANNOTATIONS, MediaType.APPLICATION_JSON_TYPE)).isFalse();
+        assertThat(provider.isWriteable(Object.class, Object.class, NO_ANNOTATIONS, xml)).isFalse();
+        var root = new jakarta.xml.bind.JAXBElement<>(new javax.xml.namespace.QName("result"), String.class, "a & b");
+        var bytes = new ByteArrayOutputStream();
+        provider.writeTo(root, type, type, NO_ANNOTATIONS, xml, new MultivaluedHashMap<>(), bytes);
+        assertThat(bytes.toString(java.nio.charset.StandardCharsets.UTF_8)).contains("<result>a &amp; b</result>");
+    }
+
+    @Test
     void shouldAcceptOnlyListsWithKnownXmlItemTypes() {
         var media = MediaType.APPLICATION_XML_TYPE;
         assertThat(provider.isReadable(List.class, DRUGS.getType(), NO_ANNOTATIONS, media)).isTrue();
