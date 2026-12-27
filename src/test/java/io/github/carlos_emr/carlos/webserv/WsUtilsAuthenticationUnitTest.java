@@ -106,6 +106,7 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void restore() {
+        WsUtils.clearSoapRefusalLocks();
         lockouts.close();
         settings.close();
     }
@@ -351,10 +352,12 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldNotConsultTokenStorageOrLockout_whenThePolicyRefusesBeforeThePassword() {
+    void shouldPerformUniformTokenLookupWithoutLockout_whenThePolicyRefusesBeforeThePassword() {
         account.setBRemotelockset(1);
+        when(tokens.validate(account, TOKEN)).thenReturn(true);
         assertThat(authenticate(TOKEN)).isFalse();
-        verifyNoInteractions(tokens, passwords);
+        verify(tokens).validate(account, TOKEN);
+        verifyNoInteractions(passwords);
         assertThat(lockouts.constructed()).isEmpty();
     }
 

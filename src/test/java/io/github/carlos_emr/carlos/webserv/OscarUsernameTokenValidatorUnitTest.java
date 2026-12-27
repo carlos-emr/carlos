@@ -157,4 +157,48 @@ class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
         }
         verifyNoInteractions(accounts);
     }
+
+    @Test
+    void shouldRejectOversizedNonce_withInvalidSecurityTokenBeforeLookup() {
+        var accounts = mock(SecurityDao.class);
+        var validator = new OscarUsernameTokenValidator();
+        injectDependency(validator, "securityDao", accounts);
+        var token = mock(UsernameToken.class);
+        when(token.getNonce()).thenReturn("A".repeat(OscarUsernameTokenValidator.MAX_NONCE_LENGTH + 1));
+
+        assertThatThrownBy(() -> validator.verifyPlaintextPassword(token, new RequestData()))
+                .isInstanceOfSatisfying(WSSecurityException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(WSSecurityException.ErrorCode.INVALID_SECURITY_TOKEN));
+        verifyNoInteractions(accounts);
+    }
+
+    @Test
+    void shouldAllowNonceAtMaximumLength_whenAuthenticating() throws Exception {
+        registerActiveProvider();
+        var passwords = mock(SecurityManager.class);
+        registerMock(SecurityManager.class, passwords);
+        var tokens = mock(SoapTokenService.class);
+        registerMock(SoapTokenService.class, tokens);
+        var accounts = mock(SecurityDao.class);
+        var account = new Security();
+        account.setId(41);
+        account.setProviderNo("41");
+        account.setForcePasswordReset(Boolean.FALSE);
+        when(accounts.find(Integer.valueOf(41))).thenReturn(account);
+        String tokenValue = "ct1." + "A".repeat(43);
+        when(tokens.validate(account, tokenValue)).thenReturn(true);
+        var token = mock(UsernameToken.class);
+        when(token.getNonce()).thenReturn("B".repeat(OscarUsernameTokenValidator.MAX_NONCE_LENGTH));
+        when(token.getName()).thenReturn("41");
+        when(token.getPassword()).thenReturn(tokenValue);
+        var request = new MockHttpServletRequest();
+        var data = new RequestData();
+        data.setMsgContext(new SoapRequestContext(request, new MockHttpServletResponse()));
+        var validator = new OscarUsernameTokenValidator();
+        injectDependency(validator, "securityDao", accounts);
+
+        validator.verifyPlaintextPassword(token, data);
+
+        assertThat(LoggedInInfo.getLoggedInInfoFromRequest(request).getLoggedInSecurity()).isSameAs(account);
+    }
 }

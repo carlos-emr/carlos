@@ -109,7 +109,9 @@ public class AuthenticationInInterceptor implements RestRequestFilter {
                 oscarLog.setAction(NOT_AUTHORIZED);
                 if (request != null) {
                     oscarLog.setContent(request.getRequestURL().toString());
-                    oscarLog.setData(RestAuditIdentifiers.describe(request));
+                    if (isSafeForParameterAudit(request)) {
+                        oscarLog.setData(RestAuditIdentifiers.describe(request));
+                    }
                 }
             } else {
                 String scope = decision == FailureAuditBudget.Decision.SUPPRESS_ADDRESS_FROM_NOW
@@ -124,5 +126,15 @@ public class AuthenticationInInterceptor implements RestRequestFilter {
         } catch (Exception e) {
             logger.error("Failed to write REST WS: NOT AUTHORIZED audit entry", e);
         }
+    }
+
+    /** Avoid triggering Tomcat POST form or multipart body parsing on unauthenticated requests. */
+    private static boolean isSafeForParameterAudit(HttpServletRequest request) {
+        String contentType = request.getContentType();
+        if (contentType == null) {
+            return true;
+        }
+        String lower = contentType.trim().toLowerCase(java.util.Locale.ROOT);
+        return !lower.startsWith("application/x-www-form-urlencoded") && !lower.startsWith("multipart/");
     }
 }

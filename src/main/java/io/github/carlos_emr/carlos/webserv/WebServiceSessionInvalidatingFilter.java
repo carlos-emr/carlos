@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.webserv;
 
 import java.io.IOException;
 
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.FilterConfig;
 import jakarta.servlet.ServletException;
@@ -53,19 +54,29 @@ public class WebServiceSessionInvalidatingFilter implements jakarta.servlet.Filt
     @Override
     public void doFilter(ServletRequest tmpRequest, ServletResponse tmpResponse, FilterChain chain) throws IOException, ServletException {
         HttpServletRequest request = (HttpServletRequest) tmpRequest;
+        boolean hadSession = request.getSession(false) != null;
 
         try {
             chain.doFilter(tmpRequest, tmpResponse);
         } finally {
-            String requestURL = request.getRequestURL().toString();
-
-            //don't apply to REST calls, we want those to be available to the www interface without losing session
-            if (requestURL.indexOf("/ws/rs/") == -1 && requestURL.indexOf("/ws/oauth/") == -1 && requestURL.indexOf("/ws/services/") == -1) {
+            String path = ContainerRequestPath.of(request);
+            // Only invalidate sessions minted during stateless SOAP/WS calls; never destroy a
+            // pre-existing browser session (prevents cross-site GET logout CSRF) or REST/OAuth sessions.
+            if (!hadSession && !isSessionPreservingPath(path)) {
                 HttpSession session = request.getSession(false);
                 if (session != null) session.invalidate();
             }
-            //I still need to figure out how to invalidate REST sessions that are stateless.
         }
+    }
+
+    private static boolean isSessionPreservingPath(String path) {
+        return matchesPrefix(path, "/ws/rs")
+                || matchesPrefix(path, "/ws/oauth")
+                || matchesPrefix(path, "/ws/services");
+    }
+
+    private static boolean matchesPrefix(String path, String prefix) {
+        return path.equals(prefix) || path.startsWith(prefix + "/");
     }
 
     @Override

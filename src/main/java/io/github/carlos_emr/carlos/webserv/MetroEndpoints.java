@@ -56,9 +56,9 @@ public final class MetroEndpoints implements AutoCloseable {
     private final List<WSEndpoint<?>> published = new ArrayList<>();
     private final Set<String> operations = new HashSet<>();
 
-    MetroEndpoints(BeanFactory beans, OscarUsernameTokenValidator validator) {
+    MetroEndpoints(BeanFactory beans, MetroSoapHandler.Authentication authentication) {
         this.beans = beans;
-        this.authentication = new MetroSoapHandler.Authentication(validator);
+        this.authentication = java.util.Objects.requireNonNull(authentication);
     }
 
     /** The Spring bean id and endpoint type of each published service. */
@@ -73,6 +73,13 @@ public final class MetroEndpoints implements AutoCloseable {
     /** Login issues tokens. SystemInfo is separately restricted to loopback. */
     public static boolean requiresAuthentication(Class<?> type) {
         return type != LoginWs.class && type != SystemInfoWs.class;
+    }
+
+    static boolean requiresAuthentication(String serviceName) {
+        return serviceName != null && SERVICES.values().stream()
+                .filter(MetroEndpoints::requiresAuthentication)
+                .anyMatch(type -> io.github.carlos_emr.carlos.utility.AsciiStrings
+                        .equalsIgnoreCase(serviceName(type), serviceName));
     }
 
     Set<String> operations() { return Set.copyOf(operations); }

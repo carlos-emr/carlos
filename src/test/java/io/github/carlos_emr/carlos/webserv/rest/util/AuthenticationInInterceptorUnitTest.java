@@ -81,6 +81,7 @@ class AuthenticationInInterceptorUnitTest extends CarlosUnitTestBase {
     @DisplayName("should refuse an anonymous call with 401 and leave no HTTP session behind")
     void shouldRefuseWithoutCreatingSession_whenCallerIsAnonymous() {
         MockHttpServletRequest request = anonymousRequest(REMOTE_IP);
+        request.setParameter("secret", "FAKE-do-not-audit");
         Response refusal = dispatch(interceptor, request);
 
         assertThat(refusal).isNotNull();
@@ -90,6 +91,7 @@ class AuthenticationInInterceptorUnitTest extends CarlosUnitTestBase {
         assertThat(row.getAction()).isEqualTo(NOT_AUTHORIZED);
         assertThat(row.getIp()).isEqualTo(REMOTE_IP);
         assertThat(row.getContent()).endsWith("/carlos/ws/rs/providerService/current");
+        assertThat(row.getData()).isNull();
     }
 
     @Test
@@ -106,6 +108,34 @@ class AuthenticationInInterceptorUnitTest extends CarlosUnitTestBase {
         assertThat(row.getData()).isEqualTo("demographicNo=880401");
         // The recent-patient lists read that column; asking without a session opened nothing.
         assertThat(row.getDemographicId()).isNull();
+    }
+
+    @Test
+    @DisplayName("should skip form/multipart parameter parsing on unauthenticated POST refusals")
+    void shouldSkipParameterParsing_whenUnauthenticatedPostIsFormOrMultipart() {
+        MockHttpServletRequest formReq = anonymousRequest(REMOTE_IP);
+        formReq.setMethod("POST");
+        formReq.setContentType("application/x-www-form-urlencoded; charset=UTF-8");
+        formReq.addParameter("demographicNo", "880401");
+
+        MockHttpServletRequest multipartReq = anonymousRequest(REMOTE_IP);
+        multipartReq.setMethod("POST");
+        multipartReq.setContentType("multipart/form-data; boundary=abc");
+        multipartReq.addParameter("demographicNo", "880401");
+
+        MockHttpServletRequest jsonReq = anonymousRequest(REMOTE_IP);
+        jsonReq.setMethod("POST");
+        jsonReq.setContentType("application/json");
+        jsonReq.addParameter("demographicNo", "880401");
+
+        dispatch(interceptor, formReq);
+        dispatch(interceptor, multipartReq);
+        dispatch(interceptor, jsonReq);
+
+        List<OscarLog> rows = auditRows(3);
+        assertThat(rows.get(0).getData()).isNull();
+        assertThat(rows.get(1).getData()).isNull();
+        assertThat(rows.get(2).getData()).isEqualTo("demographicNo=880401");
     }
 
     @Test

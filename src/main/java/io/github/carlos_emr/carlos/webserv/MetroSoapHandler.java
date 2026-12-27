@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.webserv;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.sun.xml.ws.api.handler.MessageHandler;
 import com.sun.xml.ws.api.handler.MessageHandlerContext;
 import com.sun.xml.ws.api.message.FilterMessageImpl;
@@ -15,12 +17,13 @@ import io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptor.FailureAu
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.xml.soap.SOAPException;
 import jakarta.xml.soap.SOAPFactory;
+import jakarta.xml.soap.SOAPMessage;
 import jakarta.xml.ws.ProtocolException;
 import jakarta.xml.ws.handler.MessageContext;
 import jakarta.xml.ws.handler.soap.SOAPHandler;
 import jakarta.xml.ws.handler.soap.SOAPMessageContext;
 import jakarta.xml.ws.soap.SOAPFaultException;
-import org.apache.wss4j.common.cache.MemoryReplayCache;
+import org.apache.wss4j.common.cache.ReplayCache;
 import org.apache.wss4j.common.ext.WSSecurityException;
 import org.apache.wss4j.dom.WSConstants;
 import org.apache.wss4j.dom.engine.WSSConfig;
@@ -38,12 +41,17 @@ import javax.xml.transform.dom.DOMSource;
 import javax.xml.validation.Schema;
 import javax.xml.validation.SchemaFactory;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
 
 /** Apply CARLOS policies to a document/literal SOAP 1.1 endpoint. */
 final class MetroSoapHandler implements SOAPHandler<SOAPMessageContext> {
     private static final String WSDL = "http://schemas.xmlsoap.org/wsdl/";
+    static final String SECURITY_FAULT_TEXT = "A security error was encountered when verifying the message";
     private final Schema schema;
     private final MetroLegacyInputs legacyInputs;
     private final String namespace;
@@ -51,11 +59,80 @@ final class MetroSoapHandler implements SOAPHandler<SOAPMessageContext> {
     private final Set<String> operations = new HashSet<>();
     private final Authentication authentication;
 
+    /** Bounded, SHA-256 keyed nonce replay cache preventing memory exhaustion under spoofed nonces. */
+    static final class BoundedReplayCache implements ReplayCache {
+        static final int MAX_ENTRIES = 50_000;
+        static final Duration MAX_TTL = Duration.ofMinutes(5);
+
+        private final Clock clock;
+        private final Cache<String, Instant> entries;
+
+        BoundedReplayCache() {
+            this(Clock.systemUTC(), MAX_ENTRIES, MAX_TTL);
+        }
+
+        BoundedReplayCache(Clock clock, int maxEntries, Duration maxTtl) {
+            this.clock = java.util.Objects.requireNonNull(clock);
+            this.entries = Caffeine.newBuilder()
+                    .maximumSize(maxEntries)
+                    .expireAfterWrite(maxTtl)
+                    .build();
+        }
+
+        @Override
+        public void add(String identifier) {
+            add(identifier, clock.instant().plus(MAX_TTL));
+        }
+
+        @Override
+        public void add(String identifier, Instant expires) {
+            if (identifier == null || identifier.isEmpty()) {
+                return;
+            }
+            Instant now = clock.instant();
+            Instant maxExpiry = now.plus(MAX_TTL);
+            Instant effectiveExpiry = (expires == null || expires.isAfter(maxExpiry)) ? maxExpiry : expires;
+            if (!effectiveExpiry.isAfter(now)) {
+                return;
+            }
+            entries.put(digestKey(identifier), effectiveExpiry);
+        }
+
+        @Override
+        public boolean contains(String identifier) {
+            if (identifier == null || identifier.isEmpty()) {
+                return false;
+            }
+            String key = digestKey(identifier);
+            Instant expiry = entries.getIfPresent(key);
+            if (expiry == null) {
+                return false;
+            }
+            if (!expiry.isAfter(clock.instant())) {
+                entries.invalidate(key);
+                return false;
+            }
+            return true;
+        }
+
+        @Override
+        public void close() {
+            entries.invalidateAll();
+            entries.cleanUp();
+        }
+
+        private static String digestKey(String identifier) {
+            return com.google.common.hash.Hashing.sha256()
+                    .hashString(identifier, StandardCharsets.UTF_8)
+                    .toString();
+        }
+    }
+
     /** One application-wide audit budget, replay cache and immutable-in-use validator configuration. */
     static final class Authentication implements AutoCloseable {
         private final WSSConfig config = SoapAuthentication.buildRestrictedWssConfig(true);
         private final SoapAuthentication audit;
-        private final MemoryReplayCache nonces = new MemoryReplayCache();
+        private final BoundedReplayCache nonces = new BoundedReplayCache();
 
         Authentication(OscarUsernameTokenValidator validator) {
             this(validator, new FailureAuditBudget());
@@ -68,31 +145,63 @@ final class MetroSoapHandler implements SOAPHandler<SOAPMessageContext> {
 
         void check(SOAPMessageContext context) throws SOAPException {
             var request = (HttpServletRequest) context.get(MessageContext.SERVLET_REQUEST);
-            var data = new RequestData();
-            data.setMsgContext(SoapRequestContext.current());
-            data.setWssConfig(config);
-            data.setRequiredPasswordType(WSConstants.PASSWORD_TEXT);
-            data.setNonceReplayCache(nonces);
-            data.setCallbackHandler(callbacks -> { });
             try {
-                var engine = new WSSecurityEngine();
-                engine.setWssConfig(config);
-                var result = engine.processSecurityHeader(context.getMessage().getSOAPPart(), data);
-                if (result == null || result.getResults().size() != 1
-                        || !result.getActionResults().containsKey(WSConstants.UT)) {
-                    throw new WSSecurityException(WSSecurityException.ErrorCode.INVALID_SECURITY);
-                }
-                audit.success(request);
+                verifyMessage(SoapRequestContext.current(), request, context.getMessage());
             } catch (WSSecurityException failure) {
                 audit.failure(request.getRemoteAddr());
                 context.put(MessageContext.HTTP_RESPONSE_CODE, SoapAuthentication.status(failure));
                 throw new SOAPFaultException(SOAPFactory.newInstance().createFault(
-                        "A security error was encountered when verifying the message",
+                        SECURITY_FAULT_TEXT,
                         new QName("http://ws.apache.org/wss4j", "SecurityError", "wsse")));
             }
         }
 
-        @Override public void close() throws IOException { nonces.close(); }
+        /**
+         * Verifies the WS-Security header extracted before full SAAJ parsing. Returns {@code 0} on
+         * success (and marks {@code input} authenticated), or the HTTP fault status ({@code 400}/{@code 401})
+         * after recording the budgeted {@code WS_LOGIN_FAILURE} audit entry.
+         */
+        int checkPreSaaj(SoapRequestContext input, SOAPMessage headerOnlyMessage) {
+            HttpServletRequest request = input.request();
+            try {
+                ScopedValue.CallableOp<Void, WSSecurityException> verify = () -> {
+                    verifyMessage(input, request, headerOnlyMessage);
+                    return null;
+                };
+                SoapRequestContext.bind(input).call(verify);
+                input.markAuthenticated();
+                return 0;
+            } catch (WSSecurityException failure) {
+                audit.failure(request.getRemoteAddr());
+                return SoapAuthentication.status(failure);
+            }
+        }
+
+        /** Records a budgeted pre-SAAJ structural security rejection (e.g. missing/oversized header). */
+        int rejectPreSaaj(SoapRequestContext input, WSSecurityException.ErrorCode code) {
+            audit.failure(input.request().getRemoteAddr());
+            return SoapAuthentication.status(new WSSecurityException(code));
+        }
+
+        private void verifyMessage(SoapRequestContext current, HttpServletRequest request, SOAPMessage message)
+                throws WSSecurityException {
+            var data = new RequestData();
+            data.setMsgContext(current);
+            data.setWssConfig(config);
+            data.setRequiredPasswordType(WSConstants.PASSWORD_TEXT);
+            data.setNonceReplayCache(nonces);
+            data.setCallbackHandler(callbacks -> { });
+            var engine = new WSSecurityEngine();
+            engine.setWssConfig(config);
+            var result = engine.processSecurityHeader(message.getSOAPPart(), data);
+            if (result == null || result.getResults().size() != 1
+                    || !result.getActionResults().containsKey(WSConstants.UT)) {
+                throw new WSSecurityException(WSSecurityException.ErrorCode.INVALID_SECURITY);
+            }
+            audit.success(request);
+        }
+
+        @Override public void close() { nonces.close(); }
     }
 
     MetroSoapHandler(Element wsdl, Authentication authentication) throws SAXException {
@@ -121,7 +230,10 @@ final class MetroSoapHandler implements SOAPHandler<SOAPMessageContext> {
     @Override public boolean handleMessage(SOAPMessageContext context) {
         try {
             if (!Boolean.TRUE.equals(context.get(MessageContext.MESSAGE_OUTBOUND_PROPERTY))) {
-                if (authentication != null) authentication.check(context);
+                SoapRequestContext current = SoapRequestContext.current();
+                if (authentication != null && (current == null || !current.isAuthenticated())) {
+                    authentication.check(context);
+                }
                 var body = context.getMessage().getSOAPBody();
                 var payload = firstElement(body);
                 if (payload == null || hasSibling(payload)) throw SoapServiceFaults.client("Expected one SOAP operation");

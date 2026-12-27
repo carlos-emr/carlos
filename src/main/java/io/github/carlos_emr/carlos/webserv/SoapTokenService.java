@@ -98,9 +98,9 @@ public class SoapTokenService {
 
     @Transactional(readOnly = true)
     public boolean validate(Security account, String token) {
-        if (!validAccount(account) || !looksLikeToken(token)) return false;
+        if (!looksLikeToken(token)) return false;
         SecurityToken row = tokens.findSoapToken(storedHash(token));
-        if (row == null) return false;
+        if (!validAccount(account) || row == null) return false;
         if (row.getData() == null) throw new IllegalStateException("Invalid SOAP token storage");
         if (!Objects.equals(row.getProviderNo(), account.getProviderNo())) return false;
         String prefix = owner(account.getId());

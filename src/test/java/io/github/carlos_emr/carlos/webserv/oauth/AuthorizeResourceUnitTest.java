@@ -146,6 +146,28 @@ class AuthorizeResourceUnitTest {
     }
 
     @Test
+    @DisplayName("should cap newly created anonymous consent session at 300s without shortening existing sessions")
+    void shouldCapAnonymousSessionTimeout_withoutShorteningExistingSession() throws Exception {
+        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+        when(provider.getRequestToken("request-token")).thenReturn(requestToken("request-token"));
+
+        MockHttpServletRequest anonRequest = new MockHttpServletRequest("GET", "/ws/oauth/authorize");
+        anonRequest.setContextPath("/carlos");
+        resource(anonRequest, new MockHttpServletResponse(), provider).showConsent("request-token");
+        assertThat(anonRequest.getSession(false)).isNotNull();
+        assertThat(anonRequest.getSession(false).getMaxInactiveInterval()).isEqualTo(300);
+
+        MockHttpServletRequest authRequest = new MockHttpServletRequest("GET", "/ws/oauth/authorize");
+        authRequest.setContextPath("/carlos");
+        MockHttpSession existingSession = new MockHttpSession();
+        existingSession.setMaxInactiveInterval(7200);
+        existingSession.setAttribute("user", "999");
+        authRequest.setSession(existingSession);
+        resource(authRequest, new MockHttpServletResponse(), provider).showConsent("request-token");
+        assertThat(existingSession.getMaxInactiveInterval()).isEqualTo(7200);
+    }
+
+    @Test
     @DisplayName("should tell Jersey the forwarded consent page is already the response")
     void shouldMarkResponseWritten_whenConsentPageForwarded() throws Exception {
         // The outer servlet filters may still be buffering the forwarded page.

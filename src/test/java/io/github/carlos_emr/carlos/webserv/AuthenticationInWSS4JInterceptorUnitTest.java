@@ -238,4 +238,81 @@ class AuthenticationInWSS4JInterceptorUnitTest extends CarlosUnitTestBase {
         var input = new SoapRequestContext(new MockHttpServletRequest(), new MockHttpServletResponse());
         assertFailure(input, request(input), 401);
     }
+
+    @Test
+    @DisplayName("should hash and bound nonce replay cache entries with capped TTL")
+    void shouldBoundAndExpireReplayCache_whenNoncesAreRecorded() {
+        var now = new AtomicLong(java.time.Instant.parse("2026-12-27T12:00:00Z").toEpochMilli());
+        java.time.Clock clock = new java.time.Clock() {
+            @Override public java.time.ZoneId getZone() { return java.time.ZoneOffset.UTC; }
+            @Override public java.time.Clock withZone(java.time.ZoneId zone) { return this; }
+            @Override public java.time.Instant instant() { return java.time.Instant.ofEpochMilli(now.get()); }
+        };
+        try (var cache = new MetroSoapHandler.BoundedReplayCache(clock, 100, MetroSoapHandler.BoundedReplayCache.MAX_TTL)) {
+            assertThat(cache.contains(null)).isFalse();
+            assertThat(cache.contains("")).isFalse();
+            cache.add(null);
+            cache.add("");
+            cache.add("expired-nonce", clock.instant().minusSeconds(1));
+            assertThat(cache.contains("expired-nonce")).isFalse();
+
+            cache.add("nonce-1");
+            assertThat(cache.contains("nonce-1")).isTrue();
+            // Far-future TTL must be clamped to MAX_TTL (5 minutes).
+            cache.add("nonce-clamped", clock.instant().plusSeconds(3600));
+            assertThat(cache.contains("nonce-clamped")).isTrue();
+
+            now.addAndGet(MetroSoapHandler.BoundedReplayCache.MAX_TTL.toMillis() + 1);
+            assertThat(cache.contains("nonce-1")).isFalse();
+            assertThat(cache.contains("nonce-clamped")).isFalse();
+
+            cache.add("nonce-2", null);
+            assertThat(cache.contains("nonce-2")).isTrue();
+            cache.close();
+            assertThat(cache.contains("nonce-2")).isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("should skip duplicate WSS4J validation in handler when pre-SAAJ auth already succeeded")
+    void shouldSkipDuplicateValidation_whenPreSaajAuthSucceeded() throws Exception {
+        var input = new SoapRequestContext(new MockHttpServletRequest(), new MockHttpServletResponse());
+        var msgContext = request(input);
+        var validationCount = new AtomicLong();
+        var validator = new OscarUsernameTokenValidator() {
+            @Override protected void verifyPlaintextPassword(UsernameToken token, RequestData data) {
+                var actor = new LoggedInInfo();
+                ((SoapRequestContext) data.getMsgContext()).request().setAttribute(actor.getLoggedInInfoKey(), actor);
+                validationCount.incrementAndGet();
+            }
+        };
+        try (var authentication = new MetroSoapHandler.Authentication(validator);
+                var wsdl = getClass().getResourceAsStream("/wsdl/published/ScheduleService.wsdl")) {
+            assertThat(authentication.checkPreSaaj(input, msgContext.getMessage())).isZero();
+            assertThat(input.isAuthenticated()).isTrue();
+            assertThat(validationCount).hasValue(1);
+
+            var parser = io.github.carlos_emr.carlos.utility.XmlUtils.createSecureDocumentBuilderFactory();
+            parser.setNamespaceAware(true);
+            var handler = new MetroSoapHandler(parser.newDocumentBuilder().parse(wsdl).getDocumentElement(), authentication);
+            msgContext.getMessage().getSOAPBody()
+                    .addBodyElement(new QName("http://ws.oscarehr.org/", "getAppointment", "c"));
+            SoapRequestContext.bind(input).call(() -> {
+                assertThat(handler.handleMessage(msgContext)).isTrue();
+                return null;
+            });
+            assertThat(validationCount).hasValue(1);
+
+            // Direct handler invocation without pre-SAAJ authentication still authenticates via WSS4J.
+            var unpreauthed = new SoapRequestContext(new MockHttpServletRequest(), new MockHttpServletResponse());
+            var directCtx = request(unpreauthed);
+            directCtx.getMessage().getSOAPBody()
+                    .addBodyElement(new QName("http://ws.oscarehr.org/", "getAppointment", "c"));
+            SoapRequestContext.bind(unpreauthed).call(() -> {
+                assertThat(handler.handleMessage(directCtx)).isTrue();
+                return null;
+            });
+            assertThat(validationCount).hasValue(2);
+        }
+    }
 }

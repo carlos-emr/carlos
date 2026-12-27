@@ -5,7 +5,9 @@
 package io.github.carlos_emr.carlos.webserv;
 
 import com.google.common.net.MediaType;
+import com.sun.xml.ws.transport.http.HttpAdapter;
 import com.sun.xml.ws.transport.http.servlet.WSServletDelegate;
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import io.github.carlos_emr.carlos.utility.xml.BoundedXmlInputFactory;
 import io.github.carlos_emr.carlos.utility.xml.SoapMediaType;
@@ -19,15 +21,25 @@ import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.xml.soap.MessageFactory;
 import jakarta.xml.soap.SOAPException;
+import jakarta.xml.soap.SOAPMessage;
+import org.apache.wss4j.common.ext.WSSecurityException;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 
 import javax.xml.namespace.QName;
+import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamReader;
+import javax.xml.stream.XMLStreamWriter;
+import java.io.BufferedInputStream;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.SequenceInputStream;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Objects;
@@ -35,12 +47,26 @@ import java.util.Set;
 
 /** Synchronous Metro transport for the published CARLOS SOAP 1.1 contracts. */
 public final class MetroSoapServlet extends HttpServlet {
+    private static final String SOAP_11_NS = "http://schemas.xmlsoap.org/soap/envelope/";
+    static final int MAX_PREAUTH_HEADER_BYTES = 32 * 1024;
+    private static final byte[] SECURITY_FAULT_BODY = (
+            "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\">"
+            + "<soap:Body><soap:Fault>"
+            + "<faultcode xmlns:ns1=\"http://ws.apache.org/wss4j\">ns1:SecurityError</faultcode>"
+            + "<faultstring>" + MetroSoapHandler.SECURITY_FAULT_TEXT + "</faultstring>"
+            + "</soap:Fault></soap:Body></soap:Envelope>").getBytes(StandardCharsets.UTF_8);
+
+    static {
+        HttpAdapter.publishStatusPage = false;
+    }
+
     private final SoapEndpointSwitchInInterceptor endpoints = new SoapEndpointSwitchInInterceptor();
     private final LoopbackOnlyInInterceptor loopback = new LoopbackOnlyInInterceptor();
     private final SoapRequestGuardInInterceptor guard;
     private final transient BeanFactory services;
     private final transient OscarUsernameTokenValidator validator;
     private transient Path spillDirectory;
+    private transient MetroSoapHandler.Authentication authentication;
     private transient MetroEndpoints publisher;
     private transient WSServletDelegate delegate;
 
@@ -62,14 +88,17 @@ public final class MetroSoapServlet extends HttpServlet {
     }
 
     @Override public void init() throws ServletException {
+        HttpAdapter.publishStatusPage = false;
         var context = getServletContext();
         BeanFactory beans = services == null
                 ? WebApplicationContextUtils.getRequiredWebApplicationContext(context) : services;
         var tokens = validator == null ? beans.getBean("oscarUsernameTokenValidator", OscarUsernameTokenValidator.class) : validator;
         spillDirectory = SoapAttachmentSpillDirectory.resolveOrCreate().toPath();
-        var candidate = new MetroEndpoints(beans, tokens);
+        var auth = new MetroSoapHandler.Authentication(tokens);
+        var candidate = new MetroEndpoints(beans, auth);
         try {
             delegate = new WSServletDelegate(candidate.publish(context), context);
+            authentication = auth;
             publisher = candidate;
         } catch (ServletException | RuntimeException | Error failure) {
             try {
@@ -105,20 +134,46 @@ public final class MetroSoapServlet extends HttpServlet {
         try {
             input.selectProfile();
             endpoints.handleMessage(request);
-            if ("/ws/SystemInfoService".equals(request.getServletPath())
-                    || "/ws/SystemInfoService/".equals(request.getServletPath())) loopback.handleMessage(request);
+            String serviceName = SoapEndpointSwitchInInterceptor.extractServiceNameFromPath(ContainerRequestPath.of(request));
+            if (AsciiStrings.equalsIgnoreCase("SystemInfoService", serviceName)) {
+                loopback.handleMessage(request);
+            }
             if (metadata) {
+                if (!"wsdl".equals(metadataQuery(request.getQueryString()))) {
+                    response.setHeader("Allow", "POST");
+                    responseHeaders(input);
+                    fault(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Client",
+                            "GET requests are only supported for WSDL metadata");
+                    return;
+                }
                 delegate.doGet(metadataRequest(request), response, getServletContext());
                 return;
             }
-            try (var body = SoapRequestBody.capture(guard.open(input), spillDirectory)) {
+            InputStream bounded = guard.open(input);
+            ParsedContentType contentType = parseAndValidateContentType(request, response);
+            InputStream fullStream = bounded;
+            if (authentication != null && MetroEndpoints.requiresAuthentication(serviceName)) {
+                byte[] prefix = bounded.readNBytes(MAX_PREAUTH_HEADER_BYTES);
+                SOAPMessage headerOnly = extractHeaderOnlyMessage(prefix, contentType.charset());
+                int failureStatus = headerOnly == null
+                        ? authentication.rejectPreSaaj(input, WSSecurityException.ErrorCode.INVALID_SECURITY)
+                        : authentication.checkPreSaaj(input, headerOnly);
+                if (failureStatus != 0) {
+                    if (!response.isCommitted()) response.setHeader("Connection", "close");
+                    responseHeaders(input);
+                    securityFault(response, failureStatus);
+                    return;
+                }
+                fullStream = new SequenceInputStream(new ByteArrayInputStream(prefix), bounded);
+            }
+            try (var body = SoapRequestBody.capture(fullStream, spillDirectory)) {
                 try (var preflight = body.open()) {
-                    checkEnvelope(preflight, request.getCharacterEncoding());
+                    checkEnvelope(preflight, contentType.charset());
                 }
                 responseHeaders(input);
                 try (var replay = body.open()) {
                     SoapRequestContext.bind(input).call(() -> {
-                        delegate.doPost(replay(request, replay), response, getServletContext());
+                        delegate.doPost(replay(request, replay, contentType.canonical()), response, getServletContext());
                         return null;
                     });
                 }
@@ -156,6 +211,12 @@ public final class MetroSoapServlet extends HttpServlet {
         }
     }
 
+    private static void securityFault(HttpServletResponse response, int status) throws IOException {
+        response.setStatus(status);
+        response.setContentType("text/xml;charset=UTF-8");
+        response.getOutputStream().write(SECURITY_FAULT_BODY);
+    }
+
     private static void fault(HttpServletResponse response, int status, String code, String text)
             throws IOException, ServletException {
         response.setStatus(status);
@@ -163,7 +224,7 @@ public final class MetroSoapServlet extends HttpServlet {
         try {
             var soap = MessageFactory.newInstance().createMessage();
             soap.getSOAPHeader().detachNode();
-            soap.getSOAPBody().addFault(new QName("http://schemas.xmlsoap.org/soap/envelope/", code, "soap"), text);
+            soap.getSOAPBody().addFault(new QName(SOAP_11_NS, code, "soap"), text);
             soap.writeTo(response.getOutputStream());
         } catch (SOAPException failure) {
             throw new ServletException(failure);
@@ -204,14 +265,201 @@ public final class MetroSoapServlet extends HttpServlet {
         return query;
     }
 
-    static void checkEnvelope(InputStream input, String charset) throws XMLStreamException {
+    private record ParsedContentType(String canonical, Charset charset) {}
+
+    private static ParsedContentType parseAndValidateContentType(
+            HttpServletRequest request, HttpServletResponse response) {
+        String raw = request.getHeader("Content-Type");
+        if (raw == null || raw.isBlank()) {
+            throw rejectMediaType(response);
+        }
+        String normalized = SoapMediaType.normalize(raw);
+        final MediaType mime;
+        try {
+            mime = MediaType.parse(normalized);
+        } catch (IllegalArgumentException malformed) {
+            throw rejectMediaType(response);
+        }
+        if (!"text".equals(mime.type()) || !"xml".equals(mime.subtype())) {
+            throw rejectMediaType(response);
+        }
+        var charsets = mime.parameters().get("charset");
+        if (charsets.size() > 1) {
+            throw rejectMediaType(response);
+        }
+        Charset charset = null;
+        String canonical = normalized;
+        if (charsets.size() == 1) {
+            String name = charsets.getFirst();
+            try {
+                charset = Charset.forName(name);
+            } catch (IllegalArgumentException unsupported) {
+                throw rejectMediaType(response);
+            }
+            if (!AsciiStrings.equalsIgnoreCase(name, charset.name())) {
+                canonical = mime.withCharset(charset).toString();
+            }
+        }
+        return new ParsedContentType(canonical, charset);
+    }
+
+    private static SoapRequestRejection rejectMediaType(HttpServletResponse response) {
+        if (!response.isCommitted()) response.setHeader("Connection", "close");
+        return new SoapRequestRejection(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE, "Client",
+                "Unsupported SOAP Content-Type");
+    }
+
+    private static XMLStreamReader openXml(InputStream input, Charset charset) throws XMLStreamException, IOException {
         var factory = BoundedXmlInputFactory.create();
-        // Use the same HTTP encoding as Metro, falling back to the XML declaration or BOM.
-        var reader = charset == null ? factory.createXMLStreamReader(input)
-                : factory.createXMLStreamReader(input, charset);
+        if (charset == null) {
+            return factory.createXMLStreamReader(input);
+        }
+        // Woodstox assumes little-endian for an explicit generic UTF-32 charset.
+        // XML starts with a BOM, '<' or XML whitespace. In UTF-32 the first byte
+        // of each is zero only in big-endian order, even without a BOM.
+        if (StandardCharsets.UTF_32.equals(charset)) {
+            var buffered = new BufferedInputStream(input);
+            buffered.mark(1);
+            String order = buffered.read() == 0 ? "UTF-32BE" : "UTF-32LE";
+            buffered.reset();
+            return factory.createXMLStreamReader(buffered, order);
+        }
+        return factory.createXMLStreamReader(input, charset.name());
+    }
+
+    /**
+     * Streams only {@code <soap:Envelope>} and {@code <soap:Header>} from the bounded pre-auth prefix
+     * and constructs a header-only {@link SOAPMessage} with an empty {@code <soap:Body/>}. Returns
+     * {@code null} when no complete SOAP header exists within {@link #MAX_PREAUTH_HEADER_BYTES}.
+     */
+    private static SOAPMessage extractHeaderOnlyMessage(byte[] prefix, Charset charset)
+            throws XMLStreamException, IOException, ServletException {
+        boolean truncated = prefix.length >= MAX_PREAUTH_HEADER_BYTES;
+        var out = new ByteArrayOutputStream(Math.min(Math.max(prefix.length, 256), MAX_PREAUTH_HEADER_BYTES));
+        XMLStreamReader reader = openXml(new ByteArrayInputStream(prefix), charset);
+        boolean dtdEncountered = false;
+        try {
+            XMLStreamWriter writer = XMLOutputFactory.newDefaultFactory().createXMLStreamWriter(out, "UTF-8");
+            try {
+                String envPrefix = null;
+                boolean foundHeader = false;
+                int depth = 0;
+                while (reader.hasNext()) {
+                    int event = reader.next();
+                    if (event == XMLStreamConstants.DTD) {
+                        dtdEncountered = true;
+                        throw new XMLStreamException("DTD disabled");
+                    }
+                    if (event == XMLStreamConstants.START_ELEMENT) {
+                        depth++;
+                        if (depth == 1) {
+                            if (!SOAP_11_NS.equals(reader.getNamespaceURI()) || !"Envelope".equals(reader.getLocalName())) {
+                                return null;
+                            }
+                            envPrefix = Objects.toString(reader.getPrefix(), "");
+                            writer.writeStartDocument("UTF-8", "1.0");
+                            writeStartElementWithAttributes(reader, writer);
+                        } else if (depth == 2) {
+                            if (!SOAP_11_NS.equals(reader.getNamespaceURI()) || !"Header".equals(reader.getLocalName())) {
+                                return null;
+                            }
+                            foundHeader = true;
+                            writeStartElementWithAttributes(reader, writer);
+                        } else {
+                            writeStartElementWithAttributes(reader, writer);
+                        }
+                    } else if (event == XMLStreamConstants.END_ELEMENT) {
+                        depth--;
+                        if (!foundHeader) {
+                            return null;
+                        }
+                        writer.writeEndElement();
+                        if (depth == 1) {
+                            writer.writeEmptyElement(envPrefix, "Body", SOAP_11_NS);
+                            writer.writeEndElement();
+                            writer.writeEndDocument();
+                            writer.flush();
+                            return parseHeaderMessage(out.toByteArray());
+                        }
+                    } else if (foundHeader && reader.hasText()) {
+                        writer.writeCharacters(reader.getTextCharacters(), reader.getTextStart(), reader.getTextLength());
+                    }
+                }
+                return null;
+            } finally {
+                writer.close();
+            }
+        } catch (XMLStreamException failure) {
+            if (!dtdEncountered && truncated) {
+                // The envelope/header did not complete within the 32 KiB pre-auth ceiling.
+                return null;
+            }
+            throw failure;
+        } finally {
+            reader.close();
+        }
+    }
+
+    private static SOAPMessage parseHeaderMessage(byte[] bytes) throws IOException, ServletException {
+        try {
+            return MessageFactory.newInstance().createMessage(null, new ByteArrayInputStream(bytes));
+        } catch (SOAPException failure) {
+            throw new ServletException(failure);
+        }
+    }
+
+    private static void writeStartElementWithAttributes(XMLStreamReader reader, XMLStreamWriter writer)
+            throws XMLStreamException {
+        String uri = reader.getNamespaceURI();
+        String local = reader.getLocalName();
+        if (uri != null && !uri.isEmpty()) {
+            writer.writeStartElement(Objects.toString(reader.getPrefix(), ""), local, uri);
+        } else {
+            writer.writeStartElement(local);
+        }
+        for (int i = 0; i < reader.getNamespaceCount(); i++) {
+            String nsPrefix = reader.getNamespacePrefix(i);
+            String nsUri = Objects.toString(reader.getNamespaceURI(i), "");
+            if (nsPrefix == null || nsPrefix.isEmpty()) {
+                writer.writeDefaultNamespace(nsUri);
+            } else {
+                writer.writeNamespace(nsPrefix, nsUri);
+            }
+        }
+        for (int i = 0; i < reader.getAttributeCount(); i++) {
+            String attrUri = reader.getAttributeNamespace(i);
+            String attrLocal = reader.getAttributeLocalName(i);
+            String attrVal = reader.getAttributeValue(i);
+            if (attrUri != null && !attrUri.isEmpty()) {
+                writer.writeAttribute(Objects.toString(reader.getAttributePrefix(i), ""), attrUri, attrLocal, attrVal);
+            } else {
+                writer.writeAttribute(attrLocal, attrVal);
+            }
+        }
+    }
+
+    static void checkEnvelope(InputStream input, Charset charset) throws XMLStreamException, IOException {
+        var reader = openXml(input, charset);
+        int depth = 0;
+        int headerCount = 0;
         try {
             while (reader.hasNext()) {
-                if (reader.next() == XMLStreamConstants.DTD) throw new XMLStreamException("DTD disabled");
+                int event = reader.next();
+                if (event == XMLStreamConstants.DTD) {
+                    throw new XMLStreamException("DTD disabled");
+                }
+                if (event == XMLStreamConstants.START_ELEMENT) {
+                    depth++;
+                    if (depth == 2 && SOAP_11_NS.equals(reader.getNamespaceURI()) && "Header".equals(reader.getLocalName())) {
+                        headerCount++;
+                        if (headerCount > 1) {
+                            throw new SoapRequestRejection(HttpServletResponse.SC_BAD_REQUEST, "Client",
+                                    "Multiple SOAP headers are not supported");
+                        }
+                    }
+                } else if (event == XMLStreamConstants.END_ELEMENT) {
+                    depth--;
+                }
             }
         } finally {
             reader.close();
@@ -237,7 +485,7 @@ public final class MetroSoapServlet extends HttpServlet {
         return normalized;
     }
 
-    private static HttpServletRequest replay(HttpServletRequest request, InputStream body) {
+    private static HttpServletRequest replay(HttpServletRequest request, InputStream body, String canonicalContentType) {
         return new HttpServletRequestWrapper(request) {
             private final ServletInputStream stream = new ServletInputStream() {
                 private boolean finished;
@@ -259,10 +507,12 @@ public final class MetroSoapServlet extends HttpServlet {
             };
             @Override public ServletInputStream getInputStream() { return stream; }
 
+            @Override public String getContentType() { return canonicalContentType; }
+
             @Override public String getHeader(String name) {
                 String value = super.getHeader(name);
                 if (value == null || !AsciiStrings.equalsIgnoreCase(name, "Content-Type")) return value;
-                return soapContentType(value);
+                return canonicalContentType;
             }
         };
     }
@@ -278,6 +528,7 @@ public final class MetroSoapServlet extends HttpServlet {
                     log("Could not dispose CARLOS SOAP endpoints", failure);
                 }
             }
+            authentication = null;
             publisher = null;
             delegate = null;
             super.destroy();

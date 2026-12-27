@@ -238,4 +238,129 @@ class PublishedSoapWireIntegrationTest {
             }
         }
     }
+
+    @Test
+    void shouldDisableStatusPageAndRejectNonWsdlGet_withHttp405() throws Exception {
+        assertThat(com.sun.xml.ws.transport.http.HttpAdapter.publishStatusPage).isFalse();
+        var servlet = new MetroSoapServlet();
+        for (String query : List.of("", "xsd=1", "info=true")) {
+            var request = new MockHttpServletRequest("GET", "/carlos/ws/LoginService");
+            request.setContextPath("/carlos");
+            request.setServletPath("/ws/LoginService");
+            if (!query.isEmpty()) request.setQueryString(query);
+            var response = new MockHttpServletResponse();
+            servlet.doGet(request, response);
+            assertThat(response.getStatus()).isEqualTo(405);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        }
+    }
+
+    @Test
+    void shouldRejectMalformedContentTypeAndDuplicateHeader_andDecodeUtf32Preflight() throws Exception {
+        var servlet = new MetroSoapServlet();
+        for (String badType : List.of("", "text/xml; x", "application/xml",
+                "text/xml; charset=999999", "text/xml; charset=UTF-8; charset=ISO-8859-1")) {
+            var request = new MockHttpServletRequest("POST", "/carlos/ws/LoginService");
+            request.setContextPath("/carlos");
+            request.setServletPath("/ws/LoginService");
+            if (!badType.isEmpty()) request.setContentType(badType);
+            request.setContent("<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body/></soap:Envelope>"
+                    .getBytes(StandardCharsets.UTF_8));
+            var response = new MockHttpServletResponse();
+            servlet.doPost(request, response);
+            assertThat(response.getStatus()).as(badType).isEqualTo(415);
+        }
+
+        String dupHeader = "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\">"
+                + "<soap:Header/><soap:Header/><soap:Body/></soap:Envelope>";
+        assertThatThrownBy(() -> MetroSoapServlet.checkEnvelope(
+                new java.io.ByteArrayInputStream(dupHeader.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8))
+                .isInstanceOfSatisfying(SoapRequestRejection.class, r -> assertThat(r.getStatusCode()).isEqualTo(400));
+
+        String utf32Xml = "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body/></soap:Envelope>";
+        for (java.nio.charset.Charset order : List.of(java.nio.charset.Charset.forName("UTF-32BE"),
+                java.nio.charset.Charset.forName("UTF-32LE"))) {
+            MetroSoapServlet.checkEnvelope(
+                    new java.io.ByteArrayInputStream(utf32Xml.getBytes(order)), StandardCharsets.UTF_32);
+        }
+    }
+
+    @Test
+    void shouldRejectUnauthenticatedOversizedLabUploadPreSaaj_withoutReadingBodyOrSpilling() throws Exception {
+        var beans = new DefaultListableBeanFactory();
+        MetroEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
+        var servlet = new MetroSoapServlet(beans, new FixtureTokenValidator());
+        servlet.init(new MockServletConfig());
+        try {
+            var bytesRead = new java.util.concurrent.atomic.AtomicInteger();
+            byte[] header = WireProbe.envelope("", "wrong").replace("</s:Body></s:Envelope>", "").getBytes(StandardCharsets.UTF_8);
+            int totalBodyBytes = 2 * 1024 * 1024;
+            var request = new MockHttpServletRequest("POST", "/carlos/ws/LabUploadService") {
+                @Override public long getContentLengthLong() { return -1; }
+                @Override public jakarta.servlet.ServletInputStream getInputStream() {
+                    return new org.springframework.mock.web.DelegatingServletInputStream(new java.io.InputStream() {
+                        private int pos;
+                        @Override public int read() {
+                            if (pos < header.length) {
+                                bytesRead.incrementAndGet();
+                                return header[pos++] & 0xFF;
+                            }
+                            if (pos < totalBodyBytes) {
+                                bytesRead.incrementAndGet();
+                                pos++;
+                                return 'A';
+                            }
+                            return -1;
+                        }
+                    });
+                }
+            };
+            request.setContextPath("/carlos");
+            request.setServletPath("/ws/LabUploadService");
+            request.setContentType("text/xml; charset=UTF-8");
+            var response = new MockHttpServletResponse();
+
+            servlet.doPost(request, response);
+
+            assertThat(response.getStatus()).isEqualTo(401);
+            assertThat(response.getHeader("Connection")).isEqualTo("close");
+            assertThat(bytesRead.get()).isLessThanOrEqualTo(MetroSoapServlet.MAX_PREAUTH_HEADER_BYTES);
+            assertThat(response.getContentAsString()).contains("ns1:SecurityError");
+
+            // Oversized >32 KiB header fails fast with 400 ns1:SecurityError.
+            String hugeHeader = "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Header>"
+                    + "<x>" + "A".repeat(MetroSoapServlet.MAX_PREAUTH_HEADER_BYTES + 1024) + "</x></soap:Header><soap:Body/></soap:Envelope>";
+            assertThat(postRaw(servlet, "/ws/ScheduleService", hugeHeader).getStatus()).isEqualTo(400);
+            // Non-Envelope root, empty Envelope, and malformed XML before header.
+            assertThat(postRaw(servlet, "/ws/ScheduleService", "<other/>").getStatus()).isEqualTo(400);
+            assertThat(postRaw(servlet, "/ws/ScheduleService",
+                    "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"/>").getStatus()).isEqualTo(400);
+            assertThat(postRaw(servlet, "/ws/ScheduleService", "<unterminated").getStatus()).isEqualTo(500);
+            assertThat(postRaw(servlet, "/ws/ScheduleService",
+                    "<!DOCTYPE foo><soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"/>").getStatus()).isEqualTo(500);
+            // Default namespace + unprefixed element + namespaced attribute inside Header.
+            String defaultNs = "<Envelope xmlns=\"http://schemas.xmlsoap.org/soap/envelope/\">"
+                    + "<Header><w:Security xmlns:w=\"" + org.apache.wss4j.common.WSS4JConstants.WSSE_NS + "\" "
+                    + "xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:mustUnderstand=\"1\">"
+                    + "<extra/><w:UsernameToken><w:Username>42</w:Username>"
+                    + "<w:Password Type=\"" + org.apache.wss4j.common.WSS4JConstants.PASSWORD_TEXT + "\">wrong</w:Password>"
+                    + "</w:UsernameToken></w:Security></Header><Body/></Envelope>";
+            assertThat(postRaw(servlet, "/ws/ScheduleService", defaultNs).getStatus()).isEqualTo(401);
+            assertThat(MetroEndpoints.requiresAuthentication((String) null)).isFalse();
+            assertThat(MetroEndpoints.requiresAuthentication("LoginService")).isFalse();
+        } finally {
+            servlet.destroy();
+        }
+    }
+
+    private static MockHttpServletResponse postRaw(MetroSoapServlet servlet, String servletPath, String xml) throws Exception {
+        var req = new MockHttpServletRequest("POST", "/carlos" + servletPath);
+        req.setContextPath("/carlos");
+        req.setServletPath(servletPath);
+        req.setContentType("text/xml; charset=UTF-8");
+        req.setContent(xml.getBytes(StandardCharsets.UTF_8));
+        var res = new MockHttpServletResponse();
+        servlet.doPost(req, res);
+        return res;
+    }
 }

@@ -29,9 +29,14 @@
 
 package io.github.carlos_emr.carlos.webserv;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.util.Date;
+import java.util.Locale;
 import java.util.Objects;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.logging.log4j.Logger;
@@ -77,20 +82,9 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * ({@code b_ExpireSet = 1}) and a missing PIN are refused before the password is looked at, and
  * count whatever was presented. A pending reset, an inactive provider and an MFA enrolment are
  * refused only after a correct password at the web login, which does not count it; here the
- * presented password or live token is checked against the account, and only a wrong one counts.
- * So is a past expiry date without {@code b_ExpireSet = 1}, which only SOAP refuses: the web
- * login admits that account. Otherwise an integration retrying the right credential for an
- * account SOAP refuses would lock every account at its address.</p>
- *
- * <p>The only fast refusals are a missing credential and an active lockout, both reached the same
- * way whether or not the claimed account exists. Every other refusal costs one BCrypt
- * verification (the account's own hash, or the login bean's decoy hash), so the answer time does
- * not reveal whether an account exists or which account rule refused it. A wrong password against
- * a legacy SHA-1 hash, which is checked without BCrypt, spends the decoy as well. The one
- * exception is a live token refused by a rule checked after the credential: it is recognized
- * without BCrypt, as an accepted token is, which tells the caller only that the 256-bit random
- * value it already holds is live. Throttling belongs to the front-door rate limit, not to a sleep that holds a request
- * thread.</p>
+ * presented password is checked against the account and counted uniformly in an isolated
+ * SOAP-only refusal counter so retries cannot bypass lockout or expose password validity via
+ * BCrypt skip timing, while only a wrong password increments the shared web lock list.</p>
  */
 public final class WsUtils {
     private static final Logger logger = MiscUtils.getLogger();
@@ -111,7 +105,44 @@ public final class WsUtils {
     /** {@code security.user_name} is {@code varchar(30)}: a longer claim cannot name an account. */
     private static final int MAX_USER_NAME_LENGTH = 30;
 
+    private static final Cache<String, SoapRefusalWindow> SOAP_REFUSAL_LOCKS = Caffeine.newBuilder()
+            .maximumSize(10_000)
+            .expireAfterAccess(Duration.ofHours(1))
+            .build();
+
+    private static volatile Clock clock = Clock.systemUTC();
+
     private WsUtils() {
+    }
+
+    static void clearSoapRefusalLocks() {
+        SOAP_REFUSAL_LOCKS.invalidateAll();
+        SOAP_REFUSAL_LOCKS.cleanUp();
+    }
+
+    static void setClockForTest(Clock testClock) {
+        clock = testClock;
+    }
+
+    private static final class SoapRefusalWindow {
+        private long windowStartMillis;
+        private int count;
+
+        synchronized boolean isBlocked(long nowMillis, int maxFailedTimes, long durationMillis) {
+            if (nowMillis - windowStartMillis >= durationMillis) {
+                count = 0;
+                return false;
+            }
+            return count >= maxFailedTimes;
+        }
+
+        synchronized void record(long nowMillis, long durationMillis) {
+            if (nowMillis - windowStartMillis >= durationMillis) {
+                windowStartMillis = nowMillis;
+                count = 0;
+            }
+            count++;
+        }
     }
 
     /**
@@ -146,10 +177,10 @@ public final class WsUtils {
         String refusalAfterCredential = refusal == null ? refusalAfterCredential(security, provider) : null;
 
         // Token-shaped credentials (ct1.<base64url>) are 256-bit random bearer values, never
-        // passwords. Validating them never runs BCrypt and an expired or revoked token retry must
-        // never count toward password lockout (otherwise an integration retrying an expired token
-        // would lock the account or address out of browser login).
+        // passwords. Always perform the token lookup uniformly so refusal timing does not
+        // distinguish existing vs. non-existent or policy-refused accounts.
         if (SoapTokenService.looksLikeToken(securityToken)) {
+            boolean tokenValid = checkToken(security, securityToken);
             if (refusal != null) {
                 logRefusal(refusal, security, ip);
                 return false;
@@ -158,7 +189,7 @@ public final class WsUtils {
                 logRefusal(refusalAfterCredential, security, ip);
                 return false;
             }
-            if (checkToken(security, securityToken)) {
+            if (tokenValid) {
                 establish(request, security, provider);
                 return true;
             }
@@ -177,15 +208,20 @@ public final class WsUtils {
         }
 
         try {
+            if (refusalAfterCredential != null && isSoapRefusalBlocked(ip, lockName)) {
+                logRefusal("locked out (SOAP refusal)", security, ip);
+                return false;
+            }
             SecurityManager passwords = SpringUtils.getBean(SecurityManager.class);
             if (refusal != null) {
                 // Spend the same BCrypt work as a real check before refusing.
                 LoginCheckLoginBean.validateDummyPassword(passwords, securityToken);
             } else if (refusalAfterCredential != null) {
-                // The web login reaches these refusals only with the right password and does not count
-                // them, so neither does SOAP: the caller already holds the credential, and counting it
-                // would let one refused integration lock the whole address. Verify without mutating
-                // the stored password hash so a refused login never writes to the database (#6779).
+                // Count SOAP-refused attempts uniformly in the isolated SOAP-only counter regardless
+                // of password validity so repeated retries cannot bypass lockout or expose password
+                // validity via BCrypt skip timing. Keep the shared web LoginList untouched on valid
+                // passwords so a misconfigured integration cannot lock clinic web logins.
+                recordSoapRefusalFailure(ip, lockName);
                 if (passwordMatchesWithoutUpgrade(passwords, securityToken, security)) {
                     logRefusal(refusalAfterCredential, security, ip);
                     return false;
@@ -205,6 +241,47 @@ public final class WsUtils {
             return false;
         } finally {
             lockout.releaseReservedAttempt();
+        }
+    }
+
+    private static boolean isSoapRefusalBlocked(String ip, String lockName) {
+        SoapRefusalWindow window = SOAP_REFUSAL_LOCKS.getIfPresent(soapRefusalLockKey(ip, lockName));
+        if (window == null) {
+            return false;
+        }
+        return window.isBlocked(clock.millis(), maxFailedTimes(), lockDurationMillis());
+    }
+
+    private static void recordSoapRefusalFailure(String ip, String lockName) {
+        String key = soapRefusalLockKey(ip, lockName);
+        SoapRefusalWindow window = SOAP_REFUSAL_LOCKS.get(key, ignored -> new SoapRefusalWindow());
+        window.record(clock.millis(), lockDurationMillis());
+    }
+
+    private static String soapRefusalLockKey(String ip, String lockName) {
+        boolean perUser = "true".equals(Objects.toString(
+                CarlosProperties.getInstance().getProperty("login_lock"), "").trim());
+        String addr = Objects.toString(ip, "");
+        return perUser ? addr + '\0' + lockName.toLowerCase(Locale.ROOT) : addr;
+    }
+
+    private static int maxFailedTimes() {
+        return parsePositiveIntProperty("login_max_failed_times", 3);
+    }
+
+    private static long lockDurationMillis() {
+        return parsePositiveIntProperty("login_max_duration", 10) * 60_000L;
+    }
+
+    private static int parsePositiveIntProperty(String key, int defaultValue) {
+        String raw = CarlosProperties.getInstance().getProperty(key);
+        if (raw == null) {
+            return defaultValue;
+        }
+        try {
+            return Math.max(1, Integer.parseInt(raw.trim()));
+        } catch (NumberFormatException ignored) {
+            return defaultValue;
         }
     }
 

@@ -230,6 +230,37 @@ class OAuthRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
         assertThat(wrapped.getInputStream().readAllBytes()).isEqualTo(body);
     }
 
+    @Test
+    @DisplayName("should convert malformed query parameter errors to OAuth1Exception 400 invalid_request")
+    void shouldConvertMalformedQueryParameters_toHttp400InvalidRequest() {
+        OAuthRequestGuardInInterceptor interceptor = new OAuthRequestGuardInInterceptor(1024, 16);
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/ws/oauth/token");
+        req.setContextPath("/carlos");
+        req.setServletPath("/ws");
+        req.setPathInfo("/oauth/token");
+        req.setContentType("application/x-www-form-urlencoded");
+        HttpServletRequest malformed = new HttpServletRequestWrapper(req) {
+            @Override
+            public java.util.Map<String, String[]> getParameterMap() {
+                throw new org.apache.tomcat.util.http.InvalidParameterException("bad % encoding");
+            }
+        };
+
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(malformed, null), OAuth1Exception.class);
+        assertThat(fault).isNotNull();
+        assertThat(fault.getHttpCode()).isEqualTo(400);
+        assertThat(fault).hasMessage("invalid_request");
+
+        HttpServletRequest unexpected = new HttpServletRequestWrapper(req) {
+            @Override
+            public java.util.Map<String, String[]> getParameterMap() {
+                throw new IllegalStateException("unrelated");
+            }
+        };
+        assertThat(catchThrowableOfType(() -> interceptor.filter(unexpected, null), IllegalStateException.class))
+                .hasMessage("unrelated");
+    }
+
     private static MockHttpServletRequest authenticatedAuthorizePost() {
         MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/ws/oauth/authorize");
         req.setContextPath("/carlos");

@@ -194,4 +194,23 @@ class OscarRequestTokenServiceUnitTest {
         assertThat(registrationCaptor.getValue().getCallback()).isEqualTo("oob");
         assertThat(response.getStatus()).isEqualTo(200);
     }
+
+    @Test
+    @DisplayName("should return unified invalid_signature error when consumer key is unknown")
+    void shouldReturnInvalidSignature_whenConsumerKeyIsUnknown() {
+        OscarOAuthDataProvider dataProvider = mock(OscarOAuthDataProvider.class);
+        OAuth1ParamParser parser = mock(OAuth1ParamParser.class);
+        OscarRequestTokenService service = new OscarRequestTokenService(dataProvider, parser);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ws/oauth/initiate");
+        OAuth1Request oauthRequest = new OAuth1Request();
+        oauthRequest.consumerKey = "unknown-consumer";
+        when(parser.parseFromRequest(request)).thenReturn(oauthRequest);
+        when(dataProvider.getClient("unknown-consumer")).thenReturn(null);
+
+        assertThatThrownBy(() -> service.initiatePost(request))
+                .isInstanceOfSatisfying(OAuth1Exception.class, ex -> {
+                    assertThat(ex.getHttpCode()).isEqualTo(401);
+                    assertThat(ex).hasMessage("invalid_signature");
+                });
+    }
 }

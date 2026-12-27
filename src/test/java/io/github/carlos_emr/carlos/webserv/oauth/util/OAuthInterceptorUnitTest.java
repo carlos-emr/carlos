@@ -379,4 +379,22 @@ class OAuthInterceptorUnitTest {
         return request;
     }
 
+    @Test
+    @DisplayName("should return unified invalid_signature error when consumer key is unknown")
+    void shouldReturnInvalidSignature_whenConsumerKeyIsUnknown() {
+        OscarOAuthDataProvider dataProvider = mock(OscarOAuthDataProvider.class);
+        when(dataProvider.getClient(TEST_CONSUMER_KEY)).thenReturn(null);
+        OAuthInterceptor interceptor = new OAuthInterceptor();
+        ReflectionTestUtils.setField(interceptor, "oauthDataProvider", dataProvider);
+
+        MockHttpServletRequest request = oauthRequestWithoutCredentials();
+        request.addParameter("oauth_consumer_key", TEST_CONSUMER_KEY);
+        request.addParameter("oauth_token", "some-token");
+
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
+        assertThat(fault).isNotNull();
+        assertThat(fault.getHttpCode()).isEqualTo(401);
+        assertThat(fault).hasMessage("invalid_signature");
+    }
+
 }
