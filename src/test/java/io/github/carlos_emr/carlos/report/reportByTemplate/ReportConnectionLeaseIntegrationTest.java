@@ -5,13 +5,15 @@
 package io.github.carlos_emr.carlos.report.reportByTemplate;
 
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsBinaryReads;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.sql.SQLTransientConnectionException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
@@ -21,7 +23,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import javax.xml.parsers.DocumentBuilderFactory;
-import org.apache.commons.dbcp2.BasicDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -84,13 +85,13 @@ class ReportConnectionLeaseIntegrationTest {
     }
 
     private Path productionResources() throws Exception {
-        var root = Path.of(OscarTrackingBasicDataSource.class.getProtectionDomain()
+        var root = Path.of(CarlosDataSource.class.getProtectionDomain()
                 .getCodeSource().getLocation().toURI());
         assertTrue(Files.isDirectory(root), "Use the real compiled/installed datasource resource directory");
         return root;
     }
 
-    private BasicDataSource pool(Map<String, String> overrides) throws Exception {
+    private CarlosDataSource pool(Map<String, String> overrides) throws Exception {
         var defaults = new Properties();
         try (var input = Files.newInputStream(productionResources().resolve("carlos.properties"))) {
             defaults.load(input);
@@ -103,9 +104,8 @@ class ReportConnectionLeaseIntegrationTest {
         values.put("db_name", "");
         values.put("db_username", direct.getUsername());
         values.put("db_password", direct.getPassword());
-        // Three leases reproduce DBCP's near-capacity condition without opening a clinic-size pool.
-        values.put("db_max_active", "3");
-        values.put("db_max_idle", "3");
+        // Three leases reproduce the near-capacity condition without opening a clinic-size pool.
+        values.put("db_max_active", overrides.getOrDefault("db_max_active", "3"));
         values.put("db_max_wait", "2000");
         var sources = new MutablePropertySources();
         sources.addFirst(new MapPropertySource("owned-test", values));
@@ -126,7 +126,7 @@ class ReportConnectionLeaseIntegrationTest {
             }
         }
         assertNotNull(selected);
-        var pool = (BasicDataSource) Class.forName(selected.getAttribute("class")).getConstructor().newInstance();
+        var pool = (CarlosDataSource) Class.forName(selected.getAttribute("class")).getConstructor().newInstance();
         var wrapper = new BeanWrapperImpl(pool);
         var properties = selected.getElementsByTagNameNS("http://www.springframework.org/schema/beans", "property");
         for (int i = 0; i < properties.getLength(); i++) {
@@ -164,7 +164,7 @@ class ReportConnectionLeaseIntegrationTest {
         }
     }
 
-    private static int borrowAndCountActive(BasicDataSource pool) throws SQLException {
+    private static int borrowAndCountActive(CarlosDataSource pool) throws SQLException {
         try (var pressure = pool.getConnection()) {
             assertFalse(pressure.isClosed());
             return pool.getNumActive();
@@ -179,15 +179,14 @@ class ReportConnectionLeaseIntegrationTest {
 
     @Test
     void shouldRetainActiveReportConnection_untilItsQueryDeadline() throws Exception {
-        try (var executor = Executors.newScheduledThreadPool(2); var pool = pool(Map.of());
+        // Upgraded sites can still have the old 15-second policy in carlos.properties.
+        // The second borrower stays quiet across both the old timeout and the pressure borrow.
+        try (var executor = Executors.newScheduledThreadPool(2);
+                var pool = pool(Map.of("db_remove_abandoned", "true",
+                        "db_remove_abandoned_timeout", "15", "db_log_abandoned", "true"));
                 var report = pool.getConnection(); var held = pool.getConnection()) {
-            assertFalse(held.isClosed(), "The other active loan creates near-capacity pressure");
-            long session;
-            try (var statement = report.createStatement();
-                    var row = statement.executeQuery(mariaDb ? "SELECT CONNECTION_ID()" : "SELECT SESSION_ID()")) {
-                assertTrue(row.next());
-                session = row.getLong(1);
-            }
+            long heldSession = sessionId(held);
+            long session = sessionId(report);
             long started = System.nanoTime();
             var query = executor.submit(() -> {
                 try (var statement = report.createStatement()) {
@@ -205,7 +204,7 @@ class ReportConnectionLeaseIntegrationTest {
                 assertFalse(query.isDone(), "Near-capacity pressure must occur during the report query");
                 return borrowAndCountActive(pool);
             }, 16, TimeUnit.SECONDS);
-            boolean reclaimed = pressure.get(20, TimeUnit.SECONDS) != 3;
+            int active = pressure.get(20, TimeUnit.SECONDS);
             Throwable failure = null;
             Boolean row = null;
             try {
@@ -217,44 +216,213 @@ class ReportConnectionLeaseIntegrationTest {
             Throwable observed = failure;
             Boolean found = row;
             assertAll(
-                    () -> assertFalse(reclaimed, "An executing report was reclaimed as an abandoned lease"),
+                    () -> assertEquals(3, active, "An executing report lost its lease under pressure"),
+                    () -> assertEquals(heldSession, sessionId(held), "The quiet borrower lost its session"),
                     () -> assertNull(observed, "The legitimate query failed before its report deadline"),
                     () -> assertEquals(Boolean.TRUE, found),
                     () -> assertTrue(seconds >= 15 && seconds < ReportResultBudget.TIMEOUT_SECONDS,
-                            "Query must cross 15 seconds within its 30-second report budget"),
-                    () -> assertTrue(pool.getRemoveAbandonedTimeoutDuration().getSeconds()
-                            > ReportResultBudget.TIMEOUT_SECONDS_CEILING,
-                            "Default reclamation must exceed every supported report deadline"));
+                            "Query must cross 15 seconds within its 30-second report budget"));
+        }
+    }
+
+    private long sessionId(Connection connection) throws SQLException {
+        try (var statement = connection.createStatement();
+                var row = statement.executeQuery(mariaDb ? "SELECT CONNECTION_ID()" : "SELECT SESSION_ID()")) {
+            assertTrue(row.next());
+            return row.getLong(1);
         }
     }
 
     @Test
-    void shouldRetireIdleAbandonedLeases_withExplicitShortTimeoutOverride() throws Exception {
-        try (var executor = Executors.newSingleThreadScheduledExecutor();
-                var pool = pool(Map.of("db_remove_abandoned_timeout", "1"));
-                var idle = pool.getConnection(); var held = pool.getConnection()) {
-            assertEquals(3, pool.getMaxTotal());
-            assertEquals(2, pool.getNumActive());
-            assertEquals(0, pool.getNumIdle());
-            assertFalse(held.isClosed(), "The other loan must be active before the timeout");
-            long delay = pool.getRemoveAbandonedTimeoutDuration().plusSeconds(1).toMillis();
-            var pressure = executor.schedule(() -> borrowAndCountActive(pool), delay, TimeUnit.MILLISECONDS);
-            assertEquals(1, pressure.get(6, TimeUnit.SECONDS), "Both old leases must be retired before this new borrow");
-            // H2's JDBC abort is a no-op; actual MariaDB must also close the physical handle.
-            if (mariaDb) {
-                assertThrows(SQLException.class, () -> executeLeaseProbe(idle),
-                        "The retired physical lease should no longer execute queries");
+    void shouldRetainTheOwnersTransaction_whenThePoolIsExhausted() throws Exception {
+        try (var pool = pool(Map.of("db_max_active", "1")); var observer = direct.getConnection()) {
+            try (var ddl = observer.createStatement()) {
+                ddl.execute("CREATE TABLE lease_owner (id INT PRIMARY KEY)");
+            }
+            try (var owner = pool.getConnection()) {
+                long session = sessionId(owner);
+                owner.setAutoCommit(false);
+                try (var statement = owner.createStatement()) {
+                    assertEquals(1, statement.executeUpdate("INSERT INTO lease_owner VALUES (1)"));
+                }
+
+                // The owner is doing non-JDBC work. A waiting borrower may time out,
+                // but it must never take the connection away from the transaction.
+                assertThrows(SQLTransientConnectionException.class, () -> borrowAndCountActive(pool));
+                assertEquals(session, sessionId(owner));
+                assertFalse(owner.getAutoCommit());
+                owner.commit();
+            }
+            try (var query = observer.createStatement(); var rows = query.executeQuery("SELECT id FROM lease_owner")) {
+                assertTrue(rows.next());
+                assertEquals(1, rows.getInt(1));
+                assertFalse(rows.next());
+            }
+            assertEquals(1, borrowAndCountActive(pool));
+        }
+    }
+
+    @Test
+    void shouldReleaseOnlyRequestOwnedLeases_whenACursorHasTransferredToAsyncCleanup() throws Exception {
+        try (var pool = pool(Map.of()); var request = pool.getConnection(); var detached = pool.getConnection()) {
+            long detachedSession = sessionId(detached);
+            CarlosDataSource.detachFromRequestCleanup(detached);
+            CarlosDataSource.releaseThreadConnections();
+
+            assertTrue(request.isClosed());
+            assertFalse(CarlosDataSource.isConnectionTracked(request));
+            assertTrue(CarlosDataSource.isConnectionTracked(detached));
+            assertEquals(1, pool.getNumActive());
+            try (var next = pool.getConnection()) {
+                assertNotEquals(detachedSession, sessionId(next));
+                assertEquals(detachedSession, sessionId(detached));
+            }
+            detached.close();
+            assertEquals(0, pool.getNumActive());
+            assertFalse(CarlosDataSource.isConnectionTracked(detached));
+        }
+    }
+
+    @Test
+    void shouldRetireBinaryReadHandles_whenTheSessionReturnsToThePool() throws Exception {
+        try (var pool = pool(Map.of())) {
+            pool.enableCdsMetadataGuard();
+            try (var lease = pool.getConnection()) {
+                var capability = lease.unwrap(CdsBinaryReads.Capability.class);
+                assertFalse(capability instanceof Connection);
+                if (mariaDb) {
+                    try (var statement = CdsBinaryReads.prepare(lease, "SELECT 1");
+                            var rows = statement.executeQuery()) {
+                        assertSame(lease, statement.getConnection());
+                        assertTrue(rows.next());
+                        lease.close();
+                        assertEquals("08003", assertThrows(SQLException.class, statement::executeQuery).getSQLState());
+                        assertEquals("08003", assertThrows(SQLException.class, rows::next).getSQLState());
+                    }
+                }
+                lease.close();
+                try (var next = pool.getConnection()) {
+                    assertEquals("08003", assertThrows(SQLException.class,
+                            () -> capability.prepareCdsBinaryRead("SELECT 1")).getSQLState());
+                    executeLeaseProbe(next);
+                }
             }
         }
     }
 
     @Test
-    void shouldHonorConfiguredTimeout_withoutDisablingLeakDetection() throws Exception {
-        try (var pool = pool(Map.of("db_remove_abandoned_timeout", "17"))) {
-            assertEquals(17, pool.getRemoveAbandonedTimeoutDuration().getSeconds());
-            assertTrue(pool.getRemoveAbandonedOnBorrow());
-            assertTrue(pool.getRemoveAbandonedOnMaintenance());
-            assertTrue(pool.getLogAbandoned());
+    void shouldCloseAnOutstandingLease_whenThePoolHasShutDown() throws Exception {
+        try (var pool = pool(Map.of())) {
+            var lease = pool.getConnection();
+            lease.setAutoCommit(false);
+            pool.close();
+            lease.close();
+            assertTrue(lease.isClosed());
+            assertFalse(CarlosDataSource.isConnectionTracked(lease));
+        }
+    }
+
+    @Test
+    void shouldRetireDirtyLoans_whenPoolStops() throws Exception {
+        for (String state : new String[]{"unchanged", "autoCommit", "isolation", "readOnly"}) {
+            try (var pool = pool(Map.of("db_max_active", "1")); var loan = pool.getConnection()) {
+                Connection physical = mariaDb ? loan.unwrap(org.mariadb.jdbc.Connection.class)
+                        : loan.unwrap(org.h2.jdbc.JdbcConnection.class);
+                switch (state) {
+                    case "autoCommit" -> loan.setAutoCommit(false);
+                    case "isolation" -> loan.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
+                    case "readOnly" -> loan.setReadOnly(true);
+                    default -> { /* Unchanged control. */ }
+                }
+                try (var statement = loan.createStatement(); var rows = statement.executeQuery("SELECT 1")) {
+                    assertTrue(rows.next(), state);
+                    pool.close();
+                    loan.close();
+                    loan.close();
+                    assertTrue(physical.isClosed(), state);
+                    assertTrue(loan.isClosed(), state);
+                    assertTrue(statement.isClosed(), state);
+                    assertTrue(rows.isClosed(), state);
+                    assertFalse(CarlosDataSource.isConnectionTracked(loan), state);
+                    assertThrows(SQLException.class, () -> rows.getInt(1), state);
+                    assertThrows(SQLException.class, () -> statement.execute("SELECT 1"), state);
+                    assertThrows(SQLException.class, pool::getConnection, state);
+                }
+            }
+        }
+    }
+
+    @Test
+    void shouldCloseExactlyOnce_whenAbortingOrInvalidatingWithChangedSessionState() throws Exception {
+        try (var pool = pool(Map.of())) {
+            for (boolean abort : new boolean[]{false, true}) {
+                try (var lease = pool.getConnection()) {
+                    lease.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
+                    lease.setAutoCommit(false);
+                    executeLeaseProbe(lease);
+                    if (abort) lease.abort(Runnable::run);
+                    else pool.invalidateConnection(lease);
+                    assertTrue(lease.isClosed());
+                    assertEquals(0, pool.getNumActive());
+                    lease.close();
+                    assertFalse(CarlosDataSource.isConnectionTracked(lease));
+                    assertThrows(SQLException.class, () -> executeLeaseProbe(lease));
+                }
+                assertEquals(0, pool.getNumActive());
+                try (var replacement = pool.getConnection()) {
+                    assertTrue(replacement.getAutoCommit());
+                    executeLeaseProbe(replacement);
+                }
+            }
+        }
+    }
+
+    @Test
+    void shouldEvictInvalidatedLeases_withoutReusingPhysicalConnection() throws Exception {
+        try (var pool = pool(Map.of());
+                var leased = pool.getConnection(); var held = pool.getConnection()) {
+            assertEquals(3, pool.getMaxTotal());
+            assertEquals(2, pool.getNumActive());
+            assertFalse(held.isClosed(), "The other loan must remain active");
+            long oldSession = sessionId(leased);
+            pool.invalidateConnection(leased);
+            assertEquals(1, pool.getNumActive(), "Evicted lease must immediately free pool capacity");
+            try (var replacement = pool.getConnection()) {
+                assertNotEquals(oldSession, sessionId(replacement));
+                assertThrows(SQLException.class, () -> executeLeaseProbe(leased));
+                executeLeaseProbe(held);
+            }
+        }
+    }
+
+    @Test
+    void shouldHonorConfiguredLeakDetection_andCheckoutValidation() throws Exception {
+        try (var pool = pool(Map.of())) {
+            assertEquals(0, pool.getMinIdle());
+            assertEquals(540_000L, pool.getMaxLifetimeMillis());
+            assertEquals(120_000L, pool.getKeepaliveTimeMillis());
+            assertEquals(60_000L, pool.getLeakDetectionThresholdMillis());
+            assertFalse(pool.isCaptureAcquisitionTraces());
+            assertFalse(pool.isTestOnBorrow());
+        }
+        // Old site overrides must neither constrain the idle floor nor execute a validation query.
+        try (var optedIn = pool(Map.of(
+                "db_max_idle", "0",
+                "db_validationQuery", "SELECT * FROM retired_validation_table",
+                "db_min_idle", "1",
+                "db_max_lifetime_ms", "180000",
+                "db_keepalive_time_ms", "60000",
+                "db_leak_detection_threshold_ms", "15000",
+                "db_capture_acquisition_traces", "true",
+                "db_test_on_borrow", "true"));
+                var loan = optedIn.getConnection()) {
+            assertEquals(1, optedIn.getMinIdle());
+            assertEquals(180_000L, optedIn.getMaxLifetimeMillis());
+            assertEquals(60_000L, optedIn.getKeepaliveTimeMillis());
+            assertEquals(15_000L, optedIn.getLeakDetectionThresholdMillis());
+            assertTrue(optedIn.isCaptureAcquisitionTraces());
+            assertTrue(optedIn.isTestOnBorrow());
+            executeLeaseProbe(loan);
         }
     }
 }
