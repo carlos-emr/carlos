@@ -1261,6 +1261,7 @@ class Pr7562SmartFhirRemediationUnitTest {
 
         SmartClientDao clientDao = mock(SmartClientDao.class);
         when(clientDao.findAllOrdered()).thenReturn(List.of(enabledClient));
+        when(clientDao.findEnabledRedirectUrisJson()).thenReturn(List.of(enabledClient.getRedirectUrisJson()));
         when(clientDao.findByClientId(CLIENT_ID)).thenReturn(Optional.of(enabledClient));
         when(clientDao.findByClientIdWithLock(eq(CLIENT_ID), any())).thenReturn(Optional.of(enabledClient));
 

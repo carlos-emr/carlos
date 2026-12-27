@@ -218,6 +218,10 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
                 throw new SmartProtocolException(404, "not_found", "SMART-on-FHIR endpoint is disabled");
             }
 
+            if (!path.startsWith(FHIR_R4_PREFIX + "/")) {
+                throw new SmartProtocolException(404, "not_found", "Unknown FHIR R4 endpoint");
+            }
+
             applyCorsHeaders(request, response);
             if ("OPTIONS".equals(request.getMethod())) {
                 response.setStatus(HttpServletResponse.SC_NO_CONTENT);
@@ -278,11 +282,9 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
                         fhirBaseUrl,
                         params.get("scope"));
                 JSON.writeValue(body, authorizationService.exchangeToken(tokenReq, correlationId));
-            } else if (path.startsWith(FHIR_R4_PREFIX + "/")) {
+            } else {
                 handleAuthenticatedFhirRequest(request, response, path, correlationId);
                 return;
-            } else {
-                throw new SmartProtocolException(404, "not_found", "Unknown FHIR R4 endpoint");
             }
         } catch (SmartProtocolException e) {
             writeProtocolError(request, response, body, correlationId, fhirResourceResponse, e);
@@ -290,17 +292,25 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
                     ? "application/fhir+json;charset=UTF-8"
                     : "application/json;charset=UTF-8";
         } catch (Exception e) {
-            LOG.error("SMART/FHIR request failure {} ({})", correlationId, e.getClass().getName());
-            boolean unavailable = e instanceof DataAccessException
-                    || e instanceof TransactionException
-                    || e instanceof PersistenceException;
-            int status = unavailable ? HttpServletResponse.SC_SERVICE_UNAVAILABLE
-                    : HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
-            String errCode = unavailable ? "temporarily_unavailable" : "server_error";
-            writeErrorBody(response, body, status, errCode, "Request failed", correlationId, fhirResourceResponse);
-            contentType = fhirResourceResponse
-                    ? "application/fhir+json;charset=UTF-8"
-                    : "application/json;charset=UTF-8";
+            if (io.github.carlos_emr.carlos.app.MalformedRequestParameters.in(e) != null) {
+                writeErrorBody(response, body, HttpServletResponse.SC_BAD_REQUEST,
+                        "invalid_request", "Malformed request parameters", correlationId, fhirResourceResponse);
+                contentType = fhirResourceResponse
+                        ? "application/fhir+json;charset=UTF-8"
+                        : "application/json;charset=UTF-8";
+            } else {
+                LOG.error("SMART/FHIR request failure {} ({})", correlationId, e.getClass().getName());
+                boolean unavailable = e instanceof DataAccessException
+                        || e instanceof TransactionException
+                        || e instanceof PersistenceException;
+                int status = unavailable ? HttpServletResponse.SC_SERVICE_UNAVAILABLE
+                        : HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
+                String errCode = unavailable ? "temporarily_unavailable" : "server_error";
+                writeErrorBody(response, body, status, errCode, "Request failed", correlationId, fhirResourceResponse);
+                contentType = fhirResourceResponse
+                        ? "application/fhir+json;charset=UTF-8"
+                        : "application/json;charset=UTF-8";
+            }
         }
 
         response.setContentType(contentType);

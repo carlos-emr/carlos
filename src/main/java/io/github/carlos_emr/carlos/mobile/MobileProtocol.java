@@ -83,18 +83,23 @@ public class MobileProtocol extends OncePerRequestFilter {
         } catch (MobileError e) {
             protocolError(response, body, id, path, e);
         } catch (Exception e) {
-            LogManager.getLogger(MobileProtocol.class).error("Mobile failure {} ({})", id, e.getClass().getName());
-            boolean unavailable = e instanceof DataAccessException
-                    || e instanceof TransactionException
-                    || e instanceof PersistenceException;
-            if (unavailable) {
-                var vendorCode = databaseErrorCode(e);
-                if (vendorCode != null) {
-                    LogManager.getLogger(MobileProtocol.class).error("Mobile database failure {} (vendor code {})", id, vendorCode);
+            if (io.github.carlos_emr.carlos.app.MalformedRequestParameters.in(e) != null) {
+                response.setStatus(400);
+                error(body, id, "invalid_request");
+            } else {
+                LogManager.getLogger(MobileProtocol.class).error("Mobile failure {} ({})", id, e.getClass().getName());
+                boolean unavailable = e instanceof DataAccessException
+                        || e instanceof TransactionException
+                        || e instanceof PersistenceException;
+                if (unavailable) {
+                    var vendorCode = databaseErrorCode(e);
+                    if (vendorCode != null) {
+                        LogManager.getLogger(MobileProtocol.class).error("Mobile database failure {} (vendor code {})", id, vendorCode);
+                    }
                 }
+                response.setStatus(unavailable ? 503 : 500);
+                error(body, id, unavailable ? "temporarily_unavailable" : "server_error");
             }
-            response.setStatus(unavailable ? 503 : 500);
-            error(body, id, unavailable ? "temporarily_unavailable" : "server_error");
         }
         response.setContentType("application/json");
         response.setContentLength(body.size());

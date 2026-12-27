@@ -75,6 +75,34 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldBoundPreAuthSessionTimeoutWithoutShorteningExistingSession_whenStagingMobileFlow() {
+        long now = Instant.now().getEpochSecond();
+
+        // Newly created pre-auth session gets 300s maxInactiveInterval
+        var unauthRequest = new MockHttpServletRequest();
+        MobileBrowser.stage(unauthRequest, MobileProof.random(), now);
+        assertThat(unauthRequest.getSession(false)).isNotNull();
+        assertThat(unauthRequest.getSession(false).getMaxInactiveInterval()).isEqualTo(300);
+
+        // Existing authenticated session retains its clinician timeout and caps pending attempts at 8
+        var authRequest = new MockHttpServletRequest();
+        var existingSession = authRequest.getSession(true);
+        existingSession.setMaxInactiveInterval(3600);
+        for (int i = 0; i < 9; i++) {
+            MobileBrowser.stage(authRequest, MobileProof.random(), now);
+        }
+        assertThat(existingSession.getMaxInactiveInterval()).isEqualTo(3600);
+        var pending = MobileBrowser.pending(existingSession);
+        assertThat(pending).hasSize(8);
+        assertThat(pending.getFirst().toString()).isEqualTo("Attempt[protected]");
+
+        // OAuth 1.0a token parameter takes precedence over mobileRequest
+        authRequest.setParameter("oauth_token", "FAKE-oauth1-token");
+        authRequest.setParameter("mobileRequest", pending.getFirst().id());
+        assertThat(MobileBrowser.current(authRequest)).isNull();
+    }
+
+    @Test
     void shouldKeepConcurrentReferencesDistinct_whenTheWebsiteRotatesSessions() {
         var request = new MockHttpServletRequest();
         long now = Instant.now().getEpochSecond();

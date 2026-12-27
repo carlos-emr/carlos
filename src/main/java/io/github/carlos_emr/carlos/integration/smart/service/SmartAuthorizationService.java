@@ -100,6 +100,13 @@ public class SmartAuthorizationService {
     /** Maximum lifetime of a staged browser consent handle (5 minutes). */
     public static final Duration CONSENT_STAGE_TTL = Duration.ofMinutes(5);
 
+    /** TTL for cached registered CORS origins (multi-node safe bounded staleness). */
+    static final Duration CORS_ORIGINS_CACHE_TTL = Duration.ofSeconds(30);
+
+    private static final String CORS_ORIGINS_CACHE_KEY = "cors-origins";
+    private static final int MAX_BASIC_AUTH_HEADER_BYTES = 512;
+    private static final String MSG_CLIENT_AUTH_FAILED = "Client authentication failed";
+
     private static final String ERR_INVALID_REQUEST = "invalid_request";
     private static final String ERR_INVALID_GRANT = "invalid_grant";
     private static final String ERR_INVALID_CLIENT = "invalid_client";
@@ -301,6 +308,7 @@ public class SmartAuthorizationService {
             .build();
     private final Cache<String, PendingConsent> pendingConsents;
     private final Cache<Long, String> activeHandleByLaunchId;
+    private final Cache<String, Set<String>> corsOriginsCache;
     private AccountLivenessResolver accountLivenessResolver;
     private PlatformTransactionManager transactionManager;
     private CaseManagementManager caseManagementManager;
@@ -374,6 +382,14 @@ public class SmartAuthorizationService {
         this.activeHandleByLaunchId = Caffeine.newBuilder()
                 .maximumSize(2_000)
                 .expireAfterWrite(CONSENT_STAGE_TTL)
+                .build();
+        this.corsOriginsCache = Caffeine.newBuilder()
+                .maximumSize(1)
+                .expireAfterWrite(CORS_ORIGINS_CACHE_TTL)
+                .ticker(() -> {
+                    Instant now = this.clock.instant();
+                    return now.getEpochSecond() * 1_000_000_000L + now.getNano();
+                })
                 .build();
     }
 
@@ -512,16 +528,35 @@ public class SmartAuthorizationService {
     /**
      * Returns configured allowed CORS origins from registered enabled clients and platform config.
      *
+     * <p>Deliberately non-{@code @Transactional}: reads are served from a short-lived (30s)
+     * Caffeine cache and only open a short read-only transaction on cache miss using a narrow
+     * {@code redirectUrisJson} projection.</p>
+     *
      * @return Set&lt;String&gt; canonical HTTPS origins
      */
-    @Transactional(readOnly = true)
     public Set<String> resolveRegisteredCorsOrigins() {
+        Set<String> cached = corsOriginsCache.getIfPresent(CORS_ORIGINS_CACHE_KEY);
+        if (cached != null) {
+            return cached;
+        }
+        Set<String> computed = executeInTransaction(true, this::loadRegisteredCorsOrigins);
+        corsOriginsCache.put(CORS_ORIGINS_CACHE_KEY, computed);
+        return computed;
+    }
+
+    /**
+     * Evicts the cached registered SMART CORS origins after administrative platform or client updates.
+     */
+    public void invalidateCorsOriginCache() {
+        corsOriginsCache.invalidateAll();
+    }
+
+    private Set<String> loadRegisteredCorsOrigins() {
         if (loadEnabledSmartConfigInternal().isEmpty()) {
             return Collections.emptySet();
         }
-        Set<String> origins = clientDao.findAllOrdered().stream()
-                .filter(SmartClient::isEnabled)
-                .flatMap(c -> parseRedirectUris(c.getRedirectUrisJson()).stream())
+        Set<String> origins = clientDao.findEnabledRedirectUrisJson().stream()
+                .flatMap(json -> parseRedirectUris(json).stream())
                 .map(uriStr -> {
                     try {
                         return originValidator.canonicalOrigin(originValidator.validateHttpsUri(uriStr, "redirect_uri"));
@@ -1484,39 +1519,51 @@ public class SmartAuthorizationService {
                     400, ERR_INVALID_REQUEST, "Multiple client authentication methods are not allowed");
         }
 
+        // Client-independent syntactic checks run BEFORE client lookup to eliminate 401-vs-400 oracles.
+        validateTokenRequestSyntaxBeforeClientLookup(request);
+
         if (request.clientAssertion() != null && !request.clientAssertion().isBlank()) {
             String jwtSubject = extractJwtSubjectUnsafe(request.clientAssertion());
             String clientId = request.clientIdParam();
             if (clientId != null && !clientId.isBlank() && !clientId.equals(jwtSubject)) {
-                throw new SmartProtocolException(401, ERR_INVALID_CLIENT, "client_id does not match client_assertion subject");
+                throw new SmartProtocolException(401, ERR_INVALID_CLIENT, MSG_CLIENT_AUTH_FAILED);
             }
             String effectiveClientId = (clientId != null && !clientId.isBlank()) ? clientId : jwtSubject;
             SmartClient client = clientDao.findByClientId(effectiveClientId)
                     .filter(SmartClient::isEnabled)
-                    .orElseThrow(() -> new SmartProtocolException(401, ERR_INVALID_CLIENT, "Unknown SMART client"));
+                    .orElseThrow(() -> new SmartProtocolException(401, ERR_INVALID_CLIENT, MSG_CLIENT_AUTH_FAILED));
             if (!SmartClient.AUTH_PRIVATE_KEY_JWT.equals(client.getAuthMethod())) {
-                throw new SmartProtocolException(401, ERR_INVALID_CLIENT, "Client is not configured for private_key_jwt");
+                throw new SmartProtocolException(401, ERR_INVALID_CLIENT, MSG_CLIENT_AUTH_FAILED);
             }
             return new ClientAuthCandidate(client, fhirBaseUrl, tokenEndpoint, true, null);
         }
 
         if (hasBasicAuth) {
+            if (request.authorizationHeader().getBytes(StandardCharsets.UTF_8).length > MAX_BASIC_AUTH_HEADER_BYTES) {
+                throw new SmartProtocolException(401, ERR_INVALID_CLIENT, MSG_CLIENT_AUTH_FAILED);
+            }
             String[] pair = decodeBasicAuth(request.authorizationHeader().substring(6).trim());
             if (request.clientIdParam() != null && !request.clientIdParam().isBlank()
                     && !request.clientIdParam().equals(pair[0])) {
-                throw new SmartProtocolException(401, ERR_INVALID_CLIENT, "client_id does not match Basic credentials");
+                throw new SmartProtocolException(401, ERR_INVALID_CLIENT, MSG_CLIENT_AUTH_FAILED);
             }
             SmartClient client = clientDao.findByClientId(pair[0])
                     .filter(SmartClient::isEnabled)
-                    .orElseThrow(() -> new SmartProtocolException(401, ERR_INVALID_CLIENT, "Unknown SMART client"));
+                    .orElseThrow(() -> new SmartProtocolException(401, ERR_INVALID_CLIENT, MSG_CLIENT_AUTH_FAILED));
             if (!SmartClient.AUTH_CLIENT_SECRET_BASIC.equals(client.getAuthMethod())) {
-                throw new SmartProtocolException(
-                        401, ERR_INVALID_CLIENT, "Client is not configured for client_secret_basic");
+                throw new SmartProtocolException(401, ERR_INVALID_CLIENT, MSG_CLIENT_AUTH_FAILED);
             }
             return new ClientAuthCandidate(client, fhirBaseUrl, tokenEndpoint, false, pair[1]);
         }
 
-        throw new SmartProtocolException(401, ERR_INVALID_CLIENT, "Confidential client authentication is required");
+        throw new SmartProtocolException(401, ERR_INVALID_CLIENT, MSG_CLIENT_AUTH_FAILED);
+    }
+
+    private static void validateTokenRequestSyntaxBeforeClientLookup(TokenRequest request) {
+        if (!"authorization_code".equals(request.grantType())
+                && !"refresh_token".equals(request.grantType())) {
+            throw new SmartProtocolException(400, "unsupported_grant_type", "Unsupported grant_type");
+        }
     }
 
     private void verifyClientCredentialsOutsideTx(ClientAuthCandidate candidate, TokenRequest request) {
@@ -1529,7 +1576,7 @@ public class SmartAuthorizationService {
             return;
         }
         if (!SmartSecretHasher.verifyClientSecret(candidate.basicSecret(), candidate.client().getClientSecretHash())) {
-            throw new SmartProtocolException(401, ERR_INVALID_CLIENT, "Invalid client credentials");
+            throw new SmartProtocolException(401, ERR_INVALID_CLIENT, MSG_CLIENT_AUTH_FAILED);
         }
     }
 
@@ -1630,14 +1677,14 @@ public class SmartAuthorizationService {
             String decoded = new String(Base64.getDecoder().decode(encoded), StandardCharsets.UTF_8);
             int idx = decoded.indexOf(':');
             if (idx <= 0 || idx == decoded.length() - 1) {
-                throw new SmartProtocolException(401, ERR_INVALID_CLIENT, "Malformed Basic authorization header");
+                throw new SmartProtocolException(401, ERR_INVALID_CLIENT, MSG_CLIENT_AUTH_FAILED);
             }
             // RFC 6749 §2.3.1: client_id and client_secret are application/x-www-form-urlencoded before Base64.
             String clientId = URLDecoder.decode(decoded.substring(0, idx), StandardCharsets.UTF_8);
             String clientSecret = URLDecoder.decode(decoded.substring(idx + 1), StandardCharsets.UTF_8);
             return new String[] {clientId, clientSecret};
         } catch (IllegalArgumentException e) {
-            throw new SmartProtocolException(401, ERR_INVALID_CLIENT, "Invalid Base64 Basic authorization header");
+            throw new SmartProtocolException(401, ERR_INVALID_CLIENT, MSG_CLIENT_AUTH_FAILED);
         }
     }
 
@@ -1645,7 +1692,7 @@ public class SmartAuthorizationService {
         try {
             return com.nimbusds.jwt.SignedJWT.parse(compactJwt).getJWTClaimsSet().getSubject();
         } catch (Exception e) {
-            throw new SmartProtocolException(401, ERR_INVALID_CLIENT, "Malformed client_assertion");
+            throw new SmartProtocolException(401, ERR_INVALID_CLIENT, MSG_CLIENT_AUTH_FAILED);
         }
     }
 

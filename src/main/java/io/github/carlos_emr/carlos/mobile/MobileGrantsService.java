@@ -113,6 +113,7 @@ public class MobileGrantsService {
         var allowed = identity.allowed(actor, Set.copyOf(scopes));
         if (allowed.isEmpty()) throw new MobileError(400, "access_denied");
         String id = MobileProof.random();
+        dao.trimPending(key, now, 8);
         dao.begin(id, key, params.get("state"), challenge, String.join(" ", allowed), now);
         return id;
     }
@@ -223,7 +224,7 @@ public class MobileGrantsService {
         }
         // Acquire the device lock before reading the code so losing concurrent exchanges serialize cleanly.
         if (dao.lockDevice(config.clientId(), proof.thumbprint()) == null) throw new MobileError(400, "invalid_grant");
-        var flow = dao.code(config.clientId(), MobileProof.digest(code));
+        var flow = dao.code(config.clientId(), MobileProof.digest(code), proof.thumbprint());
         if (flow == null || !flow.approved() || !MobileProof.matches(flow.challenge(), MobileProof.digest(verifier))
                 || !MobileProof.matches(flow.device().key(), proof.thumbprint())) {
             throw new MobileError(400, "invalid_grant");
@@ -274,7 +275,7 @@ public class MobileGrantsService {
         }
         String presentedHash = MobileProof.digest(presented);
         // Fast-path replay detection before taking device locks so REQUIRES_NEW commits deadlock-free.
-        var replayed = dao.peekReplayedRefresh(config.clientId(), presentedHash);
+        var replayed = dao.peekReplayedRefresh(config.clientId(), presentedHash, proof.thumbprint());
         if (replayed != null && MobileProof.matches(replayed.device().key(), proof.thumbprint())) {
             metrics.recordRefreshReplay();
             administration.revokeRefreshFamily(replayed.familyId(), replayed.device().provider(), replayed.id(),
@@ -287,7 +288,7 @@ public class MobileGrantsService {
         long now = Instant.now().getEpochSecond();
         var flow = dao.lockRefresh(config.clientId(), presentedHash, proof.thumbprint());
         if (flow == null) {
-            var racedReplay = dao.findReplayedRefresh(config.clientId(), presentedHash);
+            var racedReplay = dao.findReplayedRefresh(config.clientId(), presentedHash, proof.thumbprint());
             if (racedReplay != null && MobileProof.matches(racedReplay.device().key(), proof.thumbprint())) {
                 metrics.recordRefreshReplay();
                 dao.revokeFamily(racedReplay.familyId());

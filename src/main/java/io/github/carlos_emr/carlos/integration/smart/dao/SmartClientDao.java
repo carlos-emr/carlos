@@ -103,6 +103,41 @@ public class SmartClientDao extends AbstractDaoImpl<SmartClient> {
     }
 
     /**
+     * Finds a registered SMART client matching {@code clientId} case-insensitively with an optional
+     * lock mode so administrative registration and revocation resolve MariaDB's case-insensitive
+     * unique index cleanly to the canonical stored {@code client_id}.
+     *
+     * @param clientId String OAuth2 client identifier
+     * @param lockMode LockModeType optional pessimistic lock mode (nullable for unlocked read)
+     * @return Optional&lt;SmartClient&gt; matching client if present
+     */
+    public Optional<SmartClient> findByClientIdCaseInsensitive(String clientId, LockModeType lockMode) {
+        if (clientId == null || clientId.isBlank()) {
+            return Optional.empty();
+        }
+        TypedQuery<SmartClient> query = entityManager.createQuery(
+                "SELECT c FROM SmartClient c WHERE LOWER(c.clientId) = :clientId", SmartClient.class);
+        query.setParameter("clientId", clientId.toLowerCase(java.util.Locale.ROOT));
+        if (lockMode != null) {
+            query.setLockMode(lockMode);
+        }
+        List<SmartClient> rows = query.getResultList();
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
+    }
+
+    /**
+     * Projects only {@code redirectUrisJson} for enabled SMART clients without hydrating
+     * {@code jwks_json} or secret hashes, for bounded CORS origin resolution.
+     *
+     * @return List&lt;String&gt; serialized redirect URI JSON arrays for enabled clients
+     */
+    public List<String> findEnabledRedirectUrisJson() {
+        return entityManager.createQuery(
+                "SELECT c.redirectUrisJson FROM SmartClient c WHERE c.enabled = true", String.class)
+                .getResultList();
+    }
+
+    /**
      * Lists all registered SMART clients ordered by client identifier.
      *
      * @return List&lt;SmartClient&gt; ordered client list

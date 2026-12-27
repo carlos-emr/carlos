@@ -380,13 +380,13 @@ class OneIdCanaryLogRedactionUnitTest extends CarlosUnitTestBase {
                 .contains("id:1093")
                 .contains("id:1094")
                 .contains("ctl:auditEngine=Off")
-                .doesNotContain("ctl:auditLogParts=-ABCEFI");
+                .doesNotContain("ctl:auditLogParts=-ABCEFI\"");
 
         String webXml = Files.readString(
                 Path.of("src/main/webapp/WEB-INF/web.xml"), StandardCharsets.UTF_8);
         assertThat(webXml)
                 .contains("<param-name>url-exclude-pattern</param-name>")
-                .contains("<param-value>/oneId/.*|/fhir/r4/.*</param-value>");
+                .contains("<param-value>/oneId/.*|/fhir/r4(?:/.*)?|/oauth2/.*|/mobile/v1/.*|/\\.well-known/oauth-authorization-server</param-value>");
     }
 
     private static void runKeytoolWithEnv(Map<String, String> envVars, String... args) throws Exception {

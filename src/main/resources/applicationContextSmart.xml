@@ -172,6 +172,7 @@
         <constructor-arg ref="smartClock"/>
         <property name="revocationCollaborator" ref="smartGrantRevocationCollaborator"/>
         <property name="jwtAssertionVerifier" ref="smartJwtAssertionVerifier"/>
+        <property name="authorizationService" ref="smartAuthorizationService"/>
         <property name="transactionManager" ref="transactionManager"/>
     </bean>
 

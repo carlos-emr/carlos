@@ -1181,6 +1181,64 @@ class MobilePersistenceIntegrationTest {
         });
     }
 
+    @Test
+    void shouldTrimPendingAttemptsAndScopeCodeAndReplayByDeviceKey_whenAuthorizeAndTokenRun() throws Exception {
+        onDisposableDatabase((source, mariaDb) -> {
+            var bench = Bench.on(source, mariaDb);
+            bench.activate();
+            String ownerKey = MobileProof.random();
+            String otherKey = MobileProof.random();
+            bench.enrol(ownerKey, 17);
+            bench.enrol(otherKey, 17);
+
+            long now = Instant.now().getEpochSecond();
+            String expiredId = MobileProof.random();
+            bench.tx().executeWithoutResult(status -> {
+                bench.dao().begin(expiredId, ownerKey, MobileProof.random(), MobileProof.random(), "profile.read", now - 400);
+                for (int i = 0; i < 9; i++) {
+                    bench.dao().begin(MobileProof.random(), ownerKey, MobileProof.random(),
+                            MobileProof.random(), "profile.read", now - 10 + i);
+                }
+                bench.dao().trimPending(ownerKey, now, 8);
+                bench.dao().begin(MobileProof.random(), ownerKey, MobileProof.random(),
+                        MobileProof.random(), "profile.read", now + 1);
+            });
+            assertThat(bench.sql().queryForObject(
+                    "SELECT COUNT(*) FROM mobile_authorization WHERE jkt=?", Integer.class, ownerKey))
+                    .isEqualTo(8);
+            assertThat(bench.tx().<MobileDao.Flow>execute(status -> bench.dao().flow(expiredId))).isNull();
+
+            // Code and rotated-refresh replay lookups must be scoped strictly by device jkt.
+            String flowId = MobileProof.random();
+            String codeHash = MobileProof.digest(MobileProof.random());
+            String priorRefreshHash = MobileProof.digest(MobileProof.random());
+            String liveRefreshHash = MobileProof.digest(MobileProof.random());
+            bench.tx().executeWithoutResult(status -> {
+                bench.dao().begin(flowId, ownerKey, MobileProof.random(), MobileProof.random(), "profile.read", now);
+                bench.dao().approve(flowId, "profile.read", codeHash, now, 17);
+            });
+
+            assertThat(bench.tx().<MobileDao.Flow>execute(status -> bench.dao().code(MobileSettings.CLIENT, codeHash, otherKey))).isNull();
+            assertThat(bench.tx().<MobileDao.Flow>execute(status -> bench.dao().code(MobileSettings.CLIENT, codeHash, ownerKey))).isNotNull();
+
+            bench.tx().executeWithoutResult(status -> {
+                bench.dao().exchange(flowId, MobileProof.random(), MobileProof.digest(MobileProof.random()),
+                        priorRefreshHash, now, now + 300, now + 3600, now + 7200, 17);
+                bench.dao().rotateRefresh(flowId, "profile.read", MobileProof.digest(MobileProof.random()),
+                        liveRefreshHash, priorRefreshHash, now + 1, now + 301, now + 3601, 17);
+            });
+
+            assertThat(bench.tx().<MobileDao.Flow>execute(status ->
+                    bench.dao().peekReplayedRefresh(MobileSettings.CLIENT, priorRefreshHash, otherKey))).isNull();
+            assertThat(bench.tx().<MobileDao.Flow>execute(status ->
+                    bench.dao().peekReplayedRefresh(MobileSettings.CLIENT, priorRefreshHash, ownerKey))).isNotNull();
+            assertThat(bench.tx().<MobileDao.Flow>execute(status ->
+                    bench.dao().findReplayedRefresh(MobileSettings.CLIENT, priorRefreshHash, otherKey))).isNull();
+            assertThat(bench.tx().<MobileDao.Flow>execute(status ->
+                    bench.dao().findReplayedRefresh(MobileSettings.CLIENT, priorRefreshHash, ownerKey))).isNotNull();
+        });
+    }
+
     private static void await(CountDownLatch latch) {
         try {
             if (!latch.await(20, TimeUnit.SECONDS)) throw new IllegalStateException("The other transaction never arrived");

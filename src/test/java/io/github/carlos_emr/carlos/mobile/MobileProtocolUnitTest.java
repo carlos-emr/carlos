@@ -608,4 +608,67 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
                 "synthetic", cause))).isEqualTo(1040);
         assertThat(MobileProtocol.databaseErrorCode(new IllegalStateException())).isNull();
     }
+
+    @Test
+    void shouldReturn400InvalidRequest_whenContainerThrowsMalformedRequestParameters() throws Exception {
+        configureClinic();
+        properties.setProperty("mobile.issuance", "true");
+        var settings = new MobileSettings(properties);
+        settings.initialized();
+        MockHttpServletRequest badRequest = new MockHttpServletRequest("GET", "/oauth2/authorize") {
+            @Override
+            public Map<String, String[]> getParameterMap() {
+                throw new org.apache.tomcat.util.http.InvalidParameterException("malformed");
+            }
+        };
+        badRequest.setSecure(true);
+        badRequest.setServletPath("/oauth2/authorize");
+        var response = new MockHttpServletResponse();
+
+        new MobileProtocol(settings, registration).doFilter(badRequest, response, (a, b) -> fail());
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).contains("invalid_request");
+    }
+
+    @Test
+    void shouldRevokeFamilyOnRacedRefreshReplayAndIgnoreCrossKeyMatches_whenRefreshing() {
+        var config = new MobileSettings.Config(MobileSettings.CLIENT, "https://clinic.example",
+                "https://app.example/return", true);
+        var dao = mock(MobileDao.class);
+        var admin = mock(MobileAdministrationService.class);
+        when(dao.client(config.clientId())).thenReturn(new MobileDao.Client(config.clientId(), config.issuer(),
+                config.redirect(), config.audience(), String.join(" ", MobileSettings.SCOPES),
+                true, 1L, MobileDao.STATE_ACTIVE, config.configDigest()));
+        String ownerKey = MobileProof.random();
+        String otherKey = MobileProof.random();
+        long future = Instant.now().getEpochSecond() + 3600;
+        var ownerDevice = new MobileDao.Device(ownerKey, 17, "720001", 3, future, false);
+        var otherDevice = new MobileDao.Device(otherKey, 18, "720002", 3, future, false);
+        String refreshToken = MobileProof.random();
+        String refreshHash = MobileProof.digest(refreshToken);
+        var racedFlow = new MobileDao.Flow("flow-raced", "fam-raced", ownerDevice, null, null,
+                java.util.Set.of("profile.read"), future - 60, future, future, future,
+                true, true, null, null, null, refreshHash);
+        var wrongKeyFlow = new MobileDao.Flow("flow-other", "fam-other", otherDevice, null, null,
+                java.util.Set.of("profile.read"), future - 60, future, future, future,
+                true, true, null, null, null, refreshHash);
+
+        // 1. peekReplayedRefresh returns a different key (defense-in-depth ignored), then raced findReplayedRefresh matches ownerKey
+        when(dao.peekReplayedRefresh(config.clientId(), refreshHash, ownerKey)).thenReturn(wrongKeyFlow);
+        when(dao.lockDevice(config.clientId(), ownerKey)).thenReturn(ownerDevice);
+        when(dao.lockRefresh(config.clientId(), refreshHash, ownerKey)).thenReturn(null);
+        when(dao.findReplayedRefresh(config.clientId(), refreshHash, ownerKey)).thenReturn(racedFlow);
+
+        var service = new MobileGrantsService(dao, mock(MobileIdentity.class), admin, new MobileMetrics());
+        var proof = new MobileProof(ownerKey, MobileProof.random());
+        var params = Map.of("client_id", config.clientId(), "refresh_token", refreshToken);
+
+        assertThat(assertThrows(MobileError.class, () -> service.refresh(config, params, proof, "127.0.0.1")).code)
+                .isEqualTo("invalid_grant");
+        verify(admin, never()).revokeRefreshFamily(eq("fam-other"), any(), any(),
+                org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt());
+        verify(dao).revokeFamily("fam-raced");
+        verify(admin).queue("720001", "refresh_replay", "flow-raced", 3, 17);
+    }
 }

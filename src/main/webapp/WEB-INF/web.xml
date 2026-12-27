@@ -164,7 +164,7 @@
         </init-param>
         <init-param>
             <param-name>url-exclude-pattern</param-name>
-            <param-value>/oneId/.*|/fhir/r4/.*</param-value>
+            <param-value>/oneId/.*|/fhir/r4(?:/.*)?|/oauth2/.*|/mobile/v1/.*|/\.well-known/oauth-authorization-server</param-value>
         </init-param>
     </filter>
     <filter-mapping>

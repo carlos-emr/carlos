@@ -57,7 +57,11 @@ public final class MobileBrowser {
     }
 
     static String stage(HttpServletRequest request, String id, long started) {
-        HttpSession session = request.getSession();
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            session = request.getSession(true);
+            session.setMaxInactiveInterval(300);
+        }
         try {
             synchronized (WebUtils.getSessionMutex(session)) {
                 var ids = new ArrayList<>(pending(session));

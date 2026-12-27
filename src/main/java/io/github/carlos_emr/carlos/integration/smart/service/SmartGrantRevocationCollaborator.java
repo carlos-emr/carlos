@@ -217,24 +217,33 @@ public class SmartGrantRevocationCollaborator {
         String trimmed = clientId.trim();
         return executeRevocationWithRetry(() -> {
             Instant now = clock.instant();
-            if (clientDao != null) {
-                clientDao.findByClientIdWithLock(trimmed, LockModeType.PESSIMISTIC_WRITE);
-            }
+            String canonicalClientId = resolveCanonicalClientIdForLock(trimmed);
             if (authorizationService != null) {
-                authorizationService.invalidatePendingConsentsByClientId(trimmed);
+                authorizationService.invalidatePendingConsentsByClientId(canonicalClientId);
             }
-            launchContextDao.invalidateByClientId(trimmed, now);
-            int revoked = authorizationDao.revokeByClientId(trimmed, safeReason(reason), now);
+            launchContextDao.invalidateByClientId(canonicalClientId, now);
+            int revoked = authorizationDao.revokeByClientId(canonicalClientId, safeReason(reason), now);
             runAfterCommitOrNow(() -> {
                 if (authorizationService != null) {
-                    authorizationService.invalidatePendingConsentsByClientId(trimmed);
+                    authorizationService.invalidatePendingConsentsByClientId(canonicalClientId);
                 }
                 if (jwtAssertionVerifier != null) {
-                    jwtAssertionVerifier.invalidateClientJwks(trimmed);
+                    jwtAssertionVerifier.invalidateClientJwks(canonicalClientId);
                 }
             });
             return revoked;
         });
+    }
+
+    private String resolveCanonicalClientIdForLock(String clientId) {
+        if (clientDao == null) {
+            return clientId;
+        }
+        var locked = clientDao.findByClientIdWithLock(clientId, LockModeType.PESSIMISTIC_WRITE);
+        if (locked.isEmpty()) {
+            locked = clientDao.findByClientIdCaseInsensitive(clientId, LockModeType.PESSIMISTIC_WRITE);
+        }
+        return locked.map(io.github.carlos_emr.carlos.integration.smart.model.SmartClient::getClientId).orElse(clientId);
     }
 
     /**
