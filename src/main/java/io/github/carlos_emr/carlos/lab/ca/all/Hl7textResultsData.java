@@ -728,6 +728,8 @@ public class Hl7textResultsData {
             if (entry.getKey() == selected || confirmed.contains(entry.getKey())) return false;
             int other = patients.getOrDefault(entry.getKey(), PatientLabRoutingDao.UNMATCHED);
             if (patient < 0 || other < 0 || source == null) return true;
+            // An opposing issuer is evidence only. matchingOrderVersions always excludes that report.
+            if (OlisPatientIdentity.competingCardIssuers(source.patient(), entry.getValue().patient())) return false;
             if (patient > 0 && other > 0) return !charts.contains(other);
             return !OlisPatientIdentity.sameReportedPatient(source.patient(), entry.getValue().patient());
         });

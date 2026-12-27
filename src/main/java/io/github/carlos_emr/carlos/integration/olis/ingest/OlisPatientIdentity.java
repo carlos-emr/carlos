@@ -110,6 +110,13 @@ public final class OlisPatientIdentity {
                 && stored.dob().equals(incoming.dob()) && stored.sex().equals(incoming.sex());
     }
 
+    /** Two issuers for one number make an issuerless copy ambiguous even after routing to separate charts. */
+    public static boolean competingCardIssuers(PatientSnapshot stored, PatientSnapshot incoming) {
+        if (isNoConflict(stored.hinProvince(), incoming.hinProvince())) return false;
+        String number = healthNumber(stored.hin());
+        return !number.isEmpty() && number.equals(healthNumber(incoming.hin()));
+    }
+
     private static boolean isNoConflict(String stored, String incoming) {
         return stored.isEmpty() || incoming.isEmpty() || stored.equals(incoming);
     }

@@ -360,7 +360,7 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
                 + "\"system\": \"http://ehealthontario.ca/fhir/NamingSystem/ca-on-lab-license-" + licence + "\", ");
     }
 
-    private OlisIngestionResult importWithCardSystem(String province, String bundle) {
+    private String withCardSystem(String province, String bundle) {
         String identified = forPatient(bundle).replace("1980-01-03", "1980-01-02");
         if (!province.isEmpty()) {
             String system = "ON".equals(province) ? "ca-on-patient-hcn" : "ca-bc-patient-healthcare-id";
@@ -368,7 +368,11 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
                     "\"system\": \"https://fhir.infoway-inforoute.ca/NamingSystem/"
                             + system + "\", \"value\": \"9999999997\"");
         }
-        var report = new OlisFhirBundleParser().parseJson(identified).reports().getFirst();
+        return identified;
+    }
+
+    private OlisIngestionResult importWithCardSystem(String province, String bundle) {
+        var report = new OlisFhirBundleParser().parseJson(withCardSystem(province, bundle)).reports().getFirst();
         assertThat(report.placerGroupAssigner()).isEqualTo("2.16.840.1.113883.3.59.1:4004");
         assertThat(report.patient().hinProvince()).isEqualTo(province);
         var imported = ingestion.importIntoChart(report, patient, patient, "999998");
@@ -407,6 +411,47 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
                 () -> assertThat(olderWhenReviewed(correction.labNumber())).containsExactly(first),
                 () -> assertThat(onChart()).containsExactly("5.4", "6.8"),
                 () -> assertThat(archived()).isEqualTo(1));
+    }
+
+    @Test
+    void shouldKeepUnmatchedHistoriesSeparate_whenAChartLaterAcceptsOnlyOneProvince() {
+        String original = fromLaboratory("4004", copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));
+        int on = importCopy(null, withCardSystem("ON", original)).labNumber();
+        int bc = importCopy(null, withCardSystem("BC", original)).labNumber();
+        int unknown = importCopy(null, withCardSystem("", original.replace("9.1", "6.1"))).labNumber();
+        for (int lab : List.of(on, bc, unknown)) {
+            String id = String.valueOf(lab);
+            assertThat(charts(lab)).containsExactly(0);
+            assertThat(Hl7textResultsData.getMatchingLabsForDisplay(id).labIds()).isEqualTo(id);
+            assertThat(Hl7textResultsData.getMatchingLabsForReview(id)).isEqualTo(id);
+        }
+
+        tx.executeWithoutResult(status -> {
+            var chart = demographics.getDemographicById(patient);
+            chart.setHin("9999999997");
+            chart.setHcType("ON");
+        });
+        assertThat(importWithCardSystem("ON", original).labNumber()).isEqualTo(on);
+        assertThat(charts(on)).containsExactly(patient);
+        assertThat(charts(bc)).containsExactly(0);
+        assertThat(charts(unknown)).containsExactly(0);
+        assertThat(onChart()).containsExactly("9.1");
+        assertThat(Hl7textResultsData.getMatchingLabsForReview(String.valueOf(on))).isEqualTo(String.valueOf(on));
+
+        // Filing the BC copy on its own chart cannot turn the remaining copy into an Ontario result.
+        tx.executeWithoutResult(status -> {
+            remainingChart = chart("9999999997");
+            demographics.getDemographicById(remainingChart).setHcType("BC");
+        });
+        assertThat(importCopy(remainingChart, withCardSystem("BC", original)).labNumber()).isEqualTo(bc);
+        assertThat(charts(bc)).containsExactly(remainingChart);
+        assertThat(importWithCardSystem("ON", original).priorVersionLabNumbers()).containsExactly(on);
+        assertThat(charts(unknown)).containsExactly(0);
+        for (int lab : List.of(on, bc)) {
+            String id = String.valueOf(lab);
+            assertThat(Hl7textResultsData.getMatchingLabsForDisplay(id).labIds()).isEqualTo(id);
+            assertThat(Hl7textResultsData.getMatchingLabsForReview(id)).isEqualTo(id);
+        }
     }
 
     @Test

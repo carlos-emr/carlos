@@ -803,35 +803,39 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         String versionDate = undatedCopy == null ? obrDate : candidates.values().stream()
                 .filter(info -> {
                     var message = hl7TextMessageDao.find(info.getLabNumber());
-                    return message != null && undatedCopy.equals(message.getBase64EncodedeMessage())
-                            && reportForSamePatient(incomingDemographicNo, info.getLabNumber(), order) != null;
+                    if (message == null || !undatedCopy.equals(message.getBase64EncodedeMessage())) return false;
+                    var candidate = orderCandidate(incomingDemographicNo, info.getLabNumber(), order);
+                    return candidate != null && candidate.eligible();
                 })
                 .map(Hl7TextInfo::getObrDate).filter(Objects::nonNull).min(String::compareTo).orElse(obrDate);
         Map<Integer, OlisNormalizedReport> patientReports = new LinkedHashMap<>();
+        Set<Integer> eligible = new HashSet<>();
         Consumer<Collection<Hl7TextInfo>> loadForPatient = rows -> {
             for (var candidate : rows) {
                 if (!LabVersionChain.withinVersionWindow(candidate.getObrDate(), versionDate)) continue;
-                var copy = reportForSamePatient(incomingDemographicNo, candidate.getLabNumber(), order);
-                if (copy != null) patientReports.put(candidate.getLabNumber(), copy);
+                int id = candidate.getLabNumber();
+                var copy = orderCandidate(incomingDemographicNo, id, order);
+                if (copy == null) continue;
+                patientReports.put(id, copy.report());
+                if (copy.eligible() && candidates.containsKey(id)) eligible.add(id);
             }
         };
         loadForPatient.accept(candidates.values());
         OlisOrderEvidence.checkIssuers(hl7TextInfoDao, order, accessionNum, fillerOrderNum,
                 candidates.values(), patientReports, loadForPatient);
         return order.matchingOrderVersions(patientReports).stream()
-                .filter(candidates::containsKey).map(candidates::get).toList();
+                .filter(eligible::contains).map(candidates::get).toList();
     }
 
-    private OlisNormalizedReport reportForSamePatient(
+    /** A conflicting card can rule out a link to a third copy without an issuer, but cannot itself be linked. */
+    private record OrderCandidate(OlisNormalizedReport report, boolean eligible) { }
+
+    private OrderCandidate orderCandidate(
             Integer incomingDemo, int labNumber, OlisNormalizedReport incoming) {
         Hl7TextMessage stored = hl7TextMessageDao.find(labNumber);
         if (stored == null || !LabType.OLIS_HL7.name().equals(stored.getType())) return null;
         Integer existingDemo = resolveExistingPatient(labNumber);
         boolean bothFiled = incomingDemo != null && incomingDemo > 0 && existingDemo != null && existingDemo > 0;
-        if (bothFiled && !incomingDemo.equals(existingDemo)
-                && !patientResolver.chartsOfPatient(incomingDemo).contains(existingDemo)) {
-            return null;
-        }
         try {
             List<OlisNormalizedReport> reports = hl7Parser.parse(decode(stored)).reports();
             if (reports.size() != 1) {
@@ -840,15 +844,21 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             OlisNormalizedReport copy = reports.getFirst();
             // Keep all issuer evidence until matchingOrderVersions checks the whole order, including
             // copies without an issuer. Display, review and measurement filing use the same check.
-            if (bothFiled) return copy;
+            if (OlisPatientIdentity.competingCardIssuers(copy.patient(), incoming.patient())) {
+                return new OrderCandidate(copy, false);
+            }
+            if (bothFiled) {
+                return incomingDemo.equals(existingDemo) || patientResolver.chartsOfPatient(incomingDemo).contains(existingDemo)
+                        ? new OrderCandidate(copy, true) : null;
+            }
             if (!OlisPatientIdentity.sameReportedPatient(copy.patient(), incoming.patient())) return null;
             // Before joining a version chain, check the unmatched copy against the other copy's
             // chart. Duplicate delivery can link every unmatched version and file its measurements.
-            if (incomingDemo != null && incomingDemo > 0
-                    && patientResolver.hasConflictingCard(incomingDemo, copy.patient())) return null;
-            if (existingDemo != null && existingDemo > 0
-                    && patientResolver.hasConflictingCard(existingDemo, incoming.patient())) return null;
-            return copy;
+            boolean conflict = (incomingDemo != null && incomingDemo > 0
+                    && patientResolver.hasConflictingCard(incomingDemo, copy.patient()))
+                    || (existingDemo != null && existingDemo > 0
+                    && patientResolver.hasConflictingCard(existingDemo, incoming.patient()));
+            return new OrderCandidate(copy, !conflict);
         } catch (IllegalArgumentException | OlisParseException unreadable) {
             return null;
         }

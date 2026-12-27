@@ -1449,6 +1449,38 @@ class OlisInboxIngestionServiceUnitTest {
                 .containsExactly(second.labNumber());
     }
 
+    @Test
+    void shouldLinkOnlyTheOntarioCopy_whenUnmatchedReportsDisagreeOnTheIssuer() {
+        var ontario = namedReport("", "");
+        var parser = new OlisHl7v251ResponseParser();
+        var bc = parser.parseSingleReport(ontario.rawHl7Message().replace("^^^ON^JHN", "^^^BC^JHN"));
+        var unknown = parser.parseSingleReport(ontario.rawHl7Message()
+                .replace("^^^ON^JHN", "^^^^JHN").replace("|5.2|", "|3.9|"));
+
+        // All three arrived before a chart existed. Neither province can claim the third reading.
+        var first = service.ingestNormalizedReport(ontario, null, "999998", "SYSTEM");
+        var second = service.ingestNormalizedReport(bc, null, "999998", "SYSTEM");
+        var third = service.ingestNormalizedReport(unknown, null, "999998", "SYSTEM");
+        assertThat(storedMessages).hasSize(3);
+        assertThat(second.priorVersionLabNumbers()).isEmpty();
+        assertThat(third.priorVersionLabNumbers()).isEmpty();
+        assertThat(storedPatientRoutings).extracting(PatientLabRouting::getDemographicNo)
+                .containsOnly(PatientLabRoutingDao.UNMATCHED);
+
+        var chart = new Demographic();
+        chart.setDemographicNo(420);
+        chart.setHin(ontario.patient().hin());
+        chart.setHcType("ON");
+        when(demographicDao.getDemographicById(420)).thenReturn(chart);
+        var imported = service.importIntoChart(ontario, 420, 420, "999997");
+
+        assertThat(imported.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+        assertThat(imported.labNumber()).isEqualTo(first.labNumber());
+        assertThat(storedPatientRoutings).filteredOn(route -> route.getDemographicNo() > 0)
+                .extracting(PatientLabRouting::getLabNo).containsExactly(first.labNumber());
+        assertThat(imported.priorVersionLabNumbers()).containsExactly(first.labNumber());
+    }
+
     @ParameterizedTest
     @CsvSource({"BC, ON, false", "ON, ON, true"})
     void shouldCheckStoredIssuerBeforeLinking_whenAnImportOmitsIt(String storedIssuer, String cardType, boolean same) {
