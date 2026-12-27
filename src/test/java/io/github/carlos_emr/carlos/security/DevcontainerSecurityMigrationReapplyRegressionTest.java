@@ -122,7 +122,12 @@ class DevcontainerSecurityMigrationReapplyRegressionTest {
                             p -> {
                                 String sql = read(p);
                                 if (SECURITY_TABLES.matcher(sql).find()) {
-                                    for (String statement : sql.split(";")) {
+                                    String[] statements = sql.split(";");
+                                    for (int i = 0; i < statements.length; i++) {
+                                        String statement = statements[i];
+                                        if (i > 0 && guardedSmartObjectInsert(statements[i - 1], statement)) {
+                                            continue;
+                                        }
                                         if (PLAIN_INSERT.matcher(statement).find()) {
                                             assertThat(statement)
                                                     .as(
@@ -143,6 +148,20 @@ class DevcontainerSecurityMigrationReapplyRegressionTest {
                                 }
                             });
         }
+    }
+
+    // The grant also needs to know whether this object existed before the insert.
+    // Accept the saved predicate only for the same object in the immediately following statement.
+    private static boolean guardedSmartObjectInsert(String previous, String statement) {
+        if (!statement.contains("@smart_new_admin_object")) {
+            return false;
+        }
+        String predicate = previous.replaceAll("(?m)^\\s*--.*$", "").strip().replaceAll("\\s+", " ");
+        return predicate.equals("SET @smart_new_admin_object = NOT EXISTS ( "
+                        + "SELECT 1 FROM secObjectName WHERE objectName = '_admin.smart' )")
+                && statement.strip().replaceAll("\\s+", " ").matches(
+                        "INSERT INTO secObjectName \\(objectName, description, orgapplicable\\) "
+                                + "SELECT '_admin\\.smart', '[^']+', '0' WHERE @smart_new_admin_object");
     }
 
     private static String read(Path p) {

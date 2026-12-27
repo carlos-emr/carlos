@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 CARLOS Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 version = 1
 
 # Documentation written since February 2026: pages, screenshots and result tables.
@@ -86,7 +88,6 @@ path = [
   "report-query-boundaries.md",
   "response-filter-lifecycle.md",
   "rest-*.md",
-  "REUSE.toml",
   "rich-text-letter-eform.md",
   "rourke2020-pdf-fonts.md",
   "rx-*.md",
@@ -187,25 +188,40 @@ precedence = "override"
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
+# CARLOS test metadata used by the release verification scripts and CI.
+[[annotations]]
+path = [
+  "cds-spec-crosswalk.json",
+  "testing/release-2026.08-ci-browser-fixtures.json",
+  "testing/release-2026.08-lifecycle-baselines.json",
+  "testing/release-2026.08-node-cases.json",
+  "testing/release-2026.08-verification.json",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# The CARLOS CDS mapping and new review use AGPL-3.0-or-later. The existing
+# review notes, including Ben Heerema's #6139 notes, retain CC-BY-4.0.
+# https://github.com/carlos-emr/carlos/blob/f0a011ddae2/docs/cds-spec-review.json
+[[annotations]]
+path = "cds-spec-review.json"
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later AND CC-BY-4.0"
+
 # Review and release records in JSON, which cannot hold a comment.
 [[annotations]]
 path = [
   "cds-export-spec-review.json",
-  "cds-spec-review.json",
   "native-forms/browser-results.json",
   "native-forms/evidence/*.json",
   "native-forms/storage/results.json",
   "testing/issue-5721-native-xml-cases.json",
   "testing/issue-5721-native-xml-dispositions.json",
-  "testing/release-2026.08-ci-browser-fixtures.json",
   "testing/release-2026.08-current-head-findings.json",
   "testing/release-2026.08-known-outcomes.json",
-  "testing/release-2026.08-lifecycle-baselines.json",
   "testing/release-2026.08-main-release-api-extended-findings.json",
   "testing/release-2026.08-main-release-api-findings.json",
   "testing/release-2026.08-main-release-browser-findings.json",
-  "testing/release-2026.08-node-cases.json",
-  "testing/release-2026.08-verification.json",
 ]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "CC-BY-4.0"

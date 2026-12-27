@@ -77,7 +77,7 @@ class QueryByExampleReportingClassificationUnitTest {
             "\\bCREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?`?(?<table>[A-Za-z0-9_]+)`?",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern ALTER_TABLE = Pattern.compile(
-            "\\bALTER\\s+TABLE\\s+`?(?<table>[A-Za-z0-9_]+)`?", Pattern.CASE_INSENSITIVE);
+            "\\bALTER\\s+TABLE\\s+(?:IF\\s+EXISTS\\s+)?`?(?<table>[A-Za-z0-9_]+)`?", Pattern.CASE_INSENSITIVE);
     private static final Pattern ADDED_COLUMN = Pattern.compile(
             "\\b(?:ADD(?:\\s+COLUMN)?|CHANGE(?:\\s+COLUMN)?\\s+(?:IF\\s+EXISTS\\s+)?`?[A-Za-z0-9_]+`?|RENAME\\s+COLUMN\\s+"
                     + "`?[A-Za-z0-9_]+`?\\s+TO)\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?`?(?<column>[A-Za-z0-9_]+)`?",

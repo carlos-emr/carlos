@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/fhir/r4/FhirR4RestEndpointDispatcher.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 63,
+    "lines": 95.23809523809524,
+    "instructions": 96.875,
+    "branches": 70.3125,
+    "sourceBlob": "ba2f0c5b6a5e86104eeba83fbf296070149198ab"
+  },
+  "evidenceSha256": "fff4bc37760f40d98721eb60f48a434bd2ff1eb517b226ea02914837f2799800"
+}

@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.smart.dao;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartClient;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
 import java.util.List;
 import java.util.Optional;
@@ -47,12 +48,27 @@ public class SmartClientDao extends AbstractDaoImpl<SmartClient> {
      * @return Optional&lt;SmartClient&gt; matching client if present
      */
     public Optional<SmartClient> findByClientId(String clientId) {
+        return findByClientIdWithLock(clientId, null);
+    }
+
+    /**
+     * Finds a registered SMART client by exact {@code client_id} using an optional JPA lock mode
+     * so concurrent consent issuance and client revocations/updates serialize cleanly.
+     *
+     * @param clientId String OAuth2 client identifier
+     * @param lockMode LockModeType optional pessimistic lock mode (nullable for unlocked read)
+     * @return Optional&lt;SmartClient&gt; matching client if present
+     */
+    public Optional<SmartClient> findByClientIdWithLock(String clientId, LockModeType lockMode) {
         if (clientId == null || clientId.isBlank()) {
             return Optional.empty();
         }
         TypedQuery<SmartClient> query = entityManager.createQuery(
                 "SELECT c FROM SmartClient c WHERE c.clientId = :clientId", SmartClient.class);
         query.setParameter("clientId", clientId);
+        if (lockMode != null) {
+            query.setLockMode(lockMode);
+        }
         List<SmartClient> rows = query.getResultList();
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
     }

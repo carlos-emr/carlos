@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/launch/web/EConsultResume2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 48,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "f8204aeaeea8e027e26d1a64dd908cf418784008"
+    "executableLines": 64,
+    "lines": 25.0,
+    "instructions": 25.110132158590307,
+    "branches": 20.0,
+    "sourceBlob": "9a35e0447e9fb1a21afdc926a78859b322d6c278"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "fff4bc37760f40d98721eb60f48a434bd2ff1eb517b226ea02914837f2799800"
 }

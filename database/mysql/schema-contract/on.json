@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "a6c15d8e6391a164bdd12a14f3998bbafab3ccf25699a2bdbd48c907dca0662d",
+ "migration_sha256": "7a2e6cb57021a2375ac0268bfff589d6678150e3c2f574e8f0b4eb3d1cf24f65",
  "province": "on",
  "schema": {
   "checks": [
@@ -22430,6 +22430,18 @@
    ],
    [
     "demographic",
+    "fhir_hin",
+    "varchar(20)",
+    "YES",
+    "NULL",
+    "VIRTUAL GENERATED, INVISIBLE",
+    "utf8mb4",
+    "utf8mb4_bin",
+    "ucase(regexp_replace(`hin`,'(?-i)[^0-9A-Za-z]',''))",
+    62
+   ],
+   [
+    "demographic",
     "first_name",
     "varchar(50)",
     "NO",
@@ -30002,6 +30014,18 @@
    ],
    [
     "ereferral_request",
+    "needs_in_person_visit",
+    "tinyint(1)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    18
+   ],
+   [
+    "ereferral_request",
     "payload_json",
     "mediumtext",
     "YES",
@@ -30038,6 +30062,18 @@
    ],
    [
     "ereferral_request",
+    "reconciliation_hcn",
+    "varchar(10)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    20
+   ],
+   [
+    "ereferral_request",
     "revoked",
     "tinyint(1)",
     "NO",
@@ -30071,6 +30107,18 @@
     "utf8mb4_general_ci",
     null,
     8
+   ],
+   [
+    "ereferral_request",
+    "status_after_correction",
+    "varchar(32)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    19
    ],
    [
     "ereferral_request",
@@ -30937,6 +30985,162 @@
     11
    ],
    [
+    "fhir_smart_audit_log",
+    "actor_role",
+    "varchar(32)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    7
+   ],
+   [
+    "fhir_smart_audit_log",
+    "client_id",
+    "varchar(128)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    8
+   ],
+   [
+    "fhir_smart_audit_log",
+    "correlation_id",
+    "varchar(64)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    10
+   ],
+   [
+    "fhir_smart_audit_log",
+    "created_at",
+    "datetime(3)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    2
+   ],
+   [
+    "fhir_smart_audit_log",
+    "demographic_no",
+    "int(11)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    5
+   ],
+   [
+    "fhir_smart_audit_log",
+    "error_category",
+    "varchar(64)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    11
+   ],
+   [
+    "fhir_smart_audit_log",
+    "id",
+    "bigint(20)",
+    "NO",
+    null,
+    "auto_increment",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "fhir_smart_audit_log",
+    "lastUpdateDate",
+    "datetime(3)",
+    "NO",
+    "current_timestamp(3)",
+    "",
+    null,
+    null,
+    null,
+    13
+   ],
+   [
+    "fhir_smart_audit_log",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    12
+   ],
+   [
+    "fhir_smart_audit_log",
+    "operation",
+    "varchar(64)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    6
+   ],
+   [
+    "fhir_smart_audit_log",
+    "outcome",
+    "varchar(32)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    9
+   ],
+   [
+    "fhir_smart_audit_log",
+    "provider_no",
+    "varchar(16)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    3
+   ],
+   [
+    "fhir_smart_audit_log",
+    "target_provider_no",
+    "varchar(16)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    4
+   ],
+   [
     "fhir_smart_authorization",
     "access_expires_at",
     "datetime(3)",
@@ -31121,7 +31325,7 @@
     "lastUpdateDate",
     "datetime(3)",
     "NO",
-    null,
+    "current_timestamp(3)",
     "",
     null,
     null,
@@ -31131,9 +31335,9 @@
    [
     "fhir_smart_authorization",
     "lastUpdateUser",
-    "varchar(16)",
-    "YES",
-    "NULL",
+    "varchar(100)",
+    "NO",
+    null,
     "",
     "utf8mb4",
     "utf8mb4_general_ci",
@@ -31397,7 +31601,7 @@
     "lastUpdateDate",
     "datetime(3)",
     "NO",
-    null,
+    "current_timestamp(3)",
     "",
     null,
     null,
@@ -31407,9 +31611,9 @@
    [
     "fhir_smart_client",
     "lastUpdateUser",
-    "varchar(16)",
-    "YES",
-    "NULL",
+    "varchar(100)",
+    "NO",
+    null,
     "",
     "utf8mb4",
     "utf8mb4_general_ci",
@@ -31427,6 +31631,114 @@
     "utf8mb4_general_ci",
     null,
     8
+   ],
+   [
+    "fhir_smart_config",
+    "access_token_ttl_seconds",
+    "int(11)",
+    "NO",
+    "900",
+    "",
+    null,
+    null,
+    null,
+    4
+   ],
+   [
+    "fhir_smart_config",
+    "allow_backend_services",
+    "tinyint(1)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    7
+   ],
+   [
+    "fhir_smart_config",
+    "allow_standalone_launch",
+    "tinyint(1)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    6
+   ],
+   [
+    "fhir_smart_config",
+    "fhir_base_url",
+    "varchar(512)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    3
+   ],
+   [
+    "fhir_smart_config",
+    "id",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "fhir_smart_config",
+    "lastUpdateDate",
+    "datetime(3)",
+    "NO",
+    "current_timestamp(3)",
+    "",
+    null,
+    null,
+    null,
+    9
+   ],
+   [
+    "fhir_smart_config",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    8
+   ],
+   [
+    "fhir_smart_config",
+    "refresh_token_ttl_seconds",
+    "int(11)",
+    "NO",
+    "28800",
+    "",
+    null,
+    null,
+    null,
+    5
+   ],
+   [
+    "fhir_smart_config",
+    "smart_enabled",
+    "tinyint(1)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    2
    ],
    [
     "fhir_smart_jti_replay",
@@ -31489,6 +31801,30 @@
     3
    ],
    [
+    "fhir_smart_jti_replay",
+    "lastUpdateDate",
+    "datetime(3)",
+    "NO",
+    "current_timestamp(3)",
+    "",
+    null,
+    null,
+    null,
+    7
+   ],
+   [
+    "fhir_smart_jti_replay",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    6
+   ],
+   [
     "fhir_smart_launch_context",
     "auth_method",
     "varchar(32)",
@@ -31499,6 +31835,18 @@
     "utf8mb4_general_ci",
     null,
     9
+   ],
+   [
+    "fhir_smart_launch_context",
+    "client_id",
+    "varchar(128)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    15
    ],
    [
     "fhir_smart_launch_context",
@@ -31577,7 +31925,7 @@
     "lastUpdateDate",
     "datetime(3)",
     "NO",
-    null,
+    "current_timestamp(3)",
     "",
     null,
     null,
@@ -31587,9 +31935,9 @@
    [
     "fhir_smart_launch_context",
     "lastUpdateUser",
-    "varchar(16)",
-    "YES",
-    "NULL",
+    "varchar(100)",
+    "NO",
+    null,
     "",
     "utf8mb4",
     "utf8mb4_general_ci",
@@ -31733,7 +32081,7 @@
     "lastUpdateDate",
     "datetime(3)",
     "NO",
-    null,
+    "current_timestamp(3)",
     "",
     null,
     null,
@@ -31743,9 +32091,9 @@
    [
     "fhir_smart_signing_key",
     "lastUpdateUser",
-    "varchar(16)",
-    "YES",
-    "NULL",
+    "varchar(100)",
+    "NO",
+    null,
     "",
     "utf8mb4",
     "utf8mb4_general_ci",
@@ -146870,6 +147218,17 @@
    ],
    [
     "demographic",
+    "idx_demographic_fhir_hin",
+    1,
+    1,
+    "fhir_hin",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "demographic",
     "idx_demographic_provider_no",
     1,
     1,
@@ -148893,11 +149252,110 @@
     "NO"
    ],
    [
+    "fhir_smart_audit_log",
+    "PRIMARY",
+    0,
+    1,
+    "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "fhir_smart_audit_log",
+    "idx_fhir_smart_audit_corr",
+    1,
+    1,
+    "correlation_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "fhir_smart_audit_log",
+    "idx_fhir_smart_audit_created",
+    1,
+    1,
+    "created_at",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "fhir_smart_audit_log",
+    "idx_fhir_smart_audit_demo",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "fhir_smart_audit_log",
+    "idx_fhir_smart_audit_demo",
+    1,
+    2,
+    "created_at",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "fhir_smart_authorization",
     "PRIMARY",
     0,
     1,
     "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "fhir_smart_authorization",
+    "idx_fhir_smart_auth_client",
+    1,
+    1,
+    "client_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "fhir_smart_authorization",
+    "idx_fhir_smart_auth_client",
+    1,
+    2,
+    "status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "fhir_smart_authorization",
+    "idx_fhir_smart_auth_demo",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "fhir_smart_authorization",
+    "idx_fhir_smart_auth_demo",
+    1,
+    2,
+    "status",
     "A",
     null,
     "BTREE",
@@ -149069,6 +149527,17 @@
     "NO"
    ],
    [
+    "fhir_smart_config",
+    "PRIMARY",
+    0,
+    1,
+    "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "fhir_smart_jti_replay",
     "PRIMARY",
     0,
@@ -149118,6 +149587,28 @@
     0,
     1,
     "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "fhir_smart_launch_context",
+    "idx_fhir_smart_launch_client",
+    1,
+    1,
+    "client_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "fhir_smart_launch_context",
+    "idx_fhir_smart_launch_demo",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -160561,6 +161052,15 @@
     null
    ],
    [
+    "fhir_smart_audit_log",
+    "PRIMARY",
+    1,
+    "id",
+    null,
+    null,
+    null
+   ],
+   [
     "fhir_smart_authorization",
     "PRIMARY",
     1,
@@ -160619,6 +161119,15 @@
     "uq_fhir_smart_client_id",
     1,
     "client_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "fhir_smart_config",
+    "PRIMARY",
+    1,
+    "id",
     null,
     null,
     null
@@ -166002,6 +166511,12 @@
     "utf8mb4_general_ci"
    ],
    [
+    "fhir_smart_audit_log",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
     "fhir_smart_authorization",
     "InnoDB",
     "Dynamic",
@@ -166009,6 +166524,12 @@
    ],
    [
     "fhir_smart_client",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
+    "fhir_smart_config",
     "InnoDB",
     "Dynamic",
     "utf8mb4_general_ci"

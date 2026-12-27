@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartEhrLaunchService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 51,
-    "lines": 86.27,
-    "instructions": 74.26,
-    "branches": 57.69,
-    "sourceBlob": "83af5fde2447aa249ce15b29f18dd4db7169ad2d"
+    "executableLines": 90,
+    "lines": 100.0,
+    "instructions": 98.54721549636804,
+    "branches": 88.0,
+    "sourceBlob": "fd1d818d310421bcf13c1fea133ca5e0603c4fc4"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "0572adccbd2976f327e6cdc0d96d67de17bdbcbb98ab590428dfdd525257f1fe"
 }

@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/phone/PhoneFields.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 254,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 254,
-    "sourceBlob": "08c9acaa1010d5ea354b3cf9967b14a1da4c2b7f"
+    "sourceBlob": "6c9d5318d3cabddc99db14ce3fd51902869dcc3d"
   },
-  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+  "evidenceSha256": "62326e6756978464c7a64cfca33f635afc352d2392bbf192c4cf23f48750d479"
 }

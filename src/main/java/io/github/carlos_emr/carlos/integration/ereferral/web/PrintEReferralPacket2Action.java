@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
@@ -33,7 +34,6 @@ import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicat
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
-import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.pdf.EReferralPdfComposer;
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
@@ -53,11 +53,11 @@ import java.util.Optional;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
-import org.hl7.fhir.r4.model.QuestionnaireResponse;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * {@code GET /ereferral/printPacket}: read-only consolidated eReferral + SDC Questionnaire PDF
- * packet download ({@code _con r} + #3903 {@code _demographic r}).
+ * packet download ({@code _con r} or {@code _ereferral r} + #3903 {@code _demographic r} + CAISI).
  *
  * @since 2026-12-21
  */
@@ -75,6 +75,7 @@ public class PrintEReferralPacket2Action extends ActionSupport {
     private transient DemographicDao demographicDao;
     private transient ConsultationRequestDao consultationRequestDao;
     private transient EReferAttachmentDao attachmentDao;
+    private transient CaseManagementManager caseManagementManager;
 
     private String serviceRequestId;
 
@@ -90,6 +91,7 @@ public class PrintEReferralPacket2Action extends ActionSupport {
         this.demographicDao = resolveOptionalBean(DemographicDao.class);
         this.consultationRequestDao = resolveOptionalBean(ConsultationRequestDao.class);
         this.attachmentDao = resolveOptionalBean(EReferAttachmentDao.class);
+        this.caseManagementManager = resolveOptionalBean(CaseManagementManager.class);
     }
 
     public PrintEReferralPacket2Action(
@@ -123,6 +125,12 @@ public class PrintEReferralPacket2Action extends ActionSupport {
         this.attachmentDao = attachmentDao;
     }
 
+    /** Injects optional {@link CaseManagementManager} for CAISI program-domain isolation. */
+    @Autowired(required = false)
+    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
+        this.caseManagementManager = caseManagementManager;
+    }
+
     public String getServiceRequestId() {
         return serviceRequestId;
     }
@@ -138,11 +146,18 @@ public class PrintEReferralPacket2Action extends ActionSupport {
         HttpServletResponse response = ServletActionContext.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_con)");
+        boolean hasGlobalRead = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.READ, null)
+                || securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, SecurityInfoManager.READ, null);
+        if (!hasGlobalRead) {
+            throw new SecurityException("missing required sec object (_con/_ereferral)");
         }
         if (!availability.isOntarioBillingRegion()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+        if (!"GET".equals(request.getMethod())) {
+            response.setHeader("Allow", "GET");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
         if (serviceRequestId == null || !serviceRequestId.matches("^[A-Za-z0-9._-]{1,128}$")) {
@@ -156,22 +171,22 @@ public class PrintEReferralPacket2Action extends ActionSupport {
             return NONE;
         }
         EReferralRequest entity = foundOpt.get();
-        if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0
-                && !SmartPrivileges.hasPatientChartAccess(
-                        securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
-            throw new SecurityException("missing required sec object (_demographic)");
+        String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
+        if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())
+                || !SmartPrivileges.hasEReferralReadAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())
+                || !SmartPrivileges.isInProgramDomain(caseManagementManager, providerNo, entity.getDemographicNo())) {
+            throw new SecurityException("missing required sec object (_demographic/_con)");
         }
         if (entity.isRevoked()) {
             response.sendError(HttpServletResponse.SC_GONE);
             return NONE;
         }
 
-        List<SdcQuestionnaireService.ExtractedAnswer> answers = new ArrayList<>();
-        for (EReferralQuestionnaireResponse row : qrDao.findByEReferralRequestId(entity.getId())) {
-            if (row.getResponseJson() != null && !row.getResponseJson().isBlank()) {
-                QuestionnaireResponse qr = sdcService.parseQuestionnaireResponse(row.getResponseJson());
-                answers.addAll(sdcService.extractAnswers(qr));
-            }
+        var answers = sdcService.extractStoredAnswers(
+                qrDao.findByEReferralRequestId(entity.getId()), entity.getDemographicNo());
+        if (answers.isEmpty()) {
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
         }
 
         String patientLabel = buildPatientLabel(entity.getDemographicNo());
@@ -181,7 +196,7 @@ public class PrintEReferralPacket2Action extends ActionSupport {
                 : List.of();
         List<EReferralPdfComposer.AttachmentEntry> attachments = resolveAttachmentManifest(entity);
 
-        byte[] pdfBytes = pdfComposer.compose(entity, patientLabel, reasonText, answers, communications, attachments);
+        byte[] pdfBytes = pdfComposer.compose(entity, patientLabel, reasonText, answers.get(), communications, attachments);
         response.setStatus(HttpServletResponse.SC_OK);
         response.setContentType("application/pdf");
         response.setHeader("X-Content-Type-Options", "nosniff");

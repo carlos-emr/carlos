@@ -25,14 +25,15 @@ package io.github.carlos_emr.carlos.integration.ereferral.web;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.utility.ValidatedHttpEndpoint;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -59,14 +60,13 @@ public class SaveEReferralSettings2Action extends ActionSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
-    private final transient SmartPlatformConfigDao configDao;
+    private final transient EReferralConfigDao configDao;
     private final transient SmartOriginValidator originValidator;
     private final transient SmartAuditService auditService;
     private final transient Clock clock;
     private transient TransactionTemplate transactionTemplate;
 
     private boolean enabled;
-    private boolean smartEnabled;
     private boolean directMessagingEnabled;
     private boolean contextualLaunchEnabled;
     private boolean cwmAnalyticsEnabled;
@@ -79,7 +79,7 @@ public class SaveEReferralSettings2Action extends ActionSupport {
     public SaveEReferralSettings2Action(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
-            SmartPlatformConfigDao configDao,
+            EReferralConfigDao configDao,
             SmartOriginValidator originValidator,
             SmartAuditService auditService,
             @Qualifier("smartClock") Clock clock) {
@@ -100,11 +100,6 @@ public class SaveEReferralSettings2Action extends ActionSupport {
     @StrutsParameter
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
-    }
-
-    @StrutsParameter
-    public void setSmartEnabled(boolean smartEnabled) {
-        this.smartEnabled = smartEnabled;
     }
 
     @StrutsParameter
@@ -195,17 +190,16 @@ public class SaveEReferralSettings2Action extends ActionSupport {
     private void persistSettingsAtomically(
             String actor, String normalizedPccg, String normalizedAllowedOrigins) {
         Runnable saveWork = () -> {
-            Optional<SmartPlatformConfig> existing = configDao.findSingletonForUpdate();
+            Optional<EReferralConfig> existing = configDao.findSingletonForUpdate();
             if (existing.isEmpty()) {
                 existing = configDao.findSingleton();
             }
-            SmartPlatformConfig config = existing.orElseGet(() -> {
-                SmartPlatformConfig created = new SmartPlatformConfig();
-                created.setId(SmartPlatformConfig.SINGLETON_ID);
+            EReferralConfig config = existing.orElseGet(() -> {
+                EReferralConfig created = new EReferralConfig();
+                created.setId(EReferralConfig.SINGLETON_ID);
                 return created;
             });
             config.setEnabled(enabled);
-            config.setSmartEnabled(smartEnabled);
             config.setDirectMessagingEnabled(directMessagingEnabled);
             config.setContextualLaunchEnabled(contextualLaunchEnabled);
             config.setCwmAnalyticsEnabled(cwmAnalyticsEnabled);
@@ -268,6 +262,10 @@ public class SaveEReferralSettings2Action extends ActionSupport {
             return trimmed;
         }
         originValidator.validateHttpsUri(trimmed, "pccg_endpoint_url");
+        if (!ValidatedHttpEndpoint.hasValidHttpsSyntax(trimmed)) {
+            throw new io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException(
+                    400, "invalid_request", "Invalid direct pccg_endpoint_url");
+        }
         return trimmed;
     }
 

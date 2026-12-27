@@ -1,5 +1,6 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
@@ -232,6 +233,30 @@ class HttpMethodGuardFilterUnitTest {
         when(request.getMethod()).thenReturn(method);
         when(request.getRequestURI()).thenReturn("POST".equals(method)
                 ? "/carlos/eform/editForm" : "/carlos/eform/efmformmanageredit");
+
+        filter.doFilter(request, response, chain);
+
+        verify(chain).doFilter(request, response);
+        verify(response, never()).sendError(anyInt(), anyString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/carlos/smart/launch", "/carlos/admin/smart/saveConfig"})
+    void shouldBlockSmartPostOnlyRoutes_forGet(String uri) throws Exception {
+        when(request.getMethod()).thenReturn("GET");
+        when(request.getRequestURI()).thenReturn(uri);
+
+        filter.doFilter(request, response, chain);
+
+        verify(response).sendError(eq(HttpServletResponse.SC_METHOD_NOT_ALLOWED), anyString());
+        verify(chain, never()).doFilter(request, response);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/carlos/smart/launch", "/carlos/admin/smart/saveConfig"})
+    void shouldAllowSmartPostOnlyRoutes_forPost(String uri) throws Exception {
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getRequestURI()).thenReturn(uri);
 
         filter.doFilter(request, response, chain);
 

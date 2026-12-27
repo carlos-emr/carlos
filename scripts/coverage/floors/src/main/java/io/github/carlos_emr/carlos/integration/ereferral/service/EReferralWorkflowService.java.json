@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/service/EReferralWorkflowService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 52,
+    "lines": 98.07692307692308,
+    "instructions": 99.22178988326849,
+    "branches": 81.81818181818181,
+    "sourceBlob": "8b291043b201aadc1bbdd0d32defe0dfac9cb239"
+  },
+  "evidenceSha256": "2498fe69afeb4ed712561ed3cfa40097b3eaa56d7c9ed781eed5b81d2bbca797"
+}
