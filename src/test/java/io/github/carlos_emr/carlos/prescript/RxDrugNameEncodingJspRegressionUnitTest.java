@@ -110,8 +110,8 @@ class RxDrugNameEncodingJspRegressionUnitTest extends CarlosUnitTestBase {
                 Arguments.of("src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp",
                         "value=\"<%=comment%>\"", "value=\"<carlos:encode value='<%= comment %>' context=\"htmlAttribute\"/>\""),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/rx/ListDrugs.jsp",
-                        "<%=RxPrescriptionData.getFullOutLine(prescriptDrug.getSpecial()).replaceAll(\";\", \" \")%>",
-                        "<carlos:encode value='<%= RxPrescriptionData.getFullOutLine(prescriptDrug.getSpecial()).replaceAll(\";\", \" \") %>'/>"));
+                        "<%=RxPrescriptionData.getFullOutLine(UniqueMedicationList.displayText(prescriptDrug)).replace(\";\", \" \")%>",
+                        "<carlos:encode value='<%= RxPrescriptionData.getFullOutLine(UniqueMedicationList.displayText(prescriptDrug)).replace(\";\", \" \") %>'/>"));
     }
 
     @ParameterizedTest(name = "{0}: {2}")
