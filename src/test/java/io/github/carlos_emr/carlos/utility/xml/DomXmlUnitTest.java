@@ -46,6 +46,9 @@ class DomXmlUnitTest {
             String expected = "<html xmlns=\"urn:medical\">value &amp; text</html>";
             assertThat(DomXml.serialize(child, false)).isEqualTo(XML + expected);
             assertThat(DomXml.serialize(child, true)).isEqualTo(XML + "\n" + expected + "\n");
+            var implicit = parse("<comments><xml:html>note</xml:html></comments>", aware);
+            assertThat(DomXml.serialize(implicit.getDocumentElement().getFirstChild(), false))
+                    .isEqualTo(XML + "<xml:html>note</xml:html>");
             var reset = parse("<r xmlns='urn:medical'><html xmlns=''/></r>", aware);
             assertThatThrownBy(() -> DomXml.serialize(reset.getDocumentElement().getFirstChild(), false))
                     .isInstanceOf(TransformerException.class);

@@ -18,6 +18,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 
+import javax.xml.XMLConstants;
 import javax.xml.transform.TransformerException;
 
 import org.w3c.dom.Document;
@@ -396,7 +397,10 @@ public final class DomXml {
 
     private static String elementNamespace(String name, Map<String, String> namespaces) {
         int colon = name.indexOf(':');
-        return namespaces.getOrDefault(colon < 0 ? "" : name.substring(0, colon), "");
+        String prefix = colon < 0 ? "" : name.substring(0, colon);
+        // The xml prefix is always bound, but never needs a declaration in the output.
+        return XMLConstants.XML_NS_PREFIX.equals(prefix)
+                ? XMLConstants.XML_NS_URI : namespaces.getOrDefault(prefix, "");
     }
 
     private static boolean isDeclaration(String name) {
@@ -449,7 +453,7 @@ public final class DomXml {
     }
 
     private static void bind(Map<String, String> bindings, String prefix, String uri) {
-        if (!prefix.equals("xml")) {
+        if (!XMLConstants.XML_NS_PREFIX.equals(prefix)) {
             bindings.put(prefix, uri);
         }
     }

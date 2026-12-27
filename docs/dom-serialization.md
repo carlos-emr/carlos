@@ -29,8 +29,8 @@ two-argument `UtilXML.toXML` overload that emitted a system doctype was removed.
 The immunization schedule serializes each child of a row comment separately.
 A legacy `<html>` child therefore becomes a serialization root. An XML
 namespace such as `urn:medical` keeps that child editable as XML. The serializer
-uses the effective namespace, including explicit declarations on a DOM parsed
-without namespace awareness. A reset to `xmlns=""` selects bare HTML, which
+uses the effective namespace, including the implicit `xml` prefix and explicit
+declarations on a DOM parsed without namespace awareness. A reset to `xmlns=""` selects bare HTML, which
 remains read-only.
 
 For a lowercase `html` root in the XHTML namespace, the serializer supports
@@ -127,7 +127,7 @@ text and CDATA, namespaces, long attributes, comments and processing
 instructions. It samples document, root and descendant sources. This is a
 regression corpus, not an exhaustive proof for arbitrary malformed DOMs.
 
-The same run matched all **384 fixed comparisons** outside the seeded
+The same run matched all **400 fixed comparisons** outside the seeded
 corpus. They cover 11 values in six contexts (attributes, text, CDATA,
 comments, processing instructions and preserved text), plus XML 1.1
 prefix undeclarations in documents and subtrees with both parser modes,
