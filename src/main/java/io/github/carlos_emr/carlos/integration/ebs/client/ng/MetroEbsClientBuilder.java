@@ -212,14 +212,14 @@ final class MetroEbsClientBuilder {
         }
         @Override public void decode(InputStream input, String type, Packet packet) {
             try (var replay = new BufferedInputStream(input); var streams = Closer.create()) {
-                int expected = EbsEnvelope.inspect(replay, type, EbsEnvelope.DEFAULT_MAX_SCAN_BYTES);
+                var inspection = EbsEnvelope.inspect(replay, type, EbsEnvelope.DEFAULT_MAX_SCAN_BYTES);
                 MimeHeaders headers = new MimeHeaders();
                 if (type.regionMatches(true, 0, "multipart/", 0, 10)) {
                     type = multipartContentType(type);
                 }
                 headers.addHeader("Content-Type", type);
-                var raw = MessageFactory.newInstance().createMessage(headers, replay);
-                packet.setMessage(Messages.create(security.verify(raw, streams, expected)));
+                var raw = MessageFactory.newInstance().createMessage(headers, inspection.replay());
+                packet.setMessage(Messages.create(security.verify(raw, streams, inspection.encryptions())));
                 packet.invocationProperties.put(VERIFIED, true);
             } catch (Exception e) {
                 // OnlineHCValidator translates an inbound security rejection like other SOAP faults.

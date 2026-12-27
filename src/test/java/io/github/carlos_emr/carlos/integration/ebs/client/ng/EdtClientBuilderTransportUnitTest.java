@@ -121,6 +121,21 @@ class EdtClientBuilderTransportUnitTest {
     }
 
     @Test
+    void shouldReadUtf8BomOnSignedResponses_withPlainSoapAndMtom() throws Exception {
+        peer.prependUtf8Bom = true;
+        var validation = client(HCValidation.class).validate(hcvRequest, "en");
+        assertThat(validation.getAuditUID()).isEqualTo(EbsHttpsTestFixture.AUDIT);
+
+        peer.mode = EbsHttpsTestFixture.Mode.MULTIPLE_DOWNLOAD_FILES;
+        var files = client(EDTDelegate.class).download(List.of(BigInteger.ONE, BigInteger.TWO)).getData();
+        assertThat(files).hasSize(2);
+        assertThat(files.getFirst().getContent()).containsExactly(EbsHttpsTestFixture.PAYLOAD);
+        assertThat(files.getLast().getContent()).containsExactly(EbsHttpsTestFixture.SECOND_PAYLOAD);
+        peer.assertHealthy();
+        assertReplaysReleased();
+    }
+
+    @Test
     void shouldStopBeforeSending_whenConfiguredSigningAliasIsMissing() throws Exception {
         var builder = builder(peer.address(), true);
         builder.getConfig().setKeystoreUser("missing-fixture-alias");

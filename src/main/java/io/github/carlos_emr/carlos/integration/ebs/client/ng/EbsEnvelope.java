@@ -26,6 +26,7 @@ import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.SequenceInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -72,8 +73,11 @@ final class EbsEnvelope extends WSHandler {
     /** RFC 2046 section 5.1.1: a boundary is 1 to 70 characters. */
     private static final int MAX_BOUNDARY_LENGTH = 70;
 
-    /** Read no attachment data beyond the scan limit, then reset for the SOAP decoder. */
-    static int inspect(BufferedInputStream replay, String contentType, int limit)
+    record Inspection(int encryptions, InputStream replay) { }
+    private record XmlPart(int start, int length) { }
+
+    /** Scan the original bytes before preparing the replay for the SOAP decoder. */
+    static Inspection inspect(BufferedInputStream replay, String contentType, int limit)
             throws IOException, XMLStreamException {
         replay.mark(limit + 1);
         byte[] prefix = replay.readNBytes(limit);
@@ -81,8 +85,16 @@ final class EbsEnvelope extends WSHandler {
         replay.reset();
         int start = skipWhitespace(prefix, 0);
         if (start == prefix.length) throw new IOException(truncated ? SCAN_LIMIT_MESSAGE : "Empty EBS response");
-        var result = scanEnvelope(locateEnvelope(prefix, start, contentType, truncated));
-        return result.hasEncryptedData ? Math.max(1, result.encryptCount) : result.encryptCount;
+        var xml = locateEnvelope(prefix, start, contentType, truncated);
+        var result = scanEnvelope(new ByteArrayInputStream(prefix, xml.start(), xml.length()));
+        int encryptions = result.hasEncryptedData ? Math.max(1, result.encryptCount) : result.encryptCount;
+        if (!startsWithUtf8Bom(prefix, xml.start())) return new Inspection(encryptions, replay);
+
+        // SAAJ rejects a BOM before the XML declaration. Keep the entire MIME prefix and
+        // skip just those three bytes at the start of the XML part.
+        replay.skipNBytes(xml.start() + 3L);
+        return new Inspection(encryptions, new SequenceInputStream(
+                new ByteArrayInputStream(prefix, 0, xml.start()), replay));
     }
 
     boolean matches(List<WSSecurityEngineResult> results, int encryptions) {
@@ -109,8 +121,8 @@ final class EbsEnvelope extends WSHandler {
     }
 
     /** The first MIME body part is the Ontario SOAP root. Only inspect the envelope here. */
-    static ByteArrayInputStream locateEnvelope(byte[] content, int start, String contentType,
-                                               boolean truncated) throws IOException {
+    private static XmlPart locateEnvelope(byte[] content, int start, String contentType,
+                                          boolean truncated) throws IOException {
         boolean xmlStart = content[start] == '<' || startsWithUtf8Bom(content, start);
         boolean hasContentType = contentType != null && !contentType.isBlank();
         boolean multipart = hasContentType ? isMultipart(contentType) : !xmlStart;
@@ -122,7 +134,7 @@ final class EbsEnvelope extends WSHandler {
             if (truncated) {
                 throw new IOException(SCAN_LIMIT_MESSAGE);
             }
-            return new ByteArrayInputStream(content, start, content.length - start);
+            return new XmlPart(start, content.length - start);
         }
 
         byte[] dashBoundary;
@@ -145,7 +157,7 @@ final class EbsEnvelope extends WSHandler {
                 throw new IOException(SCAN_LIMIT_MESSAGE);
             }
             if (hasContentType && xmlStart) {
-                return new ByteArrayInputStream(content, start, content.length - start);
+                return new XmlPart(start, content.length - start);
             }
             throw new IOException("MCEDT response has no MIME delimiter for its boundary");
         }
@@ -165,7 +177,7 @@ final class EbsEnvelope extends WSHandler {
             bodyEnd--;
         }
         bodyEnd = Math.max(bodyEnd, bodyStart);
-        return new ByteArrayInputStream(content, bodyStart, bodyEnd - bodyStart);
+        return new XmlPart(bodyStart, bodyEnd - bodyStart);
     }
 
     /** A matched delimiter line: where it starts, where the next line starts, and whether it closes. */

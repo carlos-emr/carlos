@@ -138,6 +138,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
     final AtomicInteger activeRequests = new AtomicInteger();
     volatile Mode mode = Mode.NORMAL;
     volatile String firstAttachmentId = ATTACHMENT_ID;
+    volatile boolean prependUtf8Bom;
     volatile boolean signAttachmentHeaders;
     volatile boolean sentEncryptedAttachment;
     volatile String negotiatedProtocol;
@@ -385,7 +386,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
                 digest.setTextContent((original.startsWith("A") ? "B" : "A") + original.substring(1));
             }
         }
-        byte[] envelope = serialize(doc);
+        byte[] envelope = serialize(doc, prependUtf8Bom);
         if (attachments.isEmpty()) return new Wire(envelope, "text/xml; charset=UTF-8", false);
         ByteArrayOutputStream wire = new ByteArrayOutputStream();
         String boundary = "carlos-synthetic-ebs";
@@ -503,11 +504,12 @@ final class EbsHttpsTestFixture implements AutoCloseable {
         return factory.newDocumentBuilder().parse(new ByteArrayInputStream(bytes));
     }
 
-    private static byte[] serialize(Document doc) throws Exception {
+    private static byte[] serialize(Document doc, boolean prependUtf8Bom) throws Exception {
         TransformerFactory factory = TransformerFactory.newDefaultInstance();
         factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
         factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
         ByteArrayOutputStream output = new ByteArrayOutputStream();
+        if (prependUtf8Bom) write(output, "\uFEFF");
         factory.newTransformer().transform(new DOMSource(doc), new StreamResult(output)); return output.toByteArray();
     }
 
