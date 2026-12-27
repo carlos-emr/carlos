@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisPolledPageParser.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 87,
-    "lines": 98.85057471264368,
-    "instructions": 97.53593429158111,
-    "branches": 90.74074074074075,
-    "sourceBlob": "7fce914c50fc663dbe67a48addef528474fa28ce"
+    "lines": 98.86363636363636,
+    "instructions": 97.5609756097561,
+    "branches": 91.07142857142857,
+    "sourceBlob": "25f3e9e306940e46b4a19da112e9f19d364268fa"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "62822f32f7ca006164e601bc4368f1db3ad9913e4aa3ea943805c340a07f3b43"
 }

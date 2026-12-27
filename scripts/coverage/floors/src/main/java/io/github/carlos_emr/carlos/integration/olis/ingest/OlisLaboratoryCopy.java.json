@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/ingest/OlisLaboratoryCopy.java",
   "kind": "floor",
   "floor": {
-    "lines": 98.11320754716981,
-    "instructions": 98.2484076433121,
-    "branches": 88.23529411764706,
-    "sourceBlob": "d39f2d220a694943415b1617f96650b8913bb716"
+    "lines": 98.13084112149532,
+    "instructions": 98.27315541601256,
+    "branches": 88.46153846153847,
+    "sourceBlob": "585543d15e64d6c9743898ed57cb8bb23bf7a49c"
   },
-  "evidenceSha256": "7dc49764c2d2626db6981c18275dcef3224977245d69bed5755e72bcc1067662"
+  "evidenceSha256": "62822f32f7ca006164e601bc4368f1db3ad9913e4aa3ea943805c340a07f3b43"
 }
