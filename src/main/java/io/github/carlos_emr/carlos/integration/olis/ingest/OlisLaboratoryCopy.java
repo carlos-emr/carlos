@@ -187,7 +187,7 @@ public final class OlisLaboratoryCopy {
                 hasResult = true;
                 // mIU/mL and MIU/mL differ in scale. Some senders put units in the result or reference range.
                 Result result = new Result(value(report.getOBXResult(i, j)), withoutSpacing(report.getOBXUnits(i, j)),
-                        withoutSpacing(report.getOBXReferenceRange(i, j)), flag(report, i, j), isCorrection,
+                        resultText(report.getOBXReferenceRange(i, j)), flag(report, i, j), isCorrection,
                         orderNotes, resultNotes);
                 results.computeIfAbsent(name, key -> new ArrayList<>())
                         .add(new Reading(observed.toInstant(), time.length() == 10, result));
@@ -230,12 +230,19 @@ public final class OlisLaboratoryCopy {
 
     /** The number, whichever way it is written, or the text. */
     private static Object value(String result) {
-        String text = withoutSpacing(result);
+        String text = resultText(result);
         try {
             return new BigDecimal(text).stripTrailingZeros();
         } catch (NumberFormatException notANumber) {
             return text;
         }
+    }
+
+    /** A word such as FASTING is a qualifier. A value or range with inline units must retain its case. */
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Case-insensitive comparison of result qualifiers")
+    private static String resultText(String text) {
+        String compact = withoutSpacing(text);
+        return StringUtils.isAlpha(compact) ? compact.toLowerCase(Locale.ROOT) : compact;
     }
 
     private static String withoutSpacing(String text) {
