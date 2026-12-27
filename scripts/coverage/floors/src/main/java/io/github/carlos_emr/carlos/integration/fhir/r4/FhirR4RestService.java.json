@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/fhir/r4/FhirR4RestService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 973,
-    "lines": 70.29804727646454,
-    "instructions": 68.03652968036529,
-    "branches": 51.878172588832484,
-    "sourceBlob": "7ff5b14a034b8e28a5e68165d34c0892600604ab"
+    "executableLines": 1012,
+    "lines": 71.73913043478261,
+    "instructions": 69.58416560740875,
+    "branches": 54.048780487804876,
+    "sourceBlob": "52f73b5a52452095ae3d2942b652f548a47062df"
   },
-  "evidenceSha256": "727eb3d634e84bb6f0e78a803d695b8c8c72ca25f3c2290738337c9156d9e09a"
+  "evidenceSha256": "22d5756ba182e6ea587ffae69a6237d167bba4ef15ea346f4c08bba6b95711e1"
 }
