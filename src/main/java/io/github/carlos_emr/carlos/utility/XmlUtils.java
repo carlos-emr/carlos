@@ -1,5 +1,6 @@
 /**
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -160,7 +161,7 @@ public final class XmlUtils {
      * @throws IllegalArgumentException if the critical ACCESS_EXTERNAL_DTD attribute cannot be set
      */
     public static TransformerFactory createSecureTransformerFactory() {
-        TransformerFactory tf = TransformerFactory.newInstance();
+        TransformerFactory tf = TransformerFactory.newDefaultInstance();
         // Critical protection — fail closed if it cannot be applied
         tf.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
         // Defense-in-depth — warn if unavailable

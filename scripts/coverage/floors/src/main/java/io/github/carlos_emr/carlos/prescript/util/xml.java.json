@@ -3,11 +3,13 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/util/xml.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 35,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "11e9d2331f3e5f434bfcfc67c6d75f32f01ace75"
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 1,
+    "sourceBlob": "58cad827adb64c7c4822323a91e952f023b9faa7"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "e3ae0b90fbe3741de11d3060a118cf23a998346112fb4a206b2f8acda1140c57"
 }
