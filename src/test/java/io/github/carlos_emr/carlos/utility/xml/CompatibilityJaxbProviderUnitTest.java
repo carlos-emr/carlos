@@ -138,6 +138,16 @@ class CompatibilityJaxbProviderUnitTest {
                 item -> assertThat(item.getBrandName()).isEqualTo("Synthétique"));
     }
 
+    @Test
+    void shouldFailBeforeWritingXmlWhenResponseCharsetIsUnsupported() {
+        var media = MediaType.valueOf("application/xml;charset=unknown-charset");
+        var output = new ByteArrayOutputStream();
+        assertThatThrownBy(() -> provider.writeTo(new Item(), Item.class, Item.class, NO_ANNOTATIONS, media,
+                new MultivaluedHashMap<>(), output))
+                .isInstanceOf(InternalServerErrorException.class);
+        assertThat(output.size()).isZero();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"ISO-8859-1", "ISO8859_1", "windows-1252", "US-ASCII", "UTF-16", "UTF-8"})
     void shouldRoundTripSupplementaryCharactersInDemographicResponses(String charset) throws Exception {
