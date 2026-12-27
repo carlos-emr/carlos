@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.commn.dao.forms;
 
+import io.github.carlos_emr.carlos.form.ClinicalForms;
+import io.github.carlos_emr.carlos.form.FormStorageUnavailableException;
 import io.github.carlos_emr.carlos.form.LegacyFormColumns;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.model.clinical.ClinicalFormEntity;
@@ -13,6 +15,7 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.TreeSet;
 import javax.xml.parsers.ParserConfigurationException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
@@ -81,8 +84,23 @@ public class ClinicalFormDao {
      */
     @Transactional
     public void persist(ClinicalFormEntity form) {
-        originals.requireWritable(tableOf(form.getClass()));
+        String table = tableOf(form.getClass());
+        originals.requireWritable(table);
+        requireCompleteMapping(table, form);
         entityManager.persist(form);
+    }
+
+    /** A new version would silently replace an unmapped clinic answer with its database default. */
+    private void requireCompleteMapping(String table, ClinicalFormEntity form) {
+        var descriptor = ClinicalForms.all().stream().filter(type -> type.entity().equals(form.getClass()))
+                .findFirst().orElseThrow(FormStorageUnavailableException::new);
+        var mapped = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        mapped.addAll(List.of(form.idColumnName(), "demographic_no", "formCreated", "formEdited"));
+        if (form.hasProviderColumn()) mapped.add("provider_no");
+        descriptor.columns().forEach(column -> mapped.add(column.name()));
+        var physical = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        LegacyFormColumns.read(entityManager, table).forEach(column -> physical.add(column.name()));
+        if (!mapped.equals(physical)) throw new FormStorageUnavailableException();
     }
 
     /** Sends pending inserts to the database inside the caller's transaction. */

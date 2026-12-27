@@ -397,6 +397,12 @@ and dead `FrmPolicyRecord` (`formNoShowPolicy`, zero UI/JSP/route/WAF callers) w
   (`formMentalHealthForm1/14/42`, lowercase `id` + `bigint` `demographic_no`), and
   `BigIntClinicalForm` (`formDischargeSummary`, all-`bigint` keys).
   `FormVersionEdits` binds `Long` vs `Integer` dynamically for `bigint` `demographic_no` entities.
+- **Clinic-specific columns.** Before inserting a version, `ClinicalFormDao` checks that the
+  original page still owns the table and that its mapped fields cover the physical columns.
+  A mismatch stops the save with a storage error. An unmapped answer could otherwise be
+  replaced by a database default. Keep the original data and reconcile the mapping with the
+  clinic's schema before enabling writes. XML copies read the patient's exact version in
+  physical column order and include any extra columns and explicit nulls.
 - **Provider attribution** for the 18 forms with a numeric `provider_no` uses the signed-in
   provider's ID when it round-trips as an integer. For IDs such as `dr001` or `000123`,
   the service records the exact ID in a `ClinicalForm.provider` audit entry keyed by patient,
