@@ -48,6 +48,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.data.RxProviderData;
+import io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 
 public class StaticScriptBean {
@@ -137,7 +138,8 @@ public class StaticScriptBean {
         drugDisplayData.endDate = RxUtil.DateToString(drug.getEndDate());
         drugDisplayData.writtenDate = RxUtil.DateToString(drug.getWrittenDate());
 
-        drugDisplayData.prescriptionDetails = RxPrescriptionData.getFullOutLine(drug.getSpecial()).replaceAll(";", " ");
+        drugDisplayData.prescriptionDetails = RxPrescriptionData.getFullOutLine(UniqueMedicationList.displayText(drug))
+                .replace(';', ' ');
 
         drugDisplayData.nonAuthoritative = drug.isNonAuthoritative();
         drugDisplayData.cdsCurrentness = drug.getCdsCurrentness();

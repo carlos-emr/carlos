@@ -666,6 +666,23 @@ public class RxPrescriptionData {
         return getUniquePrescriptionsByPatient(demographicNo, false);
     }
 
+    /**
+     * ChartMeds draws all courses for a regional identifier on one row. Offer one checkbox
+     * per product, retaining each regimen for its label. Notes can have no custom name.
+     */
+    public Map<String, List<Prescription>> getTimelineProductsByPatient(int demographicNo) {
+        var products = new LinkedHashMap<String, List<Prescription>>();
+        for (Prescription drug : getUniquePrescriptionsByPatient(demographicNo)) {
+            String identifier = drug.getRegionalIdentifier();
+            if (drug.isArchived() || drug.isCustomNote() || drug.isCustom()
+                    || !io.github.carlos_emr.carlos.util.StringUtils.filled(identifier)) {
+                continue;
+            }
+            products.computeIfAbsent(identifier, key -> new ArrayList<>()).add(drug);
+        }
+        return products;
+    }
+
     /** Current medications for consultations and flowsheets, without the history fallback. */
     public Prescription[] getCurrentUniquePrescriptionsByPatient(int demographicNo) {
         return getUniquePrescriptionsByPatient(demographicNo, true);

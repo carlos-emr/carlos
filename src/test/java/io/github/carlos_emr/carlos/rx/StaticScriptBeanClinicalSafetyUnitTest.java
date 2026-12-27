@@ -53,6 +53,26 @@ class StaticScriptBeanClinicalSafetyUnitTest {
     }
 
     @Test
+    void shouldIdentifyTheProductAndStrengthInHistory_whenImportedDirectionsAreAbsent() {
+        try (var spring = mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(DrugDao.class)).thenReturn(mock(DrugDao.class));
+            Drug source = new Drug();
+            source.setCdsCurrentness("CURRENT");
+            source.setBrandName("Synthetic product");
+            source.setDosage("10");
+            source.setUnit("mg");
+            source.setImportedArchiveRegimen("30", "tablets", null, "For pharmacy only");
+
+            StaticScriptBean.DrugDisplayData view = ReflectionTestUtils.invokeMethod(
+                    StaticScriptBean.class, "getDrugDisplayData", source);
+
+            assertNotNull(view);
+            assertEquals("Synthetic product 10 mg", view.prescriptionDetails);
+            assertNull(source.getSpecial());
+        }
+    }
+
+    @Test
     void shouldKeepSourcePrescriberUnknownDatesAndUnknownAuthorityDistinct_forImportedView() {
         try (var spring = mockStatic(SpringUtils.class)) {
             spring.when(() -> SpringUtils.getBean(DrugDao.class)).thenReturn(mock(DrugDao.class));

@@ -66,41 +66,21 @@
     Demographic demographic = dData.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), demographicNo);
 
 
-    RxPrescriptionData prescriptData = new RxPrescriptionData();
-    RxPrescriptionData.Prescription[] arr = {};
-    arr = prescriptData.getUniquePrescriptionsByPatient(Integer.parseInt(demographicNo));
-
-    StringBuffer sb = new StringBuffer();
-    Hashtable h = new Hashtable();
-    String drugForGraph = "";
-    // The Med List form posts selectionSubmitted. An unticked checkbox sends nothing, so without
-    // it "every box cleared" was indistinguishable from the first visit and graphed (and ticked)
-    // every product again (#5004). Only the first visit defaults to all non-custom products.
+    Map<String, List<RxPrescriptionData.Prescription>> products =
+            new RxPrescriptionData().getTimelineProductsByPatient(Integer.parseInt(demographicNo));
+    Set<String> selected = new LinkedHashSet<>(products.keySet());
+    // Only the first visit defaults to all products. Clearing every checkbox sends no drug values (#5004).
     boolean selectionSubmitted = "true".equals(request.getParameter("selectionSubmitted"));
     if (selectionSubmitted || request.getParameterValues("drug") != null) {
         String[] drugs = request.getParameterValues("drug");
-        if (drugs == null) {
-            drugs = new String[0];
-        }
-        for (String d : drugs) {
-            sb.append("&drug=" + SafeEncode.forUriComponent(d));
-            h.put(d, "drug");
-        }
-    } else {
-        for (int idx = 0; idx < arr.length; ++idx) {
-            RxPrescriptionData.Prescription drug = arr[idx];
-            if (!drug.isCustom()) {
-                sb.append("&drug=" + SafeEncode.forUriComponent(drug.getRegionalIdentifier()));
-                h.put(drug.getRegionalIdentifier(), "drug");
-            }
-        }
+        selected.retainAll(drugs == null ? Collections.emptySet() : Arrays.asList(drugs));
     }
-    drugForGraph = sb.toString();
-
-
+    StringBuilder drugForGraph = new StringBuilder();
+    for (String identifierForGraph : selected) {
+        drugForGraph.append("&drug=").append(SafeEncode.forUriComponent(identifierForGraph));
+    }
 %>
 <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
-<%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
@@ -183,29 +163,15 @@
                     <input type="hidden" name="selectionSubmitted" value="true"/>
                     <input type="submit" value="Add Meds to Graph"/>
                     <ul>
-                        <%
-
-
-                            if (arr != null) {
-                                MiscUtils.getLogger().debug("ARR " + arr.length);
-                            }
-
-                            for (int idx = 0; idx < arr.length; ++idx) {
-                                RxPrescriptionData.Prescription drug = arr[idx];
-                                if (drug.isArchived()) {
-                                    continue;
-                                }
-
-                                if (drug.isCustom()) {
-                                    continue;
-                                }
-                        %>
-                        <li><label><input type="checkbox"  <%=getChecked(h, drug.getRegionalIdentifier())%> name="drug"
-                                   value="<carlos:encode value='<%= drug.getRegionalIdentifier() %>' context="htmlAttribute"/>"/> <carlos:encode value='<%= drug.getFullOutLine().replaceAll(";", " ") %>' context="html"/></label>
-                        </li>
-                        <%
-                            }
-                        %>
+                        <% for (Map.Entry<String, List<RxPrescriptionData.Prescription>> product : products.entrySet()) { %>
+                        <li><label>
+                            <input type="checkbox" <%=selected.contains(product.getKey()) ? "checked" : ""%> name="drug"
+                                   value="<carlos:encode value='<%= product.getKey() %>' context="htmlAttribute"/>"/>
+                            <% for (RxPrescriptionData.Prescription drug : product.getValue()) { %>
+                                <carlos:encode value='<%= drug.getFullOutLine().replaceAll(";", " ") %>' context="html"/><br/>
+                            <% } %>
+                        </label></li>
+                        <% } %>
                     </ul>
                     <input type="submit" value="Add Meds to Graph"/>
                 </form>
@@ -216,15 +182,3 @@
 <h5>Note: This tool does not chart custom drugs</h5>
 </body>
 </html>
-
-<%!
-    String getChecked(Hashtable h, String reg) {
-        if (reg == null || reg.isEmpty()) {
-            return "";
-        }
-        if (h != null && h.containsKey(reg)) {
-            return "checked";
-        }
-        return "";
-    }
-%>

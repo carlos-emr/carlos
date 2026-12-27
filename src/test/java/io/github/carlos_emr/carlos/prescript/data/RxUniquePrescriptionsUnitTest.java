@@ -111,6 +111,43 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         return Stream.of(unique(drugs)).map(RxPrescriptionData.Prescription::getDrugId).toList();
     }
 
+    @Test
+    void shouldOfferOneTimelineRowPerIdentifiedProductEvenWhenTheChartContainsAnUntitledNote() {
+        Drug note = drug(1, "Note");
+        note.setCustomName(null);
+        note.setBrandName(null);
+        note.setCustomNote(true);
+        note.setRegionalIdentifier("");
+        Drug imported = drug(2, "Imported without DIN");
+        imported.setCustomName(null);
+        imported.setCdsCurrentness("CURRENT");
+        imported.setRegionalIdentifier("  ");
+        Drug custom = drug(3, "Custom");
+        custom.setRegionalIdentifier("99000003");
+        Drug archived = drug(4, "Archived");
+        archived.setCustomName(null);
+        archived.setArchived(true);
+        archived.setRegionalIdentifier("99000004");
+        Drug first = drug(5, "Product");
+        first.setCustomName(null);
+        first.setRegionalIdentifier("99000005");
+        Drug second = drug(6, "Product");
+        second.setCustomName(null);
+        second.setRegionalIdentifier("99000005");
+        second.setFreqCode("BID");
+        Drug identifiedNote = drug(7, "Note with an identifier");
+        identifiedNote.setCustomName(null);
+        identifiedNote.setCustomNote(true);
+        identifiedNote.setRegionalIdentifier("99000007");
+
+        assertThat(uniqueIds(note, imported, custom, archived, first, second, identifiedNote)).contains(1, 2);
+        var products = data.getTimelineProductsByPatient(1001);
+
+        assertThat(products).containsOnlyKeys("99000005");
+        assertThat(products.get("99000005")).extracting(RxPrescriptionData.Prescription::getDrugId)
+                .containsExactly(6, 5);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"UNKNOWN", "SUSPENDED", "NEW", "HISTORICAL"})
     void shouldKeepUncertainImportedHistoryOutOfCurrentMedicationContent_whenLongTermIsSupplied(String currentness) {
