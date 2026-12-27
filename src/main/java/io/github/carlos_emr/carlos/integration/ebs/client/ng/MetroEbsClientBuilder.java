@@ -117,6 +117,8 @@ final class MetroEbsClientBuilder {
         context.put(BindingProvider.ENDPOINT_ADDRESS_PROPERTY, endpoint.toString());
         context.put(JAXWSProperties.CONNECT_TIMEOUT, 100_000);
         context.put(JAXWSProperties.REQUEST_TIMEOUT, 240_000);
+        // Streaming prevents HttpURLConnection from replaying a buffered POST if the reply is lost.
+        context.put(JAXWSProperties.HTTP_CLIENT_STREAMING_CHUNK_SIZE, 8192);
         context.put(JAXWSProperties.SSL_SOCKET_FACTORY, tls);
         port.getBinding().setHandlerChain(List.of(security));
         return client;

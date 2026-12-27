@@ -119,7 +119,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
 
     enum Mode { NORMAL, SIGNED_ONLY, MULTIPLE_DOWNLOAD_FILES, UNSIGNED, TAMPERED_SIGNATURE, UNTRUSTED_SIGNER, EXPIRED,
         STALLED_HEADERS, STALLED_BODY, PROGRESSING_BODY, TRUNCATED, TAMPERED_ATTACHMENT, UNQUOTED_START, DUPLICATE_ATTACHMENT,
-        SOAP_FAULT, ENCRYPTED_SOAP_FAULT, DECLARED_FAULT }
+        SOAP_FAULT, ENCRYPTED_SOAP_FAULT, DECLARED_FAULT, DROP_REPLY }
 
     record Keys(Path clientProperties, KeyManager[] clientIdentity, TrustManager[] trust,
                 SSLContext tlsServer, Merlin serverCrypto, Merlin rogueCrypto) { }
@@ -191,6 +191,8 @@ final class EbsHttpsTestFixture implements AutoCloseable {
             }
             Request request = verifyRequest(input, contentType);
             requests.add(request);
+            // The peer accepted the complete request but disconnected before sending any headers.
+            if (responseMode == Mode.DROP_REPLY) return;
             Wire reply = response(request.operation(), responseMode);
             sentEncryptedAttachment = reply.encryptedAttachment();
             writing = true;

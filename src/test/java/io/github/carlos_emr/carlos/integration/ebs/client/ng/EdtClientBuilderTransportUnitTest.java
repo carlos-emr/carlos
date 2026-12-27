@@ -178,6 +178,18 @@ class EdtClientBuilderTransportUnitTest {
     }
 
     @Test
+    void shouldNotRepeatUpload_whenPeerDisconnectsAfterAcceptingRequest() throws Exception {
+        EDTDelegate client = client(EDTDelegate.class);
+        peer.mode = EbsHttpsTestFixture.Mode.DROP_REPLY;
+
+        assertThatThrownBy(() -> upload(client)).isInstanceOf(WebServiceException.class);
+
+        peer.assertHealthy();
+        assertThat(peer.requests).extracting(EbsHttpsTestFixture.Request::operation).containsExactly("upload");
+        assertReplaysReleased();
+    }
+
+    @Test
     void shouldExchangeMtom_withSignedUploadAndEncryptedDownload() throws Exception {
         EDTDelegate client = client(EDTDelegate.class);
         upload(client);
