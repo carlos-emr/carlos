@@ -216,6 +216,28 @@ class CdsJdbcAdmissionGuardUnitTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"unpooled", "explicit", "retiring"})
+    void shouldLeaveImplicitRollbackToTheLease_whenRetirementClosesAbandonedStatements(String path)
+            throws Exception {
+        var raw = metadataDriver("STRICT_ALL_TABLES", "utf8mb4");
+        when(raw.getAutoCommit()).thenReturn(true, false);
+        String sql = "UPDATE cds_import_run SET operator='fixture' WHERE id=1";
+        var statement = mock(java.sql.PreparedStatement.class);
+        when(raw.prepareStatement(sql)).thenReturn(statement);
+        var lease = mock(Connection.class);
+        var guard = path.equals("unpooled") ? CdsJdbcAdmissionGuard.wrapMetadataOnly(raw)
+                : CdsJdbcAdmissionGuard.wrapPooled(raw, null, lease);
+        var pending = guard.prepareStatement(sql);
+        boolean retiring = path.equals("retiring");
+        when(lease.isClosed()).thenReturn(retiring);
+        pending.close();
+        guard.close();
+        verify(statement).close();
+        verify(raw, retiring ? never() : times(1)).commit();
+        verify(raw, retiring ? times(1) : never()).rollback();
+    }
+
+    @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldDiscardTheOwner_whenImplicitMetadataCommitFails(boolean pooled) throws Exception {
         var raw = metadataDriver("STRICT_ALL_TABLES", "utf8mb4");

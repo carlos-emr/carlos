@@ -5,7 +5,6 @@
 package io.github.carlos_emr.carlos.utility;
 
 import com.zaxxer.hikari.HikariConfig;
-import com.zaxxer.hikari.HikariConfigMXBean;
 import com.zaxxer.hikari.HikariDataSource;
 import com.zaxxer.hikari.HikariPoolMXBean;
 import com.zaxxer.hikari.SQLExceptionOverride;
@@ -43,25 +42,22 @@ import javax.sql.DataSource;
  *
  * @since 2026-12-24
  */
-public final class CarlosHikariPoolBridge {
+final class CarlosHikariPoolBridge {
 
     /** Default pool size when no positive maximum is configured. */
-    public static final int DEFAULT_MAX_POOL_SIZE = 32;
+    static final int DEFAULT_MAX_POOL_SIZE = 32;
 
     /** Default checkout wait timeout in milliseconds (matches legacy {@code db_max_wait}). */
-    public static final long DEFAULT_CONNECTION_TIMEOUT_MS = 20_000L;
-
-    /** Default JDBC4 validation timeout in milliseconds (matches HikariCP default). */
-    public static final long DEFAULT_VALIDATION_TIMEOUT_MS = 5_000L;
+    static final long DEFAULT_CONNECTION_TIMEOUT_MS = 20_000L;
 
     /** Default connection max lifetime (9 min), safely below MariaDB's 600 s {@code wait_timeout}. */
-    public static final long DEFAULT_MAX_LIFETIME_MS = 540_000L;
+    static final long DEFAULT_MAX_LIFETIME_MS = 540_000L;
 
     /** Default background keepalive interval (2 min) for idle connections. */
-    public static final long DEFAULT_KEEPALIVE_TIME_MS = 120_000L;
+    static final long DEFAULT_KEEPALIVE_TIME_MS = 120_000L;
 
     /** Default idle timeout (5 min) when {@code minimumIdle < maximumPoolSize}. */
-    public static final long DEFAULT_IDLE_TIMEOUT_MS = 300_000L;
+    static final long DEFAULT_IDLE_TIMEOUT_MS = 300_000L;
 
     /** HikariCP's minimum supported connectionTimeout/validationTimeout in milliseconds. */
     private static final long MIN_HIKARI_CONNECTION_TIMEOUT_MS = 250L;
@@ -99,12 +95,14 @@ public final class CarlosHikariPoolBridge {
          * require separate workers.
          */
         Connection borrowWarm(
-                CarlosDataSource owner, HikariDataSource pool, long timeoutMs, long deadline)
+                CarlosDataSource owner, HikariDataSource pool, long deadline)
                 throws SQLException {
             WarmCheckout checkout = new WarmCheckout(deadline);
             Connection connection = ScopedValue.where(warmCheckout, checkout)
                     .call(() -> {
-                        Connection candidate = CarlosHikariPoolBridge.getConnection(pool, timeoutMs);
+                        // The pool has one immutable wait. Startup and optional ping
+                        // retries also have an outer, interruptible deadline.
+                        Connection candidate = pool.getConnection();
                         if (checkout.validationError != null) {
                             owner.evictOrClose(candidate, null);
                             throw checkout.validationError;
@@ -148,7 +146,9 @@ public final class CarlosHikariPoolBridge {
                             return null;
                         }
                         if (pool.isClosed()) {
-                            closeAfterShutdown(connection, physical);
+                            // Only an externally closed pool can reach this fallback.
+                            // A detached entry has no reset target or future borrower.
+                            physical.close();
                             return null;
                         }
                         boolean actual = physical.getAutoCommit();
@@ -167,25 +167,6 @@ public final class CarlosHikariPoolBridge {
                     throw runtime;
                 }
                 throw failure;
-            }
-        }
-
-        private static void closeAfterShutdown(Connection proxy, Connection physical) throws SQLException {
-            // Shutdown detaches the pool entry. Some drivers ignore abort, so also
-            // close the physical handle. The proxy still owns statements and its leak task.
-            try (physical) {
-                proxy.close();
-            } catch (RuntimeException failure) {
-                // Hikari 7.0.2 can attempt to reset a dirty, already detached entry.
-                // Its finally block retires the proxy. Only accept that specific failure
-                // when both handles closed and no other cleanup failed.
-                StackTraceElement[] trace = failure.getStackTrace();
-                if (!(failure instanceof NullPointerException) || trace.length == 0
-                        || !"com.zaxxer.hikari.pool.PoolBase".equals(trace[0].getClassName())
-                        || !"resetConnectionState".equals(trace[0].getMethodName())
-                        || failure.getSuppressed().length != 0 || !proxy.isClosed() || !physical.isClosed()) {
-                    throw failure;
-                }
             }
         }
 
@@ -312,7 +293,7 @@ public final class CarlosHikariPoolBridge {
 
         private record NetworkTimeout(Executor executor, int milliseconds) {
             void applyForValidation(Connection physical, long remainingNanos) throws SQLException {
-                // Hikari's cached validation timeout may predate a live wait reduction.
+                // Time already spent waiting for a slot reduces the ping budget.
                 // Preserve JDBC's zero setting and round a sub-millisecond budget up to one.
                 long budget = Math.max(1L, TimeUnit.NANOSECONDS.toMillis(remainingNanos));
                 physical.setNetworkTimeout(executor, (int) Math.min(milliseconds, budget));
@@ -435,28 +416,32 @@ public final class CarlosHikariPoolBridge {
      * @param maxPoolSize maximum number of physical connections
      * @param minIdle target number of idle connections
      * @param connectionTimeoutMs maximum milliseconds a caller waits for a connection
-     * @param validationTimeoutMs maximum milliseconds HikariCP waits on JDBC4 validation
+     * @param validationSeconds JDBC4 validation timeout in seconds, subject to the checkout deadline
      * @param maxLifetimeMs maximum connection lifetime in milliseconds (0 disables)
      * @param keepaliveTimeMs background keepalive interval in milliseconds (0 disables)
      * @param leakDetectionThresholdMs leak warning threshold in milliseconds (0 disables)
      * @param autoCommit default auto-commit mode for borrowed connections
      * @param defaultTransactionIsolation JDBC transaction isolation constant, or negative for driver default
-     * @param connectionInitSqls optional SQL statements executed on each newly opened physical connection
+     * @param connectionInitSqls SQL statements to run once on each physical connection
+     * @param testOnBorrow whether to validate even on recent returns
+     * @param captureAcquisitionTraces whether to record a caller stack for each loan
      */
-    public record PoolSettings(
+    record PoolSettings(
             int maxPoolSize,
             int minIdle,
             long connectionTimeoutMs,
-            long validationTimeoutMs,
+            int validationSeconds,
             long maxLifetimeMs,
             long keepaliveTimeMs,
             long leakDetectionThresholdMs,
             boolean autoCommit,
             int defaultTransactionIsolation,
-            List<String> connectionInitSqls) {
+            List<String> connectionInitSqls,
+            boolean testOnBorrow,
+            boolean captureAcquisitionTraces) {
 
-        public PoolSettings {
-            connectionInitSqls = connectionInitSqls == null ? List.of() : List.copyOf(connectionInitSqls);
+        PoolSettings {
+            connectionInitSqls = List.copyOf(connectionInitSqls);
         }
     }
 
@@ -474,31 +459,21 @@ public final class CarlosHikariPoolBridge {
         Objects.requireNonNull(connectionFactory, "connectionFactory must not be null");
         Objects.requireNonNull(settings, "settings must not be null");
 
-        int effectiveMax = settings.maxPoolSize() > 0 ? settings.maxPoolSize() : DEFAULT_MAX_POOL_SIZE;
-        int effectiveMinIdle = Math.clamp(settings.minIdle(), 0, effectiveMax);
-        long effectiveTimeout = normalizeConnectionTimeout(settings.connectionTimeoutMs());
-        long effectiveValidationTimeout = normalizeValidationTimeout(settings.validationTimeoutMs(), effectiveTimeout);
-        long effectiveMaxLifetime = normalizeLifetime(settings.maxLifetimeMs());
-        long effectiveKeepalive = normalizeKeepalive(settings.keepaliveTimeMs(), effectiveMaxLifetime);
-        long effectiveIdleTimeout = normalizeIdleTimeout(effectiveMaxLifetime);
-        long effectiveLeakDetection = normalizeLeakDetection(settings.leakDetectionThresholdMs(), effectiveMaxLifetime);
-
         HikariConfig config = new HikariConfig();
         config.setPoolName("carlos-hikari-" + POOL_SEQUENCE.incrementAndGet());
         config.setDataSource(new ConnectionFactoryDataSource(
                 () -> returnPolicy.guard(connectionFactory.createConnection()), settings.connectionInitSqls()));
-        config.setMaximumPoolSize(effectiveMax);
-        config.setMinimumIdle(effectiveMinIdle);
-        config.setConnectionTimeout(effectiveTimeout);
-        config.setValidationTimeout(effectiveValidationTimeout);
-        config.setMaxLifetime(effectiveMaxLifetime);
-        config.setKeepaliveTime(effectiveKeepalive);
-        if (effectiveMinIdle < effectiveMax) {
-            config.setIdleTimeout(effectiveIdleTimeout);
+        config.setMaximumPoolSize(settings.maxPoolSize());
+        config.setMinimumIdle(settings.minIdle());
+        config.setConnectionTimeout(settings.connectionTimeoutMs());
+        config.setValidationTimeout(Math.min(TimeUnit.SECONDS.toMillis(settings.validationSeconds()),
+                settings.connectionTimeoutMs()));
+        config.setMaxLifetime(settings.maxLifetimeMs());
+        config.setKeepaliveTime(settings.keepaliveTimeMs());
+        if (settings.minIdle() < settings.maxPoolSize()) {
+            config.setIdleTimeout(normalizeIdleTimeout(settings.maxLifetimeMs()));
         }
-        if (effectiveLeakDetection > 0L) {
-            config.setLeakDetectionThreshold(effectiveLeakDetection);
-        }
+        config.setLeakDetectionThreshold(settings.leakDetectionThresholdMs());
         config.setAutoCommit(settings.autoCommit());
         returnPolicy.defaultAutoCommit = settings.autoCommit();
 
@@ -525,23 +500,6 @@ public final class CarlosHikariPoolBridge {
             }
             throw new SQLException("Failed to initialize HikariCP pool", initFailure);
         }
-    }
-
-    /**
-     * Borrows a connection from an active HikariCP pool using the supplied wait timeout
-     * immediately, rather than waiting up to 30 seconds for HikariCP's housekeeper to
-     * propagate live {@code connectionTimeout} updates.
-     *
-     * @param pool HikariCP data source
-     * @param timeoutMs checkout wait budget in milliseconds
-     * @return pooled JDBC connection
-     * @throws SQLException if checkout times out, is interrupted, or the pool is closed
-     */
-    static Connection getConnection(HikariDataSource pool, long timeoutMs) throws SQLException {
-        if (!pool.isClosed() && pool.getHikariPoolMXBean() instanceof HikariPool hikariPool) {
-            return hikariPool.getConnection(timeoutMs);
-        }
-        return pool.getConnection();
     }
 
     /**
@@ -586,83 +544,13 @@ public final class CarlosHikariPoolBridge {
         return connection instanceof ProxyConnection;
     }
 
-    /** Updates maximum pool size on an active HikariCP pool if open. */
-    public static void updateMaxPoolSize(HikariDataSource pool, int maxPoolSize) {
-        HikariConfigMXBean mxBean = openConfigBean(pool);
-        if (mxBean != null) {
-            if (mxBean.getMinimumIdle() > maxPoolSize) {
-                mxBean.setMinimumIdle(maxPoolSize);
-            }
-            mxBean.setMaximumPoolSize(maxPoolSize);
-        }
-    }
-
-    /** Updates minimum idle count on an active HikariCP pool if open. */
-    public static void updateMinIdle(HikariDataSource pool, int minIdle, int maxPoolSize) {
-        HikariConfigMXBean mxBean = openConfigBean(pool);
-        if (mxBean != null) {
-            mxBean.setMinimumIdle(normalizeMinIdle(minIdle, maxPoolSize));
-        }
-    }
-
-    /** Updates connection checkout timeout and reconciles validation timeout on an active HikariCP pool if open. */
-    public static void updateConnectionTimeout(
-            HikariDataSource pool, long maxWaitMillis, long validationTimeoutMs) {
-        HikariConfigMXBean mxBean = openConfigBean(pool);
-        if (mxBean != null) {
-            long effectiveTimeout = normalizeConnectionTimeout(maxWaitMillis);
-            mxBean.setConnectionTimeout(effectiveTimeout);
-            mxBean.setValidationTimeout(normalizeValidationTimeout(validationTimeoutMs, effectiveTimeout));
-        }
-    }
-
-    /** Updates validation timeout on an active HikariCP pool if open. */
-    public static void updateValidationTimeout(HikariDataSource pool, long validationTimeoutMs, long maxWaitMillis) {
-        HikariConfigMXBean mxBean = openConfigBean(pool);
-        if (mxBean != null) {
-            mxBean.setValidationTimeout(
-                    normalizeValidationTimeout(validationTimeoutMs, normalizeConnectionTimeout(maxWaitMillis)));
-        }
-    }
-
-    /** Updates maximum connection lifetime on an active HikariCP pool if open. */
-    public static void updateMaxLifetime(HikariDataSource pool, long maxLifetimeMs) {
-        HikariConfigMXBean mxBean = openConfigBean(pool);
-        if (mxBean != null) {
-            long effectiveLifetime = normalizeLifetime(maxLifetimeMs);
-            if (effectiveLifetime > 0L) {
-                long currentIdle = mxBean.getIdleTimeout();
-                if (currentIdle > 0L && currentIdle >= effectiveLifetime) {
-                    mxBean.setIdleTimeout(normalizeIdleTimeout(effectiveLifetime));
-                }
-                if (mxBean.getLeakDetectionThreshold() > effectiveLifetime) {
-                    mxBean.setLeakDetectionThreshold(effectiveLifetime);
-                }
-            }
-            mxBean.setMaxLifetime(effectiveLifetime);
-        }
-    }
-
-    /** Updates leak detection threshold on an active HikariCP pool if open. */
-    public static void updateLeakDetectionThreshold(
-            HikariDataSource pool, long leakDetectionMs, long maxLifetimeMs) {
-        HikariConfigMXBean mxBean = openConfigBean(pool);
-        if (mxBean != null) {
-            mxBean.setLeakDetectionThreshold(normalizeLeakDetection(leakDetectionMs, maxLifetimeMs));
-        }
-    }
-
-    private static HikariConfigMXBean openConfigBean(HikariDataSource pool) {
-        return (pool == null || pool.isClosed()) ? null : pool.getHikariConfigMXBean();
-    }
-
     /**
      * Returns the number of active (checked-out) connections in the HikariCP pool, or 0 if closed/uninitialized.
      *
      * @param pool HikariCP data source, may be null
      * @return active connection count
      */
-    public static int activeConnections(HikariDataSource pool) {
+    static int activeConnections(HikariDataSource pool) {
         if (pool == null || pool.isClosed()) {
             return 0;
         }
@@ -676,7 +564,7 @@ public final class CarlosHikariPoolBridge {
      * @param pool HikariCP data source, may be null
      * @return idle connection count
      */
-    public static int idleConnections(HikariDataSource pool) {
+    static int idleConnections(HikariDataSource pool) {
         if (pool == null || pool.isClosed()) {
             return 0;
         }
@@ -690,7 +578,7 @@ public final class CarlosHikariPoolBridge {
      * @param pool HikariCP data source, may be null
      * @return waiting thread count
      */
-    public static int threadsAwaitingConnection(HikariDataSource pool) {
+    static int threadsAwaitingConnection(HikariDataSource pool) {
         if (pool == null || pool.isClosed()) {
             return 0;
         }
@@ -698,21 +586,10 @@ public final class CarlosHikariPoolBridge {
         return mxBean == null ? 0 : mxBean.getThreadsAwaitingConnection();
     }
 
-    static int normalizeMinIdle(int minIdle, int maxPoolSize) {
-        return Math.clamp(minIdle, 0, Math.max(1, maxPoolSize));
-    }
-
     static long normalizeConnectionTimeout(long configuredMs) {
         return configuredMs > 0L
                 ? Math.max(MIN_HIKARI_CONNECTION_TIMEOUT_MS, configuredMs)
                 : DEFAULT_CONNECTION_TIMEOUT_MS;
-    }
-
-    private static long normalizeValidationTimeout(long configuredMs, long effectiveConnectionTimeoutMs) {
-        long requested = configuredMs > 0L
-                ? Math.max(MIN_HIKARI_CONNECTION_TIMEOUT_MS, configuredMs)
-                : DEFAULT_VALIDATION_TIMEOUT_MS;
-        return Math.min(requested, effectiveConnectionTimeoutMs);
     }
 
     static long normalizeLifetime(long configuredMs) {
@@ -722,7 +599,7 @@ public final class CarlosHikariPoolBridge {
         return Math.max(MIN_HIKARI_LIFETIME_MS, configuredMs);
     }
 
-    private static long normalizeKeepalive(long configuredMs, long maxLifetimeMs) {
+    static long normalizeKeepalive(long configuredMs, long maxLifetimeMs) {
         if (configuredMs <= 0L) {
             return 0L;
         }
@@ -747,8 +624,7 @@ public final class CarlosHikariPoolBridge {
             return 0L;
         }
         long effective = Math.max(MIN_HIKARI_LEAK_DETECTION_MS, configuredMs);
-        long effectiveLifetime = normalizeLifetime(maxLifetimeMs);
-        return effectiveLifetime > 0L ? Math.min(effective, effectiveLifetime) : effective;
+        return maxLifetimeMs > 0L ? Math.min(effective, maxLifetimeMs) : effective;
     }
 
     private static String toTransactionIsolationName(int isolation) {

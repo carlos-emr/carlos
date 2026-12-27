@@ -482,6 +482,9 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                             if (result instanceof ResultSet rows)
                                 return resultSet(rows, wrapper[0]);
                             if (name.equals("close")) {
+                                // Parent cleanup closes abandoned native statements
+                                // before it rolls back. Never commit that work here.
+                                if (implicit && lease != null && lease.isClosed()) return result;
                                 // Driver closes its results, but does not call our result wrappers.
                                 List<ResultSet> closed = new ArrayList<>();
                                 for (ResultSet rows : resultProxies.keySet())

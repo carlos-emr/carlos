@@ -17,9 +17,9 @@ import javax.sql.DataSource;
 
 /**
  * One deadline for pool startup, acquisition and any extra validation retries.
- * Warm non-validated borrows stay on the caller thread with Hikari's live wait
- * budget, moving aged-idle validation and inline discards off-thread so the pool's thread-local
- * bag cache stays intact. Only the caller registers a lease; late connections are
+ * Warm web borrows stay on the caller thread for Hikari's thread-local cache
+ * and leak traces. The bridge bounds aged validation and inline discards.
+ * Only the caller registers a lease. Late connections are
  * returned or evicted off the caller thread after timeout or interruption.
  */
 final class CarlosConnectionCheckout {
@@ -30,8 +30,7 @@ final class CarlosConnectionCheckout {
 
     Connection borrow(CarlosDataSource owner, long maxWaitMillis, boolean validate, int validationSeconds)
             throws SQLException {
-        long budget = CarlosHikariPoolBridge.normalizeConnectionTimeout(maxWaitMillis);
-        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(budget);
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(maxWaitMillis);
         if (!validate && owner.isPoolInitialized()
                 && owner.createDataSource() instanceof HikariDataSource hikari
                 && hikari.getExceptionOverride() instanceof CarlosHikariPoolBridge.ReturnPolicy) {
@@ -94,20 +93,16 @@ final class CarlosConnectionCheckout {
             throws SQLException {
         // Startup and previous validation attempts share the same budget. A driver
         // may have ignored interruption while the caller was leaving.
-        long remaining = deadline - System.nanoTime();
-        if (remaining <= 0L) {
+        if (System.nanoTime() - deadline >= 0L) {
             throw expired(null);
         }
         if (Thread.currentThread().isInterrupted()) {
             throw new SQLException("Interrupted during JDBC checkout", SQL_STATE_CONNECTION_FAILURE,
                     new InterruptedException());
         }
-        if (source instanceof HikariDataSource hikari) {
-            long wait = Math.max(1L, TimeUnit.NANOSECONDS.toMillis(remaining));
-            if (hikari.getExceptionOverride() instanceof CarlosHikariPoolBridge.ReturnPolicy policy) {
-                return policy.borrowWarm(owner, hikari, wait, deadline);
-            }
-            return CarlosHikariPoolBridge.getConnection(hikari, wait);
+        if (source instanceof HikariDataSource hikari
+                && hikari.getExceptionOverride() instanceof CarlosHikariPoolBridge.ReturnPolicy policy) {
+            return policy.borrowWarm(owner, hikari, deadline);
         }
         return source.getConnection();
     }

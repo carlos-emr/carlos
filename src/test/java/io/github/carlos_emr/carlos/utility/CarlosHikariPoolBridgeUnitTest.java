@@ -88,6 +88,31 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepCredentialsAndPoolControlsPrivate_whenHikariUsesThePhysicalFactory() throws Exception {
+        try (var pool = newH2Pool()) {
+            pool.setDefaultTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
+            var hikari = (HikariDataSource) pool.createDataSource();
+            var physicalFactory = hikari.getDataSource();
+            for (DataSource source : List.of(pool, physicalFactory)) {
+                assertThat(source.isWrapperFor(DataSource.class)).isTrue();
+                assertThat(source.unwrap(DataSource.class)).isSameAs(source);
+                assertThat(source.isWrapperFor(HikariDataSource.class)).isFalse();
+                assertThatThrownBy(() -> source.unwrap(HikariDataSource.class)).isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> source.getConnection("unused", "unused"))
+                        .isInstanceOf(java.sql.SQLFeatureNotSupportedException.class);
+                assertThatThrownBy(source::getParentLogger)
+                        .isInstanceOf(java.sql.SQLFeatureNotSupportedException.class);
+                var log = new java.io.PrintWriter(java.io.Writer.nullWriter());
+                source.setLogWriter(log);
+                assertThat(source.getLogWriter()).isSameAs(log);
+            }
+            try (var lease = pool.getConnection()) {
+                assertThat(lease.getTransactionIsolation()).isEqualTo(Connection.TRANSACTION_READ_COMMITTED);
+            }
+        }
+    }
+
+    @Test
     void shouldExecuteConnectionInitSqls_whenOpeningPhysicalConnections() throws Exception {
         try (CarlosDataSource pool = newH2Pool()) {
             pool.setConnectionInitSqls(List.of("SET @carlos_init_marker = 42"));
@@ -265,35 +290,37 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
         verify(pool, org.mockito.Mockito.never()).createDataSource();
     }
 
-    @Test
-    void shouldPropagateValidationTimeout_toHikariConfigAndLiveMxBean() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"15000,11,11000", "15000,30,15000", "4000,11,4000", "250,5,250"})
+    void shouldBoundValidationByTheCheckoutWait_whenInitializing(long wait, int seconds, long expected)
+            throws Exception {
         try (CarlosDataSource pool = newH2Pool()) {
-            pool.setMaxWaitMillis(15_000L);
-            pool.setValidationQueryTimeout(java.time.Duration.ofSeconds(11));
-
+            pool.setValidationQueryTimeout(java.time.Duration.ofSeconds(seconds));
+            pool.setMaxWaitMillis(wait);
             HikariDataSource hikari = (HikariDataSource) pool.createDataSource();
-            assertThat(hikari.getValidationTimeout()).isEqualTo(11_000L);
-            assertThat(pool.getValidationQueryTimeoutDuration()).isEqualTo(java.time.Duration.ofSeconds(11));
+            assertThat(hikari.getConnectionTimeout()).isEqualTo(wait);
+            assertThat(hikari.getValidationTimeout()).isEqualTo(expected);
+            assertThat(pool.getValidationQueryTimeoutDuration()).isEqualTo(java.time.Duration.ofSeconds(seconds));
+        }
+    }
 
-            // Updating validation timeout dynamically clamps to connection timeout.
-            pool.setValidationQueryTimeout(java.time.Duration.ofSeconds(30));
-            assertThat(hikari.getValidationTimeout()).isEqualTo(15_000L);
-
-            // Tightening connection timeout also clamps live validation timeout.
-            pool.setMaxWaitMillis(4_000L);
-            assertThat(hikari.getConnectionTimeout()).isEqualTo(4_000L);
-            assertThat(hikari.getValidationTimeout()).isEqualTo(4_000L);
-
-            // Raising connection timeout again restores validation timeout up to the configured target.
-            pool.setMaxWaitMillis(15_000L);
-            assertThat(hikari.getConnectionTimeout()).isEqualTo(15_000L);
-            assertThat(hikari.getValidationTimeout()).isEqualTo(15_000L);
-
-            pool.setValidationQueryTimeout(java.time.Duration.ofSeconds(11));
-            pool.setMaxWaitMillis(4_000L);
-            assertThat(hikari.getValidationTimeout()).isEqualTo(4_000L);
-            pool.setMaxWaitMillis(20_000L);
-            assertThat(hikari.getValidationTimeout()).isEqualTo(11_000L);
+    @ParameterizedTest
+    @CsvSource({"-1,0,32,20000,1", "0,-1,32,20000,1", "2,1,2,250,1", "3,249,3,250,1",
+            "4,250,4,250,0", "12,90000,12,90000,0"})
+    void shouldWarnOnlyOnce_whenNormalizingLegacyLimits(int capacity, long wait, int expectedSize,
+            long expectedWait, int warnings) throws Exception {
+        try (CarlosDataSource pool = newH2Pool();
+             LogCapture capture = LogCapture.forLogger(CarlosDataSource.logger.getName())) {
+            pool.setMaxTotal(capacity);
+            pool.setMaxWaitMillis(wait);
+            HikariDataSource hikari = (HikariDataSource) pool.createDataSource();
+            assertThat(pool.createDataSource()).isSameAs(hikari);
+            assertThat(hikari.getMaximumPoolSize()).isEqualTo(expectedSize);
+            assertThat(hikari.getConnectionTimeout()).isEqualTo(expectedWait);
+            assertThat(capture.messages()).filteredOn(message -> message.contains("Unsupported JDBC limits"))
+                    .hasSize(warnings)
+                    .allSatisfy(message -> assertThat(message).contains(
+                            "db_max_active=" + expectedSize, "db_max_wait=" + expectedWait));
         }
     }
 
@@ -398,6 +425,8 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
             }
 
             pool.close();
+            assertThat(CarlosHikariPoolBridge.activeConnections(hikari)).isZero();
+            assertThat(CarlosHikariPoolBridge.idleConnections(hikari)).isZero();
             assertThat(CarlosHikariPoolBridge.threadsAwaitingConnection(hikari)).isZero();
             assertThat(CarlosHikariPoolBridge.tryEvict(hikari, nonProxy)).isFalse();
             assertThatThrownBy(() -> CarlosHikariPoolBridge.evict(hikari, nonProxy))
@@ -483,7 +512,7 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldNormalizeLivePoolSettingsAndKeepIdleTimeoutConsistent_whenUpdatingPoolConfig() throws Exception {
+    void shouldNormalizePoolLimitsAndKeepIdleTimeoutConsistent_whenInitializing() throws Exception {
         try (CarlosDataSource pool = newH2Pool()) {
             pool.setMinIdle(-5);
             assertThat(pool.getMinIdle()).isZero();
@@ -495,34 +524,12 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
             assertThat(pool.getLeakDetectionThresholdMillis()).isEqualTo(2_000L);
             pool.setLeakDetectionThresholdMillis(-1L);
             assertThat(pool.getLeakDetectionThresholdMillis()).isZero();
-            pool.setMinIdle(10);
-
-            HikariDataSource hikari = (HikariDataSource) pool.createDataSource();
-            assertThat(pool.getMinIdle()).isEqualTo(4);
-            assertThat(hikari.getMinimumIdle()).isEqualTo(4);
-
-            pool.setMaxTotal(2);
-            assertThat(pool.getMaxTotal()).isEqualTo(2);
-            assertThat(pool.getMinIdle()).isEqualTo(2);
-            assertThat(hikari.getMaximumPoolSize()).isEqualTo(2);
-            assertThat(hikari.getMinimumIdle()).isEqualTo(2);
-
-            pool.setMinIdle(99);
-            assertThat(pool.getMinIdle()).isEqualTo(2);
-            assertThat(hikari.getMinimumIdle()).isEqualTo(2);
-
             pool.setMinIdle(1);
             pool.setMaxLifetimeMillis(10_000L);
+            HikariDataSource hikari = (HikariDataSource) pool.createDataSource();
             assertThat(pool.getMaxLifetimeMillis()).isEqualTo(30_000L);
             assertThat(hikari.getMaxLifetime()).isEqualTo(30_000L);
-            if (hikari.getIdleTimeout() > 0L) {
-                assertThat(hikari.getIdleTimeout()).isLessThan(30_000L);
-            }
-            pool.setMaxLifetimeMillis(540_000L);
-            assertThat(hikari.getMaxLifetime()).isEqualTo(540_000L);
-            pool.setMaxLifetimeMillis(0L);
-            assertThat(pool.getMaxLifetimeMillis()).isZero();
-            assertThat(hikari.getMaxLifetime()).isZero();
+            assertThat(hikari.getIdleTimeout()).isLessThan(30_000L);
         }
 
         // Cover keepalive halving/disabling and all JDBC transaction isolation mappings.
@@ -551,40 +558,33 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    void shouldKeepLeakDetectionActive_whenThresholdExceedsMaxLifetime() throws Exception {
-        // Startup: leakDetectionThreshold > maxLifetime must clamp to maxLifetime instead of
-        // letting HikariConfig.validateNumerics() silently disable leak detection to 0.
-        try (CarlosDataSource pool = newH2Pool()) {
-            pool.setMaxLifetimeMillis(45_000L);
-            pool.setLeakDetectionThresholdMillis(60_000L);
-
-            HikariDataSource hikari = (HikariDataSource) pool.createDataSource();
-            assertThat(hikari.getMaxLifetime()).isEqualTo(45_000L);
-            assertThat(hikari.getLeakDetectionThreshold()).isEqualTo(45_000L);
-            assertThat(pool.getLeakDetectionThresholdMillis()).isEqualTo(45_000L);
-
-            // Live update above maxLifetime also clamps and reports the effective threshold.
-            pool.setLeakDetectionThresholdMillis(90_000L);
-            assertThat(hikari.getLeakDetectionThreshold()).isEqualTo(45_000L);
-            assertThat(pool.getLeakDetectionThresholdMillis()).isEqualTo(45_000L);
-
-            // Raising maxLifetime allows a larger threshold; lowering maxLifetime clamps again.
-            pool.setMaxLifetimeMillis(120_000L);
-            pool.setLeakDetectionThresholdMillis(90_000L);
-            assertThat(hikari.getLeakDetectionThreshold()).isEqualTo(90_000L);
-            assertThat(pool.getLeakDetectionThresholdMillis()).isEqualTo(90_000L);
-
-            pool.setMaxLifetimeMillis(40_000L);
-            assertThat(hikari.getMaxLifetime()).isEqualTo(40_000L);
-            assertThat(hikari.getLeakDetectionThreshold()).isEqualTo(40_000L);
-            assertThat(pool.getLeakDetectionThresholdMillis()).isEqualTo(40_000L);
-
-            // Disabling maxLifetime (0) lifts the upper bound.
-            pool.setMaxLifetimeMillis(0L);
-            pool.setLeakDetectionThresholdMillis(75_000L);
-            assertThat(hikari.getLeakDetectionThreshold()).isEqualTo(75_000L);
-            assertThat(pool.getLeakDetectionThresholdMillis()).isEqualTo(75_000L);
+    @ParameterizedTest
+    @CsvSource({"45000,60000,45000,0", "120000,90000,90000,60000", "0,75000,75000,120000"})
+    void shouldApplyRelatedLimitsInEitherSetterOrder_whenOpeningThePool(long lifetime, long leak,
+            long expectedLeak, long expectedKeepalive) throws Exception {
+        for (boolean limitsFirst : new boolean[]{false, true}) {
+            try (CarlosDataSource pool = newH2Pool()) {
+                if (limitsFirst) {
+                    pool.setMaxTotal(2);
+                    pool.setMaxLifetimeMillis(lifetime);
+                }
+                pool.setMinIdle(10);
+                pool.setLeakDetectionThresholdMillis(leak);
+                pool.setKeepaliveTimeMillis(120_000L);
+                if (!limitsFirst) {
+                    pool.setMaxTotal(2);
+                    pool.setMaxLifetimeMillis(lifetime);
+                }
+                HikariDataSource hikari = (HikariDataSource) pool.createDataSource();
+                assertThat(pool.getMinIdle()).isEqualTo(2);
+                assertThat(hikari.getMinimumIdle()).isEqualTo(2);
+                assertThat(hikari.getMaximumPoolSize()).isEqualTo(2);
+                assertThat(hikari.getMaxLifetime()).isEqualTo(lifetime);
+                assertThat(pool.getLeakDetectionThresholdMillis()).isEqualTo(expectedLeak);
+                assertThat(hikari.getLeakDetectionThreshold()).isEqualTo(expectedLeak);
+                assertThat(pool.getKeepaliveTimeMillis()).isEqualTo(expectedKeepalive);
+                assertThat(hikari.getKeepaliveTime()).isEqualTo(expectedKeepalive);
+            }
         }
     }
 
@@ -610,7 +610,7 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
             throw new SQLTransientConnectionException("pool wait exhausted");
         });
         try (var pool = new CarlosDataSource()) {
-            assertThatThrownBy(() -> policy.borrowWarm(pool, source, 500, System.nanoTime() + 500_000_000L))
+            assertThatThrownBy(() -> policy.borrowWarm(pool, source, System.nanoTime() + 500_000_000L))
                     .isInstanceOf(SQLTransientConnectionException.class);
             assertThat(closedBy.get(3, TimeUnit.SECONDS)).isNotSameAs(Thread.currentThread());
             verify(physical, org.mockito.Mockito.times(supportsTimeout && !alreadyClosed ? 1 : 0))
@@ -635,7 +635,7 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
             throw new java.sql.SQLTransientConnectionException("pool wait exhausted");
         });
         try (var pool = new CarlosDataSource()) {
-            assertThatThrownBy(() -> policy.borrowWarm(pool, source, 500, System.nanoTime() - 1L))
+            assertThatThrownBy(() -> policy.borrowWarm(pool, source, System.nanoTime() - 1L))
                     .isInstanceOf(java.sql.SQLTransientConnectionException.class);
             org.mockito.Mockito.verifyNoInteractions(physical);
         }
@@ -649,7 +649,7 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
         var policy = new CarlosHikariPoolBridge.ReturnPolicy();
         try (var pool = new CarlosDataSource()) {
             long expired = System.nanoTime() - 1L;
-            assertThatThrownBy(() -> policy.borrowWarm(pool, source, 500L, expired))
+            assertThatThrownBy(() -> policy.borrowWarm(pool, source, expired))
                     .isInstanceOf(java.sql.SQLTransientConnectionException.class)
                     .hasMessage("JDBC checkout deadline exceeded");
             verify(candidate, org.mockito.Mockito.timeout(3_000)).close();
@@ -659,24 +659,21 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldFallbackGracefully_whenWarmPoolIsClosedOrOverridden() throws Exception {
-        // 1. Closed HikariDataSource falls back to HikariDataSource.getConnection() and reports closed.
+        // The public Hikari API reports a closed pool without inspecting its MXBean.
         try (CarlosDataSource pool = newH2Pool()) {
             HikariDataSource hikari = (HikariDataSource) pool.createDataSource();
             hikari.close();
-            assertThatThrownBy(() -> CarlosHikariPoolBridge.getConnection(hikari, 500L))
+            assertThatThrownBy(pool::getConnection)
                     .isInstanceOf(SQLException.class);
         }
 
-        // 2. Open HikariDataSource whose pool MXBean is absent falls back to pool.getConnection().
+        // Unmanaged sources have no CARLOS policy. Keep their checkout off the caller.
         HikariDataSource stubHikari = mock(HikariDataSource.class);
         Connection stubConn = mock(Connection.class);
-        when(stubHikari.isClosed()).thenReturn(false);
-        when(stubHikari.getHikariPoolMXBean()).thenReturn(null);
         when(stubHikari.getConnection()).thenReturn(stubConn);
-        assertThat(CarlosHikariPoolBridge.getConnection(stubHikari, 500L)).isSameAs(stubConn);
-
-        // 3. Initialized CarlosDataSource subclass returning a non-Hikari DataSource or a HikariDataSource
-        // without CARLOS's ReturnPolicy falls back cleanly to async checkout.
+        assertThat(CarlosHikariPoolBridge.activeConnections(stubHikari)).isZero();
+        assertThat(CarlosHikariPoolBridge.idleConnections(stubHikari)).isZero();
+        assertThat(CarlosHikariPoolBridge.threadsAwaitingConnection(stubHikari)).isZero();
         Connection nonHikariConn = mock(Connection.class);
         DataSource nonHikariSource = mock(DataSource.class);
         when(nonHikariSource.getConnection()).thenReturn(nonHikariConn);
@@ -707,7 +704,7 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
             verify(stubConn).close();
         }
 
-        // 4. Aged validation completing after an already-expired deadline still rejects the borrow
+        // Aged validation completing after an already-expired deadline still rejects the borrow
         // and returns the healthy connection asynchronously.
         try (CarlosDataSource pool = newH2Pool()) {
             pool.setMaxTotal(1);
@@ -718,7 +715,7 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
                 assertThat(first.isValid(1)).isTrue();
             }
             Thread.sleep(java.time.Duration.ofMillis(600));
-            assertThatThrownBy(() -> policy.borrowWarm(pool, hikari, 500L, System.nanoTime() - 1L))
+            assertThatThrownBy(() -> policy.borrowWarm(pool, hikari, System.nanoTime() - 1L))
                     .isInstanceOf(java.sql.SQLTransientConnectionException.class);
             long waitUntil = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
             while ((pool.getNumActive() != 0 || pool.getNumIdle() != 1) && System.nanoTime() < waitUntil) {
