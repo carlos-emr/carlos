@@ -2970,10 +2970,11 @@ test('a chart whose visit could not be stored does not open, says why, and opens
 });
 
 /** Two visits whose charts open in the same windows, the server's answer to each click, and the kinds that say they are opening. */
-async function twoCharts(extra) {
+async function twoCharts(extra, samePatient = false) {
   const answers = [];
-  const page = startCalendar({visitStore: () => new Promise((resolve, reject) => answers.push({resolve, reject})), ...extra});
+  const page = startCalendar({visitStore: (no, fields) => new Promise((resolve, reject) => answers.push({fields, resolve, reject})), ...extra});
   await page.answer(rangeAnswer({appointments: [1, 2].map((no) => appointment({id: 'a-' + no, appointmentNo: 40 + no,
+    demographicNo: samePatient ? 101 : 100 + no, name: 'FAKE-Patient-' + (samePatient ? 1 : no),
     links: chartLinks().map((link) => ({...link, url: link.url + '/' + no}))}))}));
   const answer = async (index, failure) => {
     if (failure) answers[index].reject(failure);
@@ -2982,8 +2983,40 @@ async function twoCharts(extra) {
   };
   const opening = (id) => all(page.visit(id), (node) => node.getAttribute('aria-label') === 'Opening')
     .map((node) => node.parentNode.getAttribute('data-sw-control').split(' ')[0]);
-  return {page, answer, opening};
+  return {page, answer, opening, requests: () => answers.map((entry) => entry.fields)};
 }
+
+test('clicking back to a pending visit issues a fresh store for the same patient', async () => {
+  const {page, answer, opening, requests} = await twoCharts({}, true);
+  clickLink(page, 'rx', 'aa-1');
+  clickLink(page, 'rx', 'aa-2');
+  clickLink(page, 'rx', 'aa-1');
+  assert.deepEqual(page.visitsStored, [41, 42, 41]);
+  assert.deepEqual(requests().map((fields) => fields.visitSequence), [1, 2, 3]);
+  assert.match(requests()[0].visitPage, /^[0-9a-f]{32}$/);
+  assert.equal(new Set(requests().map((fields) => fields.visitPage)).size, 1);
+  await answer(0);
+  assert.deepEqual(page.popups, []);
+  assert.deepEqual(opening('aa-1'), ['rx'], 'the first answer cannot clear the third click');
+  await answer(2);
+  assert.deepEqual(page.popups.map((popup) => popup.url), ['/carlos/rx/1'], 'a stalled request does not hold up the last click');
+  await answer(1, {kind: 'stale', status: 409});
+  assert.deepEqual(noticesShown(page), []);
+  assert.deepEqual(opening('aa-1'), []);
+});
+
+test('a failed newer store never reopens the superseded visit and can be retried', async () => {
+  const {page, answer} = await twoCharts({}, true);
+  clickLink(page, 'encounter', 'aa-1');
+  clickLink(page, 'rx', 'aa-2');
+  await answer(1, {kind: 'network', status: 0});
+  await answer(0);
+  assert.deepEqual(page.popups, []);
+  assert.deepEqual(noticesShown(page), ['networkError']);
+  clickLink(page, 'rx', 'aa-2');
+  await answer(2);
+  assert.deepEqual(page.popups.map((popup) => popup.url), ['/carlos/rx/2']);
+});
 
 test('of two charts clicked for one window the later one is shown, whichever answer comes last', async () => {
   for (const order of [[0, 1], [1, 0]]) {

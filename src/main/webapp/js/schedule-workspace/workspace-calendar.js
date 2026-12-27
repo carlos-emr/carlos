@@ -591,14 +591,29 @@
     // The links whose pages ask the session which visit their patient was opened for.
     var VISIT_LINKS = ['encounter', 'master', 'rx'];
 
-    // The visit the server stored last, as far as this page knows: of several asked for at once, the last one.
+    // The server compares click numbers per patient and page, even if a timed-out POST reaches it late.
+    var visitPage = Array.from(root.crypto.getRandomValues(new Uint32Array(4)), function (word) {
+      return word.toString(16).padStart(8, '0');
+    }).join('');
     var storedVisit = null;
     var storesAsked = 0;
 
     function storeVisit(appointment) {
+      // A patient has one current visit across all windows. Clicking back to an earlier visit
+      // must start a fresh store, even if its original request is still outstanding.
+      Object.keys(openingVisit).forEach(function (key) {
+        var pending = openingVisit[key].appointment;
+        if (appointment.demographicNo && pending.demographicNo === appointment.demographicNo
+            && pending.appointmentNo !== appointment.appointmentNo) {
+          delete openingVisit[key];
+        }
+      });
+      markOpening();
       var asked = ++storesAsked;
       storedVisit = null;
-      return api.postForm(ctx + '/provider/ViewStoreApptInSession', {appointment_no: appointment.appointmentNo}).then(function () {
+      return api.postForm(ctx + '/provider/ViewStoreApptInSession', {
+        appointment_no: appointment.appointmentNo, visitPage: visitPage, visitSequence: asked
+      }).then(function () {
         if (asked === storesAsked) {
           storedVisit = appointment.appointmentNo;
         }
@@ -622,7 +637,8 @@
     var latestInWindow = {};
 
     function isOpening(key) {
-      return key in openingVisit && (openingVisit[key] === null || latestInWindow[openingVisit[key]] === key);
+      var pending = openingVisit[key];
+      return pending && (pending.windowName === null || latestInWindow[pending.windowName] === key);
     }
 
     /** Says on the links of the visits given, or of all on the calendar, which of them are on their way. */
@@ -645,15 +661,14 @@
      */
     function openForVisit(link, appointment, open, windowName) {
       var key = appointment.id + ' ' + link.kind;
-      var waits = key in openingVisit;
-      if (!waits) {
-        openingVisit[key] = windowName;
+      var waits = openingVisit[key];
+      var entry = waits || {appointment: appointment, windowName: windowName};
+      openingVisit[key] = entry;
+      if (entry.windowName !== null) {
+        latestInWindow[entry.windowName] = key;
       }
-      if (openingVisit[key] !== null) {
-        latestInWindow[openingVisit[key]] = key;
-      }
-      markOpening();
       if (waits) {
+        markOpening();
         return;
       }
       clearNotice('windowBlocked');
@@ -678,6 +693,9 @@
       }
       /** Ends the wait. Returns whether the chart is still wanted. */
       function answered() {
+        if (openingVisit[key] !== entry) {
+          return false;
+        }
         var wanted = isOpening(key);
         delete openingVisit[key];
         markOpening();

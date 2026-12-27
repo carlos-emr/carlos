@@ -279,7 +279,7 @@ function startCalendar(options = {}) {
     postForm(url, fields) {
       if (!url.endsWith('/provider/ViewStoreApptInSession')) return pending(posts, {url, fields});
       visitsStored.push(fields.appointment_no);
-      return options.visitStore ? options.visitStore(fields.appointment_no) : Promise.resolve(null);
+      return options.visitStore ? options.visitStore(fields.appointment_no, fields) : Promise.resolve(null);
     },
     csrfToken: options.token || (() => Promise.resolve('FAKE-token'))
   });
@@ -313,7 +313,7 @@ function startCalendar(options = {}) {
     ResizeObserver: SizeWatcher,
     refreshAllTabAlerts: () => alertReads.push(clock.now),
     URL, URLSearchParams, JSON, Math, Date: PageDate, Object, Array, String, Number, Promise, console,
-    AbortController,
+    AbortController, crypto: require('node:crypto').webcrypto,
     document: doc,
     location: {
       href: 'https://clinic.invalid/carlos/schedule/workspace?mode=' + config.mode,
