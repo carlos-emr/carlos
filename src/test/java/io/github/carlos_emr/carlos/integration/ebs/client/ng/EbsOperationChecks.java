@@ -23,7 +23,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Identical observable outcomes for both CXF and Metro, using the existing Ministry-generated ports. */
+/** Observable outcomes for Ontario SOAP clients using the existing Ministry-generated ports. */
 final class EbsOperationChecks {
     /** Guard against the empty HCV requests, overlong MUID and missing result rows accepted by JAXB alone. */
     static void rejectMalformedXml() throws Exception {

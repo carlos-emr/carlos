@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.webserv.oauth.util;
 
+import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Exception;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -34,10 +35,6 @@ import io.github.carlos_emr.carlos.webserv.oauth.Client;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Leg;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuth1SignatureVerifier;
 
-import org.apache.cxf.interceptor.Fault;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.message.MessageImpl;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -68,9 +65,8 @@ class OAuthInterceptorScopeEnforcementUnitTest {
     private static final String TOKEN = "access-token-1";
     private static final String PROVIDER_NO = "999998";
     private static final String SCHEDULE_GET_URI = "/carlos/ws/services/schedule/day/2026-06-29";
-    // The interceptor resolves the scope from getPathInfo(), which the container exposes relative to the
-    // /ws/* servlet mapping (i.e. /services/<domain>/...), already decoded and canonicalized.
-    private static final String SCHEDULE_GET_PATHINFO = "/services/schedule/day/2026-06-29";
+    // Each servlet receives pathInfo relative to /ws/services/*.
+    private static final String SCHEDULE_GET_PATHINFO = "/schedule/day/2026-06-29";
 
     private static final String LEGACY_ACCESS_PROPERTY = "oauth.scope.legacy.access";
 
@@ -115,7 +111,7 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         enableEnforcement();
         var interceptor = interceptorWith(authenticatedTokenGranting(grants));
         var request = servletRequest("PUT", "/services/eform/instance/5");
-        interceptor.handleMessage(messageWith(request));
+        interceptor.filter(request, null);
         assertThat(request.getAttribute(OAuthScopes.CONSULTATION_WRITE_GRANTED))
                 .isEqualTo(permitted);
     }
@@ -127,7 +123,7 @@ class OAuthInterceptorScopeEnforcementUnitTest {
 
         var eformOnlyRequest = servletRequest("POST", "/services/eform/instance");
         interceptorWith(authenticatedTokenGranting("eform.write document.read note.read"))
-                .handleMessage(messageWith(eformOnlyRequest));
+                .filter(eformOnlyRequest, null);
         assertThat(eformOnlyRequest.getAttribute(OAuthScopes.GRANTED_CHART_WRITE_SCOPES))
                 .isEqualTo(java.util.Set.of());
         assertThat(eformOnlyRequest.getAttribute(OAuthScopes.CONSULTATION_WRITE_GRANTED))
@@ -135,14 +131,14 @@ class OAuthInterceptorScopeEnforcementUnitTest {
 
         var partialRequest = servletRequest("POST", "/services/eform/instance");
         interceptorWith(authenticatedTokenGranting("eform.write document.write tickler.write note.write"))
-                .handleMessage(messageWith(partialRequest));
+                .filter(partialRequest, null);
         assertThat(partialRequest.getAttribute(OAuthScopes.GRANTED_CHART_WRITE_SCOPES))
                 .isEqualTo(java.util.Set.of("document.write", "tickler.write", "note.write"));
 
         var allRequest = servletRequest("PUT", "/services/eform/instance/5");
         interceptorWith(authenticatedTokenGranting(
                 "eform.write consultation.write document.write tickler.write prevention.write messaging.write note.write"))
-                .handleMessage(messageWith(allRequest));
+                .filter(allRequest, null);
         assertThat(allRequest.getAttribute(OAuthScopes.GRANTED_CHART_WRITE_SCOPES))
                 .isEqualTo(OAuthScopes.EFORM_CHART_WRITE_SCOPES);
         assertThat(allRequest.getAttribute(OAuthScopes.CONSULTATION_WRITE_GRANTED))
@@ -154,12 +150,12 @@ class OAuthInterceptorScopeEnforcementUnitTest {
     void shouldRaiseFault_withHttp403WhenScopeInsufficient() {
         enableEnforcement();
         OAuthInterceptor interceptor = interceptorWith(authenticatedTokenGranting("tickler.read"));
-        Message message = scheduleReadRequest();
+        var request = scheduleReadServletRequest();
 
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(403);
+        assertThat(fault.getHttpCode()).isEqualTo(403);
     }
 
     @Test
@@ -167,12 +163,12 @@ class OAuthInterceptorScopeEnforcementUnitTest {
     void shouldRaiseFault_withHttp403WhenTokenHasNoScopes() {
         enableEnforcement();
         OAuthInterceptor interceptor = interceptorWith(accessToken(null));  // null persisted scopes
-        Message message = scheduleReadRequest();
+        var request = scheduleReadServletRequest();
 
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(403);
+        assertThat(fault.getHttpCode()).isEqualTo(403);
     }
 
     @Test
@@ -183,8 +179,8 @@ class OAuthInterceptorScopeEnforcementUnitTest {
 
         try (LogCapture capture = LogCapture.forLogger(OAuthInterceptor.class)) {
             for (int i = 0; i < 3; i++) {
-                Message message = scheduleReadRequest();
-                assertThat(catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class)).isNotNull();
+                var request = scheduleReadServletRequest();
+                assertThat(catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class)).isNotNull();
             }
 
             assertThat(capture.messages())
@@ -200,9 +196,8 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         enableEnforcement();
         OAuthInterceptor interceptor = interceptorWith(authenticatedTokenGranting("schedule.read"));
         MockHttpServletRequest request = scheduleReadServletRequest();
-        Message message = messageWith(request);
 
-        interceptor.handleMessage(message);
+        interceptor.filter(request, null);
 
         Object attached = request.getAttribute(new LoggedInInfo().getLoggedInInfoKey());
         assertThat(attached).isInstanceOf(LoggedInInfo.class);
@@ -216,9 +211,8 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         legacyMode("full");
         OAuthInterceptor interceptor = interceptorWith(authenticatedTokenGranting("tickler.read"));
         MockHttpServletRequest request = scheduleReadServletRequest();
-        Message message = messageWith(request);
 
-        interceptor.handleMessage(message);
+        interceptor.filter(request, null);
 
         Object attached = request.getAttribute(new LoggedInInfo().getLoggedInInfoKey());
         assertThat(attached).isInstanceOf(LoggedInInfo.class);
@@ -232,7 +226,7 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         OAuthInterceptor interceptor = interceptorWith(authenticatedTokenGranting("tickler.read%20schedule.read"));
         MockHttpServletRequest request = scheduleReadServletRequest();
 
-        interceptor.handleMessage(messageWith(request));
+        interceptor.filter(request, null);
 
         assertThat(request.getAttribute(new LoggedInInfo().getLoggedInInfoKey())).isInstanceOf(LoggedInInfo.class);
     }
@@ -246,11 +240,11 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         CarlosProperties.getInstance().remove(LEGACY_ACCESS_PROPERTY);
         OAuthInterceptor interceptor = interceptorWith(authenticatedTokenGranting("schedule.read"));
 
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(scheduleReadRequest()), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(scheduleReadServletRequest(), null), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(403);
-        assertThat(fault.getCause()).hasMessage("restricted_endpoint");
+        assertThat(fault.getHttpCode()).isEqualTo(403);
+        assertThat(fault).hasMessage("restricted_endpoint");
     }
 
     @Test
@@ -260,25 +254,25 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         OAuthInterceptor interceptor = interceptorWith(authenticatedTokenGranting("tickler.write schedule.write"));
         MockHttpServletRequest request = servletRequest("POST", "/services/notyetmapped/do");
 
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(messageWith(request)), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(403);
+        assertThat(fault.getHttpCode()).isEqualTo(403);
     }
 
     @Test
     @DisplayName("should refuse a write reached through a .json extension mapping without the write scope")
     void shouldRaiseFault_withHttp403ForExtensionMappedWrite() {
-        // CXF routes /services/tickler.json to /tickler; before #4419 the root read as "tickler.json",
+        // The route /services/tickler.json maps to /tickler. Before #4419 the root read as "tickler.json",
         // an unmapped root, and needed no scope at all.
         enableEnforcement();
         OAuthInterceptor interceptor = interceptorWith(authenticatedTokenGranting("tickler.read"));
         MockHttpServletRequest request = servletRequest("POST", "/services/tickler.json");
 
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(messageWith(request)), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(403);
+        assertThat(fault.getHttpCode()).isEqualTo(403);
     }
 
     @Test
@@ -288,7 +282,7 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         OAuthInterceptor interceptor = interceptorWith(authenticatedTokenGranting("tickler.read"));
         MockHttpServletRequest request = servletRequest("POST", "/services/tickler/search.json");
 
-        interceptor.handleMessage(messageWith(request));
+        interceptor.filter(request, null);
 
         assertThat(request.getAttribute(new LoggedInInfo().getLoggedInInfoKey())).isInstanceOf(LoggedInInfo.class);
     }
@@ -296,16 +290,16 @@ class OAuthInterceptorScopeEnforcementUnitTest {
     @Test
     @DisplayName("should require the write scope for an extension-mapped POST carrying a matrix parameter")
     void shouldRaiseFault_withHttp403ForExtensionMappedPostWithMatrixParameter() {
-        // CXF does not strip the extension here, so the routed operation is ambiguous; the stricter answer wins.
+        // Matrix parameters prevent extension mapping. The ambiguous route needs the write scope.
         enableEnforcement();
         OAuthInterceptor interceptor = interceptorWith(authenticatedTokenGranting("tickler.read"));
         MockHttpServletRequest request = servletRequest("POST", "/services/tickler/search.json");
         request.setRequestURI("/carlos/ws/services/tickler;x=1/search.json");
 
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(messageWith(request)), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(403);
+        assertThat(fault.getHttpCode()).isEqualTo(403);
     }
 
     @Test
@@ -315,7 +309,7 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         OAuthInterceptor interceptor = interceptorWith(authenticatedTokenGranting("tickler.read"));
         MockHttpServletRequest request = servletRequest("GET", "/services/oauth/info");
 
-        interceptor.handleMessage(messageWith(request));
+        interceptor.filter(request, null);
 
         assertThat(request.getAttribute(new LoggedInInfo().getLoggedInInfoKey())).isInstanceOf(LoggedInInfo.class);
     }
@@ -334,14 +328,14 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         MockHttpServletRequest request = scheduleReadServletRequest();
         request.setMethod(method);
         request.setRequestURI("/carlos/ws/services/ocean/" + operation);
-        request.setPathInfo("/services/ocean/" + operation);
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(messageWith(request)), Fault.class);
+        request.setPathInfo("/ocean/" + operation);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
         if (allowed) {
             assertThat(fault).isNull();
             assertThat(request.getAttribute(new LoggedInInfo().getLoggedInInfoKey())).isInstanceOf(LoggedInInfo.class);
         } else {
             assertThat(fault).isNotNull();
-            assertThat(fault.getStatusCode()).isEqualTo(403);
+            assertThat(fault.getHttpCode()).isEqualTo(403);
         }
     }
 
@@ -370,9 +364,7 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         enableEnforcement();
         OAuthInterceptor interceptor = interceptorWith(authenticatedTokenGranting(scope));
         MockHttpServletRequest request = servletRequest(method, pathInfo);
-
-        Message message = messageWith(request);
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
 
         if (allowed) {
             assertThat(fault).isNull();
@@ -381,8 +373,8 @@ class OAuthInterceptorScopeEnforcementUnitTest {
                     info -> assertThat(info.getIp()).isEqualTo(request.getRemoteAddr()));
         } else {
             assertThat(fault).isNotNull();
-            assertThat(fault.getStatusCode()).isEqualTo(403);
-            assertThat(fault.getCause()).hasMessage("insufficient_scope");
+            assertThat(fault.getHttpCode()).isEqualTo(403);
+            assertThat(fault).hasMessage("insufficient_scope");
         }
     }
 
@@ -396,13 +388,11 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         legacyMode("restricted");
         OAuthInterceptor interceptor = interceptorWith(authenticatedTokenGranting("measurement.write"));
         MockHttpServletRequest request = servletRequest("POST", pathInfo);
-
-        Message message = messageWith(request);
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(403);
-        assertThat(fault.getCause()).hasMessage("restricted_endpoint");
+        assertThat(fault.getHttpCode()).isEqualTo(403);
+        assertThat(fault).hasMessage("restricted_endpoint");
     }
 
     /**
@@ -449,12 +439,10 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         return sat;
     }
 
-    private static Message scheduleReadRequest() {
-        return messageWith(scheduleReadServletRequest());
-    }
-
     private static MockHttpServletRequest scheduleReadServletRequest() {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", SCHEDULE_GET_URI);
+        request.setContextPath("/carlos");
+        request.setServletPath("/ws/services");
         request.setPathInfo(SCHEDULE_GET_PATHINFO);
         request.addParameter("oauth_consumer_key", CONSUMER_KEY);
         request.addParameter("oauth_token", TOKEN);
@@ -463,17 +451,14 @@ class OAuthInterceptorScopeEnforcementUnitTest {
 
     private static MockHttpServletRequest servletRequest(String method, String pathInfo) {
         MockHttpServletRequest request = new MockHttpServletRequest(method, "/carlos/ws" + pathInfo);
-        request.setPathInfo(pathInfo);
+        request.setContextPath("/carlos");
+        request.setServletPath("/ws/services");
+        request.setPathInfo(pathInfo.substring("/services".length()));
         request.addParameter("oauth_consumer_key", CONSUMER_KEY);
         request.addParameter("oauth_token", TOKEN);
         return request;
     }
 
-    private static Message messageWith(MockHttpServletRequest request) {
-        Message message = new MessageImpl();
-        message.put(AbstractHTTPDestination.HTTP_REQUEST, request);
-        return message;
-    }
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"full", "restricted", "enforced"})
@@ -482,10 +467,10 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         else legacyMode(mode);
         var interceptor = interceptorWith(authenticatedTokenGranting("demographic.write provider.write"));
         var request = servletRequest("DELETE", "/services/soapTokens");
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(messageWith(request)), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(403);
-        assertThat(fault.getCause()).hasMessage("blocked_endpoint");
+        assertThat(fault.getHttpCode()).isEqualTo(403);
+        assertThat(fault).hasMessage("blocked_endpoint");
         assertThat(OAuthScopes.isKnownScope("soaptoken.write")).isFalse();
     }
 
@@ -496,11 +481,11 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         OAuthInterceptor interceptor = interceptorWith(accessToken(null));
         MockHttpServletRequest request = servletRequest("GET", "/services/jobs/all");
 
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(messageWith(request)), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(403);
-        assertThat(fault.getCause()).hasMessage("blocked_endpoint");
+        assertThat(fault.getHttpCode()).isEqualTo(403);
+        assertThat(fault).hasMessage("blocked_endpoint");
         assertThat(request.getAttribute(new LoggedInInfo().getLoggedInInfoKey())).isNull();
     }
 
@@ -512,10 +497,10 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         for (String path : new String[] {"/services/persona/rights", "/services/providerService/settings/999998/save"}) {
             MockHttpServletRequest request = servletRequest("GET", path);
 
-            Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(messageWith(request)), Fault.class);
+            OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
 
             assertThat(fault).as(path).isNotNull();
-            assertThat(fault.getCause()).as(path).hasMessage("blocked_endpoint");
+            assertThat(fault).as(path).hasMessage("blocked_endpoint");
         }
     }
 
@@ -526,7 +511,7 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         OAuthInterceptor interceptor = interceptorWith(accessToken(null));
         MockHttpServletRequest request = servletRequest("GET", "/services/tickler/mine");
 
-        interceptor.handleMessage(messageWith(request));
+        interceptor.filter(request, null);
 
         assertThat(request.getAttribute(new LoggedInInfo().getLoggedInInfoKey())).isInstanceOf(LoggedInInfo.class);
     }
@@ -543,7 +528,7 @@ class OAuthInterceptorScopeEnforcementUnitTest {
 
         var request = servletRequest("GET", "/services/demographics/42");
         request.addParameter("includes[]", include);
-        interceptorWith(authenticatedTokenGranting("demographic.read " + scope)).handleMessage(messageWith(request));
+        interceptorWith(authenticatedTokenGranting("demographic.read " + scope)).filter(request, null);
         var access = (OAuthScopes.DemographicAccess) request.getAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS);
         assertThat(access.denialReason(java.util.List.of(include))).isNull();
         assertThat(access.granted()).containsExactlyInAnyOrder("demographic.read", scope);
@@ -555,7 +540,7 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         assertIncludeRefused("demographic.read note.read", "insufficient_scope", "notes", "medications");
         var request = servletRequest("GET", "/services/demographics/42");
         request.addParameter("includes[]", "contacts", "notes", "medications");
-        interceptorWith(authenticatedTokenGranting("demographic.write note.write rx.read")).handleMessage(messageWith(request));
+        interceptorWith(authenticatedTokenGranting("demographic.write note.write rx.read")).filter(request, null);
         var access = (OAuthScopes.DemographicAccess) request.getAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS);
         assertThat(access.denialReason(java.util.List.of("contacts", "notes", "medications"))).isNull();
         assertThat(access.denialReason(java.util.List.of("allergies"))).isEqualTo("insufficient_scope");
@@ -566,10 +551,10 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         var request = servletRequest("GET", "/services/demographics/42");
         request.addParameter("includes[]", includes);
         var interceptor = interceptorWith(authenticatedTokenGranting(grants));
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(messageWith(request)), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(403);
-        assertThat(fault.getCause()).hasMessage(reason);
+        assertThat(fault.getHttpCode()).isEqualTo(403);
+        assertThat(fault).hasMessage(reason);
         assertThat(request.getAttribute(new LoggedInInfo().getLoggedInInfoKey())).isNull();
     }
 
@@ -586,7 +571,7 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         for (String[] call : calls) {
             MockHttpServletRequest request = servletRequest(call[0], call[1]);
 
-            interceptor.handleMessage(messageWith(request));
+            interceptor.filter(request, null);
 
             assertThat(request.getAttribute(new LoggedInInfo().getLoggedInInfoKey()))
                     .as("%s %s", call[0], call[1]).isInstanceOf(LoggedInInfo.class);
@@ -606,11 +591,11 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         for (String[] call : calls) {
             MockHttpServletRequest request = servletRequest(call[0], call[1]);
 
-            Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(messageWith(request)), Fault.class);
+            OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
 
             assertThat(fault).as("%s %s", call[0], call[1]).isNotNull();
-            assertThat(fault.getStatusCode()).as("%s %s", call[0], call[1]).isEqualTo(403);
-            assertThat(fault.getCause()).as("%s %s", call[0], call[1]).hasMessage("restricted_endpoint");
+            assertThat(fault.getHttpCode()).as("%s %s", call[0], call[1]).isEqualTo(403);
+            assertThat(fault).as("%s %s", call[0], call[1]).hasMessage("restricted_endpoint");
         }
     }
 
@@ -622,10 +607,10 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         OAuthInterceptor interceptor = interceptorWith(accessToken(null));
         MockHttpServletRequest request = servletRequest("GET", "/services/tickler/mine");
 
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(messageWith(request)), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getCause()).hasMessage("restricted_endpoint");
+        assertThat(fault).hasMessage("restricted_endpoint");
     }
 
     @Test
@@ -651,12 +636,11 @@ class OAuthInterceptorScopeEnforcementUnitTest {
             ReflectionTestUtils.setField(interceptor, "providerDao", providerDao);
 
             MockHttpServletRequest request = servletRequest("GET", "/services/demographics/1");
-            var message = messageWith(request);
-            Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+            OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
 
             assertThat(fault).as("clientId=%s", mismatchedClientId).isNotNull();
-            assertThat(fault.getStatusCode()).as("clientId=%s", mismatchedClientId).isEqualTo(401);
-            assertThat(fault.getCause()).as("clientId=%s", mismatchedClientId).hasMessage("invalid_signature");
+            assertThat(fault.getHttpCode()).as("clientId=%s", mismatchedClientId).isEqualTo(401);
+            assertThat(fault).as("clientId=%s", mismatchedClientId).hasMessage("invalid_signature");
         }
 
         // A token with no clientId at all is refused one step earlier, by findUnexpiredAccessToken's

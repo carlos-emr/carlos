@@ -38,7 +38,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mockStatic;
 
-/** Verify the bytes sent by the actual CXF Dispatch, including signatures after SAAJ serialization. */
+/** Verify the bytes sent by the actual Metro Dispatch, including signatures after SAAJ serialization. */
 @Tag("integration")
 class OlisSoapTransportIntegrationTest {
     private static final int LIMIT = 1024;
@@ -53,8 +53,8 @@ class OlisSoapTransportIntegrationTest {
     private record Request(Certificate peer, String action, byte[] body) { }
 
     @Test
-    void shouldPreserveSignedRequestsAndBoundBothResponsePaths_whenUsingCxfDispatch() throws Exception {
-        verifyTransport(new CxfOlisSoapClient(Clock.systemUTC(), false));
+    void shouldPreserveSignedRequestsAndBoundBothResponsePaths_whenUsingMetroDispatch() throws Exception {
+        verifyTransport(new MetroOlisSoapClient(Clock.systemUTC(), false));
     }
 
     static void verifyTransport(OlisSoapTransport transport) throws Exception {
@@ -101,7 +101,7 @@ class OlisSoapTransportIntegrationTest {
             assertThat(fault.faultCode()).isEqualTo("Client");
             assertThat(fault.hl7ResponsePayload()).isNull();
             for (String response : List.of("fixed-length success", "chunked fault")) {
-                // CXF maps exceptions during inbound processing to a local Server fault.
+                // The adapter maps oversized responses to a local Server fault.
                 // A remote Client fault would survive if the chunked response were accepted.
                 var rejected = transport.send(QUERY, credentials);
                 assertThat(rejected.success()).as(response).isFalse();

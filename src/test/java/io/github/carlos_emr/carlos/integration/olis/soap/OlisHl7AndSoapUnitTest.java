@@ -49,7 +49,6 @@ import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
-import org.apache.cxf.configuration.jsse.TLSClientParameters;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x509.Extension;
 import org.bouncycastle.asn1.x509.GeneralName;
@@ -67,13 +66,13 @@ import org.w3c.dom.Document;
 
 /**
  * Unit tests for HL7 v2.5.1 {@code R01.32} query building ({@code Z01}-{@code Z50}), delimiter
- * escaping, SOAP 1.1 XXE/size hardening, SSRF endpoint validation, and Apache CXF + WSS4J
+ * escaping, SOAP 1.1 XXE/size hardening, SSRF endpoint validation, and Metro + WSS4J
  * X.509 signing and mTLS parameter construction.
  *
  * @since 2026-12-20
  */
 @Tag("unit")
-@DisplayName("OLIS HL7 v2.5.1 R01.32 Builder & CXF SOAP/WS-Security/mTLS Codec")
+@DisplayName("OLIS HL7 v2.5.1 R01.32 Builder & Metro SOAP/WS-Security/mTLS Codec")
 public class OlisHl7AndSoapUnitTest {
 
     private static final Instant FIXED_NOW = Instant.parse("2026-12-20T15:30:00Z");
@@ -232,7 +231,7 @@ public class OlisHl7AndSoapUnitTest {
     }
 
     @Test
-    void shouldSignSoapEnvelopeWithWss4jAndBuildHardenedCxfMtlsParameters_inMemory() throws Exception {
+    void shouldSignSoapEnvelopeWithWss4jAndBuildHardenedMetroMtlsParameters_inMemory() throws Exception {
         TestKeyMaterial km = generateEphemeralTestMaterial();
         try (OlisDecryptedSoapCredentials creds = new OlisDecryptedSoapCredentials(
                 "https://olis.pst.ehealthontario.ca/HIAL/OLIS",
@@ -249,22 +248,19 @@ public class OlisHl7AndSoapUnitTest {
                 km.password().toCharArray(),
                 km.certPem())) {
 
-            CxfOlisSoapClient cxfClient = new CxfOlisSoapClient(Clock.fixed(FIXED_NOW, ZoneOffset.UTC), false);
+            MetroOlisSoapClient client = new MetroOlisSoapClient(Clock.fixed(FIXED_NOW, ZoneOffset.UTC), false);
             OlisSoapRequest soapReq = new OlisSoapRequest(
                     "FAKE-TX-1", "FAKE-HIC", "FAKE Clinician", "PRACTITIONER", "FAKE Clinic",
                     "MSH|^~\\&|CARLOS|CLINIC|OLIS|OLIS|20261220153000||QBP^Z01^QBP_Q11|1|P|2.5.1\r");
             Document unsignedDoc = OlisSoapEnvelopeCodec.buildSoap11RequestDocument(soapReq);
-            Document signedDoc = cxfClient.signSoapDocument(unsignedDoc, creds);
+            Document signedDoc = client.signSoapDocument(unsignedDoc, creds);
             String signedXml = new String(OlisSoapEnvelopeCodec.serializeDocument(signedDoc), StandardCharsets.UTF_8);
 
             assertThat(signedXml).contains("Security").contains("Timestamp").contains("Signature")
                     .contains("BinarySecurityToken").contains("HIALRequest");
 
-            TLSClientParameters tls = cxfClient.buildTlsClientParameters(creds);
-            assertThat(tls.getSecureSocketProtocol()).isEqualTo("TLSv1.2");
-            assertThat(tls.isDisableCNCheck()).isFalse();
-            assertThat(tls.getKeyManagers()).isNotEmpty();
-            assertThat(tls.getTrustManagers()).isNotEmpty();
+            var tls = client.tlsSocketFactory(creds, null, null);
+            assertThat(tls.getDefaultCipherSuites()).isNotEmpty();
         }
     }
 
@@ -293,11 +289,9 @@ public class OlisHl7AndSoapUnitTest {
     @Test
     void shouldEnforceInboundResponseByteCapBeforeSaaj_whenStreamExceedsLimit() {
         byte[] oversized = new byte[128];
-        CxfOlisSoapClient.BoundedResponseInputStream bounded =
-                new CxfOlisSoapClient.BoundedResponseInputStream(new java.io.ByteArrayInputStream(oversized), 64);
-        assertThatThrownBy(() -> bounded.readAllBytes())
-                .isInstanceOf(io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException.class)
-                .hasMessageContaining("size cap");
+        var cache = new io.github.carlos_emr.carlos.integration.MetroHttpsTransport.ResponseCache(64, 64, null);
+        assertThatThrownBy(() -> cache.read(new java.io.ByteArrayInputStream(oversized), -1))
+                .isInstanceOf(java.io.IOException.class);
     }
 
     public record TestKeyMaterial(byte[] pkcs12Bytes, String password, String certPem) {

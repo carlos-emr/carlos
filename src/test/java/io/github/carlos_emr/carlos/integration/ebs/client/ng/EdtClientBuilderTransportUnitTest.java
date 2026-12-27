@@ -22,8 +22,6 @@
 package io.github.carlos_emr.carlos.integration.ebs.client.ng;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.lang.reflect.Proxy;
 import java.math.BigInteger;
 import java.net.SocketTimeoutException;
 import java.nio.file.Files;
@@ -31,26 +29,16 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 
+import com.google.common.io.Closer;
+import com.sun.xml.ws.developer.JAXWSProperties;
+import java.io.Closeable;
+import javax.net.ssl.SSLContext;
 import jakarta.xml.ws.BindingProvider;
 import jakarta.xml.ws.WebServiceException;
 import jakarta.xml.ws.soap.SOAPFaultException;
-import org.apache.cxf.Bus;
-import org.apache.cxf.BusFactory;
-import org.apache.cxf.endpoint.Client;
-import org.apache.cxf.frontend.ClientProxy;
-import org.apache.cxf.jaxrs.client.JAXRSClientFactoryBean;
-import org.apache.cxf.jaxrs.client.WebClient;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.phase.AbstractPhaseInterceptor;
-import org.apache.cxf.phase.Phase;
-import org.apache.cxf.transport.http.HTTPConduit;
-import org.apache.cxf.transport.http.HttpClientHTTPConduit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -80,13 +68,7 @@ class EdtClientBuilderTransportUnitTest {
     @TempDir static Path keyDirectory;
     @TempDir Path temporaryDirectory;
     private static EbsHttpsTestFixture.Keys keys;
-    // Retain the finalizable handlers, not just their underlying clients: a
-    // collected handler can otherwise destroy a client concurrently with teardown.
-    private final List<ClientProxy> clients = new ArrayList<>();
-    private final ConcurrentLinkedQueue<InputStream> replays = new ConcurrentLinkedQueue<>();
-    private final AtomicInteger faultChains = new AtomicInteger();
-    private Bus previousBus;
-    private Bus bus;
+    private final Closer ports = Closer.create();
     private EbsHttpsTestFixture peer;
 
     @BeforeAll
@@ -96,19 +78,14 @@ class EdtClientBuilderTransportUnitTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        previousBus = BusFactory.getThreadDefaultBus(false);
-        bus = BusFactory.newInstance().createBus();
-        BusFactory.setThreadDefaultBus(bus);
         peer = new EbsHttpsTestFixture(keys, false);
     }
 
     @AfterEach
     void tearDown() throws IOException {
         try {
-            for (ClientProxy client : clients) client.close();
+            ports.close();
         } finally {
-            BusFactory.setThreadDefaultBus(previousBus);
-            if (bus != null) bus.shutdown(true);
             if (peer != null) peer.close();
         }
     }
@@ -155,7 +132,7 @@ class EdtClientBuilderTransportUnitTest {
     void shouldReleaseResponseCaches_withMultipleEncryptedFiles() throws Exception {
         EDTDelegate client = client(EDTDelegate.class);
         peer.mode = EbsHttpsTestFixture.Mode.MULTIPLE_DOWNLOAD_FILES;
-        ((HTTPConduit) ClientProxy.getClient(client).getConduit()).getClient().setReceiveTimeout(10000);
+        context(client).put(JAXWSProperties.REQUEST_TIMEOUT, 10000);
 
         var result = client.download(List.of(BigInteger.ONE, BigInteger.TWO));
 
@@ -195,7 +172,7 @@ class EdtClientBuilderTransportUnitTest {
         client.download(RESOURCE_IDS);
         long existingSpills;
         try (var files = Files.list(temporaryDirectory)) { existingSpills = files.count(); }
-        ((HTTPConduit) ClientProxy.getClient(client).getConduit()).getClient().setReceiveTimeout(500);
+        context(client).put(JAXWSProperties.REQUEST_TIMEOUT, 500);
         peer.mode = mode;
         assertThatThrownBy(() -> client.download(RESOURCE_IDS))
                 .isInstanceOf(WebServiceException.class)
@@ -206,7 +183,7 @@ class EdtClientBuilderTransportUnitTest {
         }
         peer.assertHealthy();
         peer.mode = EbsHttpsTestFixture.Mode.NORMAL;
-        ((HTTPConduit) ClientProxy.getClient(client).getConduit()).getClient().setReceiveTimeout(3000);
+        context(client).put(JAXWSProperties.REQUEST_TIMEOUT, 3000);
         assertThat(client.download(RESOURCE_IDS).getData().getFirst().getContent())
                 .containsExactly(EbsHttpsTestFixture.PAYLOAD);
         assertReplaysReleased();
@@ -219,8 +196,6 @@ class EdtClientBuilderTransportUnitTest {
         assertThatThrownBy(() -> client.download(RESOURCE_IDS)).isInstanceOf(WebServiceException.class);
         peer.assertHealthy();
         assertThat(peer.requests).as("truncation follows peer request verification").hasSize(1);
-        assertThat(replays).isEmpty(); // Rejected during caching, before hand-off to CXF.
-        assertThat(AttachmentCachingInterceptor.getAttachments()).isNull();
         try (var files = Files.list(temporaryDirectory)) { assertThat(files).isEmpty(); }
     }
 
@@ -232,7 +207,6 @@ class EdtClientBuilderTransportUnitTest {
         assertThatThrownBy(() -> client.validate(hcvRequest, "en"))
                 .isInstanceOf(SOAPFaultException.class).hasMessageContaining("synthetic service fault");
         peer.assertHealthy();
-        assertThat(faultChains).hasValue(1);
         assertReplaysReleased();
         try (var files = Files.list(temporaryDirectory)) { assertThat(files).isEmpty(); }
         peer.mode = EbsHttpsTestFixture.Mode.NORMAL;
@@ -248,7 +222,6 @@ class EdtClientBuilderTransportUnitTest {
         assertThatThrownBy(() -> client.download(RESOURCE_IDS))
                 .isInstanceOf(SOAPFaultException.class).hasMessageContaining("synthetic service fault");
         peer.assertHealthy();
-        assertThat(faultChains).hasValue(1);
         assertReplaysReleased();
         assertThat(temporaryDirectory).isEmptyDirectory();
         peer.mode = EbsHttpsTestFixture.Mode.NORMAL;
@@ -261,20 +234,23 @@ class EdtClientBuilderTransportUnitTest {
     void shouldReleaseReplay_whenInboundFaultProcessingFails() throws Exception {
         EDTDelegate client = client(EDTDelegate.class);
         peer.mode = EbsHttpsTestFixture.Mode.SOAP_FAULT;
-        Client cxf = ClientProxy.getClient(client);
-        var failure = new AbstractPhaseInterceptor<Message>(Phase.UNMARSHAL) {
-            { addBefore(org.apache.cxf.binding.soap.interceptor.Soap11FaultInInterceptor.class.getName()); }
-            @Override public void handleMessage(Message message) {
-                throw new org.apache.cxf.interceptor.Fault(new IOException("synthetic fault handler failure"));
+        var binding = ((BindingProvider) client).getBinding();
+        var original = binding.getHandlerChain();
+        var handlers = binding.getHandlerChain();
+        handlers.add(new jakarta.xml.ws.handler.soap.SOAPHandler<jakarta.xml.ws.handler.soap.SOAPMessageContext>() {
+            @Override public java.util.Set<javax.xml.namespace.QName> getHeaders() { return java.util.Set.of(); }
+            @Override public boolean handleMessage(jakarta.xml.ws.handler.soap.SOAPMessageContext context) { return true; }
+            @Override public void close(jakarta.xml.ws.handler.MessageContext context) { }
+            @Override public boolean handleFault(jakarta.xml.ws.handler.soap.SOAPMessageContext context) {
+                throw new WebServiceException("synthetic fault handler failure");
             }
-        };
-        cxf.getInFaultInterceptors().add(failure);
+        });
+        binding.setHandlerChain(handlers);
         assertThatThrownBy(() -> client.download(RESOURCE_IDS)).isInstanceOf(WebServiceException.class);
-        assertThat(faultChains).hasValue(1);
         peer.assertHealthy();
         assertReplaysReleased();
         assertThat(temporaryDirectory).isEmptyDirectory();
-        cxf.getInFaultInterceptors().remove(failure);
+        binding.setHandlerChain(original);
         peer.mode = EbsHttpsTestFixture.Mode.NORMAL;
         assertThat(client.download(RESOURCE_IDS).getData().getFirst().getContent())
                 .containsExactly(EbsHttpsTestFixture.PAYLOAD);
@@ -285,7 +261,7 @@ class EdtClientBuilderTransportUnitTest {
     void shouldAcceptProgressingDownload_beyondOneReadTimeout() throws Exception {
         EDTDelegate client = client(EDTDelegate.class);
         client.download(RESOURCE_IDS);
-        ((HTTPConduit) ClientProxy.getClient(client).getConduit()).getClient().setReceiveTimeout(1000);
+        context(client).put(JAXWSProperties.REQUEST_TIMEOUT, 1000);
         peer.mode = EbsHttpsTestFixture.Mode.PROGRESSING_BODY;
         long started = System.nanoTime();
         assertThat(client.download(RESOURCE_IDS).getData().getFirst().getContent())
@@ -299,8 +275,9 @@ class EdtClientBuilderTransportUnitTest {
     @ValueSource(strings = {"TLSv1.2", "TLSv1.3"})
     void shouldNegotiateSupportedTls_withExplicitProtocol(String protocol) throws Exception {
         HCValidation client = client(HCValidation.class);
-        ((HTTPConduit) ClientProxy.getClient(client).getConduit()).getTlsClientParameters()
-                .setSecureSocketProtocol(protocol);
+        var tls = SSLContext.getInstance(protocol);
+        tls.init(null, keys.trust(), null);
+        context(client).put(JAXWSProperties.SSL_SOCKET_FACTORY, tls.getSocketFactory());
         assertThat(client.validate(hcvRequest, "en").getAuditUID()).isEqualTo(EbsHttpsTestFixture.AUDIT);
         assertThat(peer.negotiatedProtocol).isEqualTo(protocol);
         peer.assertHealthy();
@@ -309,16 +286,12 @@ class EdtClientBuilderTransportUnitTest {
     @Test
     void shouldVerifyServerIdentity_withScopedTransport() throws Exception {
         HCValidation client = client(HCValidation.class);
-        HTTPConduit conduit = (HTTPConduit) ClientProxy.getClient(client).getConduit();
-        conduit.getTlsClientParameters().setTrustManagers(null);
+        var trusted = context(client).remove(JAXWSProperties.SSL_SOCKET_FACTORY);
         assertThatThrownBy(() -> client.validate(hcvRequest, "en")).isInstanceOf(WebServiceException.class);
-        conduit.getTlsClientParameters().setTrustManagers(keys.trust());
-        ((BindingProvider) client).getRequestContext().put(BindingProvider.ENDPOINT_ADDRESS_PROPERTY,
-                peer.address().replace("localhost", "127.0.0.1") + "/ebs");
-        assertThatThrownBy(() -> client.validate(hcvRequest, "en")).isInstanceOf(WebServiceException.class);
+        context(client).put(JAXWSProperties.SSL_SOCKET_FACTORY, trusted);
+        var wrongName = client(HCValidation.class, peer.address().replace("localhost", "127.0.0.1"));
+        assertThatThrownBy(() -> wrongName.validate(hcvRequest, "en")).isInstanceOf(WebServiceException.class);
         assertThat(peer.requests).isEmpty();
-        ((BindingProvider) client).getRequestContext().put(BindingProvider.ENDPOINT_ADDRESS_PROPERTY,
-                peer.address() + "/ebs");
         assertThat(client.validate(hcvRequest, "en").getAuditUID()).isEqualTo(EbsHttpsTestFixture.AUDIT);
         peer.assertHealthy();
     }
@@ -330,37 +303,30 @@ class EdtClientBuilderTransportUnitTest {
         HCValidation client = client(HCValidation.class);
         assertThatThrownBy(() -> client.validate(hcvRequest, "en")).isInstanceOf(WebServiceException.class);
         assertThat(peer.requests).isEmpty();
-        ((HTTPConduit) ClientProxy.getClient(client).getConduit()).getTlsClientParameters()
-                .setKeyManagers(keys.clientIdentity());
+        var tls = SSLContext.getInstance("TLS");
+        tls.init(keys.clientIdentity(), keys.trust(), null);
+        context(client).put(JAXWSProperties.SSL_SOCKET_FACTORY, tls.getSocketFactory());
         assertThat(client.validate(hcvRequest, "en").getAuditUID()).isEqualTo(EbsHttpsTestFixture.AUDIT);
         peer.assertHealthy();
     }
 
     @Test
-    void shouldKeepOtherClientsOnDefaultTransport_withSharedBus() throws Exception {
-        HCValidation ebs = client(HCValidation.class);
-        JAXRSClientFactoryBean factory = new JAXRSClientFactoryBean();
-        factory.setBus(bus);
-        factory.setAddress(peer.address() + "/control");
-        WebClient control = factory.createWebClient();
-        AtomicBoolean usedUrlConnection = new AtomicBoolean();
-        WebClient.getConfig(control).getOutInterceptors().add(backendProbe(usedUrlConnection));
-        HTTPConduit conduit = WebClient.getConfig(control).getHttpConduit();
-        assertThat(conduit).isExactlyInstanceOf(HttpClientHTTPConduit.class);
-        var tls = new org.apache.cxf.configuration.jsse.TLSClientParameters();
-        tls.setTrustManagers(keys.trust());
-        conduit.setTlsClientParameters(tls);
-        conduit.getClient().setReceiveTimeout(3000);
-        try {
-            assertThat(control.get(String.class)).isEqualTo("control-ok");
-            assertThat(usedUrlConnection).isFalse();
-            assertThat(ebs.validate(hcvRequest, "en").getAuditUID()).isEqualTo(EbsHttpsTestFixture.AUDIT);
-            assertThat(control.get(String.class)).isEqualTo("control-ok");
-            assertThat(usedUrlConnection).isFalse();
-            assertThat(WebClient.getConfig(control).getRequestContext())
-                    .doesNotContainKeys("use.async.http.conduit", "force.urlconnection.http.conduit");
-            peer.assertHealthy();
-        } finally { control.close(); }
+    void shouldKeepOtherClientsOnDefaultTransport_withScopedSettings() throws Exception {
+        var systemFactory = javax.net.ssl.HttpsURLConnection.getDefaultSSLSocketFactory();
+        HCValidation client = client(HCValidation.class);
+        assertThat(client.validate(hcvRequest, "en").getAuditUID()).isEqualTo(EbsHttpsTestFixture.AUDIT);
+        assertThat(javax.net.ssl.HttpsURLConnection.getDefaultSSLSocketFactory()).isSameAs(systemFactory);
+        assertThat(context(client).get(JAXWSProperties.SSL_SOCKET_FACTORY)).isNotSameAs(systemFactory);
+        peer.assertHealthy();
+    }
+
+    @Test
+    void shouldAcceptSignedOnlyReply_whenNoEncryptedKeyIsPresent() throws Exception {
+        HCValidation client = client(HCValidation.class);
+        peer.mode = EbsHttpsTestFixture.Mode.SIGNED_ONLY;
+        assertThat(client.validate(hcvRequest, "en").getAuditUID()).isEqualTo(EbsHttpsTestFixture.AUDIT);
+        peer.assertHealthy();
+        assertReplaysReleased();
     }
 
     @Test
@@ -373,7 +339,6 @@ class EdtClientBuilderTransportUnitTest {
             for (int i = 0; i < 2; i++) {
                 assertThat(port.download(RESOURCE_IDS).getData().getFirst().getContent())
                         .containsExactly(EbsHttpsTestFixture.PAYLOAD);
-                assertThat(AttachmentCachingInterceptor.getAttachments()).isNull();
             }
             return true;
         });
@@ -382,7 +347,6 @@ class EdtClientBuilderTransportUnitTest {
         }
         assertThat(peer.requests).hasSize(8);
         peer.assertHealthy();
-        assertReplaysReleased();
         try (var files = Files.list(temporaryDirectory)) {
             assertThat(files).as("unrelated file survives cleanup of concurrent responses").containsExactly(unrelated);
         }
@@ -390,11 +354,7 @@ class EdtClientBuilderTransportUnitTest {
     }
 
     private void assertReplaysReleased() {
-        assertThat(AttachmentCachingInterceptor.getAttachments()).as("attachment ThreadLocal").isNull();
-        assertThat(replays).isNotEmpty();
-        for (InputStream replay : replays) {
-            assertThatThrownBy(replay::read).as("file-backed entity replay is closed").isInstanceOf(IOException.class);
-        }
+        assertThat(temporaryDirectory).as("response cache released").isEmptyDirectory();
     }
 
     private static boolean hasCause(Throwable error, Class<? extends Throwable> type) {
@@ -404,17 +364,17 @@ class EdtClientBuilderTransportUnitTest {
         return false;
     }
 
-    private static AbstractPhaseInterceptor<Message> backendProbe(AtomicBoolean usedUrlConnection) {
-        return new AbstractPhaseInterceptor<>(Phase.PRE_STREAM) {
-            @Override public void handleMessage(Message message) {
-                usedUrlConnection.set(Boolean.TRUE.equals(message.get("USING_URLCONNECTION")));
-            }
-        };
+    private static java.util.Map<String, Object> context(Object client) {
+        return ((BindingProvider) client).getRequestContext();
     }
 
-    private <T> T client(Class<T> contract) {
+    private <T> T client(Class<T> contract) throws Exception {
+        return client(contract, peer.address());
+    }
+
+    private <T> T client(Class<T> contract, String address) throws Exception {
         EdtClientBuilderConfig config = new EdtClientBuilderConfig();
-        config.setServiceUrl(peer.address() + "/ebs");
+        config.setServiceUrl(address + "/ebs");
         config.setConformanceKey("fixture-conformance");
         config.setAuditId("fixture-audit");
         config.setServiceId("TEST0001");
@@ -426,34 +386,17 @@ class EdtClientBuilderTransportUnitTest {
         EdtClientBuilder builder = new EdtClientBuilder(config);
         builder.setClientKeystoreFilename(keys.clientProperties().toUri().toString());
         T port = builder.build(contract);
-        Client cxf = ClientProxy.getClient(port);
-        clients.add((ClientProxy) Proxy.getInvocationHandler(port));
-        cxf.getInFaultInterceptors().add(new AbstractPhaseInterceptor<Message>(Phase.RECEIVE) {
-            @Override public void handleMessage(Message message) { faultChains.incrementAndGet(); }
-        });
-        cxf.getInInterceptors().add(new AbstractPhaseInterceptor<Message>(Phase.RECEIVE) {
-            {
-                addAfter(DynamicWSS4JInInterceptor.class.getName());
-                addBefore(org.apache.cxf.interceptor.AttachmentInInterceptor.class.getName());
-            }
-            @Override public void handleMessage(Message message) {
-                replays.add(message.getContent(InputStream.class));
-            }
-        });
-        cxf.getOutInterceptors().add(new AbstractPhaseInterceptor<Message>(Phase.PRE_STREAM) {
-            @Override public void handleMessage(Message message) {
-                assertThat(message).containsEntry("USING_URLCONNECTION", Boolean.TRUE)
-                        .doesNotContainEntry("use.async.http.conduit", Boolean.TRUE);
-            }
-        });
-        // Trust only the generated peer certificate; keep hostname verification and the builder's TLS policy.
-        HTTPConduit conduit = (HTTPConduit) cxf.getConduit();
-        conduit.getTlsClientParameters().setTrustManagers(keys.trust());
-        conduit.getClient().setConnectionTimeout(3000);
-        conduit.getClient().setReceiveTimeout(3000);
-        BindingProvider binding = (BindingProvider) port;
-        binding.getRequestContext().put("attachment-directory", temporaryDirectory.toString());
-        binding.getRequestContext().put("attachment-memory-threshold", 128);
+        ports.register((Closeable) port);
+        var tls = SSLContext.getInstance("TLS");
+        tls.init(null, keys.trust(), null);
+        var settings = context(port);
+        assertThat(settings).containsEntry(JAXWSProperties.CONNECT_TIMEOUT, 100_000)
+                .containsEntry(JAXWSProperties.REQUEST_TIMEOUT, 240_000);
+        settings.put(JAXWSProperties.SSL_SOCKET_FACTORY, tls.getSocketFactory());
+        settings.put(JAXWSProperties.CONNECT_TIMEOUT, 5_000);
+        settings.put(JAXWSProperties.REQUEST_TIMEOUT, 5_000);
+        settings.put("attachment-directory", temporaryDirectory.toString());
+        settings.put("attachment-memory-threshold", 128);
         return port;
     }
 }

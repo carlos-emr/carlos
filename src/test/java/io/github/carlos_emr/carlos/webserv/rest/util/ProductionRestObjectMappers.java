@@ -50,7 +50,7 @@ import org.xml.sax.SAXException;
  * XML rather than copied into a test.
  *
  * <p>Only the JSON provider, its mapper, and whatever configures that mapper are loaded, so the
- * CXF servers, DAOs and services in the same files are never created. "Whatever configures it"
+ * Jersey servers, DAOs and services in the same files are never created. "Whatever configures it"
  * matters on the OAuth surface: {@code SmartDateModule} is registered by an anonymous
  * {@link MethodInvokingFactoryBean} that calls {@code registerModule} on the mapper. A loader that
  * kept only the beans with ids would return a mapper without the module, and would then pass a
@@ -72,7 +72,7 @@ public final class ProductionRestObjectMappers {
      * The OAuth {@code /ws/services} mapper (applicationContextREST.xml), with
      * {@code SmartDateModule}. This is the surface third-party integrations call.
      *
-     * @return the mapper {@code oauthJsonProvider} hands to CXF
+     * @return the mapper {@code oauthJsonProvider} hands to Jersey
      */
     public static ObjectMapper oauthSurface() {
         ObjectMapper mapper = oauthSurface;
@@ -89,10 +89,10 @@ public final class ProductionRestObjectMappers {
     }
 
     /**
-     * The session {@code /ws/rs} mapper (spring_ws.xml), which does not register
+     * The session {@code /ws/rs} mapper (applicationContextREST.xml), which does not register
      * {@code SmartDateModule} and so writes unannotated dates as epoch milliseconds.
      *
-     * @return the mapper {@code jsonProvider} hands to CXF
+     * @return the mapper {@code jsonProvider} hands to Jersey
      */
     public static ObjectMapper sessionSurface() {
         ObjectMapper mapper = sessionSurface;
@@ -100,7 +100,7 @@ public final class ProductionRestObjectMappers {
             synchronized (ProductionRestObjectMappers.class) {
                 mapper = sessionSurface;
                 if (mapper == null) {
-                    mapper = load("spring_ws.xml", "jacksonObjectMapper", "jsonProvider");
+                    mapper = load("applicationContextREST.xml", "jacksonObjectMapper", "jsonProvider");
                     sessionSurface = mapper;
                 }
             }

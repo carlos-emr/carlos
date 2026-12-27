@@ -31,14 +31,10 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportServic
 import io.github.carlos_emr.carlos.commn.jobs.OscarJobUtils;
 import io.github.carlos_emr.carlos.fax.core.FaxSchedulerJob;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMFixMissingReportHelper;
-import io.github.carlos_emr.carlos.integration.mcedt.mailbox.CidPrefixResourceResolver;
 import jakarta.servlet.ServletContextEvent;
 import java.util.List;
-import org.apache.xml.security.utils.resolver.ResourceResolver;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.ResourceLock;
-import org.junit.jupiter.api.parallel.Resources;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
@@ -115,13 +111,11 @@ class ContextStartupListenerUnitTest {
         var listener = new ContextStartupListener();
         // The XML-signature resolver registry is process-wide. This startup-unit fixture
         // must not install the clinical CID resolver into unrelated SOAP peer fixtures.
-        try (var spring = mockStatic(SpringUtils.class);
-                var resolvers = mockStatic(ResourceResolver.class)) {
+        try (var spring = mockStatic(SpringUtils.class)) {
             spring.when(() -> SpringUtils.getBean(CdsImportMaintenanceService.class)).thenReturn(maintenance);
             spring.when(() -> SpringUtils.getBean(CdsImportService.class)).thenReturn(imports);
             spring.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportService.class)).thenReturn(exports);
             listener.contextInitialized(new ServletContextEvent(context));
-            resolvers.verify(() -> ResourceResolver.register(any(CidPrefixResourceResolver.class), eq(true)));
             var coordinator = (ClinicalStartupCoordinator) context.getAttribute(ClinicalStartupCoordinator.ATTRIBUTE);
             assertThat(coordinator.state()).isEqualTo(ClinicalStartupCoordinator.State.PENDING);
             // Applies even to an empty database without default program/site: no fabricated rows or IDs.
@@ -136,43 +130,6 @@ class ContextStartupListenerUnitTest {
         } finally { MiscUtils.setShutdownSignaled(false); }
     }
 
-    /**
-     * The CXF logger property is chosen by {@code OscarSpringContextLoader} (#6336); the listener
-     * runs after it and must not set it back to the Log4j2 adapter.
-     */
-    @Test
-    @ResourceLock(Resources.SYSTEM_PROPERTIES)
-    void shouldLeaveCxfLoggerProperty_whenContextInitializedRunsAfterTheLoader() {
-        String property = "org.apache.cxf.Logger";
-        String slf4j = "org.apache.cxf.common.logging.Slf4jLogger";
-        String previous = System.getProperty(property);
-        var maintenance = mock(CdsImportMaintenanceService.class);
-        var imports = mock(CdsImportService.class);
-        var exports = mock(io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportService.class);
-        when(maintenance.isClinicalAccessBlocked()).thenReturn(true);
-        var context = new MockServletContext();
-        var listener = new ContextStartupListener();
-        try (var spring = mockStatic(SpringUtils.class);
-                var resolvers = mockStatic(ResourceResolver.class)) {
-            spring.when(() -> SpringUtils.getBean(CdsImportMaintenanceService.class)).thenReturn(maintenance);
-            spring.when(() -> SpringUtils.getBean(CdsImportService.class)).thenReturn(imports);
-            spring.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportService.class)).thenReturn(exports);
-            System.setProperty(property, slf4j);
-
-            listener.contextInitialized(new ServletContextEvent(context));
-
-            assertThat(System.getProperty(property)).isEqualTo(slf4j);
-            listener.contextDestroyed(new ServletContextEvent(context));
-        } finally {
-            MiscUtils.setShutdownSignaled(false);
-            if (previous == null) {
-                System.clearProperty(property);
-            } else {
-                System.setProperty(property, previous);
-            }
-        }
-    }
-
     @Test void shouldNotStartImportDispatcher_whenClinicalStartupFails() {
         var maintenance=mock(CdsImportMaintenanceService.class);
         var transactions=mock(PlatformTransactionManager.class);
@@ -180,13 +137,11 @@ class ContextStartupListenerUnitTest {
         doThrow(new IllegalStateException("synthetic startup failure")).when(listener).initializeDefaultData(transactions);
         var context=new MockServletContext();
         var event=new ServletContextEvent(context);
-        try(var spring=mockStatic(SpringUtils.class);
-                var resolvers=mockStatic(ResourceResolver.class)) {
+        try(var spring=mockStatic(SpringUtils.class)) {
             spring.when(()->SpringUtils.getBean(CdsImportMaintenanceService.class)).thenReturn(maintenance);
             spring.when(()->SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
             assertThatThrownBy(()->listener.contextInitialized(event))
                     .isInstanceOf(RuntimeException.class).hasRootCauseMessage("synthetic startup failure");
-            resolvers.verify(() -> ResourceResolver.register(any(CidPrefixResourceResolver.class), eq(true)));
             spring.verify(()->SpringUtils.getBean(CdsImportService.class),never());
             spring.verify(()->SpringUtils.getBean(io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportService.class),never());
             listener.contextDestroyed(new ServletContextEvent(context));

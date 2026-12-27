@@ -52,9 +52,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.PreventionTransfer;
 
 /**
- * SOAP-level endpoint tests for {@link PreventionWs} using CXF local transport.
+ * SOAP-level endpoint tests for {@link PreventionWs} using Metro.
  *
- * <p>These tests verify the full CXF JAX-WS pipeline for prevention/immunization
+ * <p>These tests verify the full Metro JAX-WS pipeline for prevention/immunization
  * operations: SOAP envelope marshalling/unmarshalling and response serialization
  * of {@link PreventionTransfer} arrays.</p>
  *
@@ -86,8 +86,7 @@ class PreventionWsEndpointTest extends CarlosSoapTestBase {
     @Test
     void shouldFaultInsteadOfReturningEmptySubset_whenStructuredSourceCannotBeProjected() {
         when(preventionManager.getByDemographicIdUpdatedAfterDate(any(LoggedInInfo.class),eq(123),any(java.util.Date.class))).thenReturn(java.util.List.of());
-        org.mockito.Mockito.doThrow(new org.apache.cxf.binding.soap.SoapFault("Structured projection requires review",
-                org.apache.cxf.binding.soap.SoapFault.FAULT_CODE_CLIENT))
+        org.mockito.Mockito.doThrow(SoapServiceFaults.client("Structured projection requires review"))
                 .when(projections).requireSoapSupported(123,java.util.Set.of("Immunizations"));
         org.assertj.core.api.Assertions.assertThatThrownBy(()->createClient(PreventionPort.class).getPreventionsByDemographicIdAfter(java.util.Calendar.getInstance(),123))
                 .hasMessageContaining("Structured projection requires review");
@@ -144,8 +143,7 @@ class PreventionWsEndpointTest extends CarlosSoapTestBase {
 
     @Test
     void shouldRetainTheProjectionFault_whenTheProgramReadOmitsThePatient() {
-        doThrow(new org.apache.cxf.binding.soap.SoapFault("Structured projection requires review",
-                org.apache.cxf.binding.soap.SoapFault.FAULT_CODE_CLIENT))
+        doThrow(SoapServiceFaults.client("Structured projection requires review"))
                 .when(projections).requireSoapFeedSupported(java.util.Set.of("Immunizations"));
 
         assertThatThrownBy(() -> createClient(PreventionPort.class).getPreventionsByProgramProviderDemographicDate(

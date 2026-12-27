@@ -48,9 +48,9 @@ import io.github.carlos_emr.carlos.test.base.CarlosSoapTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
- * SOAP-level endpoint tests for {@link LabUploadWs} using CXF local transport.
+ * SOAP-level endpoint tests for {@link LabUploadWs} using Metro.
  *
- * <p>These tests verify the full CXF JAX-WS pipeline for lab upload operations:
+ * <p>These tests verify the full Metro JAX-WS pipeline for lab upload operations:
  * SOAP envelope marshalling/unmarshalling, WSDL processing, and response
  * serialization. Due to the heavy use of static helpers ({@link CarlosProperties},
  * {@link FileUploadCheck}, {@link HandlerClassFactory}, {@link Utilities}), these

@@ -35,7 +35,6 @@ import jakarta.ws.rs.core.Response;
 import jakarta.xml.bind.JAXBException;
 import jakarta.xml.bind.UnmarshalException;
 
-import org.apache.cxf.staxutils.DepthExceededStaxException;
 import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -64,7 +63,7 @@ class CompatibilityJaxbProviderUnitTest {
                 "unexpected element (uri:\"\", local:\"evil\"). Expected elements are <{}demographic>,<{}tickler>");
 
         try (LogCapture capture = LogCapture.forLogger(CompatibilityJaxbProvider.class)) {
-            assertThatThrownBy(() -> provider.handleJAXBException(failure, true))
+            assertThatThrownBy(() -> { throw provider.buildXmlFailure(failure, true); })
                     .isInstanceOf(BadRequestException.class)
                     .satisfies(ex -> {
                         Response response = ((BadRequestException) ex).getResponse();
@@ -90,11 +89,11 @@ class CompatibilityJaxbProviderUnitTest {
     }
 
     @Test
-    @DisplayName("should preserve HTTP 413 when JAXBException links DepthExceededStaxException")
-    void shouldPreserve413_whenReadJaxbWrapsDepthExceededStaxException() {
-        JAXBException failure = new JAXBException("failed", new DepthExceededStaxException());
+    @DisplayName("should preserve HTTP 413 when JAXBException links ElementDepthLimit")
+    void shouldPreserve413_whenReadJaxbWrapsElementDepthLimit() {
+        JAXBException failure = new JAXBException("failed", new XMLStreamException("Maximum Element Depth limit (100) Exceeded"));
 
-        assertThatThrownBy(() -> provider.handleJAXBException(failure, true))
+        assertThatThrownBy(() -> { throw provider.buildXmlFailure(failure, true); })
                 .isInstanceOf(WebApplicationException.class)
                 .satisfies(ex -> {
                     Response response = ((WebApplicationException) ex).getResponse();
@@ -115,7 +114,7 @@ class CompatibilityJaxbProviderUnitTest {
         }) {
             XMLStreamException failure = new XMLStreamException(limitMessage);
 
-            assertThatThrownBy(() -> provider.handleXMLStreamException(failure, true))
+            assertThatThrownBy(() -> { throw provider.buildXmlFailure(failure, true); })
                     .isInstanceOf(WebApplicationException.class)
                     .satisfies(ex -> {
                         Response response = ((WebApplicationException) ex).getResponse();
@@ -126,7 +125,7 @@ class CompatibilityJaxbProviderUnitTest {
         }
 
         // Null message XMLStreamException maps to safe 400
-        assertThatThrownBy(() -> provider.handleXMLStreamException(new XMLStreamException((String) null), true))
+        assertThatThrownBy(() -> { throw provider.buildXmlFailure(new XMLStreamException((String) null), true); })
                 .isInstanceOf(BadRequestException.class)
                 .satisfies(ex -> assertThat(((BadRequestException) ex).getResponse().getStatus()).isEqualTo(400));
     }
@@ -136,7 +135,7 @@ class CompatibilityJaxbProviderUnitTest {
     void shouldReturnSafe400Json_whenReadXmlStreamSyntaxErrorOccurs() {
         XMLStreamException failure = new XMLStreamException("com.ctc.wstx.exc.WstxParsingException: Unexpected EOF");
 
-        assertThatThrownBy(() -> provider.handleXMLStreamException(failure, true))
+        assertThatThrownBy(() -> { throw provider.buildXmlFailure(failure, true); })
                 .isInstanceOf(BadRequestException.class)
                 .satisfies(ex -> {
                     Response response = ((BadRequestException) ex).getResponse();
@@ -152,7 +151,7 @@ class CompatibilityJaxbProviderUnitTest {
     @Test
     @DisplayName("should return safe 500 JSON body on marshalling JAXBException or XMLStreamException")
     void shouldReturnSafe500Json_whenWriteFailureOccurs() {
-        assertThatThrownBy(() -> provider.handleJAXBException(new JAXBException("internal marshaller state"), false))
+        assertThatThrownBy(() -> { throw provider.buildXmlFailure(new JAXBException("internal marshaller state"), false); })
                 .isInstanceOf(InternalServerErrorException.class)
                 .satisfies(ex -> {
                     Response response = ((InternalServerErrorException) ex).getResponse();
@@ -163,7 +162,7 @@ class CompatibilityJaxbProviderUnitTest {
                             .doesNotContain("internal marshaller state");
                 });
 
-        assertThatThrownBy(() -> provider.handleXMLStreamException(new XMLStreamException("write stream failed"), false))
+        assertThatThrownBy(() -> { throw provider.buildXmlFailure(new XMLStreamException("write stream failed"), false); })
                 .isInstanceOf(InternalServerErrorException.class)
                 .satisfies(ex -> {
                     Response response = ((InternalServerErrorException) ex).getResponse();

@@ -49,3 +49,23 @@ A [separate client process](../scripts/ci/wsdl/metro/clients/) generates ports w
 [OntarioEbsContractUnitTest](../src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/OntarioEbsContractUnitTest.java) exercises 37 exchanges. [OlisSoapTransportIntegrationTest](../src/test/java/io/github/carlos_emr/carlos/integration/olis/soap/OlisSoapTransportIntegrationTest.java) exercises four. Metro can report unknown WS-Policy assertions for the Ontario WSDLs. The application configures WSS4J explicitly and tests what the independent peer actually receives.
 
 These checks establish evidence against the archived contracts and the tested IDP profile. Live Ministry acceptance, current external endpoint configuration, production credentials and certification remain unverified.
+
+## Java callers inside the application
+
+The generated SOAP ports, HTTP routes and published payloads are the external contracts covered here. Removing the transport changes several Java extension points. The binary API inventory reports these changes separately from the HTTP comparisons. An extension linked directly against a CXF class must migrate and recompile.
+
+| Previous Java dependency | Affected caller and migration |
+|---|---|
+| `AbstractWs.context`, `DocumentWs`, `ScheduleWs` | The protected Jakarta `WebServiceContext` remains available. Metro supplies it at publication. Spring service invocations still go through the application proxy. |
+| `AuthenticationInWSS4JInterceptor`, `AuthenticationOutWSS4JInterceptor` | Inbound verification is in `MetroSoapHandler` with the Spring validator. The outbound class is a Jakarta SOAP handler and retains the WSS4J password callback. Register the handler on the binding. |
+| `SoapRequestContext`, `LoopbackOnlyInInterceptor`, `SoapEndpointSwitchInInterceptor`, `SoapRequestGuardInInterceptor` | Inbound service guards receive a servlet request or a scoped SOAP context. The old CXF message and phase interfaces are gone. |
+| `DocumentListProfile`, `DocumentListProfileOutInterceptor`, `ScheduleSyncOutInterceptor` | Document and schedule services select metadata on the scoped request. `MetroSoapServlet` emits the paging and profile headers. |
+| `XmlWireProfile`, `XmlProfileInInterceptor`, `XmlProfileOutInterceptor`, `LegacyDrugOrderOutInterceptor` | Both servlets select the XML profile. JAXB adapters read `XmlWireProfile.current()`. The Metro handler and REST writer order legacy responses. |
+| `LegacyDrugOrderWriter`, `MoxyAppointmentOrderWriter`, `CompatibilityJaxbProvider` | The writers implement the StAX interface through `XmlWriterSupport`. The REST provider implements Jakarta message body reader and writer directly. CXF base-class methods are unavailable. |
+| `AuthenticationInInterceptor`, `OAuthInterceptor`, `OAuthRequestGuardInInterceptor` | Spring registers these with the appropriate `RestApplication` as servlet request filters. Existing JAX-RS resources use `RestRequestContext`. |
+| `JsonDateProfile`, its inbound and outbound interceptors, `DemographicWriteProfile` | JSON profiles use the servlet request and JAX-RS response filter. Java callers use the scoped profile or pass a servlet request. |
+| `EdtClientBuilder`, `DynamicWSS4JInInterceptor`, `DownloadInInterceptor` | HCV and MCEDT callers still use `build(Class)`. Metro builds the generated ports and WSS4J handles message protection. CXF-specific delegate construction, interceptor hooks and conduit configuration have been retired. |
+| `AttachmentCachingInterceptor`, `AttachmentCleanupInterceptor`, `AttachmentResolverSpi`, `TransformAttachmentCiphertext`, `CidPrefixResourceResolver` | The EBS transport bounds and closes each response and resolves attachment references for that message. Application startup no longer registers a global attachment resolver. |
+| `CxfOlisSoapClient` | Inject `OlisSoapTransport` through the unchanged `olisSoapTransport` bean. Direct construction now uses `MetroOlisSoapClient`. |
+
+The comparison with the previous PR build is a local diagnostic. It does not replace the [published main release comparison](testing/release-2026.08-main-release-comparison.md) or grant an exception to its Java API review.

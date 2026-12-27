@@ -11,8 +11,7 @@ import java.io.InputStream;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
-import org.apache.wss4j.common.WSS4JConstants;
-import org.apache.wss4j.dom.handler.WSHandlerConstants;
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -25,7 +24,7 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 
-/** Exercises the deployed interceptor definition with Spring's actual dependency resolution. */
+/** Exercises the deployed validator definition with Spring's actual dependency resolution. */
 @Tag("unit")
 @Tag("security")
 class AuthenticationInterceptorWiringUnitTest {
@@ -43,22 +42,22 @@ class AuthenticationInterceptorWiringUnitTest {
             assertThat(input).isNotNull();
             document = factory.newDocumentBuilder().parse(input);
         }
-        // Keep the actual bean and root defaults, excluding unrelated CXF endpoints and scans.
+        // Keep the actual bean and root defaults, excluding unrelated scans and aliases.
         Element root = document.getDocumentElement();
         for (Node child = root.getFirstChild(); child != null;) {
             Node next = child.getNextSibling();
             if (!(child instanceof Element element)
-                    || !"authenticationInWSS4JInterceptor".equals(element.getAttribute("id"))) {
+                    || !"oscarUsernameTokenValidator".equals(element.getAttribute("id"))) {
                 root.removeChild(child);
             }
             child = next;
         }
 
         AtomicInteger requestActionCreations = new AtomicInteger();
-        OscarUsernameTokenValidator validator = mock(OscarUsernameTokenValidator.class);
+        SecurityDao security = mock(SecurityDao.class);
         try (GenericApplicationContext context = new GenericApplicationContext()) {
             AnnotationConfigUtils.registerAnnotationConfigProcessors(context);
-            context.getBeanFactory().registerSingleton("oscarUsernameTokenValidator", validator);
+            context.getBeanFactory().registerSingleton("securityDao", security);
             // By-type Map<String, Object> injection collects Object-valued beans;
             // it does not require each candidate to implement Map. Restoring the
             // old XML autowire="byType" invokes this supplier and fails refresh.
@@ -71,16 +70,13 @@ class AuthenticationInterceptorWiringUnitTest {
             new XmlBeanDefinitionReader(context).registerBeanDefinitions(document, null);
             context.refresh();
 
-            AuthenticationInWSS4JInterceptor interceptor = context.getBean(
-                    "authenticationInWSS4JInterceptor", AuthenticationInWSS4JInterceptor.class);
+            var validator = context.getBean("oscarUsernameTokenValidator", OscarUsernameTokenValidator.class);
             assertThat(requestActionCreations).hasValue(0);
-            assertThat(ReflectionTestUtils.getField(interceptor, "oscarUsernameTokenValidator"))
-                    .isSameAs(validator);
-            assertThat(interceptor.getOption(WSHandlerConstants.ACTION))
-                    .isEqualTo(WSHandlerConstants.USERNAME_TOKEN);
-            assertThat(interceptor.getOption(WSHandlerConstants.PASSWORD_TYPE))
-                    .isEqualTo(WSS4JConstants.PW_TEXT);
-            assertThat(interceptor.getOption(WSHandlerConstants.PW_CALLBACK_REF)).isSameAs(interceptor);
+            assertThat(ReflectionTestUtils.getField(validator, "securityDao")).isSameAs(security);
+            try (var authentication = new MetroSoapHandler.Authentication(validator)) {
+                var config = (org.apache.wss4j.dom.engine.WSSConfig) ReflectionTestUtils.getField(authentication, "config");
+                assertThat(config.getValidator(org.apache.wss4j.dom.WSConstants.USERNAME_TOKEN)).isSameAs(validator);
+            }
         }
     }
 }

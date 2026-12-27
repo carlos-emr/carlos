@@ -22,14 +22,11 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
+import io.github.carlos_emr.carlos.webserv.rest.RestConfiguration;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.InputStream;
-import java.util.ArrayList;
 import java.util.List;
 
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilderFactory;
 
 import jakarta.ws.rs.core.Response;
 
@@ -37,17 +34,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
-import org.w3c.dom.NodeList;
 
 import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 
 /**
  * The REST surfaces answer a privilege refusal with HTTP 403 (#2798): the mappers turn the
- * {@code SecurityException} / {@code AccessDeniedException} a guard throws into a 403 without sensitive details and are registered on both CXF servers.
+ * {@code SecurityException} / {@code AccessDeniedException} a guard throws into a 403 without sensitive details and are registered on both REST surfaces.
  *
  * @since 2026-10-08
  */
@@ -85,65 +78,37 @@ class RestAuthorizationExceptionMapperUnitTest {
         }
     }
 
-    @ParameterizedTest(name = "{0} server {1}")
-    @CsvSource({"spring_ws.xml, /rs", "applicationContextREST.xml, /services"})
+    @ParameterizedTest(name = "server {0}")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"jaxrServer", "restServices"})
     @DisplayName("should register application mappers on each REST surface without duplicate Jackson provider")
-    void shouldRegisterApplicationMappers_onEachRestSurface(String config, String address) throws Exception {
-        List<String> providers = providerClasses(config, address);
+    void shouldRegisterApplicationMappers_onEachRestSurface(String address) throws Exception {
+        List<String> providers = RestConfiguration.classes(address, "providers");
         assertThat(providers).doesNotHaveDuplicates()
                 .doesNotContain(
                         "io.github.carlos_emr.carlos.webserv.rest.util.SecurityExceptionMapper",
-                        "io.github.carlos_emr.carlos.webserv.rest.util.AccessDeniedExceptionMapper",
-                        "com.fasterxml.jackson.jakarta.rs.json.JacksonJsonProvider")
+                        "io.github.carlos_emr.carlos.webserv.rest.util.AccessDeniedExceptionMapper")
                 .contains(
+                        "com.fasterxml.jackson.jakarta.rs.json.JacksonJsonProvider",
                         io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapper.class.getName(),
                         io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.AccessDeniedExceptionMapper.class.getName(),
                         io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.PatientDirectiveExceptionMapper.class.getName(),
                         io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.IllegalArgumentExceptionMapper.class.getName(),
                         io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.ConversionExceptionMapper.class.getName(),
                         io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.GeneralExceptionMapper.class.getName());
-        if ("/rs".equals(address)) {
+        if ("jaxrServer".equals(address)) {
             assertThat(providers).contains(RestCsrfRequestFilter.class.getName());
         } else {
             assertThat(providers).doesNotContain(RestCsrfRequestFilter.class.getName());
         }
     }
 
-    /** Bean classes declared inside the {@code jaxrs:providers} of the server at {@code address}. */
-    private static List<String> providerClasses(String config, String address) throws Exception {
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        factory.setNamespaceAware(false);
-        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        Document document;
-        try (InputStream in = RestAuthorizationExceptionMapperUnitTest.class.getClassLoader().getResourceAsStream(config)) {
-            assertThat(in).as("%s on the test classpath", config).isNotNull();
-            document = factory.newDocumentBuilder().parse(in);
-        }
-        NodeList servers = document.getElementsByTagName("jaxrs:server");
-        for (int i = 0; i < servers.getLength(); i++) {
-            Element server = (Element) servers.item(i);
-            if (!address.equals(server.getAttribute("address"))) {
-                continue;
-            }
-            List<String> classes = new ArrayList<>();
-            NodeList providers = server.getElementsByTagName("jaxrs:providers");
-            for (int p = 0; p < providers.getLength(); p++) {
-                NodeList beans = ((Element) providers.item(p)).getElementsByTagName("bean");
-                for (int b = 0; b < beans.getLength(); b++) {
-                    classes.add(((Element) beans.item(b)).getAttribute("class"));
-                }
-            }
-            return classes;
-        }
-        throw new AssertionError("no jaxrs:server with address " + address + " in " + config);
-    }
     @org.junit.jupiter.api.Test
     void shouldRegisterOnlyRxConflictMapper_onBothRestSurfaces() throws Exception {
-        for (String file : java.util.List.of("applicationContextREST.xml", "spring_ws.xml")) {
-            String xml = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/resources", file));
-            org.assertj.core.api.Assertions.assertThat(xml).contains("RxConcurrencyExceptionMapper")
-                    .doesNotContain("RxOptimisticLockExceptionMapper", "RxJpaOptimisticLockExceptionMapper");
+        for (String id : List.of("jaxrServer", "restServices")) {
+            assertThat(RestConfiguration.classes(id, "providers"))
+                    .contains(RxConcurrencyExceptionMapper.class.getName())
+                    .noneMatch(name -> name.endsWith("RxOptimisticLockExceptionMapper")
+                            || name.endsWith("RxJpaOptimisticLockExceptionMapper"));
         }
     }
 }

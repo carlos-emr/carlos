@@ -22,14 +22,12 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestContext;
+import io.github.carlos_emr.carlos.webserv.rest.RestConfiguration;
 import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.webserv.rest.AuditProbe;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
-import org.apache.cxf.message.MessageImpl;
-import org.apache.cxf.phase.PhaseInterceptorChain;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -38,12 +36,7 @@ import org.springframework.aop.framework.Advised;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.support.GenericApplicationContext;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
-import org.w3c.dom.Node;
-import org.w3c.dom.NodeList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mockStatic;
@@ -60,10 +53,9 @@ import static org.mockito.Mockito.mockStatic;
 @Tag("rest")
 class RestProviderLoggingAdviceScopeUnitTest {
 
-    private static final String JAXRS_NAMESPACE = "http://cxf.apache.org/jaxrs";
 
     @ParameterizedTest
-    @ValueSource(strings = {"spring_ws.xml", "applicationContextREST.xml"})
+    @ValueSource(strings = {"jaxrServer", "restServices", "oauthEndpoints"})
     void shouldStartProvidersUnproxied_withRestLoggingAdviceActive(String resourceName) throws Exception {
         List<Class<?>> providers = carlosProviders(resourceName);
         assertThat(providers).as(resourceName + " registers CARLOS JAX-RS providers").isNotEmpty();
@@ -81,12 +73,9 @@ class RestProviderLoggingAdviceScopeUnitTest {
             AuditProbe probe = context.getBean(AuditProbe.class);
             assertThat(AopUtils.isCglibProxy(probe)).isTrue();
             assertThat(AopUtils.isAopProxy(((Advised) probe).getTargetSource().getTarget())).isFalse();
-            var message = new MessageImpl();
-            message.put("HTTP.REQUEST", new MockHttpServletRequest("GET", "/probe"));
-            try (var chain = mockStatic(PhaseInterceptorChain.class);
-                    var log = mockStatic(LogAction.class)) {
-                chain.when(PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
-                assertThat(probe.read()).isEqualTo("ok");
+            try (var log = mockStatic(LogAction.class)) {
+                RestRequestContext.bind(new MockHttpServletRequest("GET", "/probe"), null)
+                        .run(() -> assertThat(probe.read()).isEqualTo("ok"));
                 log.verify(() -> LogAction.addLogSynchronousInNewTransaction(
                         argThat(row -> "REST WS: AuditProbe.read".equals(row.getAction()))));
                 log.verifyNoMoreInteractions();
@@ -100,26 +89,10 @@ class RestProviderLoggingAdviceScopeUnitTest {
         }
     }
 
-    /** The classes of the inline CARLOS provider beans in the file's jaxrs:server definitions. */
-    private static List<Class<?>> carlosProviders(String resourceName) throws Exception {
-        var parser = XmlUtils.createSecureDocumentBuilderFactory();
-        parser.setNamespaceAware(true);
-        Document document;
-        try (InputStream stream = new ClassPathResource(resourceName).getInputStream()) {
-            document = parser.newDocumentBuilder().parse(stream);
-        }
+    private static List<Class<?>> carlosProviders(String id) throws Exception {
         List<Class<?>> providers = new ArrayList<>();
-        NodeList providerLists = document.getElementsByTagNameNS(JAXRS_NAMESPACE, "providers");
-        for (int i = 0; i < providerLists.getLength(); i++) {
-            for (Node child = providerLists.item(i).getFirstChild(); child != null; child = child.getNextSibling()) {
-                if (child instanceof Element bean && "bean".equals(bean.getLocalName())
-                        && bean.getAttribute("class").startsWith("io.github.carlos_emr.")) {
-                    Class<?> provider = Class.forName(bean.getAttribute("class"));
-                    if (!providers.contains(provider)) {
-                        providers.add(provider);
-                    }
-                }
-            }
+        for (var name : RestConfiguration.classes(id, "providers")) {
+            if (name.startsWith("io.github.carlos_emr.")) providers.add(Class.forName(name));
         }
         return providers;
     }
