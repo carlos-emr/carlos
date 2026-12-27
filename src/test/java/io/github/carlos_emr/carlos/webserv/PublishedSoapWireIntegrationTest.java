@@ -4,14 +4,17 @@
  */
 package io.github.carlos_emr.carlos.webserv;
 
+import com.sun.xml.ws.transport.http.servlet.WSServletDelegate;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.ResponseSanitizationFilter;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.xml.soap.MessageFactory;
 import jakarta.xml.ws.handler.MessageContext;
 import jakarta.xml.ws.handler.soap.SOAPMessageContext;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import javax.xml.namespace.QName;
@@ -26,7 +29,9 @@ import org.springframework.mock.web.MockServletConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -96,6 +101,36 @@ class PublishedSoapWireIntegrationTest {
     @Test
     void shouldRejectInvalidRequestsBeforeDispatch() throws Exception {
         new MetroIngressChecks().verify();
+    }
+
+    @Test
+    void shouldReplayEveryByteAfterXmlPreflight() throws Exception {
+        var request = new MockHttpServletRequest("POST", "/carlos/ws/LoginService");
+        request.setContextPath("/carlos");
+        request.setServletPath("/ws/LoginService");
+        request.setContentType("text/xml");
+        byte[] body = "<request>café</request>".getBytes(StandardCharsets.UTF_8);
+        request.setContent(body);
+        var beans = new DefaultListableBeanFactory();
+        MetroEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
+        var servlet = new MetroSoapServlet(beans, new FixtureTokenValidator());
+        try (var delegates = mockConstruction(WSServletDelegate.class)) {
+            servlet.init(new MockServletConfig());
+            var delegate = delegates.constructed().getFirst();
+            doAnswer(call -> {
+                var input = call.getArgument(0, HttpServletRequest.class).getInputStream();
+                assertThat(input.isReady()).isTrue();
+                assertThat(input.isFinished()).isFalse();
+                for (byte value : body) assertThat(input.read()).isEqualTo(Byte.toUnsignedInt(value));
+                assertThat(input.read()).isEqualTo(-1);
+                assertThat(input.isFinished()).isTrue();
+                return null;
+            }).when(delegate).doPost(any(), any(), any());
+            servlet.doPost(request, new MockHttpServletResponse());
+            verify(delegate).doPost(any(), any(), any());
+        } finally {
+            servlet.destroy();
+        }
     }
 
     @Test
