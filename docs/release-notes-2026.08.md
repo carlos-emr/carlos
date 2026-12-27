@@ -22,12 +22,13 @@ markup as read-only text. Saving other changes preserves the original comments.
 OLIS applies its response size limit to incoming bytes. XML conversion can
 no longer push a reply over the limit by expanding Unicode characters.
 
-One change affects malformed UTF-16 in compact XML strings. After an unpaired
-high surrogate, CARLOS now applies the usual escaping to markup characters,
-control characters and U+2028. NUL follows the existing literal-output rule.
-The [compatibility notes](dom-serialization.md#approved-exception-for-malformed-text)
-list the affected characters. Both versions reject these values when writing
-UTF-8. Well-formed text is unaffected.
+When a compact XML string still contains malformed UTF-16 after legacy
+conversion, CARLOS now applies the usual escaping to markup characters,
+control characters and U+2028 following an unpaired surrogate. NUL follows
+the existing literal-output rule. Both versions reject remaining unpaired
+surrogates when writing UTF-8. Recoverable form archive values still produce
+the legacy bytes. The [compatibility notes](dom-serialization.md#legacy-input)
+give examples. Well-formed text is unaffected.
 
 ## Clinic reports and rules
 

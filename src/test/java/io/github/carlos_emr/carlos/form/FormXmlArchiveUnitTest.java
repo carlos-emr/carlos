@@ -119,6 +119,18 @@ class FormXmlArchiveUnitTest {
     }
 
     @Test
+    void shouldWriteCompleteArchive_whenEscapedTextFollowsMalformedPair() throws Exception {
+        Document doc = XmlUtils.createSecureDocumentBuilderFactory().newDocumentBuilder().newDocument();
+        doc.appendChild(doc.createElement("Column")).setTextContent("\ud800&&");
+        Path file = Files.createFile(archive.resolve("form.xml"));
+
+        JDBCUtil.saveAsXML(doc, file.toString());
+
+        String expected = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Column>\u2426&amp;</Column>";
+        assertThat(Files.readAllBytes(file)).isEqualTo(expected.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @Test
     void shouldDeleteArchive_onUnpairedOrInvalidSurrogate() throws Exception {
         for (String value : List.of("a\ud800b", "a\udc00b")) {
             Document doc = document(22);

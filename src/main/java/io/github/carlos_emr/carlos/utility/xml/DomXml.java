@@ -56,7 +56,7 @@ public final class DomXml {
         if (source == null || (source.getNodeType() != Node.DOCUMENT_NODE && !(source instanceof Element))) {
             throw new TransformerException("Expected an XML document or element");
         }
-        return new Serializer().serialize(source, indent);
+        return new Serializer(indent).serialize(source);
     }
 
     /**
@@ -82,16 +82,22 @@ public final class DomXml {
 
     private static final class Serializer {
         private final StringBuilder out = new StringBuilder(DECLARATION);
+        // xml:space changes layout locally. The output mode still governs text conversion.
+        private final boolean indentedOutput;
 
-        String serialize(Node source, boolean indent) throws TransformerException {
+        Serializer(boolean indentedOutput) {
+            this.indentedOutput = indentedOutput;
+        }
+
+        String serialize(Node source) throws TransformerException {
             Map<String, String> inherited = inheritedNamespaces(source);
             if (source instanceof Element element) {
-                newline(indent, 0);
-                element(element, inherited, indent, 0);
+                newline(indentedOutput, 0);
+                element(element, inherited, indentedOutput, 0);
             } else {
-                children(source, inherited, indent, 0);
+                children(source, inherited, indentedOutput, 0);
             }
-            newline(indent, 0);
+            newline(indentedOutput, 0);
             return out.toString();
         }
 
@@ -155,7 +161,7 @@ public final class DomXml {
                 }
                 first = false;
                 out.append(attribute.getKey()).append("=\"");
-                escape(attribute.getValue(), true, false);
+                escape(attribute.getValue(), true);
                 out.append('"');
             }
         }
@@ -174,11 +180,11 @@ public final class DomXml {
                         if (indent && isWhitespace(value)) {
                             // Adjacent whitespace-only events replace the pending whitespace.
                             out.setLength(whitespace);
-                            escape(value, false, true);
+                            escape(value, false);
                         } else {
                             mixed = true;
                             afterElement = false;
-                            escape(value, false, indent);
+                            escape(value, false);
                             whitespace = out.length();
                         }
                         continue;
@@ -197,15 +203,7 @@ public final class DomXml {
                             out.setLength(whitespace);
                             newline(true, depth);
                         }
-                        if (node.getNodeType() == Node.COMMENT_NODE) {
-                            out.append("<!--").append(value).append("-->");
-                        } else {
-                            out.append("<?").append(node.getNodeName());
-                            if (!value.isEmpty()) {
-                                out.append(' ').append(value);
-                            }
-                            out.append("?>");
-                        }
+                        commentOrInstruction(node, value);
                     }
                     default -> throw new TransformerException("Unsupported XML node type " + node.getNodeType());
                 }
@@ -214,6 +212,24 @@ public final class DomXml {
             if (depth > 0 && indent && afterElement) {
                 out.setLength(whitespace);
                 newline(true, depth - 1);
+            }
+        }
+
+        private void commentOrInstruction(Node node, String value) throws TransformerException {
+            // These values are copied literally. Valid pairs appear as one supplementary
+            // code point, so any remaining high surrogate is unpaired.
+            if (value.codePoints().anyMatch(c -> c >= Character.MIN_HIGH_SURROGATE
+                    && c <= Character.MAX_HIGH_SURROGATE)) {
+                throw new TransformerException("Unmatched high surrogate in comment or processing instruction");
+            }
+            if (node.getNodeType() == Node.COMMENT_NODE) {
+                out.append("<!--").append(value).append("-->");
+            } else {
+                out.append("<?").append(node.getNodeName());
+                if (!value.isEmpty()) {
+                    out.append(' ').append(value);
+                }
+                out.append("?>");
             }
         }
 
@@ -229,7 +245,7 @@ public final class DomXml {
 
         // Saxon 11.6 chose how to handle malformed UTF-16 per DOM value. Even a
         // supplementary character later in the same value can change the result.
-        private static String legacySurrogates(String value, boolean attribute, boolean indent)
+        private String legacySurrogates(String value, boolean attribute)
                 throws TransformerException {
             int highCount = 0;
             boolean malformed = false;
@@ -239,7 +255,7 @@ public final class DomXml {
                     highCount++;
                     if (i + 1 < value.length() && Character.isLowSurrogate(value.charAt(i + 1))) {
                         i++;
-                    } else if (indent) {
+                    } else if (indentedOutput && !attribute) {
                         throw new TransformerException("Unmatched surrogate in indented text");
                     } else {
                         malformed = true;
@@ -274,7 +290,6 @@ public final class DomXml {
                 throws TransformerException {
             int groups = 0;
             boolean requiresEscaping = false;
-            boolean escapeAfterHigh = false;
             for (int i = 0; i < value.length(); i++) {
                 char c = value.charAt(i);
                 if (Character.isSurrogate(c)) {
@@ -282,7 +297,6 @@ public final class DomXml {
                         throw new TransformerException("Incomplete surrogate in XML");
                     }
                     groups++;
-                    escapeAfterHigh |= Character.isHighSurrogate(c) && needsTextEscape(value.charAt(i));
                 } else {
                     requiresEscaping |= needsTextEscape(c);
                 }
@@ -290,9 +304,9 @@ public final class DomXml {
             if (groups < highCount) {
                 throw new TransformerException("Incomplete surrogate in XML");
             }
-            // Plain compact text retains the original units. Preserve the approved
-            // escaping after an unmatched high even when other text needs escaping.
-            return attribute || groups > highCount || (requiresEscaping && !escapeAfterHigh);
+            // An escape outside a group triggers conversion of the entire value, even
+            // when the second unit of a group is itself markup.
+            return attribute || groups > highCount || requiresEscaping;
         }
 
         private static boolean needsTextEscape(char c) {
@@ -300,8 +314,8 @@ public final class DomXml {
                     || (Character.isISOControl(c) && c != '\t' && c != '\n');
         }
 
-        private void escape(String input, boolean attribute, boolean indent) throws TransformerException {
-            String value = legacySurrogates(input, attribute, indent);
+        private void escape(String input, boolean attribute) throws TransformerException {
+            String value = legacySurrogates(input, attribute);
             // The previous serializer treated NUL as a paired escape-state marker within
             // one DOM value. Preserve even this non-XML input for existing records (#7429).
             boolean literal = false;
@@ -374,7 +388,11 @@ public final class DomXml {
             if (isDeclaration(name)) {
                 String prefix = name.equals("xmlns") ? "" : name.substring(6);
                 String attrValue = Objects.toString(attr.getNodeValue(), "");
-                if (!attrValue.isEmpty() || parent.containsKey(prefix)) {
+                if (!prefix.isEmpty() && attrValue.isEmpty()) {
+                    // XML 1.1 can undeclare a prefix. Drop it from the inherited scope
+                    // without emitting an invalid prefixed undeclaration in XML 1.0.
+                    bindings.remove(prefix);
+                } else if (!attrValue.isEmpty() || parent.containsKey(prefix)) {
                     bind(bindings, prefix, attrValue);
                 }
             } else if (attr.getPrefix() != null) {

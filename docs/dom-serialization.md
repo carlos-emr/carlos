@@ -17,6 +17,9 @@ The format covers XML documents and element subtrees. It preserves inherited
 namespace declarations, attribute order, empty text nodes, comments and processing
 instructions. CDATA writes as escaped text. Antenatal saves use three spaces per
 level, align wrapped attributes, and respect mixed content and `xml:space`.
+An XML 1.1 prefix undeclaration removes the inherited binding from the
+subtree. The XML 1.0 output omits the undeclaration. Default namespace
+resets (`xmlns=""`) remain valid and are preserved.
 The serializer refuses DTDs, entity references, unprefixed namespaced attributes,
 other node types outside this contract and HTML roots. CARLOS uses secure parsers
 that reject DTDs, and none of the callers requests HTML output. The unused
@@ -49,18 +52,25 @@ boundary, including how to handle existing database values.
   node does not trigger this conversion.
 - Attributes use the combined code points. Compact text can retain its original
   units when the group count equals the high-surrogate count and no character
-  outside a group needs escaping. The approved escaping exception below also
-  applies. Indented text rejects unmatched high surrogates. Incomplete groups,
-  too few groups and out-of-range conversions fail with `TransformerException`.
-  UTF-8 encoding rejects any unpaired surrogate left in the result.
+  outside a group needs escaping. A character that needs escaping elsewhere
+  in the same value triggers conversion of every group. For example, in
+  `\uD800&&` the second ampersand triggers conversion of the first two units
+  to U+2426. Both serializers write U+2426 followed by `&amp;` in compact
+  strings and UTF-8 archives.
+- Indented text rejects unmatched high surrogates even where
+  `xml:space="preserve"` suppresses indentation. Comments and processing
+  instructions reject them in both modes. Incomplete groups, too few groups
+  and out-of-range conversions fail with `TransformerException`. UTF-8
+  encoding rejects any unpaired surrogate left in the result.
 
 ### Approved exception for malformed text
 
 For [#7429](https://github.com/carlos-emr/carlos/issues/7429), the maintainer
-approved one change in compact Java string output. When a high surrogate in
-text is followed by a non-surrogate, Saxon 11.6 copies that next character
-literally. CARLOS keeps the high surrogate and applies the usual text rules
-to the next character. For example, an ampersand there becomes `&amp;`.
+approved one change in compact Java string output. When the grouping rules
+above leave an unpaired high surrogate in the string, Saxon 11.6 copies the
+next character literally. CARLOS keeps the high surrogate and applies the
+usual text rules to the next character. For example, the ampersand in
+`\uD800&` becomes `&amp;`.
 
 | Character immediately after the unpaired high surrogate | CARLOS compact string |
 | --- | --- |
@@ -106,12 +116,16 @@ text and CDATA, namespaces, long attributes, comments and processing
 instructions. It samples document, root and descendant sources. This is a
 regression corpus, not an exhaustive proof for arbitrary malformed DOMs.
 
-The comparison also checks nine malformed text values separately from the
-seeded corpus. For each value it pins both complete compact strings, then
-requires both implementations to reject indented strings and both UTF-8
-modes. The JDK 25.0.3 rerun reproduced the nine approved differences and 27
-matching refusals. All 400,000 seeded comparisons still matched. An unexpected
-difference or a change to either pinned result fails the run.
+The same run matched all **288 fixed comparisons** outside the seeded
+corpus. They cover 11 values in six contexts (attributes, text, CDATA,
+comments, processing instructions and preserved text), plus XML 1.1
+prefix undeclarations in documents and subtrees with both parser modes.
+
+The comparison separately pins both complete compact strings for the nine
+approved examples and the additional malformed sequence above. The run
+reproduced all ten expected string differences and 30 matching refusals
+across indented strings and both UTF-8 modes. An unexpected difference
+or a change to either pinned result fails the run.
 
 ## Library comparison
 

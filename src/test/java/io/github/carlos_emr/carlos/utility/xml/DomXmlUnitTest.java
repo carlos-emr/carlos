@@ -39,6 +39,24 @@ class DomXmlUnitTest {
     }
 
     @Test
+    void shouldOmitUndeclaredPrefixes_whenWritingXml10() throws Exception {
+        String xml = "<?xml version='1.1'?><r xmlns:p='urn:p'><x xmlns:p=''><y/>"
+                + "<p:z xmlns:p='urn:new'/></x><p:sibling/></r>";
+        for (boolean aware : new boolean[]{true, false}) {
+            var doc = parse(xml, aware);
+            var x = doc.getDocumentElement().getFirstChild();
+            String subtree = "<x><y/><p:z xmlns:p=\"urn:new\"/></x>";
+            String expected = XML + "<r xmlns:p=\"urn:p\">" + subtree + "<p:sibling/></r>";
+            assertThat(DomXml.serialize(doc, false)).isEqualTo(expected);
+            assertThat(DomXml.serialize(x, false)).isEqualTo(XML + subtree);
+            assertThat(DomXml.serialize(x.getFirstChild(), false)).isEqualTo(XML + "<y/>");
+            var roundTrip = parse(DomXml.serialize(doc, true), true);
+            assertThat(roundTrip.getElementsByTagNameNS("urn:new", "z").getLength()).isOne();
+            assertThat(roundTrip.getElementsByTagNameNS("urn:p", "sibling").getLength()).isOne();
+        }
+    }
+
+    @Test
     void shouldIndentAroundMixedContent_whenSpacePreserveIsSet() throws Exception {
         var doc = parse("<!--a--><?input data?><r><!--first--><e>left<b/>right</e>"
                 + "<p xml:space='preserve'>  <a/> <b/>  </p><!--last--></r><?end?>", true);
@@ -78,6 +96,31 @@ class DomXmlUnitTest {
         doc.getDocumentElement().appendChild(doc.createTextNode("after\ud800"));
         assertThatThrownBy(() -> DomXml.serialize(doc, false)).isInstanceOf(TransformerException.class);
         assertThatThrownBy(() -> DomXml.utf8(doc, false)).isInstanceOf(TransformerException.class);
+    }
+
+    @Test
+    void shouldRejectUnpairedHighSurrogates_inCommentsAndProcessingInstructions() throws Exception {
+        var doc = parse("<r><!--😀--><?note 😀?></r>", true);
+        assertThat(DomXml.serialize(doc, false)).isEqualTo(XML + "<r><!--😀--><?note 😀?></r>");
+        var root = doc.getDocumentElement();
+        for (var node = root.getFirstChild(); node != null; node = node.getNextSibling()) {
+            node.setNodeValue("\ud800a");
+            for (boolean indent : new boolean[]{false, true}) {
+                assertThatThrownBy(() -> DomXml.serialize(doc, indent)).isInstanceOf(TransformerException.class);
+                assertThatThrownBy(() -> DomXml.utf8(doc, indent)).isInstanceOf(TransformerException.class);
+            }
+            node.setNodeValue("😀");
+        }
+    }
+
+    @Test
+    void shouldApplyIndentedTextRules_whenLayoutIsSuppressedByXmlSpace() throws Exception {
+        var doc = parse("<r xml:space='preserve'><child/></r>", true);
+        doc.getDocumentElement().getFirstChild().setTextContent("\ud800a&");
+        assertThat(DomXml.serialize(doc, false)).isEqualTo(XML
+                + "<r xml:space=\"preserve\"><child>②&amp;</child></r>");
+        assertThatThrownBy(() -> DomXml.serialize(doc, true)).isInstanceOf(TransformerException.class);
+        assertThatThrownBy(() -> DomXml.utf8(doc, true)).isInstanceOf(TransformerException.class);
     }
 
     @Test
@@ -138,9 +181,29 @@ class DomXmlUnitTest {
         }
     }
 
+    static String[][] recoveredText() {
+        return new String[][]{
+            {"\ud800&&", "\u2426&amp;"},
+            {"A&B \ud800<", "A&amp;B \u243c"},
+            {"\ud800<tag>&tail", "\u243ctag&gt;&amp;tail"},
+            {"\ud800\0&", "\u2400&amp;"}
+        };
+    }
+
+    @ParameterizedTest(name = "recoverable text case {index}")
+    @MethodSource("recoveredText")
+    void shouldCombineMalformedPair_whenAnotherCharacterNeedsEscaping(String value, String escaped) throws Exception {
+        var doc = parse("<r/>", true);
+        doc.getDocumentElement().setTextContent(value);
+        String expected = XML + "<r>" + escaped + "</r>";
+        assertThat(DomXml.serialize(doc, false)).isEqualTo(expected);
+        assertThat(DomXml.utf8(doc, false)).isEqualTo(expected.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertThatThrownBy(() -> DomXml.utf8(doc, true)).isInstanceOf(TransformerException.class);
+    }
+
     static String[][] malformedText() {
         return new String[][]{
-            {"<tag>&", "&lt;tag&gt;&amp;"}, {"&", "&amp;"}, {">", "&gt;"}, {"\r", "&#xD;"},
+            {"<", "&lt;"}, {"&", "&amp;"}, {">", "&gt;"}, {"\r", "&#xD;"},
             {"\001", "&#x1;"}, {"\u007f", "&#x7f;"}, {"\u0085", "&#x85;"}, {"\u2028", "&#x2028;"},
             {"\0", ""}, {"\n", "\n"}, {"\t", "\t"}, {"\"", "\""}
         };

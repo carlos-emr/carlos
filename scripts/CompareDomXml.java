@@ -99,6 +99,7 @@ public class CompareDomXml {
                 comparison.run(seed, args.length > 1 ? Integer.parseInt(args[1]) : 10000);
             }
             System.out.printf("%d seeded comparisons, %d differences%n", comparison.checked, comparison.differences);
+            comparison.checkBoundaries();
             if (comparison.differences != 0) {
                 throw new AssertionError("XML output differs");
             }
@@ -137,11 +138,7 @@ public class CompareDomXml {
                 case 1 -> root;
                 default -> root.getFirstChild() instanceof Element child ? child : root;
             };
-            for (boolean indent : new boolean[]{false, true}) {
-                for (boolean bytes : new boolean[]{false, true}) {
-                    compare(source, indent, bytes, seed, i);
-                }
-            }
+            compare(source, "seed " + seed + " index " + i);
         }
     }
 
@@ -177,8 +174,8 @@ public class CompareDomXml {
     // Keep intentional differences separate from the zero-difference seeded corpus.
     // Pin both complete results so a new mismatch cannot be counted as an exception.
     private void checkMalformedText() throws Exception {
-        String[] following = {"&", "<", ">", "\r", "\001", "\u007f", "\u0085", "\u2028", "\0"};
-        String[] escaped = {"&amp;", "&lt;", "&gt;", "&#xD;", "&#x1;", "&#x7f;", "&#x85;", "&#x2028;", ""};
+        String[] following = {"&", "<", ">", "\r", "\001", "\u007f", "\u0085", "\u2028", "\0", "😀&"};
+        String[] escaped = {"&amp;", "&lt;", "&gt;", "&#xD;", "&#x1;", "&#x7f;", "&#x85;", "&#x2028;", "", "😀&amp;"};
         String prefix = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><r>\ud800";
         for (int i = 0; i < following.length; i++) {
             Document doc = plain.newDocument();
@@ -226,12 +223,59 @@ public class CompareDomXml {
         }
     }
 
-    private void compare(Node node, boolean indent, boolean bytes, long seed, int index) throws Exception {
-        Object expected = saxon(node, indent, bytes);
-        Object actual = carlos(node, indent, bytes);
-        checked++;
-        if (!java.util.Objects.deepEquals(expected, actual) && differences++ < 8) {
-            System.out.printf("seed %d index %d indent %b bytes %b%n[%s]%n[%s]%n", seed, index, indent, bytes, expected, actual);
+    // Keep fixed regressions independent of the random seeds and requested corpus size.
+    private void checkBoundaries() throws Exception {
+        int start = checked;
+        int priorDifferences = differences;
+        String[] values = {"\ud800&&", "A&B \ud800<", "\ud800<tag>&tail", "\ud800\0&", "a\ud800b",
+                "\ud800", "\udc00", "😀\udc00a", "😀\udc00", "\ud800a&", "😀"};
+        for (int i = 0; i < values.length; i++) {
+            String value = values[i];
+            Document doc = plain.newDocument();
+            Element root = doc.createElement("r");
+            doc.appendChild(root);
+            root.setAttribute("a", value);
+            compare(doc, "attribute " + i);
+            root.removeAttribute("a");
+            root.setTextContent(value);
+            compare(doc, "text " + i);
+            root.replaceChild(doc.createCDATASection(value), root.getFirstChild());
+            compare(doc, "CDATA " + i);
+            root.replaceChild(doc.createComment(value), root.getFirstChild());
+            compare(doc, "comment " + i);
+            root.replaceChild(doc.createProcessingInstruction("note", value), root.getFirstChild());
+            compare(doc, "processing instruction " + i);
+            root.setTextContent(value);
+            root.setAttributeNS(XMLConstants.XML_NS_URI, "xml:space", "preserve");
+            compare(doc, "preserved text " + i);
         }
+        String xml = "<?xml version='1.1'?><r xmlns:p='urn:p'><x xmlns:p=''><y/>"
+                + "<p:z xmlns:p='urn:new'/></x><p:sibling/></r>";
+        for (DocumentBuilder builder : new DocumentBuilder[]{plain, aware}) {
+            Document doc = builder.parse(new InputSource(new StringReader(xml)));
+            Node x = doc.getDocumentElement().getFirstChild();
+            compare(doc, "prefix undeclaration");
+            compare(x, "subtree undeclaring a prefix");
+            compare(x.getFirstChild(), "subtree below an undeclaration");
+        }
+        System.out.printf("%d boundary comparisons, %d differences%n", checked - start, differences - priorDifferences);
+    }
+
+    private void compare(Node node, String label) throws TransformerException {
+        for (boolean indent : new boolean[]{false, true}) {
+            for (boolean bytes : new boolean[]{false, true}) {
+                Object expected = saxon(node, indent, bytes);
+                Object actual = carlos(node, indent, bytes);
+                checked++;
+                if (!java.util.Objects.deepEquals(expected, actual) && differences++ < 8) {
+                    System.out.printf("%s indent %b bytes %b%nSaxon: %s%nCARLOS: %s%n", label, indent, bytes,
+                            describe(expected), describe(actual));
+                }
+            }
+        }
+    }
+
+    private static String describe(Object result) {
+        return result instanceof byte[] bytes ? java.util.Arrays.toString(bytes) : String.valueOf(result);
     }
 }
