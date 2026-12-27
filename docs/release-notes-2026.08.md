@@ -16,6 +16,13 @@ A dedicated [DOM serializer](dom-serialization.md) preserves the XML format used
 lab upload responses, OLIS messages, form archives, messenger, report queries,
 immunizations and antenatal risk settings.
 
+One change affects malformed UTF-16 in compact XML strings. After an unpaired
+high surrogate, CARLOS now applies the usual escaping to markup characters,
+control characters and U+2028. NUL follows the existing literal-output rule.
+The [compatibility notes](dom-serialization.md#approved-exception-for-malformed-text)
+list the affected characters. Both versions reject these values when writing
+UTF-8. Well-formed text is unaffected.
+
 ## Clinic reports and rules
 
 CARLOS now compiles JasperReports templates and Drools rules with the Java 25

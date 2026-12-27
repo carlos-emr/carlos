@@ -12,6 +12,8 @@ import java.io.StringReader;
 import javax.xml.transform.TransformerException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.w3c.dom.Document;
 import org.xml.sax.InputSource;
 
@@ -88,16 +90,26 @@ class DomXmlUnitTest {
                 .isInstanceOf(TransformerException.class);
     }
 
-    @Test
-    void shouldEscapeMarkupFollowingUnpairedHighSurrogate_inCompactText() throws Exception {
+    static String[][] malformedText() {
+        return new String[][]{
+            {"<tag>&", "&lt;tag&gt;&amp;"}, {"&", "&amp;"}, {">", "&gt;"}, {"\r", "&#xD;"},
+            {"\001", "&#x1;"}, {"\u007f", "&#x7f;"}, {"\u0085", "&#x85;"}, {"\u2028", "&#x2028;"},
+            {"\0", ""}, {"\n", "\n"}, {"\t", "\t"}, {"\"", "\""}
+        };
+    }
+
+    @ParameterizedTest(name = "malformed text case {index}")
+    @MethodSource("malformedText")
+    void shouldEscapeFollowingCharacter_afterUnpairedHighSurrogate(String following, String escaped) throws Exception {
         var doc = parse("<r/>", false);
-        doc.getDocumentElement().setTextContent("\ud800<tag>&");
-        assertThat(DomXml.serialize(doc, false))
-                .isEqualTo(XML + "<r>\ud800&lt;tag&gt;&amp;</r>");
+        doc.getDocumentElement().setTextContent("\ud800" + following + "tail");
+        assertThat(DomXml.serialize(doc, false)).isEqualTo(XML + "<r>\ud800" + escaped + "tail</r>");
         assertThatThrownBy(() -> DomXml.serialize(doc, true))
                 .isInstanceOf(TransformerException.class);
-        assertThatThrownBy(() -> DomXml.utf8(doc, false))
-                .isInstanceOf(TransformerException.class);
+        for (boolean indent : new boolean[]{false, true}) {
+            assertThatThrownBy(() -> DomXml.utf8(doc, indent))
+                    .isInstanceOf(TransformerException.class);
+        }
     }
 
     @Test

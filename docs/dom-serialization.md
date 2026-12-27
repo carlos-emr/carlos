@@ -41,6 +41,25 @@ boundary, including how to handle existing database values.
   at the end fails. Encoding to UTF-8 refuses any unpaired surrogate left in the
   result.
 
+### Approved exception for malformed text
+
+For [#7429](https://github.com/carlos-emr/carlos/issues/7429), the maintainer
+approved one change in compact Java string output. When a high surrogate in
+text is followed by a non-surrogate, Saxon 11.6 copies that next character
+literally. CARLOS keeps the high surrogate and applies the usual text rules
+to the next character. For example, an ampersand there becomes `&amp;`.
+
+| Character immediately after the unpaired high surrogate | CARLOS compact string |
+| --- | --- |
+| `&`, `<`, `>` | `&amp;`, `&lt;`, `&gt;` |
+| CR | `&#xD;` |
+| Other C0 controls except NUL, TAB and LF, C1 controls including DEL, and U+2028 | Lowercase hexadecimal reference |
+| NUL | Omitted and toggles literal output as described above |
+
+The string still contains invalid UTF-16. In these cases both implementations
+reject UTF-8 output and indented text. Attribute handling is unchanged.
+Well-formed input cannot contain an unpaired surrogate.
+
 ## Reproducing the comparison
 
 The first commit pins the release helpers' output before changing production
@@ -65,6 +84,13 @@ DOMs, leaf and mixed content, controls, malformed surrogate cases, adjacent
 text and CDATA, namespaces, long attributes, comments and processing
 instructions. It samples document, root and descendant sources. This is a
 regression corpus, not an exhaustive proof for arbitrary malformed DOMs.
+
+The comparison also checks nine malformed text values separately from the
+seeded corpus. For each value it pins both complete compact strings, then
+requires both implementations to reject indented strings and both UTF-8
+modes. The JDK 25.0.3 rerun reproduced the nine approved differences and 27
+matching refusals. All 400,000 seeded comparisons still matched. An unexpected
+difference or a change to either pinned result fails the run.
 
 ## Library comparison
 

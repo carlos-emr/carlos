@@ -80,7 +80,7 @@ public class CompareDomXml {
      * @param args String[] {@code args[0]} local Maven repository path; optional {@code args[1]}
      *             document count per seed (default 10,000)
      * @throws Exception if the oracle jars cannot be loaded or an unexpected error occurs
-     * @throws AssertionError if any serialized output differs from Saxon-HE 11.6
+     * @throws AssertionError if an unexpected difference or refusal occurs
      */
     public static void main(String[] args) throws Exception {
         if (args.length < 1 || args[0].isBlank()) {
@@ -94,10 +94,11 @@ public class CompareDomXml {
         };
         try (var loader = new URLClassLoader(jars, ClassLoader.getPlatformClassLoader())) {
             var comparison = new CompareDomXml(loader);
+            comparison.checkMalformedText();
             for (long seed : new long[]{7429, 202608}) {
                 comparison.run(seed, args.length > 1 ? Integer.parseInt(args[1]) : 10000);
             }
-            System.out.printf("%d comparisons, %d differences%n", comparison.checked, comparison.differences);
+            System.out.printf("%d seeded comparisons, %d differences%n", comparison.checked, comparison.differences);
             if (comparison.differences != 0) {
                 throw new AssertionError("XML output differs");
             }
@@ -172,25 +173,61 @@ public class CompareDomXml {
         return e;
     }
 
-    private void compare(Node node, boolean indent, boolean bytes, long seed, int index) throws Exception {
+    // Keep intentional differences separate from the zero-difference seeded corpus.
+    // Pin both complete results so a new mismatch cannot be counted as an exception.
+    private void checkMalformedText() throws Exception {
+        String[] following = {"&", "<", ">", "\r", "\001", "\u007f", "\u0085", "\u2028", "\0"};
+        String[] escaped = {"&amp;", "&lt;", "&gt;", "&#xD;", "&#x1;", "&#x7f;", "&#x85;", "&#x2028;", ""};
+        String prefix = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><r>\ud800";
+        for (int i = 0; i < following.length; i++) {
+            Document doc = plain.newDocument();
+            Element root = doc.createElement("r");
+            doc.appendChild(root);
+            root.setTextContent("\ud800" + following[i] + "tail");
+            for (boolean indent : new boolean[]{false, true}) {
+                for (boolean bytes : new boolean[]{false, true}) {
+                    // Both implementations must refuse byte output and indented text.
+                    String legacy = indent || bytes ? null : prefix + following[i] + "tail</r>";
+                    String current = indent || bytes ? null : prefix + escaped[i] + "tail</r>";
+                    if (!java.util.Objects.equals(legacy, saxon(doc, indent, bytes))
+                            || !java.util.Objects.equals(current, carlos(doc, indent, bytes))) {
+                        throw new AssertionError("Unexpected result after high surrogate before U+%04X, indent=%b, bytes=%b"
+                                .formatted((int) following[i].charAt(0), indent, bytes));
+                    }
+                }
+            }
+        }
+        System.out.printf("Malformed text: %d expected string differences, %d matching refusals%n",
+                following.length, 3 * following.length);
+    }
+
+    private Object saxon(Node node, boolean indent, boolean bytes) throws TransformerException {
+        // The constructor disables external DTDs and stylesheets on this final factory before use.
+        // nosemgrep: saxtransformerfactory-xxe, saxtransformerfactory-xxe-stylesheet
         Transformer transformer = oracle.newTransformer();
         transformer.setOutputProperty(OutputKeys.INDENT, indent ? "yes" : "no");
         StringWriter writer = new StringWriter();
         ByteArrayOutputStream stream = new ByteArrayOutputStream();
-        Object expected;
         try {
             transformer.transform(new DOMSource(node), bytes ? new StreamResult(stream) : new StreamResult(writer));
-            expected = bytes ? stream.toByteArray() : writer.toString();
+            return bytes ? stream.toByteArray() : writer.toString();
         } catch (TransformerException | IndexOutOfBoundsException | IllegalStateException
                 | IllegalArgumentException refused) {
-            expected = null;
+            return null;
         }
-        Object actual;
+    }
+
+    private static Object carlos(Node node, boolean indent, boolean bytes) {
         try {
-            actual = bytes ? DomXml.utf8(node, indent) : DomXml.serialize(node, indent);
+            return bytes ? DomXml.utf8(node, indent) : DomXml.serialize(node, indent);
         } catch (TransformerException refused) {
-            actual = null;
+            return null;
         }
+    }
+
+    private void compare(Node node, boolean indent, boolean bytes, long seed, int index) throws Exception {
+        Object expected = saxon(node, indent, bytes);
+        Object actual = carlos(node, indent, bytes);
         checked++;
         if (!java.util.Objects.deepEquals(expected, actual) && differences++ < 8) {
             System.out.printf("seed %d index %d indent %b bytes %b%n[%s]%n[%s]%n", seed, index, indent, bytes, expected, actual);
