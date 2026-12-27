@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsDiagnostics.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 7,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "executableLines": 7,
-    "sourceBlob": "7e2bc3ead992c0111052357d2fee5dc36c3870e3"
+    "sourceBlob": "bed46474664892fbe5971c5ff9fe8e1cc66df115"
   },
-  "evidenceSha256": "85490713fbf19618c10e5552418ba73cad6e9709ffb898265d736671cf99907e"
+  "evidenceSha256": "38573dbda16bcc59ad913c9146350ce805fa6c63e27fdb70fb6472e17c4fb50e"
 }

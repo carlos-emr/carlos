@@ -1,0 +1,159 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a4cc52c0d1e64a9f8f144570c23c783b41152e6d",
+  "comparisonSha256": "c5ccddc71499895925b961bd4f8a03e2ab4c8f3bb9fdbb625a10775651bf3a18",
+  "baselineCommit": "2b30da70a6529680404149a6504fe6b312c0bfbd",
+  "baselineSourceTree": "a4cc52c0d1e64a9f8f144570c23c783b41152e6d",
+  "baselineReportSha256": "c49a22be7654cc5cf4d24772643d212ba85afff3cc2b90c48dc9349eec041444",
+  "baselineLane": "Focused local Corretto 25 Maven Surefire run on the integrated PR. Compiled the PR Java changes and tests with javac -g -parameters against the built application. All 1494 tests passed without skips. JaCoCo 0.8.16 XML regenerated after removing the retired RestApplication MediaExtension class from the incremental build output. This is separate from the release union.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/MetroHttpsTransport.java": {
+      "executableLines": 77,
+      "lines": 92.20779220779221,
+      "instructions": 90.65817409766454,
+      "branches": 83.33333333333333,
+      "sourceBlob": "1ebd145b3c0324c91ac99179919b1a217bfe3cbb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsDiagnostics.java": {
+      "executableLines": 7,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "bed46474664892fbe5971c5ff9fe8e1cc66df115"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/MetroEbsClientBuilder.java": {
+      "executableLines": 236,
+      "lines": 95.76271186440678,
+      "instructions": 94.36728395061728,
+      "branches": 79.0,
+      "sourceBlob": "70fa088ebc0596592e468a794ecc94b2c561c36d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/BoundedXmlInputFactory.java": {
+      "executableLines": 11,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "825e5833a88159e2bc6699d7cb69927001b24d4d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/SoapMediaType.java": {
+      "executableLines": 19,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6decf4c8429e84384f1aca0bb7a1f441b965cdff"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/XmlWriterSupport.java": {
+      "executableLines": 50,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.875,
+      "sourceBlob": "d3628dd1953cb2fd7eb942ea2abf66d411374a8c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroEndpoints.java": {
+      "executableLines": 101,
+      "lines": 96.03960396039604,
+      "instructions": 95.42124542124542,
+      "branches": 87.5,
+      "sourceBlob": "64d8fde70726aadeeb257a6d53ba0b9179e2db45"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroLegacyInputs.java": {
+      "executableLines": 102,
+      "lines": 99.01960784313725,
+      "instructions": 98.17880794701986,
+      "branches": 84.68468468468468,
+      "sourceBlob": "fffb64e44ad9c4ec1831bb0eb1fd9b54cd8e07f2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroSoapHandler.java": {
+      "executableLines": 127,
+      "lines": 94.48818897637796,
+      "instructions": 93.09262166405024,
+      "branches": 72.09302325581395,
+      "sourceBlob": "25f7caeb75bbae5ed76d201834a8e01e248fd11e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroSoapServlet.java": {
+      "executableLines": 147,
+      "lines": 94.5578231292517,
+      "instructions": 94.91279069767442,
+      "branches": 85.0,
+      "sourceBlob": "46ab01f79e4b856802a3edc21e77edcb4082fc83"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapAuthentication.java": {
+      "executableLines": 47,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "52eaf70ecb4380dd114502f0021676f2d739fb88"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapRequestBody.java": {
+      "executableLines": 27,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b4d124d4c5358c83a2017935d2b3f8fbcd0f5a54"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapRequestContext.java": {
+      "executableLines": 29,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 90.0,
+      "sourceBlob": "33891fa38a6534101e16b1dc47c9658e6d8388b9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapRequestRejection.java": {
+      "executableLines": 6,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5ffbb18fd3389214cf7be2c42adea1ea1de444af"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapServiceFaults.java": {
+      "executableLines": 6,
+      "lines": 66.66666666666667,
+      "instructions": 80.0,
+      "branches": 100.0,
+      "sourceBlob": "fbfc35872fdc29b85d032a9ac45c0866c437bf0a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AuthorizeResource.java": {
+      "executableLines": 102,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7ffdaf4bbb31569a92267456f1f932ceb9516368"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RestApplication.java": {
+      "executableLines": 42,
+      "lines": 100.0,
+      "instructions": 97.86324786324786,
+      "branches": 95.45454545454545,
+      "sourceBlob": "88e2eb54d4dc432af4dbb50e878a97c9b1283043"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RestRequestContext.java": {
+      "executableLines": 10,
+      "lines": 100.0,
+      "instructions": 93.84615384615384,
+      "branches": 83.33333333333333,
+      "sourceBlob": "0bb12570405dffeef0fbb8ae5794a370cde1ed5a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RestRequestFilter.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "832dfa046cf92ab2c20bf854077c2aa59fbacae4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RestServlet.java": {
+      "executableLines": 58,
+      "lines": 96.55172413793103,
+      "instructions": 92.99610894941634,
+      "branches": 66.66666666666667,
+      "sourceBlob": "f21634a4cc1ba9f2dc0951a2a406705c001b4547"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/SessionFormMapReader.java": {
+      "executableLines": 12,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 87.5,
+      "sourceBlob": "ad2d87f4eecf0ec532c854cb93efe3a1131cda7d"
+    }
+  }
+}
