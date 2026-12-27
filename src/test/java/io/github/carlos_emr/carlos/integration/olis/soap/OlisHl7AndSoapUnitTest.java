@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryBuilder;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryProfile;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
+import io.github.carlos_emr.carlos.utility.xml.SoapMediaType;
 import java.io.ByteArrayOutputStream;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
@@ -49,8 +50,10 @@ import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
-import org.apache.cxf.configuration.jsse.TLSClientParameters;
 import org.bouncycastle.asn1.x500.X500Name;
+import org.bouncycastle.asn1.x509.Extension;
+import org.bouncycastle.asn1.x509.GeneralName;
+import org.bouncycastle.asn1.x509.GeneralNames;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
 import org.bouncycastle.operator.ContentSigner;
@@ -64,13 +67,13 @@ import org.w3c.dom.Document;
 
 /**
  * Unit tests for HL7 v2.5.1 {@code R01.32} query building ({@code Z01}-{@code Z50}), delimiter
- * escaping, SOAP 1.1 XXE/size hardening, SSRF endpoint validation, and Apache CXF + WSS4J
+ * escaping, SOAP 1.1 XXE/size hardening, SSRF endpoint validation, and Metro + WSS4J
  * X.509 signing and mTLS parameter construction.
  *
  * @since 2026-12-20
  */
 @Tag("unit")
-@DisplayName("OLIS HL7 v2.5.1 R01.32 Builder & CXF SOAP/WS-Security/mTLS Codec")
+@DisplayName("OLIS HL7 v2.5.1 R01.32 Builder & Metro SOAP/WS-Security/mTLS Codec")
 public class OlisHl7AndSoapUnitTest {
 
     private static final Instant FIXED_NOW = Instant.parse("2026-12-20T15:30:00Z");
@@ -228,8 +231,21 @@ public class OlisHl7AndSoapUnitTest {
         assertThat(fault.faultCategory()).isEqualTo("SOAP_FAULT");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"Content", "HL7Message"})
+    void shouldPreserveHl7SegmentsAndTransactionId_whenResponseUsesFallbackElements(String field) {
+        String xml = "<s:Envelope xmlns:s=\"" + OlisSoapEnvelopeCodec.SOAP_11_NS + "\" xmlns:h=\""
+                + OlisSoapEnvelopeCodec.HIAL_NS + "\"><s:Body><h:HIALResponse>"
+                + "<h:TransactionID>fixture-2</h:TransactionID><h:" + field + ">"
+                + "MSH|&amp;&#13;PID|Québec&#13;</h:" + field + "></h:HIALResponse></s:Body></s:Envelope>";
+        byte[] bytes = xml.getBytes(StandardCharsets.UTF_8);
+        var reply = OlisSoapEnvelopeCodec.parseSoap11Response(bytes, bytes.length, 200, 10L);
+        assertThat(reply.serverTransactionId()).isEqualTo("fixture-2");
+        assertThat(reply.hl7ResponsePayload()).isEqualTo("MSH|&\rPID|Québec\r");
+    }
+
     @Test
-    void shouldSignSoapEnvelopeWithWss4jAndBuildHardenedCxfMtlsParameters_inMemory() throws Exception {
+    void shouldSignSoapEnvelopeWithWss4jAndBuildHardenedMetroMtlsParameters_inMemory() throws Exception {
         TestKeyMaterial km = generateEphemeralTestMaterial();
         try (OlisDecryptedSoapCredentials creds = new OlisDecryptedSoapCredentials(
                 "https://olis.pst.ehealthontario.ca/HIAL/OLIS",
@@ -246,22 +262,19 @@ public class OlisHl7AndSoapUnitTest {
                 km.password().toCharArray(),
                 km.certPem())) {
 
-            CxfOlisSoapClient cxfClient = new CxfOlisSoapClient(Clock.fixed(FIXED_NOW, ZoneOffset.UTC), false);
+            MetroOlisSoapClient client = new MetroOlisSoapClient(Clock.fixed(FIXED_NOW, ZoneOffset.UTC), false);
             OlisSoapRequest soapReq = new OlisSoapRequest(
                     "FAKE-TX-1", "FAKE-HIC", "FAKE Clinician", "PRACTITIONER", "FAKE Clinic",
                     "MSH|^~\\&|CARLOS|CLINIC|OLIS|OLIS|20261220153000||QBP^Z01^QBP_Q11|1|P|2.5.1\r");
             Document unsignedDoc = OlisSoapEnvelopeCodec.buildSoap11RequestDocument(soapReq);
-            Document signedDoc = cxfClient.signSoapDocument(unsignedDoc, creds);
+            Document signedDoc = client.signSoapDocument(unsignedDoc, creds);
             String signedXml = new String(OlisSoapEnvelopeCodec.serializeDocument(signedDoc), StandardCharsets.UTF_8);
 
             assertThat(signedXml).contains("Security").contains("Timestamp").contains("Signature")
                     .contains("BinarySecurityToken").contains("HIALRequest");
 
-            TLSClientParameters tls = cxfClient.buildTlsClientParameters(creds);
-            assertThat(tls.getSecureSocketProtocol()).isEqualTo("TLSv1.2");
-            assertThat(tls.isDisableCNCheck()).isFalse();
-            assertThat(tls.getKeyManagers()).isNotEmpty();
-            assertThat(tls.getTrustManagers()).isNotEmpty();
+            var tls = client.tlsSocketFactory(creds, null, null);
+            assertThat(tls.getDefaultCipherSuites()).isNotEmpty();
         }
     }
 
@@ -288,28 +301,46 @@ public class OlisHl7AndSoapUnitTest {
     }
 
     @Test
+    void shouldNormalizeOnlySoap11MediaType_whenDecodingOlisReplies() {
+        String parameters = "; charset=\"ISO-8859-1\"; profile=\"Case;Sensitive\"";
+        assertThat(SoapMediaType.normalize("Text/Xml" + parameters))
+                .isEqualTo("text/xml" + parameters);
+        assertThat(SoapMediaType.normalize("TEXT/XML")).isEqualTo("text/xml");
+        assertThat(SoapMediaType.normalize(null)).isNull();
+        for (String type : List.of("TEXT/XML-OTHER", "text/html", "application/soap+xml", "multipart/related")) {
+            assertThat(SoapMediaType.normalize(type + parameters)).isEqualTo(type + parameters);
+        }
+    }
+
+    @Test
     void shouldEnforceInboundResponseByteCapBeforeSaaj_whenStreamExceedsLimit() {
         byte[] oversized = new byte[128];
-        CxfOlisSoapClient.BoundedResponseInputStream bounded =
-                new CxfOlisSoapClient.BoundedResponseInputStream(new java.io.ByteArrayInputStream(oversized), 64);
-        assertThatThrownBy(() -> bounded.readAllBytes())
-                .isInstanceOf(io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException.class)
-                .hasMessageContaining("size cap");
+        var cache = new io.github.carlos_emr.carlos.integration.MetroHttpsTransport.ResponseCache(64, 64, null);
+        assertThatThrownBy(() -> cache.read(new java.io.ByteArrayInputStream(oversized), -1))
+                .isInstanceOf(java.io.IOException.class);
     }
 
     public record TestKeyMaterial(byte[] pkcs12Bytes, String password, String certPem) {
     }
 
     public static TestKeyMaterial generateEphemeralTestMaterial() throws Exception {
+        return generateEphemeralTestMaterial(FIXED_NOW, false);
+    }
+
+    static TestKeyMaterial generateEphemeralTestMaterial(Instant validAt, boolean server) throws Exception {
         KeyPairGenerator kpg = KeyPairGenerator.getInstance("RSA");
         kpg.initialize(2048);
         KeyPair kp = kpg.generateKeyPair();
 
-        Date notBefore = Date.from(FIXED_NOW.minusSeconds(3600));
-        Date notAfter = Date.from(FIXED_NOW.plusSeconds(86400 * 365L));
-        X500Name dn = new X500Name("CN=FAKE-OLIS-TEST, O=FAKE-CLINIC, C=CA");
+        Date notBefore = Date.from(validAt.minusSeconds(3600));
+        Date notAfter = Date.from(validAt.plusSeconds(86400 * 365L));
+        X500Name dn = new X500Name(server ? "CN=FAKE-OLIS-SERVER" : "CN=FAKE-OLIS-TEST, O=FAKE-CLINIC, C=CA");
         JcaX509v3CertificateBuilder certBuilder = new JcaX509v3CertificateBuilder(
                 dn, BigInteger.ONE, notBefore, notAfter, dn, kp.getPublic());
+        if (server) {
+            certBuilder.addExtension(Extension.subjectAlternativeName, false,
+                    new GeneralNames(new GeneralName(GeneralName.iPAddress, "127.0.0.1")));
+        }
         ContentSigner signer = new JcaContentSignerBuilder("SHA256withRSA").build(kp.getPrivate());
         X509Certificate cert = new JcaX509CertificateConverter().getCertificate(certBuilder.build(signer));
 

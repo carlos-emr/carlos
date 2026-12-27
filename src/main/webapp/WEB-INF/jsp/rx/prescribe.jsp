@@ -294,21 +294,14 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
         <input tabindex="-1" type="text" id="drugName_<%=rand%>"  name="drugName_<%=rand%>"  size="30" <%if(customDrug){%> data-custom-note="<%=rx.isCustomNote()%>" oninput="validateCustomName(this);" onchange="saveCustomName(this);" value="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"<%} else{%> value="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"  onchange="changeDrugName('<%=rand%>','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>');" <%}%> TITLE="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"/>&nbsp;<span id="inactive_<%=rand%>" style="color:red;"></span>
     </div>
 
-	<!-- Allergy Alert Table-->
-
-	<table style="margin-top:5px; margin-bottom:5px; border-collapse: collapse; display: none; width:100%;" id="alleg_tbl_<%=rand%>">
-		<tr>
-			<td style="background-color:#CCCCCC;height:10px;width:100%;">
-				<!--spacer cell-->
-			</td>
-		</tr>
-	
-		<tr>
-			<td >    
-	    		<span id="alleg_<%=rand%>" style="font-size:11px;"></span>
-			</td>
-		</tr>
-	</table>
+    <output aria-live="polite" aria-atomic="true" style="display:block">
+        <span id="alleg_tbl_<%=rand%>" style="display:none;margin:5px 0;border-top:10px solid #ccc"
+              data-rx-allergy="<carlos:encode value='<%= rand %>' context="htmlAttribute"/>"
+              data-atc="<carlos:encode value='<%= rx.getAtcCode() %>' context="htmlAttribute"/>"
+              data-din="<carlos:encode value='<%= rx.getRegionalIdentifier() %>' context="htmlAttribute"/>">
+            <span id="alleg_<%=rand%>" style="font-size:1rem;overflow-wrap:anywhere"></span>
+        </span>
+    </output>
 
     <%-- Splice in the Indication field --%>
     <%-- Modern flexbox layout for indication field - ensures consistent label width and field alignment --%>

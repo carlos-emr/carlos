@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "fabf93ae81e8ee03ffe251eb00386c8eaa906065",
+  "comparisonSha256": "a244e42b245f63c6ae6fc2aecf2419da5bb2d22e55b196e09a97e63d91aacb0d",
+  "baselineCommit": "4c8d909aa21995ec18f762012b20c1cc93de3479",
+  "baselineSourceTree": "fabf93ae81e8ee03ffe251eb00386c8eaa906065",
+  "baselineReportSha256": "84b0c4eb4f11244fd1eee298fa30de8b237c6a8669c4886a5fd8e913129f2e39",
+  "baselineLane": "JDK 25 focused JDBC, CDS, and report tests on MariaDB 11.8.9",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDriverConnectionFactory.java": {
+      "executableLines": 21,
+      "lines": 95.23809523809524,
+      "instructions": 94.33962264150944,
+      "branches": 80.0,
+      "sourceBlob": "185bc4482143efbe53204a586b0a8713c0982a18"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosHikariPoolBridge.java": {
+      "executableLines": 276,
+      "lines": 98.55072463768116,
+      "instructions": 99.14748508098891,
+      "branches": 96.57534246575342,
+      "sourceBlob": "789fad6845ebf7516e4be36ae02462e51e3412a8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/MariaDbCompatibilityDriver.java": {
+      "executableLines": 481,
+      "lines": 95.63409563409563,
+      "instructions": 94.54489733374196,
+      "branches": 88.79736408566721,
+      "sourceBlob": "cc8983a5c32a04d284c3667838626f0be5b35cc0"
+    }
+  }
+}

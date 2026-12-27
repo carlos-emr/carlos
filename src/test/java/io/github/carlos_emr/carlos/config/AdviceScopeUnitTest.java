@@ -32,23 +32,22 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.TreeSet;
-import org.aspectj.lang.annotation.Around;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.MethodMatcher;
-import org.springframework.aop.aspectj.AspectJExpressionPointcut;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.util.ClassUtils;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Record the full target/method pairs, including calls via an interface, before removing the weaver. */
+/** Keep the target/method pairs recorded before the migration, including calls via an interface. */
 @Tag("unit")
 class AdviceScopeUnitTest {
 
     @Test
     void shouldMatchRecordedMethods_acrossAllApplicationClasses() throws Exception {
-        MethodMatcher audit = pointcut(WebServiceLoggingAdvice.class);
-        MethodMatcher fresh = pointcut(CdsFreshAuthorizationReadAspect.class);
+        MethodMatcher audit = new WebServiceLoggingAdvice();
+        MethodMatcher fresh = new CdsFreshAuthorizationReadAspect(
+                new DefaultListableBeanFactory().getBeanProvider(jakarta.persistence.EntityManagerFactory.class));
         Set<String> matches = new TreeSet<>();
         Path root = Path.of(WebServiceLoggingAdvice.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         try (var files = Files.walk(root)) {
@@ -77,14 +76,5 @@ class AdviceScopeUnitTest {
             methods.addAll(Arrays.asList(contract.getMethods()));
         }
         return methods;
-    }
-
-    private static MethodMatcher pointcut(Class<?> aspect) {
-        var pointcut = new AspectJExpressionPointcut();
-        String expression = Arrays.stream(aspect.getDeclaredMethods())
-                .filter(method -> method.isAnnotationPresent(Around.class))
-                .findFirst().orElseThrow().getAnnotation(Around.class).value();
-        pointcut.setExpression(expression);
-        return pointcut;
     }
 }

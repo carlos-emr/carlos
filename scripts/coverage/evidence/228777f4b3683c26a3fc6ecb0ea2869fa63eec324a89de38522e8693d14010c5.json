@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "63188fbc3c2bc16b2ea07a8336d081ffeb6e1640",
+  "comparisonSha256": "7654d4a0f7ceaa4a439ee6b230619844fe5a1eb704c0b46468db2f1fae2d3c2d",
+  "baselineCommit": "c23792a2dc3276e42d0188789c42d86b42414f06",
+  "baselineSourceTree": "63188fbc3c2bc16b2ea07a8336d081ffeb6e1640",
+  "baselineReportSha256": "4867d0f4075940cc6136290aef3898cc21fe5cad7103275ef75fc9469b4bcc8b",
+  "baselineLane": "Focused OLIS, immunization, XML and JSP checks for #7429 (190 tests passed on JDK 25.0.3)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/immunization/pageUtil/EctImmSaveSchedule2Action.java": {
+      "executableLines": 97,
+      "lines": 84.5360824742268,
+      "instructions": 86.18090452261306,
+      "branches": 87.93103448275862,
+      "sourceBlob": "5f23a518ba1820d521f52f38079dd1b1a787d741"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/CxfOlisSoapClient.java": {
+      "executableLines": 243,
+      "lines": 67.48971193415638,
+      "instructions": 68.25842696629213,
+      "branches": 40.21739130434783,
+      "sourceBlob": "8f476a057c717877c64d6008d9a634e5ba2a519c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/OlisSoapEnvelopeCodec.java": {
+      "executableLines": 108,
+      "lines": 85.18518518518519,
+      "instructions": 82.66666666666667,
+      "branches": 56.25,
+      "sourceBlob": "0902e1e7bf6401754dcd855acd43460d5931da32"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/UtilXML.java": {
+      "executableLines": 151,
+      "lines": 23.178807947019866,
+      "instructions": 20.489296636085626,
+      "branches": 12.5,
+      "sourceBlob": "e868a648d662a5b2b57768b3345de8216004d262"
+    }
+  }
+}

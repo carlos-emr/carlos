@@ -124,6 +124,7 @@ public final class RxChooseDrug2Action extends ActionSupport {
             }
 
             rx.setRxDate(RxUtil.Today());
+            rx.setWrittenDate(new java.util.Date(rx.getRxDate().getTime()));
             rx.setEndDate(null);
             rx.setTakeMin(1);
             rx.setTakeMax(1);

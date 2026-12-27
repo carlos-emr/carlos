@@ -1,8 +1,8 @@
 OSCAR -> CARLOS import: adaptation ledger (experimental)
-manifest o19map-11+88fa160d, province on
+manifest o19map-13+11e82b0d, province on
 source: OSCAR dated scripts through update-2016-03-30.sql; 11 script(s) only later lines (stable, Open-O) carry
 tables: 89 archive, 344 copy, 27 drop, 40 merge, 17 reference, 7 unknown
-columns: 11 adaptive, 7 needs-ruling, 0 archived, 15 dropped, 4 absent
+columns: 11 adaptive, 7 needs-ruling, 0 archived, 15 dropped, 14 absent
 
 Decisions only: names, declared types and dated OSCAR scripts; no row is read.
 adaptive      copied into CARLOS's column of the same name
@@ -243,6 +243,26 @@ formIntakeInfo                           copy       copied id for id
 formInternetAccess                       copy       copied id for id
 formLabReq                               copy       copied id for id
 formLabReq07                             copy       copied id for id
+  formLabReq07.copy2clinician            absent       mapped, but not in this dump: the CARLOS column takes its default
+  formLabReq07.copyAddress               absent       mapped, but not in this dump: the CARLOS column takes its default
+  formLabReq07.copyFname                 absent       mapped, but not in this dump: the CARLOS column takes its default
+  formLabReq07.copyLname                 absent       mapped, but not in this dump: the CARLOS column takes its default
+  formLabReq07.fobt_CCC                  absent       mapped, but not in this dump: the CARLOS column takes its default
+  formLabReq07.fobt_nonCCC               absent       mapped, but not in this dump: the CARLOS column takes its default
+  formLabReq07.psa_free                  absent       mapped, but not in this dump: the CARLOS column takes its default
+  formLabReq07.psa_insured               absent       mapped, but not in this dump: the CARLOS column takes its default
+  formLabReq07.psa_total                 absent       mapped, but not in this dump: the CARLOS column takes its default
+  formLabReq07.psa_uninsured             absent       mapped, but not in this dump: the CARLOS column takes its default
+  note: formLabReq07.copy2clinician absent from this dump — target default used
+  note: formLabReq07.copyLname absent from this dump — target default used
+  note: formLabReq07.copyFname absent from this dump — target default used
+  note: formLabReq07.copyAddress absent from this dump — target default used
+  note: formLabReq07.psa_free absent from this dump — target default used
+  note: formLabReq07.psa_total absent from this dump — target default used
+  note: formLabReq07.psa_insured absent from this dump — target default used
+  note: formLabReq07.psa_uninsured absent from this dump — target default used
+  note: formLabReq07.fobt_nonCCC absent from this dump — target default used
+  note: formLabReq07.fobt_CCC absent from this dump — target default used
 formLabReq10                             copy       copied id for id
 formLateLifeFDIDisability                copy       copied id for id
 formLateLifeFDIFunction                  copy       copied id for id
@@ -578,26 +598,27 @@ waitingList                              copy       copied id for id
 waitingListName                          copy       copied id for id
 workflow                                 copy       copied id for id
 
-81 table(s) of the manifest are not in this dump.
+85 table(s) of the manifest are not in this dump.
 CARLOS's own (empty or seeded) tables stand:
   AppointmentSearch complaint consultationRequestExtArchive
   consultationRequestsArchive ContactType cr_iprange demographicSite
   doc_category doc_manager DocumentExtraReviewer EFormDocs EncounterType
   erefer_attachment erefer_attachment_data form_boolean_value form_hsfo_visit
-  formBCAR2007 formRourke2017 functionalCentreAdmission group_note_link
-  hsfo_patient hsfo_system icd10 incident ISO36612 lst_aboriginal
-  lst_actions_content lst_bed_type lst_casestatus lst_complaint_method
-  lst_complaint_outcome lst_complaint_section lst_complaint_source
-  lst_complaint_subsection lst_componentofservice lst_country
-  lst_cursleeparrangement lst_documentcategory lst_documenttype
-  lst_encounter_type lst_family_relationship lst_fieldtype
-  lst_incident_clientissues lst_incident_disposition lst_incident_nature
-  lst_incident_others lst_intake_reject_reason lst_language
-  lst_lengthofhomeless lst_livedbefore lst_message_type lst_operator
-  lst_province lst_reason_notsign lst_reasonforhomeless lst_reasonforservice
-  lst_reasonnoadmit lst_referredby lst_referredto lst_room_type lst_shelter
-  lst_shelter_standards lst_sourceincome lst_statusincanada lst_title
-  lst_transportation_type MyGroupProgram OcanClientForm OcanClientFormData
-  phr_actions phr_document_ext phr_documents PreventionReport
-  preventionsBilling ProgramContactType ProgramEncounterType rbt_groups
-  secSite site_role_mpg specialty uploadfile_from
+  formBCAR2007 formBCAR2020 formBCAR2020Data formBCAR2020Text formInvoice
+  formRourke2017 functionalCentreAdmission group_note_link hsfo_patient
+  hsfo_system icd10 incident ISO36612 lst_aboriginal lst_actions_content
+  lst_bed_type lst_casestatus lst_complaint_method lst_complaint_outcome
+  lst_complaint_section lst_complaint_source lst_complaint_subsection
+  lst_componentofservice lst_country lst_cursleeparrangement
+  lst_documentcategory lst_documenttype lst_encounter_type
+  lst_family_relationship lst_fieldtype lst_incident_clientissues
+  lst_incident_disposition lst_incident_nature lst_incident_others
+  lst_intake_reject_reason lst_language lst_lengthofhomeless lst_livedbefore
+  lst_message_type lst_operator lst_province lst_reason_notsign
+  lst_reasonforhomeless lst_reasonforservice lst_reasonnoadmit lst_referredby
+  lst_referredto lst_room_type lst_shelter lst_shelter_standards
+  lst_sourceincome lst_statusincanada lst_title lst_transportation_type
+  MyGroupProgram OcanClientForm OcanClientFormData phr_actions
+  phr_document_ext phr_documents PreventionReport preventionsBilling
+  ProgramContactType ProgramEncounterType rbt_groups secSite site_role_mpg
+  specialty uploadfile_from

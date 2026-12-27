@@ -61,6 +61,7 @@ import org.openpdf.text.pdf.*;
 import org.openpdf.text.pdf.events.PdfPageEventForwarder;
 import org.openrtf.text.rtf.RtfWriter2;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
@@ -1168,47 +1169,39 @@ public class LabPDFCreator extends PdfPageEventHelper {
     }
 
 
-    /*
-     *  onEndPage is a page event that occurs when a page has finished being created.
-     *  It is used to add header and footer information to each page.
-     */
+    @Override
     public void onEndPage(PdfWriter writer, Document document) {
-        try {
-
-            Rectangle page = document.getPageSize();
-            PdfContentByte cb = writer.getDirectContent();
-            int pageNum = document.getPageNumber();
-            float width = page.getWidth();
-            float height = page.getHeight();
-
-            if (pageNum > 1){
-				//add patient name header for every page but the first.
-				String pageIdentifier = getPageIdentifier();
-                // The identifier names the patient; draw it through a phrase so characters the
-                // base font lacks fall back to the bundled faces instead of vanishing (#5046).
-                PdfFonts.showTextAligned(cb, Element.ALIGN_RIGHT, pageIdentifier, new Font(bf, 8), 575, height - 30, 0);
-
-            }
-
-
-            // throw any exceptions
-        } catch (Exception e) {
-            throw new ExceptionConverter(e);
+        if (document.getPageNumber() <= 1) {
+            return;
         }
+
+        // Measure with the same fallback fonts used to print the name (#5046).
+        String identifier = getPageIdentifier();
+        Font headerFont = new Font(bf, 8);
+        float width = ColumnText.getWidth(PdfFonts.phrase(identifier, headerFont));
+        float available = document.right() - document.left();
+        if (width > available) {
+            headerFont.setSize(headerFont.getSize() * available / width);
+        }
+        PdfFonts.showTextAligned(writer.getDirectContent(), Element.ALIGN_RIGHT, identifier, headerFont,
+                document.right(), document.getPageSize().getTop() - 30, 0);
     }
 
-	// FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-	@SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-	private String getPageIdentifier() {
-		if (handler.getMsgType().equals("ExcellerisON")) {
-			if (!handler.getHealthNum().isEmpty()) {
-				return handler.getPatientName() + " " + handler.getHealthNum();
-			} else if (!handler.getHealthNum().equalsIgnoreCase("UNKNOWN")) {
-				return handler.getPatientName() + " " + handler.getDOB();
-			}
-		}
-		return handler.getPatientName();
-	}
+    private String getPageIdentifier() {
+        // Use the same display values as page one, preserving any masking applied by the feed.
+        String second = usableIdentifier(handler.getHealthNum());
+        // Excelleris can append a version even to a placeholder (e.g. UNKNOWN + AB).
+        if (second.isEmpty() || (handler instanceof ExcellerisOntarioHandler ontario
+                && usableIdentifier(ontario.getHealthNumWithoutVersion()).isEmpty())) {
+            second = usableIdentifier(handler.getDOB());
+        }
+        return StringUtils.normalizeSpace(StringUtils.trimToEmpty(handler.getPatientName()) + " " + second);
+    }
+
+    private static String usableIdentifier(String value) {
+        String trimmed = StringUtils.normalizeSpace(value == null ? "" : value);
+        return Strings.CI.equalsAny(trimmed, "UNKNOWN", "N/A", "NULL", "NA", "\"\"") ? "" : trimmed;
+    }
 
 	public boolean isUnstructuredDoc() {
 		return isUnstructuredDoc;

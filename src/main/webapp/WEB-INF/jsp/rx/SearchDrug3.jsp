@@ -241,6 +241,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <script src="${ctx}/share/javascript/dhdr/dhdr-rx-links.js" defer></script>
         <script src="${ctx}/share/javascript/allergy-alerts.js"></script>
         <script src="${ctx}/share/javascript/rx-interaction-warnings.js"></script>
+        <script src="${ctx}/share/javascript/rx-save-checks.js"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/Oscar.js"></script>
         <script type="text/javascript" src="${ctx}/js/checkDate.js"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/rx-input-validation.js"></script>
@@ -431,7 +432,9 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
 
                var top = winY+70;
                var left = winX+110;
-                var url = ctx + "/rx/searchDrug?rx2=true&searchString=" + encodeURIComponent(document.getElementById('searchString').value);
+               var url = ctx + "/rx/searchDrug?rx2=true&demographicNo="
+                   + encodeURIComponent(RxPatientContext.demographicNo) + "&searchString="
+                   + encodeURIComponent(document.getElementById('searchString').value);
                popup2(600, 800, top, left, url, 'windowNameRxSearch<%=demoNo%>');
 
            }
@@ -935,8 +938,35 @@ function renderRxStage() {
                                                 </div>
 
                                                 <div id="prescriptionStageSet" style="display:none">
+                                                    <fmt:message key="SearchDrug.checks.timeout" var="checks_timeout"/>
+                                                    <fmt:message key="SearchDrug.checks.changed" var="checks_changed"/>
+                                                    <fmt:message key="SearchDrug.checks.review" var="checks_review"/>
+                                                    <fmt:message key="SearchDrug.checks.waiting" var="checks_waiting"/>
+                                                    <output id="rxSaveStatus" hidden aria-live="polite" class="fw-bold text-dark"
+                                                        data-waiting="${carlos:forHtmlAttribute(checks_waiting)}"
+                                                        data-review="${carlos:forHtmlAttribute(checks_review)}"
+                                                        data-changed="${carlos:forHtmlAttribute(checks_changed)}"
+                                                        data-timeout="${carlos:forHtmlAttribute(checks_timeout)}"></output>
 
-                                                    <output id="interactingDrugErrorMsg" style="display:none;color:#856404;font-weight:bold;"></output>
+                                                    <fmt:message key="SearchDrug.interactions.pending" var="interaction_pending"/>
+                                                    <fmt:message key="SearchDrug.interactions.off" var="interaction_off"/>
+                                                    <fmt:message key="SearchDrug.interactions.medium" var="interaction_medium"/>
+                                                    <fmt:message key="SearchDrug.interactions.high" var="interaction_high"/>
+                                                    <fmt:message key="SearchDrug.interactions.clinic" var="interaction_clinic"/>
+                                                    <fmt:message key="SearchDrug.interactions.prescriber" var="interaction_prescriber"/>
+                                                    <fmt:message key="SearchDrug.interactions.patient" var="interaction_patient"/>
+                                                    <fmt:message key="SearchDrug.interactions.uncheckedCurrent" var="interaction_uncheckedCurrent"/>
+                                                    <fmt:message key="SearchDrug.interactions.unnamed" var="interaction_unnamed"/>
+                                                    <output id="interactingDrugErrorMsg" style="display:none;color:#856404;font-weight:bold;"
+                                                            data-pending="${carlos:forHtmlAttribute(interaction_pending)}"
+                                                            data-off="${carlos:forHtmlAttribute(interaction_off)}"
+                                                            data-medium="${carlos:forHtmlAttribute(interaction_medium)}"
+                                                            data-high="${carlos:forHtmlAttribute(interaction_high)}"
+                                                            data-clinic="${carlos:forHtmlAttribute(interaction_clinic)}"
+                                                            data-prescriber="${carlos:forHtmlAttribute(interaction_prescriber)}"
+                                                            data-patient="${carlos:forHtmlAttribute(interaction_patient)}"
+                                                            data-unchecked-current="${carlos:forHtmlAttribute(interaction_uncheckedCurrent)}"
+                                                            data-unnamed="${carlos:forHtmlAttribute(interaction_unnamed)}"></output>
 
                                                     <div id="rxText"></div>
                                                         <%-- Prescriptions are staged here via the prescribe.jsp widget --%>
@@ -1254,11 +1284,14 @@ function renderRxStage() {
 
 
 <div id="dragifm" style="top:0px;left:0px;"></div>
-    <div id="discontinueUI" style="position: absolute;display:none;width:500px;height:200px;background-color:white;padding:20px;border:1px solid grey">
-        <h3><fmt:message key="SearchDrug.discontinue.heading"/><span id="disDrug"></span></h3>
+    <div id="discontinueUI" style="display:none" role="dialog" aria-labelledby="discontinueHeading">
+        <h3 id="discontinueHeading"><fmt:message key="SearchDrug.discontinue.heading"/> <span id="disDrug"></span></h3>
         <input type="hidden" name="disDrugId" id="disDrugId"/>
-        <fmt:message key="oscarRx.discontinuedReason.msgReason"/>
-        <select name="disReason" id="disReason">
+        <label for="disReason"><fmt:message key="oscarRx.discontinuedReason.msgReason"/>
+            <span id="disReasonRequired" role="alert" class="text-danger ms-2" hidden><fmt:message key="SearchDrug.discontinue.reasonRequired"/></span>
+        </label>
+        <select name="disReason" id="disReason" required onchange="document.getElementById('disReasonRequired').hidden=true;">
+            <option value=""><fmt:message key="SearchDrug.discontinue.chooseReason"/></option>
             <option value="adverseReaction"><fmt:message key="oscarRx.discontinuedReason.AdverseReaction"/></option>
             <option value="allergy"><fmt:message key="oscarRx.discontinuedReason.Allergy"/></option>
             <option value="cost"><fmt:message key="oscarRx.discontinuedReason.Cost"/></option>
@@ -1277,11 +1310,8 @@ function renderRxStage() {
 
             <option value="other"><fmt:message key="oscarRx.discontinuedReason.Other"/></option>
         </select>
-
-
-        <br/>
-        <fmt:message key="oscarRx.discontinuedReason.msgComment"/><br/>
-        <textarea id="disComment" rows="3" cols="45"></textarea><br/>
+        <label for="disComment"><fmt:message key="oscarRx.discontinuedReason.msgComment"/></label>
+        <textarea id="disComment" rows="3" cols="45"></textarea>
         <p id="discontinueChanged" role="alert" hidden><fmt:message key="SearchDrug.discontinue.changed"/></p>
         <input type="button" onclick="document.getElementById('discontinueUI').style.display='none';" value="<fmt:message key="SearchDrug.discontinue.cancel"/>"/>
         <input type="button" onclick="Discontinue2(document.getElementById('disDrugId').value,document.getElementById('disReason').value,document.getElementById('disComment').value,document.getElementById('disDrug').textContent);" value="<fmt:message key="SearchDrug.discontinue.action"/>"/>
@@ -1376,6 +1406,7 @@ function renderRxStage() {
             CarlosAjax.request(url, {
                 method: 'post',
                 parameters: data,
+                ...(typeof afterRxChecks === 'function' && afterRxChecks.profileChangeOptions()),
                 onSuccess: function (transport) {
                     var json = null;
                     try { json = JSON.parse(transport.responseText); } catch(e) { checkboxRevertStatus(element); return; }
@@ -1926,6 +1957,7 @@ function renderRxStage() {
         CarlosAjax.request(url, {
             method: 'post', parameters: data,
             onSuccess: clearStashDisplay,
+            failureTimeoutMs: 15000, onComplete: afterRxChecks.beginRemoval(),
             onFailure: reportRefusedRemoval
         });
     }
@@ -1997,7 +2029,7 @@ function renderRxStage() {
             if (!revision || revision.value !== draftRevision) return;
             card.remove();
             if (onRemoved) onRemoved();
-        }, onFailure: reportRefusedRemoval});
+        }, onFailure: reportRefusedRemoval, failureTimeoutMs: 15000, onComplete: afterRxChecks.beginRemoval()});
     }
 
     function useFav2(favoriteId){
@@ -2050,13 +2082,15 @@ function renderRxStage() {
 
              var url=ctx + "/rx/deleteRx?parameterValue=Delete2"  ;
              var data="deleteRxId="+element.id + "&rand=" +  Math.floor(Math.random()*10001);
-            CarlosAjax.request(url,{method: 'post',postBody:data,onSuccess:function(transport){
+            CarlosAjax.request(url, {method: 'post', postBody: data,
+                ...(typeof afterRxChecks === 'function' && afterRxChecks.profileChangeOptions()),
+                onSuccess: function(transport) {
                   document.getElementById(rxDate).style.textDecoration='line-through';
                   document.getElementById(reRx).style.textDecoration='line-through';
                   document.getElementById(del).style.textDecoration='line-through';
                   document.getElementById(discont).style.textDecoration='line-through';
                   document.getElementById(prescrip).style.textDecoration='line-through';
-							location.reload();
+							reopenRxPage();
 
 						},
 						// A refused or failed delete leaves the drug on the profile; say so (no reload).
@@ -2067,18 +2101,32 @@ function renderRxStage() {
     }
 
    function checkAllergy(id,atcCode,din){
+     // A catalogue-to-custom rename replaces the table but reuses the card ID.
+     // Only the latest check on this exact table may release a waiting save.
+     const tableId = 'alleg_tbl_' + id;
+     const table = document.getElementById(tableId);
+     if (!table) return;
+     function finish(result) {
+       if (document.getElementById(tableId) !== table || table._rxAllergyCheck !== finish) return;
+       delete table._rxAllergyCheck;
+       CarlosAllergyAlert.render(document, id, result);
+     }
+     table._rxAllergyCheck = finish;
      const url = ctx + "/rx/showAllergy";
      const data="method=allergyData&demographicNo=<%=demoNo%>&atcCode="+encodeURIComponent(atcCode)+"&din="+encodeURIComponent(din || '')+"&id="+ encodeURIComponent(id) +"&rand="+ Math.floor(Math.random()*10001);
      CarlosAllergyAlert.render(document, id, {pending: true});
-     CarlosAjax.request(url, {method: 'post', postBody: data,
+     const probe = CarlosAjax.request(url, {method: 'post', postBody: data,
        requestHeaders: {'Accept': 'application/json'},
        onSuccess: function(transport) {
          var result = null;
          try { result = JSON.parse(transport.responseText); } catch (error) { /* show unavailable below */ }
-         CarlosAllergyAlert.render(document, id, result);
+         finish(result);
        },
-       onFailure: function() { CarlosAllergyAlert.render(document, id, null); }
+       onFailure: () => finish(null)
      });
+     // A stalled transport must eventually settle as unavailable for manual review.
+     probe.onabort = probe.ontimeout = () => finish(null);
+     probe.timeout = 15000;
    }
    function checkIfInactive(id,dinNumber){
         var target = document.getElementById('inactive_' + id);
@@ -2113,67 +2161,57 @@ function renderRxStage() {
 
 
 
-    function Discontinue(event,element){
-       var id_str=(element.id).split("_");
-       var id=id_str[1];
-				var widVal = (document.getElementById('drugProfile').offsetWidth - 400);
-       var widStr=widVal+'px';
-       var heightDrugProfile=document.getElementById('discontinueUI').offsetHeight;
-       var posx=0,posy=0;
-       if(event.pageX||event.pageY){
-           posx=event.pageX;
-           posx=posx-widVal;
-           posy=event.pageY-heightDrugProfile/2;
-           posx = posx+'px';
-           posy = posy+'px';
-       }else if(event.clientX||event.clientY){
-           posx = event.clientX + document.body.scrollLeft
-			+ document.documentElement.scrollLeft;
-           posx=posx-widVal;
-	   posy = event.clientY + document.body.scrollTop
-			+ document.documentElement.scrollTop-heightDrugProfile/2;
-           posx = posx+'px';
-           posy = posy+'px';
-       }else{
-           var rect = document.getElementById('drugProfile').getBoundingClientRect(); var xy = [rect.left + window.scrollX, rect.top + window.scrollY];
-           posx = (xy[0]+200)+'px';
-           if(xy[1]>=0)
-               posy = xy[1]+'px';
-           else
-               posy=0+'px';
-       }
-       var styleStr= {left: posx, top: posy,width: widStr};
+    function Discontinue(event, element) {
+        const id = element.id.split('_')[1];
+        const panel = document.getElementById('discontinueUI');
+        const reason = document.getElementById('disReason');
+        document.getElementById('disDrugId').value = id;
+        document.getElementById('disDrug').textContent = document.getElementById('prescrip_' + id).textContent;
+        reason.value = '';
+        document.getElementById('disComment').value = '';
+        document.getElementById('disReasonRequired').hidden = true;
+        document.getElementById('discontinueChanged').hidden = true;
 
-        var drugName = document.getElementById('prescrip_'+id).textContent;
-       var disUI=document.getElementById('discontinueUI'); disUI.style.left=styleStr.left; disUI.style.top=styleStr.top; disUI.style.width=styleStr.width;
-       document.getElementById('disDrug').textContent = drugName;
-       document.getElementById('discontinueUI').style.display="";
-       document.getElementById('disDrugId').value=id;
-       document.getElementById('discontinueChanged').hidden=true;
-
-
+        // Measure the visible dialog in the same viewport coordinates as the Discon link.
+        panel.style.display = '';
+        const link = element.getBoundingClientRect();
+        const gap = 8;
+        const left = link.left - panel.offsetWidth - gap;
+        const top = link.top + (link.height - panel.offsetHeight) / 2;
+        panel.style.left = Math.max(gap, Math.min(left, document.documentElement.clientWidth - panel.offsetWidth - gap)) + 'px';
+        panel.style.top = Math.max(gap, Math.min(top, window.innerHeight - panel.offsetHeight - gap)) + 'px';
+        reason.focus();
     }
 
     function Discontinue2(id,reason,comment,drugSpecial){
+        if (!reason || !reason.trim()) {
+            document.getElementById('disReasonRequired').hidden = false;
+            document.getElementById('disReason').focus();
+            return;
+        }
+        // The same dialog may already be open for another medication when this request returns.
+        const stillSelected = () => document.getElementById('disDrugId').value === String(id);
         var url=ctx + "/rx/deleteRx?parameterValue=Discontinue"  ;
         var demoNo='<%=patient.getDemographicNo()%>';
         var data="drugId="+encodeURIComponent(id)+"&reason="+encodeURIComponent(reason)+"&comment="+encodeURIComponent(comment)+"&demoNo="+demoNo+"&drugSpecial="+encodeURIComponent(drugSpecial)+"&rand="+ Math.floor(Math.random()*10001);
-            CarlosAjax.request(url,{method: 'post',postBody:data,onSuccess:function(transport){
+            CarlosAjax.request(url, {method: 'post', postBody: data,
+                ...(typeof afterRxChecks === 'function' && afterRxChecks.profileChangeOptions()),
+                onSuccess: function(transport) {
                   var json = null;
                   try { json = JSON.parse(transport.responseText); } catch(e) { reportRefusedRequest(); return; }
                   if (!json || String(json.id) !== String(id)) { reportRefusedRequest(); return; }
-                  document.getElementById('discontinueUI').style.display="none";
+                  if (stillSelected()) document.getElementById('discontinueUI').style.display="none";
                   document.getElementById('rxDate_'+json.id).style.textDecoration='line-through';
                   document.getElementById('reRx_'+json.id).style.textDecoration='line-through';
                   document.getElementById('del_'+json.id).style.textDecoration='line-through';
                   document.getElementById('discont_'+json.id).textContent = json.reason;
                   document.getElementById('prescrip_'+json.id).style.textDecoration='line-through';
-                  // The discontinued drug no longer counts as a current medication.
-                  updateCurrentInteractions();
+                  // A read-only pad has no save coordinator.
+                  if (typeof afterRxChecks !== 'function') updateCurrentInteractions();
                     }, onFailure: function (transport) {
                         if (transport && transport.status === 409 && transport.responseJSON
                                 && transport.responseJSON.error === 'STALE_RX_DISCONTINUE') {
-                            document.getElementById('discontinueChanged').hidden=false;
+                            if (stillSelected()) document.getElementById('discontinueChanged').hidden=false;
                         } else if (transport && transport.responseJSON
                                 && transport.responseJSON.error === 'INCOMPLETE_RX_DISCONTINUE') {
                             alert(jsMsg.discontinueIncomplete);
@@ -2425,6 +2463,7 @@ function popForm2(scriptId, saveAndPrint){
     });
 
     function updateCurrentInteractions() {
+        if (afterRxChecks && countStagedMedications() === 0) afterRxChecks.clearNotice();
         rxInteractionCheck.schedule();
     }
 
@@ -2799,12 +2838,12 @@ function addFav(randomId, brandName) {
 			}
 
 
-function removeReRxDrugId(drugId, onRemoved, onFailure) {
+function removeReRxDrugId(drugId, onRemoved, onFailure, onComplete) {
     if (drugId != null) {
         const data = "reRxDrugId=" + encodeURIComponent(drugId) + "&action=removeFromReRxDrugIdList&parameterValue=updateReRxDrug&rand=" + Math.floor(Math.random() * 10001);
         const url = ctx + "/rx/WriteScript";
         CarlosAjax.request(url, {method: 'post', parameters: data,
-            onSuccess: onRemoved, onFailure: onFailure || reportRefusedRemoval});
+            onSuccess: onRemoved, onComplete, failureTimeoutMs: 15000, onFailure: onFailure || reportRefusedRemoval});
     }
 }
 
@@ -3039,7 +3078,7 @@ function removeDrugFromReRxList(drugId) {
         const checkbox = getReRxCheckboxByUiRefId(drugId);
         if (checkbox) checkbox.checked = true;
         reportRefusedRemoval();
-    });
+    }, afterRxChecks.beginRemoval());
 }
 
 /**
@@ -3363,6 +3402,11 @@ function getReRxCheckboxByUiRefId(uiRefId) {
         return form ? form.querySelectorAll('input[name^="drugName_"]').length : 0;
     }
 
+    // The prescription form and save controls are absent for read-only users.
+    const rxSaveForm = document.getElementById('drugForm');
+    const afterRxChecks = rxSaveForm && RxSaveChecks.create(rxSaveForm,
+        document.getElementById('rxSaveStatus'), () => rxInteractionCheck.refresh(), checkAllergy);
+
     // Nothing staged: warn instead of posting an empty save (#3869). The ReRx selection is left
     // intact so the prescriber can still stage it; the server also refuses an empty save, and
     // only archives a ReRx source once its replacement is actually saved.
@@ -3376,7 +3420,7 @@ function getReRxCheckboxByUiRefId(uiRefId) {
         if (typeof validateCardProperties === 'function' && !validateCardProperties()) {
             return false;
         }
-        showUnstagedReRxConfirmation(updateSaveAllDrugsPrintContinue);
+        afterRxChecks(updateSaveAllDrugsPrintContinue, showUnstagedReRxConfirmation);
     }
 
     function updateSaveAllDrugsCheckContinue() {
@@ -3387,7 +3431,7 @@ function getReRxCheckboxByUiRefId(uiRefId) {
         if (typeof validateCardProperties === 'function' && !validateCardProperties()) {
             return false;
         }
-        showUnstagedReRxConfirmation(updateSaveAllDrugsContinue);
+        afterRxChecks(updateSaveAllDrugsContinue, showUnstagedReRxConfirmation);
     }
 
     const CONFIRMATION_MESSAGE = {
@@ -3619,7 +3663,7 @@ function getReRxCheckboxByUiRefId(uiRefId) {
         if (transport && transport.responseJSON && transport.responseJSON.error === 'RX_DRAFT_REVIEW_REQUIRED') {
             rxSaveNeedsReconciliation = false;
             alert('${carlos:forJavaScript(msg_rxDraftReviewRequired)}');
-            location.reload();
+            reopenRxPage();
         } else if (transport && transport.responseJSON
                 && /^RX_(ALREADY_SAVED|SAVED_EARLIER_VERSION)$/.test(transport.responseJSON.error)) {
             // The draft these cards were rendered from is saved, so the outcome is known. Whether

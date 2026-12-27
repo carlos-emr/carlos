@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/MappedLayout.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 245,
+    "lines": 96.66666666666667,
+    "instructions": 93.52485180118559,
+    "branches": 81.89655172413794,
+    "sourceBlob": "eec3806c27121bc23f15940fdd7c52fd1467a4a5"
+  },
+  "evidenceSha256": "8ebd2ab48861e6e56efc505efcf94ff38cb29a4e9a0fe7e9e4345ac8ddb38960"
+}

@@ -15,7 +15,10 @@
 #
 # CARLOS EMR Project
 # https://github.com/carlos-emr/carlos
-"""Refuse a CARLOS WAR that bundles an API Tomcat 11 supplies itself.
+"""Refuse Tomcat APIs, ECJ and its adapters, AspectJ, Saxon and JAXP transformer providers.
+
+The ECJ licence restriction (#7430) applies to every jar distributed in the WAR,
+including jars outside WEB-INF/lib. Tomcat supplies its own JSP compiler.
 
 Tomcat always loads jakarta.el, jakarta.servlet, jakarta.annotation and its own
 org.apache.* packages from its lib/ directory, so a copy in WEB-INF/lib is never
@@ -32,7 +35,8 @@ Usage:
     check-war-container-apis.py [--rules FILE] WAR_OR_EXPLODED_WEBAPP...
 
 Exit status: 0 clean, 1 a container API or competing implementation is
-bundled (or JSTL is missing), 2 the input or the rules file is unusable.
+bundled (including Saxon or a JAXP transformer), or JSTL is missing.
+2 means the input or the rules file is unusable.
 """
 
 import argparse
@@ -46,6 +50,8 @@ import zlib
 
 DEFAULT_RULES = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                              "fixtures", "tomcat-container-packages.json")
+COMPILER_JAR = re.compile(r"^(ecj|drools-ecj|jasperreports-jdt)(-.*)?\.jar$", re.IGNORECASE)
+COMPILER_PACKAGES = ("org/eclipse/jdt/", "org/drools/ecj/", "net/sf/jasperreports/jdt/")
 LIB = "WEB-INF/lib/"
 CLASSES = "WEB-INF/classes/"
 # A multi-release jar keeps per-JDK classes under META-INF/versions/<n>/; Tomcat
@@ -94,9 +100,37 @@ def container_package(entry, rules):
     return None
 
 
+def check_compiler(origin, entries, findings, filename=None):
+    if filename and COMPILER_JAR.fullmatch(os.path.basename(filename)):
+        findings.append(f"{origin}: forbidden Eclipse compiler or adapter jar (#7430)")
+    for entry in entries:
+        if VERSIONED.sub("", entry).startswith(COMPILER_PACKAGES):
+            findings.append(f"{origin}: forbidden Eclipse compiler or adapter entry {entry} (#7430)")
+            break
+
+
+def check_xml_providers(origin, entries, findings):
+    """Refuse bundled Saxon, XML Resolver, or competing JAXP transformer registrations anywhere in the WAR."""
+    has_saxon = False
+    has_xmlresolver = False
+    for entry in entries:
+        name = VERSIONED.sub("", entry)
+        if name.startswith("net/sf/saxon/"):
+            has_saxon = True
+        if name.startswith("org/xmlresolver/"):
+            has_xmlresolver = True
+        if name == "META-INF/services/javax.xml.transform.TransformerFactory":
+            findings.append(f"{origin}: {name} overrides the JDK transformer")
+    if has_saxon:
+        findings.append(f"{origin}: bundles net/sf/saxon/")
+    if has_xmlresolver:
+        findings.append(f"{origin}: bundles org/xmlresolver/")
+
+
 def inspect_entries(origin, entries, rules, findings, found_required):
     """Record container classes and competing service files among one archive's entries."""
     packages = set()
+    has_aspectj = False
     for entry in entries:
         package = container_package(entry, rules)
         if package:
@@ -104,8 +138,12 @@ def inspect_entries(origin, entries, rules, findings, found_required):
         if entry in rules["containerServices"]:
             findings.append(f"{origin}: {entry} installs a competing container implementation")
         name = VERSIONED.sub("", entry)
+        if name.startswith("org/aspectj/") and name.endswith(".class"):
+            has_aspectj = True
         if name in rules["requiredClasses"]:
             found_required.add(name)
+    if has_aspectj:
+        findings.append(f"{origin}: bundles prohibited org.aspectj classes (#7435)")
     for package in sorted(packages):
         findings.append(f"{origin}: bundles container package {package.rstrip('/').replace('/', '.')}")
 
@@ -135,11 +173,17 @@ def check_war_file(path, rules):
         names = war.namelist()
         classes = [name[len(CLASSES):] for name in names if name.startswith(CLASSES) and not name.endswith("/")]
         inspect_entries(f"{path}!{CLASSES}", classes, rules, findings, found_required)
+        check_compiler(f"{path}!{CLASSES}", classes, findings)
+        check_xml_providers(f"{path}!{CLASSES}", classes, findings)
         for name in names:
+            if not name.lower().endswith(".jar"):
+                continue
+            entries = jar_entries(name, read_member(war, path, name))
+            check_compiler(f"{path}!{name}", entries, findings, filename=name)
+            check_xml_providers(f"{path}!{name}", entries, findings)
             if name.startswith(LIB) and name.endswith(".jar") and "/" not in name[len(LIB):]:
                 jars += 1
-                data = read_member(war, path, name)
-                inspect_entries(f"{path}!{name}", jar_entries(name, data), rules, findings, found_required)
+                inspect_entries(f"{path}!{name}", entries, rules, findings, found_required)
     return findings, found_required, jars
 
 
@@ -154,16 +198,23 @@ def check_exploded(path, rules):
         for file in files:
             classes.append(os.path.relpath(os.path.join(root, file), classes_dir).replace(os.sep, "/"))
     inspect_entries(os.path.join(path, CLASSES), classes, rules, findings, found_required)
-    for name in sorted(os.listdir(lib_dir)):
-        if name.endswith(".jar"):
-            jars += 1
-            jar = os.path.join(lib_dir, name)
+    check_compiler(os.path.join(path, CLASSES), classes, findings)
+    check_xml_providers(os.path.join(path, CLASSES), classes, findings)
+    for root, _dirs, files in os.walk(path):
+        for name in sorted(files):
+            if not name.lower().endswith(".jar"):
+                continue
+            jar = os.path.join(root, name)
             try:
                 with open(jar, "rb") as handle:
-                    data = handle.read()
+                    entries = jar_entries(jar, handle.read())
             except OSError as exc:
                 raise UnusableInput(f"cannot read {jar}: {exc}") from exc
-            inspect_entries(jar, jar_entries(jar, data), rules, findings, found_required)
+            check_compiler(jar, entries, findings, filename=name)
+            check_xml_providers(jar, entries, findings)
+            if root == lib_dir and name.endswith(".jar"):
+                jars += 1
+                inspect_entries(jar, entries, rules, findings, found_required)
     return findings, found_required, jars
 
 
@@ -203,7 +254,8 @@ def main(argv=None):
         return 2
     if status:
         print("Container APIs belong to Tomcat: give the dependency <scope>provided</scope> "
-              "(see docs/container-provided-apis.md).", file=sys.stderr)
+              "(see docs/container-provided-apis.md). Remove ECJ and its adapters, AspectJ, "
+              "Saxon and JAXP transformer providers.", file=sys.stderr)
     return status
 
 

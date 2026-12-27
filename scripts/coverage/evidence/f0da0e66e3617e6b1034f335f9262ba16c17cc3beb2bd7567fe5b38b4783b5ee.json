@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "5def133ea11d66c42ad4c91f3bf444a4bc2b153f",
+  "comparisonSha256": "4399fa4d4afc5eb42db8df184d79cf788547b0bfa9c26ee0f1c05f15b2e8a05d",
+  "baselineCommit": "be9198676cdd88fe2605be59a846bcb4fd9e809e",
+  "baselineSourceTree": "5def133ea11d66c42ad4c91f3bf444a4bc2b153f",
+  "baselineReportSha256": "1d544cca1ccdb283d1e11015b78600e771fb314831c1f20063ebd8af1dcd5e12",
+  "baselineLane": "JDK 25 focused Rx unit, integration, and PDF suites",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java": {
+      "executableLines": 866,
+      "lines": 92.0323325635104,
+      "instructions": 92.99638989169675,
+      "branches": 79.26565874730022,
+      "sourceBlob": "d9377af1f8da70c4754c43128973f0be1bc76d59"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "executableLines": 1478,
+      "lines": 50.54127198917456,
+      "instructions": 46.421136909527625,
+      "branches": 30.20408163265306,
+      "sourceBlob": "82ee0bc364a84b8fbab2b74ed52fac8d980336bd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java": {
+      "executableLines": 53,
+      "lines": 100.0,
+      "instructions": 98.90710382513662,
+      "branches": 87.09677419354838,
+      "sourceBlob": "38047a8fb5c63c11b8df243857c5b628e931eea2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxChooseDrug2Action.java": {
+      "executableLines": 67,
+      "lines": 53.73134328358209,
+      "instructions": 52.47148288973384,
+      "branches": 43.75,
+      "sourceBlob": "60beb0b40e9f668383643b5976b895367ff39a36"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "executableLines": 2081,
+      "lines": 46.70831331090822,
+      "instructions": 46.26380766731644,
+      "branches": 36.40845070422535,
+      "sourceBlob": "43b21959cae287617653415d67c18f4c18f80558"
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/ReleaseDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 94.73684210526316,
+    "instructions": 90.94827586206897,
+    "branches": 60.0,
+    "missedLines": [
+      92,
+      93
+    ],
+    "missedBranchLines": [
+      63,
+      71,
+      88
+    ],
+    "executableLines": 38,
+    "sourceBlob": "c6c77f5e78beebb83e295bdd69f7d69a66034587"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

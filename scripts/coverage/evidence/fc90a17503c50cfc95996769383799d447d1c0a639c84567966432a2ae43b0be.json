@@ -1,0 +1,320 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7ce083add20eea1a033e7c633e99a28957df459d",
+  "comparisonSha256": "c04f4e413b8801e2a38f81b0d5bb7a50f5dc08cf0a836d6045874003567f855c",
+  "baselineCommit": "266e361f4b5c98fb1438bcf0b68041ae259baba1",
+  "baselineSourceTree": "7ce083add20eea1a033e7c633e99a28957df459d",
+  "baselineReportSha256": "67d1b9ad31dd7a63e28a05a3c0902b92f66244a7cacd3e4c53a624b24f028d90",
+  "baselineLane": "OpenJDK 25 focused clinical forms migration JaCoCo run (347 tests: ClinicalForm* unit/integration/parity, FrmRecordFactoryUnitTest, FormViewVersionValidatorUnitTest, ViewForm2ActionTest, Growth0To36FormAdapterUnitTest, RehabStudyFormsUnitTest, RehabStudyFormDaoIntegrationTest, FrmchfRecordIntegrationTest, PhoneRawReaderPolicyUnitTest)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/forms/ClinicalFormDao.java": {
+      "executableLines": 35,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "15027698850fbdb01a7d8e974706c43125a5a39d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/forms/FormVersionEdits.java": {
+      "executableLines": 17,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "cf4c1f52ef9a5bbace222899a416915cc9860527"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/ClinicalForm.java": {
+      "executableLines": 22,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 93.75,
+      "sourceBlob": "fea4adc7a55dcdf346558fdde509cc3789582f03"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/ClinicalFormService.java": {
+      "executableLines": 461,
+      "lines": 98.0477223427332,
+      "instructions": 98.91156462585035,
+      "branches": 73.17073170731707,
+      "sourceBlob": "cfc872ae46deb8d6fb155b0a8c1c6542aba7c0a4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/ClinicalFormType.java": {
+      "executableLines": 15,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3faa3733feb73cc6801e897ef1bb9243bcb75f82"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/ClinicalFormValues.java": {
+      "executableLines": 31,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c703bfd6e5cdd8ee8a0a0bd0f0dbaa4833676c0d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/ClinicalForms.java": {
+      "executableLines": 71,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4483a75e7f2823456226e38b4583038931b948a1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmConsultantRecord.java": {
+      "executableLines": 7,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9b0127fe8dcf7b1bb9338416210f0a55c96099f4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmDischargeSummaryRecord.java": {
+      "executableLines": 17,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "240d9a33440a5d35b6dd104ef305532663f23596"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmMentalHealthForm14Record.java": {
+      "executableLines": 5,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8fd8d0ed3c52b0e990ca1c1d7744ea2065834138"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmMentalHealthForm1Record.java": {
+      "executableLines": 5,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2ced0bc24fba2caf6ad6b047ef95e11895d82dfa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmMentalHealthForm42Record.java": {
+      "executableLines": 5,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c158bc50d1123fc61f5bb83e560e24ab7a338756"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmMentalHealthRecord.java": {
+      "executableLines": 5,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "34c219aeacad334bffd5a8e9fcbc04169ca073b7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java": {
+      "executableLines": 97,
+      "lines": 93.81443298969072,
+      "instructions": 95.45454545454545,
+      "branches": 100.0,
+      "sourceBlob": "e30ffe58eade76ce33d67c5a8c2dad55993d5ebe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmchfRecord.java": {
+      "executableLines": 26,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ad6ad42f74842d6ce2126e61a1f593ece20779d0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/gate/FormViewVersionValidator.java": {
+      "executableLines": 28,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "880c3b48939ec31c621bde58a610cc6b313931ff"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/BigIntClinicalForm.java": {
+      "executableLines": 26,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "944ed5cae4b6bf43fb472be08f68e7499447efe4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/ClinicalFormColumn.java": {
+      "executableLines": 5,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7b161e900295051003068175e81606e298a36a3f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/ClinicalFormEntity.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1a2b63b23ebed9a05dfe65d95f9dc778a9d45023"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormAdfV2.java": {
+      "executableLines": 87,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b7d0296c57c94bf865c5419c2f2f23ffbc9a0562"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormAlpha.java": {
+      "executableLines": 62,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0ae23ca4ecbc14fda701a4c2f7b01c8e6df6e5b6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormAnnual.java": {
+      "executableLines": 140,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e7001a327161a6550f711559ee81a1371e8ead26"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormAnnualV2.java": {
+      "executableLines": 238,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "22e19b2772a2ac939163d4d2907b586730767458"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormBCClientChartChecklist.java": {
+      "executableLines": 577,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f923de910dfbaf4206437f7f467fd3b87b43205b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormBCHP.java": {
+      "executableLines": 327,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "49dc8c9b627a959d54d812e9aad000a5248df64a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormChf.java": {
+      "executableLines": 207,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7fd8d72c543e5babe8f098d18241d9623c5f31b1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormConsult.java": {
+      "executableLines": 26,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "aec2aac574c4de0a78339685f7f034f034b85c7c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormCounseling.java": {
+      "executableLines": 27,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6919b42070616def52871e32c4c99455045c51e9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormDischargeSummary.java": {
+      "executableLines": 90,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "50d97890a9df8c3499983668ec52367af0b97e77"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormGrowthChart.java": {
+      "executableLines": 263,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f0c8ab5f2d1b9051ab9aedde6499382070c2635d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormImmunAllergy.java": {
+      "executableLines": 34,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "117f4e6bf8d92329f9fdffa051d3e911045f9223"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormMMSE.java": {
+      "executableLines": 29,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1fa077a46c7db34866a7132e3ebac907f8615388"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormMentalHealth.java": {
+      "executableLines": 80,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "28c77f6defe079551fb175a8993390adca7b4728"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormMentalHealthForm1.java": {
+      "executableLines": 69,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6fb8d521e3222e9cf189ea5556b6dce9cd195818"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormMentalHealthForm14.java": {
+      "executableLines": 21,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3e249c08dd92b3acd8e97dfe8ce15e645bbc2815"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormMentalHealthForm42.java": {
+      "executableLines": 58,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "aac9794d190cf0fa51026dac04f3723513cd3861"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormPalliativeCare.java": {
+      "executableLines": 154,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "741f375658918e2a437f26b24b3f17055b0568ee"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormPeriMenopausal.java": {
+      "executableLines": 272,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8624034bc1aabb5e93e4dd3ef55b935ec226db2d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormPositionHazard.java": {
+      "executableLines": 168,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1c0c7d9a97ca2988963bd9c6a80d249837691ae8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormReceptionAssessment.java": {
+      "executableLines": 261,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c18b50227c595ee5634b1ef1ebf1cfd94130396e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormSelfAssessment.java": {
+      "executableLines": 160,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "14f7450c7eeb58c220a938b472ab45526af9ea1d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/MentalHealthStatutoryForm.java": {
+      "executableLines": 21,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "61fb65899cf5bc85114674fe21e9a02e8aaa19ad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/ProviderlessClinicalForm.java": {
+      "executableLines": 21,
+      "lines": 95.23809523809524,
+      "instructions": 96.15384615384616,
+      "branches": 100.0,
+      "sourceBlob": "b7ec9d53b1d8e9eb2ceb31dd2832877d8adebdf3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/StandardClinicalForm.java": {
+      "executableLines": 25,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c7c062a12100660c6dd621a0cf888f760fcd69a3"
+    }
+  }
+}

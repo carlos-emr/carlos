@@ -51,6 +51,15 @@ class SigParserUnitTest {
     private static final int LONGER_THAN_READ = 9_000;
 
     @Test
+    void shouldRetainLaterDoses_whenComparingWrittenCourses() {
+        assertThat(SigParser.hasMultipleDosingSteps(null)).isFalse();
+        assertThat(SigParser.hasMultipleDosingSteps("1 tab daily for 5 days then stop")).isFalse();
+        assertThat(SigParser.hasMultipleDosingSteps("1 tab daily for 5 days then half a tab daily")).isTrue();
+        assertThat(SigParser.hasMultipleDosingSteps("1 tab daily followed by half a tab daily")).isTrue();
+        assertThat(SigParser.hasMultipleDosingSteps("x".repeat(SigText.MAX_LENGTH + 1))).isTrue();
+    }
+
+    @Test
     void shouldFillEveryField_forAStandardDirection() {
         ParsedSig answer = tablets("Take 1-2 tabs PO BID prn x 2 weeks");
 

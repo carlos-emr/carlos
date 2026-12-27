@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.prescript.data;
 
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.demographic.data.RxInformation;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -361,6 +362,233 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         source.setArchivedReason(Drug.REPRESCRIBED);
         Drug reRx = drug(2, "Synthetic X");
         assertThat(uniqueIds(source, reRx)).containsExactly(2);
+    }
+
+    @Test
+    void shouldOmitStoppedAndReplacedDosesImmediately_fromCurrentMedicationText() {
+        Drug stopped = drug(1, "Synthetic stopped");
+        stopped.setArchived(true);
+        stopped.setArchivedReason(Drug.NO_LONGER_NECESSARY);
+        stopped.setArchivedDate(new java.util.Date(System.currentTimeMillis() - 3_600_000));
+        Drug priorDose = drug(2, "Synthetic changed");
+        priorDose.setArchived(true);
+        priorDose.setArchivedReason(Drug.REPRESCRIBED);
+        priorDose.setArchivedDate(stopped.getArchivedDate());
+        Drug renewal = drug(3, "Synthetic changed");
+        renewal.setTakeMin(2);
+        renewal.setTakeMax(2);
+        renewal.setSpecial("Synthetic changed\n2 tabs once daily");
+
+        // History still has the stopped drug and both doses.
+        assertThat(uniqueIds(stopped, priorDose, renewal)).containsExactly(3, 2, 1);
+        RxInformation consultation = new RxInformation();
+        assertThat(consultation.getCurrentMedication("1001")).isEqualTo("Synthetic changed  2 tabs once daily\n");
+
+        var manager = new io.github.carlos_emr.carlos.managers.RxManagerImpl();
+        assertThat(manager.getCurrentSingleLineMedications(null, 1001))
+                .containsExactly("Synthetic changed  2 tabs once daily");
+        renewal.setArchived(true);
+        renewal.setArchivedReason(Drug.DELETED);
+        assertThat(consultation.getCurrentMedication("1001")).isEmpty();
+        assertThat(manager.getCurrentSingleLineMedications(null, 1001)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRespectCurrentVisibilityWhenAnOlderPrescriptionHasDirections(boolean hidden) {
+        Drug older = drug(1, "Synthetic X");
+        Drug renewal = drug(2, "Synthetic X");
+        renewal.setEndDate(null);
+        renewal.setSpecial(null);
+        older.setHideFromCpp(!hidden);
+        renewal.setHideFromCpp(hidden);
+        assertThat(unique(older, renewal)).singleElement().satisfies(row -> {
+            assertThat(row.getDrugId()).isEqualTo(2);
+            assertThat(row.isHideCpp()).isEqualTo(hidden);
+        });
+        older.setHideFromCpp(hidden);
+        older.setHideFromDrugProfile(!hidden);
+        renewal.setHideFromDrugProfile(hidden);
+        assertThat(uniqueIds(older, renewal)).containsExactly(2);
+    }
+
+    @Test
+    void shouldKeepTheCurrentRegimenAndSubstitutionRestriction_whenRenewalTextIsMissing() {
+        Drug older = drug(1, "Synthetic X");
+        Drug renewal = drug(2, "Synthetic X");
+        renewal.setEndDate(null);
+        renewal.setSpecial(null);
+        renewal.setNoSubs(true);
+        assertThat(uniqueIds(older, renewal)).containsExactly(2);
+        RxInformation consultation = new RxInformation();
+        assertThat(consultation.getCurrentMedication("1001")).contains("Synthetic X 10 mg Dose: 1 oral OD", "SUBSTITUTION NOT ALLOWED")
+                .doesNotContain("null", "Qty:", "1 tab");
+        older.setArchived(true);
+        assertThat(consultation.getCurrentMedication("1001")).contains("Synthetic X").doesNotContain("null", "1 tab");
+    }
+
+    @Test
+    void shouldDistinguishConcurrentRegimensWhenDirectionsAreBlank() {
+        Drug first = drug(1, "Synthetic X");
+        Drug second = drug(2, "Synthetic X");
+        first.setSpecial(null);
+        second.setSpecial(null);
+        second.setDosage("20 mg");
+        second.setTakeMax(2);
+        assertThat(uniqueIds(first, second)).containsExactly(2, 1);
+        assertThat(new RxInformation().getCurrentMedication("1001"))
+                .contains("10 mg Dose: 1 oral OD", "20 mg Dose: 1-2 oral OD");
+        assertThat(UniqueMedicationList.displayText(second)).isEqualTo("Synthetic X 20 mg Dose: 1-2 oral OD");
+    }
+
+    @Test
+    void shouldKeepAdministrationUnitsAndPartialBoundsWhenStrengthIsMissing() {
+        Drug liquid = drug(1, "Synthetic liquid");
+        liquid.setSpecial(null);
+        liquid.setDosage(null);
+        liquid.setUnit("mL");
+        liquid.setTakeMax(2);
+        assertThat(UniqueMedicationList.displayText(liquid)).contains("Dose: 1-2 mL");
+        assertThat(unique(liquid)[0].getFullOutLine()).contains("Dose: 1-2 mL");
+        liquid.setTakeMin(-1);
+        assertThat(UniqueMedicationList.displayText(liquid)).contains("Dose: max 2 mL");
+        liquid.setTakeMax(0);
+        assertThat(UniqueMedicationList.displayText(liquid)).doesNotContain("Dose:");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"null", "", " "})
+    void shouldNotUseTheCatalogueStrengthUnitForATabletCount(String storedName) {
+        Drug tablet = drug(1, "Synthetic 25 mg");
+        org.springframework.test.util.ReflectionTestUtils.setField(tablet, "customName", storedName);
+        tablet.setDrugForm("TAB");
+        tablet.setDosage(null);
+        tablet.setSpecial(null);
+        assertThat(UniqueMedicationList.displayText(tablet)).isEqualTo("Synthetic 25 mg Dose: 1 oral OD");
+        assertThat(unique(tablet)[0].getFullOutLine()).doesNotContain("1 mg").contains("Dose: 1 oral OD");
+    }
+
+    @Test
+    void shouldKeepDistinctTapersWhenTheParsedFirstStepMatches() {
+        Drug first = drug(1, "Synthetic taper");
+        Drug second = drug(2, "Synthetic taper");
+        first.setSpecial("Synthetic taper\nTake 1 tab daily for 5 days then half a tab daily");
+        second.setSpecial("Synthetic taper\nTake 1 tab daily for 5 days then half a tab twice daily");
+        assertThat(uniqueIds(first, second)).containsExactly(2, 1);
+        assertThat(new RxInformation().getCurrentMedication("1001")).contains("half a tab daily", "half a tab twice daily");
+    }
+
+    @Test
+    void countedFormAbbreviationIsADoseUnitEvenForACatalogueDrug() {
+        Drug tablet = drug(1, "Synthetic tablet");
+        tablet.setCustomName(null);
+        tablet.setDrugForm("Tablet");
+        tablet.setDosage("250");
+        tablet.setUnit("tab");
+        tablet.setSpecial(null);
+        assertThat(UniqueMedicationList.displayText(tablet)).isEqualTo("Synthetic tablet 250 Dose: 1 tab oral OD");
+    }
+
+    @Test
+    void shouldIgnorePharmacyNotesAndRepeatCountsOnOtherwiseIdenticalTapers() {
+        Drug first = drug(1, "Synthetic taper");
+        Drug second = drug(2, "Synthetic taper");
+        for (Drug row : List.of(first, second)) {
+            row.setSpecialInstruction("Pharmacy note " + row.getId());
+            row.setQuantity(null);
+            row.setRepeat(row.getId());
+            row.setSpecial("Synthetic taper\n1 tab daily then half a tab daily\n" + row.getSpecialInstruction()
+                    + "\nRepeats:" + row.getRepeat());
+        }
+        assertThat(uniqueIds(first, second)).containsExactly(2);
+    }
+
+    @Test
+    void shouldCheckExplicitlyActiveHomeMaintenanceMedicationEvenWhenMarkedPast() {
+        Drug home = drug(1, "Synthetic home medication");
+        home.setPastMed(true);
+        home.setLongTerm(true);
+        home.setRxStatus("Active");
+        home.setEndDate(null);
+        assertThat(unique(home)[0].isCurrent()).isTrue();
+        assertThat(data.getActivePrescriptionsByPatient(1001)).hasSize(1);
+        home.setEndDate(daysFromToday(-5));
+        assertThat(data.getActivePrescriptionsByPatient(1001)).hasSize(1);
+        home.setRxStatus("Suspended");
+        assertThat(data.getActivePrescriptionsByPatient(1001)).isEmpty();
+    }
+
+    @Test
+    void shouldWaitForKnownStartDay_whenCourseHasNoEndDate() {
+        Drug planned = drug(1, "Synthetic future");
+        planned.setEndDate(null);
+        planned.setRxDate(daysFromToday(1));
+        assertThat(unique(planned)[0].isCurrent()).isFalse();
+        assertThat(data.getActivePrescriptionsByPatient(1001)).isEmpty();
+        planned.setStartDateUnknown(true);
+        assertThat(unique(planned)[0].isCurrent()).isTrue();
+        planned.setStartDateUnknown(false);
+        planned.setRxDate(daysFromToday(0));
+        assertThat(unique(planned)[0].isCurrent()).isTrue();
+        assertThat(data.getActivePrescriptionsByPatient(1001)).hasSize(1);
+    }
+
+    @Test
+    void shouldKeepRegimenCurrentForChartPrinting_whenNewestCopyHasNoEndDate() {
+        Drug dated = drug(1, "Synthetic maintenance");
+        Drug undated = drug(2, "Synthetic maintenance");
+        undated.setEndDate(null);
+        assertThat(unique(dated, undated)).singleElement().satisfies(prescription -> {
+            assertThat(prescription.getDrugId()).isEqualTo(2);
+            assertThat(prescription.isCurrent()).isTrue();
+        });
+    }
+
+    @Test
+    void shouldKeepNotesAndUndatedHistoryOutOfCurrentMedications_withoutLosingHistory() {
+        Drug note = drug(1, "Synthetic note");
+        note.setCustomNote(true);
+        Drug past = drug(2, "Synthetic past");
+        past.setEndDate(null);
+        past.setPastMed(true);
+        Drug stopped = drug(3, "Synthetic stopped");
+        stopped.setEndDate(null);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(note, past, stopped));
+        for (String status : List.of("New", "Completed", "Aborted", "Suspended", "Obsolete", "Nullified", "completed", "SUSPENDED")) {
+            stopped.setRxStatus(status);
+            assertThat(new RxInformation().getCurrentMedication("1001")).as(status).isEmpty();
+            assertThat(data.getActivePrescriptionsByPatient(1001)).as(status).isEmpty();
+        }
+        assertThat(uniqueIds(note, past, stopped)).containsExactly(3, 2, 1);
+    }
+
+    @Test
+    void shouldKeepConcurrentRegimensAndActiveCourses_inCurrentMedicationText() {
+        Drug lastDay = drug(1, "Synthetic concurrent");
+        lastDay.setEndDate(daysFromToday(0));
+        Drug longTerm = drug(2, "Synthetic concurrent");
+        longTerm.setLongTerm(true);
+        longTerm.setEndDate(daysFromToday(-5));
+        longTerm.setFreqCode("BID");
+        longTerm.setSpecial("Synthetic concurrent twice daily");
+        Drug openEnded = drug(3, "Synthetic undated");
+        openEnded.setEndDate(null);
+        Drug expired = drug(4, "Synthetic expired");
+        expired.setEndDate(daysFromToday(-5));
+        Drug imported = drug(5, "Synthetic imported");
+        imported.setEndDate(daysFromToday(-5));
+        imported.setCdsCurrentness("CURRENT");
+        Drug suspended = drug(6, "Synthetic suspended");
+        suspended.setCdsCurrentness("SUSPENDED");
+        suspended.setLongTerm(true);
+        suspended.setEndDate(null);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(lastDay, longTerm, openEnded, expired, imported, suspended));
+
+        assertThat(new RxInformation().getCurrentMedication("1001").lines().toList()).satisfiesExactly(
+                line -> assertThat(line).startsWith("Synthetic imported"),
+                line -> assertThat(line).startsWith("Synthetic undated"),
+                line -> assertThat(line).isEqualTo("Synthetic concurrent twice daily"),
+                line -> assertThat(line).startsWith("Synthetic concurrent  1 tab once daily"));
     }
 
     @Test

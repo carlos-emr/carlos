@@ -36,7 +36,7 @@ import io.github.carlos_emr.carlos.commn.dao.AdmissionDaoImpl;
 import io.github.carlos_emr.carlos.demographic.cdsimport.command.CdsImportCommand;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.*;
 
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
@@ -70,7 +70,7 @@ class CdsDemographicStorageMariaDbIntegrationTest {
         assertThat(jdbc.getProperty("jdbcUrl"))
                 .matches(
                         "jdbc:(mysql|mariadb)://[^/]+/(carlos_cds_test|cds_full_test|cds_ledger_test)(\\?.*)?");
-        try (var dataSource = new BasicDataSource()) {
+        try (var dataSource = new CarlosDataSource()) {
             dataSource.setUrl(jdbc.getProperty("jdbcUrl"));
             dataSource.setUsername(jdbc.getProperty("jdbcUser"));
             dataSource.setPassword(jdbc.getProperty("jdbcPassword"));
@@ -250,7 +250,7 @@ class CdsDemographicStorageMariaDbIntegrationTest {
         assertThat(jdbc.getProperty("jdbcUrl"))
                 .matches(
                         "jdbc:(mysql|mariadb)://[^/]+/(carlos_cds_test|cds_full_test|cds_ledger_test)(\\?.*)?");
-        try (var dataSource = new BasicDataSource()) {
+        try (var dataSource = new CarlosDataSource()) {
             dataSource.setUrl(jdbc.getProperty("jdbcUrl"));
             dataSource.setUsername(jdbc.getProperty("jdbcUser"));
             dataSource.setPassword(jdbc.getProperty("jdbcPassword"));

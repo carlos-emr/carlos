@@ -412,7 +412,7 @@ public class RxPrescriptionData {
         prescription.setLongTerm(rePrescribe.getLongTerm());
         prescription.setShortTerm(rePrescribe.getShortTerm());
         prescription.setCustomNote(rePrescribe.isCustomNote());
-        prescription.setPastMed(rePrescribe.getPastMed());
+        // Past-medication and course status belong to the source, not this new course.
         prescription.setDispenseInternal(rePrescribe.isDispenseInternal());
         prescription.setPatientCompliance(rePrescribe.getPatientCompliance());
         prescription.setOutsideProviderName(rePrescribe.getOutsideProviderName());
@@ -421,7 +421,6 @@ public class RxPrescriptionData {
         prescription.setPickupDate(rePrescribe.getPickupDate());
         prescription.setPickupTime(rePrescribe.getPickupTime());
         prescription.setETreatmentType(rePrescribe.getETreatmentType());
-        prescription.setRxStatus(rePrescribe.getRxStatus());
         if (rePrescribe.getDispenseInterval() != null)
             prescription.setDispenseInterval(rePrescribe.getDispenseInterval());
         if (rePrescribe.getRefillDuration() != null) prescription.setRefillDuration(rePrescribe.getRefillDuration());
@@ -627,7 +626,7 @@ public class RxPrescriptionData {
         var dispensing = CdsImportedDispenseUnitResolver.resolveWithHistory(drugs, patient -> drugs);
         for (Drug drug : drugs) {
             Prescription p = toPrescription(drug, demographicNo, dispensing);
-            if (!p.isArchived() && !p.isDiscontinued() && p.isCurrent()) {
+            if (UniqueMedicationList.isActive(drug)) {
                 lst.add(p);
             }
         }
@@ -670,14 +669,26 @@ public class RxPrescriptionData {
      * prescription history is available separately through {@link #getPrescriptionsByPatient(int)}.
      */
     public Prescription[] getUniquePrescriptionsByPatient(int demographicNo) {
+        return getUniquePrescriptionsByPatient(demographicNo, false);
+    }
+
+    /** Current medications for consultations and flowsheets, without the history fallback. */
+    public Prescription[] getCurrentUniquePrescriptionsByPatient(int demographicNo) {
+        return getUniquePrescriptionsByPatient(demographicNo, true);
+    }
+
+    private Prescription[] getUniquePrescriptionsByPatient(int demographicNo, boolean currentOnly) {
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
         List<Prescription> result = new ArrayList<>();
         var chart = dao.findByDemographicId(demographicNo);
-        var drugs = UniqueMedicationList.select(chart);
+        var drugs = currentOnly ? UniqueMedicationList.currentForDisplay(chart) : UniqueMedicationList.select(chart);
         var dispensing = CdsImportedDispenseUnitResolver.resolveWithHistory(drugs, patient -> chart);
         for (Drug drug : drugs) {
             Prescription prescription = toPrescription(drug, demographicNo, dispensing);
             prescription.setPosition(drug.getPosition());
+            if (!io.github.carlos_emr.carlos.util.StringUtils.filled(drug.getSpecial())) {
+                prescription.chartDescription = UniqueMedicationList.displayText(drug);
+            }
             result.add(prescription);
         }
         return result.toArray(new Prescription[0]);
@@ -1903,28 +1914,12 @@ public class RxPrescriptionData {
             this.pharmacyId = pharmacyId;
         }
 
-        /*
-         * Current should contain non-expired drugs, as well as long terms drugs that are not deleted/discontinued
-         */
+        /** Keep chart and print consumers consistent with the regimen chosen by UniqueMedicationList. */
         public boolean isCurrent() {
-            if (cdsCurrentness != null) return "CURRENT".equals(cdsCurrentness) && !isArchived();
-            if (isLongTerm() && !isDiscontinued() && !isArchived()) {
-                return true;
-            }
-            boolean b = false;
-
-            try {
-                GregorianCalendar cal = new GregorianCalendar(Locale.CANADA);
-                cal.add(GregorianCalendar.DATE, -1);
-
-                if (this.getEndDate().after(cal.getTime())) {
-                    b = true;
-                }
-            } catch (Exception e) {
-                b = false;
-            }
-
-            return b;
+            if (isArchived() || isDiscontinued() || isCustomNote()) return false;
+            if (cdsCurrentness != null) return "CURRENT".equals(cdsCurrentness);
+            return UniqueMedicationList.isActiveCourse(isLongTerm(), getStartDateUnknown() ? null : getRxDate(),
+                    getEndDate(), isPastMed(), getRxStatus());
         }
 
         /** Whether this draft carries an explicitly recorded course from a prescription favorite. */
@@ -2466,6 +2461,9 @@ public class RxPrescriptionData {
             return getFullOutLine();
         }
 
+        // Only unique chart views populate this. Signed scripts must use the stored prescription text.
+        private transient String chartDescription;
+
         public String getFullOutLine() {
             String extra = "";
 
@@ -2480,7 +2478,9 @@ public class RxPrescriptionData {
                     extra += (extra.isEmpty() ? "" : "\n") + "Refill: Qty:" + (getRefillQuantity() != null ? getRefillQuantity() : "0") + " Duration:" + (getRefillDuration() != null ? getRefillDuration() : "0") + " Days";
                 }
             }
-            return (RxPrescriptionData.getFullOutLine(getSpecial() + "\n" + extra));
+            String description = chartDescription == null ? getSpecial() : chartDescription;
+            if (StringUtils.isBlank(description)) return "";
+            return RxPrescriptionData.getFullOutLine(description + "\n" + extra);
         }
 
         public String getDosageDisplay() {

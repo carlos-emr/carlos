@@ -7,7 +7,6 @@
 	<property name="ireport.encoding" value="UTF-8" />
 	<import>net.sf.jasperreports.engine.*</import>
 	<import>java.util.*</import>
-	<import>net.sf.jasperreports.engine.images.*</import>
 	<import>net.sf.jasperreports.engine.data.*</import>
 	<!-- Bundle the measuring/export font: host SansSerif metrics can clip every 12pt value in these rows. -->
 	<style name="statementFont" default="true" fontName="DejaVu Sans" />

@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.webserv.rest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -38,7 +37,7 @@ import java.util.stream.Stream;
 import jakarta.ws.rs.client.Entity;
 import jakarta.ws.rs.core.Response;
 
-import org.apache.cxf.jaxrs.client.WebClient;
+import io.github.carlos_emr.carlos.test.base.RestTestClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,6 +48,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.springframework.aop.config.AopConfigUtils;
 import org.springframework.aop.support.AopUtils;
+import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.support.GenericApplicationContext;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -68,11 +68,9 @@ import io.github.carlos_emr.carlos.webserv.rest.util.WebServiceLoggingAdvice;
  * served by {@link ScheduleService} the way production publishes it: a singleton behind the CGLIB
  * proxy Spring builds for {@link WebServiceLoggingAdvice}.
  *
- * <p>{@link ScheduleServiceEndpointTest} publishes a plain {@code new ScheduleService()}. CXF
- * injects a {@code @Context} field into the object it is given, which for a proxied resource is the
- * proxy and not the target the resource method runs on. A resource that read the header through
- * such a field passed there and ignored the header on every deployed request; this suite fails for
- * it.</p>
+ * <p>{@link ScheduleServiceEndpointTest} publishes a plain {@code new ScheduleService()}.
+ * This suite verifies that the target sees the same request headers when Jersey dispatches
+ * through the Spring proxy. Earlier field injection left the headers on the proxy alone.</p>
  */
 @Tag("unit")
 @Tag("endpoint")
@@ -99,10 +97,11 @@ class ScheduleServiceProxiedWriteModeEndpointTest extends CarlosRestTestBase {
         injectDependency(service, "securityInfoManager", securityInfoManager);
 
         context = new GenericApplicationContext();
-        // What <aop:aspectj-autoproxy proxy-target-class="true"/> registers in applicationContext.xml.
-        AopConfigUtils.registerAspectJAnnotationAutoProxyCreatorIfNecessary(context);
+        // What <tx:annotation-driven proxy-target-class="true"/> registers in applicationContext.xml.
+        AopConfigUtils.registerAutoProxyCreatorIfNecessary(context);
         AopConfigUtils.forceAutoProxyCreatorToUseClassProxying(context);
-        context.registerBean(WebServiceLoggingAdvice.class);
+        context.registerBean(WebServiceLoggingAdvice.class,
+                definition -> definition.setRole(BeanDefinition.ROLE_INFRASTRUCTURE));
         context.registerBean("scheduleService", ScheduleService.class, () -> service);
         context.refresh();
 
@@ -140,24 +139,19 @@ class ScheduleServiceProxiedWriteModeEndpointTest extends CarlosRestTestBase {
     }
 
     private Response post(String route, String editVersionField, String... modes) {
-        WebClient request = request().path(route);
-        if (modes.length > 0) {
-            request.header(HEADER, (Object[]) modes);
-        }
+        RestTestClient request = request().path(route);
+        for (String mode : modes) request.header(HEADER, mode);
         return request.post(Entity.json("{\"id\":42," + editVersionField + "\"status\":\"new\"}"));
     }
 
-    /**
-     * One array entry is one header line. A line repeating the same value cannot be sent from here:
-     * the CXF test client drops a value it already holds. {@link ScheduleServiceUnitTest} covers the
-     * list the resource is handed in that case.
-     */
+    /** Each entry represents a separate header line, including duplicate values. */
     static Stream<Arguments> invalidModeSelections() {
         return updateRoutes().flatMap(route -> Stream.of(
                 Arguments.of(route, new String[] {"bogus"}),
                 Arguments.of(route, new String[] {""}),
                 Arguments.of(route, new String[] {"GUARDED"}),
                 Arguments.of(route, new String[] {"guarded,legacy-echo"}),
+                Arguments.of(route, new String[] {"guarded", "guarded"}),
                 Arguments.of(route, new String[] {"guarded", "legacy-echo"})));
     }
 

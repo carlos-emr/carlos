@@ -51,7 +51,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportActorDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportJobDocumentDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionInitializer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import jakarta.persistence.EntityManagerFactory;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -136,7 +136,7 @@ class CdsReviewAcceptanceMariaDbIntegrationTest {
 
     @TempDir Path directory;
     private AnnotationConfigApplicationContext context;
-    private OscarTrackingBasicDataSource dataSource;
+    private CarlosDataSource dataSource;
     private JdbcTemplate sql;
     private CdsImportLedgerService ledger;
     private CdsImportReviewService reviews;
@@ -156,7 +156,7 @@ class CdsReviewAcceptanceMariaDbIntegrationTest {
         }
         assertThat(jdbc.getProperty("ownedDisposableDatabase")).isEqualTo("true");
         assertThat(jdbc.getProperty("jdbcUrl", "")).matches("jdbc:(mysql|mariadb)://[^/]+/carlos_cds_test(?:\\?.*)?");
-        dataSource = new OscarTrackingBasicDataSource();
+        dataSource = new CarlosDataSource();
         dataSource.setDriverClassName("org.mariadb.jdbc.Driver");
         dataSource.setUrl(jdbc.getProperty("jdbcUrl"));
         dataSource.setUsername(jdbc.getProperty("jdbcUser"));

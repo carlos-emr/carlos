@@ -1,0 +1,1961 @@
+{
+  "scope": "Disposable synthetic Ontario fixtures. Galaxy OSCAR 19 build 5036 and 5040 packaged Ontario schema, stock CARLOS d09, Java 25 Maven candidate C7. No eForms. Hot installation was tested on the synthetic BC fixture. Five additional questionnaire journeys and both complex forms have separate summaries. The older hot installation example for Falls uses candidate 4. Treatment Preference and the restart check for Falls use candidate 7.",
+  "sha256": {
+    "oscar_war": "0caf2a0cbfd2a34d6224677115de9c737068dcd82fe5dc6d086abe205828da17",
+    "stock_war": "f4d84411e84b42f79156d4e736f95b8d831c428a026926bf841c97ab43715328",
+    "candidate_war": "6033fe25a213b0b4961b1802a2e0e6c383096cf8096538e8533ca1262afcd280",
+    "migration": "616e3a6e0676eb014c069d35c0e78b8589f4d9039565ad1fcb7054a15250cccd"
+  },
+  "candidate": 7,
+  "forms": {
+    "falls-history": {
+      "oscar": {
+        "completed": true,
+        "failure": null,
+        "browser_errors": 0,
+        "reads": 13,
+        "release_keys": [],
+        "display_mismatch_by_step": {
+          "create-redisplay": [
+            "fallenLast12MY",
+            "injuredY",
+            "medAttnY",
+            "hospitalizedN",
+            "limitActY"
+          ],
+          "reopen": [
+            "fallenLast12MY",
+            "injuredY",
+            "medAttnY",
+            "hospitalizedN",
+            "limitActY"
+          ],
+          "edit-redisplay": [
+            "fallenLast12MNotRemember",
+            "limitActN"
+          ],
+          "reopen-edited": [
+            "fallenLast12MNotRemember",
+            "limitActN"
+          ],
+          "history-first": [
+            "fallenLast12MY",
+            "injuredY",
+            "medAttnY",
+            "hospitalizedN",
+            "limitActY"
+          ],
+          "history-second": [
+            "fallenLast12MNotRemember",
+            "limitActN"
+          ]
+        },
+        "history_editable_controls": [
+          11,
+          11
+        ],
+        "writes": [
+          {
+            "step": "empty-save",
+            "status": 200,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": false,
+            "receipt": null
+          },
+          {
+            "step": "create",
+            "status": 200,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": false,
+            "receipt": null
+          },
+          {
+            "step": "edit",
+            "status": 200,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": false,
+            "receipt": null
+          }
+        ],
+        "print": {
+          "called": 1,
+          "pages": 1,
+          "missing": []
+        },
+        "fall-conflict": {
+          "dualBeforeSave": true,
+          "dialogs": [
+            {
+              "step": "fall-conflict",
+              "kind": "other",
+              "type": "alert"
+            }
+          ],
+          "invalid": 2
+        },
+        "limit-conflict": {
+          "dualBeforeSave": true,
+          "dialogs": [
+            {
+              "step": "limit-conflict",
+              "kind": "other",
+              "type": "alert"
+            }
+          ],
+          "invalid": 2
+        },
+        "dialogs": [
+          "empty-exit/incomplete/confirm",
+          "one-exit/incomplete/confirm",
+          "two-exit/other/confirm",
+          "fall-conflict/other/alert",
+          "limit-conflict/other/alert",
+          "empty-save/save/confirm",
+          "create/save/confirm",
+          "edit/save/confirm"
+        ],
+        "group_rejections": 2
+      },
+      "stock": {
+        "completed": true,
+        "failure": null,
+        "browser_errors": 0,
+        "reads": 13,
+        "release_keys": [],
+        "display_mismatch_by_step": {},
+        "history_editable_controls": [
+          11,
+          11
+        ],
+        "writes": [
+          {
+            "step": "empty-save",
+            "status": 302,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": true,
+            "receipt": null
+          },
+          {
+            "step": "create",
+            "status": 302,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": true,
+            "receipt": null
+          },
+          {
+            "step": "edit",
+            "status": 302,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": true,
+            "receipt": null
+          }
+        ],
+        "print": {
+          "called": 1,
+          "pages": 1,
+          "missing": []
+        },
+        "fall-conflict": {
+          "dualBeforeSave": true,
+          "dialogs": [
+            {
+              "step": "fall-conflict",
+              "kind": "other",
+              "type": "alert"
+            }
+          ],
+          "invalid": 2
+        },
+        "limit-conflict": {
+          "dualBeforeSave": true,
+          "dialogs": [
+            {
+              "step": "limit-conflict",
+              "kind": "other",
+              "type": "alert"
+            }
+          ],
+          "invalid": 2
+        },
+        "dialogs": [
+          "empty-exit/incomplete/confirm",
+          "one-exit/incomplete/confirm",
+          "two-exit/other/confirm",
+          "fall-conflict/other/alert",
+          "limit-conflict/other/alert",
+          "empty-save/save/confirm",
+          "create/save/confirm",
+          "edit/save/confirm"
+        ],
+        "group_rejections": 2
+      },
+      "mvc": {
+        "completed": true,
+        "failure": null,
+        "browser_errors": 0,
+        "reads": 13,
+        "release_keys": [
+          "falls-history:legacy"
+        ],
+        "display_mismatch_by_step": {},
+        "history_editable_controls": [
+          0,
+          0
+        ],
+        "writes": [
+          {
+            "step": "empty-save",
+            "status": 302,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": true,
+            "receipt": true
+          },
+          {
+            "step": "create",
+            "status": 302,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": true,
+            "receipt": true
+          },
+          {
+            "step": "edit",
+            "status": 302,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": true,
+            "receipt": true
+          }
+        ],
+        "print": {
+          "called": 1,
+          "pages": 1,
+          "missing": []
+        },
+        "retries": {
+          "exact": 302,
+          "sameVersion": true,
+          "differentAnswers": 409,
+          "duplicateField": 400,
+          "unchanged": true
+        },
+        "fall-conflict": {
+          "dualBeforeSave": true,
+          "dialogs": [
+            {
+              "step": "fall-conflict",
+              "kind": "other",
+              "type": "alert"
+            }
+          ],
+          "invalid": 2
+        },
+        "limit-conflict": {
+          "dualBeforeSave": true,
+          "dialogs": [
+            {
+              "step": "limit-conflict",
+              "kind": "other",
+              "type": "alert"
+            }
+          ],
+          "invalid": 2
+        },
+        "dialogs": [
+          "empty-exit/incomplete/confirm",
+          "one-exit/incomplete/confirm",
+          "two-exit/other/confirm",
+          "fall-conflict/other/alert",
+          "limit-conflict/other/alert",
+          "empty-save/save/confirm",
+          "create/save/confirm",
+          "edit/save/confirm"
+        ],
+        "group_rejections": 2
+      },
+      "different_pixels_vs_stock_768x768": {
+        "blank": 0,
+        "create-entered": 0,
+        "edit-entered": 0
+      },
+      "different_pixels_vs_stock_larger": 0,
+      "larger_size": [
+        1280,
+        960
+      ]
+    },
+    "risk-assessment": {
+      "oscar": {
+        "completed": true,
+        "failure": null,
+        "browser_errors": 0,
+        "reads": 13,
+        "release_keys": [],
+        "display_mismatch_by_step": {
+          "imported-history": [
+            "healthVG",
+            "diabetesY"
+          ],
+          "imported-edit": [
+            "healthVG",
+            "diabetesY"
+          ],
+          "create-redisplay": [
+            "healthEx",
+            "stayInHosp1",
+            "visitPhy2Or3",
+            "diabetesY",
+            "heartDiseaseN",
+            "anginaPectorisY",
+            "myocardialInfarctionN",
+            "anyHeartAttackY",
+            "relativeTakeCareN"
+          ],
+          "reopen": [
+            "healthEx",
+            "stayInHosp1",
+            "visitPhy2Or3",
+            "diabetesY",
+            "heartDiseaseN",
+            "anginaPectorisY",
+            "myocardialInfarctionN",
+            "anyHeartAttackY",
+            "relativeTakeCareN"
+          ],
+          "edit-redisplay": [
+            "healthP",
+            "stayInHospNo",
+            "visitPhyMore3",
+            "diabetesN",
+            "heartDiseaseY",
+            "anginaPectorisN",
+            "myocardialInfarctionY",
+            "anyHeartAttackN",
+            "relativeTakeCareY"
+          ],
+          "reopen-edited": [
+            "healthP",
+            "stayInHospNo",
+            "visitPhyMore3",
+            "diabetesN",
+            "heartDiseaseY",
+            "anginaPectorisN",
+            "myocardialInfarctionY",
+            "anyHeartAttackN",
+            "relativeTakeCareY"
+          ],
+          "history-first": [
+            "healthEx",
+            "stayInHosp1",
+            "visitPhy2Or3",
+            "diabetesY",
+            "heartDiseaseN",
+            "anginaPectorisY",
+            "myocardialInfarctionN",
+            "anyHeartAttackY",
+            "relativeTakeCareN"
+          ],
+          "history-second": [
+            "healthP",
+            "stayInHospNo",
+            "visitPhyMore3",
+            "diabetesN",
+            "heartDiseaseY",
+            "anginaPectorisN",
+            "myocardialInfarctionY",
+            "anyHeartAttackN",
+            "relativeTakeCareY"
+          ]
+        },
+        "history_editable_controls": [
+          25,
+          25
+        ],
+        "writes": [
+          {
+            "step": "create",
+            "status": 200,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": false,
+            "receipt": null
+          },
+          {
+            "step": "edit",
+            "status": 200,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": false,
+            "receipt": null
+          }
+        ],
+        "print": {
+          "called": 1,
+          "pages": 1,
+          "missing": []
+        },
+        "identities": {
+          "blank": {
+            "dob": true,
+            "sex": true,
+            "hiddenDOB": true,
+            "hiddenSex": true
+          },
+          "imported-history": {
+            "dob": true,
+            "sex": true,
+            "hiddenDOB": true,
+            "hiddenSex": true
+          },
+          "imported-edit": {
+            "dob": true,
+            "sex": true,
+            "hiddenDOB": true,
+            "hiddenSex": true
+          }
+        },
+        "unchangedImportedIdentity": "1",
+        "persistedIdentity": "2",
+        "dialogs": [
+          "empty-exit/incomplete/confirm",
+          "exit-8/incomplete/confirm",
+          "exit-9/other/confirm",
+          "group-1-conflict/other/alert",
+          "group-2-conflict/other/alert",
+          "group-3-conflict/other/alert",
+          "group-4-conflict/other/alert",
+          "group-5-conflict/other/alert",
+          "group-6-conflict/other/alert",
+          "group-7-conflict/other/alert",
+          "group-8-conflict/other/alert",
+          "group-9-conflict/other/alert",
+          "create/save/confirm",
+          "edit/save/confirm"
+        ],
+        "group_rejections": 9
+      },
+      "stock": {
+        "completed": true,
+        "failure": null,
+        "browser_errors": 0,
+        "reads": 13,
+        "release_keys": [],
+        "display_mismatch_by_step": {},
+        "history_editable_controls": [
+          25,
+          25
+        ],
+        "writes": [
+          {
+            "step": "create",
+            "status": 302,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": true,
+            "receipt": null
+          },
+          {
+            "step": "edit",
+            "status": 302,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": true,
+            "receipt": null
+          }
+        ],
+        "print": {
+          "called": 1,
+          "pages": 1,
+          "missing": []
+        },
+        "identities": {
+          "blank": {
+            "dob": true,
+            "sex": true,
+            "hiddenDOB": true,
+            "hiddenSex": true
+          },
+          "imported-history": {
+            "dob": true,
+            "sex": true,
+            "hiddenDOB": true,
+            "hiddenSex": true
+          },
+          "imported-edit": {
+            "dob": true,
+            "sex": true,
+            "hiddenDOB": true,
+            "hiddenSex": true
+          }
+        },
+        "unchangedImportedIdentity": "1",
+        "persistedIdentity": "2",
+        "dialogs": [
+          "empty-exit/incomplete/confirm",
+          "exit-8/incomplete/confirm",
+          "exit-9/other/confirm",
+          "group-1-conflict/other/alert",
+          "group-2-conflict/other/alert",
+          "group-3-conflict/other/alert",
+          "group-4-conflict/other/alert",
+          "group-5-conflict/other/alert",
+          "group-6-conflict/other/alert",
+          "group-7-conflict/other/alert",
+          "group-8-conflict/other/alert",
+          "group-9-conflict/other/alert",
+          "create/save/confirm",
+          "edit/save/confirm"
+        ],
+        "group_rejections": 9
+      },
+      "mvc": {
+        "completed": true,
+        "failure": null,
+        "browser_errors": 0,
+        "reads": 13,
+        "release_keys": [
+          "risk-assessment:legacy"
+        ],
+        "display_mismatch_by_step": {},
+        "history_editable_controls": [
+          0,
+          0
+        ],
+        "writes": [
+          {
+            "step": "create",
+            "status": 302,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": true,
+            "receipt": true
+          },
+          {
+            "step": "edit",
+            "status": 302,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": true,
+            "receipt": true
+          }
+        ],
+        "print": {
+          "called": 1,
+          "pages": 1,
+          "missing": []
+        },
+        "identities": {
+          "blank": {
+            "dob": true,
+            "sex": true,
+            "hiddenDOB": true,
+            "hiddenSex": true
+          },
+          "imported-history": {
+            "dob": true,
+            "sex": true,
+            "hiddenDOB": true,
+            "hiddenSex": true
+          },
+          "imported-edit": {
+            "dob": true,
+            "sex": true,
+            "hiddenDOB": true,
+            "hiddenSex": true
+          }
+        },
+        "unchangedImportedIdentity": "1",
+        "persistedIdentity": "2",
+        "dialogs": [
+          "empty-exit/incomplete/confirm",
+          "exit-8/incomplete/confirm",
+          "exit-9/other/confirm",
+          "group-1-conflict/other/alert",
+          "group-2-conflict/other/alert",
+          "group-3-conflict/other/alert",
+          "group-4-conflict/other/alert",
+          "group-5-conflict/other/alert",
+          "group-6-conflict/other/alert",
+          "group-7-conflict/other/alert",
+          "group-8-conflict/other/alert",
+          "group-9-conflict/other/alert",
+          "create/save/confirm",
+          "edit/save/confirm"
+        ],
+        "group_rejections": 9
+      },
+      "different_pixels_vs_stock_768x768": {
+        "blank": 0,
+        "create-entered": 0,
+        "edit-entered": 0
+      },
+      "different_pixels_vs_stock_larger": 0,
+      "larger_size": [
+        1280,
+        960
+      ]
+    },
+    "walk": {
+      "oscar": {
+        "completed": true,
+        "failure": null,
+        "browser_errors": 0,
+        "reads": 9,
+        "release_keys": [],
+        "display_mismatch_by_step": {
+          "create-redisplay": [
+            "Q1FullTandem10",
+            "Q3LessThan16s"
+          ],
+          "reopen": [
+            "Q1FullTandem10",
+            "Q3LessThan16s"
+          ],
+          "edit-redisplay": [
+            "Q3Cmt",
+            "Q1SideBySide10",
+            "Q3LessThan11s"
+          ],
+          "reopen-edited": [
+            "Q3Cmt",
+            "Q1SideBySide10",
+            "Q3LessThan11s"
+          ],
+          "history-first": [
+            "Q1FullTandem10",
+            "Q3LessThan16s"
+          ],
+          "history-second": [
+            "Q3Cmt",
+            "Q1SideBySide10",
+            "Q3LessThan11s"
+          ]
+        },
+        "history_editable_controls": [
+          16,
+          16
+        ],
+        "writes": [
+          {
+            "step": "create",
+            "status": 200,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": false,
+            "receipt": null
+          },
+          {
+            "step": "edit",
+            "status": 200,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": false,
+            "receipt": null
+          }
+        ],
+        "print": {
+          "called": 1,
+          "pages": 1,
+          "missing": [
+            "Q3Cmt"
+          ]
+        },
+        "dialogs": [
+          "create/save/confirm",
+          "edit/save/confirm"
+        ],
+        "group_rejections": 0
+      },
+      "stock": {
+        "completed": true,
+        "failure": null,
+        "browser_errors": 0,
+        "reads": 9,
+        "release_keys": [],
+        "display_mismatch_by_step": {
+          "edit-redisplay": [
+            "Q3Cmt"
+          ],
+          "reopen-edited": [
+            "Q3Cmt"
+          ],
+          "history-second": [
+            "Q3Cmt"
+          ]
+        },
+        "history_editable_controls": [
+          16,
+          16
+        ],
+        "writes": [
+          {
+            "step": "create",
+            "status": 302,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": true,
+            "receipt": null
+          },
+          {
+            "step": "edit",
+            "status": 302,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": true,
+            "receipt": null
+          }
+        ],
+        "print": {
+          "called": 1,
+          "pages": 1,
+          "missing": [
+            "Q3Cmt"
+          ]
+        },
+        "dialogs": [
+          "create/save/confirm",
+          "edit/save/confirm"
+        ],
+        "group_rejections": 0
+      },
+      "mvc": {
+        "completed": true,
+        "failure": null,
+        "browser_errors": 0,
+        "reads": 9,
+        "release_keys": [
+          "2minwalk:legacy"
+        ],
+        "display_mismatch_by_step": {},
+        "history_editable_controls": [
+          0,
+          0
+        ],
+        "writes": [
+          {
+            "step": "create",
+            "status": 302,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": true,
+            "receipt": true
+          },
+          {
+            "step": "edit",
+            "status": 302,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": true,
+            "receipt": true
+          }
+        ],
+        "print": {
+          "called": 1,
+          "pages": 1,
+          "missing": []
+        },
+        "dialogs": [
+          "create/save/confirm",
+          "edit/save/confirm"
+        ],
+        "group_rejections": 0
+      },
+      "different_pixels_vs_stock_768x768": {
+        "blank": 0,
+        "create-entered": 0,
+        "edit-entered": 0
+      }
+    },
+    "internet-access": {
+      "oscar": {
+        "completed": true,
+        "failure": null,
+        "browser_errors": 0,
+        "reads": 9,
+        "release_keys": [],
+        "display_mismatch_by_step": {
+          "create-redisplay": [
+            "computerY",
+            "internetY",
+            "internetHome",
+            "internetOther",
+            "infoY"
+          ],
+          "reopen": [
+            "computerY",
+            "internetY",
+            "internetHome",
+            "internetOther",
+            "infoY"
+          ],
+          "edit-redisplay": [
+            "internetOtherTx",
+            "computerY",
+            "internetY",
+            "internetWork",
+            "internetOther",
+            "infoN"
+          ],
+          "reopen-edited": [
+            "internetOtherTx",
+            "computerY",
+            "internetY",
+            "internetWork",
+            "internetOther",
+            "infoN"
+          ],
+          "history-first": [
+            "computerY",
+            "internetY",
+            "internetHome",
+            "internetOther",
+            "infoY"
+          ],
+          "history-second": [
+            "internetOtherTx",
+            "computerY",
+            "internetY",
+            "internetWork",
+            "internetOther",
+            "infoN"
+          ]
+        },
+        "history_editable_controls": [
+          12,
+          12
+        ],
+        "writes": [
+          {
+            "step": "create",
+            "status": 200,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": false,
+            "receipt": null
+          },
+          {
+            "step": "edit",
+            "status": 200,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": false,
+            "receipt": null
+          }
+        ],
+        "print": {
+          "called": 1,
+          "pages": 1,
+          "missing": [
+            "internetOtherTx"
+          ]
+        },
+        "dialogs": [
+          "create/save/confirm",
+          "edit/save/confirm"
+        ],
+        "group_rejections": 0
+      },
+      "stock": {
+        "completed": true,
+        "failure": null,
+        "browser_errors": 0,
+        "reads": 9,
+        "release_keys": [],
+        "display_mismatch_by_step": {
+          "edit-redisplay": [
+            "internetOtherTx"
+          ],
+          "reopen-edited": [
+            "internetOtherTx"
+          ],
+          "history-second": [
+            "internetOtherTx"
+          ]
+        },
+        "history_editable_controls": [
+          12,
+          12
+        ],
+        "writes": [
+          {
+            "step": "create",
+            "status": 302,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": true,
+            "receipt": null
+          },
+          {
+            "step": "edit",
+            "status": 302,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": true,
+            "receipt": null
+          }
+        ],
+        "print": {
+          "called": 1,
+          "pages": 1,
+          "missing": [
+            "internetOtherTx"
+          ]
+        },
+        "dialogs": [
+          "create/save/confirm",
+          "edit/save/confirm"
+        ],
+        "group_rejections": 0
+      },
+      "mvc": {
+        "completed": true,
+        "failure": null,
+        "browser_errors": 0,
+        "reads": 9,
+        "release_keys": [
+          "internet-access:legacy"
+        ],
+        "display_mismatch_by_step": {},
+        "history_editable_controls": [
+          0,
+          0
+        ],
+        "writes": [
+          {
+            "step": "create",
+            "status": 302,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": true,
+            "receipt": true
+          },
+          {
+            "step": "edit",
+            "status": 302,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": true,
+            "receipt": true
+          }
+        ],
+        "print": {
+          "called": 1,
+          "pages": 1,
+          "missing": []
+        },
+        "dialogs": [
+          "create/save/confirm",
+          "edit/save/confirm"
+        ],
+        "group_rejections": 0
+      },
+      "different_pixels_vs_stock_768x768": {
+        "blank": 0,
+        "create-entered": 0,
+        "edit-entered": 0
+      }
+    },
+    "treatment-preference": {
+      "oscar": {
+        "completed": true,
+        "failure": null,
+        "browser_errors": 0,
+        "reads": 9,
+        "release_keys": [],
+        "display_mismatch_by_step": {
+          "create-redisplay": [
+            "treatmentGr"
+          ],
+          "reopen": [
+            "treatmentGr"
+          ],
+          "edit-redisplay": [
+            "controlGr"
+          ],
+          "reopen-edited": [
+            "controlGr"
+          ],
+          "history-first": [
+            "treatmentGr"
+          ],
+          "history-second": [
+            "controlGr"
+          ]
+        },
+        "history_editable_controls": [
+          3,
+          3
+        ],
+        "writes": [
+          {
+            "step": "create",
+            "status": 200,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": false,
+            "receipt": null
+          },
+          {
+            "step": "edit",
+            "status": 200,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": false,
+            "receipt": null
+          }
+        ],
+        "print": {
+          "called": 1,
+          "pages": 1,
+          "missing": []
+        },
+        "dialogs": [
+          "create/save/confirm",
+          "edit/save/confirm"
+        ],
+        "group_rejections": 0
+      },
+      "stock": {
+        "completed": true,
+        "failure": null,
+        "browser_errors": 0,
+        "reads": 9,
+        "release_keys": [],
+        "display_mismatch_by_step": {},
+        "history_editable_controls": [
+          3,
+          3
+        ],
+        "writes": [
+          {
+            "step": "create",
+            "status": 302,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": true,
+            "receipt": null
+          },
+          {
+            "step": "edit",
+            "status": 302,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": true,
+            "receipt": null
+          }
+        ],
+        "print": {
+          "called": 1,
+          "pages": 1,
+          "missing": []
+        },
+        "dialogs": [
+          "create/save/confirm",
+          "edit/save/confirm"
+        ],
+        "group_rejections": 0
+      },
+      "mvc": {
+        "completed": true,
+        "failure": null,
+        "browser_errors": 0,
+        "reads": 9,
+        "release_keys": [
+          "treatment-preference:legacy"
+        ],
+        "display_mismatch_by_step": {},
+        "history_editable_controls": [
+          0,
+          0
+        ],
+        "writes": [
+          {
+            "step": "create",
+            "status": 302,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": true,
+            "receipt": true
+          },
+          {
+            "step": "edit",
+            "status": 302,
+            "inserted": 1,
+            "prior_unchanged": true,
+            "stored_mismatch": [],
+            "study": true,
+            "provider": true,
+            "csrf": true,
+            "receipt": true
+          }
+        ],
+        "print": {
+          "called": 1,
+          "pages": 1,
+          "missing": []
+        },
+        "dialogs": [
+          "create/save/confirm",
+          "edit/save/confirm"
+        ],
+        "group_rejections": 0
+      },
+      "different_pixels_vs_stock_768x768": {
+        "blank": 0,
+        "create-entered": 0,
+        "edit-entered": 0
+      }
+    }
+  },
+  "additional": {
+    "activation/falls-history": {
+      "completed": true,
+      "failure": null,
+      "browser_errors": 0,
+      "reads": 8,
+      "release_keys": [
+        "falls-history:legacy"
+      ],
+      "display_mismatch_by_step": {},
+      "history_editable_controls": [],
+      "writes": [
+        {
+          "step": "legacy",
+          "status": 302,
+          "inserted": 1,
+          "prior_unchanged": true,
+          "stored_mismatch": [],
+          "study": true,
+          "provider": true,
+          "csrf": true,
+          "receipt": null
+        },
+        {
+          "step": "mounted",
+          "status": 302,
+          "inserted": 1,
+          "prior_unchanged": true,
+          "stored_mismatch": [],
+          "study": true,
+          "provider": true,
+          "csrf": true,
+          "receipt": true
+        }
+      ],
+      "print": null,
+      "legacyReplay": {
+        "status": 409,
+        "unchanged": true
+      },
+      "newWindow": {
+        "status": 200,
+        "active": true
+      },
+      "dialogs": [
+        "legacy/save/confirm",
+        "mounted/save/confirm"
+      ],
+      "group_rejections": 0,
+      "candidate": 4
+    },
+    "verified-history/falls-history": {
+      "completed": true,
+      "failure": null,
+      "browser_errors": 0,
+      "reads": 4,
+      "release_keys": [
+        "falls-history:legacy"
+      ],
+      "display_mismatch_by_step": {},
+      "history_editable_controls": [
+        0,
+        0
+      ],
+      "writes": [],
+      "print": null,
+      "allRowsUnchanged": true,
+      "printed": [
+        {
+          "id": "5",
+          "called": 1,
+          "pages": 1,
+          "missing": [],
+          "checked": 5
+        },
+        {
+          "id": "6",
+          "called": 1,
+          "pages": 1,
+          "missing": [],
+          "checked": 2
+        }
+      ],
+      "dialogs": [],
+      "group_rejections": 0,
+      "candidate": 7
+    },
+    "verified-history/walk": {
+      "completed": true,
+      "failure": null,
+      "browser_errors": 0,
+      "reads": 6,
+      "release_keys": [
+        "2minwalk-o19:5036",
+        "2minwalk:legacy"
+      ],
+      "display_mismatch_by_step": {},
+      "history_editable_controls": [
+        0,
+        0,
+        0
+      ],
+      "writes": [],
+      "print": null,
+      "allRowsUnchanged": true,
+      "printed": [
+        {
+          "id": "905005",
+          "called": 1,
+          "pages": 1,
+          "missing": [],
+          "checked": 2
+        },
+        {
+          "id": "905006",
+          "called": 1,
+          "pages": 1,
+          "missing": [],
+          "checked": 2
+        },
+        {
+          "id": "905007",
+          "called": 1,
+          "pages": 1,
+          "missing": [],
+          "checked": 2
+        }
+      ],
+      "dialogs": [],
+      "group_rejections": 0,
+      "candidate": 7
+    },
+    "reload/falls-history": {
+      "completed": true,
+      "failure": null,
+      "browser_errors": 3,
+      "reads": 3,
+      "release_keys": [
+        "falls-history:legacy"
+      ],
+      "display_mismatch_by_step": {},
+      "history_editable_controls": [],
+      "writes": [],
+      "print": null,
+      "rejections": [
+        {
+          "name": "absent-package",
+          "status": 503,
+          "fallback": false,
+          "visible": true
+        },
+        {
+          "name": "digest-mismatch",
+          "status": 503,
+          "fallback": false,
+          "visible": true
+        },
+        {
+          "name": "malformed-manifest",
+          "status": 503,
+          "fallback": false,
+          "visible": true
+        }
+      ],
+      "allRowsUnchanged": true,
+      "dialogs": [],
+      "group_rejections": 0,
+      "candidate": 7
+    },
+    "concurrent": {
+      "completed": true,
+      "failure": null,
+      "browser_errors": 0,
+      "reads": 7,
+      "release_keys": [
+        "2minwalk-o19:5036"
+      ],
+      "display_mismatch_by_step": {},
+      "history_editable_controls": [],
+      "writes": [
+        {
+          "step": "winner",
+          "status": 302,
+          "inserted": 1,
+          "prior_unchanged": true,
+          "stored_mismatch": [],
+          "study": true,
+          "provider": true,
+          "csrf": true,
+          "receipt": true
+        }
+      ],
+      "print": null,
+      "obsolete": {
+        "status": 409,
+        "csrf": true,
+        "allRowsUnchanged": true
+      },
+      "unchangedNulls": 7,
+      "updatedColumns": [
+        "ID",
+        "formEdited",
+        "Q3Cmt"
+      ],
+      "dialogs": [
+        "winner/incomplete/confirm",
+        "winner/save/confirm",
+        "obsolete/incomplete/confirm",
+        "obsolete/save/confirm"
+      ],
+      "group_rejections": 0,
+      "candidate": 7
+    },
+    "storage-guard": {
+      "guard": {
+        "status": 500,
+        "csrf": true,
+        "visible": true,
+        "changed": false
+      },
+      "complete": true,
+      "failure": null,
+      "originalInnoDBRestoredAndUnchanged": true,
+      "nonTransactionalCloneUnchanged": true,
+      "ledgerUnchanged": true
+    },
+    "rollback": {
+      "guard": {
+        "status": 500,
+        "csrf": true,
+        "visible": true,
+        "changed": false
+      },
+      "complete": true,
+      "failure": null,
+      "originalRowsAndReceiptCountUnchanged": true
+    },
+    "activation/treatment-preference": {
+      "candidate": 7,
+      "completed": true,
+      "browser_errors": 0,
+      "first_open": "stock",
+      "second_open": {
+        "status": 200,
+        "active": true
+      },
+      "legacy_replay": {
+        "status": 409,
+        "unchanged": true
+      },
+      "saves": [
+        {
+          "step": "legacy",
+          "csrf": true,
+          "prior_unchanged": true,
+          "inserted": 1,
+          "sql_mismatch": [],
+          "receipt": null
+        },
+        {
+          "step": "mounted",
+          "csrf": true,
+          "prior_unchanged": true,
+          "inserted": 1,
+          "sql_mismatch": [],
+          "receipt": true
+        }
+      ]
+    },
+    "restart-protection/falls-history": {
+      "candidate": 7,
+      "referenced_prior_edition": true,
+      "missing_route_after_restart": 503,
+      "downgrade_prevented": true,
+      "restored_reads": 4,
+      "all_rows_unchanged": true,
+      "print": [
+        {
+          "id": "1",
+          "called": 1,
+          "pages": 1,
+          "missing": [],
+          "checked": 5
+        },
+        {
+          "id": "2",
+          "called": 1,
+          "pages": 1,
+          "missing": [],
+          "checked": 2
+        }
+      ],
+      "archive_prefix": "1cab0919"
+    }
+  },
+  "transferred_walk_original_baseline": {
+    "stock": {
+      "completed": true,
+      "failure": null,
+      "browser_errors": 0,
+      "reads": 2,
+      "release_keys": [],
+      "display_mismatch_by_step": {
+        "view": [
+          "Q1Cmt"
+        ],
+        "edit-open": [
+          "Q1Cmt"
+        ]
+      },
+      "history_editable_controls": [
+        16
+      ],
+      "writes": [],
+      "print": null,
+      "allRowsUnchanged": true,
+      "dialogs": [],
+      "group_rejections": 0
+    },
+    "oscar": {
+      "completed": true,
+      "failure": null,
+      "browser_errors": 0,
+      "reads": 2,
+      "release_keys": [],
+      "display_mismatch_by_step": {
+        "view": [
+          "Q1Cmt",
+          "Q1FullTandem3To9",
+          "Q3LessThan11s"
+        ],
+        "edit-open": [
+          "Q1Cmt",
+          "Q1FullTandem3To9",
+          "Q3LessThan11s"
+        ]
+      },
+      "history_editable_controls": [
+        16
+      ],
+      "writes": [],
+      "print": null,
+      "allRowsUnchanged": true,
+      "dialogs": [],
+      "group_rejections": 0
+    }
+  },
+  "expected_rejections": "Missing package, manifest digest mismatch and malformed manifest are deliberate HTTP 503 responses. Additional synthetic faults exercise a nontransactional clone and a rejected save receipt. Both must fail visibly, preserving the patient and receipt rows. The hot-install test used the same C7 build with the isolated BC fixture. On BC restart the installed Falls form was correctly protected by its previous ledger entry. A new installation used the separate unreferenced Treatment Preference form.",
+  "print_scope": "Browser print to Letter PDF, action count, pages, text retention, and inspected checkbox samples. Print omits workflow buttons and uses monochrome checks. Pixel comparisons apply to screens only.",
+  "larger_initial_screens": {
+    "2minwalk": {
+      "oscar19": {
+        "status": 200,
+        "controls": 27,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "stock": {
+        "status": 200,
+        "controls": 28,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "candidate": {
+        "status": 200,
+        "controls": 31,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "screen_size": [
+        1280,
+        960
+      ],
+      "different_pixels_vs_stock": 100428
+    },
+    "caregiver-sf36": {
+      "oscar19": {
+        "status": 200,
+        "controls": 215,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "stock": {
+        "status": 200,
+        "controls": 216,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "candidate": {
+        "status": 200,
+        "controls": 227,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "screen_size": [
+        1280,
+        960
+      ],
+      "different_pixels_vs_stock": 0
+    },
+    "cesd": {
+      "oscar19": {
+        "status": 200,
+        "controls": 93,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "stock": {
+        "status": 200,
+        "controls": 94,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "candidate": {
+        "status": 200,
+        "controls": 101,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "screen_size": [
+        1280,
+        960
+      ],
+      "different_pixels_vs_stock": 0
+    },
+    "falls-history": {
+      "oscar19": {
+        "status": 200,
+        "controls": 22,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "stock": {
+        "status": 200,
+        "controls": 23,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "candidate": {
+        "status": 200,
+        "controls": 26,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "screen_size": [
+        1280,
+        960
+      ],
+      "different_pixels_vs_stock": 0
+    },
+    "home-fast": {
+      "oscar19": {
+        "status": 200,
+        "controls": 74,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "stock": {
+        "status": 200,
+        "controls": 75,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "candidate": {
+        "status": 200,
+        "controls": 85,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "screen_size": [
+        1280,
+        960
+      ],
+      "different_pixels_vs_stock": 0
+    },
+    "internet-access": {
+      "oscar19": {
+        "status": 200,
+        "controls": 23,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "stock": {
+        "status": 200,
+        "controls": 24,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "candidate": {
+        "status": 200,
+        "controls": 27,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "screen_size": [
+        1280,
+        960
+      ],
+      "different_pixels_vs_stock": 38360
+    },
+    "risk-assessment": {
+      "oscar19": {
+        "status": 200,
+        "controls": 38,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "stock": {
+        "status": 200,
+        "controls": 39,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "candidate": {
+        "status": 200,
+        "controls": 42,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "screen_size": [
+        1280,
+        960
+      ],
+      "different_pixels_vs_stock": 0
+    },
+    "satisfaction-scale": {
+      "oscar19": {
+        "status": 200,
+        "controls": 38,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "stock": {
+        "status": 200,
+        "controls": 39,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "candidate": {
+        "status": 200,
+        "controls": 47,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "screen_size": [
+        1280,
+        960
+      ],
+      "different_pixels_vs_stock": 0
+    },
+    "sf36": {
+      "oscar19": {
+        "status": 200,
+        "controls": 215,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "stock": {
+        "status": 200,
+        "controls": 216,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "candidate": {
+        "status": 200,
+        "controls": 227,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "screen_size": [
+        1280,
+        960
+      ],
+      "different_pixels_vs_stock": 0
+    },
+    "treatment-preference": {
+      "oscar19": {
+        "status": 200,
+        "controls": 14,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "stock": {
+        "status": 200,
+        "controls": 15,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "candidate": {
+        "status": 200,
+        "controls": 18,
+        "errors": 0,
+        "network_errors": 0
+      },
+      "screen_size": [
+        1280,
+        960
+      ],
+      "different_pixels_vs_stock": 30299
+    }
+  },
+  "test_catalog": [
+    {
+      "id": "2minwalk",
+      "current": "f73103098971ce97ba0fdd3e3b64ab87be815820dd0ac0b37642dd5c5c004ab4",
+      "approved_archive_count": 2
+    },
+    {
+      "id": "internet-access",
+      "current": "caadc8405ad0ef7c026b8c298f7a9f1609f68ff911f307833c22c4af4a23a10b",
+      "approved_archive_count": 2
+    },
+    {
+      "id": "treatment-preference",
+      "current": "be82cff9715c29fdc50fd69770c8bcf7336b9be5bf13b81ce9946c85403f6387",
+      "approved_archive_count": 2
+    },
+    {
+      "id": "falls-history",
+      "current": "fe25c79c74232b53ed9a8c2cd380b7dc18467d3614944785f973a4843845c60f",
+      "approved_archive_count": 2
+    },
+    {
+      "id": "rourke-2017",
+      "current": "f103eec9cab21a6076ba3f0cf9bacdf5cf9937dbfddb7534e013ca327a3a0df7",
+      "approved_archive_count": 2
+    },
+    {
+      "id": "bc-ar-2020",
+      "current": "fe517f6ded038424b3e9bd539226236214070413464408199b9faea2b785ccab",
+      "approved_archive_count": 2
+    },
+    {
+      "id": "risk-assessment",
+      "current": "3f5546978cec2e3513219f415f4c39860871a55f6dc0b697448fa99bcf05261e",
+      "approved_archive_count": 2
+    },
+    {
+      "id": "satisfaction-scale",
+      "current": "98967a55d0481c0e1c4c40cbf4661a4068a6c515f5fc06fe722beed8ac4ef576",
+      "approved_archive_count": 1
+    },
+    {
+      "id": "home-fast",
+      "current": "b803cc43a70481b1fb3e3e9507cd2dbc99c61b0cf224e9ec61cd4a627f8aed9c",
+      "approved_archive_count": 1
+    },
+    {
+      "id": "sf36",
+      "current": "a50d95e4bff950a1d4f2db02c7d9b9cafd07ef80e3fc8cdcf3d9a03cf1877f32",
+      "approved_archive_count": 1
+    },
+    {
+      "id": "caregiver-sf36",
+      "current": "d9e70aa2c5e2f61e18dff15e92085323ebb5626977028a53ca33838b82b74e6e",
+      "approved_archive_count": 1
+    },
+    {
+      "id": "cesd",
+      "current": "5a476b91e108336ac6d15d74d554f572882bf9229cf86e068be0ea85971e5b77",
+      "approved_archive_count": 0
+    }
+  ],
+  "catalog_sha256": "3d0b5454b4e7b7c2fcfd9db9a492d8e61043c84666e6e0aa7cc331704d0a0b22",
+  "original_rows_utc": {
+    "formFalls": {
+      "schema_columns": [
+        17,
+        17
+      ],
+      "row_sha256_utc": "d784ea7c23bdd0aad4ca924b85cb9b0dad4df0e87916c577e67a6f8829000142",
+      "rows_unchanged": true
+    },
+    "form2MinWalk": {
+      "schema_columns": [
+        22
+      ],
+      "row_sha256_utc": "160a197e689765d8fbd59d6c6193b16ec5ddf3514a5a90142ed59b23b49b1cef",
+      "rows_unchanged": true
+    }
+  },
+  "browser_print": "Compared all expected text against one-page Letter PDFs. Imported Falls checkbox samples were also visually inspected.",
+  "imports": {
+    "identical_including_ids": {
+      "formSatisfactionScale": {
+        "original_id": 2,
+        "columns_including_id": 33,
+        "identical_utc": true,
+        "row_sha256": "f71e5f9a1568dfefe07d01b01efe36a97c3a2178ca0e7aaf82d52ffa6d36b93b"
+      },
+      "formHomeFalls": {
+        "original_id": 2,
+        "columns_including_id": 69,
+        "identical_utc": true,
+        "row_sha256": "c2baa244a1bae185ca9b21fb94b06d2cf807b2ff3394ee23f7347fe0a07bf283"
+      },
+      "formSF36": {
+        "original_id": 2,
+        "columns_including_id": 210,
+        "identical_utc": true,
+        "row_sha256": "9475ab4c5bafc32cbb3cb79c2a8e3a36b426518445af2827deb7e07a809ade56"
+      },
+      "formSF36Caregiver": {
+        "original_id": 2,
+        "columns_including_id": 210,
+        "identical_utc": true,
+        "row_sha256": "4a7331ef85c4dba251e3af148cb4ad8ca38ccd910680ea7889450ca2e2e3d4d9"
+      },
+      "formCESD": {
+        "original_id": 2,
+        "columns_including_id": 87,
+        "identical_utc": true,
+        "row_sha256": "dd18d8a2965aad8e21e69e4043e6602443da4b60ed1d7944dbb3e85f35977b62"
+      }
+    },
+    "browser_copy_id_collision_only": {
+      "formSatisfactionScale": {
+        "matching_non_id_columns": 32,
+        "source_id": 2,
+        "synthetic_target_id": 975005,
+        "sha256_utc_excluding_id": "0c9db465405b463c8c51273ba358f7514c91d91ac018157d3c375d8bd12a07f5"
+      },
+      "formHomeFalls": {
+        "matching_non_id_columns": 68,
+        "source_id": 2,
+        "synthetic_target_id": 975005,
+        "sha256_utc_excluding_id": "8add52faea82158df7d3f485d1bff718b405b826b9a312f8bf10a2c70e3b136c"
+      },
+      "formSF36": {
+        "matching_non_id_columns": 209,
+        "source_id": 2,
+        "synthetic_target_id": 975005,
+        "sha256_utc_excluding_id": "1c71008b5911aff1a3fdcd3cf1115825ec25d759e47e281c68909835bd084e6a"
+      },
+      "formSF36Caregiver": {
+        "matching_non_id_columns": 209,
+        "source_id": 2,
+        "synthetic_target_id": 975005,
+        "sha256_utc_excluding_id": "2fe889c5c46634500dc34931a3238aa80e8d7192c7c30a997785adb85e6f83aa"
+      },
+      "formCESD": {
+        "matching_non_id_columns": 86,
+        "source_id": 2,
+        "synthetic_target_id": 975005,
+        "sha256_utc_excluding_id": "5e0056c58f7453df8502cb106e147c9c6eddbc7f97168959a9309de4a6a8f743"
+      }
+    }
+  }
+}

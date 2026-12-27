@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6a2dd7bf38300a855bb9b1368065aebb2e2847a5",
+  "comparisonSha256": "87628e034dfb974f7f7e7f34ffbe86dc60144de95902eefa7fed213e72cc9d9c",
+  "baselineCommit": "d8cb1e172ab25ecae9fc0e5727e4da96f4ae48ff",
+  "baselineSourceTree": "6a2dd7bf38300a855bb9b1368065aebb2e2847a5",
+  "baselineReportSha256": "f103d42ecc0dd9d13835284c4af4652933d86f4668babc61bec651f51f16cc1a",
+  "baselineLane": "Focused Java 25 run on the signed fixes over bc9f3eb2cb6 for PR #7414. The lab, lifecycle, store, eForm, print and attachment unit tests passed 1794 cases. H2 import, history and ownership checks passed 80 cases. MariaDB 11.8.9 with the Ontario and BC migrations passed 76 and 76 cases respectively for generic revisions, source inventory and draft recovery. No failures, errors or skips. The repository-pinned JaCoCo 0.8.16 CLI merged the four runs on the same production classes. These measurements cover changed lines against the fixed base for four sources. The importer retains higher prior floors. Full release coverage is evaluated separately.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/DraftService.java": {
+      "lines": 95.74468085106383,
+      "instructions": 94.29787234042553,
+      "branches": 88.0,
+      "missedLines": [
+        58,
+        59,
+        151,
+        152,
+        156,
+        276
+      ],
+      "missedBranchLines": [
+        100,
+        103,
+        150,
+        155,
+        184,
+        215,
+        216,
+        217,
+        232,
+        243,
+        259,
+        264,
+        265,
+        275,
+        284,
+        286
+      ],
+      "executableLines": 141,
+      "sourceBlob": "ab0cc04fcce4050f07a4e918914032f94d6a641a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/ResultVersions.java": {
+      "lines": 97.46835443037975,
+      "instructions": 97.57785467128028,
+      "branches": 91.83006535947712,
+      "missedLines": [
+        95,
+        108,
+        154,
+        189
+      ],
+      "missedBranchLines": [
+        83,
+        92,
+        94,
+        107,
+        140,
+        145,
+        282,
+        339,
+        349,
+        350,
+        362,
+        376,
+        398
+      ],
+      "executableLines": 158,
+      "sourceBlob": "c28c417f00577f34f835ad23b9ef1f2e33c9331e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/EformDataManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 0,
+      "sourceBlob": "fdcd6281df4da684b283cdd9d870106fc1fd6663"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/EformDataManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 72.22222222222223,
+      "missedLines": [],
+      "missedBranchLines": [
+        119,
+        121,
+        122,
+        328
+      ],
+      "executableLines": 29,
+      "sourceBlob": "39d666b3e33cc9637a5a5fa0c14bd5b8909f9e2b"
+    }
+  }
+}

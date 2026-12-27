@@ -1,8 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.webserv.rest.util;
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestContext;
+import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.cxf.message.Message;
-import org.apache.cxf.phase.PhaseInterceptorChain;
 
 /** Explicit, request-scoped exceptions to the published OAuth JSON date contract. Never guesses from a value. */
 public enum JsonDateProfile {
@@ -29,18 +29,13 @@ public enum JsonDateProfile {
         throw new IllegalArgumentException("Unsupported JSON date compatibility profile");
     }
 
-    public static void select(Message message, JsonDateProfile profile) {
-        message.getExchange().put(EXCHANGE_KEY, java.util.Objects.requireNonNull(profile));
+    public static void select(HttpServletRequest request, JsonDateProfile profile) {
+        request.setAttribute(EXCHANGE_KEY, java.util.Objects.requireNonNull(profile));
     }
 
-    public static JsonDateProfile selected(Message message) {
-        if (message == null || message.getExchange() == null) return DECLARED;
-        Object selected = message.getExchange().get(EXCHANGE_KEY);
-        return selected instanceof JsonDateProfile profile ? profile : DECLARED;
-    }
-
-    /** CXF owns the message lifecycle, including async output; no application ThreadLocal can leak. */
     public static JsonDateProfile current() {
-        return selected(PhaseInterceptorChain.getCurrentMessage());
+        var request = RestRequestContext.current();
+        Object selected = request == null ? null : request.getAttribute(EXCHANGE_KEY);
+        return selected instanceof JsonDateProfile profile ? profile : DECLARED;
     }
 }

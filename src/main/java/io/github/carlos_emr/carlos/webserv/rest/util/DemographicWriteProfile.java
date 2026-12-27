@@ -1,12 +1,10 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
-import io.github.carlos_emr.carlos.utility.AsciiStrings;
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestContext;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.BadRequestException;
 import java.util.List;
-import java.util.Map;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.phase.PhaseInterceptorChain;
 
 /** Explicit compatibility for old full-record clients that intentionally clear identifiers with null. */
 public enum DemographicWriteProfile {
@@ -20,10 +18,8 @@ public enum DemographicWriteProfile {
 
     public String wireName() { return wireName; }
 
-    public static DemographicWriteProfile selected(Message message) {
-        if (message == null || message.getExchange() == null) return null;
-        Object value = message.getExchange().get(EXCHANGE_KEY);
-        return value instanceof DemographicWriteProfile profile ? profile : null;
+    public static DemographicWriteProfile selected(HttpServletRequest request) {
+        return request == null ? null : (DemographicWriteProfile) request.getAttribute(EXCHANGE_KEY);
     }
 
     public static DemographicWriteProfile parse(List<String> values) {
@@ -37,20 +33,10 @@ public enum DemographicWriteProfile {
     }
 
     public static DemographicWriteProfile current() {
-        Message message = PhaseInterceptorChain.getCurrentMessage();
-        if (message == null) return PRESERVE_HIDDEN_IDENTIFIERS;
-        @SuppressWarnings("unchecked")
-        Map<String, List<String>> headers = (Map<String, List<String>>) message.get(Message.PROTOCOL_HEADERS);
-        List<String> selected = null;
-        if (headers != null) {
-            for (var header : headers.entrySet()) {
-                if (!AsciiStrings.equalsIgnoreCase(HEADER, header.getKey())) continue;
-                if (selected != null || header.getValue() == null) throw invalid();
-                selected = header.getValue();
-            }
-        }
-        DemographicWriteProfile profile = parse(selected);
-        if (message.getExchange() != null) message.getExchange().put(EXCHANGE_KEY, profile);
+        var request = RestRequestContext.current();
+        if (request == null) return PRESERVE_HIDDEN_IDENTIFIERS;
+        var profile = parse(RestRequestContext.headers(request, HEADER));
+        request.setAttribute(EXCHANGE_KEY, profile);
         return profile;
     }
 

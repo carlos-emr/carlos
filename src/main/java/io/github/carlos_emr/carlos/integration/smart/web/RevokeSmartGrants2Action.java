@@ -23,9 +23,9 @@
 package io.github.carlos_emr.carlos.integration.smart.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
-import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
@@ -39,7 +39,7 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 /**
  * {@code POST /admin/smart/revokeGrants}: POST-only admin mutator revoking active SMART-on-FHIR
- * tokens by provider or all ONE ID-backed grants ({@code _admin.smart w}).
+ * tokens and unconsumed launches by client, provider, or across the clinic ({@code _admin.smart w}).
  *
  * @since 2026-12-21
  */
@@ -48,23 +48,30 @@ public class RevokeSmartGrants2Action extends ActionSupport {
     private static final long serialVersionUID = 1L;
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient SmartFeatureAvailability availability;
-    private final transient SmartGrantRevocationCollaborator revocationCollaborator;
+    private final transient SmartAdminService adminService;
 
     private String targetProviderNo;
+    private String targetClientId;
+    private String scope;
 
-    public RevokeSmartGrants2Action(
-            SecurityInfoManager securityInfoManager,
-            SmartFeatureAvailability availability,
-            SmartGrantRevocationCollaborator revocationCollaborator) {
+    public RevokeSmartGrants2Action(SecurityInfoManager securityInfoManager, SmartAdminService adminService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
-        this.availability = Objects.requireNonNull(availability, "availability");
-        this.revocationCollaborator = Objects.requireNonNull(revocationCollaborator, "revocationCollaborator");
+        this.adminService = Objects.requireNonNull(adminService, "adminService");
+    }
+
+    @StrutsParameter
+    public void setScope(String scope) {
+        this.scope = scope;
     }
 
     @StrutsParameter
     public void setTargetProviderNo(String targetProviderNo) {
         this.targetProviderNo = targetProviderNo;
+    }
+
+    @StrutsParameter
+    public void setTargetClientId(String targetClientId) {
+        this.targetClientId = targetClientId;
     }
 
     @Override
@@ -81,19 +88,31 @@ public class RevokeSmartGrants2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        if (!availability.isOntarioBillingRegion()) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+
+        boolean hasClient = targetClientId != null || request.getParameterMap().containsKey("targetClientId");
+        boolean hasProvider = targetProviderNo != null || request.getParameterMap().containsKey("targetProviderNo");
+        boolean valid = switch (scope) {
+            case "provider" -> !hasClient && validTarget(targetProviderNo, 16);
+            case "client" -> !hasProvider && validTarget(targetClientId, 128);
+            case "all" -> !hasClient && !hasProvider;
+            case null, default -> false;
+        };
+        if (!valid) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-
-        if (targetProviderNo != null && !targetProviderNo.isBlank()) {
-            revocationCollaborator.revokeByProviderNo(targetProviderNo.trim(), "ADMIN_SMART_REVOKE");
-        } else {
-            revocationCollaborator.revokeAllOneIdBacked("ADMIN_SMART_REVOKE_ALL");
+        try {
+            adminService.revokeGrants(loggedInInfo, targetClientId, targetProviderNo, "all".equals(scope));
+        } catch (SmartProtocolException ex) {
+            response.sendError(ex.getHttpStatus());
+            return NONE;
         }
-
         redirectToClients(request, response);
         return NONE;
+    }
+
+    private static boolean validTarget(String value, int limit) {
+        return value != null && !value.trim().isBlank() && value.length() <= limit;
     }
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",

@@ -104,6 +104,23 @@ public final class SigParser {
         return SigAnswerComposer.compose(tokens, reading, product, form, strength, parsed.skipped());
     }
 
+    /**
+     * Whether the chart must retain directions to distinguish later steps of a course.
+     * Keep overlength directions distinct when they cannot be parsed within the input limit.
+     *
+     * @param written String directions without the product heading and dispensing footer
+     * @return boolean whether the first step alone is insufficient
+     */
+    public static boolean hasMultipleDosingSteps(String written) {
+        SigText text = SigText.of(written);
+        if (text.tooLong() || text.text().isBlank()) {
+            return text.tooLong();
+        }
+        ProductContext product = ProductContext.EMPTY;
+        SigTokens tokens = tokenize(text.text(), product, ProductStrength.of(product));
+        return SigStepComposer.compose(SigPhraseParser.parse(tokens, ProductForm.of(product))).steps().size() > 1;
+    }
+
     /** Shared tokenization pipeline used by {@link #parse}, {@link #lengthCoveredBy}, and {@link SigDispense}. */
     static SigTokens tokenize(String text, ProductContext product, ProductStrength strength) {
         return MisspeltWords.mended(CombinedStrengths.joined(

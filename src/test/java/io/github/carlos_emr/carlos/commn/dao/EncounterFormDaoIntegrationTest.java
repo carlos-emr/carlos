@@ -24,12 +24,15 @@ package io.github.carlos_emr.carlos.commn.dao;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -53,10 +56,15 @@ public class EncounterFormDaoIntegrationTest extends CarlosTestBase {
     @Autowired
     private EncounterFormDao dao;
 
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager em;
+
     @Test
     @Tag("read")
     @DisplayName("should return all encounter forms")
     void shouldReturnAllForms_whenFindAllCalled() throws Exception {
+        // A Flyway installation already contains the province's menu registrations.
+        var expectedIds = new ArrayList<>(em.createQuery("select f.formValue from EncounterForm f", String.class).getResultList());
         EncounterForm form1 = new EncounterForm();
         EntityDataGenerator.generateTestDataForModelClass(form1);
         form1.setFormName("FormA");
@@ -76,11 +84,8 @@ public class EncounterFormDaoIntegrationTest extends CarlosTestBase {
         dao.persist(form2);
         dao.persist(form3);
 
-        List<EncounterForm> result = dao.findAll();
-        List<EncounterForm> expectedResult = Arrays.asList(form1, form3, form2);
-
-        assertThat(result).hasSameSizeAs(expectedResult);
-        assertThat(result).containsAll(expectedResult);
+        expectedIds.addAll(List.of(form1.getId(), form2.getId(), form3.getId()));
+        assertThat(dao.findAll()).extracting(EncounterForm::getId).containsExactlyInAnyOrderElementsOf(expectedIds);
     }
 
     @Test

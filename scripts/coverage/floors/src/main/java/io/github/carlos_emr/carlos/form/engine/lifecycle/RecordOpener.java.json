@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/RecordOpener.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 349,
+    "lines": 98.07073954983923,
+    "instructions": 97.38562091503267,
+    "branches": 89.39828080229226,
+    "sourceBlob": "ba783c730d5b806a9764c376289ee0687e831ab8"
+  },
+  "evidenceSha256": "8ebd2ab48861e6e56efc505efcf94ff38cb29a4e9a0fe7e9e4345ac8ddb38960"
+}

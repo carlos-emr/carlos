@@ -45,10 +45,6 @@
             <label class="form-check-label" for="enabled"><fmt:message key="ereferral.admin.flag.enabled"/></label>
         </div>
         <div class="form-check mb-2">
-            <input class="form-check-input" type="checkbox" id="smartEnabled" name="smartEnabled" value="true" <c:if test="${ereferralConfig.smartEnabled}">checked</c:if>>
-            <label class="form-check-label" for="smartEnabled"><fmt:message key="ereferral.admin.flag.smartEnabled"/></label>
-        </div>
-        <div class="form-check mb-2">
             <input class="form-check-input" type="checkbox" id="directMessagingEnabled" name="directMessagingEnabled" value="true" <c:if test="${ereferralConfig.directMessagingEnabled}">checked</c:if>>
             <label class="form-check-label" for="directMessagingEnabled"><fmt:message key="ereferral.admin.flag.directMessagingEnabled"/></label>
         </div>

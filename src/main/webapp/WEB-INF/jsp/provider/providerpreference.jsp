@@ -268,6 +268,8 @@
                     scheduleRights, LoggedInInfo.getLoggedInInfoFromSession(request), "_day")
                     || io.github.carlos_emr.carlos.providers.gate.ViewProviderControl2Action.mayOpenWorkspace(
                     scheduleRights, LoggedInInfo.getLoggedInInfoFromSession(request), "_month"));
+    pageContext.setAttribute("canEditProviderColour",
+            scheduleRights.hasPrivilege(loggedInInfo, "_pref", "w", null));
 
     // eForm groups for the favourite group dropdown
     ArrayList<HashMap<String, String>> eformGroups = EFormUtil.getEFormGroups();
@@ -1081,6 +1083,18 @@
     <div id="secDisplay" class="accordion-collapse collapse" data-bs-parent="#prefAccordion">
         <div class="accordion-body">
 
+            <%-- Provider colour (managed via dedicated setProviderColour action) --%>
+            <c:if test="${canEditProviderColour}">
+            <div class="pref-row">
+                <div class="pref-label"><fmt:message key="provider.setColour.msgProviderColour"/></div>
+                <div class="pref-value">
+                    <a href="${pageContext.request.contextPath}/setProviderColour" class="pref-link" target="_blank" rel="noopener noreferrer">
+                        <i class="fas fa-palette" aria-hidden="true"></i> <fmt:message key="provider.setColour.title"/>
+                    </a>
+                </div>
+            </div>
+            </c:if>
+
             <%-- Encounter window sizing --%>
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.encWinWidth"/> <span class="hint"><fmt:message key="provider.providerpreference.hint.px"/></span></div>
@@ -1630,13 +1644,13 @@
 </form>
 
 <oscar:oscarPropertiesCheck property="billregion" value="ON">
-    <security:oscarSec roleName="<%=roleName$%>" objectName="_oneid.use" rights="r" reverse="<%=false%>">
+    <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_oneid.use" rights="r" reverse="false">
         <div class="container-fluid px-3 pb-3">
             <div class="card">
                 <div class="card-body d-flex justify-content-between align-items-center py-2">
                     <span><fmt:message key="oneid.pref.accountLabel"/></span>
                     <a class="btn btn-outline-primary btn-sm"
-                       href="<%= request.getContextPath() %>/provider/oneIdAccount">
+                       href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/provider/oneIdAccount">
                         <fmt:message key="oneid.pref.manageAccountButton"/>
                     </a>
                 </div>

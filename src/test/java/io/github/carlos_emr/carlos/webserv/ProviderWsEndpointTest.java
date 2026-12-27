@@ -46,7 +46,7 @@ import io.github.carlos_emr.carlos.webserv.transfer_objects.ProviderPropertyTran
 import io.github.carlos_emr.carlos.webserv.transfer_objects.ProviderTransfer;
 
 /**
- * SOAP endpoint tests for {@link ProviderWs} using CXF local transport.
+ * SOAP endpoint tests for {@link ProviderWs} using Metro.
  *
  * @since 2026-03-31
  * @see CarlosSoapTestBase

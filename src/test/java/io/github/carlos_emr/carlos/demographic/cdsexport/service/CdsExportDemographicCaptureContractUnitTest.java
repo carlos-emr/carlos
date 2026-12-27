@@ -54,7 +54,8 @@ class CdsExportDemographicCaptureContractUnitTest {
         var captured = new java.util.HashSet<>(CdsExportDemographicRowDto.COLUMNS);
         captured.add("demographic_no");
         assertThat(actual.remove("program_id")).isTrue();
-        assertThat(captured).doesNotContain("program_id");
+        assertThat(actual.remove("fhir_hin")).isTrue();
+        assertThat(captured).contains("hin").doesNotContain("program_id", "fhir_hin");
         assertThat(captured).isEqualTo(actual);
     }
 
@@ -99,6 +100,15 @@ class CdsExportDemographicCaptureContractUnitTest {
         assertThatThrownBy(() -> validator.verify(
                 new io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto(
                         "demographic", "InnoDB", modified, java.util.List.of("demographic_no")), columns))
+                .hasMessage("CDS_EXPORT_SOURCE_SCHEMA_REQUIRES_REVIEW");
+        var changedKey = new java.util.ArrayList<>(actual);
+        changedKey.replaceAll(column -> column.name().equals("fhir_hin")
+                ? new io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto.Column(
+                        "fhir_hin", "varchar(20)", "YES", "utf8mb4", "utf8mb4_bin", null)
+                : column);
+        assertThatThrownBy(() -> validator.verify(
+                new io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto(
+                        "demographic", "InnoDB", changedKey, java.util.List.of("demographic_no")), columns))
                 .hasMessage("CDS_EXPORT_SOURCE_SCHEMA_REQUIRES_REVIEW");
         var keys = new java.util.ArrayList<String>();
         for (var key : schema.path("keys")) {

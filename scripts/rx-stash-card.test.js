@@ -47,6 +47,7 @@ function run(script, cards) {
     const context = {
         document: { getElementById(id) { return id === 'rxText' ? pane : (byId[id] || null); } },
         jQuery(selector) { return { remove() { const el = byId[selector.slice(1)]; if (el) el.remove(); } }; },
+        afterRxChecks: { beginRemoval: () => () => {} },
         CarlosAjax: { request(url, options) { requests.push({url, options}); } },
         ctx: '/carlos',
         jsMsg: { removeRefused: 'Removal failed' },
@@ -245,6 +246,7 @@ test('complete reset keeps cards and ReRx selection until the server accepts it'
     let focused = false;
     const context = {
         ctx: '/carlos', selectedReRxIDs: [42],
+        afterRxChecks: { beginRemoval: () => () => {} },
         document: {
             getElementById(id) { return id === 'rxText' ? pane : { focus() { focused = true; } }; },
             querySelectorAll() { return [checkbox]; },

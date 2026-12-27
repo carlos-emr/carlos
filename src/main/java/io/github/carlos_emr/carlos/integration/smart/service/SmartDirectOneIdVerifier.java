@@ -23,11 +23,19 @@
 package io.github.carlos_emr.carlos.integration.smart.service;
 
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforcementService;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import java.time.Instant;
+import java.util.Objects;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * Verifies live Direct ONE ID grants for SMART-on-FHIR token issuance and bearer resource access,
  * delegating to {@link OneIdGrantEnforcementService#validateDirectGrantById(Long)}.
+ *
+ * <p>Resolves Ontario's {@link OneIdGrantEnforcementService} lazily via {@link ObjectProvider}
+ * only when {@code billregion=ON}, preventing eager Tomcat filter startup from instantiating
+ * ONE ID keyrings or trust roots on non-Ontario deployments.</p>
  *
  * @since 2026-12-21
  */
@@ -51,15 +59,37 @@ public class SmartDirectOneIdVerifier {
         }
     }
 
-    private final OneIdGrantEnforcementService enforcementService;
+    private final SmartFeatureAvailability availability;
+    private final OneIdGrantEnforcementService directEnforcementService;
+    private ObjectProvider<OneIdGrantEnforcementService> enforcementServiceProvider;
 
     /**
-     * Constructs the verifier backed by {@link OneIdGrantEnforcementService}.
+     * Province-independent Spring constructor avoiding eager instantiation of Ontario ONE ID beans
+     * on non-Ontario deployments.
      *
+     * @param availability SmartFeatureAvailability regional guard for ONE ID
+     */
+    public SmartDirectOneIdVerifier(SmartFeatureAvailability availability) {
+        this(availability, null);
+    }
+
+    /**
+     * Constructs the verifier backed directly by {@link OneIdGrantEnforcementService} (for tests
+     * or direct wiring).
+     *
+     * @param availability       SmartFeatureAvailability regional guard for ONE ID
      * @param enforcementService OneIdGrantEnforcementService optional enforcement bean (fails closed if null)
      */
-    public SmartDirectOneIdVerifier(OneIdGrantEnforcementService enforcementService) {
-        this.enforcementService = enforcementService;
+    public SmartDirectOneIdVerifier(
+            SmartFeatureAvailability availability, OneIdGrantEnforcementService enforcementService) {
+        this.availability = Objects.requireNonNull(availability, "availability");
+        this.directEnforcementService = enforcementService;
+    }
+
+    /** Injects lazy {@link ObjectProvider} for Ontario {@link OneIdGrantEnforcementService}. */
+    @Autowired(required = false)
+    public void setEnforcementServiceProvider(ObjectProvider<OneIdGrantEnforcementService> provider) {
+        this.enforcementServiceProvider = provider;
     }
 
     /**
@@ -69,13 +99,22 @@ public class SmartDirectOneIdVerifier {
      * @return VerificationResult live verdict and upper-bound lifetime cap
      */
     public VerificationResult verify(Long oneIdBrowserGrantId) {
-        if (oneIdBrowserGrantId == null || enforcementService == null) {
+        if (!availability.isOntarioBillingRegion() || oneIdBrowserGrantId == null) {
+            return VerificationResult.denied("ONEID_ENFORCEMENT_UNAVAILABLE");
+        }
+        OneIdGrantEnforcementService enforcementService = directEnforcementService != null
+                ? directEnforcementService
+                : (enforcementServiceProvider != null ? enforcementServiceProvider.getIfAvailable() : null);
+        if (enforcementService == null) {
             return VerificationResult.denied("ONEID_ENFORCEMENT_UNAVAILABLE");
         }
         OneIdGrantEnforcementService.DirectGrantCheckResult check =
                 enforcementService.validateDirectGrantById(oneIdBrowserGrantId);
-        if (check == null || !check.valid()) {
-            return VerificationResult.denied(check == null ? "ONEID_GRANT_INVALID" : check.refusalReason());
+        if (check == null) {
+            return VerificationResult.denied("ONEID_GRANT_INVALID");
+        }
+        if (!check.valid()) {
+            return VerificationResult.denied(check.refusalReason());
         }
         return VerificationResult.allowed(check.lifetimeCap());
     }

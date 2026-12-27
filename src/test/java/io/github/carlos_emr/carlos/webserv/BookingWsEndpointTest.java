@@ -45,9 +45,9 @@ import io.github.carlos_emr.carlos.managers.ScheduleManager;
 import io.github.carlos_emr.carlos.test.base.CarlosSoapTestBase;
 
 /**
- * SOAP-level endpoint tests for {@link BookingWs} using CXF local transport.
+ * SOAP-level endpoint tests for {@link BookingWs} using Metro.
  *
- * <p>These tests verify the full CXF JAX-WS pipeline for booking operations:
+ * <p>These tests verify the full Metro JAX-WS pipeline for booking operations:
  * SOAP envelope marshalling/unmarshalling, WSDL processing, and response
  * serialization of {@link BookingType} arrays.</p>
  *
@@ -154,14 +154,15 @@ class BookingWsEndpointTest extends CarlosSoapTestBase {
     class GetExternalAppointmentTypes {
 
         @Test
-        @DisplayName("should return null when search config not found")
-        void shouldReturnNull_whenSearchConfigNotFound() {
+        @DisplayName("should return no appointment type entries when the search config is missing")
+        void shouldReturnNoEntries_whenSearchConfigNotFound() {
             when(appointmentSearchManager.getProviderSearchConfig(anyString())).thenReturn(null);
 
             BookingWs proxy = createClient(BookingWs.class);
             BookingType[] result = proxy.getExternalAppointmentTypes(100);
 
-            assertThat(result).isNull();
+            // Metro maps an absent repeated return element to an empty array.
+            assertThat(result).isEmpty();
         }
     }
 }

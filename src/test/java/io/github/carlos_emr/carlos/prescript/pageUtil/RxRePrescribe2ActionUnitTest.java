@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
+ * modify it under the terms of the GNU Affero General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -398,9 +399,9 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
         assertThat(bean.getStashSize()).isEqualTo(1);
         assertThat(bean.getStashItem(0).getRecordedQuantity()).isEqualTo(quantity);
         assertThat(bean.getStashItem(0).getRecordedUnitName()).isEqualTo(unit);
-        // The legacy full-text editor owns the footer. The staged card rebuilds it on save.
-        assertThat(bean.getStashItem(0).getSpecial()).isEqualTo("represcribe".equals(method)
-                ? ownSource.getSpecial() : "Take as directed\nPharmacy: dispense weekly");
+        // All three entry points carry the structured quantity and repeats separately.
+        assertThat(bean.getStashItem(0).getRepeat()).isEqualTo(2);
+        assertThat(bean.getStashItem(0).getSpecial()).isEqualTo("Take as directed\nPharmacy: dispense weekly");
         assertThat(bean.getStashItem(0).getDrugReferenceId()).isEqualTo(5);
         assertThat(bean.getReRxDrugIdList()).containsExactly("5");
     }
@@ -1275,9 +1276,14 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
         io.github.carlos_emr.carlos.commn.model.Drug longTerm = new io.github.carlos_emr.carlos.commn.model.Drug();
         longTerm.setId(42);
         longTerm.setLongTerm(true);
+        source.setLongTerm(true);
+        var stopped = new io.github.carlos_emr.carlos.commn.model.Drug();
+        stopped.setId(43);
+        stopped.setLongTerm(true);
+        stopped.setRxStatus("Suspended");
         io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager caseManagementManager =
                 mock(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
-        when(caseManagementManager.getCurrentPrescriptions(1)).thenReturn(java.util.List.of(longTerm));
+        when(caseManagementManager.getCurrentPrescriptions(1)).thenReturn(java.util.List.of(stopped, longTerm));
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class, caseManagementManager);
 
         try (var _ = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class, (mock, context) -> {
@@ -1306,6 +1312,7 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
 
         RxSessionBean bean = RxSessionBeanResolver.find(request.getSession(), 1);
         RxPrescriptionData.Prescription staged = bean.getStashItem(bean.getStashSize() - 1);
+        if ("legacy".equals(mode)) assertThat(staged.getSpecial()).isEqualTo("Take 1 daily");
         assertThat(staged.getQuantity()).isEqualTo(expectedQuantity);
         assertThat(staged.getUnitName()).isEqualTo(expectedUnit);
     }

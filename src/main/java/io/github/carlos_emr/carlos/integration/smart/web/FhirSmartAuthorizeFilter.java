@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.smart.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
@@ -51,6 +52,7 @@ import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.owasp.csrfguard.CsrfGuard;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -59,10 +61,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *
  * <p>Registered in {@code web.xml} directly beside {@code mobileStaff} (after
  * {@code LoggedInUserFilter}, before {@code ChartProgramContextFilter} and
- * {@code struts2-execute}). Enforces native CARLOS MFA or active Direct ONE ID assurance,
- * {@code CsrfGuard} token validation, #3903 patient-chart privilege, {@code X-Frame-Options: DENY},
- * {@code Referrer-Policy: no-referrer}, and exact-origin {@code Content-Security-Policy}
- * {@code form-action 'self' https://<callback-authority>}.</p>
+ * {@code struts2-execute}). Enforces HTTPS transport, native CARLOS MFA or active Direct ONE ID
+ * assurance, {@code CsrfGuard} token validation, #3903 patient-chart privilege, CAISI program-domain
+ * isolation, {@code X-Frame-Options: DENY}, {@code Referrer-Policy: no-referrer}, and exact-origin
+ * {@code Content-Security-Policy} {@code form-action 'self' https://<callback-authority>}.</p>
  *
  * @since 2026-12-21
  */
@@ -76,6 +78,7 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
     private final SmartDirectOneIdVerifier directOneIdVerifier;
     private final SecurityInfoManager securityInfoManager;
     private CdsImportMaintenanceFilter maintenanceFilter = new CdsImportMaintenanceFilter();
+    private CaseManagementManager caseManagementManager;
 
     /**
      * Constructs the Tier 2 SMART consent filter.
@@ -104,6 +107,12 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
         }
     }
 
+    /** Injects {@link CaseManagementManager} for CAISI program-domain consent checks. */
+    @Autowired(required = false)
+    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
+        this.caseManagementManager = caseManagementManager;
+    }
+
     @Override
     protected void doFilterInternal(
             HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -120,6 +129,9 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
         response.setHeader("X-Correlation-ID", correlationId);
 
         try {
+            if (!request.isSecure()) {
+                throw new SmartProtocolException(400, "https_required", "HTTPS transport is required");
+            }
             LoggedInInfo staff = LoggedInInfo.getLoggedInInfoFromSession(request);
             if (staff == null || staff.getLoggedInSecurity() == null || staff.getLoggedInProvider() == null) {
                 throw new SmartProtocolException(403, "access_denied", "Authenticated clinician required");
@@ -131,22 +143,21 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
 
             String handle = SmartBrowser.handle(request, "request");
 
-            // Check CDS maintenance BEFORE any ereferral_config DB query so CdsJdbcAdmissionGuard
+            // Check CDS maintenance BEFORE any fhir_smart_config DB query so CdsJdbcAdmissionGuard
             // never aborts consent abandonment during maintenance.
             if (maintenanceFilter.blocksClinicalAccess(request)) {
                 SmartAuthorizationService.PendingConsent abandoned = handle == null
                         ? null
                         : authorizationService.abandonPendingConsent(handle).orElse(null);
                 SmartBrowser.consume(request.getSession(false), handle);
-                if (abandoned == null) {
+                if (abandoned == null
+                        || abandoned.fhirIssuer() == null
+                        || abandoned.fhirIssuer().isBlank()) {
                     throw new SmartProtocolException(503, "temporarily_unavailable", "Maintenance active");
                 }
-                String maintenanceIssuer = (abandoned.fhirIssuer() != null && !abandoned.fhirIssuer().isBlank())
-                        ? abandoned.fhirIssuer()
-                        : deriveRequestFhirBaseUrl(request);
                 request.setAttribute("smartDeniedReason", "Paused");
                 emitErrorReturn(request, response, abandoned.redirectUri(), abandoned.state(),
-                        maintenanceIssuer, "temporarily_unavailable");
+                        abandoned.fhirIssuer(), "temporarily_unavailable");
                 if (request.getAttribute("smartDeniedReturn") != null) {
                     request.getRequestDispatcher("/WEB-INF/jsp/smart/denied.jsp").forward(request, response);
                 }
@@ -161,8 +172,7 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
                 throw new SmartProtocolException(400, "invalid_request", "Missing or invalid consent handle");
             }
 
-            String fhirIssuer = authorizationService.resolveFhirBaseUrl(
-                    configOpt.get(), deriveRequestFhirBaseUrl(request));
+            String fhirIssuer = authorizationService.resolveFhirBaseUrl(configOpt.get(), null);
 
             boolean isPost = "POST".equals(request.getMethod());
             if (!isPost) {
@@ -179,8 +189,9 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
             boolean assuranceVerified = stagedOpt.isPresent()
                     && SmartBrowser.isClinicianAssuranceVerified(staff, stagedOpt.get().authMethod());
             boolean approveDecision = assuranceVerified && "approve".equals(request.getParameter("decision"));
-            SmartAuthorizationService.ConsentOutcome outcome =
-                    authorizationService.decideConsent(handle, staff, approveDecision, correlationId);
+            String explicitDenialReason = !assuranceVerified ? "ASSURANCE_UNVERIFIED" : null;
+            SmartAuthorizationService.ConsentOutcome outcome = authorizationService.decideConsent(
+                    handle, staff, approveDecision, explicitDenialReason, correlationId);
             SmartBrowser.consume(request.getSession(false), handle);
 
             if (outcome.authorizationCode() != null) {
@@ -216,7 +227,9 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
                 && Objects.equals(staff.getLoggedInProviderNo(), staged.providerNo());
         boolean assuranceOk = SmartBrowser.isClinicianAssuranceVerified(staff, staged.authMethod());
         boolean chartOk = sameClinician
-                && SmartPrivileges.hasPatientChartAccess(securityInfoManager, staff, staged.demographicNo());
+                && SmartPrivileges.hasPatientChartAccess(securityInfoManager, staff, staged.demographicNo())
+                && SmartPrivileges.isInProgramDomain(
+                        caseManagementManager, staff.getLoggedInProviderNo(), staged.demographicNo());
         boolean requiresDirectOneId = io.github.carlos_emr.carlos.integration.smart.model.SmartLaunchContext
                 .AUTH_METHOD_ONEID_DIRECT.equals(staged.authMethod()) || staged.oneIdBrowserGrantId() != null;
         boolean oneIdOk = !requiresDirectOneId
@@ -224,7 +237,11 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
                         && directOneIdVerifier.verify(staged.oneIdBrowserGrantId()).valid());
 
         if (!sameClinician || !assuranceOk || !chartOk || !oneIdOk) {
-            authorizationService.abandonPendingConsent(handle);
+            String reason = !sameClinician ? "SESSION_MISMATCH"
+                    : (!assuranceOk ? "ASSURANCE_UNVERIFIED"
+                            : (!chartOk ? "CHART_ACCESS_DENIED" : "ONEID_SESSION_INVALID"));
+            String corrId = response.getHeader("X-Correlation-ID");
+            authorizationService.denyPendingConsentOnGet(handle, staff, sameClinician, reason, corrId);
             SmartBrowser.consume(request.getSession(false), handle);
             emitErrorReturn(request, response, staged.redirectUri(), staged.state(), fhirIssuer, "access_denied");
             return false;
@@ -236,12 +253,15 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
                 ResponseDefaultsFilter.CONSENT_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION
                         + "; form-action 'self' https://" + callback.getRawAuthority());
 
+        boolean hasUserScope = staged.scopeList() != null
+                && staged.scopeList().stream().anyMatch(s -> s != null && s.startsWith("user/"));
         request.setAttribute("smartClient", staged.clientDisplayName());
         request.setAttribute("smartClientId", staged.clientId());
         request.setAttribute("smartProvider", formatProviderName(staff.getLoggedInProvider()));
         request.setAttribute("smartScopes", staged.scopeList());
         request.setAttribute("smartRequest", handle);
         request.setAttribute("smartPatientContextPresent", Boolean.valueOf(staged.demographicNo() != null));
+        request.setAttribute("smartHasUserScope", Boolean.valueOf(hasUserScope));
         CsrfGuard guard = CsrfGuard.getInstance();
         var logicalSession = guard.getLogicalSessionExtractor().extract(request);
         if (logicalSession != null) {
@@ -322,9 +342,5 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
         String last = provider.getLastName() != null ? provider.getLastName().trim() : "";
         String joined = (first + " " + last).trim();
         return joined.isEmpty() ? Objects.toString(provider.getProviderNo(), "") : joined;
-    }
-
-    private static String deriveRequestFhirBaseUrl(HttpServletRequest request) {
-        return FhirSmartProtocolFilter.deriveValidatedRequestFhirBaseUrl(request);
     }
 }

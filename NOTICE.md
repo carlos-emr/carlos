@@ -1,5 +1,9 @@
 # CARLOS EMR - Project Notice
 
+<!-- The following identifiers cover this document only. -->
+<!-- SPDX-FileCopyrightText: 2026 CARLOS Contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
 ## Project Identity
 
 CARLOS (Clinical Assisting Recording Ledger Open Source) is an independent
@@ -59,6 +63,17 @@ Files inherited from OSCAR or OpenO and code contributed under the GPL keep
 their original copyright notices under GPL-3.0-or-later. Three Schedule Workspace
 files carry both licences. Their headers identify the parts from the older day sheet.
 
+CARLOS's JDBC connection factories, checkout logic, HikariCP bridge and generated
+JDBC forwarding classes are under AGPL-3.0-or-later. `CarlosDataSource` continues
+the work of St. Michael's Hospital in `OscarTrackingBasicDataSource` and retains
+the hospital's copyright notice and GPL-3.0-or-later licence.
+
+New native form engine code, tools and synthetic packages written by CARLOS
+use AGPL-3.0-or-later. Adaptations of GPL code retain their original attribution
+under GPL-3.0-or-later where permitted. The native form migration entries in
+[`database/mysql/REUSE.toml`](database/mysql/REUSE.toml) preserve the original
+Flyway checksums. Clinical content and third-party materials keep their own terms.
+
 ## Prescription Directions
 
 Original CARLOS code for the prescription direction parser, the prescribing
@@ -83,6 +98,19 @@ copyright CARLOS Contributors, unless the file or its directory names someone
 else. [`scripts/REUSE.toml`](scripts/REUSE.toml) records this for files that
 cannot hold a notice of their own.
 
+## Web services
+
+The [CARLOS WAR](docs/soap-wsdl-provider.md) includes
+[Metro JAX-WS 4.0.5](https://repo.maven.apache.org/maven2/com/sun/xml/ws/jaxws-rt/4.0.5/jaxws-rt-4.0.5.pom)
+for SOAP and [Jersey 3.1.12](https://repo.maven.apache.org/maven2/org/glassfish/jersey/containers/jersey-container-servlet-core/3.1.12/jersey-container-servlet-core-3.1.12.pom)
+for REST. The Metro runtime and Jersey servlet JARs retain their original
+`META-INF/LICENSE.md` and `META-INF/NOTICE.md` files.
+
+The [SOAP comparison](docs/soap-metro-comparison.md) uses a separate Maven
+project with [JAX-WS tools 4.0.3](https://repo.maven.apache.org/maven2/com/sun/xml/ws/jaxws-tools/4.0.3/jaxws-tools-4.0.3.pom)
+to generate temporary clients from the published WSDLs. The tools and
+generated comparison clients stay outside the WAR.
+
 ## Images
 
 [`src/REUSE.toml`](src/REUSE.toml) records the CARLOS logo, loading spinner and
@@ -93,8 +121,8 @@ CARLOS logo and shares its licence.
 The numbered, Empty Room and Confirmed
 appointment icons and their [generator](scripts/generate-appointment-icons.js)
 are AGPL-3.0-or-later, copyright 2026 CARLOS Contributors. The original
-McMaster appointment icons and their signed and verified variants are
-recorded under GPL-2.0-or-later.
+McMaster appointment icons, their signed and verified variants and the
+inherited interface icons are recorded under GPL-3.0-or-later.
 
 The [interface image generator](scripts/generate-interface-icons.js) and its
 44 images are copyright 2026 CARLOS Contributors and licensed under
@@ -119,9 +147,12 @@ and says what was changed.
 
 ## Documentation
 
-Pages, screenshots and result tables added to `docs/` since February 2026 are
-under [CC BY 4.0](LICENSES/CC-BY-4.0.txt), copyright CARLOS Contributors.
-[`docs/REUSE.toml`](docs/REUSE.toml) lists them. The clean-room evidence in
+Unless a page or its annotation specifies another licence, pages, screenshots
+and result tables added to `docs/` since February 2026 are under
+[CC BY 4.0](LICENSES/CC-BY-4.0.txt), copyright CARLOS Contributors.
+[`docs/REUSE.toml`](docs/REUSE.toml) lists them. The [DOM serialization
+guide](docs/dom-serialization.md) carries the same AGPL-3.0-or-later licence
+as the serializer. The clean-room evidence in
 `docs/security/cleanroom/` is under AGPL-3.0-or-later instead, recorded in the
 same file. This replaces the GPL-2.0-or-later statement in that folder's
 `oneid-6440/README.md`, which cannot be edited because the clean-room check

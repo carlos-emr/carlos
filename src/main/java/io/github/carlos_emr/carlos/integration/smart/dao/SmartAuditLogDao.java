@@ -28,7 +28,7 @@ import java.util.List;
 
 /**
  * Persistence DAO for PHIPA non-PHI structured SMART/eReferral audit records
- * ({@code ereferral_audit_log}).
+ * ({@code fhir_smart_audit_log}).
  *
  * @since 2026-12-21
  */

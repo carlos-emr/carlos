@@ -33,16 +33,34 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.WorkFlow;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class WorkFlowDaoImpl extends AbstractDaoImpl<WorkFlow> implements WorkFlowDao {
 
     public WorkFlowDaoImpl() {
         super(WorkFlow.class);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public WorkFlow findFreshForUpdate(Integer id) {
+        return loadFreshForUpdate(id);
+    }
+
+    private WorkFlow loadFreshForUpdate(Integer id) {
+        // What this transaction has changed itself would be lost by the refresh.
+        entityManager.flush();
+        WorkFlow workflow = entityManager.find(WorkFlow.class, id, LockModeType.PESSIMISTIC_WRITE);
+        // An object that this transaction read before keeps its old values when it is only locked.
+        if (workflow != null) entityManager.refresh(workflow, LockModeType.PESSIMISTIC_WRITE);
+        return workflow;
     }
 
     @Override
@@ -55,6 +73,12 @@ public class WorkFlowDaoImpl extends AbstractDaoImpl<WorkFlow> implements WorkFl
         query.setMaxResults(1);
         List<?> rows = query.getResultList();
         return rows.isEmpty() ? null : ((Number) rows.get(0)).intValue();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public WorkFlow findForUpdate(int workflowId) {
+        return loadFreshForUpdate(workflowId);
     }
 
     public List<WorkFlow> findByWorkflowType(String type) {
@@ -88,5 +112,11 @@ public class WorkFlowDaoImpl extends AbstractDaoImpl<WorkFlow> implements WorkFl
         List<WorkFlow> results = q.getResultList();
 
         return results;
+    }
+
+    @Override
+    public List<WorkFlow> findOpen(String type, String demographicNo) {
+        return entityManager.createQuery("SELECT w FROM WorkFlow w WHERE w.workflowType=?1 AND w.demographicNo=?2 AND (w.currentState IS NULL OR w.currentState <> ?3)", WorkFlow.class)
+                .setParameter(1, type).setParameter(2, demographicNo).setParameter(3, "C").getResultList();
     }
 }

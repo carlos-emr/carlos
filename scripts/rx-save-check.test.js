@@ -29,6 +29,7 @@ function run(call, staged, valid = true) {
         alert: (message) => calls.push(['alert', message]),
         countStagedMedications: () => staged,
         validateCardProperties: () => { calls.push(['validate']); return valid; },
+        afterRxChecks: (resume, confirmSelection) => confirmSelection(resume),
         showUnstagedReRxConfirmation: (onConfirm) => calls.push(['confirm', onConfirm.name]),
         updateSaveAllDrugsPrintContinue: function updateSaveAllDrugsPrintContinue() { calls.push(['save+print']); },
         updateSaveAllDrugsContinue: function updateSaveAllDrugsContinue() { calls.push(['save']); },

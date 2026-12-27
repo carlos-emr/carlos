@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/WebServiceLoggingAdvice.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 51,
+    "executableLines": 49,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "3fad73a6abce251ed4072132b2726c40587b39be"
+    "sourceBlob": "3fef4199858106a320b61a609c176ee51999e667"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "8146615dd4402ce6bdf7b4bf470e63487f073cfa3f17d8f975f9f6bb4667281d"
 }

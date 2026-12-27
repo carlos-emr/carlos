@@ -1,0 +1,6 @@
+{
+  "format": 1,
+  "names": {"en": "FAKE partly stored record"},
+  "entries": [{"id": "partly-stored", "label": "FAKE partly stored record", "provinces": ["ON", "BC"]}],
+  "history": {"sources": ["formBCAR2020"]}
+}

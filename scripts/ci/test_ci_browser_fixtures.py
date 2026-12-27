@@ -43,10 +43,16 @@ class CiBrowserFixturesTest(unittest.TestCase):
             rebound = copy.deepcopy(contract); rebound['workflowSha256'] = hashlib.sha256(changed.encode()).hexdigest()
             with self.assertRaises(EvidenceError): fixtures.validate_contract(rebound, changed)
         for key, value in (('source', 'scripts/OTHER-browser-check.js'), ('id', '../escape'),
-                           ('minimumAssertions', 0), ('minimumAssertions', True), ('requiredCases', ['FAKE'])):
+                           ('minimumAssertions', 0), ('minimumAssertions', True), ('requiredCases', ['FAKE']),
+                           ('timeoutSeconds', 0), ('timeoutSeconds', -1), ('timeoutSeconds', 601),
+                           ('timeoutSeconds', True), ('timeoutSeconds', '180')):
             bad = copy.deepcopy(contract); bad['fixtures'][0][key] = value
-            with self.subTest(key=key), self.assertRaises(EvidenceError):
+            with self.subTest(key=key, value=value), self.assertRaises(EvidenceError):
                 fixtures.validate_contract(bad, workflow)
+        for valid_timeout in (1, 180, 600):
+            good = copy.deepcopy(contract); good['fixtures'][0]['timeoutSeconds'] = valid_timeout
+            with self.subTest(timeoutSeconds=valid_timeout):
+                self.assertEqual(fixtures.validate_contract(good, workflow), [good['fixtures'][0]])
         with self.assertRaises(EvidenceError):
             fixtures.validate_contract({'schemaVersion': 1, 'fixtures': [row, row]}, workflow)
 
@@ -172,7 +178,7 @@ class CiBrowserFixturesTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         contract = json.loads((root / 'docs/testing/release-2026.08-ci-browser-fixtures.json').read_text())
         selected = fixtures.validate_contract(contract, (root / '.github/workflows/script-regressions.yml').read_text())
-        self.assertEqual(len(selected), 24)
+        self.assertEqual(len(selected), 25)
         for row in selected:
             self.assertEqual(hashlib.sha256((root / row['source']).read_bytes()).hexdigest(), row['sourceSha256'])
         plan = fixtures.gate.load_plan()

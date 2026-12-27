@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-3.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.managers;
@@ -33,6 +33,9 @@ import java.util.List;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
@@ -133,9 +136,9 @@ public class AuditLogPurgeService {
             String witness = "carlos.audit-backup:" + UUID.randomUUID();
             try (PurgeSession session = new PurgeSession(connection, serialLock, witness)) {
                 if (!connection.getAutoCommit()) throw new IOException("Audit purge requires its own database transaction");
-                if (!lock(connection, serialLock)) throw new IOException("Another audit purge owns this database");
+                if (!session.lock(serialLock)) throw new IOException("Another audit purge owns this database");
                 session.serialized = true;
-                if (!lock(connection, witness)) throw new IOException("Audit backup identity could not be established");
+                if (!session.lock(witness)) throw new IOException("Audit backup identity could not be established");
                 session.witnessed = true;
                 long owner = scalar(connection, "SELECT CONNECTION_ID()");
                 long highWater = scalar(connection, "SELECT COALESCE(MAX(id), 0) FROM log");
@@ -146,12 +149,15 @@ public class AuditLogPurgeService {
                 HostAddress address = nativeConnection.getClient().getHostAddress();
                 SslMode tlsMode = address.sslMode == null ? live.sslMode() : address.sslMode;
                 boolean requireTls = tlsMode != SslMode.DISABLE && tlsMode != SslMode.ALLOW;
-                Path version = privateFile(job, "client-version.txt");
-                Path errors = privateFile(job, "client-errors.txt");
-                run(List.of(executable, "--no-defaults", "--version"), version, errors, connection);
-                if (Files.size(version) > 65536) throw new IOException("Dump client identification was oversized");
-                boolean mariaClient = Files.readString(version).contains("MariaDB");
-                Files.writeString(options, clientOptions(live, address, mariaClient));
+                boolean mariaClient;
+                try (var heartbeat = new PurgeHeartbeat(connection)) {
+                    Path version = privateFile(job, "client-version.txt");
+                    Path errors = privateFile(job, "client-errors.txt");
+                    run(List.of(executable, "--no-defaults", "--version"), version, errors);
+                    if (Files.size(version) > 65536) throw new IOException("Dump client identification was oversized");
+                    mariaClient = Files.readString(version).contains("MariaDB");
+                    Files.writeString(options, clientOptions(live, address, mariaClient));
+                }
                 // Lock selected rows without a supremum/gap lock that would
                 // block the synchronous audit record's separate connection.
                 connection.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
@@ -164,42 +170,48 @@ public class AuditLogPurgeService {
                 while (true) {
                     List<Long> ids = select(connection, cutoff, highWater);
                     if (ids.isEmpty()) {
-                        if (!audited) recordAudit.run();
+                        if (!audited) {
+                            try (var heartbeat = new PurgeHeartbeat(connection)) {
+                                recordAudit.run();
+                            }
+                        }
                         connection.rollback();
                         break;
                     }
-                    String label = String.format(java.util.Locale.ROOT, "%06d", ++cohort);
-                    Path partial = privateFile(job, label + ".sql.partial");
-                    Path stderr = privateFile(job, label + ".stderr");
-                    List<String> command = new ArrayList<>(List.of(executable, "--defaults-file=" + options,
-                            "--single-transaction", "--skip-lock-tables", "--no-create-info", "--skip-triggers",
-                            "--skip-extended-insert", "--complete-insert", "--quote-names", "--hex-blob"));
-                    if (!mariaClient) command.add("--no-login-paths");
-                    command.add("--where=" + dumpPredicate(ids, witness, owner)
-                            + (requireTls ? " AND EXISTS (SELECT 1 FROM information_schema.SESSION_STATUS "
-                            + "WHERE VARIABLE_NAME='Ssl_cipher' AND VARIABLE_VALUE<>'')" : ""));
-                    command.add("--");
-                    command.add(catalog);
-                    command.add("log");
-                    run(command, partial, stderr, connection);
-                    verifyDump(partial, ids, columns);
-                    forceFile(partial);
-                    Path sql = job.resolve(label + ".sql");
-                    Files.move(partial, sql, StandardCopyOption.ATOMIC_MOVE);
-                    Path manifest = privateFile(job, label + ".manifest");
-                    String digest;
-                    try (var input = Files.newInputStream(sql)) {
-                        MessageDigest sha = MessageDigest.getInstance("SHA-256");
-                        byte[] buffer = new byte[8192];
-                        for (int read; (read = input.read(buffer)) != -1;) sha.update(buffer, 0, read);
-                        digest = HexFormat.of().formatHex(sha.digest());
-                    }
-                    Files.writeString(manifest, "sha256=" + digest + "\nthrough=" + date + "\nids=" + ids + "\n");
-                    forceFile(manifest);
-                    forceDirectory(job);
-                    if (!audited) {
-                        recordAudit.run();
-                        audited = true;
+                    try (var heartbeat = new PurgeHeartbeat(connection)) {
+                        String label = String.format(java.util.Locale.ROOT, "%06d", ++cohort);
+                        Path partial = privateFile(job, label + ".sql.partial");
+                        Path stderr = privateFile(job, label + ".stderr");
+                        List<String> command = new ArrayList<>(List.of(executable, "--defaults-file=" + options,
+                                "--single-transaction", "--skip-lock-tables", "--no-create-info", "--skip-triggers",
+                                "--skip-extended-insert", "--complete-insert", "--quote-names", "--hex-blob"));
+                        if (!mariaClient) command.add("--no-login-paths");
+                        command.add("--where=" + dumpPredicate(ids, witness, owner)
+                                + (requireTls ? " AND EXISTS (SELECT 1 FROM information_schema.SESSION_STATUS "
+                                + "WHERE VARIABLE_NAME='Ssl_cipher' AND VARIABLE_VALUE<>'')" : ""));
+                        command.add("--");
+                        command.add(catalog);
+                        command.add("log");
+                        run(command, partial, stderr);
+                        verifyDump(partial, ids, columns);
+                        forceFile(partial);
+                        Path sql = job.resolve(label + ".sql");
+                        Files.move(partial, sql, StandardCopyOption.ATOMIC_MOVE);
+                        Path manifest = privateFile(job, label + ".manifest");
+                        String digest;
+                        try (var input = Files.newInputStream(sql)) {
+                            MessageDigest sha = MessageDigest.getInstance("SHA-256");
+                            byte[] buffer = new byte[8192];
+                            for (int read; (read = input.read(buffer)) != -1;) sha.update(buffer, 0, read);
+                            digest = HexFormat.of().formatHex(sha.digest());
+                        }
+                        Files.writeString(manifest, "sha256=" + digest + "\nthrough=" + date + "\nids=" + ids + "\n");
+                        forceFile(manifest);
+                        forceDirectory(job);
+                        if (!audited) {
+                            recordAudit.run();
+                            audited = true;
+                        }
                     }
                     int deleted = delete(connection, ids, cutoff);
                     if (deleted != ids.size()) throw new IOException("Audit cohort changed before deletion; the cohort was rolled back");
@@ -446,14 +458,6 @@ public class AuditLogPurgeService {
         }
     }
 
-    private static boolean lock(Connection connection, String name) throws SQLException {
-        try (PreparedStatement query = connection.prepareStatement("SELECT GET_LOCK(?, 0)")) {
-            query.setString(1, name);
-            query.setQueryTimeout(5);
-            try (ResultSet row = query.executeQuery()) { return row.next() && row.getInt(1) == 1; }
-        }
-    }
-
     private static void unlock(Connection connection, String name) throws SQLException {
         try (PreparedStatement query = connection.prepareStatement("SELECT RELEASE_LOCK(?)")) {
             query.setString(1, name);
@@ -481,28 +485,56 @@ public class AuditLogPurgeService {
 
     // FindSecBugs COMMAND_INJECTION: direct argv, no shell; validated administrator executable, fixed options and internal numeric/UUID predicates.
     @SuppressFBWarnings(value = "COMMAND_INJECTION", justification = "Direct argv without a shell; validated administrator executable, fixed options, and internal JDBC longs/UUID predicates")
-    private void run(List<String> command, Path stdout, Path stderr, Connection connection) throws IOException, SQLException {
+    private void run(List<String> command, Path stdout, Path stderr) throws IOException {
         ProcessBuilder builder = new ProcessBuilder(command).redirectOutput(stdout.toFile()).redirectError(stderr.toFile()); // nosemgrep: java.lang.security.audit.command-injection-process-builder.command-injection-process-builder -- argv list only, no shell; executable resolves from administrator configuration, options are fixed, and predicates contain JDBC longs plus an internal UUID
         builder.environment().remove("MYSQL_PWD");
         builder.environment().remove("MYSQL_HOME");
         builder.environment().put("LC_ALL", "C");
         Process process = builder.start();
-        long deadline = System.nanoTime() + commandTimeout.toNanos();
-        long heartbeat = System.nanoTime();
         try (DumpProcess cleanup = new DumpProcess(process)) {
-            while (!process.waitFor(1, TimeUnit.SECONDS)) {
-                if (System.nanoTime() >= deadline) throw new IOException("Audit dump timed out; the cohort was retained");
-                if (System.nanoTime() - heartbeat >= Duration.ofSeconds(5).toNanos()) {
-                    // Keep an executing purge lease from being reclaimed as an
-                    // abandoned idle connection while the external reader runs.
-                    scalar(connection, "SELECT 1");
-                    heartbeat = System.nanoTime();
-                }
+            if (!process.waitFor(commandTimeout)) {
+                throw new IOException("Audit dump timed out; the cohort was retained");
             }
             if (process.exitValue() != 0) throw new IOException("Audit dump exited unsuccessfully; the cohort was retained");
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IOException("Audit dump was interrupted; the cohort was retained", interrupted);
+        }
+    }
+
+    /**
+     * Keep MariaDB's session locks while the owner does non-JDBC work. Hikari only
+     * pings idle pool entries. Join even during interruption so no ping can race
+     * the next statement, rollback or return of this connection to the pool.
+     */
+    static final class PurgeHeartbeat implements AutoCloseable {
+        private final CountDownLatch stop = new CountDownLatch(1);
+        private final CompletableFuture<Void> worker;
+
+        PurgeHeartbeat(Connection connection) {
+            worker = CompletableFuture.runAsync(() -> {
+                try {
+                    // MariaDB permits a session wait_timeout as short as one second.
+                    while (!stop.await(500, TimeUnit.MILLISECONDS)) {
+                        if (!connection.isValid(2)) throw new SQLException("Audit purge connection lost");
+                    }
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new CompletionException(interrupted);
+                } catch (SQLException failure) {
+                    throw new CompletionException(failure);
+                }
+            }, Thread::startVirtualThread);
+        }
+
+        @Override public void close() throws SQLException {
+            stop.countDown();
+            try {
+                worker.join();
+            } catch (CompletionException failure) {
+                if (failure.getCause() instanceof Error fatal) throw fatal;
+                throw new SQLException("Audit purge session heartbeat failed", failure.getCause());
+            }
         }
     }
 
@@ -516,6 +548,7 @@ public class AuditLogPurgeService {
         boolean witnessed;
         boolean transactional;
         boolean changedIsolation;
+        private boolean uncertain;
 
         PurgeSession(Connection connection, String serialLock, String witness) throws SQLException {
             this.connection = connection;
@@ -524,22 +557,43 @@ public class AuditLogPurgeService {
             this.isolation = connection.getTransactionIsolation();
         }
 
+        boolean lock(String name) throws SQLException {
+            // A lost reply can leave GET_LOCK active on the server. Only a
+            // confirmed 0 or 1 allows this session back into the pool.
+            uncertain = true;
+            int result;
+            try (PreparedStatement query = connection.prepareStatement("SELECT GET_LOCK(?, 0)")) {
+                query.setString(1, name);
+                query.setQueryTimeout(5);
+                try (ResultSet row = query.executeQuery()) {
+                    if (!row.next()) throw new SQLException("Missing audit purge lock result");
+                    result = row.getInt(1);
+                    if (row.wasNull() || (result != 0 && result != 1))
+                        throw new SQLException("Unconfirmed audit purge lock result");
+                }
+            }
+            uncertain = false;
+            return result == 1;
+        }
+
         @Override public void close() throws SQLException {
             try {
+                if (uncertain) throw new SQLException("Audit purge lock ownership unknown");
                 if (transactional) connection.rollback();
                 if (witnessed) unlock(connection, witness);
                 if (serialized) unlock(connection, serialLock);
                 if (transactional) connection.setAutoCommit(true);
                 if (changedIsolation) connection.setTransactionIsolation(isolation);
-            } catch (SQLException failure) {
+            } catch (SQLException | RuntimeException | Error failure) {
                 // Never return a session still holding a purge lock to circulation.
                 try {
-                    if (source instanceof org.apache.commons.dbcp2.BasicDataSource pool) pool.invalidateConnection(connection);
-                    else connection.abort(Runnable::run);
-                } catch (SQLException | RuntimeException invalidation) {
+                    if (!io.github.carlos_emr.carlos.utility.CarlosDataSource.tryEvictFromPool(source, connection)) {
+                        connection.abort(Runnable::run);
+                    }
+                } catch (SQLException | RuntimeException | Error invalidation) {
                     if (invalidation != failure) failure.addSuppressed(invalidation);
                     try { connection.abort(Runnable::run); }
-                    catch (SQLException | RuntimeException abort) {
+                    catch (SQLException | RuntimeException | Error abort) {
                         if (abort != failure) failure.addSuppressed(abort);
                     }
                 }

@@ -160,18 +160,38 @@ public class EReferralRevocationService {
             String correlationId,
             boolean enqueueOutboundRevocation) {
         LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
-        Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestId(fhirServiceRequestId);
+        Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestIdForUpdate(fhirServiceRequestId);
         if (foundOpt.isEmpty()) {
             recordAudit(actorUser, null, clientId, "NOT_FOUND", correlationId, "SERVICE_REQUEST_NOT_FOUND");
             return new RevocationReceipt(fhirServiceRequestId, false, 0, 0, now);
         }
 
         EReferralRequest req = foundOpt.get();
+        req.setReconciliationHcn(null);
+        if (req.isRevoked()) {
+            // Repair late writes from earlier deployments without resending a revocation.
+            int communications = communicationDao.eraseMessageTextByRequestId(req.getId(), now, actorUser);
+            int responses = questionnaireResponseDao.erasePhiByRequestId(req.getId(), now, actorUser);
+            if (messageLogDao != null) {
+                messageLogDao.cancelPendingByServiceRequestRef(fhirServiceRequestId, actorUser, now);
+            }
+            if (req.getId() != null) {
+                stagedAttachmentPurger.accept(req.getId());
+            }
+            recordAudit(actorUser, req.getDemographicNo(), clientId, "ALREADY_REVOKED", correlationId, null);
+            return new RevocationReceipt(
+                    fhirServiceRequestId,
+                    true,
+                    communications,
+                    responses,
+                    req.getRevokedAt() != null ? req.getRevokedAt() : now);
+        }
         Long reqId = req.getId();
 
         // Erase entity fields directly AND issue bulk DAO erasure so both in-memory/detached and DB states clear.
         req.setPayloadJson(null);
         req.setRevoked(true);
+        req.setInPersonVisitRequired(false);
         req.setRevokedAt(now);
         req.setStatus(EReferralRequest.STATUS_REVOKED);
         req.setTaskStatus("cancelled");
@@ -261,7 +281,7 @@ public class EReferralRevocationService {
             String correlationId,
             String errorCategory) {
         if (auditService != null) {
-            auditService.record(
+            auditService.recordInTransaction(
                     providerNo,
                     demographicNo,
                     "EREFERRAL_REVOKE_PHI_ERASURE",

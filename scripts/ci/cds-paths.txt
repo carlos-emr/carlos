@@ -28,6 +28,9 @@ src/*/java/io/github/carlos_emr/CarlosProperties.java
 src/*/java/*/commn/dao/*
 src/*/java/*/commn/model/*
 src/*/java/*/commn/dto/*
+# Historical charts select the native edition before composing the exported report. The form engine prints its own visits.
+src/*/java/*/form/engine/*
+src/main/resources/native-forms/*
 # Phone storage/display and standards adapters feed CDS clinical projections.
 src/*/java/*/phone/*
 src/*/java/*/commn/IsPropertiesOn.java
@@ -56,6 +59,7 @@ src/*/java/*/util/UtilDateUtilities.java
 src/*/java/*/utility/*
 
 # Wiring, schemas, dependencies and the installed runtime exercised by CDS.
+src/*/java/*/config/ServiceBoundaryAdvisor*.java
 src/main/resources/spring*
 src/main/resources/struts*
 src/main/resources/carlos*.properties
@@ -71,6 +75,7 @@ debian/assets/tomcat/*
 debian/assets/config/*
 debian/carlos-ctl.pin
 pom.xml
+scripts/build/GenerateJdbcRows.java
 dependencies-lock*.json
 local_repo/*
 .devcontainer/development/*

@@ -36,8 +36,8 @@ import io.github.carlos_emr.carlos.integration.ereferral.pdf.EReferralPdfCompose
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcPatientPopulationContext;
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import java.io.ByteArrayOutputStream;
 import java.time.Clock;
 import java.time.Instant;
@@ -169,11 +169,11 @@ class SdcPdfAndCwmAnalyticsUnitTest {
     }
 
     @Test
-    void shouldEmitRedactedCwmAnalyticsOnlyWhenEnabledAndContainZeroPhi() {
+    void shouldEmitRedactedCwmAnalyticsOnlyWhenEnabledAndContainZeroPhi() throws Exception {
         Clock clock = Clock.fixed(Instant.parse("2026-12-21T07:05:00Z"), ZoneOffset.UTC);
         SmartFeatureAvailability bcAvail = mock(SmartFeatureAvailability.class);
         when(bcAvail.isOntarioBillingRegion()).thenReturn(false);
-        SmartPlatformConfigDao cfgDao = mock(SmartPlatformConfigDao.class);
+        EReferralConfigDao cfgDao = mock(EReferralConfigDao.class);
 
         // Zero SQL outside Ontario
         CwmAnalyticsContributorService bcService = new CwmAnalyticsContributorService(bcAvail, cfgDao, clock);
@@ -183,7 +183,7 @@ class SdcPdfAndCwmAnalyticsUnitTest {
         // Disabled by default in Ontario
         SmartFeatureAvailability onAvail = mock(SmartFeatureAvailability.class);
         when(onAvail.isOntarioBillingRegion()).thenReturn(true);
-        SmartPlatformConfig cfg = new SmartPlatformConfig();
+        EReferralConfig cfg = new EReferralConfig();
         cfg.setEnabled(true);
         cfg.setCwmAnalyticsEnabled(false);
         when(cfgDao.findSingleton()).thenReturn(Optional.of(cfg));
@@ -207,7 +207,12 @@ class SdcPdfAndCwmAnalyticsUnitTest {
                 req, "notify-update-process-request", "urgent", "cardiology", "2.16.840.1", "2.16.840.2", true);
         assertThat(eventOpt).isPresent();
         String json = service.serializeRedactedEvent(eventOpt.get());
-        assertThat(json)
+        // A random event UUID can contain the digits of the fixture's demographic number.
+        var event = new com.fasterxml.jackson.databind.ObjectMapper().readValue(
+                json, com.fasterxml.jackson.databind.node.ObjectNode.class);
+        assertThat(event.remove("eventId").asText()).isEqualTo(eventOpt.get().eventId());
+        assertThat(event.has("demographicNo")).isFalse();
+        assertThat(event.toString())
                 .contains("\"workflowKind\":\"EREFERRAL\"")
                 .contains("\"centralIntakeRouted\":true")
                 .contains("\"convertedFromEconsult\":true")

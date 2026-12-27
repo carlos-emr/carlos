@@ -931,6 +931,17 @@ public class RxUtil {
         return readDirections(directions, ProductContext.EMPTY).prn();
     }
 
+    /** Whether the first recorded dose and frequency omit further steps of the written regimen. */
+    public static boolean hasMultipleDosingSteps(String directions) {
+        try {
+            return SigParser.hasMultipleDosingSteps(directions);
+        } catch (RuntimeException unreadable) {
+            // A failed parse must not hide distinct written courses on the chart.
+            logger.error("Dosing steps could not be read ({})", unreadable.getClass().getSimpleName());
+            return true;
+        }
+    }
+
     /**
      * Number of places the stored dose goes into, for converting between that dose and a supply.
      *
@@ -1293,7 +1304,7 @@ public class RxUtil {
     }
 
     /** True for a dosage-form word that is counted out one by one ("tabs", "capsule", "puffs"). */
-    static boolean isCountedForm(String word) {
+    public static boolean isCountedForm(String word) {
         return SigDispense.isCountedForm(word);
     }
 

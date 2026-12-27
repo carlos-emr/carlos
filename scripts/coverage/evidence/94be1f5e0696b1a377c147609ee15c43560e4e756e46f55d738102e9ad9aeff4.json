@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1d736348f7747dd3c5fe7aa4b76a4b3358fb81a3",
+  "comparisonSha256": "af1041cc045cc3938838b95e3953bcdc488a846a67abe8f031629a47ebb23c2f",
+  "baselineCommit": "5e2b750d7f05ea035d32267507cd5108e76e954e",
+  "baselineSourceTree": "1d736348f7747dd3c5fe7aa4b76a4b3358fb81a3",
+  "baselineReportSha256": "e17cd8dbfcdc9680974cba426165e5b4293c2e953dcd9552e05b377c6c12f010",
+  "baselineLane": "Prescribing status and SMART regression tests (#7584, #7562)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java": {
+      "executableLines": 91,
+      "lines": 89.01098901098901,
+      "instructions": 87.74289985052317,
+      "branches": 78.18181818181819,
+      "sourceBlob": "6b8419339737607f3af2ca3c304cebb31256b902"
+    }
+  }
+}

@@ -3,11 +3,16 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/measurements/web/MeasurementData2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 262,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 96.29629629629629,
-    "sourceBlob": "4dab21506d7c8aa01635b4e35b163030ded34dac"
+    "branches": 97.05882352941177,
+    "missedLines": [],
+    "missedBranchLines": [
+      235,
+      327
+    ],
+    "executableLines": 96,
+    "sourceBlob": "d97990edd99ab465b6725a3a46dbf7a8dd62fa06"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "18e92d9f79d17e575e000f4b50cf72542b8adac70c060b9742a37a690da76cef"
 }

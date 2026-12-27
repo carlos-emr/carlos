@@ -11320,6 +11320,20 @@
       "fixtures": "The owned synthetic patient and one marker-named custom drug saved by Save And Print; cleanup removes the drug, its prescription and any signature rows (clearOwnedPrescriptionRows) and asserts them gone."
     },
     {
+      "name": "rx-print-pagination",
+      "script": "scripts/rx-print-pagination-playwright-checks.js",
+      "tiers": [
+        "standalone"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 120,
+      "env": [],
+      "notes": "Chromium prints synthetic Rx previews to PDF on Letter, half Letter, A5 and A6. Poppler pdftotext verifies each page, including reprints and optional footer content."
+    },
+    {
       "name": "rx-print-remove-pharmacy",
       "script": "scripts/rx-print-remove-pharmacy-playwright-checks.js",
       "tiers": [
