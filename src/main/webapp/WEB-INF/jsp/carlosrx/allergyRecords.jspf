@@ -91,6 +91,7 @@
     <% if ("true".equals(request.getParameter("identifiersUnresolved"))) { %>
         <p id="allergyIdentifiersNotice" role="alert"><fmt:message key="rx.showAllergies.identifiersUnresolved"/></p>
     <% } %>
+    <div id="allergyChangeStatus" role="alert" aria-live="assertive" style="display:none"></div>
     <div id="allergyRequestStatus" role="alert" aria-live="assertive" style="display:none"></div>
     <% if (canAddAllergy) { %>
     <h2><fmt:message key="carlosrx.allergies.add"/></h2>

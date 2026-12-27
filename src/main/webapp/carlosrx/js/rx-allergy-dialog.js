@@ -438,21 +438,21 @@
         }
 
         /**
-         * Shows a failed allergy-page AJAX request in the page's #allergyRequestStatus region
-         * (ShowAllergies2.jsp renders it beside the dialogue), creating one at the top of the page
-         * when the markup has none.
+         * Keep an unconfirmed status change visible until the list reloads. A later lookup
+         * can neither confirm the write nor replace its warning.
          */
         function reportRequestFailure(url, status) {
-            var region = doc.getElementById('allergyRequestStatus');
+            var id = routeEndsWith(url, '/carlosrx/deleteAllergy2') ? 'allergyChangeStatus' : 'allergyRequestStatus';
+            var region = doc.getElementById(id);
             if (!region) {
                 region = newRegion('allergyRequestStatus');
-                region.id = 'allergyRequestStatus';
+                region.id = id;
                 doc.body.insertBefore(region, doc.body.firstChild);
             }
             showMessage(region, requestFailureMessage(url, status, win.CarlosAllergyDialogMessages));
         }
 
-        /** Hides the page's request-failure alert once a later request has rendered. */
+        /** Clear only the lookup alert after rendering a response. */
         function clearRequestFailure() {
             showMessage(doc.getElementById('allergyRequestStatus'), '');
         }

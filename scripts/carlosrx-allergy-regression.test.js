@@ -110,3 +110,20 @@ test('standalone generic and compound result groups expand and collapse from the
         assert.equal(group.style.display, 'none');
     }
 });
+
+test('a later allergy lookup cannot erase or replace an unconfirmed status change', () => {
+    const dialog = require('../src/main/webapp/carlosrx/js/rx-allergy-dialog.js');
+    const markup = read('jsp/carlosrx/allergyRecords.jspf');
+    const regions = {allergyChangeStatus: {style: {}}, allergyRequestStatus: {style: {}}};
+    for (const id of Object.keys(regions)) assert.ok(markup.includes('id="' + id + '"'));
+    const page = dialog.create({document: {getElementById: id => regions[id]}});
+    page.reportRequestFailure('/clinic/carlosrx/deleteAllergy2?demographicNo=2', 0);
+    const warning = regions.allergyChangeStatus.textContent;
+    assert.ok(warning);
+    page.reportRequestFailure('/clinic/carlosrx/searchAllergy2', 500);
+    assert.ok(regions.allergyRequestStatus.textContent);
+    page.clearRequestFailure();
+    assert.equal(regions.allergyRequestStatus.style.display, 'none');
+    assert.equal(regions.allergyChangeStatus.textContent, warning);
+    assert.equal(regions.allergyChangeStatus.style.display, 'block');
+});
