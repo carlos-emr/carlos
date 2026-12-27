@@ -29,11 +29,9 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 /** Synchronous Metro transport for the published CARLOS SOAP 1.1 contracts. */
 public final class MetroSoapServlet extends HttpServlet {
-    private static final Pattern XML_ENCODING_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9._-]*");
     private final SoapEndpointSwitchInInterceptor endpoints = new SoapEndpointSwitchInInterceptor();
     private final LoopbackOnlyInInterceptor loopback = new LoopbackOnlyInInterceptor();
     private final SoapRequestGuardInInterceptor guard;
@@ -215,16 +213,18 @@ public final class MetroSoapServlet extends HttpServlet {
         }
     }
 
-    // Metro uses the HTTP charset in the reply's XML declaration. Some HTTP
-    // aliases, such as 819, violate the XML 1.0 EncName grammar.
+    // Metro reuses the request charset for its XML writer. Use the canonical
+    // name so it escapes unrepresentable characters and declares a valid encoding.
     static String soapContentType(String value) {
         String normalized = SoapMediaType.normalize(value);
         if (!normalized.startsWith("text/xml;")) return normalized;
         try {
             var mime = MediaType.parse(normalized);
             var charsets = mime.parameters().get("charset");
-            if (charsets.size() == 1 && !XML_ENCODING_NAME.matcher(charsets.getFirst()).matches()) {
-                return mime.withCharset(Charset.forName(charsets.getFirst())).toString();
+            if (charsets.size() == 1) {
+                String name = charsets.getFirst();
+                Charset charset = Charset.forName(name);
+                if (!AsciiStrings.equalsIgnoreCase(name, charset.name())) return mime.withCharset(charset).toString();
             }
         } catch (IllegalArgumentException unsupported) {
             // Leave malformed parameters and unknown charsets to Metro.

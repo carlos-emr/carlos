@@ -288,8 +288,8 @@ final class CompatibilityProbe {
         exchange("unsupported-media-type", "uncaptured", unsupported, 415, null);
     }
 
-    // An HTTP charset alias can be illegal in an XML declaration. Parse the actual
-    // response bytes so a successful dispatch with an unreadable reply also fails.
+    // Parse the reply bytes. An alias can cause an invalid XML declaration or
+    // silently replace an unencodable character instead of escaping it.
     private void soapCharsetAliases(String xml) throws Exception {
         var result = new LoginResultTransfer();
         result.setSecurityTokenKey("écho");
@@ -298,17 +298,26 @@ final class CompatibilityProbe {
             int index = 0;
             for (String alias : List.of("\"ISO_8859-1:1987\"", "8859_1", "819",
                     "819;", "\"ISO_8859-1:1987\";", "819; ; note=a", "ISO-8859-1;;note=a")) {
-                var request = request(LOGIN, LOGIN_ARGS, "published").setHeader("Content-Type", "Text/Xml; charset=" + alias)
-                        .POST(HttpRequest.BodyPublishers.ofString(xml, ISO_8859_1));
-                byte[] bytes = exchange("charset-alias-" + ++index, "uncaptured", request, 200, LOGIN);
-                assertThat(received).as(alias).isEqualTo(List.of("42", "école"));
-                var reply = XmlUtils.createSecureDocumentBuilderFactory().newDocumentBuilder()
-                        .parse(new ByteArrayInputStream(bytes));
-                assertThat(reply.getElementsByTagName("securityTokenKey").item(0).getTextContent()).as(alias).isEqualTo("écho");
+                checkAlias(++index, alias, xml, ISO_8859_1, "écho");
             }
+            for (String alias : List.of("ANSI_X3.4-1968", "ISO646-US", "IBM367", "cp5348", "ISO-10646-UCS-2")) {
+                checkAlias(++index, alias, xml.replace("é", "&#233;"), Charset.forName(alias), "écho");
+            }
+            result.setSecurityTokenKey("эхо");
+            checkAlias(++index, "cp1251", xml.replace("é", "&#233;"), Charset.forName("windows-1251"), "эхо");
         } finally {
             responseOverride = null;
         }
+    }
+
+    private void checkAlias(int index, String alias, String xml, Charset charset, String expected) throws Exception {
+        var request = request(LOGIN, LOGIN_ARGS, "published").setHeader("Content-Type", "Text/Xml; charset=" + alias)
+                .POST(HttpRequest.BodyPublishers.ofString(xml, charset));
+        byte[] bytes = exchange("charset-alias-" + index, "uncaptured", request, 200, LOGIN);
+        assertThat(received).as(alias).isEqualTo(List.of("42", "école"));
+        var reply = XmlUtils.createSecureDocumentBuilderFactory().newDocumentBuilder()
+                .parse(new ByteArrayInputStream(bytes));
+        assertThat(reply.getElementsByTagName("securityTokenKey").item(0).getTextContent()).as(alias).isEqualTo(expected);
     }
 
     private void legacyArguments() throws Exception {

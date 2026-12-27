@@ -105,7 +105,7 @@ class PublishedSoapWireIntegrationTest {
     }
 
     @Test
-    void shouldChangeOnlyTheSoapCharsetWhenItsAliasIsInvalidInXml() throws Exception {
+    void shouldCanonicalizeOnlyTheSoapCharsetWhenItIsAnAlias() throws Exception {
         var mime = new MimeType(MetroSoapServlet.soapContentType(
                 "Text/Xml; action=\"\"; CHARSET=\"ISO_8859-1:1987\"; note=\"urn:test;charset=819\"; version=1"));
         assertThat(mime.getBaseType()).isEqualTo("text/xml");
@@ -113,7 +113,9 @@ class PublishedSoapWireIntegrationTest {
         assertThat(mime.getParameter("action")).isEmpty();
         assertThat(mime.getParameter("note")).isEqualTo("urn:test;charset=819");
         assertThat(mime.getParameter("version")).isEqualTo("1");
-        for (String value : List.of("text/xml", "text/xml; charset=\"UTF-8\"", "text/xml; charset=latin1",
+        assertThat(new MimeType(MetroSoapServlet.soapContentType("text/xml; charset=latin1")).getParameter("charset"))
+                .isEqualToIgnoringCase("ISO-8859-1");
+        for (String value : List.of("text/xml", "text/xml; charset=\"UTF-8\"",
                 "text/xml; charset=999999", "text/xml; charset=\"unterminated", "text/xml; charset=819; charset=UTF-8",
                 "application/xml; charset=819")) {
             assertThat(MetroSoapServlet.soapContentType(value)).isEqualTo(value);
