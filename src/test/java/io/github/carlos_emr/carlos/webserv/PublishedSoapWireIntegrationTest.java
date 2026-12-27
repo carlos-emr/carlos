@@ -11,6 +11,7 @@ import jakarta.xml.ws.handler.MessageContext;
 import jakarta.xml.ws.handler.soap.SOAPMessageContext;
 import java.nio.file.Path;
 import java.util.List;
+import javax.xml.namespace.QName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -53,6 +54,33 @@ class PublishedSoapWireIntegrationTest {
     @Test
     void shouldPreserveProfileConversionsAndPagingHeaders() throws Exception {
         MetroProfileChecks.verify();
+    }
+
+    @Test
+    void shouldKeepLoginFaultStringAndClearOnlyThePublishedLoginDetail() throws Exception {
+        try (var wsdl = getClass().getResourceAsStream("/wsdl/published/LoginService.wsdl")) {
+            var parser = XmlUtils.createSecureDocumentBuilderFactory();
+            parser.setNamespaceAware(true);
+            var handler = new MetroSoapHandler(parser.newDocumentBuilder().parse(wsdl).getDocumentElement(), null);
+            var context = mock(SOAPMessageContext.class);
+            var message = MessageFactory.newInstance().createMessage();
+            var fault = message.getSOAPBody().addFault();
+            fault.setFaultString("Login failed");
+            var detail = fault.addDetail();
+            var login = detail.addDetailEntry(new QName("http://ws.oscarehr.org/", "NotAuthorisedException", "ws"));
+            login.addChildElement("message").addTextNode("Login failed");
+            var other = detail.addDetailEntry(new QName("urn:example", "NotAuthorisedException", "other"));
+            other.addTextNode("Preserved");
+            when(context.getMessage()).thenReturn(message);
+            assertThat(handler.handleFault(context)).isTrue();
+            assertThat(login.hasChildNodes()).isTrue();
+            when(context.get(MessageContext.MESSAGE_OUTBOUND_PROPERTY)).thenReturn(true);
+            assertThat(handler.handleFault(context)).isTrue();
+            assertThat(message.getSOAPHeader()).isNull();
+            assertThat(fault.getFaultString()).isEqualTo("Login failed");
+            assertThat(login.hasChildNodes()).isFalse();
+            assertThat(other.getTextContent()).isEqualTo("Preserved");
+        }
     }
 
     @Test

@@ -19,6 +19,23 @@ class LegacyDrugOrderWriterUnitTest {
     }
 
     @Test
+    void shouldPreserveDefaultNamespaceAndPlainAttributes_whenReplayingAnEscapedScalar() throws Exception {
+        var output = new StringWriter();
+        var writer = new LegacyDrugOrderWriter(javax.xml.stream.XMLOutputFactory.newFactory().createXMLStreamWriter(output));
+        writer.writeStartDocument("UTF-8", "1.0");
+        writer.replay("<value xmlns=\"urn:example\" label=\"x &amp; y\">a &lt; b</value>");
+        writer.writeEndDocument();
+        writer.flush();
+        var parser = io.github.carlos_emr.carlos.utility.XmlUtils.createSecureDocumentBuilderFactory();
+        parser.setNamespaceAware(true);
+        var value = parser.newDocumentBuilder().parse(new org.xml.sax.InputSource(
+                new java.io.StringReader(output.toString()))).getDocumentElement();
+        assertThat(value.getNamespaceURI()).isEqualTo("urn:example");
+        assertThat(value.getAttribute("label")).isEqualTo("x & y");
+        assertThat(value.getTextContent()).isEqualTo("a < b");
+    }
+
+    @Test
     void shouldKeepNilAttributesAndNamespaces_whenDeferringAnEmptyElement() throws Exception {
         var output = new StringWriter();
         var writer = drug(output);
