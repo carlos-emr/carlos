@@ -606,3 +606,17 @@ test('a second queued notes edit holds preview dismissal through its own confirm
     assert.equal(state.canLeavePreview(), true);
     assert.equal(controls.notesSavingNotice.hidden, true);
 });
+
+test('starting over from the saved preview reopens the patient without clearing newer drafts', () => {
+    const state = {
+        parent: {reopenRxPage() { state.reopened = true; }},
+        canLeavePreview: () => false
+    };
+    vm.runInNewContext(fromView('startNewPrescription'), state);
+    state.startNewPrescription();
+    assert.equal(state.reopened, undefined);
+    state.canLeavePreview = () => true;
+    state.startNewPrescription();
+    assert.equal(state.reopened, true);
+    assert.doesNotMatch(view, /parameterValue=clearStash|\/carlosrx\/clearPending/);
+});

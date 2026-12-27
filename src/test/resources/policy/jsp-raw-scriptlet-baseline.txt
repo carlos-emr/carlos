@@ -171,7 +171,7 @@
 1	0	src/main/webapp/WEB-INF/jsp/carlosrx/TopLinks.jsp
 2	0	src/main/webapp/WEB-INF/jsp/carlosrx/TopLinks2.jspf
 3	0	src/main/webapp/WEB-INF/jsp/carlosrx/ViewPharmacy.jsp
-53	0	src/main/webapp/WEB-INF/jsp/carlosrx/ViewScript2.jsp
+50	0	src/main/webapp/WEB-INF/jsp/carlosrx/ViewScript2.jsp
 1	0	src/main/webapp/WEB-INF/jsp/carlosrx/activeAllergies.jspf
 17	0	src/main/webapp/WEB-INF/jsp/carlosrx/allergyRecords.jspf
 4	0	src/main/webapp/WEB-INF/jsp/carlosrx/chartDrugProfile.jsp

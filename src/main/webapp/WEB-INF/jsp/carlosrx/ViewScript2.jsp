@@ -355,7 +355,6 @@
         <fmt:message key="carlosrx.print.noteRefused" var="msg_noteRefused"/>
         <fmt:message key="ViewScript.js.signatureDirty"    var="msg_signatureDirty"/>
         <fmt:message key="tickler.ticklerMain.errorNoteSaveFailed" var="msg_noteSaveFailed"/>
-        <fmt:message key="SearchDrug.js.removeRefused" var="msg_removeRefused"/>
 
         <script type="text/javascript">
             /*
@@ -374,41 +373,12 @@
                 return el.value;
             }
 
-            function resetStash() {
-                if (!canLeavePreview()) return Promise.resolve(false);
-                var url = "${carlos:forJavaScript(ctx)}" + "/carlosrx/deleteRx?parameterValue=clearStash";
-                return fetch(url, {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest', 'CSRF-TOKEN': getCsrfToken()},
-                    credentials: 'same-origin',
-                    body: 'demographicNo=<%= viewScriptDemographicNo %>'
-                }).then(function(response) {
-                    if (!response.ok || response.redirected) throw new Error('Prescription reset was refused');
-                    if (typeof parent.clearStashDisplay === 'function') {
-                        parent.clearStashDisplay();
-                        var modalElement = parent.document.getElementById('carlosModal');
-                        var modalApi = parent.bootstrap || (typeof bootstrap !== 'undefined' ? bootstrap : null);
-                        var modal = modalElement && modalApi && modalApi.Modal
-                            ? modalApi.Modal.getInstance(modalElement) : null;
-                        if (modal && modalElement.classList.contains('show')) {
-                            // Bootstrap ignores hide() while its opening transition runs. Retry
-                            // after shown, and discard the retry when hidden so it cannot close
-                            // the next prescription opened in this same modal element.
-                            var hideAfterOpening = function () { modal.hide(); };
-                            modalElement.addEventListener('shown.bs.modal', hideAfterOpening, { once: true });
-                            modalElement.addEventListener('hidden.bs.modal', function () {
-                                modalElement.removeEventListener('shown.bs.modal', hideAfterOpening);
-                            }, { once: true });
-                            modal.hide();
-                        }
-                    } else {
-                        window.location.href = RxPatientContext.withPatient("${carlos:forJavaScript(ctx)}/carlosrx/prescribe?demographicNo=<%= viewScriptDemographicNo %>");
-                    }
-                    return true;
-                }).catch(function() {
-                    alert('${carlos:forJavaScript(msg_removeRefused)}');
-                    return false;
-                });
+            function startNewPrescription() {
+                if (!canLeavePreview()) return;
+                // Activating the patient retires persisted cards only. A different
+                // window may already have staged new prescriptions in this workspace.
+                if (typeof parent.reopenRxPage === 'function') parent.reopenRxPage();
+                else window.location.href = RxPatientContext.withPatient("${carlos:forJavaScript(ctx)}/carlosrx/prescribe");
             }
 
             /*
@@ -1552,17 +1522,6 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
     });
 }
 
-            function clearPending(actionValue) {
-                cancelPendingFax();
-                var form = document.forms["RxClearPendingForm"];
-                if (form && form.elements["action"]) {
-                    form.elements["action"].value = actionValue;
-                    form.submit();
-                } else {
-                    console.warn("RxClearPendingForm not found, skipping clearPending()");
-                }
-            }
-
             var initialPharmacy = JSON.parse('<carlos:encode value="<%= pharmacyPreviewJson %>" context="javaScript"/>');
             var pharmacyPreviewHtml = '';
             function printPharmacy(id) {
@@ -1640,10 +1599,6 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                 <% } %>
             </section>
             <aside>
-                <form name="RxClearPendingForm" action="${pageContext.request.contextPath}/carlosrx/clearPending" method="post">
-                    <input type="hidden" name="action" id="action" value="">
-                    <input type="hidden" name="demographicNo" value="<%= viewScriptDemographicNo %>">
-                </form>
                 <p id="signatureAssociationError" role="alert" hidden><fmt:message key="ViewScript.js.signatureAssociationFailed"/></p>
                 <% if (previewAvailable) { %>
                 <fieldset>
@@ -1777,9 +1732,9 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                 </div>
                 <div class="rx-actions">
                     <% if (canWriteScript && reprintEntry == null) { %>
-                        <button type="button" onclick="resetStash()"><fmt:message key="ViewScript.msgCreateNewRx"/></button>
+                        <button type="button" onclick="startNewPrescription()"><fmt:message key="ViewScript.msgCreateNewRx"/></button>
                     <% } %>
-                    <button type="button" onclick="if (!canLeavePreview()) return; if (!isReprint) clearPending('close'); parent.window.close()"><fmt:message key="ViewScript.msgBackToOscar"/></button>
+                    <button type="button" onclick="if (canLeavePreview()) parent.window.close()"><fmt:message key="ViewScript.msgBackToOscar"/></button>
                 </div>
             </aside>
         </main>
