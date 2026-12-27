@@ -355,8 +355,10 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     void shouldPrintDecodableQrChunksInOrder_acrossPages(String paper) throws Exception {
         stubStoredSignature();
         String payload = "MSH|Synthetic prescription|\r" + "RXE|Synthetic medication|\r".repeat(100);
+        // Letter fits the first full chunk and the short tail, but not two full chunks.
+        int chunkSize = paper.equals("PageSize.LETTER") ? 1200 : 600;
         byte[] qr = QrCodeUtils.toMultipleQrCodePngs(payload, ErrorCorrectionLevel.M,
-                QrCodeUtils.QrCodesOrientation.VERTICAL, null, 600, 2);
+                QrCodeUtils.QrCodesOrientation.VERTICAL, null, chunkSize, 2);
         MockHttpServletRequest request = createPreviewRequest();
         request.setParameter("rxPageSize", paper);
         var response = new MockHttpServletResponse();
@@ -382,6 +384,32 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
                 }
             }
             assertThat(restored.toString()).isEqualTo(payload);
+        }
+    }
+
+    @Test
+    void shouldPrintAllMedicationAndDisclaimerLines_whenFooterWouldFillSignedA6Page() throws Exception {
+        stubStoredSignature();
+        var request = createPreviewRequest();
+        request.setParameter("rxPageSize", "PageSize.A6");
+        request.setParameter("rx", "Synthetic drug\nTake daily\nQty:30 Repeats:3\n\n".repeat(6));
+        var response = new MockHttpServletResponse();
+        String key = "DEFAULT_FAX_COVERPAGE_COMMENT";
+        String previous = CarlosProperties.getInstance().getProperty(key);
+        try {
+            CarlosProperties.getInstance().setProperty(key, "Confidential\n".repeat(40) + "End of disclaimer");
+            serviceWithQrCode(request, response, null, ignored -> { });
+        } finally {
+            restoreProperty(key, previous);
+        }
+        try (var pdf = Loader.loadPDF(response.getContentAsByteArray())) {
+            String text = new PDFTextStripper().getText(pdf);
+            assertThat(StringUtils.countMatches(text, "Repeats:3")).isEqualTo(6);
+            assertThat(StringUtils.countMatches(text, "Confidential")).isEqualTo(40);
+            assertThat(text).contains("End of disclaimer");
+            for (int page = 1; page <= pdf.getNumberOfPages(); page++) {
+                assertSignatureClear(pdf, page, 4);
+            }
         }
     }
 

@@ -8,7 +8,8 @@ function fixture(t, ...states) {
     const form = {
         fields: {drugName_1: 'FAKE'}, contains: check => checks.includes(check),
         querySelector: () => form.interaction,
-        querySelectorAll: selector => selector.startsWith('#') ? [form.interaction] :
+        querySelectorAll: selector => selector.startsWith('#') ? [form.interaction].filter(Boolean) :
+            selector === '[data-check-status]' ? checks :
             selector === '[data-rx-allergy]' ? checks.filter(check => check.dataset.rxAllergy) :
             checks.filter(check => check.dataset.checkStatus === 'pending')
     };
@@ -31,10 +32,11 @@ function fixture(t, ...states) {
     });
     const saved = [];
     return {form, checks, saved, state: () => notice.dataset.state,
-        save: (action = 'save') => afterChecks(() => saved.push(action)),
+        save: (action = 'save', confirm) => afterChecks(() => saved.push(action), confirm),
         answer(index, checkStatus, flags = {}) {
+            const oldValue = checks[index].dataset.checkStatus;
             Object.assign(checks[index].dataset, flags, {checkStatus});
-            if (listener) listener();
+            if (listener) listener([{target: checks[index], oldValue}]);
         }};
 }
 
@@ -204,5 +206,38 @@ test('a retry lets a consistently slow recheck finish without bypassing it', t =
     assert.equal(f.state(), 'waiting');
     assert.deepEqual(f.saved, []);
     f.answer(0, 'checked');
+    assert.deepEqual(f.saved, ['save']);
+});
+
+test('a newly scheduled interaction check joins the wait and pauses on a warning', t => {
+    const f = fixture(t, 'pending', 'off');
+    f.form.interaction = f.checks[1];
+    f.save();
+    f.answer(1, 'pending');
+    f.answer(0, 'checked');
+    f.answer(1, 'checked', {hasWarnings: 'true'});
+    assert.equal(f.state(), 'review');
+    assert.deepEqual(f.saved, []);
+});
+
+for (const change of ['card', 'warning', 'pending']) {
+    test('ReRx cleanup cancels submission after a change to ' + change, t => {
+        const f = fixture(t, 'checked');
+        let cleared;
+        f.save('print', callback => { cleared = callback; });
+        if (change === 'card') f.form.fields.drugName_2 = 'NEW';
+        else f.answer(0, change === 'warning' ? 'review' : 'pending');
+        cleared();
+        assert.deepEqual(f.saved, []);
+        assert.equal(f.state(), change === 'card' ? 'changed' : 'review');
+    });
+}
+
+test('only the latest unchanged ReRx cleanup callback can submit', t => {
+    const f = fixture(t, 'checked');
+    const callbacks = [];
+    f.save('print', callback => callbacks.push(callback));
+    f.save('save', callback => callbacks.push(callback));
+    callbacks.forEach(callback => callback());
     assert.deepEqual(f.saved, ['save']);
 });

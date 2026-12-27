@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.PrescriptionSignatureStampService;
 import io.github.carlos_emr.carlos.managers.RxManager;
+import io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -108,11 +109,12 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
     private RxSessionBean bean;
     private RxPrescriptionData.Prescription stagedCard;
     private RxWriteScript2Action action;
+    @Mock
+    private RxSubmissionReceiptService receipts;
 
     @BeforeEach
     void setUp() {
         mocks = MockitoAnnotations.openMocks(this);
-        var receipts = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService.class);
         org.mockito.Mockito.when(receipts.start(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
         registerMock(io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService.class, receipts);
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
@@ -596,6 +598,27 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsString()).contains("NOT saved");
         assertThat(card.getMethod()).isNotEqualTo("Changed");
         verifyNoInteractions(mockRxManager, mockSignatureStampService);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "SAVED,true,already saved. Review", "SAVED,false,An earlier version", "PENDING,false,unresolved save"
+    })
+    void shouldReconcileRetiredSave_whenAnEarlierReceiptExists(String outcome, boolean exact, String message) throws Exception {
+        String revision = java.util.UUID.randomUUID().toString();
+        String token = RxSubmissionReceiptService.fingerprint(java.util.Map.of("1", revision));
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+        request.setParameter("action", "updateAndPrint");
+        request.setParameter("draftRevision_1", revision);
+        var receipt = new RxSubmissionReceiptService.Receipt(17, outcome);
+        when(receipts.find("999998", DEMOGRAPHIC_NO, token)).thenReturn(receipt);
+        when(receipts.storedContent(eq("999998"), eq(DEMOGRAPHIC_NO), eq(receipt), anyString())).thenReturn(exact);
+
+        assertThat(action.execute()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getContentAsString()).contains(message);
+        verifyNoInteractions(stagedCard, mockRxManager, mockSignatureStampService);
     }
 
     @Test

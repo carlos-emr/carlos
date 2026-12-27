@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.managers.CodingSystemManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.PrescriptionSignatureStampService;
 import io.github.carlos_emr.carlos.managers.RxManager;
+import io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData.DrugMonograph.DrugComponent;
@@ -177,8 +178,12 @@ public final class RxWriteScript2Action extends ActionSupport {
         // dispatch, even if the request also names a valid operation on the current page.
         String[] selectors = request.getParameterValues("action");
         if (selectors != null && (selectors.length != 1 || !isCardAction(method, selectors[0]))) {
-            checkPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), PRIVILEGE_WRITE);
+            LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
+            checkPrivilege(info, PRIVILEGE_WRITE);
             if (refuseUnlessPost()) return NONE;
+            if (selectors.length == 1 && "updateAndPrint".equals(selectors[0]) && StringUtils.isNullOrEmpty(method)) {
+                return reconcileRetiredSave(info);
+            }
             return reportLegacyRecovery("SearchDrug.js.saveRefused");
         }
 
@@ -2168,6 +2173,21 @@ public final class RxWriteScript2Action extends ActionSupport {
         return "refresh";
     }
 
+    /** A pre-upgrade save may have committed before its reply was lost. Never dispatch or change the stash. */
+    private String reconcileRetiredSave(LoggedInInfo info) throws IOException {
+        int patient = RxSessionBeanResolver.requestedDemographicNo(request);
+        String token = submittedReceiptToken();
+        if (patient <= 0 || token == null) return reportLegacyRecovery("SearchDrug.js.saveUncertain");
+        RxRequestedPatientAccess.requirePatient(securityInfoManager, info, patient, "_rx", PRIVILEGE_WRITE);
+        String provider = info.getLoggedInProviderNo();
+        var receipts = SpringUtils.getBean(RxSubmissionReceiptService.class);
+        var receipt = receipts.find(provider, patient, token);
+        if (receipt == null) return reportLegacyRecovery("SearchDrug.js.saveRefused");
+        if (!"SAVED".equals(receipt.outcome())) return reportLegacyRecovery("oscarRx.pendingSubmission");
+        boolean exact = receipts.storedContent(provider, patient, receipt, submittedContentToken(token, true));
+        return reportLegacyRecovery(exact ? "oscarRx.saveAlreadySaved" : "oscarRx.saveEarlierVersionSaved");
+    }
+
     private String submittedReceiptToken() {
         Map<String, String> versions = new java.util.TreeMap<>();
         Enumeration<String> names = request.getParameterNames();
@@ -2191,8 +2211,11 @@ public final class RxWriteScript2Action extends ActionSupport {
      * @return the content token, or {@code null} without a draft token
      */
     private String submittedContentToken(String draftToken) {
+        return submittedContentToken(draftToken, "updateAndPrint".equals(getAction()));
+    }
+
+    private String submittedContentToken(String draftToken, boolean legacyForm) {
         if (draftToken == null) return null;
-        boolean legacyForm = "updateAndPrint".equals(getAction());
         Map<String, String[]> fields = new java.util.TreeMap<>();
         Enumeration<String> names = request.getParameterNames();
         while (names.hasMoreElements()) {

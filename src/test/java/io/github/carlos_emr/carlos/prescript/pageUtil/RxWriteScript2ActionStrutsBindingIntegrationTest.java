@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.managers.RxManager;
+import io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 
@@ -78,6 +79,7 @@ class RxWriteScript2ActionStrutsBindingIntegrationTest extends CarlosWebTestBase
 
     @Test
     void shouldRefuseRetiredEditorPost_withoutSavingOrChangingTheMainDraft() throws Exception {
+        replaceSpringUtilsBean(RxSubmissionReceiptService.class, mock(RxSubmissionReceiptService.class));
         RxSessionBean bean = RxSessionBeanResolver.activate(mockRequest, 1001, "999998");
         var selected = new RxPrescriptionData.Prescription(0, "999998", 1001);
         selected.setRandomId(1);

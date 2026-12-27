@@ -12,6 +12,7 @@
 
     function create(form, notice, refreshInteractions, refreshAllergy) {
         let waiting = false;
+        let attempt = 0;
         let timedOut = null;
         let retryDraft = null;
 
@@ -36,8 +37,31 @@
 
         const pending = () => Array.from(form.querySelectorAll('[data-check-status="pending"]'));
 
-        return function afterChecks(proceed) {
+        function results() {
+            const nodes = form.querySelectorAll('[data-check-status]');
+            return JSON.stringify([visibleInteractions(), Array.from(nodes, node => [
+                node.dataset.checkStatus, node.dataset.hasWarnings, node.dataset.hasUnchecked, node.textContent
+            ])]);
+        }
+
+        return function afterChecks(proceed, confirmSelection) {
             if (waiting) return;
+            const request = ++attempt;
+
+            // Clearing unstaged ReRx selections is asynchronous. Revalidate the reviewed
+            // draft and displayed checks at the last callback before reading the form.
+            function submit() {
+                if (!confirmSelection) return proceed();
+                const reviewed = snapshot();
+                const warnings = results();
+                confirmSelection(() => {
+                    if (attempt !== request) return;
+                    if (snapshot() !== reviewed) return message('changed');
+                    if (pending().length || results() !== warnings) return message('review');
+                    proceed();
+                });
+            }
+
             message('');
             if (timedOut) {
                 const previous = timedOut;
@@ -68,14 +92,23 @@
             const checks = pending();
             if (!checks.length) {
                 retryDraft = null;
-                return proceed();
+                return submit();
             }
             const draft = snapshot();
 
             waiting = true;
             message('waiting');
-            const observer = new MutationObserver(() => finish(false));
-            observer.observe(form, {subtree: true, attributes: true, attributeFilter: ['data-check-status']});
+            const observer = new MutationObserver(records => {
+                // Include checks started after Save, even if a pending/settled pair
+                // was delivered together in a single observer batch.
+                for (const {target, oldValue} of records) {
+                    if (!checks.includes(target) && (oldValue === 'pending' || target.dataset.checkStatus === 'pending')) {
+                        checks.push(target);
+                    }
+                }
+                finish(false);
+            });
+            observer.observe(form, {subtree: true, attributeOldValue: true, attributeFilter: ['data-check-status']});
             // A retry of the same draft allows the 15-second transport limits to settle.
             // Otherwise a consistently slow service would time out on every attempt.
             const timer = setTimeout(() => finish(true), retryDraft === draft ? 16000 : 4000);
@@ -114,7 +147,7 @@
                 timedOut = null;
                 if (resume) {
                     message('');
-                    proceed();
+                    submit();
                 }
             }
         };

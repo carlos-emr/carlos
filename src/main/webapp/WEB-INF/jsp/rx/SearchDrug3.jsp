@@ -3606,7 +3606,7 @@ function retryRxCalculation(button) {
             alert(jsMsg.pleaseAddDrugFirst);
             return false;
         }
-        afterRxChecks(() => showUnstagedReRxConfirmation(updateSaveAllDrugsPrintContinue));
+        afterRxChecks(updateSaveAllDrugsPrintContinue, showUnstagedReRxConfirmation);
     }
 
     function updateSaveAllDrugsCheckContinue() {
@@ -3614,7 +3614,7 @@ function retryRxCalculation(button) {
             alert(jsMsg.pleaseAddDrugFirst);
             return false;
         }
-        afterRxChecks(() => showUnstagedReRxConfirmation(updateSaveAllDrugsContinue));
+        afterRxChecks(updateSaveAllDrugsContinue, showUnstagedReRxConfirmation);
     }
 
     const CONFIRMATION_MESSAGE = {

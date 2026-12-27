@@ -804,6 +804,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         private String numPrint = null;
         private byte[] signatureImage;
         private final PdfPTable disclaimer = new PdfPTable(1);
+        private Paragraph overflowDisclaimer;
         Locale locale = null;
 
         private PharmacyInfo pharmacyInfo;
@@ -955,7 +956,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         }
 
         /** Reserve the signature and footer on every page, including pages ending with a QR code. */
-        private float prepareFooter(Rectangle page, BaseFont bf) {
+        private float prepareFooter(Rectangle page, BaseFont bf, float topMargin) {
             String text = CarlosProperties.getInstance().getProperty("DEFAULT_FAX_COVERPAGE_COMMENT", "");
             disclaimer.setTotalWidth(page.getWidth() - 25f);
             if (!text.isBlank()) {
@@ -966,7 +967,17 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 cell.setPaddingTop(4f);
                 disclaimer.addCell(cell);
             }
-            return signatureLineOffset() + BELOW_SIGNATURE_LINE + disclaimer.getTotalHeight() + BOTTOM_CLEARANCE;
+            float fixedHeight = signatureLineOffset() + BELOW_SIGNATURE_LINE + BOTTOM_CLEARANCE;
+            // Keep room for medication lines and a legible QR code on narrow paper.
+            // A long disclaimer flows after the prescription instead of consuming every page.
+            if (disclaimer.getTotalHeight() > 0 && page.getHeight() - topMargin - fixedHeight - disclaimer.getTotalHeight() < 120f) {
+                disclaimer.deleteBodyRows();
+                overflowDisclaimer = new Paragraph(PdfFonts.phrase(text, new Font(bf, 9)));
+                overflowDisclaimer.setAlignment(Element.ALIGN_CENTER);
+                overflowDisclaimer.setSpacingBefore(4f);
+                return fixedHeight;
+            }
+            return fixedHeight + disclaimer.getTotalHeight();
         }
 
         private PdfPTable createPrescriberHeadingTable(BaseFont bf, String newline) {
@@ -1034,7 +1045,10 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 patientHeadingTable.writeSelectedRows(0, -1, 13f, height - PATIENT_HEADER_TOP_OFFSET, cb);
                 patientHeadingTable.setSpacingAfter(10f);
 
-                float signatureLine = writer.getVerticalPosition(true) - signatureLineOffset();
+                // While splitting a flowing paragraph OpenPDF reports the previous baseline.
+                // Use the reserved margin for overflow pages so the final line stays clear.
+                float signatureLine = (overflowDisclaimer == null ? writer.getVerticalPosition(true) : document.bottom())
+                        - signatureLineOffset();
                 float frameBottom = signatureLine - BELOW_SIGNATURE_LINE;
                 cb.setRGBColorStrokeF(0f, 0f, 0f);
                 cb.setLineWidth(0.5f);
@@ -1849,8 +1863,9 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         // The prescription body is 270 points wide; narrow paper places the pharmacy below
         // the patient header instead of outside the page, and reserves that block's full height.
         BaseFont bf = PdfFonts.createFont(BaseFont.HELVETICA, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
-        document.setMargins(15, pageSize.getWidth() - 285f + 5f,
-                pageHeader.bodyTopMargin(pageSize), pageHeader.prepareFooter(pageSize, bf));
+        float topMargin = pageHeader.bodyTopMargin(pageSize);
+        document.setMargins(15, pageSize.getWidth() - 285f + 5f, topMargin,
+                pageHeader.prepareFooter(pageSize, bf, topMargin));
         writer.setPageEvent(pageHeader);
         document.addTitle(title);
         document.addSubject("");
@@ -1865,7 +1880,10 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         PdfContentByte cb = writer.getDirectContent();
         cb.setRGBColorStroke(0, 0, 255);
         renderPrescriptions(document, bf, listRx, additNotes);
+        // A short final QR chunk must never overtake a larger deferred chunk.
+        writer.setStrictImageSequence(true);
         renderQrCode(document, req, loggedInInfo);
+        if (pageHeader.overflowDisclaimer != null) document.add(pageHeader.overflowDisclaimer);
         document.close();
 
         logger.debug("***END in generatePDFDocumentBytes2 FrmCustomedPDFServlet.java***");

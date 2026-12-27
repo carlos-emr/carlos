@@ -98,6 +98,8 @@ public class RxInteractionWarningLevelResolver {
 
     /**
      * Resolves the patient override first, then the prescriber preference, then the clinic default.
+     * {@link #NOT_SPECIFIED} falls through to the next scope. The source is {@code patient},
+     * {@code prescriber} or {@code clinic}, including clinic when no level is configured.
      *
      * @param loggedInInfo the prescribing user's session
      * @param demographicNo the patient whose override to read
