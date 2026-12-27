@@ -1450,6 +1450,21 @@ class OlisInboxIngestionServiceUnitTest {
     }
 
     @Test
+    void shouldKeepNewfoundlandCorrectionsTogether_whenAStoredCardUsesTheOlderCode() {
+        var parser = new OlisHl7v251ResponseParser();
+        String original = namedReport("", "").rawHl7Message()
+                .replace("9999999996^^^ON^JHN", "999999994112^^^NF^JHN");
+        int first = service.ingestNormalizedReport(parser.parseSingleReport(original), 420, "999997", "999997")
+                .labNumber();
+        var correction = parser.parseSingleReport(original.replace("^^^NF^JHN", "^^^NL^JHN")
+                .replace("|5.2|", "|6.1|"));
+        var next = service.ingestNormalizedReport(correction, 420, "999997", "999997");
+
+        assertThat(next.priorVersionLabNumbers()).containsExactly(first);
+        assertThat(next.labNumber()).isNotEqualTo(first);
+    }
+
+    @Test
     void shouldLinkOnlyTheOntarioCopy_whenUnmatchedReportsDisagreeOnTheIssuer() {
         var ontario = namedReport("", "");
         var parser = new OlisHl7v251ResponseParser();

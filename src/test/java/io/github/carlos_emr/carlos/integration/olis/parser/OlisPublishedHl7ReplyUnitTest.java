@@ -100,6 +100,7 @@ class OlisPublishedHl7ReplyUnitTest {
     void shouldAcceptCompatibleRepeats_whenTheIssuerHasAnAliasOrTheVersionIsRepeated() {
         var nl = patientOf("999999994112^^^NF^JHN~999999994112^^^NL^JHN");
         assertThat(nl.hin()).isEqualTo("999999994112");
+        assertThat(nl.hinProvince()).isEqualTo("NL");
         assertThat(nl.hinVersion()).isEmpty();
 
         var on = patientOf("9999999941AB^^^ON^JHN^AB~---^^^BC^JHN");
@@ -165,6 +166,8 @@ class OlisPublishedHl7ReplyUnitTest {
     @CsvSource({
         "9999999943^^^^JHN^^^^BC&British Columbia&HL70347, BC",
         "9999999943^^^^JHN^^^^ON&Ontario&HL70347^^PQ, ON",
+        "9999999943^^^^JHN^^^^CA-ON&Ontario&ISO3166_2, ON",
+        "999999994312^^^NF^JHN, NL",
         "9999999943^^^QC^JHN, QC",
         "9999999943^^^FAKE-SITE^JHN, ''",
         "999999994312^^^^JHN^^^^NL&Newfoundland and Labrador&HL70347, NL"

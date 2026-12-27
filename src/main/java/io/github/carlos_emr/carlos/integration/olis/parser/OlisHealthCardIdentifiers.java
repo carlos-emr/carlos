@@ -40,7 +40,9 @@ final class OlisHealthCardIdentifiers {
             if (previous != null && current != null && !previous.equals(current)) {
                 conflicting.add(number);
             } else if (previous == null) {
-                issuers.put(number, issuer);
+                // History and search compare different deliveries, so retain the same spelling
+                // we used for the conflict check even when this message states only one issuer.
+                issuers.put(number, current == null ? issuer : current);
             }
         }
         if (!version.isEmpty()) {
