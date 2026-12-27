@@ -417,6 +417,33 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Report coverage evidence for the prescribing merge
+        if: github.event.pull_request.number == 7327
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin e53e6cb555125a942bbb28e52097972a24c88ad1
+          root=src/main/java/io/github/carlos_emr/carlos/prescript
+          sources=(
+            "$root/data/RxPrescriptionData.java"
+            "$root/data/UniqueMedicationList.java"
+            "$root/pageUtil/RxSessionBean.java"
+            "$root/pageUtil/RxWriteScript2Action.java"
+            "$root/util/RxUtil.java"
+          )
+          args=()
+          for source in "${sources[@]}"; do
+            args+=(--source "$source")
+          done
+          python3 scripts/coverage/manage-coverage-floors.py --measure-jacoco target/site/jacoco/jacoco.xml \
+            --lane "JDK 25 H2 tests for PR 7327, run $GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT" "${args[@]}"
+          for source in "${sources[@]}"; do
+            echo "Measurement for $source"
+            cat "scripts/coverage/floors/$source.json"
+          done
+          evidence=$(jq -r .evidenceSha256 "scripts/coverage/floors/$root/util/RxUtil.java.json")
+          echo "Merged measurement $evidence"
+          cat "scripts/coverage/evidence/$evidence.json"
+
   tests:
     # Gate both parallel Java verification jobs under the established required
     # `tests` check name while letting superseded PR runs cancel cleanly.
