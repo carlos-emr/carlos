@@ -165,9 +165,7 @@
                                    boolean unknownStart = drug.getRxDate() == null || (drug.getStartDateUnknown() && !partial);
                                    boolean active = UniqueMedicationList.isActive(drug);
                                    String importedStatus = drug.getCdsCurrentness();
-                                   // Deletion preserves the scheduled course end, which may still be in the future.
-                                   java.util.Date statusDate = drug.isArchived() ? drug.getArchivedDate()
-                                           : (unknownStart || importedStatus != null ? null : drug.getEndDate());
+                                   java.util.Date statusDate = UniqueMedicationList.profileStatusDate(drug, partial);
                             %>
                             <tr>
                                 <td class="rx-date">
@@ -193,7 +191,7 @@
                                         <% if (statusDate != null) { %> · <fmt:message key="WriteScript.endDate"/><% } %>
                                     <% } else if (drug.isLongTerm()) { %><fmt:message key="SearchDrug.msgShowCurrent"/>
                                         <% if (statusDate != null) { %> · <fmt:message key="WriteScript.endDate"/><% } %>
-                                    <% } else if (unknownStart) { %>&mdash;
+                                    <% } else if (statusDate == null && (unknownStart || partial)) { %>&mdash;
                                     <% } else if (statusDate == null) { %><fmt:message key="carlosrx.print.noDate"/>
                                     <% } else { %><fmt:message key="carlosrx.print.until"/><% } %>
                                     <% if (statusDate != null) { %><fmt:formatDate value="<%= statusDate %>" pattern="yyyy-MM-dd"/><% } %>

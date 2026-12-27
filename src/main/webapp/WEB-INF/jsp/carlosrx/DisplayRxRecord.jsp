@@ -32,6 +32,7 @@
 <%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.DrugReasonDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.PartialDate" %>
+<%@page import="io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.PartialDateDao" %>
 <%@page import="io.github.carlos_emr.carlos.managers.CodingSystemManager" %>
 <%@page import="io.github.carlos_emr.carlos.managers.PharmacyManager" %>
@@ -233,20 +234,20 @@
                 <tr style="height:15px">
 
                 </tr>
+                <% String precision = partialDateDao.getFormat(PartialDate.DRUGS, drug.getId(), PartialDate.DRUGS_STARTDATE);
+                   boolean partial = UniqueMedicationList.partialDate(precision);
+                   java.util.Date recordedEnd = UniqueMedicationList.recordedEnd(drug, partial); %>
                 <tr>
                     <td class="label">Rx Date:</td>
-                    <td><%=partialDateDao.getDatePartial(UtilDateUtilities.DateToString(drug.getRxDate()), PartialDate.DRUGS, drug.getId(), PartialDate.DRUGS_STARTDATE) %>
-                    </td>
+                    <td><% if (drug.getRxDate() != null && (partial || !drug.getStartDateUnknown())) { %>
+                        <carlos:encode value='<%= partialDateDao.getDatePartial(drug.getRxDate(), precision) %>' context="html"/>
+                    <% } else { %><fmt:message key="WriteScript.msgUnknown"/><% } %></td>
                 </tr>
                 <tr>
                     <td class="label">Rx End Date:</td>
-                    <td><%= drug.getEndDate() %>
-                    </td>
-                </tr>
-                <tr>
-                    <td class="label">Written Date:</td>
-                    <td><%=partialDateDao.getDatePartial(UtilDateUtilities.DateToString(drug.getWrittenDate()), PartialDate.DRUGS, drug.getId(), PartialDate.DRUGS_WRITTENDATE) %>
-                    </td>
+                    <td><% if (recordedEnd != null) { %>
+                        <carlos:encode value='<%= UtilDateUtilities.DateToString(recordedEnd) %>' context="html"/>
+                    <% } else { %><fmt:message key="WriteScript.msgUnknown"/><% } %></td>
                 </tr>
                 <tr>
                     <td class="label">Create Date:</td>

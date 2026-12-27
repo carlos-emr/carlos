@@ -27,7 +27,7 @@ import java.util.Set;
 public record MedicationTimeline(Map<String, List<Course>> products, Set<String> selected,
                                  List<Omission> omissions, int notes) {
     public enum Kind { INTERVAL, START, END, WRITTEN, SINGLE_DAY }
-    public enum Reason { NO_DATE, REVERSED_DATES, NO_NAME, NOT_SELECTED }
+    public enum Reason { NO_DATE, REVERSED_DATES, NO_NAME, NOT_SELECTED, ENTERED_IN_ERROR }
     public record Omission(String name, Reason reason) {}
     public record Course(int id, String name, String directions, LocalDate first, LocalDate last, Kind kind,
                          boolean archived, String importedStatus) {}
@@ -62,17 +62,18 @@ public record MedicationTimeline(Map<String, List<Course>> products, Set<String>
                 continue;
             }
             String name = UniqueMedicationList.productName(drug);
+            if (drug.isArchived() && "enteredInError".equals(drug.getArchivedReason())) {
+                omissions.add(new Omission(name, Reason.ENTERED_IN_ERROR));
+                continue;
+            }
             if (name.isBlank()) {
                 omissions.add(new Omission("", Reason.NO_NAME));
                 continue;
             }
             LocalDate start = drug.getStartDateUnknown() || partialStarts.contains(drug.getId())
                     ? null : date(drug.getRxDate());
-            // A native duration is added to the stored start, even when that date is only a
-            // placeholder. An actual discontinuation has its own independently recorded date.
-            boolean approximateStart = start == null && (drug.getStartDateUnknown() || drug.getRxDate() != null);
-            LocalDate end = approximateStart && !drug.isDiscontinued() && drug.getCdsCurrentness() == null
-                    ? null : date(drug.getEndDate());
+            LocalDate end = date(UniqueMedicationList.recordedEnd(drug,
+                    partialStarts.contains(drug.getId()) || (start == null && drug.getRxDate() != null)));
             Kind kind;
             if (start != null && end != null) {
                 if (end.isBefore(start)) {

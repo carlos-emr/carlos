@@ -250,11 +250,14 @@
                 boolean active = UniqueMedicationList.isActive(prescriptDrug);
                 boolean canRetireRow = hasRxWriteAccess && hasRxUpdateAccess && !prescriptDrug.isArchived()
                         && Integer.valueOf(patient.getDemographicNo()).equals(prescriptDrug.getDemographicId());
-                String styleColor = getClassColour(prescriptDrug, active, now, month);
+                String precision = partialDateDao.getFormat(PartialDate.DRUGS, prescriptDrug.getId(), PartialDate.DRUGS_STARTDATE);
+                boolean partial = UniqueMedicationList.partialDate(precision);
+                boolean showExpiry = UniqueMedicationList.recordedEnd(prescriptDrug, partial) != null;
+                String styleColor = getClassColour(prescriptDrug, active, showExpiry, now, month);
                 Integer prescriptIdInt = prescriptDrug.getId();
                 String bn = prescriptDrug.getBrandName();
 
-                boolean startDateUnknown = prescriptDrug.getStartDateUnknown();
+                boolean startDateUnknown = prescriptDrug.getRxDate() == null || (prescriptDrug.getStartDateUnknown() && !partial);
                 // A Note (Rx page ▸ Note) has no name, brand or identifier, so the static script the row's links
                 // open would match nothing and show an empty page. Its three cells keep the same element, id and
                 // colour (the page's scripts find them by id) but get no href.
@@ -269,7 +272,7 @@
             		
                 <% } else {
                     String startDate = UtilDateUtilities.DateToString(prescriptDrug.getRxDate());
-                    startDate = partialDateDao.getDatePartial(startDate, PartialDate.DRUGS, prescriptDrug.getId(), PartialDate.DRUGS_STARTDATE);
+                    startDate = partialDateDao.getDatePartial(startDate, precision);
                 %>
                 <a id="rxDate_<%=prescriptIdInt%>"   <%=styleColor%><% if (!noteRow) { %>
                    href="<%= request.getContextPath() %>/rx/ViewStaticScript2?demographicNo=<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context="uriComponent"/>&amp;regionalIdentifier=<carlos:encode value='<%= prescriptDrug.getRegionalIdentifier() %>' context="uriComponent"/>&amp;cn=<carlos:encode value='<%= prescriptDrug.getCustomName() %>' context="uriComponent"/>&amp;bn=<carlos:encode value='<%= bn %>' context="uriComponent"/>"<% } %>><%=startDate%>
@@ -277,7 +280,7 @@
                 <% } %>
             </td>
             <td>
-                <% if (!startDateUnknown && prescriptDrug.getEndDate() != null) { %>
+                <% if (showExpiry) { %>
                 <%=prescriptDrug.daysToExpire()%>
                 <% } %>
             </td>
@@ -450,11 +453,11 @@
 </script>
 <%!
 
-    String getClassColour(Drug drug, boolean active, long referenceTime, long durationToSoon) {
+    String getClassColour(Drug drug, boolean active, boolean showExpiry, long referenceTime, long durationToSoon) {
         StringBuilder sb = new StringBuilder("class=\"");
 
         if (active) {
-            if (!drug.isLongTerm() && drug.getEndDate() != null && drug.getEndDate().getTime() - referenceTime <= durationToSoon) {
+            if (!drug.isLongTerm() && showExpiry && drug.getEndDate().getTime() - referenceTime <= durationToSoon) {
                 sb.append("expireInReference ");
             }
             sb.append("currentDrug ");

@@ -25,6 +25,7 @@
 package io.github.carlos_emr.carlos.prescript.data;
 
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import org.apache.commons.lang3.StringUtils;
@@ -148,6 +149,28 @@ public final class UniqueMedicationList {
         return java.util.stream.Stream.of(drug.getCustomName(), drug.getBrandName(), drug.getGenericName(),
                 drug.getRegionalIdentifier(), drug.getAtc())
                 .filter(io.github.carlos_emr.carlos.util.StringUtils::filled).findFirst().orElse("");
+    }
+
+    public static boolean partialDate(String precision) {
+        return PartialDate.YEARONLY.equals(precision) || PartialDate.YEARMONTH.equals(precision);
+    }
+
+    /**
+     * Native courses can have an end calculated from a padded or unknown start. Only show an
+     * exact day when it has a reliable basis. Discontinuations carry an independent date.
+     */
+    public static Date recordedEnd(Drug drug, boolean partialStart) {
+        if (!drug.isDiscontinued() && drug.getCdsCurrentness() == null
+                && (partialStart || drug.getStartDateUnknown())
+                && !RxPrescriptionData.Prescription.requiresAuthoredEnd(drug)) return null;
+        return drug.getEndDate();
+    }
+
+    /** A profile reports when a row was archived, even when its scheduled end was in the future. */
+    public static Date profileStatusDate(Drug drug, boolean partialStart) {
+        if (drug.isArchived()) return drug.getArchivedDate();
+        if (drug.getCdsCurrentness() != null || drug.getRxDate() == null) return null;
+        return recordedEnd(drug, partialStart);
     }
 
     /** A catalogue product's unit can describe the strength, even when its strength field is blank. */

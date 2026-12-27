@@ -1646,15 +1646,29 @@ public class RxPrescriptionData {
         /** End dates have day precision. Include every fill before rounding a partial day upward. */
         private Date calculatedCourseEnd() {
             if (getRxDate() == null) return null;
+            return calculatedCourseEnd(getRxDate(), duration, durationUnit, getRepeat(), favoriteCourse,
+                    StringUtils.isBlank(duration) ? RxUtil.mitteEndDateDays(this) : 0);
+        }
+
+        /** A course such as "until reviewed" needs the date entered by the prescriber. */
+        static boolean requiresAuthoredEnd(Drug drug) {
+            return StringUtils.isNotBlank(drug.getDuration()) && drug.getRxDate() != null
+                    && calculatedCourseEnd(drug.getRxDate(), drug.getDuration(), drug.getDurUnit(),
+                            Objects.requireNonNullElse(drug.getRepeat(), 0), true, 0) == null;
+        }
+
+        private static Date calculatedCourseEnd(Date start, String duration, String durationUnit,
+                                                int repeats, boolean favoriteCourse, int mitteDays) {
+            if (start == null) return null;
             int days;
             if (StringUtils.isBlank(duration)) {
-                days = RxUtil.mitteEndDateDays(this);
+                days = mitteDays;
             } else {
-                BigDecimal amount = numericCourse();
+                BigDecimal amount = numericCourse(duration);
                 int daysPerUnit = (int) RxUtil.findNDays(durationUnit);
                 if (amount == null || favoriteCourse && amount.signum() > 0 && daysPerUnit == 0) return null;
                 try {
-                    long fills = 1L + Math.max(0, getRepeat());
+                    long fills = 1L + Math.max(0, repeats);
                     days = amount.multiply(BigDecimal.valueOf(daysPerUnit)).multiply(BigDecimal.valueOf(fills))
                             .setScale(0, RoundingMode.CEILING).intValueExact();
                 } catch (ArithmeticException unrepresentable) {
@@ -1662,12 +1676,12 @@ public class RxPrescriptionData {
                 }
             }
             GregorianCalendar calendar = new GregorianCalendar(Locale.CANADA);
-            calendar.setTime(getRxDate());
+            calendar.setTime(start);
             calendar.add(java.util.Calendar.DATE, days);
             return calendar.get(java.util.Calendar.YEAR) <= 9999 ? calendar.getTime() : null;
         }
 
-        private BigDecimal numericCourse() {
+        private static BigDecimal numericCourse(String duration) {
             String plain = DoseText.ofNumericText(duration);
             // DoseText leaves unrepresentable exponents and historical prose unchanged.
             if (StringUtils.isEmpty(plain)) return null;
@@ -2249,7 +2263,7 @@ public class RxPrescriptionData {
             String amount = StringUtils.defaultString(duration);
             String unit = StringUtils.trimToEmpty(durationUnit);
             if (amount.isEmpty() || unit.isEmpty()) return amount;
-            BigDecimal numeric = numericCourse();
+            BigDecimal numeric = numericCourse(duration);
             if (numeric == null) return amount + " " + unit;
             String label = switch (com.google.common.base.Ascii.toUpperCase(unit)) {
                 case "D" -> "Day";

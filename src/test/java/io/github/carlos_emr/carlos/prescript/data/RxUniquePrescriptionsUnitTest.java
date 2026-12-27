@@ -219,6 +219,47 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldDistinguishAnAuthoredEndFromOneComputedFromAPartialStartInEveryProfile() {
+        Drug drug = drug(1, "Recorded course");
+        drug.setRxDate(Date.valueOf("2026-03-01"));
+        drug.setEndDate(Date.valueOf("2026-03-11"));
+        drug.setDuration("10");
+        drug.setDurUnit("D");
+        assertThat(UniqueMedicationList.profileStatusDate(drug, false)).isEqualTo(drug.getEndDate());
+        assertThat(UniqueMedicationList.profileStatusDate(drug, true)).isNull();
+        assertThat(UniqueMedicationList.recordedEnd(drug, true)).isNull();
+        drug.setStartDateUnknown(true);
+        assertThat(UniqueMedicationList.recordedEnd(drug, false)).isNull();
+        drug.setDuration("until reviewed");
+        assertThat(UniqueMedicationList.profileStatusDate(drug, true)).isEqualTo(drug.getEndDate());
+        createAndRegisterMock(PartialDateDao.class);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(drug));
+        var end = MedicationTimeline.load(1001, null).products().get("#1").getFirst();
+        assertThat(end.kind()).isEqualTo(MedicationTimeline.Kind.END);
+        assertThat(end.first()).isEqualTo(LocalDate.of(2026, 3, 11));
+        drug.setCdsCurrentness("SUSPENDED");
+        assertThat(UniqueMedicationList.profileStatusDate(drug, false)).isNull();
+        drug.setArchived(true);
+        drug.setArchivedReason(Drug.DELETED);
+        assertThat(UniqueMedicationList.profileStatusDate(drug, false)).isNull();
+        drug.setArchivedDate(Date.valueOf("2026-03-05"));
+        assertThat(UniqueMedicationList.profileStatusDate(drug, true)).isEqualTo(drug.getArchivedDate());
+    }
+
+    @Test
+    void shouldExplainAnEntryMadeInErrorWithoutPlottingItsPlannedCourse() {
+        Drug error = drug(1, "Erroneous product");
+        error.setArchived(true);
+        error.setArchivedReason("enteredInError");
+        createAndRegisterMock(PartialDateDao.class);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(error));
+        var timeline = MedicationTimeline.load(1001, null);
+        assertThat(timeline.products()).isEmpty();
+        assertThat(timeline.omissions()).containsExactly(new MedicationTimeline.Omission(
+                "Erroneous product", MedicationTimeline.Reason.ENTERED_IN_ERROR));
+    }
+
+    @Test
     void shouldRenderEverySelectedRowAcrossBoundedImagesAndDetectChangesBetweenRequests() {
         var rows = java.util.stream.IntStream.rangeClosed(1, 534).mapToObj(i -> drug(i, "Custom " + i)).toList();
         createAndRegisterMock(PartialDateDao.class);

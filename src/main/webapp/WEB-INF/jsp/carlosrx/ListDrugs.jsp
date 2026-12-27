@@ -202,7 +202,6 @@
             boolean canWriteRow = localRow && hasRxWriteAccess;
             boolean canUpdateRow = localRow && hasRxUpdateAccess;
             boolean canRetireRow = canWriteRow && canUpdateRow && !prescriptDrug.isArchived();
-                String styleColor = getClassColour(prescriptDrug, now, month);
                 String outline = RxPrescriptionData.getFullOutLine(UniqueMedicationList.displayText(prescriptDrug));
                 int firstLine = outline.indexOf(';');
                 String headline = firstLine < 0 ? outline : outline.substring(0, firstLine);
@@ -215,6 +214,8 @@
                 String precision = partialDateDao.getFormat(PartialDate.DRUGS, prescriptIdInt, PartialDate.DRUGS_STARTDATE);
                 boolean partial = PartialDate.YEARONLY.equals(precision) || PartialDate.YEARMONTH.equals(precision);
                 boolean startDateUnknown = prescriptDrug.getRxDate() == null || (prescriptDrug.getStartDateUnknown() && !partial);
+                boolean showExpiry = UniqueMedicationList.recordedEnd(prescriptDrug, partial) != null;
+                String styleColor = getClassColour(prescriptDrug, showExpiry, now, month);
                 // A Note (Rx page ▸ Note) has no name, brand or identifier, so the static script the row's links
                 // open would match nothing and show an empty page. Its three cells keep the same element, id and
                 // colour (the page's scripts find them by id) but get no href.
@@ -234,7 +235,7 @@
                 <% } %>
             </td>
             <td>
-                <% if (startDateUnknown || prescriptDrug.getEndDate() == null) { %>
+                <% if (!showExpiry) { %>
                     &mdash;
                 <% } else { %>
                 <%=prescriptDrug.daysToExpire()%>
@@ -395,11 +396,11 @@
 </script>
 <!-- carlosrx-profile-complete -->
 <%!
-    String getClassColour(Drug drug, long referenceTime, long durationToSoon) {
+    String getClassColour(Drug drug, boolean showExpiry, long referenceTime, long durationToSoon) {
         StringBuilder sb = new StringBuilder();
 
         if (UniqueMedicationList.isActive(drug)) {
-            if (!drug.isLongTerm() && drug.getEndDate() != null && drug.getEndDate().getTime() - referenceTime <= durationToSoon) {
+            if (!drug.isLongTerm() && showExpiry && drug.getEndDate().getTime() - referenceTime <= durationToSoon) {
                 sb.append("expireInReference ");
             }
             sb.append("currentDrug ");

@@ -184,19 +184,17 @@ test('printed drug profiles retain unknown and partial start dates from the char
     assert.match(profile, /if \(statusDate != null\).*?fmt:formatDate value="<%= statusDate %>"/);
 });
 
-test('archived profile rows show the actual archive date, never a future scheduled end', () => {
-    const profile = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
-    const expression = profile.match(/java\.util\.Date statusDate = ([^;]+);/)[1];
-    // This JSP conditional uses the same getter calls and ternary syntax in Java and JS.
-    const drug = { isArchived: () => true, getArchivedDate: () => '2026-01-05', getEndDate: () => '2026-12-31' };
-    const statusDate = (unknownStart, importedStatus = null) => vm.runInNewContext(expression, { drug, unknownStart, importedStatus });
-    assert.equal(statusDate(false), '2026-01-05');
-    assert.equal(statusDate(true), '2026-01-05');
-    drug.getArchivedDate = () => null;
-    assert.equal(statusDate(false), null);
-    drug.isArchived = () => false;
-    assert.equal(statusDate(false), '2026-12-31');
-    assert.equal(statusDate(true), null);
+test('printed status and both countdowns use the same recorded dates as Timeline', () => {
+    // The Java tests exercise the archive, authored end and partial start rules directly.
+    const print = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
+    assert.match(print, /statusDate = UniqueMedicationList\.profileStatusDate\(drug, partial\)/);
+    for (const module of ['carlosrx', 'rx']) {
+        const profile = read(`WEB-INF/jsp/${module}/ListDrugs.jsp`);
+        assert.match(profile, /showExpiry = UniqueMedicationList\.recordedEnd\(prescriptDrug, partial\) != null/);
+        assert.match(profile, /if \(!?showExpiry\)[^]*?prescriptDrug\.daysToExpire\(\)/);
+        const details = read(`WEB-INF/jsp/${module}/DisplayRxRecord.jsp`);
+        assert.match(details, /UniqueMedicationList\.recordedEnd\(drug, partial\)/);
+    }
 });
 
 test('a drawing blocks print and fax through upload until the user saves or clears it', async () => {
@@ -531,13 +529,11 @@ test('the preview can cancel a deferred fax but stays open through submission an
 test('imported profiles distinguish suspended treatment and partial dates from unknown starts', () => {
     const profile = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
     const unknown = profile.match(/boolean unknownStart = ([^;]+);/)[1];
-    const date = profile.match(/java\.util\.Date statusDate = ([^;]+);/)[1];
     const drug = {getRxDate: () => '2025-07-01', getStartDateUnknown: () => true,
         isArchived: () => false, getEndDate: () => '2027-01-01'};
     assert.match(profile, /PartialDate\.YEARONLY\.equals\(precision\) \|\| PartialDate\.YEARMONTH\.equals\(precision\)/);
     assert.equal(vm.runInNewContext(unknown, {drug, partial: true}), false);
     assert.equal(vm.runInNewContext(unknown, {drug, partial: false}), true);
-    assert.equal(vm.runInNewContext(date, {drug, importedStatus: 'SUSPENDED', unknownStart: false}), null);
     assert.match(profile, /"SUSPENDED"\.equals\(importedStatus\).*WriteScript\.msgRxStatus\.Suspended/);
 });
 

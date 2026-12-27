@@ -59,6 +59,7 @@ class StaticScriptBeanClinicalSafetyUnitTest {
             Drug source = new Drug();
             source.setCdsCurrentness("CURRENT");
             source.setBrandName("Synthetic product");
+            source.setRxDate(null);
             source.setDosage("10");
             source.setUnit("mg");
             source.setImportedArchiveRegimen("30", "tablets", null, "For pharmacy only");

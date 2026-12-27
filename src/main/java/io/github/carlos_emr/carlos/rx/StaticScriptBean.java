@@ -42,6 +42,8 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
+import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -132,10 +134,18 @@ public class StaticScriptBean {
             drugDisplayData.providerName = prov.getFirstName() + ' ' + prov.getSurname();
         }
 
-        drugDisplayData.startDate = RxUtil.DateToString(drug.getRxDate());
-        drugDisplayData.dateStartDate = drug.getRxDate();
-
-        drugDisplayData.endDate = RxUtil.DateToString(drug.getEndDate());
+        boolean partial = false;
+        drugDisplayData.startDate = "";
+        if (drug.getRxDate() != null) {
+            var dates = SpringUtils.getBean(PartialDateDao.class);
+            String precision = dates.getFormat(PartialDate.DRUGS, drug.getId(), PartialDate.DRUGS_STARTDATE);
+            partial = UniqueMedicationList.partialDate(precision);
+            if (partial || !drug.getStartDateUnknown()) {
+                drugDisplayData.startDate = dates.getDatePartial(RxUtil.DateToString(drug.getRxDate()), precision);
+                drugDisplayData.dateStartDate = drug.getRxDate();
+            }
+        }
+        drugDisplayData.endDate = RxUtil.DateToString(UniqueMedicationList.recordedEnd(drug, partial));
         drugDisplayData.writtenDate = RxUtil.DateToString(drug.getWrittenDate());
 
         drugDisplayData.prescriptionDetails = RxPrescriptionData.getFullOutLine(UniqueMedicationList.displayText(drug))
@@ -147,7 +157,7 @@ public class StaticScriptBean {
         drugDisplayData.cdsSubstitutionNotAllowed = drug.getNoSubs();
         drugDisplayData.cdsProjectionIncomplete = drug.getCdsProjectionIncomplete();
         if (drug.getCdsCurrentness() != null) {
-            if (drug.getRxDate() == null) drugDisplayData.startDate = "Unknown";
+            if (drugDisplayData.dateStartDate == null) drugDisplayData.startDate = "Unknown";
             if (drug.getWrittenDate() == null) drugDisplayData.writtenDate = "Unknown";
             if (drug.getEndDate() == null) drugDisplayData.endDate = "Unknown";
         }

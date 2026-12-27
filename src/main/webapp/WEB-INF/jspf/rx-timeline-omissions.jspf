@@ -23,6 +23,8 @@
                         <fmt:message key="oscarRx.timeline.notSelected"/>
                     <% } else if (item.reason() == Reason.REVERSED_DATES) { %>
                         <fmt:message key="oscarRx.timeline.reversedDates"/>
+                    <% } else if (item.reason() == Reason.ENTERED_IN_ERROR) { %>
+                        <fmt:message key="oscarRx.discontinuedReason.EnteredInError"/>
                     <% } else if (item.reason() == Reason.NO_DATE) { %>
                         <fmt:message key="oscarRx.timeline.noDate"/>
                     <% } else { %>
