@@ -237,11 +237,15 @@ class RaImportPaymentDateLocksUnitTest {
         assertThatThrownBy(() -> locks.acquire(Set.of("20261115")))
                 .isInstanceOf(RaImportLockException.class)
                 .hasMessageContaining("did not confirm");
+        assertThatThrownBy(() -> locks.acquire(Set.of("20261116")))
+                .isInstanceOf(RaImportLockException.class)
+                .hasMessageContaining("already uncertain");
         assertThatThrownBy(() -> locks.beforeCommit(false))
                 .isInstanceOf(RaImportLockException.class)
                 .hasMessageContaining("uncertain");
 
         locks.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK);
+        verify(connection).prepareStatement("SELECT GET_LOCK(?, ?)");
         verify(pool).invalidateConnection(connection);
     }
 }
