@@ -696,6 +696,44 @@ exit 0
 }
 
 
+test('upgrade verifier accepts only the expected pool overrides and preserves earlier definitions', t => {
+  const fixture = setup(t);
+  const props = path.join(fixture.env.CARLOS_ETC_DIR, 'carlos.properties');
+  const original = 'db_max_active=4\ndb_max_\\u0061ctive : -1\ndb_max_wait=2\\\n 49 \ndb_max_idle=11\n';
+  fs.writeFileSync(props, original);
+  fixture.baseline();
+  const result = fixture.run('deb-upgrade-verify.sh');
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /matches the expected HikariCP migration/);
+  const migrated = fs.readFileSync(props, 'utf8');
+  assert.ok(migrated.startsWith(original));
+  assert.match(migrated, /db_max_active=32\ndb_max_wait=250\n$/);
+  for (const [before, after] of [['db_max_active=4', 'db_max_active=5'], ['db_max_idle=11', 'db_max_idle=9'],
+    ['db_max_wait=250', 'db_max_wait=20000']]) {
+    fs.writeFileSync(props, migrated.replace(before, after));
+    const changed = fixture.run('deb-upgrade-verify.sh');
+    assert.equal(changed.status, 1, changed.stdout + changed.stderr);
+    assert.match(changed.stdout, /FAIL cfg.carlos.properties.sha changed/);
+  }
+});
+
+test('upgrade verifier rejects a skipped pool migration even with an unchanged file', t => {
+  const fixture = setup(t);
+  const props = path.join(fixture.env.CARLOS_ETC_DIR, 'carlos.properties');
+  fs.writeFileSync(props, 'AbandonOldChart=true\ndb_max_wait=0\ndb_max_active=48\n');
+  fixture.baseline();
+  const skipped = fixture.run('deb-upgrade-verify.sh', { TEST_SKIP_CUTOVER: '1' });
+  assert.equal(skipped.status, 1, skipped.stdout + skipped.stderr);
+  assert.match(skipped.stdout, /FAIL legacy database pool limits were not migrated/);
+  const result = fixture.run('deb-upgrade-verify.sh');
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(fs.readFileSync(props, 'utf8'), /db_max_wait=20000\n$/);
+  fs.appendFileSync(props, 'db_max_active=32\n');
+  const reset = fixture.run('deb-upgrade-verify.sh');
+  assert.equal(reset.status, 1, reset.stdout + reset.stderr);
+  assert.match(reset.stdout, /FAIL cfg.carlos.properties.sha changed/);
+});
+
 test('upgrade verifier accepts only the mandatory appended cutover while preserving prior chart flags', t => {
   const fixture = setup(t);
   const props = path.join(fixture.env.CARLOS_ETC_DIR, 'carlos.properties');
@@ -729,6 +767,7 @@ test('upgrade verifier accepts an older format-2 PRE receipt without cutover met
   const fixture = setup(t);
   const before = fixture.baseline();
   fs.writeFileSync(fixture.env.PRE, before.replace(/^cfg\.modernChartCutover=.*\n/m, '')
+    .replace(/^cfg\.carlos\.properties\.afterPoolMigration\.sha=.*\n/m, '')
     .replace(/^cfg\.carlos\.properties\.withoutCutover\.sha=.*\n/m, ''));
   const result = fixture.run('deb-upgrade-verify.sh');
   assert.equal(result.status, 0, result.stdout + result.stderr);

@@ -41,6 +41,7 @@ file_hash() {
 # comparison; this does not broadly exempt that key from configuration checks.
 properties_without_cutover() {
     python3 - "$CARLOS_ETC_DIR/carlos.properties" "${1:-content}" "${@:2}" 3<&0 <<'PYCUTOVER'
+import hashlib
 import json
 import pathlib
 import re
@@ -131,7 +132,22 @@ if mode in ("status", "active", "chart-defaults"):
         elif key == 'AbandonOldChart':
             effective = decoded
     if mode == "active":
-        print(json.dumps(active, sort_keys=True, ensure_ascii=True))
+        def digest():
+            data = json.dumps(active, sort_keys=True, ensure_ascii=True) + "\n"
+            return hashlib.sha256(data.encode("ascii")).hexdigest()[:16]
+
+        print("cfg.carlos.properties.active.sha=" + digest())
+        # Predict only the overrides PackagedConfigurationPreflight must append.
+        # Keep every prior definition in the digest, including shadowed ones.
+        for key, minimum, default in (("db_max_active", 1, 32), ("db_max_wait", 250, 20000)):
+            if key not in active:
+                continue
+            raw = active[key][-1].strip(" \t\n\r\f\v")
+            if re.fullmatch(r"[+-]?\d+", raw):
+                value = int(raw)
+                if -(1 << 63) <= value < minimum:
+                    active[key].append(str(default if value <= 0 else minimum))
+        print("cfg.carlos.properties.afterPoolMigration.sha=" + digest())
     elif mode == "chart-defaults":
         effective_defaults = active == {"program": "off", "FILTER_ON_FACILITY": "false"}
         print(f"{content.count(chart_defaults)}:{'off' if effective_defaults else 'other'}")
@@ -265,12 +281,8 @@ emit cfg.carlos.properties.otherKeys.sha "${value:0:16}"
 # and deb-upgrade-verify.sh must not mistake that for a changed setting. The
 # sanctioned one-time migrations are left out here too; the verifier checks
 # those keys one by one.
-active_properties_hash() {
-    properties_without_cutover active health_tracker HL7_LAB_MEASUREMENT_FILTER resource_base_url \
-        "${OSCAR_DEFAULT_MIGRATIONS[@]}" "${OAUTH_ACCESS_MIGRATIONS[@]}" | sha256sum
-}
-value=$(properties_without_cutover | active_properties_hash) || exit 1
-emit cfg.carlos.properties.active.sha "${value:0:16}"
+properties_without_cutover | properties_without_cutover active health_tracker HL7_LAB_MEASUREMENT_FILTER resource_base_url \
+    "${OSCAR_DEFAULT_MIGRATIONS[@]}" "${OAUTH_ACCESS_MIGRATIONS[@]}"
 emit cfg.initialAdminTxt "$([ -e "$CARLOS_ETC_DIR/initial-admin.txt" ] && echo present || echo absent)"
 for s in .legacy-chart-filters-disabled .consult-signature-default-migrated .health-tracker-default-migrated .oscar-feature-defaults-migrated .oauth-access-defaults-migrated .lab-measurement-filter-migrated .help-url-default-migrated .db-name-default-migrated .first-configure-pending .seed-credential-live; do
     emit "sentinel.$s" "$([ -e "$CARLOS_STATE_DIR/$s" ] && echo yes || echo no)"

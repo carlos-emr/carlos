@@ -33,8 +33,8 @@ import java.util.Properties;
 public final class PackagedConfigurationPreflight {
     private static final String MODERN = "AbandonOldChart";
     private static final String KEY = "encryption.util.secret.key";
-    private static final byte[] ENTRY = ("\n\n# Mandatory modern-chart cutover; retain this on rollback (#4793).\n"
-            + "AbandonOldChart=true\n").getBytes(StandardCharsets.ISO_8859_1);
+    private static final String CHART_ENTRY = "\n\n# Mandatory modern-chart cutover; retain this on rollback (#4793).\n"
+            + "AbandonOldChart=true\n";
     private static final Duration LOCK_TIMEOUT = Duration.ofSeconds(10);
 
     private PackagedConfigurationPreflight() {
@@ -112,6 +112,10 @@ public final class PackagedConfigurationPreflight {
     }
 
     static void reconcile(Path configured, boolean requireRootOwnership) throws IOException {
+        reconcile(configured, requireRootOwnership, true);
+    }
+
+    private static void reconcile(Path configured, boolean requireRootOwnership, boolean migratePool) throws IOException {
         long deadline = System.nanoTime() + LOCK_TIMEOUT.toNanos();
         while (true) {
             Path path = configured.toRealPath();
@@ -119,11 +123,12 @@ public final class PackagedConfigurationPreflight {
             if (requireRootOwnership) {
                 requireRootControlled(configured, path);
             }
-            // A persisted true needs only read access, including on read-only mounts.
+            // Already compatible files need only read access, including on read-only mounts.
             try (FileChannel channel = FileChannel.open(path, StandardOpenOption.READ);
                  FileLock lock = acquire(channel, true, deadline)) {
                 Properties stored = read(channel);
-                if (Boolean.parseBoolean(stored.getProperty(MODERN)) && sameFile(configured, identity)) {
+                if (Boolean.parseBoolean(stored.getProperty(MODERN))
+                        && (!migratePool || poolOverrides(stored).isEmpty()) && sameFile(configured, identity)) {
                     return;
                 }
             }
@@ -138,15 +143,21 @@ public final class PackagedConfigurationPreflight {
                     continue;
                 }
                 Properties stored = read(channel);
-                if (!Boolean.parseBoolean(stored.getProperty(MODERN))) {
-                    if (stored.containsKey(MODERN)) {
+                boolean chart = !Boolean.parseBoolean(stored.getProperty(MODERN));
+                String pool = migratePool ? poolOverrides(stored) : "";
+                if (chart || !pool.isEmpty()) {
+                    if (chart && stored.containsKey(MODERN)) {
                         System.err.println("carlos-emr: overriding the stored AbandonOldChart setting in "
                                 + safe(path.toString()) + "; the modern chart is mandatory. Retain true on rollback.");
+                    }
+                    if (!pool.isEmpty()) {
+                        System.err.println("carlos-emr: applying compatible HikariCP limits in " + safe(path.toString()));
                     }
                     // Append under the same POSIX record lock used by Java startup.
                     // Never rename: an existing key writer may be waiting on this inode.
                     channel.position(channel.size());
-                    ByteBuffer entry = ByteBuffer.wrap(ENTRY);
+                    String entries = (chart ? CHART_ENTRY : "") + pool;
+                    ByteBuffer entry = ByteBuffer.wrap(entries.getBytes(StandardCharsets.ISO_8859_1));
                     while (entry.hasRemaining()) {
                         channel.write(entry);
                     }
@@ -162,6 +173,31 @@ public final class PackagedConfigurationPreflight {
         }
     }
 
+    // The packaged preflight is JDK-only. Match the datasource's bounded defaults
+    // without importing application classes or overriding absent/custom settings.
+    private static String poolOverrides(Properties stored) {
+        long active = poolValue(stored, "db_max_active");
+        long wait = poolValue(stored, "db_max_wait");
+        if (active > 0 && wait >= 250) {
+            return "";
+        }
+        return "\n\n# HikariCP limits set by the CARLOS upgrade\n"
+                + (active <= 0 ? "db_max_active=32\n" : "")
+                + (wait < 250 ? "db_max_wait=" + (wait <= 0 ? 20000 : 250) + "\n" : "");
+    }
+
+    private static long poolValue(Properties stored, String key) {
+        String value = stored.getProperty(key);
+        if (value != null) {
+            try {
+                return Long.parseLong(value.trim());
+            } catch (NumberFormatException invalid) {
+                // Leave non-numeric values for normal application validation.
+            }
+        }
+        return Long.MAX_VALUE;
+    }
+
     static String verify(Path managed, Path home) throws IOException {
         Properties effective = readFile(managed);
         Path last = managed;
@@ -174,7 +210,9 @@ public final class PackagedConfigurationPreflight {
         }
         // The legacy file, when present, is prepared only with the service user's
         // permissions, exactly as application startup did. Root never modifies it.
-        reconcile(last, false);
+        // Only package-managed files get pool overrides. A legacy home or JVM
+        // override can be read-only and uses the datasource's runtime defaults.
+        reconcile(last, false, false);
         String key = effective.getProperty(KEY);
         if (key == null || key.isBlank()) {
             throw new IOException("No persisted encryption key in the effective configuration " + safe(last.toString())

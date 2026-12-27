@@ -7,7 +7,6 @@ package io.github.carlos_emr.carlos.utility;
 import com.zaxxer.hikari.HikariDataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.sql.SQLTimeoutException;
 import java.sql.SQLTransientConnectionException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -19,7 +18,7 @@ import javax.sql.DataSource;
 /**
  * One deadline for pool startup, acquisition and any extra validation retries.
  * Warm non-validated borrows stay on the caller thread with Hikari's live wait
- * budget, bounding only aged-idle validation off-thread so the pool's thread-local
+ * budget, moving aged-idle validation and inline discards off-thread so the pool's thread-local
  * bag cache stays intact. Only the caller registers a lease; late connections are
  * returned or evicted off the caller thread after timeout or interruption.
  */
@@ -31,18 +30,17 @@ final class CarlosConnectionCheckout {
 
     Connection borrow(CarlosDataSource owner, long maxWaitMillis, boolean validate, int validationSeconds)
             throws SQLException {
-        boolean ordinaryBorrow = !validate && owner.isPoolInitialized();
         long budget = CarlosHikariPoolBridge.normalizeConnectionTimeout(maxWaitMillis);
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(budget);
-        if (ordinaryBorrow
+        if (!validate && owner.isPoolInitialized()
                 && owner.createDataSource() instanceof HikariDataSource hikari
-                && hikari.getExceptionOverride() instanceof CarlosHikariPoolBridge.ReturnPolicy policy) {
-            return policy.borrowWarm(owner, hikari, budget, deadline);
+                && hikari.getExceptionOverride() instanceof CarlosHikariPoolBridge.ReturnPolicy) {
+            return borrowFrom(owner, hikari, deadline);
         }
         var result = new CompletableFuture<Connection>();
         Thread worker = Thread.startVirtualThread(() -> {
             try {
-                Connection candidate = acquire(owner, deadline, validate, validationSeconds, ordinaryBorrow);
+                Connection candidate = acquire(owner, deadline, validate, validationSeconds);
                 if (!result.complete(candidate)) {
                     // Cancellation may interrupt this worker even after complete() loses
                     // the race. Keep interrupt-sensitive driver cleanup off that worker.
@@ -52,11 +50,11 @@ final class CarlosConnectionCheckout {
                 result.completeExceptionally(failure);
             }
         });
-        return await(owner, result, worker, deadline, ordinaryBorrow);
+        return await(owner, result, worker, deadline);
     }
 
     static Connection await(CarlosDataSource owner, CompletableFuture<Connection> result, Thread worker,
-                            long deadline, boolean ordinaryBorrow) throws SQLException {
+                            long deadline) throws SQLException {
         try {
             Connection candidate = result.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
             // Completion can win the race with a timed wait after the deadline.
@@ -72,7 +70,7 @@ final class CarlosConnectionCheckout {
                 Thread.currentThread().interrupt();
                 throw new SQLException("Interrupted during JDBC checkout", SQL_STATE_CONNECTION_FAILURE, timeout);
             }
-            throw expired(ordinaryBorrow, timeout);
+            throw expired(timeout);
         } catch (ExecutionException failure) {
             throw unwrapExecutionFailure(failure.getCause(), "JDBC checkout failed");
         }
@@ -87,11 +85,27 @@ final class CarlosConnectionCheckout {
         };
     }
 
-    private static SQLException expired(boolean ordinaryBorrow, Exception cause) {
-        // The timeout contract must not depend on which side notices expiry first.
-        return ordinaryBorrow
-                ? new SQLTransientConnectionException(DEADLINE_EXCEEDED, SQL_STATE_CONNECTION_FAILURE, cause)
-                : new SQLTimeoutException(DEADLINE_EXCEEDED, SQL_STATE_CONNECTION_FAILURE, cause);
+    private static SQLTransientConnectionException expired(Exception cause) {
+        // CDS retries statement timeouts. No statement has been sent at checkout.
+        return new SQLTransientConnectionException(DEADLINE_EXCEEDED, SQL_STATE_CONNECTION_FAILURE, cause);
+    }
+
+    private static Connection borrowFrom(CarlosDataSource owner, DataSource source, long deadline)
+            throws SQLException {
+        // Startup and previous validation attempts share the same budget. A driver
+        // may have ignored interruption while the caller was leaving.
+        long remaining = deadline - System.nanoTime();
+        if (remaining <= 0L || Thread.currentThread().isInterrupted()) {
+            throw expired(null);
+        }
+        if (source instanceof HikariDataSource hikari) {
+            long wait = Math.max(1L, TimeUnit.NANOSECONDS.toMillis(remaining));
+            if (hikari.getExceptionOverride() instanceof CarlosHikariPoolBridge.ReturnPolicy policy) {
+                return policy.borrowWarm(owner, hikari, wait, deadline);
+            }
+            return CarlosHikariPoolBridge.getConnection(hikari, wait);
+        }
+        return source.getConnection();
     }
 
     private DataSource pool(CarlosDataSource owner, long deadline) throws SQLException {
@@ -101,7 +115,7 @@ final class CarlosConnectionCheckout {
         // can leave on timeout even if that driver never responds to interruption.
         try {
             if (!startup.tryAcquire(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)) {
-                throw expired(false, null);
+                throw expired(null);
             }
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
@@ -114,21 +128,16 @@ final class CarlosConnectionCheckout {
         }
     }
 
-    private Connection acquire(CarlosDataSource owner, long deadline, boolean validate, int validationSeconds,
-                               boolean ordinaryBorrow) throws SQLException {
+    private Connection acquire(CarlosDataSource owner, long deadline, boolean validate, int validationSeconds)
+            throws SQLException {
         DataSource source = pool(owner, deadline);
-        // A driver may ignore interruption during startup. Do not take a slot for
-        // a caller that has already left, even when the pool eventually opens.
-        if (System.nanoTime() - deadline >= 0L || Thread.currentThread().isInterrupted()) {
-            throw expired(ordinaryBorrow, null);
-        }
         if (!validate) {
-            return source.getConnection();
+            return borrowFrom(owner, source, deadline);
         }
         int maxAttempts = Math.max(2, owner.getMaxTotal() + 1);
         SQLException failure = null;
         for (int attempt = 0; attempt < maxAttempts && System.nanoTime() - deadline < 0L; attempt++) {
-            Connection candidate = source.getConnection();
+            Connection candidate = borrowFrom(owner, source, deadline);
             boolean valid = false;
             try {
                 if (candidate.isValid(validationSeconds)) {
@@ -149,6 +158,6 @@ final class CarlosConnectionCheckout {
                 break;
             }
         }
-        throw failure != null ? failure : expired(false, null);
+        throw failure != null ? failure : expired(null);
     }
 }

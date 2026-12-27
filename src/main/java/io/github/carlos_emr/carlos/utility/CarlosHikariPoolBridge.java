@@ -82,6 +82,8 @@ public final class CarlosHikariPoolBridge {
      * Only the returning thread and its own pool see this override.
      */
     static final class ReturnPolicy implements SQLExceptionOverride {
+        // Set when constructing the pool, before the first connection is published.
+        private boolean defaultAutoCommit;
         private final ScopedValue<Boolean> returning = ScopedValue.newInstance();
         private final ScopedValue<WarmCheckout> warmCheckout = ScopedValue.newInstance();
 
@@ -91,17 +93,23 @@ public final class CarlosHikariPoolBridge {
         }
 
         /**
-         * Borrows from a warm HikariCP pool directly on the caller thread with the live wait
-         * budget. Only aged idle connections that trigger Hikari's {@code isValid()} check enter
-         * a deadline-bounded worker, keeping the hot borrow path off virtual threads and intact
-         * on {@code ConcurrentBag}'s per-thread cache.
+         * Keep ordinary borrows on the caller thread for Hikari's leak traces and per-thread
+         * cache. Only an aged entry's validation and a saturated closer's inline discard
+         * require separate workers.
          */
         Connection borrowWarm(
                 CarlosDataSource owner, HikariDataSource pool, long timeoutMs, long deadline)
                 throws SQLException {
             WarmCheckout checkout = new WarmCheckout(deadline);
             Connection connection = ScopedValue.where(warmCheckout, checkout)
-                    .call(() -> CarlosHikariPoolBridge.getConnection(pool, timeoutMs));
+                    .call(() -> {
+                        Connection candidate = CarlosHikariPoolBridge.getConnection(pool, timeoutMs);
+                        if (checkout.validationError != null) {
+                            owner.evictOrClose(candidate, null);
+                            throw checkout.validationError;
+                        }
+                        return candidate;
+                    });
             PendingValidation pending = checkout.pending;
             if (pending != null) {
                 pending.finishAsync(owner, connection);
@@ -129,6 +137,15 @@ public final class CarlosHikariPoolBridge {
         void close(Connection connection) throws SQLException {
             try {
                 ScopedValue.where(returning, true).call(() -> {
+                    if (connection instanceof ProxyConnection && !connection.isClosed()) {
+                        // Hikari misses executeLarge* and unwrapped writes. A vendor
+                        // handle can also change auto-commit behind Hikari's cache.
+                        // Read the physical state, then reset through the proxy so
+                        // rollback happens before any switch back to auto-commit.
+                        boolean actual = connection.unwrap(Connection.class).getAutoCommit();
+                        if (!actual) connection.rollback();
+                        if (actual != defaultAutoCommit) connection.setAutoCommit(defaultAutoCommit);
+                    }
                     connection.close();
                     return null;
                 });
@@ -176,6 +193,22 @@ public final class CarlosHikariPoolBridge {
                         return;
                     }
                     warmCheckout.get().setNetworkTimeout(physical, new NetworkTimeout(executor, milliseconds));
+                }
+
+                @java.lang.Override
+                public boolean isClosed() throws SQLException {
+                    // When Hikari's closer is saturated, it probes isClosed(), sets a
+                    // network timeout and closes inline. Defer all three driver calls.
+                    return !warmCheckout.isBound() && super.isClosed();
+                }
+
+                @java.lang.Override
+                public void close() throws SQLException {
+                    if (warmCheckout.isBound()) {
+                        warmCheckout.get().discardAsync(physical);
+                    } else {
+                        super.close();
+                    }
                 }
 
                 @java.lang.Override
@@ -238,6 +271,12 @@ public final class CarlosHikariPoolBridge {
                 checkout.pending = new PendingValidation(physical, result, timeoutExceeded);
                 return true;
             } catch (ExecutionException failure) {
+                if (failure.getCause() instanceof Error error) {
+                    // Hikari only catches Exception. Let it yield the proxy to
+                    // borrowWarm for eviction before propagating the driver Error.
+                    checkout.validationError = error;
+                    return true;
+                }
                 throw CarlosConnectionCheckout.unwrapExecutionFailure(
                         failure.getCause(), "JDBC validation failed");
             }
@@ -259,6 +298,7 @@ public final class CarlosHikariPoolBridge {
         private static final class WarmCheckout {
             private final long deadline;
             private PendingValidation pending;
+            private Error validationError;
             private NetworkTimeout validationTimeout;
             private boolean valid;
 
@@ -277,7 +317,7 @@ public final class CarlosHikariPoolBridge {
                 validationTimeout = null;
                 if (pending != null) {
                     pending.restore = change;
-                } else if (valid) {
+                } else if (valid && validationError == null) {
                     withinDeadline(physical, this, () -> {
                         change.apply(physical);
                         return true;
@@ -285,6 +325,20 @@ public final class CarlosHikariPoolBridge {
                 }
                 // Hikari discards a failed ping immediately. Never leave a worker
                 // changing socket options on a connection it is about to close.
+            }
+
+            void discardAsync(Connection physical) {
+                // The next entry Hikari tries must start with a fresh timeout pair.
+                NetworkTimeout closeTimeout = validationTimeout;
+                validationTimeout = null;
+                Thread.startVirtualThread(() -> {
+                    try (physical) {
+                        if (closeTimeout != null && !physical.isClosed()) closeTimeout.apply(physical);
+                    } catch (SQLException | RuntimeException failure) {
+                        CarlosDataSource.logger.warn("Failed to discard JDBC connection ({})",
+                                failure.getClass().getSimpleName());
+                    }
+                });
             }
 
             boolean validate(Connection physical, int timeout) throws SQLException {
@@ -418,6 +472,7 @@ public final class CarlosHikariPoolBridge {
             config.setLeakDetectionThreshold(effectiveLeakDetection);
         }
         config.setAutoCommit(settings.autoCommit());
+        returnPolicy.defaultAutoCommit = settings.autoCommit();
 
         String isolationName = toTransactionIsolationName(settings.defaultTransactionIsolation());
         if (isolationName != null) {

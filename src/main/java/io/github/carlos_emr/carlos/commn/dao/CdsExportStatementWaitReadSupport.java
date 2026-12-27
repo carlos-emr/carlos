@@ -569,6 +569,12 @@ public final class CdsExportStatementWaitReadSupport {
         for (Throwable cause = failure; cause != null && seen.add(cause); cause = cause.getCause()) {
             if (cause instanceof org.springframework.transaction.TransactionTimedOutException)
                 return false;
+            // A pool failure may carry a driver timeout as its cause. No statement
+            // expired on a reusable session in that case.
+            if (cause instanceof java.sql.SQLTransientConnectionException
+                    || (cause instanceof SQLException connection
+                            && connection.getSQLState() != null
+                            && connection.getSQLState().startsWith("08"))) return false;
             if (cause instanceof java.sql.SQLTimeoutException) return true;
             if (cause instanceof SQLException sql && sql.getErrorCode() == ER_STATEMENT_TIMEOUT)
                 return true;

@@ -18,6 +18,7 @@ install -m 0755 debian/assets/bin/carlos-emr-config-preflight /usr/lib/carlos-em
 helper=/usr/lib/carlos-emr/carlos-emr-config-preflight
 config=/etc/carlos-emr/carlos.properties
 printf 'encryption.util.secret.key=AAAAAAAAAAAAAAAAAAAAAA==\nAbandonOldChart=false\n' > "$config"
+printf 'db_max_active=-1\ndb_max_wait=0\n' >> "$config"
 chown root:carlos "$config"
 chmod 0640 "$config"
 before_inode=$(stat -c %i "$config")
@@ -27,13 +28,15 @@ exec 9>/var/lib/carlos-emr/.finish-install.lock
 flock -x 9
 JAVA_TOOL_OPTIONS=-invalid-option "$helper" reconcile 2> "$temporary/root.log"
 grep -q 'overriding the stored AbandonOldChart' "$temporary/root.log"
+grep -qx 'db_max_active=32' "$config"
+grep -qx 'db_max_wait=20000' "$config"
 test "$(stat -c %i "$config")" = "$before_inode"
 runuser -u carlos -- "$helper" verify
 sha256sum "$config" > "$temporary/unchanged"
 "$helper" reconcile
 sha256sum --check "$temporary/unchanged"
 test "$(stat -c '%U:%G %a' "$config")" = 'root:carlos 640'
-# A managed read-only file that already contains true needs no write access.
+# A compatible managed read-only file needs no write access.
 chmod 0440 "$config"
 "$helper" reconcile
 runuser -u carlos -- "$helper" verify

@@ -17,6 +17,7 @@ POSTINST = ROOT / "debian" / "carlos-emr.postinst"
 SHIPPED = ROOT / "src" / "main" / "resources" / "carlos.properties"
 ENTRY = (b"\n\n# Mandatory modern-chart cutover; retain this on rollback (#4793).\n"
          b"AbandonOldChart=true\n")
+POOL = b"\n\n# HikariCP limits set by the CARLOS upgrade\n"
 
 
 def migration_block():
@@ -94,6 +95,47 @@ class TestModernChartCutover(unittest.TestCase):
                 again = self.run_block()
                 self.assertEqual(again.returncode, 0, again.stderr)
                 self.assertEqual(self.properties.read_bytes(), original + ENTRY)
+
+    def test_pool_migration_only_appends_required_limits_once(self):
+        for settings, expected in (
+            (b"db_max_active=0\ndb_max_wait=-1\n", b"db_max_active=32\ndb_max_wait=20000\n"),
+            (b"db_max_active=-2\ndb_max_wait=250\n", b"db_max_active=32\n"),
+            (b"db_max_active=1\ndb_max_wait=1\n", b"db_max_wait=250\n"),
+            (b"db_max_wait=0\n", b"db_max_wait=20000\n"),
+            (b"db_max_active=-1\ndb_max_active=45\ndb_max_wait=90000\n", b""),
+            (b"# db_max_active=-1\ndb_max_wait=invalid\n", b""),
+        ):
+            with self.subTest(settings=settings):
+                original = self.write_properties(b"AbandonOldChart=true\ndb_max_idle=8\n"
+                                                 b"db_remove_abandoned_timeout=15\n" + settings)
+                inode = self.properties.stat().st_ino
+                for _ in range(2):
+                    result = self.run_block()
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(self.properties.read_bytes(), original + (POOL + expected if expected else b""))
+                    self.assertEqual(self.properties.stat().st_ino, inode)
+
+    def test_public_preflight_refuses_untrusted_pool_changes_and_verifies_overrides_read_only(self):
+        command = [str(self.java), f"-Duser.home={self.root / 'unused-home'}", "-cp", str(self.classes),
+                   "io.github.carlos_emr.carlos.config.PackagedConfigurationPreflight"]
+        original = (b"AbandonOldChart=true\ndb_max_wait=10\nencryption.util.secret.key="
+                    + base64.b64encode(bytes(range(32))) + b"\n")
+        self.properties.write_bytes(original)
+        self.properties.chmod(0o660)
+        rejected = subprocess.run([*command, "reconcile", str(self.properties)], capture_output=True, text=True)
+        self.assertEqual(rejected.returncode, 1, rejected.stderr)
+        self.assertIn("not root-controlled", rejected.stderr)
+        self.properties.chmod(0o440)
+        subprocess.run([*command, "verify", str(self.properties)], capture_output=True, check=True)
+        self.assertEqual(self.properties.read_bytes(), original)
+
+    def test_malformed_java_properties_leave_legacy_pool_file_untouched(self):
+        original = self.write_properties(b"db_max_active=-1\nother=\\uXX99\n")
+        result = self.run_block()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Malformed Java properties", result.stderr)
+        self.assertFalse(self.started.exists())
+        self.assertEqual(self.properties.read_bytes(), original)
 
     def test_terminates_trailing_continuation_before_mandatory_setting(self):
         for ending in (b"\\", b"\\\n", b"\\\r", b"\\\r\n"):
@@ -177,14 +219,14 @@ class TestModernChartCutover(unittest.TestCase):
         key = b"encryption.util.secret.key=" + base64.b64encode(bytes(range(16))) + b"\n"
         self.properties.write_bytes(key + b"AbandonOldChart=true\n")
         home = self.root / "home.properties"
-        home.write_bytes(key + b"other=keep\n")
+        home.write_bytes(key + b"other=keep\ndb_max_wait=0\n")
         command = [str(self.java), "-cp", str(self.classes),
                    "io.github.carlos_emr.carlos.config.ConfigurationPreflightFixture",
                    "verify", str(self.properties), str(home)]
         result = subprocess.run(command, capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("loads after", result.stderr)
-        self.assertTrue(home.read_bytes().startswith(key + b"other=keep\n"))
+        self.assertEqual(home.read_bytes(), key + b"other=keep\ndb_max_wait=0\n" + ENTRY)
         self.assertNotIn(key.decode().strip(), result.stderr)
         self.assertEqual(self.properties.read_bytes(), key + b"AbandonOldChart=true\n")
 
@@ -222,7 +264,7 @@ class TestModernChartCutover(unittest.TestCase):
         self.assertIn("packaged encryption key changed during startup", refused.stderr)
 
     def test_parallel_configures_append_one_complete_entry(self):
-        original = self.write_properties(b"AbandonOldChart=false\n")
+        original = self.write_properties(b"AbandonOldChart=false\ndb_max_wait=100\n")
         command, env = self.command()
         processes = [subprocess.Popen(command, env=env, stdout=subprocess.PIPE,
                                       stderr=subprocess.PIPE, text=True)
@@ -231,7 +273,7 @@ class TestModernChartCutover(unittest.TestCase):
             for process in processes:
                 _, stderr = process.communicate(timeout=15)
                 self.assertEqual(process.returncode, 0, stderr)
-            self.assertEqual(self.properties.read_bytes(), original + ENTRY)
+            self.assertEqual(self.properties.read_bytes(), original + ENTRY + POOL + b"db_max_wait=250\n")
         finally:
             for process in processes:
                 if process.poll() is None:

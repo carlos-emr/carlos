@@ -1427,6 +1427,20 @@ busy, a new request waits up to `db_max_wait` milliseconds for a slot.
 Request and worker cleanup still release legacy JDBC resources, and Report by
 Template still enforces `report_by_template.timeout_seconds`.
 
+**Pool limits on upgrade.** Debian upgrades normalize explicit legacy limits
+in the managed `carlos.properties`. The web pool applies the same rules to
+overrides and logs a warning when it adjusts a value.
+
+| Setting | Legacy value | New limit |
+| --- | --- | --- |
+| `db_max_active` | Zero or negative (including unlimited) | 32 connections |
+| `db_max_wait` | Zero (immediate) or negative (unlimited) | 20,000 ms |
+| `db_max_wait` | 1–249 ms | 250 ms |
+
+Positive pool sizes and waits of at least 250 ms are unchanged. Set explicit
+limits before upgrading if the defaults do not suit the database capacity
+or the request budget.
+
 **Site configuration.** The pool ignores `db_remove_abandoned`,
 `db_remove_abandoned_timeout`, `db_log_abandoned`, `db_max_idle` and
 `db_validationQuery`. Debian upgrades leave those overrides in place. You can

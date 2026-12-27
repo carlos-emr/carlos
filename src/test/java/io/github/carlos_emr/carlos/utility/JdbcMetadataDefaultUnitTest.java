@@ -10,12 +10,13 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.sql.SQLException;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Tests legacy configuration retention and MariaDB option precedence without opening a connection. */
+/** Tests driver selection and MariaDB option precedence using local fixtures. */
 @Tag("unit")
 class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
     private static final String URL = "jdbc:mysql://127.0.0.1/fixture";
@@ -114,6 +115,72 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
         try (CarlosDataSource source = new CarlosDataSource()) {
             source.setDefaultUseInformationSchema(false);
             assertThatThrownBy(() -> source.setUrl(URL + "?%not-encoded=true")).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void shouldPreferAnExplicitDriverAndCredentials_overTheClassNameAndConnectionProperties() throws Exception {
+        try (var source = new CarlosDataSource()) {
+            var explicit = new org.h2.Driver();
+            source.setDriverClassName("missing.jdbc.Driver");
+            source.setDriver(explicit);
+            source.setUrl("jdbc:h2:mem:explicit_driver");
+            source.setConnectionProperties("user=old;password=old; ;malformed; MODE = MariaDB ;TRACE_LEVEL_FILE=1");
+            source.addConnectionProperty("TRACE_LEVEL_FILE", null);
+            source.setUsername("fixture");
+            source.setPassword("");
+            var factory = (CarlosDriverConnectionFactory) source.createConnectionFactory();
+            assertThat(factory.driver()).isSameAs(explicit).isSameAs(source.getDriver());
+            assertThat(factory.properties()).containsEntry("user", source.getUsername())
+                    .containsEntry("password", source.getPassword()).containsEntry("MODE", "MariaDB")
+                    .doesNotContainKeys("malformed", "TRACE_LEVEL_FILE");
+            source.setConnectionProperties(null);
+            var reset = (CarlosDriverConnectionFactory) source.createConnectionFactory();
+            assertThat(reset.properties()).doesNotContainKey("MODE");
+            assertThat(factory.properties()).containsEntry("MODE", "MariaDB");
+        }
+    }
+
+    /** A webapp-local driver without a JDBC service descriptor or static registration. */
+    public static final class WebappDriver extends org.h2.Driver {}
+
+    @Test
+    void shouldInstantiateNamedDriver_whenDriverManagerHasNotRegisteredIt() throws Exception {
+        Thread caller = Thread.currentThread();
+        ClassLoader original = caller.getContextClassLoader();
+        try (var source = new CarlosDataSource()) {
+            source.setDriverClassName(WebappDriver.class.getName());
+            source.setUrl("jdbc:h2:mem:named_driver");
+            for (ClassLoader loader : new ClassLoader[]{original, null}) {
+                caller.setContextClassLoader(loader);
+                var factory = (CarlosDriverConnectionFactory) source.createConnectionFactory();
+                assertThat(factory.driver()).isInstanceOf(WebappDriver.class);
+                try (var connection = factory.createConnection()) {
+                    assertThat(connection.isValid(1)).isTrue();
+                }
+            }
+        } finally {
+            caller.setContextClassLoader(original);
+        }
+    }
+
+    @Test
+    void shouldFailWithoutFallingBack_whenTheConfiguredClassIsInvalid() throws Exception {
+        try (var source = new CarlosDataSource()) {
+            assertThatThrownBy(source::createConnectionFactory).isInstanceOf(SQLException.class)
+                    .hasMessageContaining("JDBC URL is not configured");
+            source.setUrl("jdbc:h2:mem:invalid_driver");
+            for (String name : new String[]{"missing.jdbc.Driver", String.class.getName()}) {
+                source.setDriverClassName(name);
+                assertThatThrownBy(source::createConnectionFactory).isInstanceOf(SQLException.class)
+                        .hasMessageContaining("Cannot load the configured JDBC driver");
+            }
+            source.setUrl("jdbc:other:fixture");
+            for (String name : new String[]{WebappDriver.class.getName(), "org.h2.Driver"}) {
+                source.setDriverClassName(name);
+                assertThatThrownBy(source::createConnectionFactory).isInstanceOf(SQLException.class)
+                        .hasMessageContaining("does not accept");
+            }
         }
     }
 

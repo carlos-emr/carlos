@@ -1055,6 +1055,14 @@ Configure leaves these settings in existing carlos.properties files, including
 the former 15-second and 360-second defaults. You can remove them after your
 rollback window. The same applies to db_max_idle and db_validationQuery.
 
+During configure and before service start, the package checks the effective
+limits in /etc/carlos-emr/carlos.properties. It appends db_max_active=32 for
+a zero or negative pool size and db_max_wait=20000 for a zero or negative
+wait. It raises waits of 1 to 249 ms to 250 ms, the HikariCP minimum.
+Other pool sizes and waits are left alone. The original lines stay in the
+file. To change a limit later, edit its last definition. The application
+applies the same limits to overrides without writing them back.
+
 A borrowed connection can hold a transaction or a database lock while the
 application works between SQL calls. The pool leaves it with its owner even
 when other requests are waiting. db_max_wait limits the wait for a free

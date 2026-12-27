@@ -11,7 +11,7 @@ import java.sql.Connection;
 import java.sql.Driver;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.SQLTimeoutException;
+import java.sql.SQLTransientConnectionException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +25,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -186,7 +188,7 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
             try {
                 assertThat(validating.await(3, TimeUnit.SECONDS)).isTrue();
                 assertThatThrownBy(() -> checkout.get(3, TimeUnit.SECONDS))
-                        .hasCauseInstanceOf(SQLTimeoutException.class);
+                        .hasCauseInstanceOf(SQLTransientConnectionException.class);
                 verify(stale).close();
             } finally {
                 release.countDown();
@@ -583,6 +585,37 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
             pool.setLeakDetectionThresholdMillis(75_000L);
             assertThat(hikari.getLeakDetectionThreshold()).isEqualTo(75_000L);
             assertThat(pool.getLeakDetectionThresholdMillis()).isEqualTo(75_000L);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, false", "true, false", "true, true"})
+    void shouldCloseDiscardedEntryOffCaller_whenCloseTimeoutIsUnsupportedOrFails(
+            boolean supportsTimeout, boolean alreadyClosed) throws Exception {
+        var source = mock(HikariDataSource.class);
+        var physical = mock(Connection.class);
+        var policy = new CarlosHikariPoolBridge.ReturnPolicy();
+        var guarded = policy.guard(physical);
+        var closedBy = new java.util.concurrent.CompletableFuture<Thread>();
+        when(physical.isClosed()).thenReturn(alreadyClosed);
+        doThrow(new SQLException("cannot set timeout")).when(physical).setNetworkTimeout(any(), eq(15_000));
+        org.mockito.Mockito.doAnswer(call -> {
+            closedBy.complete(Thread.currentThread());
+            return null;
+        }).when(physical).close();
+        when(source.getConnection()).thenAnswer(call -> {
+            // Hikari's inline discard must defer even the physical isClosed probe.
+            if (!guarded.isClosed() && supportsTimeout) guarded.setNetworkTimeout(Runnable::run, 15_000);
+            guarded.close();
+            throw new SQLTransientConnectionException("pool wait exhausted");
+        });
+        try (var pool = new CarlosDataSource()) {
+            assertThatThrownBy(() -> policy.borrowWarm(pool, source, 500, System.nanoTime() + 500_000_000L))
+                    .isInstanceOf(SQLTransientConnectionException.class);
+            assertThat(closedBy.get(3, TimeUnit.SECONDS)).isNotSameAs(Thread.currentThread());
+            verify(physical, org.mockito.Mockito.times(supportsTimeout && !alreadyClosed ? 1 : 0))
+                    .setNetworkTimeout(any(), eq(15_000));
+            verify(physical).close();
         }
     }
 

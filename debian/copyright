@@ -146,6 +146,7 @@ Files: .github/workflows/package-smoke.yml
        src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportLedgerMariaDbIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/utility/CarlosDataSourceUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/utility/CarlosHikariPoolBridgeUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/utility/CarlosJdbcLeaseUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/utility/RequestBoundaryFilterOrderIntegrationTest.java
 Copyright: 2026 CARLOS Contributors
 License: AGPL-3.0-or-later

@@ -21,12 +21,19 @@ import jakarta.persistence.QueryTimeoutException;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
+import java.sql.SQLTransientConnectionException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CancellationException;
+import javax.sql.DataSource;
+import org.hibernate.Session;
+import org.hibernate.Transaction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A statement's deadline is a wait that is sent again, never a failure of the export: the same
@@ -47,6 +54,61 @@ class CdsExportStatementWaitReadSupportUnitTest {
 
     private static SQLTimeoutException ended() {
         return new SQLTimeoutException("ended at its deadline", "70100", 1969);
+    }
+
+    @Test
+    void shouldExcludeConnectionFailures_evenWhenTheDriverReportsATimeout() {
+        var driver = new SQLTimeoutException("driver");
+        var checkout = new SQLTransientConnectionException("checkout", null, driver);
+        assertThat(CdsExportStatementWaitReadSupport.expired(new IllegalStateException(checkout))).isFalse();
+        assertThat(CdsExportStatementWaitReadSupport.expired(new SQLTimeoutException("connection", "08006"))).isFalse();
+        assertThat(CdsExportStatementWaitReadSupport.expired(new SQLException("lost", "08S01", driver))).isFalse();
+        assertThat(CdsExportStatementWaitReadSupport.expired(driver)).isTrue();
+    }
+
+    @Test
+    void shouldStopAfterOneCheckout_whenThePoolReportsADriverTimeoutBeforeTheWrite() throws Exception {
+        var source = mock(DataSource.class);
+        var timeout = new SQLTimeoutException("driver");
+        var checkout = new SQLTransientConnectionException("pool exhausted", "08006", timeout);
+        when(source.getConnection()).thenThrow(checkout).thenThrow(new AssertionError("unexpected retry"));
+        var transaction = new TransactionTemplate(new DataSourceTransactionManager(source));
+        assertThatThrownBy(() -> CdsExportStatementWaitReadSupport.writing(transaction, status -> {
+            throw new AssertionError("a transaction cannot start without a connection");
+        })).isInstanceOf(CannotCreateTransactionException.class).hasRootCause(timeout);
+        verify(source).getConnection();
+    }
+
+    @Test
+    void shouldStopRetryingAStatementTimeout_whenTheSessionBecomesRollbackOnly() {
+        var em = mock(EntityManager.class);
+        var session = mock(Session.class);
+        var transaction = mock(Transaction.class);
+        when(em.unwrap(Session.class)).thenReturn(session);
+        when(session.getTransaction()).thenReturn(transaction);
+        when(transaction.getRollbackOnly()).thenReturn(false, true);
+        var deadline = new QueryTimeoutException("deadline", ended(), null);
+        var waits = new ArrayList<Integer>();
+        assertThatThrownBy(() -> CdsExportStatementWaitReadSupport.await(em, mock(Connection.class), seconds -> {
+            waits.add(seconds);
+            if (waits.size() <= 2) throw deadline;
+            return null;
+        })).isSameAs(deadline);
+        assertThat(waits).containsExactly(30, 60);
+    }
+
+    @Test
+    void shouldReturnTheOriginalConnectionTimeout_whenNetworkTimeoutIsUnsupported() throws Exception {
+        var connection = mock(Connection.class);
+        when(connection.getNetworkTimeout()).thenThrow(new java.sql.SQLFeatureNotSupportedException());
+        var lost = new SQLTimeoutException("connection", "08006");
+        var attempts = new ArrayList<Integer>();
+        assertThatThrownBy(() -> CdsExportStatementWaitReadSupport.await(null, connection, seconds -> {
+            attempts.add(seconds);
+            if (attempts.size() == 1) throw lost;
+            return null;
+        })).isSameAs(lost);
+        assertThat(attempts).containsExactly(30);
     }
 
     @Test

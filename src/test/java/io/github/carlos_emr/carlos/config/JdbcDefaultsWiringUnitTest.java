@@ -10,6 +10,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.context.support.GenericApplicationContext;
@@ -97,11 +99,36 @@ class JdbcDefaultsWiringUnitTest {
                 .isInstanceOf(org.springframework.beans.BeansException.class);
     }
 
+    @Test
+    void shouldUseFiniteLimits_whenPoolSettingsAreAbsent() throws Exception {
+        var defaults = resolveConfig(null, null, Map.of());
+        assertThat(defaults.maxTotal()).isEqualTo(32);
+        assertThat(defaults.waitMillis()).isEqualTo(20_000L);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-1,0,32,20000", "0,-1,32,20000", "1,1,1,250", "12,249,12,250",
+            "3,250,3,250", "45,90000,45,90000"})
+    void shouldNormalizeOnlyUnsupportedOperatorLimits(int active, long wait, int maximum, long millis)
+            throws Exception {
+        var config = resolveConfig(debianDefaults(), null,
+                Map.of("db_max_active", Integer.toString(active), "db_max_wait", Long.toString(wait)));
+        assertThat(config.maxTotal()).isEqualTo(maximum);
+        assertThat(config.waitMillis()).isEqualTo(millis);
+    }
+
     private byte[] debianDefaults() throws Exception {
         return Files.readAllBytes(Path.of("debian/assets/jdbc-defaults.properties"));
     }
 
     private String resolve(byte[] defaults, String classpathOverride, Map<String, String> operator) throws Exception {
+        return resolveConfig(defaults, classpathOverride, operator).url();
+    }
+
+    private record PoolConfig(String url, int maxTotal, long waitMillis) {}
+
+    private PoolConfig resolveConfig(byte[] defaults, String classpathOverride, Map<String, String> operator)
+            throws Exception {
         ClassLoader parent = getClass().getClassLoader();
         Path defaultsPath = temporary.resolve("jdbc-defaults.properties");
         if (defaults != null) Files.write(defaultsPath, defaults);
@@ -133,7 +160,7 @@ class JdbcDefaultsWiringUnitTest {
             context.refresh();
             CarlosDataSource source = context.getBean("dataSource", CarlosDataSource.class);
             assertThat(source.getNumActive()).isZero();
-            return source.getUrl();
+            return new PoolConfig(source.getUrl(), source.getMaxTotal(), source.getMaxWaitMillis());
         }
     }
 

@@ -275,10 +275,16 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     }
 
     public synchronized void setMaxTotal(int maxTotal) {
-        if (maxTotal < 1) {
-            throw new IllegalArgumentException("Maximum pool size must be positive");
-        }
         HikariDataSource pool = hikariDataSource.get();
+        if (maxTotal < 1) {
+            // DBCP accepted a negative limit for an unlimited pool. Use the packaged
+            // finite default for older property files outside Debian's upgrade path.
+            if (pool != null) {
+                throw new IllegalArgumentException("Maximum pool size must be positive");
+            }
+            maxTotal = CarlosHikariPoolBridge.DEFAULT_MAX_POOL_SIZE;
+            logger.warn("Nonpositive db_max_active is unsupported. Using {} connections.", maxTotal);
+        }
         CarlosHikariPoolBridge.updateMaxPoolSize(pool, maxTotal);
         this.maxTotal = maxTotal;
         if (pool != null && this.minIdle > maxTotal) {
@@ -309,6 +315,9 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
     public synchronized void setMaxWaitMillis(long maxWaitMillis) {
         long effective = CarlosHikariPoolBridge.normalizeConnectionTimeout(maxWaitMillis);
+        if (effective != maxWaitMillis) {
+            logger.warn("db_max_wait must be at least 250 ms. Using {} ms.", effective);
+        }
         CarlosHikariPoolBridge.updateConnectionTimeout(
                 hikariDataSource.get(), effective, TimeUnit.SECONDS.toMillis(validationSeconds));
         this.maxWaitMillis = effective;
@@ -628,11 +637,27 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             return DriverManager.getDriver(url);
         }
         for (Driver registered : DriverManager.drivers().toList()) {
-            if (registered.getClass().getName().equals(driverClassName) && registered.acceptsURL(url)) {
-                return registered;
+            if (registered.getClass().getName().equals(driverClassName)) {
+                return requireMatchingDriver(registered);
             }
         }
-        throw new SQLException("No registered JDBC driver matches the configured class and URL");
+        // A named driver in WEB-INF/lib may have no service descriptor, or Tomcat
+        // may already have discovered drivers before this webapp was deployed.
+        try {
+            ClassLoader loader = Thread.currentThread().getContextClassLoader();
+            Class<?> type = Class.forName(driverClassName, false,
+                    loader == null ? CarlosDataSource.class.getClassLoader() : loader);
+            return requireMatchingDriver(type.asSubclass(Driver.class).getConstructor().newInstance());
+        } catch (ReflectiveOperationException | ClassCastException | LinkageError failure) {
+            throw new SQLException("Cannot load the configured JDBC driver", "08001", failure);
+        }
+    }
+
+    private Driver requireMatchingDriver(Driver configured) throws SQLException {
+        if (!configured.acceptsURL(url)) {
+            throw new SQLException("Configured JDBC driver does not accept the JDBC URL", "08001");
+        }
+        return configured;
     }
 
     /** New CDS metadata stays lossless before maintenance activation; ordinary SQL is unchanged. */
@@ -922,8 +947,10 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     void returnOrEvict(Connection candidate) {
         try {
             returnPolicy.close(candidate);
-        } catch (SQLException | RuntimeException closeFailure) {
+        } catch (SQLException | RuntimeException | Error closeFailure) {
+            // A physical session check may fail before Hikari sees the close.
             evictOrClose(candidate, null);
+            if (closeFailure instanceof Error fatal) throw fatal;
             logger.warn("Failed to return late JDBC connection ({})", closeFailure.getClass().getSimpleName());
         }
     }
@@ -1082,14 +1109,14 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             this.delegate = ownerPool == null ? connection : ownerPool.cdsAdmission(connection, this);
         }
 
-        // Preserve JDBC owner back-references without reflective proxies or per-row tracking.
-        // CDS already wraps its own statements, metadata and cursors.
+        // CDS controls SQL admission and unwrap. Keep lease lifetime checks outside
+        // that guard so its metadata, statements and cursors retire with the owner.
         private boolean shouldWrapOwned(Object target) {
-            return ownerPool != null && delegate == pooledConnection && target != null;
+            return ownerPool != null && target != null;
         }
 
         private <T> T requireActive(T target) throws SQLException {
-            if (delegate == RETIRED) {
+            if (claimed.get()) {
                 throw new SQLException("JDBC connection is closed", SQL_STATE_CONNECTION_CLOSED);
             }
             return target;
@@ -1134,7 +1161,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
             @Override
             boolean isConnectionRetired() {
-                return delegate == RETIRED;
+                return claimed.get();
             }
 
             @Override
@@ -1167,7 +1194,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
             @Override
             boolean isConnectionRetired() {
-                return delegate == RETIRED;
+                return claimed.get();
             }
 
             @Override
@@ -1200,7 +1227,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
             @Override
             boolean isConnectionRetired() {
-                return delegate == RETIRED;
+                return claimed.get();
             }
 
             @Override
@@ -1261,7 +1288,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
             @Override
             public String toString() {
-                return delegate == RETIRED ? "RetiredDatabaseMetaData" : target.toString();
+                return claimed.get() ? "RetiredDatabaseMetaData" : target.toString();
             }
         }
 
@@ -1281,14 +1308,14 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
             @Override
             public void close() throws SQLException {
-                if (delegate != RETIRED) {
+                if (!claimed.get()) {
                     cursor.close();
                 }
             }
 
             @Override
             public boolean isClosed() throws SQLException {
-                return delegate == RETIRED || cursor.isClosed();
+                return claimed.get() || cursor.isClosed();
             }
 
             @Override
@@ -1315,7 +1342,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
             @Override
             public String toString() {
-                return delegate == RETIRED ? "RetiredResultSet" : cursor.toString();
+                return claimed.get() ? "RetiredResultSet" : cursor.toString();
             }
         }
 
