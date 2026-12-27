@@ -307,6 +307,28 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(shortCourse.getEndDate()).isEqualTo(shortCourse.getArchivedDate());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {Drug.ARCHIVED_REASON_LT_ENABLED, Drug.ARCHIVED_REASON_LT_DISABLED})
+    void shouldShowOnlyTheLatestCourseAfterALongTermChange(String statusChange) {
+        Drug original = drug(1, "Compound");
+        original.setArchived(true);
+        original.setArchivedReason(statusChange);
+        Drug replacement = drug(2, "Compound");
+        replacement.setArchived(true);
+        replacement.setArchivedReason(Drug.ALLERGY);
+        replacement.setArchivedDate(daysFromToday(-30));
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(original, replacement));
+        createAndRegisterMock(PartialDateDao.class);
+        var timeline = MedicationTimeline.load(1001, null);
+        assertThat(timeline.products()).containsOnlyKeys("#2");
+        assertThat(timeline.products().get("#2").getFirst().last()).isEqualTo(TODAY.minusDays(30));
+        assertThat(timeline.omissions()).containsExactly(new MedicationTimeline.Omission(
+                "Compound", MedicationTimeline.Reason.SUPERSEDED));
+
+        replacement.setArchivedReason("enteredInError");
+        assertThat(MedicationTimeline.load(1001, null).products()).isEmpty();
+    }
+
     @Test
     void shouldRenderEverySelectedRowAcrossBoundedImagesAndDetectChangesBetweenRequests() {
         var rows = java.util.stream.IntStream.rangeClosed(1, 534).mapToObj(i -> drug(i, "Custom " + i)).toList();

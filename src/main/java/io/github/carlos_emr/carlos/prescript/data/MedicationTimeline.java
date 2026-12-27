@@ -27,7 +27,7 @@ import java.util.Set;
 public record MedicationTimeline(Map<String, List<Course>> products, Set<String> selected,
                                  List<Omission> omissions, int notes) {
     public enum Kind { INTERVAL, START, END, WRITTEN, SINGLE_DAY }
-    public enum Reason { NO_DATE, REVERSED_DATES, NO_NAME, NOT_SELECTED, ENTERED_IN_ERROR, NULLIFIED, PRESCRIBING_ERROR }
+    public enum Reason { NO_DATE, REVERSED_DATES, NO_NAME, NOT_SELECTED, ENTERED_IN_ERROR, NULLIFIED, PRESCRIBING_ERROR, SUPERSEDED }
     public record Omission(String name, Reason reason) {}
     public record Course(int id, String name, String directions, LocalDate first, LocalDate last, Kind kind,
                          boolean archived, String importedStatus) {}
@@ -125,6 +125,8 @@ public record MedicationTimeline(Map<String, List<Course>> products, Set<String>
             case "enteredInError" -> Reason.ENTERED_IN_ERROR;
             case "cds:Nullified" -> Reason.NULLIFIED;
             case Drug.PRESCRIBING_ERROR -> Reason.PRESCRIBING_ERROR;
+            // A long-term toggle replaces the row but does not start another course.
+            case Drug.ARCHIVED_REASON_LT_ENABLED, Drug.ARCHIVED_REASON_LT_DISABLED -> Reason.SUPERSEDED;
             default -> null;
         };
     }
