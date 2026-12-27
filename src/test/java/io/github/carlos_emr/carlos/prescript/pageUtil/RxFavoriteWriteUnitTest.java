@@ -894,14 +894,15 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"true", "false", "omitted", "invalid", "duplicate"})
-    void shouldCopySubstitutionChoiceWithoutEditingTheDraft_whenAddingFavorite(String choice) throws Exception {
+    @CsvSource({"true, false, 200", "false, true, 200", "omitted, true, 200", "invalid, true, 400",
+            "duplicate, true, 400", "false, true, 409"})
+    void shouldCopySubstitutionChoiceWithoutEditingTheDraft_whenAddingFavorite(
+            String choice, boolean original, int expectedStatus) throws Exception {
         var bean = openRxForWrite(1001);
         var data = new RxPrescriptionData();
         var card = data.newPrescription(PROVIDER_NO, 1001, data.getFavorite(FAVORITE_ID));
         card.setRandomId(42L);
         card.setCustomName("Synthetic medication");
-        boolean original = !"true".equals(choice);
         card.setNosubs(original);
         bean.getStashList().add(card);
         request.setParameter("randomId", "42");
@@ -914,6 +915,7 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
             request.setParameter("favoriteNoSubstitutions", choice);
         }
         when(favoriteDao.createOrFind(any(Favorite.class))).thenAnswer(call -> {
+            if (expectedStatus == 409) throw new Drug.InvalidDoseRangeException();
             Favorite favorite = call.getArgument(0);
             favorite.setId(44);
             return favorite;
@@ -921,11 +923,12 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
 
         new RxAddFavorite2Action().addFav2();
 
+        assertThat(response.getStatus()).isEqualTo(expectedStatus);
         assertThat(card.getNosubs()).isEqualTo(original);
-        if ("invalid".equals(choice) || "duplicate".equals(choice)) {
-            assertThat(response.getStatus()).isEqualTo(400);
+        if (expectedStatus == 400) {
             verify(favoriteDao, never()).createOrFind(any());
         } else {
+            if (expectedStatus == 409) assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("dose-range");
             var saved = org.mockito.ArgumentCaptor.forClass(Favorite.class);
             verify(favoriteDao).createOrFind(saved.capture());
             assertThat(saved.getValue().isNosubs()).isEqualTo("omitted".equals(choice) ? original : Boolean.parseBoolean(choice));
