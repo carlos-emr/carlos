@@ -102,11 +102,12 @@ public class PropertyDaoImpl extends AbstractDaoImpl<Property> implements Proper
         return results;
     }
 
-    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
     @Override
     @org.springframework.transaction.annotation.Transactional(
             propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public List<Property> findByNameForUpdate(String name) {
+        // Locking alone does not change the property. Writers call merge, persist or
+        // removeByName, which invalidate both property DAOs on commit.
         List<Property> rows = entityManager.createQuery(
                         "select p from Property p where p.name=?1", Property.class)
                 .setParameter(1, name)

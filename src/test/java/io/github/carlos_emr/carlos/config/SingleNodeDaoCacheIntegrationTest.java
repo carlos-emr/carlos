@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.CacheManager;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
@@ -49,6 +50,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("integration")
 @Tag("dao")
 @Tag("cache")
+@TestPropertySource(properties = "carlos.cache.singleNodeAuthorization=true")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class SingleNodeDaoCacheIntegrationTest extends CarlosTestBase {
 
@@ -126,6 +128,15 @@ class SingleNodeDaoCacheIntegrationTest extends CarlosTestBase {
         assertThat(properties.get("unrelated", String.class)).isEqualTo("valid");
         tx.executeWithoutResult(fresh -> privileges.put("object", "current"));
         assertThat(privileges.get("object", String.class)).isEqualTo("current");
+    }
+
+    @Test
+    @DisplayName("should retain unrelated cached properties after a locking read without a write")
+    void shouldKeepPropertyCache_whenLockingReadDoesNotWrite() {
+        var properties = cacheManager.getCache(CacheConfig.PROPERTIES);
+        properties.put("unrelated", "cached");
+        tx.executeWithoutResult(s -> propertyDao.findByNameForUpdate("cache_lock_only"));
+        assertThat(properties.get("unrelated", String.class)).isEqualTo("cached");
     }
 
     @Test

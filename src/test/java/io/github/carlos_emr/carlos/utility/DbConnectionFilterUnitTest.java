@@ -31,6 +31,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -45,7 +46,7 @@ class DbConnectionFilterUnitTest extends CarlosUnitTestBase {
     @DisplayName("should retire cached permissions when a request fails on a reused thread")
     void shouldRetirePermissionLookups_whenRequestFails() throws Exception {
         var filter = new DbConnectionFilter();
-        var privileges = new CacheConfig().cacheManager().getCache(CacheConfig.SEC_OBJ_PRIVILEGES);
+        var privileges = new CacheConfig(new MockEnvironment()).cacheManager().getCache(CacheConfig.SEC_OBJ_PRIVILEGES);
         assertThatThrownBy(() -> filter.doFilter(new MockHttpServletRequest(), new MockHttpServletResponse(),
                 (request, response) -> {
                     assertThat(DaoCacheSupport.isRequestScopeActive()).isTrue();

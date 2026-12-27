@@ -57,7 +57,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *
  * @since 2026-12-24
  */
-public class CarlosTransactionAwareCacheManager extends TransactionAwareCacheManagerProxy
+public class TransactionAwareCacheService extends TransactionAwareCacheManagerProxy
         implements TransactionExecutionListener {
 
     // A single sequence orders transaction starts against all invalidations. Only caches
@@ -72,7 +72,7 @@ public class CarlosTransactionAwareCacheManager extends TransactionAwareCacheMan
      *
      * @param targetCacheManager CacheManager the underlying cache manager to decorate
      */
-    public CarlosTransactionAwareCacheManager(CacheManager targetCacheManager) {
+    public TransactionAwareCacheService(CacheManager targetCacheManager) {
         super(targetCacheManager);
         this.delegate = targetCacheManager;
     }
@@ -91,12 +91,19 @@ public class CarlosTransactionAwareCacheManager extends TransactionAwareCacheMan
                 ignored -> new ReadYourWritesTransactionAwareCache(targetCache));
     }
 
+    /**
+     * Pins the invalidation sequence for a successfully started, synchronized transaction
+     * before any application query can establish a repeatable-read snapshot. Participating
+     * calls retain the original marker. Spring suspends it for a new transaction and
+     * restores it on resumption, so the older snapshot cannot refill an invalidated cache.
+     *
+     * @param transaction transaction whose begin phase just finished
+     * @param failure begin failure, or {@code null} after a successful start
+     */
     @Override
     public void afterBegin(TransactionExecution transaction, Throwable failure) {
         if (failure == null && transaction.isNewTransaction()
                 && TransactionSynchronizationManager.isSynchronizationActive()) {
-            // Before any application query can establish a REPEATABLE_READ snapshot.
-            // Spring suspends and restores this marker along with the transaction.
             TransactionSynchronizationManager.registerSynchronization(
                     new TransactionStart(INVALIDATION_SEQUENCE.get()));
         }

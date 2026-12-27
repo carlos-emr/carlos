@@ -199,7 +199,7 @@ public final class DaoCacheSupport {
      * @return long the captured invalidation generation, or {@code 0L} for non-generation-tracked caches
      */
     public static long captureGeneration(Cache cache) {
-        if (cache instanceof CarlosTransactionAwareCacheManager.ReadYourWritesTransactionAwareCache txCache) {
+        if (cache instanceof TransactionAwareCacheService.ReadYourWritesTransactionAwareCache txCache) {
             return txCache.captureGeneration();
         }
         return 0L;
@@ -218,7 +218,7 @@ public final class DaoCacheSupport {
         if (cache == null) {
             return;
         }
-        if (cache instanceof CarlosTransactionAwareCacheManager.ReadYourWritesTransactionAwareCache txCache) {
+        if (cache instanceof TransactionAwareCacheService.ReadYourWritesTransactionAwareCache txCache) {
             txCache.putWithGeneration(key, value, expectedGeneration);
         } else {
             cache.put(key, value);

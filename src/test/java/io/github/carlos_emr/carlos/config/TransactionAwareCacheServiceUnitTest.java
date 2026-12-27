@@ -16,6 +16,7 @@ import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.cache.support.NoOpCacheManager;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -23,20 +24,43 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Unit tests for {@link CarlosTransactionAwareCacheManager} and {@link DaoCacheSupport}.
+ * Unit tests for {@link TransactionAwareCacheService} and {@link DaoCacheSupport}.
  *
  * @since 2026-12-24
  */
-@DisplayName("CarlosTransactionAwareCacheManager and DaoCacheSupport")
+@DisplayName("TransactionAwareCacheService and DaoCacheSupport")
 @Tag("unit")
 @Tag("fast")
 @Tag("cache")
-class CarlosTransactionAwareCacheManagerUnitTest {
+class TransactionAwareCacheServiceUnitTest {
 
     @AfterEach
     void cleanUpTransactionSynchronization() {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    @DisplayName("should share background authorization results only in explicit single-node mode")
+    void shouldRequireSingleNodeOptIn_whenCachingAuthorizationOutsideRequests() {
+        var defaults = new CacheConfig(new MockEnvironment()).cacheManager();
+        var singleNode = new CacheConfig(new MockEnvironment()
+                .withProperty("carlos.cache.singleNodeAuthorization", "true")).cacheManager();
+        for (String name : List.of(CacheConfig.SEC_USER_ROLES, CacheConfig.SEC_OBJ_PRIVILEGES,
+                CacheConfig.SEC_ROLES, CacheConfig.PROVIDERS)) {
+            var cache = defaults.getCache(name);
+            cache.put("role", "old");
+            assertThat(cache.get("role")).as(name).isNull();
+            var local = singleNode.getCache(name);
+            local.put("role", "old");
+            assertThat(local.get("role", String.class)).as(name).isEqualTo("old");
+            try (var _ = DaoCacheSupport.openRequestScope()) {
+                assertThat(local.get("role")).as(name).isNull();
+                cache.put("role", "current");
+                assertThat(cache.get("role", String.class)).as(name).isEqualTo("current");
+            }
+            assertThat(cache.get("role")).as(name).isNull();
         }
     }
 
@@ -56,7 +80,7 @@ class CarlosTransactionAwareCacheManagerUnitTest {
     @DisplayName("should invalidate immediately before independent batches even on rollback")
     void shouldInvalidateImmediately_whenOuterTransactionRollsBack() {
         var backing = new ConcurrentMapCacheManager("properties");
-        var manager = new CarlosTransactionAwareCacheManager(backing);
+        var manager = new TransactionAwareCacheService(backing);
         Cache cache = manager.getCache("properties");
         Cache nativeStore = backing.getCache("properties");
         cache.put("key", "old");
@@ -76,7 +100,7 @@ class CarlosTransactionAwareCacheManagerUnitTest {
     @Test
     @DisplayName("should discard async loads after invalidation and avoid publishing transactional loads")
     void shouldProtectAsyncLoads_whenInvalidatedOrInTransaction() {
-        var manager = new CarlosTransactionAwareCacheManager(new ConcurrentMapCacheManager("properties"));
+        var manager = new TransactionAwareCacheService(new ConcurrentMapCacheManager("properties"));
         Cache cache = manager.getCache("properties");
         var pending = new CompletableFuture<String>();
         var result = cache.retrieve("key", () -> pending);
@@ -96,7 +120,7 @@ class CarlosTransactionAwareCacheManagerUnitTest {
     @DisplayName("should bypass shared cache inside active transaction after evict or clear")
     void shouldBypassSharedCache_whenClearedInActiveTransaction() {
         ConcurrentMapCacheManager backing = new ConcurrentMapCacheManager("properties");
-        CarlosTransactionAwareCacheManager manager = new CarlosTransactionAwareCacheManager(backing);
+        TransactionAwareCacheService manager = new TransactionAwareCacheService(backing);
         Cache cache = manager.getCache("properties");
         assertThat(cache).isNotNull();
 
@@ -139,7 +163,7 @@ class CarlosTransactionAwareCacheManagerUnitTest {
     @DisplayName("should preserve committed entry when transaction rolls back after clear")
     void shouldPreserveCommittedEntry_whenTransactionRollsBack() {
         ConcurrentMapCacheManager backing = new ConcurrentMapCacheManager("properties");
-        CarlosTransactionAwareCacheManager manager = new CarlosTransactionAwareCacheManager(backing);
+        TransactionAwareCacheService manager = new TransactionAwareCacheService(backing);
         Cache cache = manager.getCache("properties");
         assertThat(cache).isNotNull();
 
@@ -166,7 +190,7 @@ class CarlosTransactionAwareCacheManagerUnitTest {
     @DisplayName("should isolate dirty cache state across REQUIRES_NEW suspend and resume")
     void shouldIsolateDirtyState_acrossSuspendedTransactions() {
         ConcurrentMapCacheManager backing = new ConcurrentMapCacheManager("properties");
-        CarlosTransactionAwareCacheManager manager = new CarlosTransactionAwareCacheManager(backing);
+        TransactionAwareCacheService manager = new TransactionAwareCacheService(backing);
         Cache cache = manager.getCache("properties");
         assertThat(cache).isNotNull();
         cache.put("k1", "v1");
@@ -209,7 +233,7 @@ class CarlosTransactionAwareCacheManagerUnitTest {
     @DisplayName("should bypass valueLoader cache storage when dirty in active transaction")
     void shouldInvokeLoaderWithoutCaching_whenDirtyInActiveTransaction() {
         ConcurrentMapCacheManager backing = new ConcurrentMapCacheManager("properties");
-        CarlosTransactionAwareCacheManager manager = new CarlosTransactionAwareCacheManager(backing);
+        TransactionAwareCacheService manager = new TransactionAwareCacheService(backing);
         Cache cache = manager.getCache("properties");
         assertThat(cache).isNotNull();
         cache.put("k1", "stale");
@@ -234,7 +258,7 @@ class CarlosTransactionAwareCacheManagerUnitTest {
     @DisplayName("should cache decorator wrapper instances per cache name")
     void shouldReuseDecoratorInstance_forSameCacheName() {
         ConcurrentMapCacheManager backing = new ConcurrentMapCacheManager("properties");
-        CarlosTransactionAwareCacheManager manager = new CarlosTransactionAwareCacheManager(backing);
+        TransactionAwareCacheService manager = new TransactionAwareCacheService(backing);
 
         assertThat(manager.getCache("properties")).isSameAs(manager.getCache("properties"));
     }
@@ -289,7 +313,7 @@ class CarlosTransactionAwareCacheManagerUnitTest {
     @DisplayName("should drop stale non-transactional put when an invalidation commits between miss and put")
     void shouldDropStaleNonTxPut_whenInvalidationCommitsDuringRead() {
         ConcurrentMapCacheManager backing = new ConcurrentMapCacheManager("secUserRoles");
-        CarlosTransactionAwareCacheManager manager = new CarlosTransactionAwareCacheManager(backing);
+        TransactionAwareCacheService manager = new TransactionAwareCacheService(backing);
         Cache cache = manager.getCache("secUserRoles");
         assertThat(cache).isNotNull();
 
@@ -315,7 +339,7 @@ class CarlosTransactionAwareCacheManagerUnitTest {
     @DisplayName("should drop outer deferred put when nested REQUIRES_NEW transaction commits an invalidation")
     void shouldDropOuterDeferredPut_whenNestedRequiresNewCommitsInvalidation() {
         ConcurrentMapCacheManager backing = new ConcurrentMapCacheManager("properties");
-        CarlosTransactionAwareCacheManager manager = new CarlosTransactionAwareCacheManager(backing);
+        TransactionAwareCacheService manager = new TransactionAwareCacheService(backing);
         Cache cache = manager.getCache("properties");
         assertThat(cache).isNotNull();
 
@@ -364,7 +388,7 @@ class CarlosTransactionAwareCacheManagerUnitTest {
     @DisplayName("should pin transaction baseline generation so later stale-snapshot reads cannot poison cache")
     void shouldPinTransactionBaselineGeneration_whenNestedInvalidationOccursMidTransaction() {
         ConcurrentMapCacheManager backing = new ConcurrentMapCacheManager("properties");
-        CarlosTransactionAwareCacheManager manager = new CarlosTransactionAwareCacheManager(backing);
+        TransactionAwareCacheService manager = new TransactionAwareCacheService(backing);
         Cache cache = manager.getCache("properties");
         assertThat(cache).isNotNull();
 

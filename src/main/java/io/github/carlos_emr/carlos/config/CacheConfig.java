@@ -35,6 +35,7 @@ import org.springframework.cache.support.SimpleCacheManager;
 import org.springframework.cache.transaction.TransactionAwareCacheManagerProxy;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.transaction.ConfigurableTransactionManager;
 
 /**
@@ -53,7 +54,8 @@ import org.springframework.transaction.ConfigurableTransactionManager;
  *
  * <p>HTTP requests use request-local stores for tables also written outside Spring
  * (see {@link DaoCacheSupport#openRequestScope()}). The lifetimes below apply to shared
- * stores. Background authorization lookups are capped at the 30-second revocation window.</p>
+ * stores. Background authorization entries expire immediately unless the operator
+ * explicitly enables single-node caching. Even then they live at most 30 seconds.</p>
  *
  * <p>Each cache is an individually sized {@link CaffeineCache} with its own
  * {@code maximumSize} and {@code expireAfterWrite} — there is no shared spec.</p>
@@ -92,12 +94,26 @@ public class CacheConfig {
     public static final String BILLING_SERVICES = "billingServices";
     public static final String DIAGNOSTIC_CODES = "diagnosticCodes";
 
+    private final Duration authorizationTtl;
+
+    /**
+     * Allows authorization entries to outlive a background lookup only when the operator
+     * confirms that one JVM owns all invalidations. Zero expiry disables shared hits
+     * without changing the request-local stores or the cache names used by writers.
+     *
+     * @param environment Spring deployment properties
+     */
+    public CacheConfig(Environment environment) {
+        boolean singleNode = Boolean.parseBoolean(environment.getProperty("carlos.cache.singleNodeAuthorization"));
+        authorizationTtl = singleNode ? Duration.ofSeconds(30) : Duration.ZERO;
+    }
+
     /**
      * Creates and configures the application {@link CacheManager}.
      *
      * <p>The delegate {@link SimpleCacheManager} is initialized with individually tuned
      * Caffeine caches (with stats recording enabled), then wrapped in a
-     * {@link CarlosTransactionAwareCacheManager} (subclass of
+     * {@link TransactionAwareCacheService} (subclass of
      * {@link TransactionAwareCacheManagerProxy}) for transactional rollback safety and
      * intra-transaction read-your-own-writes consistency.</p>
      *
@@ -124,17 +140,17 @@ public class CacheConfig {
      *       <td>{@code 'all'}, {@code 'templateCodes'}, {@code 'codeChar:...'}</td></tr>
      *   <tr><td>{@code facilities}</td><td>3</td><td>15 min</td>
      *       <td>{@code 'active:true|false|null'}</td></tr>
-     *   <tr><td>{@code secUserRoles}</td><td>1000</td><td>30 sec</td>
+     *   <tr><td>{@code secUserRoles}</td><td>1000</td><td>0 or 30 sec</td>
      *       <td>Per-provider active role assignments; evicted on role/provider writes and bypassed during CDS fresh-auth checks</td></tr>
-     *   <tr><td>{@code secObjPrivileges}</td><td>2000</td><td>30 sec</td>
+     *   <tr><td>{@code secObjPrivileges}</td><td>2000</td><td>0 or 30 sec</td>
      *       <td>Per-object RBAC rules and patient-directive object index; evicted on all privilege writes and bypassed during CDS fresh-auth checks</td></tr>
-     *   <tr><td>{@code secRoles}</td><td>100</td><td>30 sec</td>
+     *   <tr><td>{@code secRoles}</td><td>100</td><td>0 or 30 sec</td>
      *       <td>Role catalogue and name lookups</td></tr>
      *   <tr><td>{@code properties}</td><td>5000</td><td>15 min</td>
      *       <td>Unified {@code property} table ({@code UserPropertyDAO} + {@code PropertyDao}) with negative-hit caching</td></tr>
      *   <tr><td>{@code providerPreferences}</td><td>500</td><td>15 min</td>
      *       <td>Per-provider {@code ProviderPreference} entities with deep-copied element collections</td></tr>
-     *   <tr><td>{@code providers}</td><td>500</td><td>30 sec</td>
+     *   <tr><td>{@code providers}</td><td>500</td><td>0 or 30 sec</td>
      *       <td>Per-provider {@code ProviderSummaryDTO} snapshots only</td></tr>
      *   <tr><td>{@code systemPreferences}</td><td>200</td><td>15 min</td>
      *       <td>Clinic-wide {@code SystemPreferences} lookups with negative-hit caching</td></tr>
@@ -171,12 +187,12 @@ public class CacheConfig {
                 buildCache(APPOINTMENT_TYPES, 20, Duration.ofMinutes(30)),
                 buildCache(SCHEDULE_TEMPLATE_CODES, 50, Duration.ofMinutes(30)),
                 buildCache(FACILITIES, 3, Duration.ofMinutes(15)),
-                buildCache(SEC_USER_ROLES, 1000, Duration.ofSeconds(30)),
-                buildCache(SEC_OBJ_PRIVILEGES, 2000, Duration.ofSeconds(30)),
-                buildCache(SEC_ROLES, 100, Duration.ofSeconds(30)),
+                buildCache(SEC_USER_ROLES, 1000, authorizationTtl),
+                buildCache(SEC_OBJ_PRIVILEGES, 2000, authorizationTtl),
+                buildCache(SEC_ROLES, 100, authorizationTtl),
                 buildCache(PROPERTIES, 5000, Duration.ofMinutes(15)),
                 buildCache(PROVIDER_PREFERENCES, 500, Duration.ofMinutes(15)),
-                buildCache(PROVIDERS, 500, Duration.ofSeconds(30)),
+                buildCache(PROVIDERS, 500, authorizationTtl),
                 buildCache(SYSTEM_PREFERENCES, 200, Duration.ofMinutes(15)),
                 buildCache(MY_GROUPS, 100, Duration.ofMinutes(15)),
                 buildCache(CLINIC, 4, Duration.ofMinutes(30)),
@@ -188,14 +204,14 @@ public class CacheConfig {
                 buildCache(DIAGNOSTIC_CODES, 2000, Duration.ofMinutes(60))
         ));
         delegate.afterPropertiesSet();
-        return new CarlosTransactionAwareCacheManager(delegate);
+        return new TransactionAwareCacheService(delegate);
     }
 
     /** Register once the transaction managers and cache infrastructure are initialized. */
     @Bean
     SmartInitializingSingleton cacheTransactionListener(ObjectProvider<ConfigurableTransactionManager> managers) {
         return () -> {
-            if (cacheManager() instanceof CarlosTransactionAwareCacheManager listener) {
+            if (cacheManager() instanceof TransactionAwareCacheService listener) {
                 managers.forEach(manager -> manager.addListener(listener));
             }
         };
