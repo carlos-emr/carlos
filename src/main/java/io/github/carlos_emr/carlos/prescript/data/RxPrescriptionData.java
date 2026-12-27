@@ -61,6 +61,7 @@ import java.util.Map;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -553,7 +554,13 @@ public class RxPrescriptionData {
         if (pairs.stream().anyMatch(pair -> !owners.contains(((Drug) pair[0]).getDemographicId()))) {
             owners.addAll(SpringUtils.getBean(DemographicDao.class).getMergedDemographics(demographicNo));
         }
-        return toPatientScripts(demographicNo, pairs, owners).toArray(Prescription[]::new);
+        // Both history views render one heading per script. Manual profile ordering can
+        // interleave scripts, so keep the first-seen order of scripts and of their lines.
+        var scripts = new LinkedHashMap<String, List<Prescription>>();
+        for (Prescription line : toPatientScripts(demographicNo, pairs, owners)) {
+            scripts.computeIfAbsent(line.getScript_no(), key -> new ArrayList<>()).add(line);
+        }
+        return scripts.values().stream().flatMap(List::stream).toArray(Prescription[]::new);
     }
 
     private Prescription toPrescription(int demographicNo, Drug drug, io.github.carlos_emr.carlos.commn.model.Prescription rx,

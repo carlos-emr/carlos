@@ -92,6 +92,29 @@ class RxPrescriptionPatientIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepReprintGroupsIntact_whenManualPositionsInterleaveScripts() {
+        DrugDao dao = mock(DrugDao.class);
+        registerMock(DrugDao.class, dao);
+        var first = medication(4, 1001, "First line");
+        var other = medication(3, 1001, "Other script");
+        var last = medication(2, 1001, "Second line");
+        first.setScriptNo(77);
+        other.setScriptNo(88);
+        last.setScriptNo(77);
+        var script = new Prescription();
+        script.setDemographicId(1001);
+        var secondScript = new Prescription();
+        secondScript.setDemographicId(1001);
+        when(dao.findDrugsAndPrescriptions(1001)).thenReturn(List.of(
+                new Object[]{first, script}, new Object[]{other, secondScript}, new Object[]{last, script}));
+
+        var history = new RxPrescriptionData().getPrescriptionScriptsByPatient(1001);
+
+        assertThat(history).extracting(RxPrescriptionData.Prescription::getDrugId).containsExactly(4, 2, 3);
+        assertThat(history).extracting(RxPrescriptionData.Prescription::getScript_no).containsExactly("77", "77", "88");
+    }
+
+    @Test
     void shouldIncludeAMergedChildScriptOnlyInTheConsolidatedChart_whenBothStoredOwnersAgree() {
         DrugDao dao = mock(DrugDao.class);
         DemographicDao demographics = mock(DemographicDao.class);
