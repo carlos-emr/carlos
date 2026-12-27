@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.*;
 class AuditLogPurgeMariaDbIntegrationTest {
     @TempDir Path temporary;
     private final String database = "carlos_test_audit_" + UUID.randomUUID().toString().replace("-", "");
-    private BasicDataSource source;
+    private CarlosDataSource source;
     private Properties settings;
     private final Date through = java.sql.Date.valueOf(LocalDate.of(2000, 1, 1));
 
@@ -36,7 +36,7 @@ class AuditLogPurgeMariaDbIntegrationTest {
     void createOwnedSchema() throws Exception {
         String server = System.getenv("CARLOS_TEST_MARIADB_URL");
         assertThat(server).matches("jdbc:mariadb://[^/@?#;\\s]+/");
-        source = new io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource();
+        source = new io.github.carlos_emr.carlos.utility.CarlosDataSource();
         source.setDriverClassName("org.mariadb.jdbc.Driver");
         source.setUrl(server + database + "?sslMode=disable");
         source.setUsername(System.getenv().getOrDefault("CARLOS_TEST_MARIADB_USER", "root"));
@@ -121,6 +121,39 @@ class AuditLogPurgeMariaDbIntegrationTest {
     }
 
     @Test
+    void shouldKeepThePurgeLock_whenDumpAndAuditOutlastSessionIdleTimeout() throws Exception {
+        Path slowDump = temporary.resolve("slow-dump");
+        String real = settings.getProperty("log.purge.mysqldump");
+        Files.writeString(slowDump, "#!/bin/sh\nif [ \"$2\" != --version ]; then sleep 3; fi\nexec '" + real + "' \"$@\"\n");
+        Files.setPosixFilePermissions(slowDump, PosixFilePermissions.fromString("rwx------"));
+        var delayed = new Properties(settings);
+        delayed.setProperty("log.purge.mysqldump", slowDump.toString());
+
+        try (var owner = new CarlosDataSource()) {
+            owner.setUrl(source.getUrl());
+            owner.setUsername(source.getUsername());
+            owner.setPassword(source.getPassword());
+            owner.setConnectionInitSqls(List.of("SET SESSION wait_timeout=2"));
+            assertThat(new AuditLogPurgeService(owner).purge(delayed, through, () -> {
+                try {
+                    Thread.sleep(Duration.ofSeconds(3));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(interrupted);
+                }
+                assertThatThrownBy(() -> new AuditLogPurgeService(source).purge(settings, through, () -> {}))
+                        .isInstanceOf(java.io.IOException.class);
+            })).isEqualTo(2);
+            assertThat(owner.getNumActive()).isZero();
+            var audits = new AtomicInteger();
+            assertThat(new AuditLogPurgeService(owner).purge(settings, through, audits::incrementAndGet))
+                    .isZero();
+            assertThat(audits).hasValue(1);
+        }
+        assertThat(ids()).containsExactly(3L);
+    }
+
+    @Test
     void shouldSerializePurgesAndPreserveLateHistoricalRows_whenAnotherWriterRuns() throws Exception {
         var writer = java.util.concurrent.Executors.newSingleThreadExecutor();
         java.util.concurrent.atomic.AtomicReference<java.util.concurrent.Future<?>> inserted = new java.util.concurrent.atomic.AtomicReference<>();
@@ -164,7 +197,7 @@ class AuditLogPurgeMariaDbIntegrationTest {
             }
             statement.execute("GRANT ALL ON " + database + ".* TO '" + user + "'@'%'");
         }
-        try (var application = new io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource()) {
+        try (var application = new io.github.carlos_emr.carlos.utility.CarlosDataSource()) {
             application.setDriverClassName("org.mariadb.jdbc.Driver");
             application.setUrl(source.getUrl()); application.setUsername(user); application.setPassword(password);
             assertThat(new AuditLogPurgeService(application).purge(settings, through, () -> {})).isEqualTo(2);

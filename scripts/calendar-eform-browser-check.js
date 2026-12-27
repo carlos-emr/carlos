@@ -139,7 +139,7 @@ const server = http.createServer(async (req, res) => {
       await rourke.addStyleTag({content:match[1]});
     }
     const start = jsp.indexOf('function resetDate(textbox)');
-    const end = jsp.indexOf('var ageUnits', start);
+    const end = jsp.indexOf('function setDefaultValues()', start);
     assert.ok(start >= 0 && end > start, 'Rourke date handler is missing');
     await rourke.addScriptTag({content:jsp.slice(start, end)});
     await rourke.evaluate(() => Calendar.setup({inputField:'visit', button:'visit_cal', ifFormat:'%d/%m/%Y', clickOpens:false}));

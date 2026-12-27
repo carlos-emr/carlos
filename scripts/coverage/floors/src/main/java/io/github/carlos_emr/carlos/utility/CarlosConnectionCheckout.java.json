@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/CarlosConnectionCheckout.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 90,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "024b60e641dc3ec923a7322aafb327d8715bf29c"
+  },
+  "evidenceSha256": "061966c72bc5b313b5481aa0f1d829380501f953f1d801c4aede4e2800445fe6"
+}

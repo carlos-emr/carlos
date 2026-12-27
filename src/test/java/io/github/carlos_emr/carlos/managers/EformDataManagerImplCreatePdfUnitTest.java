@@ -20,12 +20,18 @@ package io.github.carlos_emr.carlos.managers;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.util.EFormBrowserPdfService;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApproval;
+import io.github.carlos_emr.carlos.encounter.data.EctFormData.PatientForm;
+import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
@@ -90,6 +96,56 @@ class EformDataManagerImplCreatePdfUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (mocks != null) mocks.close();
+    }
+
+    @Test
+    void shouldSkipEncounterFormHistory_whenThePacketHasNoFormLinks() {
+        when(documentAttachmentManager.getEFormAttachments(loggedInInfo, 77, DocumentType.FORM, 123)).thenReturn(List.of());
+        EformDataManager lookup = manager;
+        assertThat(lookup.getFormsAttachedToEForm(loggedInInfo, "77", "123")).isEmpty();
+        verifyNoInteractions(formsManager);
+    }
+
+    @Test
+    void shouldRefuseAnUnverifiedPacket_whenAnImplementationOnlyProvidesTheOriginalMethod() {
+        EformDataManager lookup = org.mockito.Mockito.mock(EformDataManager.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        assertThatThrownBy(() -> lookup.resolveFormsForPdf(loggedInInfo, "77", "123"))
+                .isInstanceOf(PDFGenerationException.class).hasMessageContaining("Cannot verify");
+        verify(lookup, never()).getFormsAttachedToEForm(loggedInInfo, "77", "123");
+    }
+
+    @Test
+    void shouldPreserveLinkOrderAndDuplicates_whenEachNumberHasOneMatch() {
+        PatientForm older = new PatientForm("formAnnual", "Annual", 11, 123);
+        PatientForm newer = new PatientForm("formAnnual", "Annual", 12, 123);
+        when(documentAttachmentManager.getEFormAttachments(loggedInInfo, 77, DocumentType.FORM, 123))
+                .thenReturn(List.of("11", "12", "11"));
+        when(formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, true, true))
+                .thenReturn(List.of(newer, older));
+        assertThat(manager.getFormsAttachedToEForm(loggedInInfo, "77", "123")).containsExactly(older, newer, older);
+    }
+
+    @Test
+    void shouldRefuseThePacket_whenTwoSourcesShareAnAttachedNumber() {
+        when(documentAttachmentManager.getEFormAttachments(loggedInInfo, 77, DocumentType.FORM, 123)).thenReturn(List.of("11", "12"));
+        when(formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, true, true)).thenReturn(List.of(
+                new PatientForm("formAnnual", "Annual", 11, 123),
+                new PatientForm("formAnnual", "Annual", 12, 123),
+                new PatientForm("annual", "Annual", 12, 123)));
+        assertThatThrownBy(() -> manager.resolveFormsForPdf(loggedInInfo, "77", "123"))
+                .isInstanceOf(PDFGenerationException.class).hasMessageContaining("ambiguous").hasMessageNotContaining("12");
+        assertThatThrownBy(() -> manager.getFormsAttachedToEForm(loggedInInfo, "77", "123"))
+                .isInstanceOf(IllegalStateException.class).hasCauseInstanceOf(PDFGenerationException.class)
+                .hasMessageNotContaining("12");
+    }
+
+    @Test
+    void shouldReportAPdfFailure_whenEncounterFormHistoryCannotBeRead() {
+        when(documentAttachmentManager.getEFormAttachments(loggedInInfo, 77, DocumentType.FORM, 123)).thenReturn(List.of("11"));
+        HistoryUnavailable failure = new HistoryUnavailable(HandlerProblem.of(HandlerState.STORAGE_UNAVAILABLE, null, null, "FAKE"));
+        when(formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, true, true)).thenThrow(failure);
+        assertThatThrownBy(() -> manager.resolveFormsForPdf(loggedInInfo, "77", "123"))
+                .isInstanceOf(PDFGenerationException.class).hasCause(failure).hasMessageNotContaining("FAKE");
     }
 
     @Test
@@ -230,7 +286,7 @@ class EformDataManagerImplCreatePdfUnitTest extends CarlosUnitTestBase {
     }
 
     @org.junit.jupiter.api.Test
-    void shouldRefuseSavingAnEform_whenRevisionBelongsToAnotherPatient() {
+    void shouldRefuseSavingAnEform_whenRevisionBelongsToAnotherPatientOrTemplate() {
         var form = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.eform.data.EForm.class);
         when(form.getDemographicNo()).thenReturn("42");
         when(form.getFdid()).thenReturn("901");
@@ -244,8 +300,19 @@ class EformDataManagerImplCreatePdfUnitTest extends CarlosUnitTestBase {
         when(eFormDataDao.find(Integer.valueOf(901))).thenReturn(prior);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> manager.saveEformData(loggedInInfo, form))
                 .isInstanceOf(SecurityException.class);
+        prior.setDemographicId(42);
+        prior.setFormId(6);
+        assertThatThrownBy(() -> manager.saveEformData(loggedInInfo, form)).isInstanceOf(SecurityException.class);
         org.mockito.Mockito.verify(eFormDataDao, org.mockito.Mockito.never()).persist(org.mockito.ArgumentMatchers.any());
     }
+
+    @Test
+    void shouldLeaveTheFormAndAttachmentsUntouched_whenRemovalIsDenied() {
+        assertThatThrownBy(() -> manager.removeEFormData(loggedInInfo, 901, 42)).isInstanceOf(SecurityException.class);
+        verify(eFormDataDao, never()).lockForAttachmentSync(901);
+        verifyNoInteractions(documentAttachmentManager);
+    }
+
     @org.junit.jupiter.api.Test
     void shouldRecheckTheOwnerUnderLock_beforeRemovingASentEform() {
         var stored = new io.github.carlos_emr.carlos.commn.model.EFormData();

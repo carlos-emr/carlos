@@ -6,5 +6,8 @@
 <beans xmlns="http://www.springframework.org/schema/beans"
        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
        xsi:schemaLocation="http://www.springframework.org/schema/beans https://www.springframework.org/schema/beans/spring-beans.xsd">
+    <bean id="originalFormTable" class="io.github.carlos_emr.carlos.test.mocks.MockBeanFactory">
+        <property name="mockType" value="io.github.carlos_emr.carlos.form.OriginalFormTable"/>
+    </bean>
     <bean class="io.github.carlos_emr.carlos.form.service.FormXmlImportService" autowire="constructor"/>
 </beans>

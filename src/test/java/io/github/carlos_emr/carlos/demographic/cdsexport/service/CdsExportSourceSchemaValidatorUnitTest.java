@@ -49,6 +49,44 @@ class CdsExportSourceSchemaValidatorUnitTest {
     private final CdsExportSourceSchemaValidator validator = new CdsExportSourceSchemaValidator();
 
     @Test
+    void shouldBindEveryRourke2009Answer_toItsOwnProvincialSchema() throws Exception {
+        String table = "formRourke2009";
+        var registered = new CdsExportDataSummarySourceReader(
+                new CdsExportDataSummaryReadDao(), CdsExportDataSummaryReadDao.plan(table));
+        var profiles = CdsExportSourceCatalogue.current().profiles();
+        var ontario = profiles.getFirst().tables().get(table);
+        var bc = profiles.getLast().tables().get(table);
+        var onFields = registered.columns();
+        var bcFields = new HashSet<String>();
+        bc.columns().forEach(column -> bcFields.add(column.name()));
+        assertThat(onFields).hasSize(1227).doesNotContain("p1_2ndSmokeNo");
+        assertThat(bcFields).hasSize(1515).containsAll(onFields)
+                .contains("p1_2ndSmokeNo", "p4_weanPacifier18mNo");
+
+        var reader = registered.forColumns(bcFields);
+        assertThat(reader.columns()).isEqualTo(bcFields);
+        assertThat(reader.plan().keys()).containsExactly("ID");
+        assertThat(reader.categories()).isEqualTo(registered.categories());
+        assertThat(registered.columns()).isEqualTo(onFields);
+        var onHash = validator.verify(table, ontario, onFields);
+        var bcHash = validator.verify(table, bc, bcFields);
+        assertThat(onHash).isNotEqualTo(bcHash);
+        assertThat(validator.acceptedSha256(table, onFields)).containsExactly(onHash);
+        assertThat(validator.acceptedSha256(table, bcFields)).containsExactly(bcHash);
+        assertThatThrownBy(() -> validator.verify(table, bc, onFields)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> validator.verify(table, ontario, bcFields)).isInstanceOf(IOException.class);
+        var mixed = new CdsExportTableSchemaDto(table, ontario.engine(), bc.columns(), bc.primaryKeyColumns());
+        assertThatThrownBy(() -> validator.verify(table, mixed, bcFields)).isInstanceOf(IOException.class);
+
+        bcFields.remove("p1_2ndSmokeNo");
+        assertThatThrownBy(() -> registered.forColumns(bcFields)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> validator.acceptedSha256(table, bcFields)).isInstanceOf(IOException.class);
+        bcFields.add("unreviewedColumn");
+        assertThatThrownBy(() -> registered.forColumns(bcFields)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> validator.acceptedSha256(table, bcFields)).isInstanceOf(IOException.class);
+    }
+
+    @Test
     void shouldReturnTheSameDigests_onEveryReadOfAScope() throws Exception {
         var columns = Set.copyOf(CdsExportDataSummaryReadDao.plan("tickler").columns());
         var first = validator.acceptedSha256("tickler", columns);

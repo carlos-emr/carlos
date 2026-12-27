@@ -45,6 +45,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.commons.validator.GenericValidator;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.form.LegacyFormRefusal;
+import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria;
@@ -73,10 +75,14 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class FrmForm2Action extends ActionSupport {
+    private static final String VASCULAR_TRACKER = "VTForm";
+    private static final String VT_REFERENCE = "See Vascular Tracker Template";
+
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
@@ -223,7 +229,6 @@ public class FrmForm2Action extends ActionSupport {
         logger.debug("current mem 4 " + currentMem());
 
         String submit = request.getParameter("submit");
-
         EctMeasurementTypesBean mt;
         EctValidationsBean validation;
         EctValidation ectValidation = new EctValidation();
@@ -375,6 +380,9 @@ public class FrmForm2Action extends ActionSupport {
         try {
             savedFormId = saveFormAndMeasurements(trustedFormName, props, demographicNo, providerNo,
                     measurementWrites);
+        } catch (StaleFormRevisionException stale) {
+            LegacyFormRefusal.reject(request, response, stale);
+            return NONE;
         } catch (SQLException | RuntimeException e) {
             logger.error("Form save rolled back ({})", e.getClass().getSimpleName());
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
@@ -382,6 +390,11 @@ public class FrmForm2Action extends ActionSupport {
             return NONE;
         }
 
+        return finish(trustedFormName, demographicNo, submit, savedFormId, saveAndExit);
+    }
+
+    private String finish(String trustedFormName, String demographicNo, String submit, int savedFormId,
+                          boolean saveAndExit) throws ServletException, IOException {
         logger.debug("current mem 9 " + currentMem());
 
         // return SUCCESS;
@@ -390,7 +403,7 @@ public class FrmForm2Action extends ActionSupport {
         logger.debug("submit value: {}", LogSafe.sanitize(submit));
         if (saveAndExit) {
             request.setAttribute("demographicNo", demographicNo);
-            request.setAttribute("diagnosisVT", "See Vascular Tracker Template");
+            request.setAttribute("diagnosisVT", VT_REFERENCE);
             request.getRequestDispatcher("/WEB-INF/jsp/form/formSaveAndExit.jsp").forward(request, response);
             return NONE;
         }
@@ -431,27 +444,36 @@ public class FrmForm2Action extends ActionSupport {
     int saveFormAndMeasurements(String trustedFormName, Properties props, String demographicNo, String providerNo,
                                 List<PendingMeasurement> measurements) throws SQLException {
         TransactionTemplate transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+        // The patient's row is locked after the rights were read. Without this level the checks for a newer revision and
+        // for a measurement that exists already would still see the time before the lock, and miss what another save did.
+        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         // The callback's result is nullable in TransactionTemplate's signature; carrying the id out
         // of a void callback keeps the int contract without a null check that can never fire.
         int[] savedFormId = new int[1];
         try {
-            transaction.executeWithoutResult(status -> {
-                try {
-                    FrmRecordHelp frh = new FrmRecordHelp();
-                    frh.setDateFormat(_dateFormat);
-                    savedFormId[0] = frh.saveFormRecord(props, setupFormSaveSql(trustedFormName), demographicNo);
-                } catch (SQLException e) {
-                    throw new FormRecordSaveFailure(e);
-                }
-                for (PendingMeasurement measurement : measurements) {
-                    write2MeasurementTable(demographicNo, providerNo, measurement.type(), measurement.value(),
-                            measurement.observationDate(), measurement.comments());
-                }
-            });
+            transaction.executeWithoutResult(status ->
+                    savedFormId[0] = appendMeasurements(trustedFormName, props, demographicNo, providerNo, measurements));
             return savedFormId[0];
         } catch (FormRecordSaveFailure failure) {
             throw failure.getCause();
         }
+    }
+
+    private int appendMeasurements(String trustedFormName, Properties props, String demographicNo,
+                                   String providerNo, List<PendingMeasurement> measurements) {
+        final int saved;
+        try {
+            FrmRecordHelp frh = new FrmRecordHelp();
+            frh.setDateFormat(_dateFormat);
+            saved = frh.saveFormRecord(props, setupFormSaveSql(trustedFormName), demographicNo);
+        } catch (SQLException e) {
+            throw new FormRecordSaveFailure(e);
+        }
+        for (PendingMeasurement measurement : measurements) {
+            write2MeasurementTable(demographicNo, providerNo, measurement.type(), measurement.value(),
+                    measurement.observationDate(), measurement.comments());
+        }
+        return saved;
     }
 
     /**
@@ -569,7 +591,7 @@ public class FrmForm2Action extends ActionSupport {
     }
 
     private static boolean isRetainedVtType(String formName, String type) {
-        return "VTForm".equals(formName) && ("iEx".equals(type) || "WHR".equals(type));
+        return VASCULAR_TRACKER.equals(formName) && ("iEx".equals(type) || "WHR".equals(type));
     }
 
     private static void retainStoredTriplet(Properties target, Properties currentRecord, String type) {

@@ -912,11 +912,13 @@ public class CdsExportNativeCaptureService {
 
     /** What one reader's source held when the snapshot read its schema and counted its rows. */
     private CdsExportCapturedTableDto measure(
-            CdsExportNativeSourceReader reader, int patient, long maximumFields, Runnable probe)
+            CdsExportNativeSourceReader reader,
+            io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto actual,
+            int patient, long maximumFields, Runnable probe)
             throws IOException {
         var columns = Set.copyOf(reader.columns());
         String schema =
-                new CdsExportSourceSchemaValidator().verify(reader.table(), reader.schema(), columns);
+                new CdsExportSourceSchemaValidator().verify(reader.table(), actual, columns);
         long count = reader.count(patient, probe);
         // A count that is not a count is a failure of the read. No count is too large: the
         // capture streams to staging.
@@ -927,7 +929,8 @@ public class CdsExportNativeCaptureService {
         var receiptColumns = List.copyOf(reader.receiptColumns());
         verifyReceiptColumns(reader.table(), columns, receiptColumns);
         return new CdsExportCapturedTableDto(
-                columns, count, schema, receiptColumns, reader.noteAccess());
+                columns, count, schema, receiptColumns, reader.noteAccess(),
+                count == 0 ? null : reader.reportRevision(patient));
     }
 
     /**
@@ -983,7 +986,7 @@ public class CdsExportNativeCaptureService {
                     .equals(
                             io.github.carlos_emr.carlos.demographic.cdsexport.support
                                     .CdsExportSourceReadLock.TABLE)) continue;
-            scopes.put(reader.table(), measure(reader, patient, maximumFields, probe));
+            scopes.put(reader.table(), measure(reader, reader.schema(), patient, maximumFields, probe));
             held.release();
         }
         var result = new CdsExportNativeCaptureComposer.Result[1];
@@ -1057,7 +1060,11 @@ public class CdsExportNativeCaptureService {
             if (scope == null) {
                 // The legacy table's own reader: pinned from its count to its last row.
                 held.pin();
-                scope = measure(reader, patient, maximumFields, probe);
+                var actual = reader.schema();
+                if (reader instanceof CdsExportDataSummarySourceReader summary)
+                    reader = summary.forColumns(
+                            actual.columns().stream().map(c -> c.name()).collect(java.util.stream.Collectors.toSet()));
+                scope = measure(reader, actual, patient, maximumFields, probe);
                 scopes.put(reader.table(), scope);
             }
             writer.beginTable(reader.table(), scope.columns(), scope.rows());
@@ -1148,6 +1155,8 @@ public class CdsExportNativeCaptureService {
             var checked = new TreeMap<String, CdsExportNativeCaptureReader.Table>();
             for (var reader : selected) {
                 var table = captured.tables().get(reader.table());
+                if (reader instanceof CdsExportDataSummarySourceReader summary)
+                    reader = summary.forColumns(table.columns());
                 if (!reader.columns().equals(table.columns())
                         || !new CdsExportSourceSchemaValidator()
                                 .acceptedSha256(reader.table(), reader.columns())

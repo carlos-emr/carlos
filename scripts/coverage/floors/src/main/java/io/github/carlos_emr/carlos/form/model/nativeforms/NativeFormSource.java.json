@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/model/nativeforms/NativeFormSource.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 34,
+    "sourceBlob": "8769c595da5aaf96cc34b5ad962041f10dd293e7"
+  },
+  "evidenceSha256": "4da0f024fd88d4e525b3d32572b8bed69f9f253de598122344c715784c5c6273"
+}

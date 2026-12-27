@@ -57,7 +57,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     String previousHome;
     String previousCenter;
     int wcbId;
-    private int batch;
+    private int batchNumber;
     private int previousLog;
     private java.util.List<java.util.Map<String,Object>> sequences;
     private static final String FIRST = "HK261101_120000_001";
@@ -115,7 +115,8 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
                 var submission = build(false);
                 BcTeleplanAccessValidator.requireContributors(scope, submission.getCoveredPractitioners());
                 if (submission.getNumClaims() == 0) throw new IllegalStateException("No eligible claims");
-                return submission.prepareBatch(++batch == 1 ? FIRST : SECOND, "K", String.valueOf(batch), "BC60");
+                return submission.prepareBatch(++batchNumber == 1 ? FIRST : SECOND, "K",
+                        String.valueOf(batchNumber), "BC60");
             });
             return 1;
         });
@@ -145,9 +146,9 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
             assertThat(generate.getAttribute("error")).isNull();
             var batch = jdbc.queryForMap("SELECT provideroHipNo, ohipFilename, htmlFilename, "
                     + "teleplan_msp_practitioners, teleplan_html_practitioners FROM billactivity WHERE creator='BC60'");
-            assertThat(batch.get("provideroHipNo")).isEqualTo("91234");
-            assertThat(batch.get("teleplan_msp_practitioners")).isEqualTo("91234");
-            assertThat(batch.get("teleplan_html_practitioners")).isEqualTo("91234");
+            assertThat(batch).containsEntry("provideroHipNo", "91234");
+            assertThat(batch).containsEntry("teleplan_msp_practitioners", "91234");
+            assertThat(batch).containsEntry("teleplan_html_practitioners", "91234");
 
             var downloads = new DownloadBilling2Action(security, SpringUtils.getBean(BillActivityDao.class),
                     SpringUtils.getBean(ProviderDataDao.class));
@@ -356,10 +357,10 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         String first = Files.readAllLines(directory.resolve(FIRST)).get(1);
         String second = Files.readAllLines(directory.resolve(SECOND)).get(1);
         assertThat(first.substring(8, 15)).isNotEqualTo(second.substring(8, 15));
-        for (String record : java.util.List.of(first, second)) {
+        for (String claimLine : java.util.List.of(first, second)) {
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM log_teleplantx"
                     + " WHERE billingmaster_no=? AND sequence_no=? AND claim=?", Integer.class,
-                    MASTER, Integer.parseInt(record.substring(8, 15)), record)).isOne();
+                    MASTER, Integer.parseInt(claimLine.substring(8, 15)), claimLine)).isOne();
         }
         TeleplanC12 delayed = new TeleplanC12();
         delayed.setDataCentre(first.substring(3, 8));
@@ -413,17 +414,30 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     private void makeWcbSource() {
         jdbc.update("UPDATE billing SET billingtype='WCB',status='W' WHERE billing_no=?",BILL);
         jdbc.update("INSERT INTO billingservice (service_code,description,value,billingservice_date,region) VALUES ('19950','FAKE-Wcb-6097','12.34','2026-01-01','BC')");
-        var request=new org.springframework.mock.web.MockHttpServletRequest("POST","/billing/CA/BC/formwcb");
-        var response=new org.springframework.mock.web.MockHttpServletResponse();
-        request.getSession().setAttribute("user","BC60"); request.setParameter("saveAndClose","true");
-        var login=org.mockito.Mockito.mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+        var saved = postWcb("saveAndClose", "");
+        assertThat(saved.response().getStatus()).isEqualTo(200);
+        assertThat(saved.result()).isEqualTo("saveAndClose");
+        wcbId = ((Number) saved.request().getAttribute("WCBFormId")).intValue();
+        // BillingSaveBilling2Action stores the link on the claim, never on the clinical form.
+        jdbc.update("UPDATE billingmaster SET billing_code='19950',billingstatus='W',wcb_id=? WHERE billingmaster_no=?",wcbId,MASTER);
+        assertThat(jdbc.queryForObject("SELECT billing_no FROM wcb WHERE id=?",Integer.class,wcbId)).isZero();
+        assertThat(jdbc.queryForObject("SELECT bill_amount FROM wcb WHERE id=?",String.class,wcbId)).isNull();
+    }
+
+    private record WcbPost(String result, MockHttpServletRequest request, MockHttpServletResponse response) {}
+
+    private WcbPost postWcb(String operation, String extraFee) {
+        var request = new MockHttpServletRequest("POST","/billing/CA/BC/formwcb");
+        var response = new MockHttpServletResponse();
+        request.getSession().setAttribute("user","BC60"); request.setParameter(operation,"true");
+        var login = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
         io.github.carlos_emr.carlos.utility.LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),login);
         var previous=org.apache.struts2.ActionContext.getContext();
         org.apache.struts2.ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
         try {
             var action=new io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WCBAction22Action();
-            var security=org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
-            org.mockito.Mockito.when(security.hasPrivilege(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq("_billing"),
+            var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+            when(security.hasPrivilege(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq("_billing"),
                     org.mockito.ArgumentMatchers.eq("w"),org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
             org.springframework.test.util.ReflectionTestUtils.setField(action,"securityInfoManager",security);
             // A browser submits empty text controls too; leave none of the form's String
@@ -437,15 +451,59 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
             action.setW_icd9("250"); action.setW_wcbno("123"); action.setW_lname("FAKE"); action.setW_fname("Worker");
             action.setW_pracno("91234"); action.setW_payeeno("81234");
             action.setW_dob("1980-01-02"); action.setW_servicedate("2026-11-01"); action.setW_doi("2026-10-31");
-            assertThat(org.junit.jupiter.api.Assertions.assertDoesNotThrow(action::execute)).isEqualTo("saveAndClose");
-            wcbId=((Number)request.getAttribute("WCBFormId")).intValue();
+            action.setW_extrafeeitem(extraFee);
+            return new WcbPost(org.junit.jupiter.api.Assertions.assertDoesNotThrow(action::execute), request, response);
         } finally {
             if(previous==null) org.apache.struts2.ActionContext.clear(); else previous.bind();
         }
-        // BillingSaveBilling2Action stores the link on the claim, never on the clinical form.
-        jdbc.update("UPDATE billingmaster SET billing_code='19950',billingstatus='W',wcb_id=? WHERE billingmaster_no=?",wcbId,MASTER);
-        assertThat(jdbc.queryForObject("SELECT billing_no FROM wcb WHERE id=?",Integer.class,wcbId)).isZero();
-        assertThat(jdbc.queryForObject("SELECT bill_amount FROM wcb WHERE id=?",String.class,wcbId)).isNull();
+    }
+
+    @Test
+    void shouldHandOffThePersistedLegacyReportAndBothFees_whenSavingAndBillingWithoutAPackage() {
+        var saved = postWcb("saveandbill", "19951");
+        assertThat(saved.response().getStatus()).isEqualTo(200);
+        assertThat(saved.result()).isEqualTo("newbill");
+        var request = saved.request();
+        assertThat(request.getAttribute("icd9")).isEqualTo("250");
+        assertThat(request.getAttribute("serviceDate")).isEqualTo("2026-11-01");
+        assertThat(request.getAttribute("billingcodes")).isEqualTo(java.util.List.of("19950", "19951"));
+        assertThat(jdbc.queryForObject("SELECT id FROM wcb WHERE demographic_no=985560 AND provider_no='BC60' "
+                + "AND w_feeitem='19950' AND w_extrafeeitem='19951' AND billing_no=0 AND bill_amount IS NULL",
+                Integer.class)).isEqualTo(request.getAttribute("WCBFormId"));
+    }
+
+    @Test
+    void shouldRefuseLegacyBillingHandoff_whenTheChartReferencesAnUnavailableWcbPackage() {
+        makeWcbSource();
+        byte[] manifest = new byte[32];
+        java.util.Arrays.fill(manifest, (byte) 0x7a);
+        try {
+            jdbc.update("""
+                    INSERT INTO native_form_release (form_key, edition, form_release, specification,
+                        language_tag, label, access_policy, manifest_sha256, lastUpdateUser)
+                    VALUES ('bc-wcb', '1', '1.0.0', '1', 'en', 'FAKE WCB', '{}', ?, 'BC60')
+                    """, manifest);
+            jdbc.update("""
+                    INSERT INTO native_form_ledger (native_table, demographic_no, record_id, form_key, edition,
+                        manifest_sha256, origin, security_no, provider_no, editor_id, source_id, command_sha256, lastUpdateUser)
+                    VALUES ('wcb', 985560, ?, 'bc-wcb', '1', ?, 'MOUNTED', 60, 'BC60', ?, 0, ?, 'BC60')
+                    """, wcbId, manifest, java.util.UUID.randomUUID().toString(), manifest);
+            var refused = postWcb("saveandbill", "19951");
+            assertThat(refused.result()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+            assertThat(refused.response().getStatus()).isEqualTo(409);
+            assertThat(refused.request().getAttribute("WCBFormId")).isNull();
+            assertThat(refused.request().getAttribute("billingcodes")).isNull();
+            assertThat(jdbc.queryForObject("SELECT id FROM wcb WHERE demographic_no=985560", Integer.class))
+                    .isEqualTo(wcbId);
+            assertThat(jdbc.queryForObject("SELECT wcb_id FROM billingmaster WHERE billingmaster_no=?",
+                    Integer.class, MASTER)).isEqualTo(wcbId);
+        } finally {
+            jdbc.update("DELETE FROM native_form_ledger WHERE native_table='wcb' AND demographic_no=985560 AND record_id=?",
+                    wcbId);
+            jdbc.update("DELETE FROM native_form_release WHERE form_key='bc-wcb' AND manifest_sha256=?",
+                    manifest);
+            SpringUtils.getBean(io.github.carlos_emr.carlos.form.engine.store.RecordDirectory.class).forgetWritten();
+        }
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -560,13 +618,14 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         var writer=new io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter();
         writer.setBillingmasterDAO(io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
                 io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO.class));
-        var patients=org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
+        var patients = mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
         var patient=new io.github.carlos_emr.carlos.commn.model.Demographic();
         patient.setFirstName("FAKE"); patient.setLastName("Worker"); patient.setSex("M"); patient.setHin("9012372173");
-        org.mockito.Mockito.when(patients.getDemographic(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyString())).thenReturn(patient);
+        when(patients.getDemographic(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(patient);
         writer.setDemographicManager(patients);
-        var provider=org.mockito.Mockito.mock(io.github.carlos_emr.carlos.providers.data.ProviderData.class);
-        org.mockito.Mockito.when(provider.getOhip_no()).thenReturn("91234");
+        var provider = mock(io.github.carlos_emr.carlos.providers.data.ProviderData.class);
+        when(provider.getOhip_no()).thenReturn("91234");
         return writer.getSubmission(null,preview,new io.github.carlos_emr.carlos.providers.data.ProviderData[]{provider},"00001");
     }
 
@@ -658,6 +717,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
             case "closed" -> jdbc.update("UPDATE wcb SET status='B' WHERE id=?", wcbId);
             case "other invoice" -> jdbc.update("UPDATE wcb SET billing_no=? WHERE id=?", BILL + 1, wcbId);
             case "blank fee" -> jdbc.update("UPDATE billingmaster SET billing_code='' WHERE billingmaster_no=?", MASTER);
+            default -> throw new AssertionError("Unknown WCB fixture " + problem);
         }
         assertThatThrownBy(() -> generate(CLINIC_WIDE)).isInstanceOf(IllegalArgumentException.class);
         assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?", String.class, MASTER)).isEqualTo("W");

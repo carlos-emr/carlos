@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/web/FormPageAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.23809523809524,
+    "instructions": 96.21689785624211,
+    "branches": 84.40366972477064,
+    "missedLines": [
+      267,
+      268,
+      308,
+      310,
+      313,
+      314,
+      315,
+      317,
+      347,
+      348
+    ],
+    "missedBranchLines": [
+      101,
+      239,
+      265,
+      275,
+      286,
+      287,
+      294,
+      296,
+      307,
+      380
+    ],
+    "executableLines": 210,
+    "sourceBlob": "a47c4393588c70cf1f0b30101109052ef42fb45f"
+  },
+  "evidenceSha256": "4da0f024fd88d4e525b3d32572b8bed69f9f253de598122344c715784c5c6273"
+}

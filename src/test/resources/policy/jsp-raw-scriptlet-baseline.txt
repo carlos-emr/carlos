@@ -64,7 +64,7 @@
 18	0	src/main/webapp/WEB-INF/jsp/admin/updatedemographicprovider.jsp
 26	0	src/main/webapp/WEB-INF/jsp/admin/uploadEntryText.jsp
 9	0	src/main/webapp/WEB-INF/jsp/administration/index.jsp
-94	0	src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf
+86	0	src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf
 36	2	src/main/webapp/WEB-INF/jsp/appointment/addappointment.jsp
 2	0	src/main/webapp/WEB-INF/jsp/appointment/appointmentTypeList.jsp
 2	0	src/main/webapp/WEB-INF/jsp/appointment/appointmentaddrecordcard.jsp
@@ -266,7 +266,7 @@
 2	0	src/main/webapp/WEB-INF/jsp/encounter/decisionSupport/guidelineList.jsp
 1	0	src/main/webapp/WEB-INF/jsp/encounter/echarthistoryprint.jsp
 3	3	src/main/webapp/WEB-INF/jsp/encounter/encounterPrint.jsp
-6	0	src/main/webapp/WEB-INF/jsp/encounter/formlist.jsp
+5	0	src/main/webapp/WEB-INF/jsp/encounter/formlist.jsp
 21	0	src/main/webapp/WEB-INF/jsp/encounter/immunization/Schedule.jsp
 2	0	src/main/webapp/WEB-INF/jsp/encounter/immunization/ScheduleConfig.jsp
 3	0	src/main/webapp/WEB-INF/jsp/encounter/immunization/ScheduleEdit.jsp
@@ -335,7 +335,7 @@
 3	0	src/main/webapp/WEB-INF/jsp/form/RhInjectionDisplay.jsp
 5	0	src/main/webapp/WEB-INF/jsp/form/addRhInjection.jsp
 16	0	src/main/webapp/WEB-INF/jsp/form/form2minwalk.jsp
-21	6	src/main/webapp/WEB-INF/jsp/form/formBCAR2020Attachments.jsp
+20	0	src/main/webapp/WEB-INF/jsp/form/formBCAR2020Attachments.jsp
 166	0	src/main/webapp/WEB-INF/jsp/form/formBCAR2020pg1.jsp
 89	0	src/main/webapp/WEB-INF/jsp/form/formBCAR2020pg2.jsp
 59	0	src/main/webapp/WEB-INF/jsp/form/formBCAR2020pg3.jsp
@@ -361,10 +361,10 @@
 18	0	src/main/webapp/WEB-INF/jsp/form/formMentalHealthForm42.jsp
 14	0	src/main/webapp/WEB-INF/jsp/form/formPositionHazard.jsp
 46	0	src/main/webapp/WEB-INF/jsp/form/formRhImmuneGlobulin.jsp
-324	0	src/main/webapp/WEB-INF/jsp/form/formRourke2020p1.jsp
-246	0	src/main/webapp/WEB-INF/jsp/form/formRourke2020p2.jsp
-350	0	src/main/webapp/WEB-INF/jsp/form/formRourke2020p3.jsp
-419	0	src/main/webapp/WEB-INF/jsp/form/formRourke2020p4.jsp
+304	0	src/main/webapp/WEB-INF/jsp/form/formRourke2020p1.jsp
+238	0	src/main/webapp/WEB-INF/jsp/form/formRourke2020p2.jsp
+330	0	src/main/webapp/WEB-INF/jsp/form/formRourke2020p3.jsp
+399	0	src/main/webapp/WEB-INF/jsp/form/formRourke2020p4.jsp
 173	0	src/main/webapp/WEB-INF/jsp/form/formSF36.jsp
 173	0	src/main/webapp/WEB-INF/jsp/form/formSF36caregiver.jsp
 13	0	src/main/webapp/WEB-INF/jsp/form/formSatisfactionScale.jsp
@@ -391,7 +391,7 @@
 112	0	src/main/webapp/WEB-INF/jsp/form/formbcar2012pg2.jsp
 103	0	src/main/webapp/WEB-INF/jsp/form/formbcar2012pg3.jsp
 167	0	src/main/webapp/WEB-INF/jsp/form/formbcarpg1.jsp
-6	0	src/main/webapp/WEB-INF/jsp/form/formbcarpg1namepopup.jsp
+5	0	src/main/webapp/WEB-INF/jsp/form/formbcarpg1namepopup.jsp
 112	0	src/main/webapp/WEB-INF/jsp/form/formbcarpg2.jsp
 112	0	src/main/webapp/WEB-INF/jsp/form/formbcarpg3.jsp
 131	0	src/main/webapp/WEB-INF/jsp/form/formbcbirthsummo.jsp
@@ -449,10 +449,10 @@
 306	0	src/main/webapp/WEB-INF/jsp/form/formrourke2009p3.jsp
 355	0	src/main/webapp/WEB-INF/jsp/form/formrourke2009p4.jsp
 3	0	src/main/webapp/WEB-INF/jsp/form/formrourke2017complete.jsp
-315	0	src/main/webapp/WEB-INF/jsp/form/formrourke2017p1.jsp
-250	0	src/main/webapp/WEB-INF/jsp/form/formrourke2017p2.jsp
-322	0	src/main/webapp/WEB-INF/jsp/form/formrourke2017p3.jsp
-410	0	src/main/webapp/WEB-INF/jsp/form/formrourke2017p4.jsp
+295	0	src/main/webapp/WEB-INF/jsp/form/formrourke2017p1.jsp
+242	0	src/main/webapp/WEB-INF/jsp/form/formrourke2017p2.jsp
+302	0	src/main/webapp/WEB-INF/jsp/form/formrourke2017p3.jsp
+390	0	src/main/webapp/WEB-INF/jsp/form/formrourke2017p4.jsp
 3	0	src/main/webapp/WEB-INF/jsp/form/formrourke2020complete.jsp
 3	0	src/main/webapp/WEB-INF/jsp/form/formrourke3.jsp
 2	0	src/main/webapp/WEB-INF/jsp/form/formrourkep1.jsp
@@ -466,7 +466,7 @@
 17	0	src/main/webapp/WEB-INF/jsp/form/graphLengthWeight.jsp
 2	0	src/main/webapp/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp
 100	0	src/main/webapp/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp
-58	0	src/main/webapp/WEB-INF/jsp/lab/CA/ALL/labDisplayAjax.jsp
+54	0	src/main/webapp/WEB-INF/jsp/lab/CA/ALL/labDisplayAjax.jsp
 2	0	src/main/webapp/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp
 0	1	src/main/webapp/WEB-INF/jsp/lab/CA/ALL/uploadComplete.jsp
 2	0	src/main/webapp/WEB-INF/jsp/lab/CA/BC/LabUpload.jsp
@@ -572,7 +572,7 @@
 1	0	src/main/webapp/WEB-INF/jsp/provider/providerdisplaymygroup.jsp
 5	2	src/main/webapp/WEB-INF/jsp/provider/providerencountersingle.jsp
 5	0	src/main/webapp/WEB-INF/jsp/provider/providernewgroup.jsp
-73	0	src/main/webapp/WEB-INF/jsp/provider/providerpreference.jsp
+71	0	src/main/webapp/WEB-INF/jsp/provider/providerpreference.jsp
 7	0	src/main/webapp/WEB-INF/jsp/provider/providersavedemographicaccessory.jsp
 0	1	src/main/webapp/WEB-INF/jsp/provider/providerupdatepassword.jsp
 4	0	src/main/webapp/WEB-INF/jsp/provider/receptionistfindprovider.jsp

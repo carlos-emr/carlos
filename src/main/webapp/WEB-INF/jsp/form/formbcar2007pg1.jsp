@@ -1050,7 +1050,7 @@
                             </td>
                             <td width="33%"><a
                                     href="javascript: function myFunction() {return false; }"
-                                    onClick="popupFixedPage(600, 300, 'form/formbcarpg1namepopup'); return false;">Attending
+                                    onClick="popupFixedPage(600, 300, 'form/formbcarpg1namepopup?demographic_no=<carlos:encode value='<%= Integer.toString(demoNo) %>' context="javaScriptAttribute"/>'); return false;">Attending
                                 Physician/Midwife</a><br>
                                 <input type="text" name="pg1_priCare" style="width: 100%" size="30"
                                        maxlength="60" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_priCare", "")) %>"
@@ -2107,7 +2107,7 @@
                                             <tr>
                                                 <td colspan="3"></td>
                                                 <td><span class="small8">dd/mm/yyyy</span><img
-                                                        src="<%= request.getContextPath() %>/images/cal.gif" id="pg1_alcoQuitDate_cal"></td>
+                                                        src="<%= request.getContextPath() %>/images/cal.gif" id="pg1_alcoQuitDate_cal" alt=""></td>
                                             </tr>
                                             <tr>
                                                 <td><input type="checkbox" name="pg1_alco"

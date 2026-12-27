@@ -2,8 +2,11 @@
 # Copyright (C) 2026 CARLOS Contributors
 """Copy populated stable tables into disposable clones of the Flyway targets."""
 
+import contextlib
+import io
 import os
 from pathlib import Path
+import re
 import secrets
 import tempfile
 import unittest
@@ -71,12 +74,13 @@ INSERT INTO consultationRequestExtArchive VALUES (13, 55, 88, 'note', 'Demo', '2
 INSERT INTO erefer_attachment (id, demographic_no, created, archived)
     VALUES (14, 999901, NOW() - INTERVAL 20 MINUTE, 0), (15, 999901, NOW(), 1), (16, 999901, NOW(), NULL);
 INSERT INTO erefer_attachment_data VALUES (14, 42, 'DOC');
+CREATE TABLE demographic (demographic_no INT PRIMARY KEY);
+INSERT INTO demographic VALUES (999901);
 INSERT INTO formRourke2017 (ID, demographic_no, c_birthRemarks, formEdited)
     VALUES (15, 999901, 'Example', '2026-01-01');
 INSERT INTO form_boolean_value VALUES
     ('formRourke2017', 15, 'p1_alcohol', 1), ('formRourke2017', 15, 'p1_smoking', 0),
-    ('formRourke2017', 15, 'p1_other', NULL), ('formRourke2017', 16, 'p1_alcohol', 1),
-    ('formRourke2020', 1, 'p1_alcohol', 1), ('formrourke2017', 15, 'p1_otherName', 1);
+    ('formRourke2017', 15, 'p1_other', NULL);
 INSERT INTO rbt_groups VALUES (16, 45, 'Reports');
 INSERT INTO formBCAR2020 (id, demographic_no, provider_no) VALUES (17, 999901, '999901');
 INSERT INTO formBCAR2020Data (form_id, provider_no, page_no, field, val)
@@ -84,6 +88,13 @@ INSERT INTO formBCAR2020Data (form_id, provider_no, page_no, field, val)
 INSERT INTO formBCAR2020Text (form_id, provider_no, page_no, field, val)
     VALUES (17, '999901', 2, 'notes', 'Example');
 """
+
+# Answers that no imported Rourke 2017 form owns: another edition's, one whose form is
+# missing, and a form name that only a case-insensitive comparison accepts.
+FOREIGN_ANSWERS = ("('formRourke2017', 16, 'p1_alcohol', 1)", "('formRourke2020', 1, 'p1_alcohol', 1)",
+                   "('formrourke2017', 15, 'p1_otherName', 1)")
+# Fixture tables around the stable ones. They are not under test here.
+SUPPORT = {"eform_data", "patientLabRouting", "consultationServices", "Facility", "clinic", "demographic"}
 
 
 class TestStableTableGrantList(unittest.TestCase):
@@ -93,7 +104,7 @@ class TestStableTableGrantList(unittest.TestCase):
         self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
         for province in ("on", "bc"):
             o19map_schema.bind(province)
-            for table in ("CVCImmunization", "DHIRSubmissionLog", "erefer_attachment", "formRourke2017"):
+            for table in ("CVCImmunization", "DHIRSubmissionLog", "erefer_attachment"):
                 with self.subTest(province=province, table=table):
                     # carlos-ctl 1.5.2 checks literal names, even for columns
                     # that MariaDB and the application hide by prefix.
@@ -101,6 +112,10 @@ class TestStableTableGrantList(unittest.TestCase):
                               for name in o19map_schema.TABLES[table]["dropped"]}
                     self.assertTrue(hidden)
                     self.assertEqual(grants.reportable[table], hidden | {"import_archived_"})
+            # The native form rule keeps no archived column. A database imported with
+            # o19map-11 still has the parent ID, so the grant list goes on hiding it.
+            self.assertNotIn("dropped", o19map_schema.TABLES["formRourke2017"])
+        self.assertEqual(grants.reportable["formRourke2017"], {"import_archived_id", "import_archived_"})
 
 
 @unittest.skipUnless(os.environ.get("CARLOS_TEST_MARIADB_SOCKET") and
@@ -137,13 +152,58 @@ class TestStableTableImport(unittest.TestCase):
             self.assertEqual(o19import.preflight_width_problems(ctx, staged, [], set()), [])
             o19etl.run_etl(ctx, self.fail)
 
+    def report_user(self):
+        """A new reporting login: its name and a query function that runs as it."""
+        user = "report_" + uuid.uuid4().hex
+        password = secrets.token_hex(24)
+        options = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8")
+        self.addCleanup(options.close)
+        options.write(f"[client]\nuser={user}\npassword={password}\n")
+        options.flush()
+        self.query(f"CREATE USER '{user}'@'localhost' IDENTIFIED BY '{password}'")
+        self.addCleanup(self.query, f"DROP USER '{user}'@'localhost'")
+        return user, o19import.make_query(["--defaults-file=" + options.name,
+                                           "--socket=" + os.environ["CARLOS_TEST_MARIADB_SOCKET"]])
+
+    def staging(self):
+        """The stable tables with their rows in latin1, which the copy converts.
+
+        The pinned CLI accepts the native form tables only in utf8, so they are created in it.
+        """
+        ddl = DDL.read_text(encoding="utf-8")
+        for table in ("form_boolean_value", "formRourke2017", "formBCAR2020", "formBCAR2020Data", "formBCAR2020Text"):
+            ddl, found = re.subn(rf"(CREATE TABLE (?:IF NOT EXISTS )?`?{table}`? \(.*?\n\s*\));",
+                                 r"\1 DEFAULT CHARSET=utf8mb3 COLLATE=utf8mb3_general_ci;", ddl, count=1, flags=re.DOTALL)
+            self.assertEqual(found, 1, table)
+        src = self.database("latin1", o19import.STAGING_SCHEMA)
+        self.query(f"USE {src};\n" + ddl + ROWS)
+        return src
+
+    def reference(self, env):
+        reference = os.environ[env]
+        self.assertRegex(reference, r"^[A-Za-z0-9_]+$")
+        return reference
+
+    def target_clone(self, src, reference, tables):
+        """An empty target with the migrated definitions of the tables under test."""
+        dst = self.database()
+        local = ("Facility", "clinic", "demographic")
+        self.query("".join(f"CREATE TABLE {dst}.{t} LIKE {reference}.{t};"
+                           for t in [*tables, "security"] if t not in local)
+                   + "".join(f"CREATE TABLE {dst}.{t} LIKE {src}.{t};" for t in local)
+                   # The manifest fills this column of CARLOS itself.
+                   + f"ALTER TABLE {dst}.demographic ADD COLUMN program_id INT NOT NULL;"
+                   + f"INSERT INTO {dst}.consultationServices VALUES (99, 'Referred', '1')")
+        return dst
+
     def check_grants(self, dst, user, stable, reporter):
         # The template validator permits wildcards on tables whose only
         # exclusions are optional. Exercise MariaDB's actual expansion.
         self.assertEqual(reporter("SELECT m.* FROM CVCMapping m JOIN CVCImmunization c "
                                   "ON m.id = c.id LIMIT 0", dst), [])
+        self.assertEqual(reporter("SELECT * FROM formRourke2017 LIMIT 0", dst), [])
         for table in ("CVCImmunization", "DHIRSubmissionLog", "consultationRequestsArchive",
-                      "erefer_attachment", "formRourke2017"):
+                      "erefer_attachment"):
             with self.assertRaises(o19etl.QueryError) as denial:
                 reporter(f"SELECT * FROM {table} LIMIT 0", dst)
             self.assertRegex(denial.exception.stderr, r"ERROR 114[23] ")
@@ -153,47 +213,28 @@ class TestStableTableImport(unittest.TestCase):
                                         "AND FIND_IN_SET('Select', Table_priv)"), [])
             readable = self.query(f"SELECT Column_name FROM mysql.columns_priv WHERE {where} "
                                   "AND FIND_IN_SET('Select', Column_priv)")
-            if table == "form_boolean_value":
-                expected = ["form_name", "form_id", "field_name", "value"]
-            else:
-                expected = [] if table == "AppointmentSearch" else o19map_schema.CARLOS_COLUMNS[table]
+            expected = [] if table == "AppointmentSearch" else o19map_schema.CARLOS_COLUMNS[table]
             self.assertCountEqual([r[0] for r in readable], expected, table)
 
     def test_live_rows_and_source_only_values_survive_the_copy(self):
-        src = self.database("latin1", o19import.STAGING_SCHEMA)
-        self.query(f"USE {src};\n" + DDL.read_text(encoding="utf-8") + ROWS)
+        src = self.staging()
         source = o19etl.introspect_columns(self.query, src)
         for province, env, routing in (("on", "CARLOS_TEST_O19_REFERENCE_DB", "normal"),
                                        ("bc", "CARLOS_TEST_O19_REFERENCE_BC_DB", "lowercase"),
                                        ("on", "CARLOS_TEST_O19_REFERENCE_DB", "absent")):
             with self.subTest(province=province, routing=routing):
-                reference = os.environ[env]
-                self.assertRegex(reference, r"^[A-Za-z0-9_]+$")
+                reference = self.reference(env)
                 o19map_schema.bind(province)
-                dst = self.database()
                 archive = self.database()
                 tables = sorted(source.keys() & o19map_schema.TABLES.keys())
-                stable = set(tables) - {"eform_data", "patientLabRouting", "consultationServices", "Facility", "clinic"}
-                self.assertEqual(len(stable), 18 if province == "on" else 21)
+                stable = set(tables) - SUPPORT
+                self.assertEqual(len(stable), 21)
                 counts = self.query(" UNION ALL ".join(f"SELECT COUNT(*) FROM {reference}.{t}" for t in stable))
                 self.assertEqual(counts, [["0"]] * len(stable))
-                self.query("".join(f"CREATE TABLE {dst}.{t} LIKE {reference}.{t};"
-                                   for t in tables + ["security"] if t not in ("Facility", "clinic"))
-                           + f"CREATE TABLE {dst}.Facility LIKE {src}.Facility;"
-                           + f"CREATE TABLE {dst}.clinic LIKE {src}.clinic;"
-                           + f"INSERT INTO {dst}.consultationServices VALUES (99, 'Referred', '1')")
+                dst = self.target_clone(src, reference, tables)
                 # A grant made on the empty deploy must not grow when P4 adds
                 # columns. Reprovisioning after import must keep them hidden too.
-                user = "report_" + uuid.uuid4().hex
-                password = secrets.token_hex(24)
-                options = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8")
-                self.addCleanup(options.close)
-                options.write(f"[client]\nuser={user}\npassword={password}\n")
-                options.flush()
-                reporter = o19import.make_query(["--defaults-file=" + options.name,
-                                                 "--socket=" + os.environ["CARLOS_TEST_MARIADB_SOCKET"]])
-                self.query(f"CREATE USER '{user}'@'localhost' IDENTIFIED BY '{password}'")
-                self.addCleanup(self.query, f"DROP USER '{user}'@'localhost'")
+                user, reporter = self.report_user()
                 grant = f"USE {dst}; SET @carlos_report_user = '{user}';\n" + GRANTS.read_text(encoding="utf-8")
                 self.query(grant)
                 self.assertEqual(reporter("SELECT * FROM CVCImmunization LIMIT 0", dst), [])
@@ -284,16 +325,80 @@ class TestStableTableImport(unittest.TestCase):
                                     "AND a.created > NOW() - INTERVAL 1 HOUR ORDER BY a.created, a.id"),
                          [["43"]])
 
+    def test_answers_of_another_form_are_archived_while_rourke_2017_answers_copy_cleanly(self):
+        """carlos-ctl 1.6+ archives foreign form_boolean_value rows instead of stopping the copy, keeping owned Rourke 2017 rows live."""
+        src = self.staging()
+        source = o19etl.introspect_columns(self.query, src)
+        for province, env in (("on", "CARLOS_TEST_O19_REFERENCE_DB"), ("bc", "CARLOS_TEST_O19_REFERENCE_BC_DB")):
+            reference = self.reference(env)
+            o19map_schema.bind(province)
+            tables = sorted(source.keys() & o19map_schema.TABLES.keys())
+            for answer in FOREIGN_ANSWERS:
+                with self.subTest(province=province, answer=answer):
+                    dst = self.target_clone(src, reference, tables)
+                    archive = self.database()
+                    self.query(f"INSERT INTO {src}.form_boolean_value VALUES {answer}")
+                    try:
+                        self.copy(src, dst, archive, province)
+                        ok, bad = o19etl.other_answers_parity(self.query, src, dst, archive, source)
+                    finally:
+                        self.query(f"DELETE FROM {src}.form_boolean_value WHERE (form_id, field_name) = "
+                                   f"({', '.join(answer.split(', ')[1:3])})")
+                    self.assertEqual(bad, [])
+                    self.assertTrue(any("1 answer(s) outside the copy" in line for line in ok), ok)
+                    self.assertEqual(self.answers(dst), self.ANSWERS)
+                    self.assertEqual(self.query(f"SELECT COUNT(*) FROM {archive}.form_boolean_value"), [["1"]])
+                    self.assertEqual(self.query(f"SELECT COUNT(*) FROM {dst}.import_archived_form_boolean_value"), [["1"]])
+                    self.assertEqual(self.query(f"SELECT COUNT(*) FROM {src}.form_boolean_value"), [["3"]])
+
+    ANSWERS = [["formRourke2017", "15", "p1_alcohol", "1"], ["formRourke2017", "15", "p1_other", "-"],
+               ["formRourke2017", "15", "p1_smoking", "0"]]
+
+    def answers(self, dst):
+        return self.query(f"SELECT form_name, form_id, field_name, IFNULL(value, '-') "
+                          f"FROM {dst}.form_boolean_value ORDER BY field_name")
+
     def check_rourke_answers(self, dst, archive):
-        self.assertEqual(self.query(f"SELECT COUNT(*) FROM {dst}.form_boolean_value"), [["0"]])
-        for table in (f"{dst}.import_archived_form_boolean_value", f"{archive}.form_boolean_value"):
-            self.assertEqual(self.query(f"SELECT COUNT(*) FROM {table}"), [["6"]])
+        """Form and answers are live after the copy, and nothing of them went to an archive."""
+        self.assertEqual(self.answers(dst), self.ANSWERS)
+        self.assertEqual(self.query(f"SELECT ID, demographic_no, c_birthRemarks FROM {dst}.formRourke2017"),
+                         [["15", "999901", "Example"]])
+        # Without these two the startup import (ContextStartupListener) has nothing to do.
+        self.assertEqual(self.query(
+            "SELECT table_name FROM information_schema.tables WHERE table_name LIKE '%form_boolean_value' "
+            f"AND table_schema IN ('{dst}', '{archive}')"), [["form_boolean_value"]])
+        self.assertEqual(self.query(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = 'formRourke2017' "
+            f"AND table_schema = '{dst}' AND column_name LIKE 'import%'"), [])
+
+    def test_answers_archived_by_the_earlier_mapping_still_load_at_startup(self):
+        """o19map-11 kept all answers in the archive. A database imported with it opens the forms of 2017 with them."""
+        reference = self.reference("CARLOS_TEST_O19_REFERENCE_DB")
+        dst = self.database()
+        self.query(f"CREATE TABLE {dst}.formRourke2017 LIKE {reference}.formRourke2017;"
+                   f"CREATE TABLE {dst}.form_boolean_value LIKE {reference}.form_boolean_value;"
+                   f"CREATE TABLE {dst}.import_archived_form_boolean_value LIKE {reference}.form_boolean_value;"
+                   f"ALTER TABLE {dst}.import_archived_form_boolean_value MODIFY form_name VARCHAR(50) "
+                   "CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL;"
+                   f"ALTER TABLE {dst}.formRourke2017 ADD COLUMN import_archived_ID INT(10) NULL;"
+                   f"INSERT INTO {dst}.formRourke2017 (ID, demographic_no, formEdited, import_archived_ID) "
+                   "VALUES (15, 999901, '2026-01-01', 15);"
+                   f"INSERT INTO {dst}.import_archived_form_boolean_value VALUES "
+                   "('formRourke2017', 15, 'p1_alcohol', 1), ('formRourke2017', 15, 'p1_smoking', 0), "
+                   "('formRourke2017', 15, 'p1_other', NULL), " + ", ".join(FOREIGN_ANSWERS))
         startup = GRANTS.parents[1] / "o19/import-rourke-answers.sql"
         self.query(f"USE {dst};\n" + startup.read_text(encoding="utf-8"))
+        # A later form can get the number of an answer whose own form was never imported.
         self.query(f"INSERT INTO {dst}.formRourke2017 (ID, demographic_no, formEdited) VALUES (16, 999902, NOW()); "
                    f"CREATE TABLE {dst}.formRourke2020 (ID INT AUTO_INCREMENT PRIMARY KEY, demographic_no INT); "
                    f"INSERT INTO {dst}.formRourke2020 (demographic_no) VALUES (999902)")
-        self.assertEqual(self.query(f"SELECT form_name, form_id, field_name, IFNULL(value, '-') "
-                                    f"FROM {dst}.form_boolean_value ORDER BY field_name"),
-                         [["formRourke2017", "15", "p1_alcohol", "1"], ["formRourke2017", "15", "p1_other", "-"],
-                          ["formRourke2017", "15", "p1_smoking", "0"]])
+        self.assertEqual(self.answers(dst), self.ANSWERS)
+        self.assertEqual(self.query(f"SELECT COUNT(*) FROM {dst}.import_archived_form_boolean_value"), [["6"]])
+        # Query by Example keeps the archived parent ID out of its reach there.
+        user, reporter = self.report_user()
+        self.query(f"USE {dst}; SET @carlos_report_user = '{user}';\n" + GRANTS.read_text(encoding="utf-8"))
+        with self.assertRaises(o19etl.QueryError) as denial:
+            reporter("SELECT * FROM formRourke2017 LIMIT 0", dst)
+        self.assertRegex(denial.exception.stderr, r"ERROR 114[23] ")
+        self.assertEqual(reporter("SELECT ID, demographic_no FROM formRourke2017 WHERE ID = 15", dst),
+                         [["15", "999901"]])

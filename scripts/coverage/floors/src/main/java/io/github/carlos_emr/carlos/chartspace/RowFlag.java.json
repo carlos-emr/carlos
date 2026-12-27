@@ -3,11 +3,13 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/RowFlag.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 7,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "05a730f69d6964c21d3abb96f4855d50297bb62b"
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 9,
+    "sourceBlob": "630043c0e26858a4fbb0d1edf9f5c84b5908ce69"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
 }

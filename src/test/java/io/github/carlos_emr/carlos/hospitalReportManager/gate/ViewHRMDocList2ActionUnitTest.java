@@ -31,6 +31,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.struts2.ActionSupport;
@@ -45,6 +49,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel.HrmDocumentListRow;
+import io.github.carlos_emr.carlos.integration.hrm.service.HrmENotificationClassifier.EventType;
+import io.github.carlos_emr.carlos.integration.hrm.service.HrmENotificationClassifier.HrmENotificationMetadata;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -143,6 +152,47 @@ class ViewHRMDocList2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(vm.documents().get(0).id()).isEqualTo("77");
         assertThat(vm.documents().get(0).description()).isEqualTo("FAKE Chest X-Ray");
         assertThat(vm.documents().get(0).duplicateLabIds()).isEqualTo("71,72");
+    }
+
+    @Test
+    @DisplayName("report identifiers tie notifications to their own row, even with incomplete list entries")
+    void shouldIdentifyOnlyActualNotifications_whenMixingOrdinaryAndIncompleteReports() throws Exception {
+        request.setParameter("demographic_no", Integer.toString(PATIENT));
+        request.setParameter("orderBy", "   ");
+        permitPatient();
+
+        var admission = new HashMap<String, Object>();
+        admission.put("id", 91);
+        admission.put("report_type", "Medical Records Report");
+        admission.put("class_subclass", "ADT^A01 Inpatient Admission");
+        admission.put("description", "FAKE CHRIS eNotification");
+        var summary = new HashMap<String, Object>();
+        summary.put("id", 92);
+        summary.put("description", "Routine discharge summary");
+        summary.put("class_subclass", "Discharge Summary");
+        var docs = new ArrayList<HashMap<String, ?>>();
+        docs.add(null);
+        docs.add(new HashMap<>());
+        docs.add(admission);
+        docs.add(summary);
+
+        try (MockedStatic<HRMUtil> documents = mockStatic(HRMUtil.class)) {
+            documents.when(() -> HRMUtil.listHRMDocuments(
+                            user, "report_date", false, Integer.toString(PATIENT), true))
+                    .thenReturn(docs);
+            assertThat(new ViewHRMDocList2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        var view = (HrmDocumentListViewModel) request.getAttribute(ViewHRMDocList2Action.VIEW_MODEL_ATTR);
+        assertThat(view.orderBy()).isEqualTo("report_date");
+        assertThat(view.documents()).extracting(HrmDocumentListRow::id).containsExactly("91", "92");
+        assertThat(view.documents().get(1).reportType()).isEmpty();
+        var notifications = (Map<?, ?>) request.getAttribute("hrmENotificationsById");
+        assertThat(notifications).hasSize(1);
+        assertThat(notifications.get("91")).isInstanceOfSatisfying(HrmENotificationMetadata.class, event -> {
+            assertThat(event.eventType()).isEqualTo(EventType.ADMISSION);
+            assertThat(event.patientLinked()).isTrue();
+        });
     }
 
     @Test
