@@ -88,7 +88,7 @@ public class EdtClientBuilder {
         var wsdl = EdtClientBuilder.class.getResource("/META-INF/ontario/" + resource);
         if (wsdl == null) throw new WebServiceException("Missing packaged Ontario WSDL: " + resource);
         try {
-            SSLContext tls = SSLContext.getInstance("TLS");
+            SSLContext tls = SSLContext.getInstance("TLSv1.3");
             tls.init(clientKeyManagers(), null, null);
             var builder = new MetroEbsClientBuilder(config, crypto(), tls.getSocketFactory());
             return builder.build(wsdl, edt ? EDTService.SERVICE : HCValidationService.SERVICE,

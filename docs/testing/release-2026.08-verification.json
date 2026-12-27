@@ -570,8 +570,8 @@
         "scripts/ci/run-public-api-oracle.py",
         "scripts/ci/WarWireCompatibilityProbe.java"
       ],
-      "implementation": "Run the independent loopback HTTPS tests against the packaged classpath and qualify approved staging MCEDT/HCV deployment settings. The #5745 loopback regressions use a private directory and a low threshold to verify cleanup of Metro response replay files.",
-      "cases": "Signed/encrypted SOAP/MTOM, exact bytes for distinct attachments, TLS 1.2/1.3, mTLS/hostname/trust failures, proxy/auth, stalled/progressing/truncated bodies, plain/multipart fault chains, per-request cleanup and concurrent clients. Response completion and faults release owned spill files and preserve unrelated files. Ordinary crypto properties remain readable, ENC(...) has explicit refusal, and async/HTTP2/custom extensions are inventoried.",
+      "implementation": "Run the independent loopback HTTPS tests against the packaged classpath and qualify approved staging MCEDT/HCV deployment settings. The #5745 loopback regressions use a private directory and a low threshold to verify Metro response replay cleanup on success and failure.",
+      "cases": "Signed/encrypted SOAP/MTOM, exact bytes for distinct attachments, TLS 1.2/1.3, mTLS/hostname/trust failures, proxy/auth, stalled/progressing/truncated bodies, plain/multipart fault chains, attachment cleanup and concurrent clients. Response completion and faults release Metro response spill files and preserve unrelated files. Ordinary crypto properties remain readable, ENC(...) has explicit refusal, and async/HTTP2/custom extensions are inventoried.",
       "acceptance": "Supported Ministry flows work on deployed transport and resources stay bounded. Attachment streams and replay buffers are released. Packaged staging qualification remains required and depends on authorized access.",
       "requiredChecks": [
         "evidence-self-tests",
@@ -1754,8 +1754,10 @@
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
         "ConsultationListProjectionIntegrationTest": 17,
         "AddEditDocument2ActionUnitTest": 40,
-        "DownloadInInterceptorUnitTest": 10,
-        "AttachmentResolverSpiUnitTest": 18,
+        "EbsTransportPolicyUnitTest": 13,
+        "EbsEnvelopeUnitTest": 70,
+        "EdtClientBuilderTransportUnitTest": 29,
+        "OntarioEbsContractUnitTest": 1,
         "CalendarDateTimeXmlAdapterUnitTest": 12,
         "DemographicBirthdayXmlContractUnitTest": 9,
         "EFormExportZipLimitsUnitTest": 16,
@@ -11008,6 +11010,45 @@
         "T19"
       ]
     },
+    "src/main/java/io/github/carlos_emr/carlos/integration/MetroHttpsTransport.java": {
+      "reason": "The Metro transport bounds responses and deletes spill files on close, truncation, timeout and oversize failures without affecting unrelated files.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsTransportPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilderTransportUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T19"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/MetroEbsClientBuilder.java": {
+      "reason": "The signed HTTPS fixture verifies that each exchange releases WSS4J attachment readers and delivers the exact payloads for concurrent responses and downloads containing multiple attachments.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilderTransportUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T19"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsDiagnostics.java": {
+      "reason": "Transport diagnostics record only fixed events and numeric HTTP status without reading payloads or attachments. The independent logger canary verifies the privacy check.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsTransportPolicyUnitTest.java",
+        "scripts/ci/EbsPayloadPrivacyProbe.java"
+      ],
+      "checks": [
+        "java-all",
+        "ebs-local-payload-privacy"
+      ],
+      "workstreams": [
+        "T19"
+      ]
+    },
     "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/ReportEvaluator.java": {
       "reason": "Independent numerator/denominator fixture and typed measurement map-entry compatibility.",
       "tests": [
@@ -12418,6 +12459,24 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/webserv/ScheduleSyncOutInterceptor.java": {
+      "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin timestamp ties, pagination across restricted charts, transaction isolation, failure propagation and late-write reconciliation.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/managers/AppointmentUpdatePagesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/ScheduleSyncMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/ScheduleSyncEndpointTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/PublishedWsdlContractUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-generated",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T09"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroSoapServlet.java": {
       "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin timestamp ties, pagination across restricted charts, transaction isolation, failure propagation and late-write reconciliation.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/managers/AppointmentUpdatePagesUnitTest.java",
@@ -15603,7 +15662,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/commn/web/OscarSpringContextLoader.java": {
-      "reason": "The Spring loader includes the REST context once and retains the order of active modules.",
+      "reason": "The Spring loader always includes the REST context once before refresh, including with legacy module lists.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/web/OscarSpringContextLoaderUnitTest.java"
       ],
@@ -16474,7 +16533,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/integration/mchcv/OnlineHCValidator.java": {
-      "reason": "The online health-card validator releases each generated client on successful and failed calls.",
+      "reason": "Pins the online health-card validator closing every Metro client it creates, including after a SOAP fault (two validations, two distinct clients, all closed), while still returning the vendor batch result unchanged.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/integration/mchcv/OnlineHCValidatorLifecycleUnitTest.java"
       ],
@@ -17096,7 +17155,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/utility/ContextStartupListener.java": {
-      "reason": "The listener preserves clinical startup order, maintenance mode and recovery when initialization fails.",
+      "reason": "The listener coordinates clinical startup, dispatcher and fax lifecycle with maintenance and failure recovery.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/utility/ContextStartupListenerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/web/OscarSpringContextLoaderUnitTest.java"

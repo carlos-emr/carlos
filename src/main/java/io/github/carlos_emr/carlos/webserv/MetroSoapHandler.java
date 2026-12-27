@@ -5,6 +5,7 @@ import com.sun.xml.ws.api.handler.MessageHandler;
 import com.sun.xml.ws.api.handler.MessageHandlerContext;
 import com.sun.xml.ws.api.message.FilterMessageImpl;
 import com.sun.xml.ws.api.message.Message;
+import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.utility.xml.LegacyDrugOrderWriter;
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
 import io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptor.FailureAuditBudget;
@@ -161,12 +162,12 @@ final class MetroSoapHandler implements SOAPHandler<SOAPMessageContext> {
         }
         checkAction(context, actual.getLocalPart());
         try {
-            schema.newValidator().validate(new DOMSource(input));
+            XmlUtils.createSecureValidator(schema).validate(new DOMSource(input));
         } catch (SAXException invalid) {
             Element compatible = legacyInputs.forValidation(input);
             if (compatible == null) throw validationFault(invalid);
             try {
-                schema.newValidator().validate(new DOMSource(compatible));
+                XmlUtils.createSecureValidator(schema).validate(new DOMSource(compatible));
             } catch (SAXException malformed) {
                 throw validationFault(malformed);
             }

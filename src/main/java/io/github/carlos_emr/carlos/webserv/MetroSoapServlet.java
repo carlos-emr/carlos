@@ -193,7 +193,9 @@ public final class MetroSoapServlet extends HttpServlet {
     private static String metadataQuery(String query) {
         if (query != null && !query.equals("wsdl")) {
             for (String parameter : query.split("&")) {
-                if ("wsdl".equalsIgnoreCase(parameter) || "wsdl=".equalsIgnoreCase(parameter)) return "wsdl";
+                if (AsciiStrings.equalsIgnoreCase("wsdl", parameter) || AsciiStrings.equalsIgnoreCase("wsdl=", parameter)) {
+                    return "wsdl";
+                }
             }
         }
         return query;

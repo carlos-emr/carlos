@@ -15,6 +15,7 @@ import com.sun.xml.ws.api.pipe.TubeCloner;
 import com.sun.xml.ws.api.server.Container;
 import com.sun.xml.ws.transport.http.client.HttpClientTransport;
 import com.sun.xml.ws.transport.http.client.HttpTransportPipe;
+import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import jakarta.xml.ws.Service;
 import jakarta.xml.ws.WebServiceException;
@@ -41,7 +42,7 @@ public class MetroHttpsTransport extends Container {
     private boolean overLimit;
 
     public MetroHttpsTransport(URI endpoint, long cap) {
-        if (!"https".equalsIgnoreCase(endpoint.getScheme()) || cap < 1) {
+        if (!AsciiStrings.equalsIgnoreCase("https", endpoint.getScheme()) || cap < 1) {
             throw new IllegalArgumentException("Expected a bounded HTTPS service");
         }
         this.endpoint = endpoint;
@@ -136,7 +137,7 @@ public class MetroHttpsTransport extends Container {
             long length = connection.getContentLengthLong();
             if (length > cache.limit()) throw new LimitExceeded();
             String encoding = connection.getContentEncoding();
-            if (encoding != null && !"identity".equalsIgnoreCase(encoding)) {
+            if (encoding != null && !AsciiStrings.equalsIgnoreCase("identity", encoding)) {
                 throw new WebServiceException("Unexpected SOAP response encoding");
             }
             var input = connection.getResponseCode() >= 400
