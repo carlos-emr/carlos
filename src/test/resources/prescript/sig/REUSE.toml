@@ -86,8 +86,8 @@ SPDX-FileCopyrightText = ["2022 NHS Digital", "2026 CARLOS Contributors"]
 SPDX-License-Identifier = "OGL-UK-3.0 AND AGPL-3.0-or-later"
 
 # French directions of PxCorpus (PxSLU), version of 25 April 2022. https://doi.org/10.5281/zenodo.6482587
-# The authors ask to cite their LREC 2022 paper, https://arxiv.org/abs/2207.08292. Changed: repeated texts are left
-# out; the texts themselves are word for word. The key holds a selection of 233.
+# The dataset supplies the text. Cite the separate LREC 2022 paper, https://aclanthology.org/2022.lrec-1.109/
+# (https://arxiv.org/abs/2207.08292). Repeated texts were removed. The key holds 233 verbatim examples.
 [[annotations]]
 path = ["answer-key/pxcorpus.tsv", "recorded/pxcorpus.tsv"]
 SPDX-FileCopyrightText = [
