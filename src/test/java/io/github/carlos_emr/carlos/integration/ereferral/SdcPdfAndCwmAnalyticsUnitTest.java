@@ -169,7 +169,7 @@ class SdcPdfAndCwmAnalyticsUnitTest {
     }
 
     @Test
-    void shouldEmitRedactedCwmAnalyticsOnlyWhenEnabledAndContainZeroPhi() {
+    void shouldEmitRedactedCwmAnalyticsOnlyWhenEnabledAndContainZeroPhi() throws Exception {
         Clock clock = Clock.fixed(Instant.parse("2026-12-21T07:05:00Z"), ZoneOffset.UTC);
         SmartFeatureAvailability bcAvail = mock(SmartFeatureAvailability.class);
         when(bcAvail.isOntarioBillingRegion()).thenReturn(false);
@@ -207,7 +207,12 @@ class SdcPdfAndCwmAnalyticsUnitTest {
                 req, "notify-update-process-request", "urgent", "cardiology", "2.16.840.1", "2.16.840.2", true);
         assertThat(eventOpt).isPresent();
         String json = service.serializeRedactedEvent(eventOpt.get());
-        assertThat(json)
+        // A random event UUID can contain the digits of the fixture's demographic number.
+        var event = new com.fasterxml.jackson.databind.ObjectMapper().readValue(
+                json, com.fasterxml.jackson.databind.node.ObjectNode.class);
+        assertThat(event.remove("eventId").asText()).isEqualTo(eventOpt.get().eventId());
+        assertThat(event.has("demographicNo")).isFalse();
+        assertThat(event.toString())
                 .contains("\"workflowKind\":\"EREFERRAL\"")
                 .contains("\"centralIntakeRouted\":true")
                 .contains("\"convertedFromEconsult\":true")
