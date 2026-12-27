@@ -26,10 +26,13 @@ package io.github.carlos_emr.carlos.prescript.data;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.time.DateUtils;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Calendar;
 import java.util.Collections;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -87,8 +90,7 @@ public final class UniqueMedicationList {
             }
             // Imported NEW/SUSPENDED/UNKNOWN history stays visible in its category/history view,
             // but must not become a "Current Medications" line through the legacy fallback.
-            if (drug.getCdsCurrentness() != null
-                    && (!"CURRENT".equals(drug.getCdsCurrentness()) || drug.isArchived())) {
+            if (drug.getCdsCurrentness() != null && !isActive(drug)) {
                 continue;
             }
             // An unidentified product is its own entry: equal blanks do not make two drugs the same.
@@ -112,12 +114,16 @@ public final class UniqueMedicationList {
                 || StringUtils.isNotBlank(drug.getRegionalIdentifier());
     }
 
-    /** Unarchived, and long-term or not yet past its end date. */
-    private static boolean isActive(Drug drug) {
-        if (drug.getCdsCurrentness() != null) {
-            return !drug.isArchived() && "CURRENT".equals(drug.getCdsCurrentness());
-        }
-        return !drug.isArchived() && (drug.isLongTerm() || drug.isCurrent());
+    /**
+     * An archive takes effect immediately, even on the last day of a course.
+     * Native medications without an end date do not expire. Imported rows use their CDS status.
+     */
+    public static boolean isActive(Drug drug) {
+        if (drug.isArchived()) return false;
+        if (drug.getCdsCurrentness() != null) return drug.isCurrent();
+        if (drug.isLongTerm() || drug.getEndDate() == null) return true;
+        // Compare calendar days, including the whole last day of the course.
+        return !DateUtils.truncate(new Date(), Calendar.DATE).after(drug.getEndDate());
     }
 
     /** GCN {@code 0} is the "no code" value custom and drugref entries carry. */

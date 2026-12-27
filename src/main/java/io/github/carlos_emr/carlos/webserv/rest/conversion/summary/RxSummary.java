@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.webserv.rest.conversion.summary;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList;
 import io.github.carlos_emr.carlos.managers.PrescriptionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.SummaryItemTo1;
@@ -84,29 +85,15 @@ public class RxSummary implements Summary {
 
         List<Drug> drugList = rxManager.getUniqueDrugsByPatient(loggedInInfo, demographicNo);
 
-        long now = System.currentTimeMillis();
-        long month = 1000L * 60L * 60L * 24L * 30L;
         for (Drug drug : drugList) {
             // Defend the legacy Date-only shape even if a damaged chart has lost source metadata.
             try { CdsMedicationCompatibilityException.requireLegacyCompatible(drug); }
             catch (CdsMedicationCompatibilityException unsupported) {
                 throw importedMedicationUnsupported(demographicNo);
             }
-            if (drug.isArchived())
-                continue;
-            if (drug.isHideFromDrugProfile()) {
+            if (!UniqueMedicationList.isActive(drug) || drug.isHideFromDrugProfile()) {
                 continue;
             }
-
-            String styleColor = "";
-            if (drug.isCurrent() && drug.getEndDate() != null && (drug.getEndDate().getTime() - now <= month)) {
-                styleColor = "style=\"color:orange;font-weight:bold;\"";
-            } else if (drug.isCurrent()) {
-                styleColor = "style=\"color:blue;\"";
-            } else if (drug.isLongTerm()) {
-                styleColor = "style=\"color:grey;\"";
-            } else
-                continue;
 
             String tmp = "";
             if (drug.getFullOutLine() != null) tmp = drug.getFullOutLine().replaceAll(";", " ");
