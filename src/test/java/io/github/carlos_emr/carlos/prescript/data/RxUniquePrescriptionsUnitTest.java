@@ -434,7 +434,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldNotUseTheCatalogueStrengthUnitForATabletCount() {
         Drug tablet = drug(1, "Synthetic 25 mg");
-        tablet.setCustomName(null);
+        tablet.setCustomName("null");
         tablet.setDrugForm("TAB");
         tablet.setDosage(null);
         tablet.setSpecial(null);

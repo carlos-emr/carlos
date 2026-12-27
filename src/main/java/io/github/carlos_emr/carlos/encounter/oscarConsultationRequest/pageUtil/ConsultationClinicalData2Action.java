@@ -350,17 +350,15 @@ public class ConsultationClinicalData2Action extends ActionSupport {
         return null;
     }
 
-    /** Use the same medication selection as the initial consultation form. */
+    /** Preserve distinct written directions (including application sites) on explicit chart imports. */
     static String currentMedicationText(List<Drug> medications) {
         StringBuilder text = new StringBuilder();
-        for (Drug medication : UniqueMedicationList.currentForDisplay(medications)) {
-            String prescription = UniqueMedicationList.displayText(medication);
-            if (!prescription.isEmpty()) {
-                String line = prescription.replace('\n', ' ').replace('\r', ' ');
-                // Units and abbreviations are case-sensitive in both written and structured directions.
-                text.append(line).append('\n');
-            }
-        }
+        medications.stream().filter(UniqueMedicationList::isActive)
+                .map(UniqueMedicationList::displayText)
+                .map(line -> line.replace('\n', ' ').replace('\r', ' '))
+                .filter(line -> !line.isBlank())
+                .distinct()
+                .forEachOrdered(line -> text.append(line).append('\n'));
         return text.toString();
     }
 

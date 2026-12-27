@@ -115,9 +115,10 @@ public final class UniqueMedicationList {
 
     /** Text for chart views, including legacy records without written instructions. */
     public static String displayText(Drug drug) {
-        if (StringUtils.isNotBlank(drug.getSpecial())) return drug.getSpecial();
-        String name = StringUtils.firstNonBlank(drug.getCustomName(), drug.getBrandName(), drug.getGenericName(),
-                drug.getRegionalIdentifier(), drug.getAtc());
+        if (io.github.carlos_emr.carlos.util.StringUtils.filled(drug.getSpecial())) return drug.getSpecial();
+        String name = java.util.stream.Stream.of(drug.getCustomName(), drug.getBrandName(), drug.getGenericName(),
+                drug.getRegionalIdentifier(), drug.getAtc())
+                .filter(io.github.carlos_emr.carlos.util.StringUtils::filled).findFirst().orElse("");
         String doseUnit = doseUnit(drug.isCustom(), drug.getUnit(), drug.getDrugForm(), drug.getDosage(), drug.getCdsDoseText());
         return recordedRegimen(name, drug.getDosage(), drug.getUnit(), doseUnit,
                 recordedDose(drug.getTakeMin(), drug.getTakeMax(), drug.getCdsDoseText(), doseUnit),

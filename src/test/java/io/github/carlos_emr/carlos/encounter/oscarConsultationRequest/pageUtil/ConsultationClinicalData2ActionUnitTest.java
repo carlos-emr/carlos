@@ -62,14 +62,14 @@ class ConsultationClinicalData2ActionUnitTest extends CarlosUnitTestBase {
         maintenance.setEndDate(Date.valueOf(LocalDate.now().minusDays(1)));
         List<Drug> medications = List.of(active, renewal, maintenance);
         assertThat(ConsultationClinicalData2Action.currentMedicationText(medications))
-                .isEqualTo("Maintenance once daily\nCurrent OD\n");
+                .isEqualTo("Current once daily\nCurrent OD\nMaintenance once daily\n");
         maintenance.setPastMed(true);
-        assertThat(ConsultationClinicalData2Action.currentMedicationText(medications)).isEqualTo("Current OD\n");
+        assertThat(ConsultationClinicalData2Action.currentMedicationText(medications)).isEqualTo("Current once daily\nCurrent OD\n");
         maintenance.setPastMed(false);
         for (String status : List.of("Completed", "Suspended")) {
             maintenance.setRxStatus(status);
             assertThat(ConsultationClinicalData2Action.currentMedicationText(medications))
-                    .isEqualTo("Current OD\n");
+                    .isEqualTo("Current once daily\nCurrent OD\n");
         }
     }
 
@@ -84,7 +84,19 @@ class ConsultationClinicalData2ActionUnitTest extends CarlosUnitTestBase {
         structured.setTakeMax(2);
         structured.setFreqCode("BID");
         assertThat(ConsultationClinicalData2Action.currentMedicationText(List.of(written, structured)))
-                .isEqualTo("Structured Dose: 2 mL BID\nWritten 2 mL BID\n");
+                .isEqualTo("Written 2 mL BID\nStructured Dose: 2 mL BID\n");
+    }
+
+    @Test
+    void keepsDifferentApplicationSitesEvenWhenTheStructuredFieldsMatch() {
+        Drug arm = medication(1, "Topical");
+        Drug leg = medication(2, "Topical");
+        arm.setFreqCode("OD");
+        leg.setFreqCode("OD");
+        arm.setSpecial("Topical\nApply daily to left arm");
+        leg.setSpecial("Topical\nApply daily to right leg");
+        assertThat(ConsultationClinicalData2Action.currentMedicationText(List.of(arm, leg)))
+                .contains("left arm", "right leg");
     }
 
     private static Drug medication(int id, String name) {

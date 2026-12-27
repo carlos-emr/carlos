@@ -673,7 +673,9 @@ public class RxPrescriptionData {
         for (Drug drug : drugs) {
             Prescription prescription = toPrescription(drug, demographicNo, dispensing);
             prescription.setPosition(drug.getPosition());
-            if (StringUtils.isBlank(drug.getSpecial())) prescription.chartDescription = UniqueMedicationList.displayText(drug);
+            if (!io.github.carlos_emr.carlos.util.StringUtils.filled(drug.getSpecial())) {
+                prescription.chartDescription = UniqueMedicationList.displayText(drug);
+            }
             result.add(prescription);
         }
         return result.toArray(new Prescription[0]);
@@ -2111,7 +2113,7 @@ public class RxPrescriptionData {
                     extra += (extra.isEmpty() ? "" : "\n") + "Refill: Qty:" + (getRefillQuantity() != null ? getRefillQuantity() : "0") + " Duration:" + (getRefillDuration() != null ? getRefillDuration() : "0") + " Days";
                 }
             }
-            String description = StringUtils.defaultIfBlank(getSpecial(), chartDescription);
+            String description = chartDescription == null ? getSpecial() : chartDescription;
             if (StringUtils.isBlank(description)) return "";
             return RxPrescriptionData.getFullOutLine(description + "\n" + extra);
         }
