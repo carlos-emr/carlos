@@ -503,6 +503,20 @@ class EdtClientBuilderTransportUnitTest {
     }
 
     @Test
+    void shouldRejectInboundMessagesBeforeReadingThem_whenTheCodecHasNotVerifiedThem() throws Exception {
+        var binding = ((BindingProvider) client(EDTDelegate.class)).getBinding();
+        var handler = binding.getHandlerChain().getFirst();
+        var inbound = mock(jakarta.xml.ws.handler.soap.SOAPMessageContext.class);
+        when(inbound.get(jakarta.xml.ws.handler.MessageContext.MESSAGE_OUTBOUND_PROPERTY)).thenReturn(false);
+
+        assertThatThrownBy(() -> handler.handleMessage(inbound))
+                .isInstanceOf(WebServiceException.class).hasMessage("Unverified response");
+        assertThatThrownBy(() -> handler.handleFault(inbound))
+                .isInstanceOf(WebServiceException.class).hasMessage("Unverified response");
+        verify(inbound, org.mockito.Mockito.never()).getMessage();
+    }
+
+    @Test
     void shouldReleaseReplay_whenInboundFaultProcessingFails() throws Exception {
         EDTDelegate client = client(EDTDelegate.class);
         peer.mode = EbsHttpsTestFixture.Mode.SOAP_FAULT;
