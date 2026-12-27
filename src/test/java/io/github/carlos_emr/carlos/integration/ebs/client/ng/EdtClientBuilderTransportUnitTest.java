@@ -43,6 +43,9 @@ import com.sun.xml.ws.api.server.ContainerResolver;
 import com.sun.xml.ws.api.server.ThreadLocalContainerResolver;
 import com.sun.xml.ws.developer.JAXWSProperties;
 import com.sun.xml.ws.developer.WSBindingProvider;
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.integration.mchcv.HCValidator;
+import io.github.carlos_emr.carlos.integration.mchcv.OnlineHCValidator;
 import java.io.Closeable;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
@@ -142,11 +145,33 @@ class EdtClientBuilderTransportUnitTest {
         var client = configure(builder.build(EDTDelegate.class), keys);
 
         assertThatThrownBy(() -> client.download(RESOURCE_IDS))
-                .isInstanceOf(WebServiceException.class)
+                .isInstanceOf(SOAPFaultException.class)
                 .hasMessageContaining("EBS security processing failed");
         peer.assertHealthy();
         assertThat(peer.requests).isEmpty();
         assertReplaysReleased();
+    }
+
+    @Test
+    void shouldReturnHcvFault_whenConfiguredSigningAliasIsMissing() {
+        OnlineHCValidator validator;
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            var configuration = mock(CarlosProperties.class);
+            properties.when(CarlosProperties::getInstance).thenReturn(configuration);
+            validator = new OnlineHCValidator();
+        }
+        var config = builder(peer.address(), false).getConfig();
+        config.setKeystoreUser("missing-fixture-alias");
+        validator.getBuilder().setConfig(config);
+        validator.getBuilder().setClientKeystoreFilename(keys.clientProperties().toUri().toString());
+
+        var result = validator.validate("0000000000", "ZZ");
+
+        assertThat(result.getResponseCode()).isEqualTo(HCValidator.NOT_VALID_RESPONSE_CODE);
+        assertThat(result.getEbsFault().getCode()).endsWith(":Client");
+        assertThat(result.getEbsFault().getMessage()).isEqualTo("EBS security processing failed");
+        peer.assertHealthy();
+        assertThat(peer.requests).isEmpty();
     }
 
     @Test
@@ -350,6 +375,7 @@ class EdtClientBuilderTransportUnitTest {
         peer.mode = mode;
         assertThatThrownBy(() -> client.download(RESOURCE_IDS))
                 .isInstanceOf(WebServiceException.class)
+                .isNotInstanceOf(SOAPFaultException.class)
                 .satisfies(error -> assertThat(hasCause(error, SocketTimeoutException.class)).isTrue());
         assertReplaysReleased();
         try (var files = Files.list(temporaryDirectory)) {

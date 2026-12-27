@@ -17,6 +17,7 @@ import io.github.carlos_emr.carlos.integration.MetroHttpsTransport;
 import jakarta.xml.soap.MessageFactory;
 import jakarta.xml.soap.MimeHeaders;
 import jakarta.xml.soap.SOAPException;
+import jakarta.xml.soap.SOAPFactory;
 import jakarta.xml.soap.SOAPMessage;
 import jakarta.xml.ws.BindingProvider;
 import jakarta.xml.ws.Service;
@@ -25,11 +26,13 @@ import jakarta.xml.ws.handler.MessageContext;
 import jakarta.xml.ws.handler.soap.SOAPHandler;
 import jakarta.xml.ws.handler.soap.SOAPMessageContext;
 import jakarta.xml.ws.soap.MTOMFeature;
+import jakarta.xml.ws.soap.SOAPFaultException;
 import org.apache.wss4j.common.WSEncryptionPart;
 import org.apache.wss4j.common.crypto.Crypto;
 import org.apache.wss4j.common.ext.Attachment;
 import org.apache.wss4j.common.ext.AttachmentRequestCallback;
 import org.apache.wss4j.common.ext.AttachmentResultCallback;
+import org.apache.wss4j.common.ext.WSSecurityException;
 import org.apache.wss4j.dom.WSConstants;
 import org.apache.wss4j.dom.WSDataRef;
 import org.apache.wss4j.dom.engine.WSSecurityEngine;
@@ -196,6 +199,16 @@ final class MetroEbsClientBuilder {
         return mime.toString();
     }
 
+    /** OnlineHCValidator maps SOAP faults to validation results. Keep provider diagnostics out of those results. */
+    private static SOAPFaultException securityFault(String code) {
+        String message = "EBS security processing failed";
+        try {
+            return new SOAPFaultException(SOAPFactory.newInstance().createFault(message, new QName(SOAP, code, "s")));
+        } catch (SOAPException failure) {
+            throw new WebServiceException(message, failure);
+        }
+    }
+
     /** Verify the original XOP elements before Metro expands them, including on SOAP faults. */
     private record VerifiedCodec(Codec delegate, Security security) implements Codec {
         @Override public Codec copy() { return new VerifiedCodec(delegate.copy(), security); }
@@ -222,14 +235,7 @@ final class MetroEbsClientBuilder {
                 packet.setMessage(Messages.create(security.verify(raw, streams, inspection.encryptions())));
                 packet.invocationProperties.put(VERIFIED, true);
             } catch (Exception e) {
-                // OnlineHCValidator translates an inbound security rejection like other SOAP faults.
-                try {
-                    var fault = jakarta.xml.soap.SOAPFactory.newInstance().createFault(
-                            "EBS security processing failed", new QName(SOAP, "Server", "s"));
-                    throw new jakarta.xml.ws.soap.SOAPFaultException(fault);
-                } catch (jakarta.xml.soap.SOAPException failure) {
-                    throw new WebServiceException("EBS security processing failed", failure);
-                }
+                throw securityFault("Server");
             }
         }
     }
@@ -248,10 +254,8 @@ final class MetroEbsClientBuilder {
                 if (config.isLoggingRequired()) EbsDiagnostics.record(outbound, context);
                 context.setMessage(message);
                 return true;
-            } catch (WebServiceException failure) {
-                throw failure;
-            } catch (Exception e) {
-                throw new WebServiceException("EBS security processing failed", e);
+            } catch (WSSecurityException | SOAPException failure) {
+                throw securityFault("Client");
             }
         }
 
@@ -278,7 +282,7 @@ final class MetroEbsClientBuilder {
             }
         }
 
-        private void sign(SOAPMessage message) throws Exception {
+        private void sign(SOAPMessage message) throws WSSecurityException, SOAPException {
             var envelope = message.getSOAPPart().getEnvelope();
             var header = envelope.getHeader() == null ? envelope.addHeader() : envelope.getHeader();
             var ebs = header.addHeaderElement(new QName(EBS, "EBS", "ebs"));
