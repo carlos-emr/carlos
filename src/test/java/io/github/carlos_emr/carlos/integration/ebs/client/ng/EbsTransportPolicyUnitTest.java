@@ -9,6 +9,7 @@ import io.github.carlos_emr.carlos.integration.MetroHttpsTransport.ResponseCache
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import jakarta.xml.soap.MessageFactory;
 import jakarta.xml.soap.SOAPMessage;
+import jakarta.xml.ws.Dispatch;
 import jakarta.xml.ws.Service;
 import jakarta.xml.ws.WebServiceException;
 import jakarta.xml.ws.handler.MessageContext;
@@ -145,6 +146,35 @@ class EbsTransportPolicyUnitTest {
         }
     }
 
+    private static Dispatch<SOAPMessage> dispatch(MetroHttpsTransport transport, URI endpoint) {
+        var service = transport.create(null, new QName("urn:fixture", "Service"));
+        var port = new QName("urn:fixture", "Port");
+        service.addPort(port, SOAPBinding.SOAP11HTTP_BINDING, endpoint.toString());
+        return service.createDispatch(port, SOAPMessage.class, Service.Mode.MESSAGE);
+    }
+
+    @Test
+    void shouldRequireHttpsAndPositiveResponseLimit_beforeCreatingTheService() {
+        assertThatThrownBy(() -> new MetroHttpsTransport(URI.create("http://example.invalid/ebs"), 1024))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new MetroHttpsTransport(URI.create("https://example.invalid/ebs"), 0))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldKeepConnectionFailure_whenNoResponseResourcesWereOpened() throws Exception {
+        var endpoint = URI.create("https://example.invalid/ebs");
+        var failure = new IOException("synthetic connection failure");
+        var transport = new MetroHttpsTransport(endpoint, 1024) {
+            @Override protected HttpsURLConnection openHttpsConnection(URL url) throws IOException { throw failure; }
+        };
+        var client = dispatch(transport, endpoint);
+        try (var ignored = (java.io.Closeable) client) {
+            var request = MessageFactory.newInstance().createMessage();
+            assertThatThrownBy(() -> client.invoke(request)).isInstanceOf(WebServiceException.class).hasRootCause(failure);
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {200, 500})
     void shouldCloseSpilledReplay_whenMetroRejectsHtmlBeforeDecoding(int status) throws Exception {
@@ -167,10 +197,7 @@ class EbsTransportPolicyUnitTest {
             @Override protected HttpsURLConnection openHttpsConnection(URL url) { return connection; }
             @Override protected ResponseCache cache(Packet request) { return cache; }
         };
-        var service = transport.create(null, new QName("urn:fixture", "Service"));
-        var port = new QName("urn:fixture", "Port");
-        service.addPort(port, SOAPBinding.SOAP11HTTP_BINDING, endpoint.toString());
-        var dispatch = service.createDispatch(port, SOAPMessage.class, Service.Mode.MESSAGE);
+        var dispatch = dispatch(transport, endpoint);
         // DELETE_ON_CLOSE can unlink a spill immediately. Check the actual file handle.
         try (var ignored = (java.io.Closeable) dispatch;
              var replay = new ResponseCache(1024, 1, directory).read(new ByteArrayInputStream(page), page.length)) {
