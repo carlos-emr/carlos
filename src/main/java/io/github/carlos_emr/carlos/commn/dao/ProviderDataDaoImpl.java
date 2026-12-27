@@ -45,6 +45,9 @@ import jakarta.persistence.criteria.Root;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.config.CacheConfig;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Repository;
@@ -53,6 +56,13 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
 
 @Repository
 public class ProviderDataDaoImpl extends AbstractDaoImpl<ProviderData> implements ProviderDataDao {
+
+    private CacheManager cacheManager;
+
+    @Autowired(required = false)
+    public void setCacheManager(CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
 
     @Override
     // S2077: the enum selects fixed predicate fragments; the provider identifier is bound.
@@ -234,8 +244,8 @@ public class ProviderDataDaoImpl extends AbstractDaoImpl<ProviderData> implement
         @CacheEvict(value = CacheConfig.SEC_USER_ROLES, allEntries = true, beforeInvocation = true)})
     @Override public void batchRemoveWithIndependentCommits(List<ProviderData> list, int size) { try { super.batchRemoveWithIndependentCommits(list, size); } finally { evictProviderCaches(); } }
 
-    private static void evictProviderCaches() {
-        io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAllFromSpringContext(
+    private void evictProviderCaches() {
+        DaoCacheSupport.evictAll(cacheManager,
                 CacheConfig.PROVIDER_NAMES,
                 CacheConfig.ACTIVE_PROVIDERS,
                 CacheConfig.ACTIVE_PROVIDER_SUMMARIES,

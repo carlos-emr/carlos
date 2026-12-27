@@ -52,6 +52,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.interceptor.SimpleKey;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -142,11 +143,11 @@ public class SecObjPrivilegeDaoImpl extends AbstractDaoImpl<SecObjPrivilege> imp
     @Override
     public List<SecObjPrivilege> findByRoleUserGroupAndObjectName(String roleUserGroup, String objectName) {
         Cache cache = authCache();
-        String cacheKey = null;
+        SimpleKey cacheKey = null;
         long generation = 0L;
         if (cache != null && roleUserGroup != null && objectName != null) {
             generation = DaoCacheSupport.captureGeneration(cache);
-            cacheKey = ROLE_OBJ_KEY_PREFIX + roleUserGroup + "\u0000" + objectName;
+            cacheKey = new SimpleKey(ROLE_OBJ_KEY_PREFIX, roleUserGroup, objectName);
             Cache.ValueWrapper wrapper = cache.get(cacheKey);
             if (wrapper != null) {
                 return copyList((List<SecObjPrivilege>) wrapper.get());

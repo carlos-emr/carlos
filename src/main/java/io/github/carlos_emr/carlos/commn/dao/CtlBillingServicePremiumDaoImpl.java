@@ -47,6 +47,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.interceptor.SimpleKey;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -139,7 +140,7 @@ public class CtlBillingServicePremiumDaoImpl extends AbstractDaoImpl<CtlBillingS
 
     public List<CtlBillingServicePremium> findByServceCodes(List<String> serviceCodes) {
         Cache cache = ctlCache();
-        String cacheKey = null;
+        SimpleKey cacheKey = null;
         if (cache != null && serviceCodes != null && !serviceCodes.isEmpty()) {
             TreeSet<String> sorted = new TreeSet<>();
             boolean hasNull = false;
@@ -151,7 +152,7 @@ public class CtlBillingServicePremiumDaoImpl extends AbstractDaoImpl<CtlBillingS
                 }
             }
             if (!hasNull) {
-                cacheKey = BY_CODES_PREFIX + String.join("\u0000", sorted);
+                cacheKey = new SimpleKey(BY_CODES_PREFIX, List.copyOf(sorted));
                 Cache.ValueWrapper wrapper = cache.get(cacheKey);
                 if (wrapper != null) {
                     return copyList((List<CtlBillingServicePremium>) wrapper.get());

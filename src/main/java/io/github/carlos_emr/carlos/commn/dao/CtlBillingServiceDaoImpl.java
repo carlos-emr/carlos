@@ -46,6 +46,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.interceptor.SimpleKey;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -155,9 +156,9 @@ public class CtlBillingServiceDaoImpl extends AbstractDaoImpl<CtlBillingService>
 
     public List<CtlBillingService> findByServiceGroupAndServiceTypeId(String serviceGroup, String serviceTypeId) {
         Cache cache = ctlCache();
-        String cacheKey = null;
+        SimpleKey cacheKey = null;
         if (cache != null && serviceGroup != null && serviceTypeId != null) {
-            cacheKey = BY_GROUP_TYPE_ID_PREFIX + serviceGroup + "\u0000" + serviceTypeId;
+            cacheKey = new SimpleKey(BY_GROUP_TYPE_ID_PREFIX, serviceGroup, serviceTypeId);
             Cache.ValueWrapper wrapper = cache.get(cacheKey);
             if (wrapper != null) {
                 return copyList((List<CtlBillingService>) wrapper.get());
@@ -241,9 +242,9 @@ public class CtlBillingServiceDaoImpl extends AbstractDaoImpl<CtlBillingService>
 
     public List<CtlBillingService> findByServiceGroupAndServiceType(String serviceGroup, String serviceType) {
         Cache cache = ctlCache();
-        String cacheKey = null;
+        SimpleKey cacheKey = null;
         if (cache != null && serviceGroup != null) {
-            cacheKey = BY_GROUP_TYPE_PREFIX + serviceGroup + "\u0000" + (serviceType == null ? "\u0001NULL" : serviceType);
+            cacheKey = new SimpleKey(BY_GROUP_TYPE_PREFIX, serviceGroup, serviceType);
             Cache.ValueWrapper wrapper = cache.get(cacheKey);
             if (wrapper != null) {
                 return copyList((List<CtlBillingService>) wrapper.get());

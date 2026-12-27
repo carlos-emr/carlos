@@ -48,6 +48,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.interceptor.SimpleKey;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.model.security.Secobjprivilege;
@@ -187,7 +188,7 @@ public class SecobjprivilegeDaoImpl extends AbstractJpaDao implements Secobjpriv
     public List<Secobjprivilege> getByRoles(List<String> roles) {
         if (roles == null || roles.isEmpty()) return Collections.emptyList();
         Cache cache = authCache();
-        String cacheKey = cache != null ? buildRolesCacheKey(roles) : null;
+        SimpleKey cacheKey = cache != null ? buildRolesCacheKey(roles) : null;
         long generation = 0L;
         if (cacheKey != null) {
             generation = DaoCacheSupport.captureGeneration(cache);
@@ -207,7 +208,7 @@ public class SecobjprivilegeDaoImpl extends AbstractJpaDao implements Secobjpriv
         return fetched;
     }
 
-    private static String buildRolesCacheKey(List<String> roles) {
+    private static SimpleKey buildRolesCacheKey(List<String> roles) {
         TreeSet<String> sorted = new TreeSet<>();
         for (String role : roles) {
             if (role == null) {
@@ -215,7 +216,7 @@ public class SecobjprivilegeDaoImpl extends AbstractJpaDao implements Secobjpriv
             }
             sorted.add(role);
         }
-        return BY_ROLES_KEY_PREFIX + String.join("\u0000", sorted);
+        return new SimpleKey(BY_ROLES_KEY_PREFIX, List.copyOf(sorted));
     }
 
     private static List<Secobjprivilege> copyList(List<Secobjprivilege> source) {

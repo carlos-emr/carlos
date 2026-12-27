@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.dao.AbstractJpaDao;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.cache.interceptor.SimpleKey;
 
 import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.utility.JpqlQueryHelper;
@@ -179,9 +180,9 @@ public class IssueDAOImpl extends AbstractJpaDao implements IssueDAO {
     @SuppressWarnings("unchecked")
     public Issue findIssueByTypeAndCode(String type, String code) {
         org.springframework.cache.Cache cache = issueCache();
-        String cacheKey = null;
+        SimpleKey cacheKey = null;
         if (cache != null && type != null && code != null) {
-            cacheKey = BY_TYPE_CODE_PREFIX + type + "\u0000" + code;
+            cacheKey = new SimpleKey(BY_TYPE_CODE_PREFIX, type, code);
             org.springframework.cache.Cache.ValueWrapper wrapper = cache.get(cacheKey);
             if (wrapper != null) {
                 return Issue.copyOf(io.github.carlos_emr.carlos.config.DaoCacheSupport.unwrapNullable(wrapper));

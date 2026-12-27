@@ -39,6 +39,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.interceptor.SimpleKey;
 import org.springframework.stereotype.Repository;
 
 import jakarta.persistence.Query;
@@ -135,7 +136,7 @@ public class SystemPreferencesDaoImpl extends AbstractDaoImpl<SystemPreferences>
             return new ArrayList<>(0);
         }
         Cache cache = prefCache();
-        String cacheKey = null;
+        SimpleKey cacheKey = null;
         if (cache != null) {
             TreeSet<String> sorted = new TreeSet<>();
             boolean hasNull = false;
@@ -147,7 +148,7 @@ public class SystemPreferencesDaoImpl extends AbstractDaoImpl<SystemPreferences>
                 }
             }
             if (!hasNull) {
-                cacheKey = BY_NAMES_PREFIX + String.join("\u0000", sorted);
+                cacheKey = new SimpleKey(BY_NAMES_PREFIX, List.copyOf(sorted));
                 Cache.ValueWrapper wrapper = cache.get(cacheKey);
                 if (wrapper != null) {
                     return copyList((List<SystemPreferences>) wrapper.get());

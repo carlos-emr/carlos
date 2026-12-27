@@ -53,6 +53,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.interceptor.SimpleKey;
 import org.springframework.stereotype.Repository;
 
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -195,9 +196,9 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
 
     public List<BillingService> findBillingCodesByCode(String code, String region) {
         Cache cache = billingCache();
-        String cacheKey = null;
+        SimpleKey cacheKey = null;
         if (cache != null && code != null && region != null) {
-            cacheKey = BY_CODE_REGION_PREFIX + code + "\u0000" + region;
+            cacheKey = new SimpleKey(BY_CODE_REGION_PREFIX, code, region);
             Cache.ValueWrapper wrapper = cache.get(cacheKey);
             if (wrapper != null) {
                 return copyList((List<BillingService>) wrapper.get());
@@ -332,9 +333,9 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
 
     public String searchDescBillingCode(String code, String region) {
         Cache cache = billingCache();
-        String cacheKey = null;
+        SimpleKey cacheKey = null;
         if (cache != null && code != null && region != null) {
-            cacheKey = SEARCH_DESC_PREFIX + code + "\u0000" + region + "\u0000" + LocalDate.now(ZoneId.systemDefault());
+            cacheKey = new SimpleKey(SEARCH_DESC_PREFIX, code, region, LocalDate.now(ZoneId.systemDefault()));
             Cache.ValueWrapper wrapper = cache.get(cacheKey);
             if (wrapper != null) {
                 return (String) wrapper.get();
@@ -391,9 +392,9 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
     @Override
     public BillingService findLatestFee(String code, String region, Date serviceDate) {
         Cache cache = billingCache();
-        String cacheKey = null;
+        SimpleKey cacheKey = null;
         if (cache != null && code != null && region != null && serviceDate != null) {
-            cacheKey = LATEST_FEE_PREFIX + code + "\u0000" + region + "\u0000" + formatDateKey(serviceDate);
+            cacheKey = new SimpleKey(LATEST_FEE_PREFIX, code, region, formatDateKey(serviceDate));
             Cache.ValueWrapper wrapper = cache.get(cacheKey);
             if (wrapper != null) {
                 return BillingService.copyOf(DaoCacheSupport.unwrapNullable(wrapper));
@@ -593,9 +594,9 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
 
     public List<io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceCodeMagicRow> findBillingServiceAndCtlBillingServiceByMagic(String serviceType, String serviceGroup, Date billReferenceDate) {
         Cache cache = billingCache();
-        String cacheKey = null;
+        SimpleKey cacheKey = null;
         if (cache != null && serviceType != null && serviceGroup != null && billReferenceDate != null) {
-            cacheKey = MAGIC_PREFIX + serviceType + "\u0000" + serviceGroup + "\u0000" + formatDateKey(billReferenceDate);
+            cacheKey = new SimpleKey(MAGIC_PREFIX, serviceType, serviceGroup, formatDateKey(billReferenceDate));
             Cache.ValueWrapper wrapper = cache.get(cacheKey);
             if (wrapper != null) {
                 return new ArrayList<>((List<io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceCodeMagicRow>) wrapper.get());
@@ -637,9 +638,9 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
 
     public String getCodeDescription(String val, String billReferalDate) {
         Cache cache = billingCache();
-        String cacheKey = null;
+        SimpleKey cacheKey = null;
         if (cache != null && val != null && billReferalDate != null) {
-            cacheKey = CODE_DESC_PREFIX + val + "\u0000" + billReferalDate;
+            cacheKey = new SimpleKey(CODE_DESC_PREFIX, val, billReferalDate);
             Cache.ValueWrapper wrapper = cache.get(cacheKey);
             if (wrapper != null) {
                 return DaoCacheSupport.unwrapNullable(wrapper);

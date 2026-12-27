@@ -37,6 +37,7 @@ import jakarta.servlet.ServletResponse;
 
 import org.apache.logging.log4j.Logger;
 
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 
 /**
@@ -66,7 +67,7 @@ public class DbConnectionFilter implements jakarta.servlet.Filter {
     }
 
     public void doFilter(ServletRequest tmpRequest, ServletResponse tmpResponse, FilterChain chain) throws IOException, ServletException {
-        try {
+        try (var _ = DaoCacheSupport.openRequestScope()) {
             chain.doFilter(tmpRequest, tmpResponse);
         } catch (Exception e) {
             if (ClientAbort.isClientAbort(e)) {

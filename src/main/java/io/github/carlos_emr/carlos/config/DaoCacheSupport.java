@@ -6,10 +6,15 @@ package io.github.carlos_emr.carlos.config;
 
 import java.util.Calendar;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+import org.springframework.cache.concurrent.ConcurrentMapCache;
 import org.springframework.cache.support.NoOpCacheManager;
 
 /**
@@ -36,6 +41,44 @@ public final class DaoCacheSupport {
     public static final Object NULL_SENTINEL = new Object();
 
     private static final ThreadLocal<Integer> AUTHORIZATION_BYPASS_DEPTH = ThreadLocal.withInitial(() -> 0);
+
+    // Admin tools, imports and legacy SQL writers can change these tables without
+    // passing through the Spring proxies. Reuse lookups only within one HTTP request.
+    private static final Set<String> REQUEST_CACHES = Set.of(
+            CacheConfig.PROPERTIES, CacheConfig.PROVIDER_PREFERENCES, CacheConfig.SYSTEM_PREFERENCES,
+            CacheConfig.ENCOUNTER_FORMS, CacheConfig.SEC_USER_ROLES, CacheConfig.SEC_OBJ_PRIVILEGES,
+            CacheConfig.SEC_ROLES, CacheConfig.PROVIDERS, CacheConfig.MY_GROUPS);
+    private static final ThreadLocal<Map<Cache, RequestStore>> REQUEST_STORES = new ThreadLocal<>();
+
+    private record RequestStore(long generation, Cache cache) {
+    }
+
+    /** Isolates mutable lookups for the lifetime of the enclosing servlet request. */
+    public static BypassScope openRequestScope() {
+        Map<Cache, RequestStore> previous = REQUEST_STORES.get();
+        REQUEST_STORES.set(new HashMap<>());
+        return () -> {
+            if (previous == null) {
+                REQUEST_STORES.remove();
+            } else {
+                REQUEST_STORES.set(previous);
+            }
+        };
+    }
+
+    static Cache lookupStore(Cache target, long generation) {
+        Map<Cache, RequestStore> stores = REQUEST_STORES.get();
+        if (stores == null || !REQUEST_CACHES.contains(target.getName())) {
+            return target;
+        }
+        RequestStore store = stores.get(target);
+        // A concurrent or REQUIRES_NEW writer invalidates live requests as well.
+        if (store == null || store.generation() != generation) {
+            store = new RequestStore(generation, new ConcurrentMapCache(target.getName()));
+            stores.put(target, store);
+        }
+        return store.cache();
+    }
 
     private DaoCacheSupport() {
     }
@@ -194,8 +237,8 @@ public final class DaoCacheSupport {
     }
 
     /**
-     * Evicts all entries from each named cache via the given {@link CacheManager} (transaction-aware
-     * when backed by {@link CarlosTransactionAwareCacheManager}). Safe no-op when
+     * Immediately invalidates independently committed batch and JDBC writes, including
+     * successful chunks preceding a failure or a surrounding rollback. Safe no-op when
      * {@code cacheManager} is {@code null} or {@link NoOpCacheManager}.
      *
      * @param cacheManager CacheManager the cache manager, may be {@code null}
@@ -208,7 +251,7 @@ public final class DaoCacheSupport {
         for (String cacheName : cacheNames) {
             Cache cache = cacheManager.getCache(cacheName);
             if (cache != null) {
-                cache.clear();
+                cache.invalidate();
             }
         }
     }
@@ -227,7 +270,7 @@ public final class DaoCacheSupport {
         try {
             CacheManager manager = SpringUtils.getBean(CacheManager.class);
             evictAll(manager, cacheNames);
-        } catch (RuntimeException ignored) {
+        } catch (NoSuchBeanDefinitionException ignored) {
             // Standalone / CLI / unit-test contexts without a CacheManager bean need no eviction.
         }
     }

@@ -45,6 +45,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.interceptor.SimpleKey;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -94,9 +95,9 @@ public class DiagnosticCodeDaoImpl extends AbstractDaoImpl<DiagnosticCode> imple
 
     public List<DiagnosticCode> findByDiagnosticCodeAndRegion(String diagnosticCode, String region) {
         Cache cache = dxCache();
-        String cacheKey = null;
+        SimpleKey cacheKey = null;
         if (cache != null && diagnosticCode != null && region != null) {
-            cacheKey = BY_CODE_REGION_PREFIX + diagnosticCode + "\u0000" + region;
+            cacheKey = new SimpleKey(BY_CODE_REGION_PREFIX, diagnosticCode, region);
             Cache.ValueWrapper wrapper = cache.get(cacheKey);
             if (wrapper != null) {
                 return copyList((List<DiagnosticCode>) wrapper.get());

@@ -97,6 +97,66 @@ class SingleNodeDaoCacheIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @DisplayName("should keep role and object boundaries even when inputs contain a separator")
+    void shouldDistinguishPrivilegeLookups_whenComponentsContainSeparators() {
+        tx.executeWithoutResult(s -> secObjPrivilegeDao.findByRoleUserGroupAndObjectName("one", "two\0three"));
+        tx.executeWithoutResult(s -> secObjPrivilegeDao.findByRoleUserGroupAndObjectName("one\0two", "three"));
+        assertThat(cacheSize(CacheConfig.SEC_OBJ_PRIVILEGES)).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("should reject late cache fills when an unrelated query established the outer snapshot")
+    void shouldRejectLateCacheFills_whenFirstLookupFollowsNestedInvalidation() {
+        var privileges = cacheManager.getCache(CacheConfig.SEC_OBJ_PRIVILEGES);
+        var properties = cacheManager.getCache(CacheConfig.PROPERTIES);
+        tx.executeWithoutResult(outer -> {
+            entityManager.createQuery("select count(p) from Property p").getSingleResult();
+            tx.executeWithoutResult(inner -> privileges.clear());
+
+            // Reproduce the value an old MariaDB snapshot could return, even on H2
+            // where the second query would otherwise see the committed change.
+            assertThat(privileges.get("object")).isNull();
+            privileges.put("object", "revoked");
+            DaoCacheSupport.putNullable(privileges, "missing", null, DaoCacheSupport.captureGeneration(privileges));
+            properties.put("unrelated", "valid");
+        });
+
+        assertThat(privileges.get("object")).isNull();
+        assertThat(privileges.get("missing")).isNull();
+        assertThat(properties.get("unrelated", String.class)).isEqualTo("valid");
+        tx.executeWithoutResult(fresh -> privileges.put("object", "current"));
+        assertThat(privileges.get("object", String.class)).isEqualTo("current");
+    }
+
+    @Test
+    @DisplayName("should observe external SQL changes on the next request even after a negative lookup")
+    void shouldReadExternalChanges_whenStartingAnotherRequest() {
+        String name = "external_" + System.nanoTime();
+        String provider = "999109";
+        try {
+            try (var _ = DaoCacheSupport.openRequestScope()) {
+                UserProperty missing = tx.execute(s -> userPropertyDao.getProp(provider, name));
+                assertThat(missing).isNull();
+                tx.executeWithoutResult(s -> entityManager.createNativeQuery(
+                                "insert into property (provider_no, name, value) values (?1, ?2, ?3)")
+                        .setParameter(1, provider).setParameter(2, name).setParameter(3, "external").executeUpdate());
+                // The negative lookup is still reused inside this request.
+                UserProperty cached = tx.execute(s -> userPropertyDao.getProp(provider, name));
+                assertThat(cached).isNull();
+            }
+            try (var _ = DaoCacheSupport.openRequestScope()) {
+                UserProperty fresh = tx.execute(s -> userPropertyDao.getProp(provider, name));
+                assertThat(fresh.getValue()).isEqualTo("external");
+                tx.executeWithoutResult(s -> userPropertyDao.saveProp(provider, name, "changed"));
+                UserProperty updated = tx.execute(s -> userPropertyDao.getProp(provider, name));
+                assertThat(updated.getValue()).isEqualTo("changed");
+            }
+        } finally {
+            tx.executeWithoutResult(s -> propertyDao.removeByName(name));
+        }
+    }
+
+    @Test
     @DisplayName("should isolate returned copies and evict across UserPropertyDAO and PropertyDao on shared property table")
     void shouldEvictSharedPropertiesCache_acrossUserPropertyAndPropertyDaos() {
         String propName = "cache_int_shared_" + System.nanoTime();

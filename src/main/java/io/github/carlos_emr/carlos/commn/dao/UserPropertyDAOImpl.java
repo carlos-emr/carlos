@@ -51,6 +51,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.interceptor.SimpleKey;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
 
@@ -270,9 +271,9 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
 
     public UserProperty getProp(String prov, String name) {
         Cache cache = propCache();
-        String cacheKey = null;
+        SimpleKey cacheKey = null;
         if (cache != null && prov != null && name != null) {
-            cacheKey = PROV_NAME_PREFIX + prov + "\u0000" + name;
+            cacheKey = new SimpleKey(PROV_NAME_PREFIX, prov, name);
             Cache.ValueWrapper wrapper = cache.get(cacheKey);
             if (wrapper != null) {
                 return UserProperty.copyOf(DaoCacheSupport.unwrapNullable(wrapper));
@@ -363,7 +364,7 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
             return map;
         }
         Cache cache = propCache();
-        String cacheKey = null;
+        SimpleKey cacheKey = null;
         if (cache != null) {
             TreeSet<String> sorted = new TreeSet<>();
             boolean hasNull = false;
@@ -375,7 +376,7 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
                 }
             }
             if (!hasNull) {
-                cacheKey = MAP_BY_NAMES_PREFIX + providerNo + "\u0000" + String.join("\u0001", sorted);
+                cacheKey = new SimpleKey(MAP_BY_NAMES_PREFIX, providerNo, List.copyOf(sorted));
                 Cache.ValueWrapper wrapper = cache.get(cacheKey);
                 if (wrapper != null) {
                     return new HashMap<>((Map<String, String>) wrapper.get());

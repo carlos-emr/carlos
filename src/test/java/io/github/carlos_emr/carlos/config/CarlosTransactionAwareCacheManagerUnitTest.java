@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.config;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.AfterEach;
@@ -37,6 +38,46 @@ class CarlosTransactionAwareCacheManagerUnitTest {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.clearSynchronization();
         }
+    }
+
+    @Test
+    @DisplayName("should invalidate immediately before independent batches even on rollback")
+    void shouldInvalidateImmediately_whenOuterTransactionRollsBack() {
+        var backing = new ConcurrentMapCacheManager("properties");
+        var manager = new CarlosTransactionAwareCacheManager(backing);
+        Cache cache = manager.getCache("properties");
+        Cache nativeStore = backing.getCache("properties");
+        cache.put("key", "old");
+        TransactionSynchronizationManager.initSynchronization();
+        assertThat(cache.evictIfPresent("key")).isTrue();
+        assertThat(nativeStore.get("key")).isNull();
+        nativeStore.put("key", "refilled-during-batch");
+        DaoCacheSupport.evictAll(manager, "properties");
+        assertThat(nativeStore.get("key")).isNull();
+        for (TransactionSynchronization sync : TransactionSynchronizationManager.getSynchronizations()) {
+            sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
+        }
+        TransactionSynchronizationManager.clearSynchronization();
+        assertThat(cache.get("key")).isNull();
+    }
+
+    @Test
+    @DisplayName("should discard async loads after invalidation and avoid publishing transactional loads")
+    void shouldProtectAsyncLoads_whenInvalidatedOrInTransaction() {
+        var manager = new CarlosTransactionAwareCacheManager(new ConcurrentMapCacheManager("properties"));
+        Cache cache = manager.getCache("properties");
+        var pending = new CompletableFuture<String>();
+        var result = cache.retrieve("key", () -> pending);
+        cache.clear();
+        pending.complete("old");
+        assertThat(result.join()).isEqualTo("old");
+        assertThat(cache.get("key")).isNull();
+        cache.retrieve("key", () -> CompletableFuture.completedFuture("fresh")).join();
+        assertThat(cache.get("key", String.class)).isEqualTo("fresh");
+        TransactionSynchronizationManager.initSynchronization();
+        cache.retrieve("other", () -> CompletableFuture.completedFuture("private")).join();
+        TransactionSynchronizationManager.clearSynchronization();
+        assertThat(cache.get("other")).isNull();
     }
 
     @Test

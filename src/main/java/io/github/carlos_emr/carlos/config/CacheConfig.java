@@ -26,6 +26,8 @@ import java.time.Duration;
 import java.util.List;
 
 import com.github.benmanes.caffeine.cache.Caffeine;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cache.caffeine.CaffeineCache;
@@ -33,6 +35,7 @@ import org.springframework.cache.support.SimpleCacheManager;
 import org.springframework.cache.transaction.TransactionAwareCacheManagerProxy;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.ConfigurableTransactionManager;
 
 /**
  * Application-level cache configuration using Spring Cache abstraction backed by Caffeine.
@@ -47,6 +50,10 @@ import org.springframework.context.annotation.Configuration;
  * the enclosing transaction commits. Without this wrapper a {@code @CacheEvict} inside a
  * transaction that later rolls back would still have evicted, and a {@code @Cacheable}
  * result captured mid-transaction would leak regardless of rollback.</p>
+ *
+ * <p>HTTP requests use request-local stores for tables also written outside Spring
+ * (see {@link DaoCacheSupport#openRequestScope()}). The lifetimes below apply to shared
+ * stores. Background authorization lookups are capped at the 30-second revocation window.</p>
  *
  * <p>Each cache is an individually sized {@link CaffeineCache} with its own
  * {@code maximumSize} and {@code expireAfterWrite} — there is no shared spec.</p>
@@ -117,18 +124,18 @@ public class CacheConfig {
      *       <td>{@code 'all'}, {@code 'templateCodes'}, {@code 'codeChar:...'}</td></tr>
      *   <tr><td>{@code facilities}</td><td>3</td><td>15 min</td>
      *       <td>{@code 'active:true|false|null'}</td></tr>
-     *   <tr><td>{@code secUserRoles}</td><td>1000</td><td>15 min</td>
+     *   <tr><td>{@code secUserRoles}</td><td>1000</td><td>30 sec</td>
      *       <td>Per-provider active role assignments; evicted on role/provider writes and bypassed during CDS fresh-auth checks</td></tr>
-     *   <tr><td>{@code secObjPrivileges}</td><td>2000</td><td>15 min</td>
+     *   <tr><td>{@code secObjPrivileges}</td><td>2000</td><td>30 sec</td>
      *       <td>Per-object RBAC rules and patient-directive object index; evicted on all privilege writes and bypassed during CDS fresh-auth checks</td></tr>
-     *   <tr><td>{@code secRoles}</td><td>100</td><td>30 min</td>
+     *   <tr><td>{@code secRoles}</td><td>100</td><td>30 sec</td>
      *       <td>Role catalogue and name lookups</td></tr>
      *   <tr><td>{@code properties}</td><td>5000</td><td>15 min</td>
      *       <td>Unified {@code property} table ({@code UserPropertyDAO} + {@code PropertyDao}) with negative-hit caching</td></tr>
      *   <tr><td>{@code providerPreferences}</td><td>500</td><td>15 min</td>
      *       <td>Per-provider {@code ProviderPreference} entities with deep-copied element collections</td></tr>
-     *   <tr><td>{@code providers}</td><td>500</td><td>15 min</td>
-     *       <td>Per-provider {@code Provider} and {@code ProviderSummaryDTO} lookups</td></tr>
+     *   <tr><td>{@code providers}</td><td>500</td><td>30 sec</td>
+     *       <td>Per-provider {@code ProviderSummaryDTO} snapshots only</td></tr>
      *   <tr><td>{@code systemPreferences}</td><td>200</td><td>15 min</td>
      *       <td>Clinic-wide {@code SystemPreferences} lookups with negative-hit caching</td></tr>
      *   <tr><td>{@code myGroups}</td><td>100</td><td>15 min</td>
@@ -164,12 +171,12 @@ public class CacheConfig {
                 buildCache(APPOINTMENT_TYPES, 20, Duration.ofMinutes(30)),
                 buildCache(SCHEDULE_TEMPLATE_CODES, 50, Duration.ofMinutes(30)),
                 buildCache(FACILITIES, 3, Duration.ofMinutes(15)),
-                buildCache(SEC_USER_ROLES, 1000, Duration.ofMinutes(15)),
-                buildCache(SEC_OBJ_PRIVILEGES, 2000, Duration.ofMinutes(15)),
-                buildCache(SEC_ROLES, 100, Duration.ofMinutes(30)),
+                buildCache(SEC_USER_ROLES, 1000, Duration.ofSeconds(30)),
+                buildCache(SEC_OBJ_PRIVILEGES, 2000, Duration.ofSeconds(30)),
+                buildCache(SEC_ROLES, 100, Duration.ofSeconds(30)),
                 buildCache(PROPERTIES, 5000, Duration.ofMinutes(15)),
                 buildCache(PROVIDER_PREFERENCES, 500, Duration.ofMinutes(15)),
-                buildCache(PROVIDERS, 500, Duration.ofMinutes(15)),
+                buildCache(PROVIDERS, 500, Duration.ofSeconds(30)),
                 buildCache(SYSTEM_PREFERENCES, 200, Duration.ofMinutes(15)),
                 buildCache(MY_GROUPS, 100, Duration.ofMinutes(15)),
                 buildCache(CLINIC, 4, Duration.ofMinutes(30)),
@@ -182,6 +189,16 @@ public class CacheConfig {
         ));
         delegate.afterPropertiesSet();
         return new CarlosTransactionAwareCacheManager(delegate);
+    }
+
+    /** Register once the transaction managers and cache infrastructure are initialized. */
+    @Bean
+    SmartInitializingSingleton cacheTransactionListener(ObjectProvider<ConfigurableTransactionManager> managers) {
+        return () -> {
+            if (cacheManager() instanceof CarlosTransactionAwareCacheManager listener) {
+                managers.forEach(manager -> manager.addListener(listener));
+            }
+        };
     }
 
     private static CaffeineCache buildCache(String name, long maximumSize, Duration ttl) {

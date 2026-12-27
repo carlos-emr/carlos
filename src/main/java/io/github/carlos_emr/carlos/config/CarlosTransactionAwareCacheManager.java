@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.config;
 
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -21,6 +20,8 @@ import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.transaction.TransactionAwareCacheDecorator;
 import org.springframework.cache.transaction.TransactionAwareCacheManagerProxy;
+import org.springframework.transaction.TransactionExecution;
+import org.springframework.transaction.TransactionExecutionListener;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -56,7 +57,12 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *
  * @since 2026-12-24
  */
-public class CarlosTransactionAwareCacheManager extends TransactionAwareCacheManagerProxy {
+public class CarlosTransactionAwareCacheManager extends TransactionAwareCacheManagerProxy
+        implements TransactionExecutionListener {
+
+    // A single sequence orders transaction starts against all invalidations. Only caches
+    // actually invalidated since a transaction started reject its fills.
+    private static final AtomicLong INVALIDATION_SEQUENCE = new AtomicLong();
 
     private final CacheManager delegate;
     private final ConcurrentHashMap<String, Cache> decoratedCaches = new ConcurrentHashMap<>();
@@ -85,19 +91,29 @@ public class CarlosTransactionAwareCacheManager extends TransactionAwareCacheMan
                 ignored -> new ReadYourWritesTransactionAwareCache(targetCache));
     }
 
-    /**
-     * Marks the given cache name as modified in the active Spring transaction synchronization.
-     * Storing state on a {@link TransactionSynchronization} ensures Spring's
-     * {@code PROPAGATION_REQUIRES_NEW} suspend/resume automatically isolates outer and inner
-     * transaction dirty sets without leaking thread-bound resources.
-     *
-     * @param cacheName String the name of the cache being evicted or cleared
-     */
-    static void markDirtyInCurrentTransaction(String cacheName) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            return;
+    @Override
+    public void afterBegin(TransactionExecution transaction, Throwable failure) {
+        if (failure == null && transaction.isNewTransaction()
+                && TransactionSynchronizationManager.isSynchronizationActive()) {
+            // Before any application query can establish a REPEATABLE_READ snapshot.
+            // Spring suspends and restores this marker along with the transaction.
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionStart(INVALIDATION_SEQUENCE.get()));
         }
-        getOrCreateSynchronization().dirtyCaches.add(cacheName);
+    }
+
+    private record TransactionStart(long generation) implements TransactionSynchronization {
+    }
+
+    private static long transactionGeneration() {
+        for (TransactionSynchronization sync : TransactionSynchronizationManager.getSynchronizations()) {
+            if (sync instanceof TransactionStart start) {
+                return start.generation();
+            }
+        }
+        // An unmanaged start has no trustworthy snapshot boundary. Allow invalidation
+        // but never publish its results. SUPPORTS without a physical tx can pin lazily.
+        return TransactionSynchronizationManager.isActualTransactionActive() ? -1L : INVALIDATION_SEQUENCE.get();
     }
 
     /**
@@ -154,17 +170,14 @@ public class CarlosTransactionAwareCacheManager extends TransactionAwareCacheMan
 
     private static final class TransactionCacheSynchronization implements TransactionSynchronization {
         private final Set<String> dirtyCaches = new HashSet<>();
-        private final Map<String, Long> baselineGenerations = new HashMap<>();
-        private final Set<ReadYourWritesTransactionAwareCache> touchedCaches = new LinkedHashSet<>();
+        private final long startGeneration = transactionGeneration();
         private final Map<ReadYourWritesTransactionAwareCache, PendingInvalidation> pendingInvalidations =
                 new LinkedHashMap<>();
         private final Map<ReadYourWritesTransactionAwareCache, Map<Object, StampedPut>> pendingPuts =
                 new LinkedHashMap<>();
 
         long baselineGenerationFor(ReadYourWritesTransactionAwareCache cache) {
-            touchedCaches.add(cache);
-            return baselineGenerations.computeIfAbsent(
-                    cache.getName(), ignored -> cache.currentInvalidationGeneration());
+            return Math.min(startGeneration, cache.currentInvalidationGeneration());
         }
 
         void recordPut(
@@ -173,20 +186,17 @@ public class CarlosTransactionAwareCacheManager extends TransactionAwareCacheMan
                 Object value,
                 long expectedGeneration,
                 boolean ifAbsent) {
-            touchedCaches.add(cache);
             pendingPuts.computeIfAbsent(cache, ignored -> new LinkedHashMap<>())
                     .put(key, new StampedPut(value, expectedGeneration, ifAbsent));
         }
 
         void recordClear(ReadYourWritesTransactionAwareCache cache) {
-            touchedCaches.add(cache);
             dirtyCaches.add(cache.getName());
             pendingPuts.remove(cache);
             pendingInvalidations.computeIfAbsent(cache, ignored -> new PendingInvalidation()).markClearAll();
         }
 
         void recordEvict(ReadYourWritesTransactionAwareCache cache, Object key) {
-            touchedCaches.add(cache);
             dirtyCaches.add(cache.getName());
             pendingPuts.remove(cache);
             pendingInvalidations.computeIfAbsent(cache, ignored -> new PendingInvalidation()).addKey(key);
@@ -222,43 +232,37 @@ public class CarlosTransactionAwareCacheManager extends TransactionAwareCacheMan
                 }
             }
         }
-
-        @Override
-        public void afterCompletion(int status) {
-            for (ReadYourWritesTransactionAwareCache cache : touchedCaches) {
-                cache.clearLastMissGeneration();
-            }
-            dirtyCaches.clear();
-            baselineGenerations.clear();
-            touchedCaches.clear();
-            pendingInvalidations.clear();
-            pendingPuts.clear();
-        }
     }
 
     static final class ReadYourWritesTransactionAwareCache extends TransactionAwareCacheDecorator {
 
         private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
-        private final AtomicLong invalidationGeneration = new AtomicLong();
+        private volatile long invalidationGeneration;
         private final ThreadLocal<Long> lastMissGeneration = new ThreadLocal<>();
 
         ReadYourWritesTransactionAwareCache(Cache targetCache) {
             super(targetCache);
         }
 
+        private Cache lookupStore() {
+            return DaoCacheSupport.lookupStore(getTargetCache(), invalidationGeneration);
+        }
+
         long currentInvalidationGeneration() {
-            return invalidationGeneration.get();
+            return invalidationGeneration;
         }
 
         long captureGeneration() {
             if (TransactionSynchronizationManager.isSynchronizationActive()) {
                 return getOrCreateSynchronization().baselineGenerationFor(this);
             }
-            return invalidationGeneration.get();
+            return invalidationGeneration;
         }
 
-        void clearLastMissGeneration() {
-            lastMissGeneration.remove();
+        private void rememberMiss(long generation) {
+            if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+                lastMissGeneration.set(generation);
+            }
         }
 
         void putWithGeneration(Object key, Object value, long expectedGeneration) {
@@ -280,7 +284,7 @@ public class CarlosTransactionAwareCacheManager extends TransactionAwareCacheMan
         private long consumeMissOrCurrentGeneration() {
             Long captured = lastMissGeneration.get();
             lastMissGeneration.remove();
-            if (captured != null) {
+            if (captured != null && !TransactionSynchronizationManager.isSynchronizationActive()) {
                 return captured;
             }
             return captureGeneration();
@@ -289,11 +293,11 @@ public class CarlosTransactionAwareCacheManager extends TransactionAwareCacheMan
         void putIfGenerationMatches(Object key, Object value, long expectedGeneration, boolean ifAbsent) {
             lock.readLock().lock();
             try {
-                if (invalidationGeneration.get() == expectedGeneration) {
+                if (invalidationGeneration == expectedGeneration) {
                     if (ifAbsent) {
-                        getTargetCache().putIfAbsent(key, value);
+                        lookupStore().putIfAbsent(key, value);
                     } else {
-                        getTargetCache().put(key, value);
+                        lookupStore().put(key, value);
                     }
                 }
             } finally {
@@ -304,7 +308,7 @@ public class CarlosTransactionAwareCacheManager extends TransactionAwareCacheMan
         void clearWithWriteLock() {
             lock.writeLock().lock();
             try {
-                invalidationGeneration.incrementAndGet();
+                invalidationGeneration = INVALIDATION_SEQUENCE.incrementAndGet();
                 getTargetCache().clear();
             } finally {
                 lock.writeLock().unlock();
@@ -314,7 +318,7 @@ public class CarlosTransactionAwareCacheManager extends TransactionAwareCacheMan
         boolean invalidateWithWriteLock() {
             lock.writeLock().lock();
             try {
-                invalidationGeneration.incrementAndGet();
+                invalidationGeneration = INVALIDATION_SEQUENCE.incrementAndGet();
                 return getTargetCache().invalidate();
             } finally {
                 lock.writeLock().unlock();
@@ -324,7 +328,7 @@ public class CarlosTransactionAwareCacheManager extends TransactionAwareCacheMan
         void evictWithWriteLock(Object key) {
             lock.writeLock().lock();
             try {
-                invalidationGeneration.incrementAndGet();
+                invalidationGeneration = INVALIDATION_SEQUENCE.incrementAndGet();
                 getTargetCache().evict(key);
             } finally {
                 lock.writeLock().unlock();
@@ -334,7 +338,7 @@ public class CarlosTransactionAwareCacheManager extends TransactionAwareCacheMan
         boolean evictIfPresentWithWriteLock(Object key) {
             lock.writeLock().lock();
             try {
-                invalidationGeneration.incrementAndGet();
+                invalidationGeneration = INVALIDATION_SEQUENCE.incrementAndGet();
                 return getTargetCache().evictIfPresent(key);
             } finally {
                 lock.writeLock().unlock();
@@ -347,9 +351,9 @@ public class CarlosTransactionAwareCacheManager extends TransactionAwareCacheMan
                 return null;
             }
             long gen = captureGeneration();
-            ValueWrapper wrapper = getTargetCache().get(key);
+            ValueWrapper wrapper = lookupStore().get(key);
             if (wrapper == null) {
-                lastMissGeneration.set(gen);
+                rememberMiss(gen);
             } else {
                 lastMissGeneration.remove();
             }
@@ -362,13 +366,13 @@ public class CarlosTransactionAwareCacheManager extends TransactionAwareCacheMan
                 return null;
             }
             long gen = captureGeneration();
-            ValueWrapper wrapper = getTargetCache().get(key);
-            if (wrapper == null) {
-                lastMissGeneration.set(gen);
-                return null;
+            T value = lookupStore().get(key, type);
+            if (value == null) {
+                rememberMiss(gen);
+            } else {
+                lastMissGeneration.remove();
             }
-            lastMissGeneration.remove();
-            return getTargetCache().get(key, type);
+            return value;
         }
 
         @Override
@@ -382,7 +386,7 @@ public class CarlosTransactionAwareCacheManager extends TransactionAwareCacheMan
                 }
             }
             long gen = captureGeneration();
-            ValueWrapper existing = getTargetCache().get(key);
+            ValueWrapper existing = lookupStore().get(key);
             if (existing != null) {
                 return (T) existing.get();
             }
@@ -401,7 +405,7 @@ public class CarlosTransactionAwareCacheManager extends TransactionAwareCacheMan
             if (isDirtyInCurrentTransaction(getName())) {
                 return null;
             }
-            return getTargetCache().retrieve(key);
+            return lookupStore().retrieve(key);
         }
 
         @Override
@@ -409,7 +413,24 @@ public class CarlosTransactionAwareCacheManager extends TransactionAwareCacheMan
             if (isDirtyInCurrentTransaction(getName())) {
                 return valueLoader.get();
             }
-            return getTargetCache().retrieve(key, valueLoader);
+            // A future may complete after rollback or on another thread. Never
+            // delegate an unguarded async fill to the backing store.
+            Cache store = lookupStore();
+            long generation = captureGeneration();
+            ValueWrapper cached = store.get(key);
+            if (cached != null) {
+                @SuppressWarnings("unchecked")
+                T value = (T) cached.get();
+                return CompletableFuture.completedFuture(value);
+            }
+            CompletableFuture<T> loaded = valueLoader.get();
+            if (TransactionSynchronizationManager.isSynchronizationActive() || store != getTargetCache()) {
+                return loaded;
+            }
+            return loaded.thenApply(value -> {
+                putIfGenerationMatches(key, value, generation, true);
+                return value;
+            });
         }
 
         @Override
@@ -425,7 +446,7 @@ public class CarlosTransactionAwareCacheManager extends TransactionAwareCacheMan
             }
             long gen = consumeMissOrCurrentGeneration();
             if (TransactionSynchronizationManager.isSynchronizationActive()) {
-                ValueWrapper existing = getTargetCache().get(key);
+                ValueWrapper existing = lookupStore().get(key);
                 if (existing != null) {
                     return existing;
                 }
@@ -434,8 +455,8 @@ public class CarlosTransactionAwareCacheManager extends TransactionAwareCacheMan
             }
             lock.readLock().lock();
             try {
-                if (invalidationGeneration.get() == gen) {
-                    return getTargetCache().putIfAbsent(key, value);
+                if (invalidationGeneration == gen) {
+                    return lookupStore().putIfAbsent(key, value);
                 }
                 return null;
             } finally {
@@ -458,7 +479,6 @@ public class CarlosTransactionAwareCacheManager extends TransactionAwareCacheMan
             lastMissGeneration.remove();
             if (TransactionSynchronizationManager.isSynchronizationActive()) {
                 getOrCreateSynchronization().recordEvict(this, key);
-                return false;
             }
             return evictIfPresentWithWriteLock(key);
         }
@@ -477,8 +497,9 @@ public class CarlosTransactionAwareCacheManager extends TransactionAwareCacheMan
         public boolean invalidate() {
             lastMissGeneration.remove();
             if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                // Spring uses invalidate() for beforeInvocation. Clear immediately,
+                // then again on commit to discard any fills during the write.
                 getOrCreateSynchronization().recordClear(this);
-                return false;
             }
             return invalidateWithWriteLock();
         }

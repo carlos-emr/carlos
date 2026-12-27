@@ -47,6 +47,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.interceptor.SimpleKey;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -163,9 +164,9 @@ public class PropertyDaoImpl extends AbstractDaoImpl<Property> implements Proper
     @SuppressWarnings("unchecked")
     public List<Property> findByNameAndProvider(String propertyName, String providerNo) {
         Cache cache = propCache();
-        String cacheKey = null;
+        SimpleKey cacheKey = null;
         if (cache != null && propertyName != null && providerNo != null) {
-            cacheKey = BY_NAME_PROV_PREFIX + propertyName + "\u0000" + providerNo;
+            cacheKey = new SimpleKey(BY_NAME_PROV_PREFIX, propertyName, providerNo);
             Cache.ValueWrapper wrapper = cache.get(cacheKey);
             if (wrapper != null) {
                 return copyList((List<Property>) wrapper.get());
