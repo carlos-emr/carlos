@@ -221,7 +221,8 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
     }
 
     private void whenWithdrawalFails() {
-        org.mockito.Mockito.when(smartRevocation.revokeByProviderNo("siteadmin6860", "PROVIDER_OR_ROLE_CHANGED"))
+        org.mockito.Mockito.when(smartRevocation.revokeByProviderNos(
+                List.of("686003", "siteadmin6860"), "PROVIDER_OR_ROLE_CHANGED"))
                 .thenThrow(new IllegalStateException("withdrawal failed"));
     }
 

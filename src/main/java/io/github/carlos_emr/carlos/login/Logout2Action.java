@@ -221,7 +221,6 @@ public class Logout2Action extends ActionSupport {
         String oneIdHandleSnapshot = null;
         String oneIdAdditionalHandleSnapshot = null;
         Integer actorSecurityNo = null;
-        boolean registeredSession = false;
 
         // Invalidate session and log logout event if session exists
         if (session != null) {
@@ -253,8 +252,6 @@ public class Logout2Action extends ActionSupport {
                 }
             }
 
-            registeredSession = session.getAttribute(
-                    io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE) instanceof Integer;
             PendingMfaChallenges.clearFromSession(session);
             // ALWAYS invalidate local session immediately before any DB or broker calls.
             session.invalidate();
@@ -298,12 +295,6 @@ public class Logout2Action extends ActionSupport {
         }
 
         request.setAttribute("logoutCompleted", Boolean.TRUE);
-
-        // Invalidation already ran OscarSessionListener for registered sessions. Legacy
-        // sessions without a registry key need the same last-session check here.
-        if (actorSecurityNo != null && !registeredSession) {
-            io.github.carlos_emr.carlos.web.OscarSessionListener.revokeSmartGrantsIfLastSession(actorSecurityNo);
-        }
 
         // Only resolve ONE ID logout orchestration when the departed session actually held a ONE ID grant.
         if (oneIdHandleSnapshot != null) {

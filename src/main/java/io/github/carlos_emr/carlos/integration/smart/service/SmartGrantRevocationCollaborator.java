@@ -35,6 +35,7 @@ import jakarta.persistence.LockModeType;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.IntSupplier;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -58,6 +59,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class SmartGrantRevocationCollaborator {
 
     private static final int MAX_LOCK_RETRY_ATTEMPTS = 3;
+    private static final int PROVIDER_BATCH_SIZE = 500;
     private static final SecureRandom BACKOFF_RANDOM = new SecureRandom();
 
     private final SmartFeatureAvailability availability;
@@ -157,6 +159,31 @@ public class SmartGrantRevocationCollaborator {
     }
 
     /**
+     * Withdraws launches and grants for a role change in bounded batches. All batches join
+     * the privilege write transaction so a failure rolls back the entire change.
+     *
+     * @param providerNos sorted, distinct provider numbers including the direct privilege target
+     * @param reason non-PHI revocation reason token
+     * @return number of revoked SMART authorization rows
+     */
+    public int revokeByProviderNos(List<String> providerNos, String reason) {
+        if (providerNos.isEmpty()) {
+            return 0;
+        }
+        return executeRevocationWithRetry(() -> {
+            Instant now = clock.instant();
+            String reasonCode = safeReason(reason);
+            int revoked = 0;
+            for (int start = 0; start < providerNos.size(); start += PROVIDER_BATCH_SIZE) {
+                List<String> batch = providerNos.subList(start, Math.min(start + PROVIDER_BATCH_SIZE, providerNos.size()));
+                launchContextDao.invalidateByProviderNos(batch, now);
+                revoked += authorizationDao.revokeByProviderNos(batch, reasonCode, now);
+            }
+            return revoked;
+        });
+    }
+
+    /**
      * Revokes all SMART authorizations and launch handles tied to a specific ONE ID browser grant id.
      *
      * @param oneIdBrowserGrantId Long {@code oneid_browser_grant.id}
@@ -239,20 +266,24 @@ public class SmartGrantRevocationCollaborator {
     }
 
     /**
-     * Invalidates unconsumed EHR launch handles and revokes session-bound (non-{@code offline_access})
-     * SMART authorizations for a clinician login upon explicit CARLOS logout or session expiration.
+     * Withdraws this browser's launches and non-offline grants. Another node may still
+     * hold a live session for the same account, so never infer ownership from security_no.
      *
-     * @param securityNo Integer CARLOS {@code security.security_no}
-     * @return int number of revoked SMART authorization rows
+     * @param grantIds grant identifiers issued during this session
+     * @param launchHashes digests of the session's launch handles
+     * @return number of revoked authorizations
      */
-    public int revokeNativeSessionOnLogout(Integer securityNo) {
-        if (securityNo == null) {
+    public int revokeSessionOnLogout(List<String> grantIds, List<String> launchHashes) {
+        if (grantIds.isEmpty() && launchHashes.isEmpty()) {
             return 0;
         }
         return executeRevocationWithRetry(() -> {
             Instant now = clock.instant();
-            launchContextDao.invalidateBySecurityNo(securityNo, now);
-            return authorizationDao.revokeNonOfflineBySecurityNo(securityNo, "CLINICIAN_LOGOUT", now);
+            if (!launchHashes.isEmpty()) {
+                launchContextDao.invalidateByTokenHashes(launchHashes, now);
+            }
+            return grantIds.isEmpty() ? 0
+                    : authorizationDao.revokeNonOfflineByGrantIds(grantIds, "CLINICIAN_LOGOUT", now);
         });
     }
 

@@ -1,0 +1,99 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.integration.smart.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpSession;
+
+class SmartSessionBindingUnitTest {
+    @Test
+    void shouldDenyRegistration_whenSessionIsMissingOrExpiresDuringIssuance() {
+        var session = new MockHttpSession();
+        var binding = SmartSessionBinding.forSession(session);
+        assertThat(SmartSessionBinding.forSession(session)).isSameAs(binding);
+        assertThat(binding.isLive()).isTrue();
+        session.invalidate();
+
+        assertThat(binding.isLive()).isFalse();
+        assertThatThrownBy(() -> binding.trackLaunch("digest")).isInstanceOf(SmartProtocolException.class);
+        assertThatThrownBy(() -> binding.trackGrant("grant")).isInstanceOf(SmartProtocolException.class);
+        assertThatThrownBy(() -> SmartSessionBinding.forSession(null)).isInstanceOf(SmartProtocolException.class);
+        assertThatThrownBy(() -> SmartSessionBinding.forSession(session))
+                .isInstanceOfSatisfying(SmartProtocolException.class, failure -> {
+                    assertThat(failure.getHttpStatus()).isEqualTo(401);
+                    assertThat(failure.getErrorCode()).isEqualTo("access_denied");
+                });
+    }
+
+    @Test
+    void shouldRetainCleanupIdentifiers_whenContainerRestoresSession() throws Exception {
+        var original = SmartSessionBinding.forSession(new MockHttpSession());
+        original.trackLaunch("digest");
+        original.trackGrant("grant");
+        var bytes = new ByteArrayOutputStream();
+        try (var out = new ObjectOutputStream(bytes)) {
+            out.writeObject(original);
+        }
+
+        var restored = new MockHttpSession();
+        try (var in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+            restored.setAttribute(SmartSessionBinding.class.getName(), in.readObject());
+        }
+        var binding = SmartSessionBinding.forSession(restored);
+        var revoker = mock(SmartGrantRevocationCollaborator.class);
+        try (var spring = mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(SmartGrantRevocationCollaborator.class)).thenReturn(revoker);
+            restored.invalidate();
+            verify(revoker).revokeSessionOnLogout(List.of("grant"), List.of("digest"));
+            verifyNoMoreInteractions(revoker);
+        }
+        assertThat(binding.isLive()).isFalse();
+    }
+
+    @Test
+    void shouldWithdrawOnlyOutstandingLaunches_whenSessionExpiresBeforeConsent() {
+        var session = new MockHttpSession();
+        var binding = SmartSessionBinding.forSession(session);
+        binding.trackLaunch("digest");
+        var revoker = mock(SmartGrantRevocationCollaborator.class);
+        try (var spring = mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(SmartGrantRevocationCollaborator.class)).thenReturn(revoker);
+            session.invalidate();
+            verify(revoker).revokeSessionOnLogout(List.of(), List.of("digest"));
+            verifyNoMoreInteractions(revoker);
+        }
+        assertThat(binding.isLive()).isFalse();
+    }
+
+    @Test
+    void shouldInvalidateLocalGrant_evenWhenPersistentCleanupFails() {
+        var session = new MockHttpSession();
+        var binding = SmartSessionBinding.forSession(session);
+        binding.trackGrant("grant");
+        var revoker = mock(SmartGrantRevocationCollaborator.class);
+        when(revoker.revokeSessionOnLogout(List.of("grant"), List.of())).thenThrow(new IllegalStateException());
+        try (var spring = mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(SmartGrantRevocationCollaborator.class)).thenReturn(revoker);
+            session.invalidate();
+            verify(revoker).revokeSessionOnLogout(List.of("grant"), List.of());
+        }
+        assertThat(binding.isLive()).isFalse();
+    }
+}

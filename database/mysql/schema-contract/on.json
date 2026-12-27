@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "f30139aec6453f630b783964541f5fbebdc28a9bee05e203fb404969675cb411",
+ "migration_sha256": "23d6f375118d25da2b7ec388d706b99c2cee2424c32f1c3c501abe1e756c0a7c",
  "province": "on",
  "schema": {
   "checks": [
@@ -22315,6 +22315,18 @@
    ],
    [
     "demographic",
+    "fhir_hin",
+    "varchar(20)",
+    "YES",
+    "NULL",
+    "VIRTUAL GENERATED, INVISIBLE",
+    "utf8mb4",
+    "utf8mb4_bin",
+    "regexp_replace(`hin`,'(?-i)[^0-9A-Za-z]','')",
+    62
+   ],
+   [
+    "demographic",
     "first_name",
     "varchar(50)",
     "NO",
@@ -29887,6 +29899,18 @@
    ],
    [
     "ereferral_request",
+    "needs_in_person_visit",
+    "tinyint(1)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    18
+   ],
+   [
+    "ereferral_request",
     "payload_json",
     "mediumtext",
     "YES",
@@ -29956,6 +29980,18 @@
     "utf8mb4_general_ci",
     null,
     8
+   ],
+   [
+    "ereferral_request",
+    "status_after_correction",
+    "varchar(32)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    19
    ],
    [
     "ereferral_request",
@@ -145080,6 +145116,17 @@
     1,
     1,
     "chart_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "demographic",
+    "idx_demographic_fhir_hin",
+    1,
+    1,
+    "fhir_hin",
     "A",
     null,
     "BTREE",

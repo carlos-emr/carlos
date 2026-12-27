@@ -40,7 +40,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
@@ -58,23 +57,74 @@ class SmartReferralDaoMariaDbIntegrationTest {
     private static final String LEGACY = "db/migration/on/V1.0.59.90__smart_ereferral_econsult_foundation.sql";
     private static final String COMMON = "db/migration/common/V1.0.59.96__smart_fhir_common_foundation.sql";
 
-    private static JdbcTemplate legacySchema(IsolatedJpaTestDatabase database) {
+    private static JdbcTemplate baseSchema(IsolatedJpaTestDatabase database) {
         var jdbc = new JdbcTemplate(database.dataSource());
+        jdbc.execute("CREATE TABLE demographic (demographic_no INT PRIMARY KEY, hin VARCHAR(20), hc_type VARCHAR(20))"
+                + " CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci");
         jdbc.execute("CREATE TABLE secObjectName (objectName VARCHAR(100), description VARCHAR(100), orgapplicable INT)");
         jdbc.execute("CREATE TABLE secObjPrivilege (roleUserGroup VARCHAR(100), objectName VARCHAR(100), "
                 + "privilege VARCHAR(16), priority INT, provider_no VARCHAR(16))");
+        return jdbc;
+    }
+
+    private static JdbcTemplate legacySchema(IsolatedJpaTestDatabase database) {
+        var jdbc = baseSchema(database);
         new ResourceDatabasePopulator(new ClassPathResource(LEGACY)).execute(database.dataSource());
         return jdbc;
     }
 
+    @Test
+    void shouldPreserveRemovedAdminGrant_whenUpgradingOntario() throws Exception {
+        try (var database = new IsolatedJpaTestDatabase("smart_grant_keep")) {
+            var jdbc = legacySchema(database);
+            assertThat(jdbc.update("DELETE FROM secObjPrivilege WHERE roleUserGroup='admin' AND objectName='_admin.smart'"))
+                    .isOne();
+            new ResourceDatabasePopulator(new ClassPathResource(COMMON)).execute(database.dataSource());
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM secObjPrivilege WHERE objectName='_admin.smart'",
+                    Integer.class)).isZero();
+        }
+    }
+
+    @Test
+    void shouldPreserveVisitDecisions_whenUpgradingOntarioAndReapplying() throws Exception {
+        try (var database = new IsolatedJpaTestDatabase("smart_visit")) {
+            var jdbc = legacySchema(database);
+            jdbc.update("INSERT INTO ereferral_request (fhir_service_request_id, demographic_no, provider_no, "
+                    + "workflow_kind, status, task_status, created_at) "
+                    + "VALUES ('fake-sr', 1001, '999998', 'EREFERRAL', 'completed', 'completed', NOW(3))");
+            var migration = new ResourceDatabasePopulator(new ClassPathResource(COMMON));
+            migration.execute(database.dataSource());
+            assertThat(jdbc.queryForMap("SELECT status, status_after_correction FROM ereferral_request"))
+                    .containsEntry("status", "completed").containsEntry("status_after_correction", null);
+            assertThat(jdbc.queryForObject("SELECT needs_in_person_visit FROM ereferral_request", Boolean.class))
+                    .isFalse();
+
+            jdbc.update("UPDATE ereferral_request SET needs_in_person_visit=1, status='data-correction-pending', "
+                    + "status_after_correction='on-hold' WHERE fhir_service_request_id='fake-sr'");
+            migration.execute(database.dataSource());
+            assertThat(jdbc.queryForObject("SELECT needs_in_person_visit FROM ereferral_request", Boolean.class))
+                    .isTrue();
+            assertThat(jdbc.queryForMap("SELECT status, task_status, status_after_correction FROM ereferral_request"))
+                    .containsEntry("status", "data-correction-pending")
+                    .containsEntry("status_after_correction", "on-hold")
+                    .containsEntry("task_status", "completed");
+        }
+    }
+
+    @Test
+    void shouldSeedAdminGrantOnce_whenInstallingSharedSmart() throws Exception {
+        try (var database = new IsolatedJpaTestDatabase("smart_seed_grant")) {
+            var jdbc = baseSchema(database);
+            var migration = new ResourceDatabasePopulator(new ClassPathResource(COMMON));
+            migration.execute(database.dataSource());
+            migration.execute(database.dataSource());
+            assertThat(jdbc.queryForObject("SELECT privilege FROM secObjPrivilege "
+                    + "WHERE roleUserGroup='admin' AND objectName='_admin.smart'", String.class)).isEqualTo("x");
+        }
+    }
+
     @ParameterizedTest
-    @CsvSource({
-            "https://clinic.example/FHIR/R4, false",
-            "https://clinic.example/fhir/r4, true",
-            "HTTPS://Clinic.example/Carlos/fhir/r4, true",
-            "HtTpS://Clinic.example/Carlos/fhir/R4, false",
-            "http://clinic.example/fhir/r4, false"
-    })
+    @SmartIssuerCases
     void shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(
             String issuer, boolean canonical) throws Exception {
         try (var database = new IsolatedJpaTestDatabase("smart_upgrade")) {
@@ -84,8 +134,32 @@ class SmartReferralDaoMariaDbIntegrationTest {
             assertThat(jdbc.queryForObject("SELECT smart_enabled FROM fhir_smart_config", Boolean.class))
                     .isEqualTo(canonical);
             assertThat(jdbc.queryForObject("SELECT fhir_base_url FROM fhir_smart_config", String.class))
-                    .isEqualTo(canonical ? issuer : null);
+                    .isEqualTo(canonical ? issuer.replaceFirst("/$", "") : null);
             assertThat(jdbc.queryForObject("SELECT fhir_base_url FROM ereferral_config", String.class)).isEqualTo(issuer);
+        }
+    }
+
+    @Test
+    void shouldUseTheHealthCardIndex_forExactAndOntarioPrefixSearches() throws Exception {
+        try (var database = new IsolatedJpaTestDatabase("smart_health_card")) {
+            var jdbc = legacySchema(database);
+            jdbc.update("INSERT INTO demographic SELECT seq, LPAD(seq, 10, '0'), 'ON' FROM seq_1_to_1024");
+            jdbc.update("INSERT INTO demographic VALUES (1025, '0123-456 789 AB', ' ca-on ')");
+            new ResourceDatabasePopulator(new ClassPathResource(COMMON)).execute(database.dataSource());
+
+            assertThat(jdbc.queryForMap("EXPLAIN SELECT * FROM demographic WHERE fhir_hin=?"
+                            + " ORDER BY demographic_no", "0123456789AB"))
+                    .containsEntry("key", "idx_demographic_fhir_hin")
+                    .containsEntry("type", "ref");
+            assertThat(jdbc.queryForMap("EXPLAIN SELECT * FROM demographic WHERE fhir_hin LIKE ? ESCAPE '!'"
+                            + " AND UPPER(TRIM(hc_type)) IN ('ON', 'CA-ON') ORDER BY demographic_no", "0123456789%"))
+                    .containsEntry("key", "idx_demographic_fhir_hin")
+                    .containsEntry("type", "range");
+            assertThat(jdbc.queryForObject("SELECT hin FROM demographic WHERE fhir_hin=?", String.class, "0123456789AB"))
+                    .isEqualTo("0123-456 789 AB");
+            jdbc.update("UPDATE demographic SET hin = 'AB/123.45' WHERE demographic_no=1025");
+            assertThat(jdbc.queryForObject("SELECT demographic_no FROM demographic WHERE fhir_hin=?",
+                    Integer.class, "AB12345")).isEqualTo(1025);
         }
     }
 

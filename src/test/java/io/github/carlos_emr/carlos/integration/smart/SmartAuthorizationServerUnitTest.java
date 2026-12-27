@@ -43,6 +43,7 @@ import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
@@ -138,6 +139,9 @@ class SmartAuthorizationServerUnitTest {
     private static final Instant NOW = Instant.parse("2026-12-21T12:00:00Z");
 
     private SmartPlatformConfigDao configDao;
+    private DemographicDao patients;
+    private DemographicMergedDao mergedPatients;
+    private Demographic demo;
     private SmartClientDao clientDao;
     private SmartLaunchContextDao launchContextDao;
     private SmartAuthorizationDao authorizationDao;
@@ -185,6 +189,7 @@ class SmartAuthorizationServerUnitTest {
         cfg.setAccessTokenTtlSeconds(900);
         cfg.setRefreshTokenTtlSeconds(28800);
         when(configDao.findSingleton()).thenReturn(Optional.of(cfg));
+        when(configDao.findSingletonForReadLock()).thenReturn(Optional.of(cfg));
 
         clientEcKey = new ECKeyGenerator(Curve.P_384).keyID("fake-client-kid-1").generate();
         SmartClient client = new SmartClient();
@@ -307,6 +312,11 @@ class SmartAuthorizationServerUnitTest {
             return count;
         });
 
+        patients = mock(DemographicDao.class);
+        mergedPatients = mock(DemographicMergedDao.class);
+        demo = new Demographic();
+        demo.setDemographicNo(1001);
+        when(patients.getDemographicById(1001)).thenReturn(demo);
         when(securityInfoManager.hasPrivilege(any(), eq(SmartPrivileges.DEMOGRAPHIC), eq("r"), eq((String) null)))
                 .thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq(SmartPrivileges.DEMOGRAPHIC), eq("r"), eq("1001")))
@@ -320,8 +330,12 @@ class SmartAuthorizationServerUnitTest {
                 configDao, clientDao, launchContextDao, authorizationDao,
                 jwtVerifier, idTokenIssuer, directOneIdVerifier, new SmartOriginValidator(),
                 securityInfoManager, null, fixedClock);
+        authService.setDemographicDao(patients);
+        authService.setDemographicMergedDao(mergedPatients);
         launchService = new SmartEhrLaunchService(
                 configDao, launchContextDao, securityInfoManager, null, fixedClock);
+        launchService.setDemographicDao(patients);
+        launchService.setDemographicMergedDao(mergedPatients);
     }
 
     @Test
@@ -418,8 +432,9 @@ class SmartAuthorizationServerUnitTest {
                 .contains("context-ehr-patient").doesNotContain("context-ehr-encounter");
     }
 
-    @Test
-    void shouldPreserveOtherDeviceGrant_whenExplicitLogoutEndsOneOfTwoRegisteredSessions() throws Exception {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldPreserveOtherDeviceGrant_whenOtherSessionIsLocalOrRemote(boolean local) throws Exception {
         var sessions = new io.github.carlos_emr.carlos.managers.UserSessionManagerImpl();
         var first = fakeClinician(42, "999998");
         var second = fakeClinician(42, "999998");
@@ -449,8 +464,12 @@ class SmartAuthorizationServerUnitTest {
                     io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService.class))
                     .thenReturn(mock(io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService.class));
             sessions.registerUserSession(42, departing);
-            sessions.registerUserSession(42, second.getSession());
+            if (local) {
+                sessions.registerUserSession(42, second.getSession());
+            }
             String firstToken = issueSessionToken(first, "first");
+            var firstGrant = authService.authenticateBearerToken(firstToken, "first-active").grantId();
+            var firstLaunchHashes = List.copyOf(launchesByHash.keySet());
             String secondToken = issueSessionToken(second, "second");
             org.apache.struts2.ActionContext.of().bind();
             org.apache.struts2.ServletActionContext.setRequest(request);
@@ -458,8 +477,9 @@ class SmartAuthorizationServerUnitTest {
             new io.github.carlos_emr.carlos.login.Logout2Action().logout();
 
             assertThat(departing.isInvalid()).isTrue();
-            assertThat(sessions.getRegisteredSession(42)).isSameAs(second.getSession());
-            org.mockito.Mockito.verifyNoInteractions(revoker);
+            assertThat(sessions.getRegisteredSession(42)).isSameAs(local ? second.getSession() : null);
+            verify(revoker).revokeSessionOnLogout(List.of(firstGrant), firstLaunchHashes);
+            org.mockito.Mockito.verifyNoMoreInteractions(revoker);
             assertThatThrownBy(() -> authService.authenticateBearerToken(firstToken, "first-ended"))
                     .isInstanceOfSatisfying(SmartProtocolException.class, ex -> assertThat(ex.getHttpStatus()).isEqualTo(401));
             assertThat(authService.authenticateBearerToken(secondToken, "second-active").securityNo()).isEqualTo(42);
@@ -468,7 +488,9 @@ class SmartAuthorizationServerUnitTest {
             if (!departing.isInvalid()) {
                 sessions.unregisterUserSession(42, departing);
             }
-            sessions.unregisterUserSession(42, second.getSession());
+            if (local) {
+                sessions.unregisterUserSession(42, second.getSession());
+            }
             second.getSession().invalidate();
         }
     }
@@ -496,15 +518,12 @@ class SmartAuthorizationServerUnitTest {
         var oneId = mock(OneIdGrantEnforcementService.class);
         assertThat(new SmartDirectOneIdVerifier(region, oneId).verify(77L).valid()).isFalse();
         var policy = new FhirR4ResourcePolicy(region, referralConfig);
-        var patients = mock(DemographicDao.class);
-        var demo = new Demographic();
-        demo.setDemographicNo(1001);
-        demo.setHcType("BC");
+        demo.setHcType("CA-BC");
         demo.setHin("9991112222");
         demo.setLastName("FAKE-Patient");
-        when(patients.getDemographicById(1001)).thenReturn(demo);
         var rest = new FhirR4RestService(policy, patients, null, null, referrals, null, null,
                 securityInfoManager, null);
+        rest.setDemographicMergedDao(mergedPatients);
         var admin = new SmartAdminService(configDao, clientDao, signingKeyDao, envelopeService,
                 new SmartOriginValidator(), securityInfoManager, null, fixedClock);
         var filter = new FhirSmartProtocolFilter(authService, admin, List.of(
@@ -608,6 +627,13 @@ class SmartAuthorizationServerUnitTest {
         assertThat(rest.searchResources(userScoped, "Patient",
                 Map.of("identifier", root + "on-patient-hcn|999-111 2222"),
                 BASE_FHIR_URL, "corr-bc-other-issuer", false).getEntry()).isEmpty();
+        demo.setHcType("CA-ON");
+        String onSystem = root + "on-patient-hcn";
+        assertThat(get(filter, "/Patient/1001", bearer).getContentAsString()).contains(onSystem).doesNotContain(bcSystem);
+        assertThat(rest.searchResources(userScoped, "Patient", Map.of("identifier", onSystem + "|9991112222"),
+                BASE_FHIR_URL, "corr-on-formatted", false).getEntry()).hasSize(1);
+        assertThat(rest.searchResources(userScoped, "Patient", Map.of("identifier", bcSystem + "|9991112222"),
+                BASE_FHIR_URL, "corr-on-other-issuer", false).getEntry()).isEmpty();
         assertThat(get(filter, "/Patient/1002", bearer).getStatus()).isEqualTo(403);
         assertThat(get(filter, "/Task/123", bearer).getStatus()).isEqualTo(404);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(false);
@@ -660,12 +686,18 @@ class SmartAuthorizationServerUnitTest {
     void shouldResolveCanadianIssuers_withoutDefaultingUnknownCardsToOntario() {
         assertThat(CanadianIdentifierSystems.forHealthCardType("ON"))
                 .contains("https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-patient-hcn");
+        assertThat(CanadianIdentifierSystems.forHealthCardType(" ca-on "))
+                .isEqualTo(CanadianIdentifierSystems.forHealthCardType("ON"));
         for (String code : List.of("ab", "bc", "mb", "nb", "nl", "ns", "nt", "nu", "pe", "qc", "sk", "yt")) {
             assertThat(CanadianIdentifierSystems.forHealthCardType(code))
                     .contains("https://fhir.infoway-inforoute.ca/NamingSystem/ca-" + code + "-patient-healthcare-id");
+            assertThat(CanadianIdentifierSystems.forHealthCardType("CA-" + code))
+                    .isEqualTo(CanadianIdentifierSystems.forHealthCardType(code));
         }
         assertThat(CanadianIdentifierSystems.forHealthCardType(null)).isEmpty();
-        assertThat(CanadianIdentifierSystems.forHealthCardType("XX")).isEmpty();
+        for (String unknown : List.of("XX", "CA-XX", "US-ON", "CA-CA-ON", "CA-")) {
+            assertThat(CanadianIdentifierSystems.forHealthCardType(unknown)).isEmpty();
+        }
         assertThat(CanadianIdentifierSystems.forPractitionerType(" MD ", false)).isEmpty();
         assertThat(CanadianIdentifierSystems.forPractitionerType("CPSBC", false))
                 .contains("https://fhir.infoway-inforoute.ca/NamingSystem/ca-bc-license-physician");
@@ -933,6 +965,8 @@ class SmartAuthorizationServerUnitTest {
                 configDao, clientDao, launchContextDao, authorizationDao,
                 replaySvc, jwtVerifier, new SmartIdTokenIssuer(signingKeyDao, envelopeService),
                 directOneIdVerifier, new SmartOriginValidator(), securityInfoManager, null, fixedClock);
+        svc.setDemographicDao(patients);
+        svc.setDemographicMergedDao(mergedPatients);
 
         LoggedInInfo staff = fakeClinician(42, "999998");
         var issuedLaunch = launchService.createEhrLaunch(staff, 1001, null, null, null, "corr-b1");

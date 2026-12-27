@@ -293,7 +293,7 @@ def strip_line_comments(text: str) -> str:
 _CREATE_RE = re.compile(
     r"create\s+table\s+(if\s+not\s+exists\s+)?`?(\w+)`?\s*\(", re.I)
 _DROP_RE = re.compile(r"drop\s+table\s+(?:if\s+exists\s+)?`?(\w+)`?", re.I)
-_ALTER_RE = re.compile(r"alter\s+table\s+`?(\w+)`?\s+", re.I)
+_ALTER_RE = re.compile(r"alter\s+table\s+(?:if\s+exists\s+)?`?(\w+)`?\s+", re.I)
 _RENAME_RE = re.compile(r"rename\s+table\s+`?(\w+)`?\s+to\s+`?(\w+)`?", re.I)
 _INSERT_RE = re.compile(
     r"insert\s+(ignore\s+)?into\s+`?(\w+)`?[^;]*?values\s*", re.I)

@@ -22,6 +22,20 @@
 -- Common SMART platform. Preserve Ontario registrations, keys and outstanding grants.
 -- The definitions include the two indexes added in ON V1.0.59.91.
 
+-- Match the FHIR Patient projection without scanning the clinic for each identifier.
+-- Disable case folding inside the pattern so only ASCII letters/digits survive, even
+-- with a case-insensitive source collation. Preserve legacy SELECT * and INSERT shapes.
+ALTER TABLE demographic
+    ADD COLUMN IF NOT EXISTS fhir_hin VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin
+        GENERATED ALWAYS AS (REGEXP_REPLACE(hin, '(?-i)[^0-9A-Za-z]', '')) VIRTUAL INVISIBLE,
+    ADD INDEX IF NOT EXISTS idx_demographic_fhir_hin (fhir_hin);
+
+-- Ontario only. Retain a visit request across Task updates and the latest
+-- workflow status while a correction is waiting for clinician review.
+ALTER TABLE IF EXISTS ereferral_request
+    ADD COLUMN IF NOT EXISTS needs_in_person_visit TINYINT(1) NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS status_after_correction VARCHAR(32) DEFAULT NULL;
+
 CREATE TABLE IF NOT EXISTS `fhir_smart_client` (
     `id` BIGINT NOT NULL AUTO_INCREMENT,
     `client_id` VARCHAR(128) NOT NULL,
@@ -220,6 +234,9 @@ CREATE TABLE IF NOT EXISTS `fhir_smart_audit_log` (
 -- Backfill only the effective Ontario switch when a canonical HTTPS /fhir/r4 fhir_base_url is configured.
 -- A previously disabled platform or non-canonical/blank issuer must never become enabled on upgrade.
 -- Match the HTTPS scheme without regard to case, but keep the route case-sensitive under Ontario's collation.
+-- Validate the authority separately from the path so a malformed port cannot be part of the hostname.
+-- Accept DNS labels, public IPv4 and bracketed global unicast IPv6. Keep nonempty URI path segments,
+-- rejecting dot traversal, invalid percent escapes and controls as in SmartOriginValidator.
 SET @smart_backfill = IF(
     EXISTS (SELECT 1 FROM information_schema.tables
             WHERE table_schema = DATABASE() AND table_name = 'ereferral_config'),
@@ -236,9 +253,30 @@ SET @smart_backfill = IF(
      FROM (
         SELECT id, enabled, smart_enabled, access_token_ttl_seconds, refresh_token_ttl_seconds,
                lastUpdateUser, lastUpdateDate,
-               CASE WHEN BINARY TRIM(fhir_base_url) REGEXP ''^(?i:https)://[^[:space:]/?#@]+(/[^[:space:]?#]*)?/fhir/r4/?$''
+               CASE WHEN TRIM(fhir_base_url) REGEXP ''(?-i)^(?i:https)://[^/]+(/([A-Za-z0-9._~!$&''''()+,;=:@-]|%[0-9A-Fa-f]{2}|[^[:ascii:][:cntrl:][:space:]])+)*/fhir/r4/?$''
+                    AND BINARY TRIM(fhir_base_url) NOT REGEXP ''[[:cntrl:]]|[.][.]|/[.]/|%2[eE]''
+                    AND (issuer_port = '''' OR CAST(issuer_port AS UNSIGNED) BETWEEN 1 AND 65535)
+                    AND (
+                        (BINARY issuer_host REGEXP ''^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?[.])*[A-Za-z]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?[.]?$''
+                         AND LOWER(issuer_host) NOT REGEXP ''^0x|(^|[.])(localhost|local|internal)[.]?$'')
+                        OR (IS_IPV4(issuer_host) AND issuer_host NOT REGEXP CONCAT(
+                            ''(^|[.])0[0-9]|^(0|10|127|22[4-9]|2[3-5][0-9]|169[.]254|192[.](0[.][02]|168)|'',
+                            ''100[.](6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])|172[.](1[6-9]|2[0-9]|3[01])|'',
+                            ''198[.](1[89]|51[.]100)|203[.]0[.]113)[.]''))
+                        OR (issuer_host LIKE ''[%]'' AND HEX(INET6_ATON(
+                            SUBSTRING(issuer_host, 2, CHAR_LENGTH(issuer_host) - 2)))
+                            REGEXP ''^(?!2002|20010000|20010DB8)[23][0-9A-F]{31}$'')
+                    )
                     THEN TRIM(TRAILING ''/'' FROM TRIM(fhir_base_url)) ELSE NULL END AS issuer
-        FROM ereferral_config WHERE id = 1
+        FROM (
+            SELECT legacy.*,
+                   REGEXP_REPLACE(authority, '':[0-9]{1,5}$'', '''') AS issuer_host,
+                   SUBSTRING(REGEXP_SUBSTR(authority, '':[0-9]{1,5}$''), 2) AS issuer_port
+            FROM (
+                SELECT config.*, SUBSTRING_INDEX(SUBSTRING(TRIM(fhir_base_url), 9), ''/'', 1) AS authority
+                FROM ereferral_config config WHERE id = 1
+            ) AS legacy
+        ) AS parsed
      ) AS legacy_config
      WHERE NOT EXISTS (SELECT 1 FROM fhir_smart_config WHERE id = 1)',
     'DO 0');
@@ -250,12 +288,18 @@ INSERT INTO fhir_smart_config (id, lastUpdateUser, lastUpdateDate)
 SELECT 1, 'SYSTEM', UTC_TIMESTAMP(3)
 WHERE NOT EXISTS (SELECT 1 FROM fhir_smart_config WHERE id = 1);
 
+-- Ontario already provisioned this object in V1.0.59.90. An absent grant on an
+-- existing object may be an intentional local policy. Only seed a new installation.
+SET @smart_new_admin_object = NOT EXISTS (
+    SELECT 1 FROM secObjectName WHERE objectName = '_admin.smart'
+);
+
 INSERT INTO secObjectName (objectName, description, orgapplicable)
 SELECT '_admin.smart', 'SMART-on-FHIR v2.0 client and signing key administration', '0'
-WHERE NOT EXISTS (SELECT 1 FROM secObjectName WHERE objectName = '_admin.smart');
+WHERE @smart_new_admin_object;
 
 INSERT INTO secObjPrivilege (roleUserGroup, objectName, privilege, priority, provider_no)
 SELECT 'admin', '_admin.smart', 'x', 0, '999998'
-WHERE NOT EXISTS (
-    SELECT 1 FROM secObjPrivilege WHERE roleUserGroup = 'admin' AND objectName = '_admin.smart'
+WHERE @smart_new_admin_object AND NOT EXISTS (
+    SELECT 1 FROM secObjPrivilege WHERE objectName = '_admin.smart'
 );

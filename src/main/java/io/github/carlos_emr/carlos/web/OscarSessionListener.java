@@ -34,7 +34,6 @@ import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.exception.UserSessionNotFoundException;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
 import io.github.carlos_emr.carlos.fax.action.Fax2Action;
-import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.login.PendingMfaChallenges;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
 import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
@@ -50,8 +49,6 @@ import jakarta.servlet.http.HttpSessionEvent;
 import jakarta.servlet.http.HttpSessionListener;
 
 public class OscarSessionListener implements HttpSessionListener {
-
-    private static final String SMART_REVOCATION_BEAN = "smartGrantRevocationCollaborator";
 
     @Override
     public void sessionCreated(HttpSessionEvent se) {
@@ -99,12 +96,9 @@ public class OscarSessionListener implements HttpSessionListener {
         if (userSecurityCode != null) {
             try {
                 UserSessionManager userSessionManager = SpringUtils.getBean(UserSessionManager.class);
-                try {
-                    userSessionManager.unregisterUserSession(userSecurityCode, session);
-                } catch (UserSessionNotFoundException e) {
-                    MiscUtils.getLogger().warn("Failed to unregister session on destroy: {}", e.getMessage());
-                }
-                revokeSmartGrantsIfLastSession(userSecurityCode);
+                userSessionManager.unregisterUserSession(userSecurityCode, session);
+            } catch (UserSessionNotFoundException e) {
+                MiscUtils.getLogger().warn("Failed to unregister session on destroy: {}", e.getMessage());
             } catch (RuntimeException e) {
                 MiscUtils.getLogger().error("Unexpected error unregistering destroyed session {}",
                         sessionRef, e);
@@ -126,27 +120,6 @@ public class OscarSessionListener implements HttpSessionListener {
         } catch (RuntimeException e) {
             MiscUtils.getLogger().error("Failed to remove note locks for destroyed session {}",
                     sessionRef, e);
-        }
-    }
-
-    /**
-     * Withdraws account-wide native grants only after the last registered session has ended.
-     * The departing session's own binding expires independently on invalidation.
-     *
-     * @param userSecurityCode security number of the signed-out account
-     */
-    public static void revokeSmartGrantsIfLastSession(Integer userSecurityCode) {
-        try {
-            if (SpringUtils.getBeanFactory() == null
-                    || !SpringUtils.getBeanFactory().containsBean(SMART_REVOCATION_BEAN)
-                    || SpringUtils.getBean(UserSessionManager.class).getRegisteredSession(userSecurityCode) != null) {
-                return;
-            }
-            SpringUtils.getBean(SmartGrantRevocationCollaborator.class)
-                    .revokeNativeSessionOnLogout(userSecurityCode);
-        } catch (RuntimeException e) {
-            MiscUtils.getLogger().warn(
-                    "Failed to revoke SMART grants after session ended: {}", e.getClass().getName());
         }
     }
 

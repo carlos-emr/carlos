@@ -152,7 +152,7 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
     }
 
     private static int parsePositiveInt(String raw) {
-        if (raw == null || raw.isBlank() || !raw.trim().matches("^[0-9]{1,9}$")) {
+        if (raw == null || raw.isBlank() || !raw.trim().matches("^[0-9]{1,10}$")) {
             return -1;
         }
         try {

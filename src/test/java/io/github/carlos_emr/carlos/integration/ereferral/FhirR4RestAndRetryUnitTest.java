@@ -30,10 +30,12 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -45,10 +47,15 @@ import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4RestEndpointDispatc
 import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4RestService;
 import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4ResourcePolicy;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageValidationException;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralOutboundRetryDeliveryHandler;
 import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralRetryWorkerService;
 import io.github.carlos_emr.carlos.integration.ereferral.schedule.EReferralRetryScheduler;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
@@ -63,9 +70,18 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.hl7.fhir.r4.model.Bundle;
+import org.hl7.fhir.r4.model.QuestionnaireResponse;
+import org.hl7.fhir.r4.model.Reference;
+import org.hl7.fhir.r4.model.ServiceRequest;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -81,6 +97,35 @@ import org.springframework.mock.web.MockHttpServletResponse;
 class FhirR4RestAndRetryUnitTest {
 
     private final Clock fixedClock = Clock.fixed(Instant.parse("2026-12-21T07:35:00Z"), ZoneOffset.UTC);
+
+    @ParameterizedTest
+    @ValueSource(ints = {1_000_000_000, Integer.MAX_VALUE})
+    void shouldReadSearchAndAuditPatients_withTenDigitChartNumbers(int demographicNo) {
+        String id = Integer.toString(demographicNo);
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(demographicNo);
+        DemographicDao demographics = mock(DemographicDao.class);
+        when(demographics.getDemographicById(demographicNo)).thenReturn(patient);
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), eq((String) null))).thenReturn(true);
+        when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), eq(id))).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), eq(demographicNo))).thenReturn(true);
+        SmartAuditService audit = mock(SmartAuditService.class);
+        var policy = new FhirR4ResourcePolicy(mock(SmartFeatureAvailability.class));
+        FhirR4RestService service = new FhirR4RestService(
+                policy, demographics, null, null, null, null, security, audit);
+        service.setDemographicMergedDao(mock(DemographicMergedDao.class));
+        var token = new SmartAuthorizationService.SmartPrincipal(
+                "g-1", "smart-app", "999998", 1, demographicNo, null, null, "user/Patient.rs", null, "NATIVE_MFA");
+
+        assertThat(service.readResource(token, "Patient", id, "corr-read").getIdElement().getIdPart()).isEqualTo(id);
+        assertThat(service.searchResources(token, "Patient", Map.of(),
+                null, "corr-default", false).getEntry()).hasSize(1);
+        assertThat(service.searchResources(token, "Patient", Map.of("_id", id),
+                null, "corr-search", false).getEntry()).hasSize(1);
+        verify(audit).record(eq("999998"), eq(demographicNo), eq("FHIR_SEARCH:Patient"),
+                any(), eq("smart-app"), eq("SUCCESS"), eq("corr-search"), eq(null));
+    }
 
     @Test
     void shouldServeFhirR4ReadAndPostSearch_enforcingPatientScopeIsolationAndRevoked410() throws Exception {
@@ -146,6 +191,7 @@ class FhirR4RestAndRetryUnitTest {
                 referralPolicy(onAvail), demoDao, provDao, mock(DocumentDao.class),
                 reqDao, mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class),
                 sec, null);
+        restService.setDemographicMergedDao(mock(DemographicMergedDao.class));
         FhirR4RestEndpointDispatcher dispatcher = new FhirR4RestEndpointDispatcher(restService);
 
         // Patient-scoped token bound to Patient A (1001)
@@ -183,7 +229,7 @@ class FhirR4RestAndRetryUnitTest {
 
         assertThat(restService.searchResources(patientAToken, "Patient", Map.of("_id", "1001"),
                 null, "corr-bound-id", false).getEntry()).hasSize(1);
-        for (String invalid : List.of("01001", "fake", "0", "999999999999")) {
+        for (String invalid : List.of("01001", "fake", "0", "2147483648", "999999999999")) {
             assertThat(restService.searchResources(patientAToken, "Patient", Map.of("_id", invalid),
                     null, "corr-invalid-id", false).getEntry()).isEmpty();
         }
@@ -221,6 +267,10 @@ class FhirR4RestAndRetryUnitTest {
                 revokedRead, new MockHttpServletResponse(), patientAToken, "/ServiceRequest/fake-sr-revoked", "corr-3"))
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(410));
+
+        patientA.setPatientStatus("MERGED");
+        assertThatThrownBy(() -> restService.readResource(patientAToken, "ServiceRequest", "fake-sr-revoked", "merged"))
+                .isInstanceOfSatisfying(SmartProtocolException.class, ex -> assertThat(ex.getHttpStatus()).isEqualTo(404));
 
         // 4. POST _search rejects non-form-urlencoded Content-Type with 415
         MockHttpServletRequest badCt = new MockHttpServletRequest("POST", "/carlos/fhir/r4/ServiceRequest/_search");
@@ -341,12 +391,107 @@ class FhirR4RestAndRetryUnitTest {
         assertThat(second.getNextRetryAt()).isEqualTo(start.plusSeconds(140));
     }
 
+    @Nested
+    class LegacyQuestionnaireResponses {
+        private static final String BASE = "https://emr.example.test/carlos/fhir/r4";
+        private static final String LEGACY = "https://partner.example.test/Questionnaire/legacy";
+        private static final String INTAKE = "https://partner.example.test/Questionnaire/intake";
+        private final SmartAuthorizationService.SmartPrincipal patient = new SmartAuthorizationService.SmartPrincipal(
+                "g-qr", "smart-app", "999998", 1, 1001, null, null, "patient/QuestionnaireResponse.rs", null, "NATIVE_MFA");
+        private FhirR4RestService rest;
+
+        @BeforeEach
+        void setUp() {
+            SmartFeatureAvailability availability = mock(SmartFeatureAvailability.class);
+            when(availability.isOntarioBillingRegion()).thenReturn(true);
+            DemographicDao demographics = mock(DemographicDao.class);
+            Demographic chart = new Demographic();
+            chart.setDemographicNo(1001);
+            when(demographics.getDemographicById(1001)).thenReturn(chart);
+            SecurityInfoManager security = mock(SecurityInfoManager.class);
+            when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+            when(security.hasPrivilege(any(), eq("_ereferral"), eq("r"), eq((String) null))).thenReturn(true);
+            when(security.hasPrivilege(any(), eq("_ereferral"), eq("r"), eq("1001"))).thenReturn(true);
+            when(security.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
+
+            EReferralRequest parent = new EReferralRequest();
+            parent.setId(20L);
+            parent.setDemographicNo(1001);
+            EReferralRequestDao requests = mock(EReferralRequestDao.class);
+            when(requests.find(20L)).thenReturn(parent);
+            when(requests.searchActive(eq(1001), eq(null), eq(null), eq(null), eq(null), eq(0), anyInt()))
+                    .thenReturn(List.of(parent));
+
+            var legacy = new EReferralQuestionnaireResponse();
+            legacy.setFhirQrId("fake-legacy");
+            legacy.setEreferralRequestId(20L);
+            legacy.setQuestionnaireUrl(LEGACY);
+            legacy.setStatus("completed");
+            legacy.setResponseJson("{");
+            var intake = new EReferralQuestionnaireResponse();
+            intake.setFhirQrId("fake-intake");
+            intake.setEreferralRequestId(20L);
+            intake.setQuestionnaireUrl(INTAKE);
+            intake.setStatus("completed");
+            intake.setResponseJson("""
+                    {"resourceType":"QuestionnaireResponse","status":"completed","questionnaire":"%s",
+                     "item":[{"linkId":"reason","answer":[{"valueString":"fake answer"}]}]}
+                    """.formatted(INTAKE));
+            EReferralQuestionnaireResponseDao responses = mock(EReferralQuestionnaireResponseDao.class);
+            when(responses.findByFhirQrId("fake-legacy")).thenReturn(Optional.of(legacy));
+            when(responses.findByEReferralRequestId(20L)).thenReturn(List.of(legacy, intake));
+            rest = new FhirR4RestService(referralPolicy(availability), demographics, null, null,
+                    requests, null, responses, security, null);
+            rest.setDemographicMergedDao(mock(DemographicMergedDao.class));
+        }
+
+        @Test
+        void shouldReturnMatchingAnswersWhenAnUnrelatedResponseIsMalformed() {
+            var results = rest.searchResources(patient, "QuestionnaireResponse",
+                    Map.of("questionnaire", INTAKE), BASE, "corr-intake");
+            assertThat(results.getEntry()).hasSize(1);
+            var intake = (QuestionnaireResponse) results.getEntryFirstRep().getResource();
+            assertThat(intake.getIdElement().getIdPart()).isEqualTo("fake-intake");
+            assertThat(intake.getItemFirstRep().getAnswerFirstRep().getValueStringType().getValue())
+                    .isEqualTo("fake answer");
+        }
+
+        @Test
+        void shouldSearchByProjectedStatusWhenACompletedResponseIsMalformed() {
+            var completed = rest.searchResources(patient, "QuestionnaireResponse",
+                    Map.of("status", "completed"), BASE, "corr-completed");
+            assertThat(completed.getEntry()).extracting(entry -> entry.getResource().getIdElement().getIdPart())
+                    .containsExactly("fake-intake");
+            var errors = rest.searchResources(patient, "QuestionnaireResponse",
+                    Map.of("status", "entered-in-error"), BASE, "corr-errors");
+            assertThat(errors.getEntry()).hasSize(1);
+            assertLegacyMetadataOnly((QuestionnaireResponse) errors.getEntryFirstRep().getResource());
+        }
+
+        @Test
+        void shouldReadOnlyMetadataWhenAStoredResponseIsMalformed() {
+            assertLegacyMetadataOnly((QuestionnaireResponse) rest.readResource(
+                    patient, "QuestionnaireResponse", "fake-legacy", "corr-read"));
+        }
+
+        private void assertLegacyMetadataOnly(QuestionnaireResponse response) {
+            assertThat(response.getIdElement().getIdPart()).isEqualTo("fake-legacy");
+            assertThat(response.getQuestionnaire()).isEqualTo(LEGACY);
+            assertThat(response.getSubject().getReference()).isEqualTo("Patient/1001");
+            assertThat(response.getStatus()).isEqualTo(QuestionnaireResponse.QuestionnaireResponseStatus.ENTEREDINERROR);
+            assertThat(response.getItem()).isEmpty();
+        }
+    }
+
     @Test
     void shouldEnforceDocumentReferenceOwnershipFailClosedGuardsAndServeAll13FhirTypes() throws Exception {
         SmartFeatureAvailability onAvail = mock(SmartFeatureAvailability.class);
         when(onAvail.isOntarioBillingRegion()).thenReturn(true);
 
         DemographicDao demoDao = mock(DemographicDao.class);
+        Demographic chart = new Demographic();
+        chart.setDemographicNo(1001);
+        when(demoDao.getDemographicById(1001)).thenReturn(chart);
         ProviderDao provDao = mock(ProviderDao.class);
         DocumentDao docDao = mock(DocumentDao.class);
         io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao ctlDocDao =
@@ -433,6 +578,7 @@ class FhirR4RestAndRetryUnitTest {
 
         FhirR4RestService rest = new FhirR4RestService(
                 referralPolicy(onAvail), demoDao, provDao, docDao, ctlDocDao, clinicDao, reqDao, commDao, qrDao, sec, null);
+        rest.setDemographicMergedDao(mock(DemographicMergedDao.class));
         rest.setPatientLabRoutingDao(mock(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class));
         rest.setQueueDocumentLinkDao(mock(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class));
 
@@ -455,6 +601,11 @@ class FhirR4RestAndRetryUnitTest {
                 .contains("\"DocumentReference\"")
                 .contains("Patient/1001");
 
+        chart.setPatientStatus("MERGED");
+        assertThatThrownBy(() -> rest.readResource(pat1001, "DocumentReference", "501", "corr-merged"))
+                .isInstanceOfSatisfying(SmartProtocolException.class, ex -> assertThat(ex.getHttpStatus()).isEqualTo(404));
+        chart.setPatientStatus("AC");
+
         // B2: orphan Communication / QuestionnaireResponse -> 404 fail closed
         assertThatThrownBy(() -> rest.readResource(pat1001, "Communication", "fake-orphan-comm", "corr-oc"))
                 .isInstanceOf(SmartProtocolException.class)
@@ -462,6 +613,22 @@ class FhirR4RestAndRetryUnitTest {
         assertThatThrownBy(() -> rest.readResource(pat1001, "QuestionnaireResponse", "fake-orphan-qr", "corr-oqr"))
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(404));
+
+        // Legacy local references are projected as entered-in-error, regardless of the stored status.
+        qrRow.setResponseJson("""
+                {"resourceType":"QuestionnaireResponse","status":"completed","author":{"reference":"#fake-local"}}
+                """);
+        assertThat(rest.searchResources(pat1001, "QuestionnaireResponse", Map.of("status", "completed"),
+                "https://emr.example.test/carlos/fhir/r4", "corr-completed").getEntry()).isEmpty();
+        assertThat(rest.searchResources(pat1001, "QuestionnaireResponse", Map.of("status", "entered-in-error"),
+                "https://emr.example.test/carlos/fhir/r4", "corr-legacy").getEntry()).hasSize(1);
+        qrRow.setQuestionnaireUrl("#intake");
+        assertThat(rest.searchResources(pat1001, "QuestionnaireResponse", Map.of("questionnaire", "#intake"),
+                "https://emr.example.test/carlos/fhir/r4", "corr-fragment").getEntry()).isEmpty();
+        String canonical = "https://partner.example.test/Questionnaire/intake";
+        qrRow.setQuestionnaireUrl(canonical);
+        assertThat(rest.searchResources(pat1001, "QuestionnaireResponse", Map.of("questionnaire", canonical),
+                "https://emr.example.test/carlos/fhir/r4", "corr-external").getEntry()).hasSize(1);
 
         // B2 + M-6: #3903 chart access revoked after consent -> denied immediately with uniform 404 anti-oracle!
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(false);
@@ -558,6 +725,16 @@ class FhirR4RestAndRetryUnitTest {
             assertThat(visible).extracting(EReferralRequest::getFhirServiceRequestId)
                     .containsExactly("fake-sr-1001");
 
+            when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("2147483647"))).thenReturn(true);
+            when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq("2147483647"))).thenReturn(true);
+            when(sec.isAllowedAccessToPatientRecord(any(), eq(Integer.MAX_VALUE))).thenReturn(true);
+            wqAction.setDemographicNo("2147483647");
+            assertThat(wqAction.execute()).isEqualTo("success");
+            verify(reqDao).findByDemographicNo(Integer.MAX_VALUE, 50);
+            wqAction.setDemographicNo("2147483648");
+            wqAction.execute();
+            assertThat(wqResp.getStatus()).isEqualTo(400);
+
             // M4: SendEReferralMessage2Action stages outbound EReferralMessageLog when directMessagingEnabled
             EReferralConfig cfg = new EReferralConfig();
             cfg.setId(1);
@@ -651,8 +828,9 @@ class FhirR4RestAndRetryUnitTest {
         revokedRow.setRevoked(true);
         when(reqDao.findByFhirServiceRequestId("fake-sr-rev")).thenReturn(Optional.of(revokedRow));
 
-        var retryHandler = new io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralOutboundRetryDeliveryHandler(
-                transport, cfgDao, reqDao, mock(EReferralCommunicationDao.class));
+        var retryHandler = new EReferralOutboundRetryDeliveryHandler(
+                transport, cfgDao, reqDao, mock(EReferralCommunicationDao.class),
+                mock(EReferralDirectMessagingService.class));
         EReferralMessageLog revLog = new EReferralMessageLog();
         revLog.setMessageHeaderId("mh-rev-1");
         revLog.setEventCode("notify-update-process-request");
@@ -661,6 +839,94 @@ class FhirR4RestAndRetryUnitTest {
         assertThat(revOutcome.delivered()).isFalse();
         assertThat(revOutcome.httpStatus()).isEqualTo(410);
         verify(transport, never()).redeliverViaDirectPartnerWithoutLogging(any(), any(), any(), any());
+    }
+
+    @Nested
+    class ReconciliationRetry {
+        private final EReferralOutboundTransport transport = mock(EReferralOutboundTransport.class);
+        private final EReferralDirectMessagingService messaging = mock(EReferralDirectMessagingService.class);
+        private final EReferralConfig config = new EReferralConfig();
+        private final EReferralRequest referral = new EReferralRequest();
+        private final EReferralMessageLog notification = new EReferralMessageLog();
+        private EReferralOutboundRetryDeliveryHandler handler;
+
+        @BeforeEach
+        void stageNotification() {
+            config.setEnabled(true);
+            config.setDirectMessagingEnabled(true);
+            config.setFhirBaseUrl("https://emr.example.test/carlos/fhir/r4");
+            config.setPccgEndpointUrl("https://pccg.example.test/fhir/r4/$process-message");
+            EReferralConfigDao configs = mock(EReferralConfigDao.class);
+            when(configs.findSingleton()).thenReturn(Optional.of(config));
+
+            referral.setFhirServiceRequestId("fake-sr-reconciled");
+            referral.setDemographicNo(1001);
+            referral.setStatus("active");
+            EReferralRequestDao requests = mock(EReferralRequestDao.class);
+            when(requests.findByFhirServiceRequestId(referral.getFhirServiceRequestId()))
+                    .thenReturn(Optional.of(referral));
+
+            notification.setMessageHeaderId("mh-rec-fake");
+            notification.setEventCode(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST.getCode());
+            notification.setDirection(EReferralMessageLog.DIRECTION_OUTBOUND);
+            notification.setServiceRequestRef(referral.getFhirServiceRequestId());
+            notification.setCorrelationId("corr-reconciliation");
+            notification.setOutcome(EReferralMessageLog.OUTCOME_RETRY_PENDING);
+            handler = new EReferralOutboundRetryDeliveryHandler(
+                    transport, configs, requests, mock(EReferralCommunicationDao.class), messaging);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"rejected", "completed", "entered-in-error", "data-correction-pending"})
+        void shouldSkipReconciliation_whenLaterStatusSupersedesNotification(String status) {
+            referral.setStatus(status);
+
+            var outcome = handler.attemptRedelivery(notification);
+
+            assertThat(outcome.delivered()).isFalse();
+            assertThat(outcome.httpStatus()).isEqualTo(409);
+            assertThat(outcome.errorCategory()).isEqualTo("RECONCILIATION_SUPERSEDED");
+            verifyNoInteractions(transport);
+        }
+
+        @Test
+        void shouldRejectReconciliation_whenSubjectCannotBeVerified() {
+            when(messaging.verifiedReconciliationSubject(referral, config)).thenThrow(
+                    new EReferralMessageValidationException(
+                            422, "invariant", "PATIENT_SUBJECT_MISMATCH", "Cannot verify reconciliation subject"));
+
+            var outcome = handler.attemptRedelivery(notification);
+
+            assertThat(outcome.delivered()).isFalse();
+            assertThat(outcome.httpStatus()).isEqualTo(422);
+            assertThat(outcome.errorCategory()).isEqualTo("PATIENT_SUBJECT_MISMATCH");
+            verify(messaging).verifiedReconciliationSubject(referral, config);
+            verifyNoInteractions(transport);
+        }
+
+        @Test
+        void shouldPreserveUnknownStatus_whenDeliveringReconciliation() {
+            referral.setStatus("unknown");
+            var subject = new Reference().setType("Patient");
+            subject.getIdentifier().setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue("9991112222");
+            when(messaging.verifiedReconciliationSubject(referral, config)).thenReturn(subject);
+            when(transport.redeliverViaDirectPartnerWithoutLogging(any(), any(), any(), any())).thenReturn(
+                    new EReferralOutboundTransport.DeliveryResult(true, 200, notification.getMessageHeaderId(),
+                            notification.getCorrelationId(), null, null, false));
+
+            var outcome = handler.attemptRedelivery(notification);
+
+            assertThat(outcome.delivered()).isTrue();
+            var sent = ArgumentCaptor.forClass(Bundle.class);
+            verify(transport).redeliverViaDirectPartnerWithoutLogging(any(), any(), sent.capture(), any());
+            var request = sent.getValue().getEntry().stream()
+                    .map(Bundle.BundleEntryComponent::getResource)
+                    .filter(ServiceRequest.class::isInstance)
+                    .map(ServiceRequest.class::cast)
+                    .findFirst().orElseThrow();
+            assertThat(request.getStatus()).isEqualTo(ServiceRequest.ServiceRequestStatus.UNKNOWN);
+            assertThat(request.getSubject().getIdentifier().getValue()).isEqualTo("9991112222");
+        }
     }
 
     @Test
@@ -717,8 +983,9 @@ class FhirR4RestAndRetryUnitTest {
                 new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport.WireResponse(
                         503, "{\"resourceType\":\"OperationOutcome\"}"));
 
-        var realHandler = new io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralOutboundRetryDeliveryHandler(
-                realTransport, cfgDao, reqDao, mock(EReferralCommunicationDao.class));
+        var realHandler = new EReferralOutboundRetryDeliveryHandler(
+                realTransport, cfgDao, reqDao, mock(EReferralCommunicationDao.class),
+                mock(EReferralDirectMessagingService.class));
         var worker = new EReferralRetryWorkerService(onAvail, cfgDao, msgLogDao, null, fixedClock);
         worker.setRetryDeliveryHandler(realHandler);
 
@@ -834,12 +1101,13 @@ class FhirR4RestAndRetryUnitTest {
                     true, 200, "mh-ok", "corr", null, null, false);
         });
 
-        var handler = new io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralOutboundRetryDeliveryHandler(
-                transport, cfgDao, reqDao, commDao);
+        var handler = new EReferralOutboundRetryDeliveryHandler(
+                transport, cfgDao, reqDao, commDao, mock(EReferralDirectMessagingService.class));
 
         assertThat(handler.attemptRedelivery(persistedLogs.get(0)).delivered()).isTrue();
         assertThat(handler.attemptRedelivery(persistedLogs.get(1)).delivered()).isTrue();
-        assertThat(sentPayloads).hasSize(2);
+        assertThat(sentPayloads).hasSize(2).allSatisfy(payload -> assertThat(payload)
+                .contains("ServiceRequest/fake-sr-multi-comm").doesNotContain("Patient/1001"));
         assertThat(sentPayloads.get(0))
                 .contains("FAKE first outbound note")
                 .doesNotContain("FAKE second outbound note")
@@ -894,10 +1162,15 @@ class FhirR4RestAndRetryUnitTest {
         when(reqDao.searchActive(1001, "active", null, null, "EXT-OLD-150", 120, 2))
                 .thenReturn(List.of(olderMatch1, olderMatch2));
 
+        DemographicDao patients = mock(DemographicDao.class);
+        Demographic chart = new Demographic();
+        chart.setDemographicNo(1001);
+        when(patients.getDemographicById(1001)).thenReturn(chart);
         FhirR4RestService rest = new FhirR4RestService(
-                referralPolicy(onAvail), mock(DemographicDao.class), mock(ProviderDao.class), mock(DocumentDao.class),
+                referralPolicy(onAvail), patients, mock(ProviderDao.class), mock(DocumentDao.class),
                 reqDao, mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class),
                 sec, null);
+        rest.setDemographicMergedDao(mock(DemographicMergedDao.class));
         FhirR4RestEndpointDispatcher dispatcher = new FhirR4RestEndpointDispatcher(rest);
 
         SmartAuthorizationService.SmartPrincipal userToken = new SmartAuthorizationService.SmartPrincipal(

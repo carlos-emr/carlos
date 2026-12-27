@@ -41,18 +41,21 @@ import io.github.carlos_emr.carlos.integration.smart.model.SmartSigningKey;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceException;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.AfterEach;
@@ -111,6 +114,7 @@ class SmartSecurityPersistenceIntegrationTest {
                 .addAnnotatedClass(SmartSigningKey.class)
                 .addAnnotatedClass(SmartJtiReplay.class)
                 .addAnnotatedClass(SmartLaunchContext.class)
+                .addAnnotatedClass(SmartPlatformConfig.class)
                 .setProperty("hibernate.hbm2ddl.auto", "create-drop")
                 .setProperty("hibernate.show_sql", "false");
         cfg.getProperties().put("hibernate.connection.datasource", ds);
@@ -203,6 +207,45 @@ class SmartSecurityPersistenceIntegrationTest {
     }
 
     @Test
+    void shouldInvalidateInFlightLaunch_whenAdminDisablesSmart() throws Exception {
+        var settings = wireDao(new SmartPlatformConfigDao(), em1);
+        var adminSettings = wireDao(new SmartPlatformConfigDao(), em2);
+        var adminLaunches = wireDao(new SmartLaunchContextDao(), em2);
+        var config = new SmartPlatformConfig();
+        config.setSmartEnabled(true);
+        config.setFhirBaseUrl("https://emr.example.test/fhir/r4");
+        config.setLastUpdateUser("999998");
+        config.setLastUpdateDate(T0);
+        inTx(em1, () -> settings.saveOrUpdate(config));
+        em1.clear();
+
+        SmartLaunchContext launch = buildLaunch("FAKE-overlap", null);
+        CountDownLatch disabling = new CountDownLatch(1);
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            em1.getTransaction().begin();
+            try {
+                var current = settings.findSingletonForReadLock().orElseThrow();
+                assertThat(current.isSmartEnabled()).isTrue();
+                assertThat(em1.getLockMode(current)).isEqualTo(LockModeType.PESSIMISTIC_READ);
+                var invalidated = executor.submit(() -> inTx(em2, () -> {
+                    disabling.countDown();
+                    adminSettings.findSingletonForUpdate().orElseThrow().setSmartEnabled(false);
+                    return adminLaunches.invalidateAll(T0.plusSeconds(1));
+                }));
+                assertThat(disabling.await(10, TimeUnit.SECONDS)).isTrue();
+                launchContextDao.persist(launch);
+                em1.getTransaction().commit();
+                assertThat(invalidated.get(10, TimeUnit.SECONDS)).isOne();
+            } finally {
+                if (em1.getTransaction().isActive()) {
+                    em1.getTransaction().rollback();
+                }
+            }
+        }
+        assertThat(inTx(em1, () -> launchContextDao.consumeAtomically(launch.getId(), T0.plusSeconds(2)))).isZero();
+    }
+
+    @Test
     void shouldRevokeNewGrant_whenConsentAlreadyConsumedItsLaunch() throws Exception {
         SmartLaunchContext launch = buildLaunch("FAKE-in-flight", "FAKE-client");
         inTx(em1, () -> {
@@ -242,6 +285,54 @@ class SmartSecurityPersistenceIntegrationTest {
         assertThat(grant.getStatus()).isEqualTo(SmartAuthorization.STATUS_REVOKED);
         assertThat(grant.getRevocationReason()).isEqualTo("ADMIN_SMART_REVOKE_ALL");
         assertThat(grant.getRevokedAt()).isEqualTo(T0);
+    }
+
+    @Test
+    void shouldCommitOrRollBackAllProviderBatchesWithThePrivilegeTransaction() {
+        var manager = new JpaTransactionManager(sessionFactory);
+        var tx = new TransactionTemplate(manager);
+        var em = SharedEntityManagerCreator.createSharedEntityManager(sessionFactory);
+        var revoker = new SmartGrantRevocationCollaborator(
+                new SmartFeatureAvailability(() -> "BC"), wireDao(new SmartAuthorizationDao(), em),
+                wireDao(new SmartLaunchContextDao(), em), Clock.fixed(T0.plusSeconds(5), ZoneOffset.UTC));
+        revoker.setTransactionManager(manager);
+        List<String> members = IntStream.range(100000, 100501).mapToObj(Integer::toString).toList();
+        List<String> targets = List.of(members.getFirst(), members.getLast());
+        String reason = "PROVIDER_OR_ROLE_CHANGED";
+        tx.executeWithoutResult(status -> {
+            for (String provider : List.of(members.getFirst(), members.getLast(), "999998")) {
+                var launch = buildLaunch("FAKE-launch-" + provider, "FAKE-client");
+                launch.setProviderNo(provider);
+                em.persist(launch);
+                em.persist(buildAuth("FAKE-grant-" + provider, "FAKE-client", 42, provider,
+                        SmartAuthorization.STATUS_ACTIVE, null, null, T0.plusSeconds(3600)));
+            }
+        });
+
+        tx.executeWithoutResult(status -> {
+            assertThat(revoker.revokeByProviderNos(members, reason)).isEqualTo(2);
+            status.setRollbackOnly();
+        });
+        for (String provider : targets) {
+            assertThat(launchContextDao.findByLaunchTokenHash("FAKE-launch-" + provider).orElseThrow().getConsumedAt())
+                    .isNull();
+            assertThat(authDao1.findByGrantId("FAKE-grant-" + provider).orElseThrow().getStatus())
+                    .isEqualTo(SmartAuthorization.STATUS_ACTIVE);
+        }
+
+        tx.executeWithoutResult(status -> assertThat(revoker.revokeByProviderNos(members, reason)).isEqualTo(2));
+        assertThat(revoker.revokeByProviderNos(members, "LATER_CHANGE")).isZero();
+        em1.clear();
+        for (String provider : targets) {
+            assertThat(launchContextDao.findByLaunchTokenHash("FAKE-launch-" + provider).orElseThrow().getConsumedAt())
+                    .isEqualTo(T0.plusSeconds(5));
+            var grant = authDao1.findByGrantId("FAKE-grant-" + provider).orElseThrow();
+            assertThat(grant.getStatus()).isEqualTo(SmartAuthorization.STATUS_REVOKED);
+            assertThat(grant.getRevocationReason()).isEqualTo(reason);
+        }
+        assertThat(launchContextDao.findByLaunchTokenHash("FAKE-launch-999998").orElseThrow().getConsumedAt()).isNull();
+        assertThat(authDao1.findByGrantId("FAKE-grant-999998").orElseThrow().getStatus())
+                .isEqualTo(SmartAuthorization.STATUS_ACTIVE);
     }
 
     @Test
@@ -300,19 +391,32 @@ class SmartSecurityPersistenceIntegrationTest {
             return null;
         });
 
-        // L-1: logout revokes session-bound grants (no refresh token) while keeping offline_access active.
+        // Same security account on two nodes. Only one browser is signing out.
+        SmartLaunchContext departing = buildLaunch("FAKE-departing", "FAKE-client-B");
+        SmartLaunchContext staying = buildLaunch("FAKE-staying", "FAKE-client-B");
+        departing.setSecurityNo(50);
+        staying.setSecurityNo(50);
+        inTx(em1, () -> {
+            launchContextDao.persist(departing);
+            launchContextDao.persist(staying);
+            return null;
+        });
         var revoker = new SmartGrantRevocationCollaborator(new SmartFeatureAvailability(() -> "BC"),
                 authDao1, launchContextDao, Clock.fixed(T0.plusSeconds(5), ZoneOffset.UTC));
-        assertThat(revoker.revokeNativeSessionOnLogout(null)).isZero();
-        int logoutRevoked = inTx(em1, () -> revoker.revokeNativeSessionOnLogout(50));
-        assertThat(logoutRevoked).isEqualTo(2);
+        assertThat(revoker.revokeSessionOnLogout(List.of(), List.of())).isZero();
+        int logoutRevoked = inTx(em1, () -> revoker.revokeSessionOnLogout(
+                List.of(clientASession.getGrantId(), clientAOffline.getGrantId()), List.of("FAKE-departing")));
+        assertThat(logoutRevoked).isEqualTo(1);
         em1.clear();
+        assertThat(launchContextDao.findByLaunchTokenHash("FAKE-departing").orElseThrow().getConsumedAt())
+                .isEqualTo(T0.plusSeconds(5));
+        assertThat(launchContextDao.findByLaunchTokenHash("FAKE-staying").orElseThrow().getConsumedAt()).isNull();
         SmartAuthorization loggedOut = authDao1.findByGrantId("FAKE-grant-a-sess").orElseThrow();
         assertThat(loggedOut.getStatus()).isEqualTo(SmartAuthorization.STATUS_REVOKED);
         assertThat(loggedOut.getRevocationReason()).isEqualTo("CLINICIAN_LOGOUT");
         assertThat(loggedOut.getLastUpdateDate()).isEqualTo(T0.plusSeconds(5));
         assertThat(authDao1.findByGrantId("FAKE-grant-b-sess").orElseThrow().getStatus())
-                .isEqualTo(SmartAuthorization.STATUS_REVOKED);
+                .isEqualTo(SmartAuthorization.STATUS_ACTIVE);
         assertThat(authDao1.findByGrantId("FAKE-grant-a-off").orElseThrow().getStatus())
                 .isEqualTo(SmartAuthorization.STATUS_ACTIVE);
 

@@ -161,6 +161,12 @@ public class ViewEReferralDetail2Action extends ActionSupport {
                     || securityInfoManager.hasPrivilegeReadOnly(
                         loggedInInfo, SmartPrivileges.EREFERRAL, SecurityInfoManager.WRITE, demoStr));
         request.setAttribute("ereferralCanWrite", Boolean.valueOf(canWrite));
+        request.setAttribute("ereferralCanSend", canWrite && entity.allowsMessaging());
+        boolean canTransition = canWrite && !entity.isRevoked() && entity.getStatus() != null;
+        request.setAttribute("ereferralCanConvert", canTransition
+                && EReferralRequest.WORKFLOW_ECONSULT.equals(entity.getWorkflowKind())
+                && !EReferralRequest.isTerminalStatus(entity.getStatus()));
+        request.setAttribute("ereferralCanReconcile", canTransition && entity.awaitsCorrection());
         return SUCCESS;
     }
 

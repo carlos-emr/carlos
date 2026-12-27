@@ -133,6 +133,7 @@
         <constructor-arg ref="smartClock"/>
         <property name="clientDao" ref="smartClientDao"/>
         <property name="caseManagementManager" ref="caseManagementManager"/>
+        <property name="demographicDao" ref="demographicDao"/>
         <property name="demographicMergedDao" ref="demographicMergedDaoImpl"/>
     </bean>
 
@@ -154,6 +155,7 @@
         <property name="accountLivenessResolver" ref="accountLivenessResolver"/>
         <property name="transactionManager" ref="transactionManager"/>
         <property name="caseManagementManager" ref="caseManagementManager"/>
+        <property name="demographicDao" ref="demographicDao"/>
         <property name="demographicMergedDao" ref="demographicMergedDaoImpl"/>
     </bean>
 

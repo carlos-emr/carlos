@@ -30,6 +30,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -82,11 +83,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
 /**
@@ -420,6 +424,11 @@ class Pr7562EReferralRemediationUnitTest {
         SmartFeatureAvailability onAvail = new SmartFeatureAvailability(() -> "ON");
         Clock clock = Clock.fixed(START, ZoneOffset.UTC);
 
+        var proxy = new ProxyFactory(new EReferralWorkflowService(
+                reqDao, cfgDao, msgLogDao, mock(SmartAuditService.class), clock));
+        proxy.addAdvice(new TransactionInterceptor(txMgr, new AnnotationTransactionAttributeSource()));
+        EReferralWorkflowService workflow = (EReferralWorkflowService) proxy.getProxy();
+
         MockHttpServletRequest postReq = new MockHttpServletRequest("POST", "/carlos/ereferral/convert");
         postReq.setContextPath("/carlos");
         postReq.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
@@ -431,28 +440,24 @@ class Pr7562EReferralRemediationUnitTest {
             MockHttpServletResponse r1 = new MockHttpServletResponse();
             ServletActionContext.setResponse(r1);
             ConvertEConsultToReferral2Action conv = new ConvertEConsultToReferral2Action(
-                    sec, onAvail, reqDao, null, clock);
-            conv.setConfigDao(cfgDao);
-            conv.setMessageLogDao(msgLogDao);
-            conv.setTransactionManager(txMgr);
+                    sec, onAvail, reqDao, workflow);
             conv.setServiceRequestId("FAKE-sr-mut");
             conv.execute();
             assertThat(r1.getStatus()).isEqualTo(303);
             assertThat(txCommits.get()).isEqualTo(1);
+            verify(reqDao).findByFhirServiceRequestIdForUpdate("FAKE-sr-mut");
             verify(msgLogDao, never()).persist(any());
 
             // ReconcileEReferralCorrection2Action runs locked TX and skips staging for non-https URL.
             MockHttpServletResponse r2 = new MockHttpServletResponse();
             ServletActionContext.setResponse(r2);
             ReconcileEReferralCorrection2Action rec = new ReconcileEReferralCorrection2Action(
-                    sec, onAvail, reqDao, null, clock);
-            rec.setConfigDao(cfgDao);
-            rec.setMessageLogDao(msgLogDao);
-            rec.setTransactionManager(txMgr);
+                    sec, onAvail, reqDao, workflow);
             rec.setServiceRequestId("FAKE-sr-mut");
             rec.execute();
             assertThat(r2.getStatus()).isEqualTo(303);
             assertThat(txCommits.get()).isEqualTo(2);
+            verify(reqDao, times(2)).findByFhirServiceRequestIdForUpdate("FAKE-sr-mut");
             verify(msgLogDao, never()).persist(any());
 
             // SendEReferralMessage2Action also skips staging for non-https URL.
@@ -478,6 +483,30 @@ class Pr7562EReferralRemediationUnitTest {
         } finally {
             ActionContext.clear();
         }
+    }
+
+    @Test
+    void shouldRejectWorkflowChangesWhenTheLockedReferralNoLongerMatchesTheAuthorizedChart() {
+        EReferralRequestDao requests = mock(EReferralRequestDao.class);
+        EReferralConfigDao config = mock(EReferralConfigDao.class);
+        EReferralMessageLogDao messages = mock(EReferralMessageLogDao.class);
+        SmartAuditService audit = mock(SmartAuditService.class);
+        var workflow = new EReferralWorkflowService(requests, config, messages, audit, Clock.fixed(START, ZoneOffset.UTC));
+        var original = new EReferralRequest();
+        original.setFhirServiceRequestId("FAKE-sr-mut");
+        original.setId(10L);
+        original.setDemographicNo(1001);
+        var locked = new EReferralRequest();
+        locked.setFhirServiceRequestId(original.getFhirServiceRequestId());
+        locked.setId(original.getId());
+        locked.setDemographicNo(2002);
+        when(requests.findByFhirServiceRequestIdForUpdate("FAKE-sr-mut")).thenReturn(Optional.of(locked));
+
+        assertThat(workflow.convertToReferral(original, "999998")).isFalse();
+        assertThat(workflow.reconcileCorrection(original, "999998")).isFalse();
+        verify(requests, never()).convertToReferralIfActive(any(), any(), any());
+        verify(requests, never()).reconcileCorrectionIfActive(any(), any(), any());
+        verifyNoInteractions(config, messages, audit);
     }
 
     @Test

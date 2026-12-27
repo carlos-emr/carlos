@@ -24,11 +24,8 @@ package io.github.carlos_emr.carlos.integration.smart.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nimbusds.jose.jwk.Curve;
-import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
-import com.nimbusds.jose.jwk.RSAKey;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartJwtAssertionVerifier;
@@ -74,7 +71,6 @@ public class SmartAdminService {
     private static final SecureRandom BACKOFF_RANDOM = new SecureRandom();
     private static final int MAX_INLINE_JWKS_BYTES = 256 * 1024;
     private static final int MAX_INLINE_JWKS_KEYS = 32;
-    private static final int MIN_RSA_BITS = 2048;
     private static final int MAX_REVOKE_RETRY_ATTEMPTS = 3;
 
     private final SmartPlatformConfigDao configDao;
@@ -171,7 +167,8 @@ public class SmartAdminService {
         if (revocationCollaborator != null) {
             if (wasEnabled && !enabled) {
                 revocationCollaborator.revokeAll("SMART_PLATFORM_DISABLED");
-            } else if (enabled && issuerChanged) {
+            } else if (issuerChanged) {
+                // An upgraded, disabled installation may still have live legacy offline grants.
                 revocationCollaborator.revokeAll("SMART_ISSUER_CHANGED");
             }
         }
@@ -222,8 +219,8 @@ public class SmartAdminService {
     }
 
     /**
-     * Registers or updates an enabled confidential SMART client after validating HTTPS redirect URIs,
-     * allowed scopes, and cryptographic credentials ({@code _admin.smart w}).
+     * Registers an enabled confidential SMART client or updates an existing registration
+     * without changing its enabled state ({@code _admin.smart w}).
      */
     @Transactional
     public SmartClient registerClient(
@@ -238,14 +235,13 @@ public class SmartAdminService {
             String allowedScopes) {
         return registerClient(
                 admin, clientId, displayName, authMethod, rawClientSecret,
-                jwksUri, jwksJson, redirectUris, allowedScopes, Boolean.TRUE);
+                jwksUri, jwksJson, redirectUris, allowedScopes, null);
     }
 
     /**
-     * Registers or updates a confidential SMART client with explicit {@code enabled} status,
-     * automatically revoking active grants and evicting cached remote JWKS for {@code clientId}
-     * whenever security-sensitive client configuration (enablement, credentials, redirect URIs, or
-     * allowed scopes) changes.
+     * Registers or updates a confidential SMART client. A null {@code enabled} preserves the
+     * locked registration's state and defaults to enabled for a new client. Changes to enablement,
+     * credentials, redirect URIs or allowed scopes revoke active grants and evict cached remote JWKS.
      */
     @Transactional
     public SmartClient registerClient(
@@ -437,21 +433,14 @@ public class SmartAdminService {
             if (keys.isEmpty() || keys.size() > MAX_INLINE_JWKS_KEYS) {
                 throw new SmartProtocolException(400, "invalid_request", "Inline JWKS must contain 1 to 32 public keys");
             }
-            boolean hasSupportedPublicKey = false;
-            for (JWK key : keys) {
-                if (key.isPrivate()) {
-                    throw new SmartProtocolException(
-                            400, "invalid_request", "Inline JWKS must contain public keys only");
-                }
-                if (key instanceof ECKey ecKey && Curve.P_384.equals(ecKey.getCurve())) {
-                    hasSupportedPublicKey = true;
-                } else if (key instanceof RSAKey rsaKey && rsaKey.size() >= MIN_RSA_BITS) {
-                    hasSupportedPublicKey = true;
-                }
-            }
-            if (!hasSupportedPublicKey) {
+            if (keys.stream().anyMatch(JWK::isPrivate)) {
                 throw new SmartProtocolException(
-                        400, "invalid_request", "Inline JWKS must include an ES384 (P-384) or RS384 (>= 2048-bit) public key");
+                        400, "invalid_request", "Inline JWKS must contain public keys only");
+            }
+            if (keys.stream().noneMatch(SmartJwtAssertionVerifier::supportsClientAssertion)) {
+                throw new SmartProtocolException(
+                        400, "invalid_request", "Inline JWKS must include a public key for verifying "
+                                + "ES384 (P-384) or RS384 (>= 2048-bit) signatures");
             }
         }
     }

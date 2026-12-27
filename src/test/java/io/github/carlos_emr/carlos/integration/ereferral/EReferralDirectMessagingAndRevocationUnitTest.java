@@ -33,8 +33,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
@@ -43,6 +45,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEven
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageValidationException;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
@@ -52,8 +55,8 @@ import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevoca
 import io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
-import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
-import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -66,6 +69,7 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import org.hl7.fhir.r4.model.Appointment;
+import org.hl7.fhir.r4.model.BooleanType;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.CodeableConcept;
 import org.hl7.fhir.r4.model.Coding;
@@ -85,6 +89,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -244,7 +250,13 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         chart.setHin(CANARY_HIN);
         demographics = mock(DemographicDao.class);
         when(demographics.getDemographicById(1001)).thenReturn(chart);
+        var platform = new SmartPlatformConfig();
+        platform.setFhirBaseUrl("https://emr.example.test/carlos/fhir/r4");
+        var settings = mock(SmartPlatformConfigDao.class);
+        when(settings.findSingleton()).thenReturn(Optional.of(platform));
+        messagingService.setSmartPlatformConfigDao(settings);
         messagingService.setDemographicDao(demographics);
+        messagingService.setDemographicMergedDao(mock(DemographicMergedDao.class));
     }
 
     private static Bundle addMessage(Patient patient) {
@@ -255,14 +267,22 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     }
 
     private void submit(Bundle bundle) {
+        submit(EReferralMessageBundleBuilder.encode(bundle));
+    }
+
+    private void submit(String rawJson) {
         var user = new SmartAuthorizationService.SmartPrincipal(
                 "grant", "client", "999998", 1, 1001, null, null,
                 "user/ServiceRequest.crus", null, "NATIVE_MFA");
-        messagingService.processInboundMessage(EReferralMessageBundleBuilder.encode(bundle), user, "corr-add");
+        messagingService.processInboundMessage(rawJson, user, "corr-add");
     }
 
     private void assertRejected(Bundle bundle, String category) {
-        assertThatThrownBy(() -> submit(bundle))
+        assertRejected(EReferralMessageBundleBuilder.encode(bundle), category);
+    }
+
+    private void assertRejected(String rawJson, String category) {
+        assertThatThrownBy(() -> submit(rawJson))
                 .isInstanceOfSatisfying(EReferralMessageValidationException.class, ex -> {
                     assertThat(ex.getHttpStatus()).isEqualTo(422);
                     assertThat(ex.getErrorCategory()).isEqualTo(category);
@@ -311,6 +331,52 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         ((ServiceRequest) bundle.getEntry().get(1).getResource()).setSubject(new Reference("Patient/1001")
                 .setIdentifier(new Identifier().setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue("2223334444")));
         assertRejected(bundle, "PATIENT_SUBJECT_MISMATCH");
+    }
+
+    private static List<Reference> unresolvablePatientSubjects() {
+        return List.of(
+                new Reference().setIdentifier(new Identifier().setSystem("urn:fake:mrn").setValue("FAKE-OTHER")),
+                new Reference().setDisplay("FAKE other patient"),
+                new Reference("Patient/1001").setType("Group"),
+                new Reference().setType("Group").setIdentifier(
+                        new Identifier().setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue(CANARY_HIN)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("unresolvablePatientSubjects")
+    void shouldRejectUnresolvableServiceRequestSubject_beforeSavingReferral(Reference subject) {
+        Bundle bundle = addMessage(buildFakePatient("1001"));
+        ((ServiceRequest) bundle.getEntry().get(1).getResource()).setSubject(subject);
+        assertRejected(bundle, "PATIENT_SUBJECT_MISMATCH");
+    }
+
+    @ParameterizedTest
+    @MethodSource("unresolvablePatientSubjects")
+    void shouldRejectUnresolvableQuestionnaireSubject_beforeRebinding(Reference subject) {
+        Bundle bundle = addMessage(buildFakePatient("1001"));
+        bundle.addEntry().setResource(buildFakeQr("other-qr").setSubject(subject));
+        assertRejected(bundle, "PATIENT_SUBJECT_MISMATCH");
+        assertThat(qrStore).isEmpty();
+    }
+
+    private static List<Reference> matchingPatientSubjects() {
+        return List.of(
+                new Reference().setType("Patient").setIdentifier(
+                        new Identifier().setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue(CANARY_HIN)),
+                new Reference("Patient/1001").setIdentifier(
+                        new Identifier().setSystem("urn:fake:mrn").setValue("FAKE-MRN")));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @MethodSource("matchingPatientSubjects")
+    void shouldBindQuestionnaireToChart_whenSubjectsAreAbsentOrResolved(Reference subject) {
+        Bundle bundle = addMessage(buildFakePatient("1001"));
+        ((ServiceRequest) bundle.getEntry().get(1).getResource()).setSubject(subject);
+        bundle.addEntry().setResource(buildFakeQr("fake-qr").setSubject(subject));
+        submit(bundle);
+        assertThat(requestStore.get("fake-sr").getDemographicNo()).isEqualTo(1001);
+        assertThat(qrStore.get("fake-qr").getResponseJson()).contains("Patient/1001", CANARY_QR_ANSWER);
     }
 
     @ParameterizedTest
@@ -391,6 +457,444 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         assertThat(msgLogStore).containsKey("mh-child");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"Task", "Appointment", "Communication"})
+    void shouldResolvePatientFromSmartIssuer_whenMessagingHasItsOwnSource(String kind) {
+        configDao.findSingleton().orElseThrow().setFhirBaseUrl("https://partner.example.test/messages");
+        addReferralForPatient("1001");
+        Bundle message = childMessage(kind, "https://emr.example.test/carlos/fhir/r4/Patient/1001");
+        var result = messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(message), "fake-client", "999998", 1001, "corr-child");
+        assertThat(msgLogStore).containsKey("mh-child");
+        assertThat(result.responseJson()).contains("https://partner.example.test/messages");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "https://EMR.EXAMPLE.TEST/carlos/fhir/r4/Patient/1001",
+            "https://emr.example.test:443/carlos/fhir/r4/Patient/1001"
+    })
+    void shouldRecognizeEquivalentLocalHttpsOrigin_forAbsolutePatient(String reference) {
+        addReferralForPatient("1001");
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(childMessage("Task", reference)),
+                "fake-client", "999998", 1001, "corr-child");
+        assertThat(msgLogStore).containsKey("mh-child");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "https://emr.example.test/Carlos/fhir/r4/Patient/1001",
+            "https://emr.example.test:8443/carlos/fhir/r4/Patient/1001",
+            "https://other@emr.example.test/carlos/fhir/r4/Patient/1001",
+            "http://emr.example.test/carlos/fhir/r4/Patient/1001"
+    })
+    void shouldRejectDifferentOriginOrPath_forAbsolutePatient(String reference) {
+        assertChildRejected(childMessage("Task", reference), "PATIENT_SUBJECT_MISMATCH");
+    }
+
+    @Test
+    void shouldRefuseMessagingUrlAsPatientBase_whenItDiffersFromSmartIssuer() {
+        configDao.findSingleton().orElseThrow().setFhirBaseUrl("https://partner.example.test/messages");
+        assertChildRejected(childMessage("Task", "https://partner.example.test/messages/Patient/1001"),
+                "PATIENT_SUBJECT_MISMATCH");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Task", "Appointment", "Communication"})
+    void shouldVerifyPartnerChartByCard_whenItsNumberDiffersFromOurs(String kind) {
+        addReferralForPatient("1001");
+        String remote = "https://source.example.test/fhir/r4/Patient/2002";
+        Bundle message = childMessage(kind, remote);
+        message.addEntry().setFullUrl(remote).setResource(buildFakePatient("2002"));
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(message), "fake-client", "999998", 1001, "corr-child");
+        assertThat(msgLogStore).containsKey("mh-child");
+        verify(demographics, never()).getDemographicById(2002);
+    }
+
+    private static Bundle orderWithPartnerPatient(String orderBase, String reference) {
+        Bundle message = addMessage(buildFakePatient("2002"));
+        var order = message.getEntry().get(1);
+        if (orderBase != null) {
+            order.setFullUrl(orderBase + "/ServiceRequest/fake-sr");
+        }
+        ((ServiceRequest) order.getResource()).setSubject(new Reference(reference));
+        message.getEntry().get(2).setFullUrl("https://source.example.test/fhir/r4/Patient/2002");
+        return message;
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "https://source.example.test/fhir/r4, Patient/1001",
+            "https://other.example.test/fhir/r4, Patient/2002",
+            "https://source.example.test:8443/fhir/r4, Patient/2002",
+            "https://SOURCE.example.test:443/Fhir/r4, Patient/2002",
+            "https://other@source.example.test/fhir/r4, Patient/2002",
+            "http://source.example.test/fhir/r4, Patient/2002",
+            ", Patient/1001"
+    })
+    void shouldRejectConflictingRelativePatient_evenWhenCardMatchesLocalChart(String orderBase, String reference) {
+        assertRejected(orderWithPartnerPatient(orderBase, reference), "PATIENT_SUBJECT_MISMATCH");
+        verify(demographics, never()).findOntarioHealthCardCandidates(anyString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "https://SOURCE.example.test/fhir/r4",
+            "https://source.example.test:443/fhir/r4",
+            "https://SOURCE.example.test:443/fhir/r4"
+    })
+    void shouldResolveRelativePatient_whenPartnerHttpsOriginsAreEquivalent(String orderBase) {
+        when(demographics.findOntarioHealthCardCandidates(CANARY_HIN)).thenReturn(List.of(chart));
+        submit(orderWithPartnerPatient(orderBase, "Patient/2002"));
+        assertThat(requestStore.get("fake-sr").getDemographicNo()).isEqualTo(1001);
+        verify(demographics).findOntarioHealthCardCandidates(CANARY_HIN);
+        verify(demographics, never()).getDemographicById(2002);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Patient/2002", "https://emr.example.test/carlos/fhir/r4/Patient/1001"})
+    void shouldAllowResolvedPartnerOrExplicitLocalPatient_whenCardMatches(String reference) {
+        when(demographics.findOntarioHealthCardCandidates(CANARY_HIN)).thenReturn(List.of(chart));
+        submit(orderWithPartnerPatient("https://source.example.test/fhir/r4", reference));
+        assertThat(requestStore.get("fake-sr").getDemographicNo()).isEqualTo(1001);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Task", "Appointment", "Communication"})
+    void shouldRejectUnresolvedRelativePatient_whenFollowUpHasPartnerBase(String kind) {
+        Bundle message = childMessage(kind, "Patient/1001");
+        var child = message.getEntry().get(1);
+        child.setFullUrl("https://source.example.test/fhir/r4/" + kind + "/"
+                + child.getResource().getIdElement().getIdPart());
+        assertChildRejected(message, "PATIENT_SUBJECT_MISMATCH");
+    }
+
+    @Test
+    void shouldRejectPartnerChart_whenItsNumberMatchesButCardDoesNot() {
+        String remote = "https://source.example.test/fhir/r4/Patient/1001";
+        Bundle message = childMessage("Task", remote);
+        Patient patient = buildFakePatient("1001");
+        patient.getIdentifierFirstRep().setValue("2223334444");
+        message.addEntry().setFullUrl(remote).setResource(patient);
+        assertChildRejected(message, "PATIENT_HCN_MISMATCH");
+    }
+
+    @Test
+    void shouldRequireCard_whenPartnerNumberCoincidesWithLocalChart() {
+        String remote = "https://source.example.test/fhir/r4/Patient/1001";
+        Bundle message = childMessage("Task", remote);
+        Patient patient = buildFakePatient("1001");
+        patient.getIdentifier().clear();
+        message.addEntry().setFullUrl(remote).setResource(patient);
+        assertChildRejected(message, "MISSING_ONTARIO_HCN");
+    }
+
+    private EReferralRequest addEconsult() {
+        Bundle add = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.ADD_SERVICE_REQUEST, "mh-add",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                buildFakeServiceRequest("fake-sr", "eConsult"), buildFakePatient("1001"), List.of());
+        submit(add);
+        return requestStore.get("fake-sr");
+    }
+
+    private void completeEconsult(boolean needToBeSeen) {
+        Bundle task = EReferralMessageBundleBuilder.buildTaskBundle(
+                EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST, "mh-completed", null,
+                "https://target.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                "fake-sr", Task.TaskStatus.COMPLETED, EReferralRequest.WORKFLOW_ECONSULT, null, needToBeSeen);
+        messagingService.processInboundMessage(EReferralMessageBundleBuilder.encode(task),
+                "fake-client", "999998", 1001, "corr-completed");
+    }
+
+    @Test
+    void shouldAllowAppointment_whenCompletedEconsultRequiresInPersonReferral() {
+        EReferralRequest request = addEconsult();
+        completeEconsult(true);
+        assertThat(request.getWorkflowKind()).isEqualTo(EReferralRequest.WORKFLOW_EREFERRAL);
+        assertThat(request.getStatus()).isEqualTo("active");
+        assertThat(request.getTaskStatus()).isEqualTo("completed");
+
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(childMessage("Appointment", "Patient/1001")),
+                "fake-client", "999998", 1001, "corr-child");
+        assertThat(msgLogStore).containsKey("mh-child");
+        assertThat(request.getStatus()).isEqualTo("active");
+        assertThat(request.getTaskStatus()).isEqualTo("completed");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepInPersonReferralOpen_whenConvertedTaskCompletesLater(boolean omitCode) {
+        EReferralRequest request = addEconsult();
+        Bundle message = EReferralMessageBundleBuilder.buildTaskBundle(
+                EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST, "mh-accepted", null,
+                "https://target.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                "fake-sr", Task.TaskStatus.ACCEPTED, EReferralRequest.WORKFLOW_ECONSULT, null, true);
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(message), "fake-client", "999998", 1001, "corr-task");
+        assertThat(request.getWorkflowKind()).isEqualTo(EReferralRequest.WORKFLOW_EREFERRAL);
+
+        message.getEntryFirstRep().getResource().setId("mh-completed");
+        Task task = (Task) message.getEntry().get(1).getResource();
+        task.setStatus(Task.TaskStatus.COMPLETED);
+        if (omitCode) {
+            task.setCode(null);
+        } else {
+            task.getCode().getCodingFirstRep().setCode("eReferral");
+        }
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(message), "fake-client", "999998", 1001, "corr-task");
+        assertThat(request.getTaskStatus()).isEqualTo("completed");
+        assertThat(request.getStatus()).isEqualTo("active");
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(childMessage("Appointment", "Patient/1001")),
+                "fake-client", "999998", 1001, "corr-appointment");
+        assertThat(msgLogStore).containsKey("mh-child");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRetainVisitRequestUntilExplicitlyCleared_whenCompletionArrivesSeparately(boolean clear) {
+        EReferralRequest request = addEconsult();
+        Bundle accepted = EReferralMessageBundleBuilder.buildTaskBundle(
+                EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST, "mh-accepted", null,
+                "https://target.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                "fake-sr", Task.TaskStatus.ACCEPTED, EReferralRequest.WORKFLOW_ECONSULT, null, true);
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(accepted), "fake-client", "999998", 1001, "corr-accepted");
+        Bundle completion = EReferralMessageBundleBuilder.buildTaskBundle(
+                EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST, "mh-completion", null,
+                "https://target.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                "fake-sr", Task.TaskStatus.COMPLETED, EReferralRequest.WORKFLOW_ECONSULT, null, false);
+        Task task = (Task) completion.getEntry().get(1).getResource();
+        if (clear) {
+            task.addExtension(EReferralEventCode.NEED_TO_BE_SEEN_EXTENSION_URL, new BooleanType(false));
+        }
+        var result = messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(completion), "fake-client", "999998", 1001, "corr-completion");
+        assertThat(request.getTaskStatus()).isEqualTo("completed");
+        assertThat(request.getStatus()).isEqualTo(clear ? "completed" : "active");
+        Task projected = FhirR4RestResourceMapper.toFhirTask(request);
+        assertThat(projected.hasExtension(EReferralEventCode.NEED_TO_BE_SEEN_EXTENSION_URL)).isEqualTo(!clear);
+        if (!clear) {
+            assertThat(request.getWorkflowKind()).isEqualTo(EReferralRequest.WORKFLOW_EREFERRAL);
+            assertThat(result.responseJson()).contains(EReferralEventCode.NEED_TO_BE_SEEN_EXTENSION_URL);
+            messagingService.processInboundMessage(
+                    EReferralMessageBundleBuilder.encode(childMessage("Appointment", "Patient/1001")),
+                    "fake-client", "999998", 1001, "corr-appointment");
+            assertThat(msgLogStore).containsKey("mh-child");
+        }
+    }
+
+    @Test
+    void shouldAcknowledgeStoredTaskAndVisit_withoutReapplyingRetriedCompletion() {
+        EReferralRequest request = addEconsult();
+        Bundle accepted = EReferralMessageBundleBuilder.buildTaskBundle(
+                EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST, "mh-accepted", null,
+                "https://target.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                "fake-sr", Task.TaskStatus.ACCEPTED, EReferralRequest.WORKFLOW_ECONSULT, null, true);
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(accepted), "fake-client", "999998", 1001, "corr-accepted");
+        String completion = EReferralMessageBundleBuilder.encode(EReferralMessageBundleBuilder.buildTaskBundle(
+                EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST, "mh-done", null,
+                "https://target.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                "fake-sr", Task.TaskStatus.COMPLETED, EReferralRequest.WORKFLOW_ECONSULT, null, false));
+        var clinician = new SmartAuthorizationService.SmartPrincipal(
+                "grant", "client", "999998", 1, 1001, null, null, "user/Task.u", null, "NATIVE_MFA");
+        var initial = messagingService.processInboundMessage(completion, clinician, "corr-initial");
+        assertThat(initial.idempotentReplay()).isFalse();
+        org.mockito.Mockito.clearInvocations(requestDao, messageLogDao);
+        var retry = messagingService.processInboundMessage(completion, clinician, "corr-retry");
+        assertThat(retry.idempotentReplay()).isTrue();
+        for (var result : List.of(initial, retry)) {
+            Bundle response = EReferralMessageBundleBuilder.parseBundle(result.responseJson());
+            MessageHeader header = (MessageHeader) response.getEntryFirstRep().getResource();
+            assertThat(header.getEventCoding().getCode()).isEqualTo("notify-update-process-request");
+            assertThat(header.getResponse().getIdentifier()).isEqualTo("mh-done");
+            Task task = (Task) response.getEntry().get(1).getResource();
+            assertThat(task.getStatus()).isEqualTo(Task.TaskStatus.COMPLETED);
+            assertThat(task.getCode().getCodingFirstRep().getCode()).isEqualTo("eReferral");
+            assertThat(task.hasExtension(EReferralEventCode.NEED_TO_BE_SEEN_EXTENSION_URL)).isTrue();
+        }
+        assertThat(request.getStatus()).isEqualTo("active");
+        verify(requestDao, never()).merge(any());
+        verify(messageLogDao, never()).persist(any());
+    }
+
+    private static Bundle correction(Reference subject, Patient patient) {
+        return EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.NOTIFY_DATA_CORRECTION, "mh-correction",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                buildFakeServiceRequest("fake-sr", "eReferral").setSubject(subject), patient, List.of());
+    }
+
+    private Reference reconciliationSubject(String payload) {
+        EReferralRequest request = new EReferralRequest();
+        request.setFhirServiceRequestId("fake-sr");
+        request.setDemographicNo(1001);
+        request.setStatus("active");
+        request.setPayloadJson(payload);
+        return messagingService.verifiedReconciliationSubject(request, configDao.findSingleton().orElseThrow());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"NOTIFY_DATA_CORRECTION, true", "NOTIFY_UPDATE_SERVICE_REQUEST, false"})
+    void shouldReturnOnlyVerifiedOntarioCard_whenSuppliedOnSubjectOrPatient(EReferralEventCode event, boolean bundled) {
+        Patient patient = bundled ? buildFakePatient("external") : null;
+        Reference subject = bundled ? new Reference("Patient/external") : new Reference();
+        subject.setDisplay(CANARY_NAME);
+        Identifier card = bundled ? patient.getIdentifierFirstRep() : subject.getIdentifier();
+        card.setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue("9991-112-222 AB")
+                .setUse(Identifier.IdentifierUse.OFFICIAL);
+        Bundle message = correction(subject, patient);
+        ((MessageHeader) message.getEntryFirstRep().getResource()).getEventCoding().setCode(event.getCode());
+        chart.setHcType("CA-ON");
+        Reference result = reconciliationSubject(EReferralMessageBundleBuilder.encode(message));
+
+        assertThat(result.getType()).isEqualTo("Patient");
+        assertThat(result.hasReference()).isFalse();
+        assertThat(result.hasDisplay()).isFalse();
+        assertThat(result.getIdentifier().getSystem()).isEqualTo(EReferralEventCode.ONTARIO_HCN_SYSTEM);
+        assertThat(result.getIdentifier().getValue()).isEqualTo(CANARY_HIN);
+        assertThat(result.getIdentifier().hasUse()).isFalse();
+    }
+
+    private static List<Bundle> unverifiableCorrections() {
+        Bundle otherOrder = correction(new Reference("Patient/external"), buildFakePatient("external"));
+        Bundle multiplePatients = otherOrder.copy();
+        multiplePatients.addEntry().setResource(buildFakePatient("other"));
+        Bundle multipleOrders = otherOrder.copy();
+        multipleOrders.addEntry().setResource(buildFakeServiceRequest("other", "eReferral"));
+        ((ServiceRequest) otherOrder.getEntry().get(1).getResource()).setId("other");
+        ((MessageHeader) otherOrder.getEntryFirstRep().getResource())
+                .getFocusFirstRep().setReference("ServiceRequest/other");
+        Reference conflictingCard = new Reference("Patient/external").setIdentifier(
+                new Identifier().setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue("2223334444"));
+        return List.of(
+                correction(null, null),
+                correction(new Reference("Patient/1001"), null),
+                correction(new Reference("Patient/2002"), buildFakePatient("1001")),
+                correction(conflictingCard, buildFakePatient("external")),
+                multiplePatients, multipleOrders, otherOrder);
+    }
+
+    @ParameterizedTest
+    @MethodSource("unverifiableCorrections")
+    void shouldRejectReconciliation_whenCorrectionCannotBindOneOrderAndCard(Bundle correction) {
+        assertReconciliationRejected(EReferralMessageBundleBuilder.encode(correction));
+    }
+
+    @Test
+    void shouldRejectReconciliation_whenOnlyTheOriginalReferralWasStored() {
+        Bundle original = orderWithPartnerPatient("https://source.example.test/fhir/r4", "Patient/2002");
+        assertReconciliationRejected(EReferralMessageBundleBuilder.encode(original));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "{invalid", "{\"resourceType\":\"Bundle\"}"})
+    void shouldRejectReconciliation_whenStoredPayloadIsMissingOrMalformed(String payload) {
+        assertReconciliationRejected(payload);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ON, 2223334444, AC", "BC, 9991112222, AC", "ON, 9991112222, MERGED"})
+    void shouldRejectReconciliation_whenChartNoLongerMatches(String issuer, String hin, String status) {
+        chart.setHcType(issuer);
+        chart.setHin(hin);
+        chart.setPatientStatus(status);
+        assertReconciliationRejected(EReferralMessageBundleBuilder.encode(
+                correction(new Reference("Patient/external"), buildFakePatient("external"))));
+    }
+
+    private void assertReconciliationRejected(String payload) {
+        assertThatThrownBy(() -> reconciliationSubject(payload))
+                .isInstanceOfSatisfying(EReferralMessageValidationException.class,
+                        ex -> assertThat(ex.getHttpStatus()).isEqualTo(422));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Task, active", "Routing, active", "Task, on-hold", "Routing, on-hold"})
+    void shouldPreservePendingCorrection_whenRelatedStatusChanges(String kind, String status) {
+        addReferralForPatient("1001");
+        ServiceRequest sr = buildFakeServiceRequest("fake-sr", "eReferral");
+        Bundle correction = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.NOTIFY_DATA_CORRECTION, "mh-review",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                sr, null, List.of());
+        String payload = EReferralMessageBundleBuilder.encode(correction);
+        messagingService.processInboundMessage(payload, "fake-client", "999998", 1001, "corr-review");
+        boolean onHold = "on-hold".equals(status);
+        if (onHold) {
+            sr.setStatus(ServiceRequest.ServiceRequestStatus.ONHOLD);
+        }
+        Bundle related = "Task".equals(kind) ? childMessage(kind, "Patient/1001")
+                : EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                        EReferralEventCode.NOTIFY_UPDATE_SERVICE_RECORD, "mh-route",
+                        "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                        sr, null, List.of());
+        if (onHold && "Task".equals(kind)) {
+            ((Task) related.getEntry().get(1).getResource()).setStatus(Task.TaskStatus.ONHOLD);
+        }
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(related), "fake-client", "999998", 1001, "corr-related");
+        EReferralRequest request = requestStore.get("fake-sr");
+        assertThat(request.getStatus()).isEqualTo("data-correction-pending");
+        assertThat(request.getPayloadJson()).isEqualTo(payload);
+        assertThat(request.workflowStatus()).isEqualTo(status);
+        if ("Task".equals(kind)) {
+            assertThat(request.getTaskStatus()).isEqualTo(onHold ? "on-hold" : "accepted");
+        } else {
+            assertThat(request.getCentralIntakeRoutingId()).isEqualTo("fake-sr");
+        }
+    }
+
+    @Test
+    void shouldAcceptAppointmentOnlyAfterReconciliation_whenLegacyConversionLooksCompleted() {
+        EReferralRequest request = addEconsult();
+        request.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
+        request.setStatus("completed");
+        request.setTaskStatus("completed");
+        String appointment = EReferralMessageBundleBuilder.encode(childMessage("Appointment", "Patient/1001"));
+        assertThatThrownBy(() -> messagingService.processInboundMessage(
+                appointment, "fake-client", "999998", 1001, "corr-child"))
+                .isInstanceOfSatisfying(EReferralMessageValidationException.class,
+                        error -> assertThat(error.getErrorCategory()).isEqualTo("SERVICE_REQUEST_TERMINAL"));
+        assertThat(msgLogStore).doesNotContainKey("mh-child");
+
+        // Only a confirmed pending conversion is reopened by the Ontario upgrade procedure.
+        request.setStatus("active");
+        messagingService.processInboundMessage(appointment, "fake-client", "999998", 1001, "corr-child");
+        assertThat(msgLogStore).containsKey("mh-child");
+        assertThat(request.getTaskStatus()).isEqualTo("completed");
+    }
+
+    @Test
+    void shouldCloseEconsult_whenCompletedWithoutConversion() {
+        EReferralRequest request = addEconsult();
+        completeEconsult(false);
+        assertThat(request.getWorkflowKind()).isEqualTo(EReferralRequest.WORKFLOW_ECONSULT);
+        assertThat(request.getStatus()).isEqualTo("completed");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"completed", "rejected", "revoked", "entered-in-error"})
+    void shouldRejectConversion_whenEconsultAlreadyTerminal(String status) {
+        EReferralRequest request = addEconsult();
+        request.setStatus(status);
+        assertThatThrownBy(() -> completeEconsult(true))
+                .isInstanceOfSatisfying(EReferralMessageValidationException.class, ex -> {
+                    assertThat(ex.getHttpStatus()).isEqualTo(409);
+                    assertThat(ex.getErrorCategory()).isEqualTo("SERVICE_REQUEST_TERMINAL");
+                });
+        assertThat(request.getStatus()).isEqualTo(status);
+        assertThat(request.getWorkflowKind()).isEqualTo(EReferralRequest.WORKFLOW_ECONSULT);
+        assertThat(msgLogStore).doesNotContainKey("mh-completed");
+    }
+
     @Test
     void shouldRefuseCommunicationWithTwoDifferentParentRequests() {
         Bundle bundle = childMessage("Communication", "Patient/1001");
@@ -417,6 +921,30 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         Bundle bundle = childMessage("Task", "Patient/1001");
         bundle.addEntry().setResource(buildFakeServiceRequest("other", "eReferral"));
         assertChildRejected(bundle, "AMBIGUOUS_SERVICE_REQUEST");
+    }
+
+    private static Bundle messageFocusingParentEntry(String kind, String parentId) {
+        Bundle bundle = childMessage(kind, "Patient/1001");
+        String fullUrl = "urn:uuid:8c633cc9-1f66-4258-a820-f17c2416c11a";
+        bundle.addEntry().setFullUrl(fullUrl).setResource(buildFakeServiceRequest(parentId, "eReferral"));
+        ((MessageHeader) bundle.getEntryFirstRep().getResource()).getFocusFirstRep().setReference(fullUrl);
+        return bundle;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Task", "Appointment", "Communication"})
+    void shouldResolveLegacyParentFocus_whenHeaderUsesTheEntryFullUrl(String kind) {
+        addReferralForPatient("1001");
+        var result = messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(messageFocusingParentEntry(kind, "fake-sr")),
+                "fake-client", "999998", 1001, "corr-child");
+        assertThat(result.serviceRequestId()).isEqualTo("fake-sr");
+        assertThat(msgLogStore).containsKey("mh-child");
+    }
+
+    @Test
+    void shouldRejectConflictingParent_evenWhenHeaderUsesTheEntryFullUrl() {
+        assertChildRejected(messageFocusingParentEntry("Task", "other"), "AMBIGUOUS_SERVICE_REQUEST");
     }
 
     @Test
@@ -446,6 +974,9 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         Appointment appt = (Appointment) bundle.getEntry().get(1).getResource();
         appt.addContained(buildFakePatient("1"));
         appt.addParticipant().setActor(new Reference("Practitioner/2002"))
+                .setStatus(Appointment.ParticipationStatus.ACCEPTED);
+        appt.addParticipant().setActor(new Reference().setType("Practitioner").setIdentifier(
+                new Identifier().setSystem("urn:fake:provider").setValue("FAKE-PROVIDER")))
                 .setStatus(Appointment.ParticipationStatus.ACCEPTED);
         appt.addParticipant().setActor(new Reference().setDisplay("FAKE scheduler"))
                 .setStatus(Appointment.ParticipationStatus.TENTATIVE);
@@ -510,18 +1041,22 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"9991-112-222", "9991112222AB"})
-    void shouldRejectAmbiguousCard_whenAnotherEligibleChartUsesLegacyFormatting(String legacyHin) {
+    @CsvSource({"ON, 9991-112-222", "ON, 9991112222AB", "CA-ON, 9991112222"})
+    void shouldRejectAmbiguousCard_whenAnotherEligibleChartUsesLegacyFormatting(String issuer, String legacyHin) {
         Demographic other = new Demographic();
         other.setDemographicNo(2002);
-        other.setHcType("ON");
+        other.setHcType(issuer);
         other.setHin(legacyHin);
         when(securityInfoManager.hasPrivilege(any(), anyString(), anyString(), org.mockito.ArgumentMatchers.eq("2002")))
                 .thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), org.mockito.ArgumentMatchers.eq(2002)))
                 .thenReturn(true);
         when(demographics.findOntarioHealthCardCandidates(CANARY_HIN)).thenReturn(List.of(chart, other));
-        assertRejected(addMessage(buildFakePatient("external")), "AMBIGUOUS_ONTARIO_HCN");
+        // A card version can change on renewal. It must never select one of two charts.
+        Patient patient = buildFakePatient("external");
+        patient.getIdentifierFirstRep().setValue(CANARY_HIN + "CD");
+        chart.setVer("CD");
+        assertRejected(addMessage(patient), "AMBIGUOUS_ONTARIO_HCN");
     }
 
     @ParameterizedTest
@@ -541,10 +1076,115 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         verify(demographics, never()).getDemographicById(any());
     }
 
+    private static String addMessageWithSubject(String patientId, String versionId, String subject) {
+        Patient patient = buildFakePatient(patientId);
+        if (versionId != null) {
+            patient.getMeta().setVersionId(versionId);
+        }
+        Bundle bundle = addMessage(patient);
+        bundle.getEntry().get(2).setFullUrl("https://source.example.test/fhir/r4/Patient/" + patientId);
+        ((ServiceRequest) bundle.getEntry().get(1).getResource()).setSubject(new Reference("Patient/placeholder"));
+        // Inject the wire reference after encoding because HAPI strips versions on serialization.
+        return EReferralMessageBundleBuilder.encode(bundle).replace("Patient/placeholder", subject);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "Patient/external/_history/2",
+        "https://source.example.test/fhir/r4/Patient/external/_history/2"
+    })
+    void shouldResolveVersionedSubject_whenItMatchesTheBundledPatient(String subject) {
+        when(demographics.findOntarioHealthCardCandidates(CANARY_HIN)).thenReturn(List.of(chart));
+        submit(addMessageWithSubject("external", "2", subject));
+        assertThat(requestStore.get("fake-sr").getDemographicNo()).isEqualTo(1001);
+        verify(demographics).findOntarioHealthCardCandidates(CANARY_HIN);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "2002, Patient/2002/_history/2",
+        "2002, https://source.example.test/fhir/r4/Patient/2002/_history/2",
+        "2002, https://SOURCE.example.test:443/fhir/r4/Patient/2002/_history/2",
+        "99999999999999, https://source.example.test/fhir/r4/Patient/99999999999999/_history/2"
+    })
+    void shouldUseHealthCard_whenPartnerUsesNumericPatientIds(String remoteId, String reference) {
+        when(demographics.findOntarioHealthCardCandidates(CANARY_HIN)).thenReturn(List.of(chart));
+        submit(addMessageWithSubject(remoteId, "2", reference));
+        assertThat(requestStore.get("fake-sr").getDemographicNo()).isEqualTo(1001);
+        verify(demographics).findOntarioHealthCardCandidates(CANARY_HIN);
+        verify(demographics, never()).getDemographicById(any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "2, Patient/external/_history/3",
+        ", Patient/external/_history/2",
+        "2, Patient/other/_history/2",
+        "2, https://other.example.test/fhir/r4/Patient/external/_history/2",
+        "2, https://SOURCE.example.test:443/fhir/r4/Patient/external/_history/3",
+        "2, https://source.example.test/fhir/r4/Patient/other/_history/2"
+    })
+    void shouldRejectVersionedSubject_whenPatientOrVersionDoesNotMatch(String versionId, String subject) {
+        assertRejected(addMessageWithSubject("external", versionId, subject), "PATIENT_SUBJECT_MISMATCH");
+        verify(demographics, never()).findOntarioHealthCardCandidates(anyString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "https://other.example.test/fhir/r4/Patient/1001",
+            "https://source.example.test/other/Patient/1001",
+            "https://SOURCE.example.test:443/fhir/r4/Patient/1001?x=1",
+            "https://SOURCE.example.test:443/fhir/r4/Patient/1001#fragment",
+            "https://source.example.test/fhir/r4/Patient/1001/_history/3"
+    })
+    void shouldRejectUnverifiedAbsoluteSubject_evenWhenChartNumberMatches(String subject) {
+        assertRejected(addMessageWithSubject("1001", "2", subject), "PATIENT_SUBJECT_MISMATCH");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "https://source.example.test/fhir/r4/Patient/1001",
+            "https://source.example.test/fhir/r4/Patient/1001/_history/2",
+            "https://emr.example.test/carlos/fhir/r4/Patient/1001"
+    })
+    void shouldResolveAbsoluteChartSubject_againstPatientEntryOrLocalEndpoint(String subject) {
+        submit(addMessageWithSubject("1001", "2", subject));
+        assertThat(requestStore.get("fake-sr").getDemographicNo()).isEqualTo(1001);
+    }
+
+    @Test
+    void shouldRejectQuestionnaireFromDifferentServer_withSamePatientNumber() {
+        Bundle bundle = addMessage(buildFakePatient("1001"));
+        bundle.getEntry().get(2).setFullUrl("https://source.example.test/fhir/r4/Patient/1001");
+        QuestionnaireResponse qr = buildFakeQr("wrong-server");
+        qr.setSubject(new Reference("https://other.example.test/fhir/r4/Patient/1001"));
+        bundle.addEntry().setResource(qr);
+        assertRejected(bundle, "PATIENT_SUBJECT_MISMATCH");
+        assertThat(qrStore).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Patient/1001/_history/2", "https://emr.example.test/carlos/fhir/r4/Patient/1001/_history/2"})
+    void shouldKeepResolvingVersionedNumericSubject_byChartNumber(String reference) {
+        submit(addMessageWithSubject("1001", null, reference)
+                .replace("https://source.example.test/fhir/r4/Patient/1001", "https://emr.example.test/carlos/fhir/r4/Patient/1001"));
+        assertThat(requestStore.get("fake-sr").getDemographicNo()).isEqualTo(1001);
+        verify(demographics).getDemographicById(1001);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1001", "external"})
+    void shouldAcceptPrefixedOntarioIssuer_forExplicitOrFallbackChart(String patientId) {
+        chart.setHcType("CA-ON");
+        addReferralForPatient(patientId);
+        assertThat(requestStore.get("fake-sr").getDemographicNo()).isEqualTo(1001);
+    }
+
     @ParameterizedTest
     @CsvSource({
         "1001, ON, ''",
         "1001, BC, 9991112222",
+        "1001, CA-BC, 9991112222",
         "1001, ON, 99911122223",
         "external, ON,",
         "external, BC, 9991112222",
@@ -666,6 +1306,62 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         assertThat(projected.getAuthor().getReference()).isEqualTo("Practitioner/fake-author");
         assertThat(projected.getItem().get(1).getAnswerFirstRep().getValueReference().getReference())
                 .isEqualTo(external);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRejectLocalCanonical_whenRemovingContainedQuestionnaire(boolean inExtension) {
+        QuestionnaireResponse qr = buildFakeQr("fake-qr-contained");
+        var definition = new org.hl7.fhir.r4.model.Questionnaire();
+        definition.setId("intake");
+        qr.addContained(definition);
+        if (inExtension) {
+            qr.getItemFirstRep().addExtension("https://partner.example.test/definition",
+                    new org.hl7.fhir.r4.model.CanonicalType("#intake"));
+        } else {
+            qr.setQuestionnaire("#intake");
+        }
+        String message = buildQuestionnaireMessage(qr);
+        assertThat(message).contains("#intake");
+        assertThatThrownBy(() -> messagingService.processInboundMessage(
+                message, "fake-client", "999998", 1001, "corr-canonical"))
+                .isInstanceOfSatisfying(EReferralMessageValidationException.class, error -> {
+                    assertThat(error.getHttpStatus()).isEqualTo(422);
+                    assertThat(error.getErrorCategory()).isEqualTo("QR_LOCAL_REFERENCE");
+                });
+        assertThat(qrStore).isEmpty();
+    }
+
+    @Test
+    void shouldOmitLocalCanonical_whenProjectingLegacyQuestionnaire() {
+        QuestionnaireResponse qr = buildFakeQr("fake-partner-id");
+        qr.setQuestionnaire("#intake");
+        var row = new EReferralQuestionnaireResponse();
+        row.setFhirQrId("legacy");
+        row.setQuestionnaireUrl("#intake");
+        row.setResponseJson(EReferralMessageBundleBuilder.encode(qr));
+        var projected = FhirR4RestResourceMapper.toFhirQuestionnaireResponse(row, null);
+        assertThat(projected.getStatus()).isEqualTo(QuestionnaireResponse.QuestionnaireResponseStatus.ENTEREDINERROR);
+        assertThat(projected.hasQuestionnaire()).isFalse();
+        assertThat(projected.hasItem()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Patient/2002", "https://emr.example.test/fhir/r4/Patient/2002",
+            "Group/1001", "#contained", "Patient/external"})
+    void shouldWithholdLegacyAnswers_whenSubjectCannotBeBoundToParent(String subject) {
+        var qr = buildFakeQr("legacy");
+        qr.setSubject(new Reference(subject));
+        var row = new EReferralQuestionnaireResponse();
+        row.setFhirQrId("legacy");
+        row.setResponseJson(EReferralMessageBundleBuilder.encode(qr));
+        var parent = new EReferralRequest();
+        parent.setDemographicNo(1001);
+
+        var mapped = FhirR4RestResourceMapper.toFhirQuestionnaireResponse(row, parent);
+        assertThat(mapped.getStatus()).isEqualTo(QuestionnaireResponse.QuestionnaireResponseStatus.ENTEREDINERROR);
+        assertThat(mapped.hasItem()).isFalse();
+        assertThat(mapped.getSubject().getReference()).isEqualTo("Patient/1001");
     }
 
     @Test
@@ -827,6 +1523,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         assertThat(tomb.isRevoked()).isTrue();
         assertThat(tomb.getStatus()).isEqualTo(EReferralRequest.STATUS_REVOKED);
         assertThat(tomb.getTaskStatus()).isEqualTo("cancelled");
+        assertThat(tomb.isInPersonVisitRequired()).isFalse();
         assertThat(tomb.getRevokedAt()).isNotNull();
         assertThat(tomb.getPayloadJson()).isNull();
 

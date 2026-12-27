@@ -161,7 +161,7 @@ public class SendEReferralMessage2Action extends ActionSupport {
                 || !SmartPrivileges.isInProgramDomain(caseManagementManager, providerNo, entity.getDemographicNo())) {
             throw new SecurityException("missing required sec object (_demographic/_con)");
         }
-        if (isNonMessageable(entity)) {
+        if (!entity.allowsMessaging()) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
@@ -176,16 +176,6 @@ public class SendEReferralMessage2Action extends ActionSupport {
         return NONE;
     }
 
-    private static boolean isNonMessageable(EReferralRequest entity) {
-        if (entity == null || entity.isRevoked()) {
-            return true;
-        }
-        String status = entity.getStatus();
-        return status != null
-                && (com.google.common.base.Ascii.equalsIgnoreCase(EReferralRequest.STATUS_REVOKED, status)
-                        || com.google.common.base.Ascii.equalsIgnoreCase("entered-in-error", status));
-    }
-
     private Boolean persistMessageAtomically(String providerNo) {
         if (transactionTemplate != null) {
             return transactionTemplate.execute(status -> persistLockedMessage(providerNo));
@@ -195,7 +185,7 @@ public class SendEReferralMessage2Action extends ActionSupport {
 
     private Boolean persistLockedMessage(String providerNo) {
         Optional<EReferralRequest> lockedOpt = requestDao.findByFhirServiceRequestIdForUpdate(serviceRequestId);
-        if (lockedOpt.isEmpty() || isNonMessageable(lockedOpt.get())) {
+        if (lockedOpt.isEmpty() || !lockedOpt.get().allowsMessaging()) {
             return Boolean.FALSE;
         }
         EReferralRequest entity = lockedOpt.get();

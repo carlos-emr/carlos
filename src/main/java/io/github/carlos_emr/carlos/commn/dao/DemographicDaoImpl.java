@@ -2456,7 +2456,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         // Match the identifier projected by the FHIR Patient mapper, including legacy formatted cards.
         return entityManager().createQuery("""
                 FROM Demographic d
-                WHERE cast(function('regexp_replace', d.hin, '[^0-9A-Za-z]', '') as String) = :hin
+                WHERE d.fhirHin = :hin
                 ORDER BY d.demographicNo
                 """, Demographic.class)
                 .setParameter("hin", hin)
@@ -2468,14 +2468,15 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         if (digits == null || !digits.matches("[0-9]{10}")) {
             return List.of();
         }
-        // Legacy Ontario rows may include separators or a trailing version code in hin.
+        // The generated key removes separators. A prefix range also finds the optional
+        // two-letter version. The referral service validates the original HIN on each candidate.
         return entityManager().createQuery("""
                 FROM Demographic d
-                WHERE upper(trim(d.hcType)) = 'ON'
-                  AND cast(function('regexp_replace', d.hin, '[^0-9]', '') as String) = :digits
+                WHERE d.fhirHin LIKE :prefix ESCAPE '!'
+                  AND upper(trim(d.hcType)) IN ('ON', 'CA-ON')
                 ORDER BY d.demographicNo
                 """, Demographic.class)
-                .setParameter("digits", digits)
+                .setParameter("prefix", digits + "%")
                 .getResultList();
     }
 

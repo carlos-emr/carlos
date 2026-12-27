@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.smart.config;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -80,6 +81,40 @@ public final class SmartPrivileges {
         }
         return securityInfoManager.hasPrivilege(loggedInInfo, DEMOGRAPHIC, "r", String.valueOf(demographicNo))
                 && securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo);
+    }
+
+    /**
+     * Checks that the clinician may launch on an existing, unmerged chart. Repeat this check
+     * when consent is submitted because a patient may have been merged while the page was open.
+     *
+     * @param securityInfoManager chart privilege evaluator
+     * @param caseManagementManager program-domain evaluator
+     * @param demographicDao patient lookup
+     * @param demographicMergedDao current merge links
+     * @param staff authenticated clinician
+     * @param demographicNo requested patient number
+     * @return true if the clinician may use this chart as the launch context
+     */
+    public static boolean hasLaunchChartAccess(
+            SecurityInfoManager securityInfoManager,
+            CaseManagementManager caseManagementManager,
+            DemographicDao demographicDao,
+            DemographicMergedDao demographicMergedDao,
+            LoggedInInfo staff,
+            Integer demographicNo) {
+        return hasPatientChartAccess(securityInfoManager, staff, demographicNo)
+                && isInProgramDomain(caseManagementManager, staff.getLoggedInProviderNo(), demographicNo)
+                && findCurrentChart(demographicDao, demographicMergedDao, demographicNo) != null;
+    }
+
+    /** Returns the live chart after privilege checks, or null if missing, merged or unverifiable. */
+    public static Demographic findCurrentChart(
+            DemographicDao demographicDao, DemographicMergedDao demographicMergedDao, Integer demographicNo) {
+        if (demographicDao == null || demographicMergedDao == null || demographicNo == null || demographicNo <= 0) {
+            return null;
+        }
+        Demographic chart = demographicDao.getDemographicById(demographicNo);
+        return chart == null || isMergedChart(demographicMergedDao, chart) ? null : chart;
     }
 
     /**

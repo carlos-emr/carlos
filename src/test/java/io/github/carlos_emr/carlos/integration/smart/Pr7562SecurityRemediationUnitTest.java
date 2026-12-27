@@ -41,8 +41,11 @@ import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.ECDSASigner;
 import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.ECKey;
+import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import io.github.carlos_emr.CarlosProperties;
@@ -85,6 +88,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireSer
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferral2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownload2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.PrintEReferralPacket2Action;
@@ -260,6 +264,60 @@ class Pr7562SecurityRemediationUnitTest {
         verify(authDao).revokeByClientId(CLIENT_ID, "ADMIN_SMART_CLIENT_REVOKE", NOW);
         verify(authSvc, org.mockito.Mockito.atLeastOnce()).invalidatePendingConsentsByClientId(CLIENT_ID);
         verify(jwtVerifier).invalidateClientJwks(CLIENT_ID);
+    }
+
+    @Test
+    void shouldRequireAtLeastOneUsableAssertionKey_whenReplacingInlineJwks() throws Exception {
+        LoggedInInfo admin = fakeClinician(10, "999998");
+        SecurityInfoManager sec = mock(SecurityInfoManager.class);
+        when(sec.hasPrivilege(admin, SmartPrivileges.SMART_ADMIN, "w", null)).thenReturn(true);
+        SmartClientDao clientDao = mock(SmartClientDao.class);
+        SmartGrantRevocationCollaborator revocation = mock(SmartGrantRevocationCollaborator.class);
+        SmartAdminService service = new SmartAdminService(
+                mock(SmartPlatformConfigDao.class), clientDao, mock(SmartSigningKeyDao.class),
+                new SmartKeyEnvelopeService(generateAes256Key()), new SmartOriginValidator(), sec, null, FIXED_CLOCK);
+        service.setRevocationCollaborator(revocation);
+
+        ECKey signingKey = new ECKeyGenerator(Curve.P_384).keyID("FAKE-signing")
+                .algorithm(JWSAlgorithm.ES384).keyUse(KeyUse.SIGNATURE).generate();
+        JWK wrongAlgorithm = new RSAKeyGenerator(2048).keyID("FAKE-rs256")
+                .algorithm(JWSAlgorithm.RS256).generate().toPublicJWK();
+        JWK encryptionOnly = new ECKeyGenerator(Curve.P_384).keyID("FAKE-encryption")
+                .keyUse(KeyUse.ENCRYPTION).generate().toPublicJWK();
+        JWK noVerification = new ECKeyGenerator(Curve.P_384).keyID("FAKE-no-verify")
+                .keyOperations(java.util.Set.of(com.nimbusds.jose.jwk.KeyOperation.ENCRYPT)).generate().toPublicJWK();
+        String original = new JWKSet(signingKey.toPublicJWK()).toString();
+        SmartClient existing = new SmartClient();
+        existing.setId(5L);
+        existing.setClientId(CLIENT_ID);
+        existing.setAuthMethod(SmartClient.AUTH_PRIVATE_KEY_JWT);
+        existing.setJwksJson(original);
+        when(clientDao.findByClientIdWithLock(CLIENT_ID, LockModeType.PESSIMISTIC_WRITE))
+                .thenReturn(Optional.of(existing));
+        List<String> redirects = List.of("https://app.example.org/cb");
+
+        for (JWK key : List.of(wrongAlgorithm, encryptionOnly, noVerification)) {
+            assertThatThrownBy(() -> service.registerClient(
+                    admin, CLIENT_ID, "FAKE App", SmartClient.AUTH_PRIVATE_KEY_JWT,
+                    null, null, new JWKSet(key).toString(), redirects, "patient/Patient.rs", true))
+                    .isInstanceOfSatisfying(SmartProtocolException.class,
+                            ex -> assertThat(ex.getHttpStatus()).isEqualTo(400));
+        }
+        assertThat(existing.getJwksJson()).isEqualTo(original);
+        verify(clientDao, never()).merge(any());
+        verifyNoInteractions(revocation);
+
+        String mixed = new JWKSet(List.of(wrongAlgorithm, encryptionOnly, signingKey.toPublicJWK())).toString();
+        SmartClient updated = service.registerClient(
+                admin, CLIENT_ID, "FAKE App", SmartClient.AUTH_PRIVATE_KEY_JWT,
+                null, null, mixed, redirects, "patient/Patient.rs", true);
+        assertThat(updated.getJwksJson()).isEqualTo(mixed);
+        SmartJtiReplayDao replay = mock(SmartJtiReplayDao.class);
+        when(replay.recordIfFresh(anyString(), anyString(), any(), any())).thenReturn(true);
+        String endpoint = BASE_FHIR_URL + "/smart/token";
+        new SmartJwtAssertionVerifier(replay, FIXED_CLOCK).verify(
+                updated, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER,
+                signAssertion(signingKey, CLIENT_ID, endpoint, "FAKE-mixed-jti"), endpoint);
     }
 
     @Test
@@ -588,6 +646,26 @@ class Pr7562SecurityRemediationUnitTest {
     }
 
     @Test
+    void shouldValidateTheSameDepthLimit_forNarrativeAndExtractedAnswers() {
+        var sdc = new SdcQuestionnaireService();
+        var response = new QuestionnaireResponse();
+        var item = response.addItem().setLinkId("root");
+        for (int i = 1; i <= 16; i++) {
+            item = item.addItem().setLinkId("level-" + i);
+        }
+        var answer = item.addAnswer().setValue(new StringType("visible"));
+        assertThat(sdc.extractAnswers(response)).hasSize(1);
+        assertThat(sdc.renderSafeNarrative(response, null, java.util.Locale.CANADA)).contains("visible");
+        answer.addItem().setLinkId("nested").addAnswer().setValue(new StringType("nested"));
+        assertThatThrownBy(() -> sdc.extractAnswers(response))
+                .isInstanceOfSatisfying(EReferralMessageValidationException.class, error ->
+                        assertThat(error.getErrorCategory()).isEqualTo("SDC_DEPTH_LIMIT_EXCEEDED"));
+        assertThatThrownBy(() -> sdc.renderSafeNarrative(response, null, java.util.Locale.CANADA))
+                .isInstanceOfSatisfying(EReferralMessageValidationException.class, error ->
+                        assertThat(error.getErrorCategory()).isEqualTo("SDC_DEPTH_LIMIT_EXCEEDED"));
+    }
+
+    @Test
     void shouldRejectInvalidHcnOraclesAndStateRegressions_onEReferralProcessMessage() {
         EReferralConfigDao cfgDao = mock(EReferralConfigDao.class);
         EReferralConfig cfg = new EReferralConfig();
@@ -850,7 +928,7 @@ class Pr7562SecurityRemediationUnitTest {
                     MockHttpServletResponse resp = new MockHttpServletResponse();
                     assertThatThrownBy(() -> withStrutsContext(req, resp, () -> {
                         ReconcileEReferralCorrection2Action a = new ReconcileEReferralCorrection2Action(
-                                sec, onAvail, reqDao, mock(SmartAuditService.class), FIXED_CLOCK);
+                                sec, onAvail, reqDao, mock(EReferralWorkflowService.class));
                         a.setServiceRequestId("FAKE-sr-rev");
                         a.execute();
                     })).isInstanceOf(SecurityException.class);
@@ -860,7 +938,7 @@ class Pr7562SecurityRemediationUnitTest {
                     MockHttpServletResponse resp = new MockHttpServletResponse();
                     assertThatThrownBy(() -> withStrutsContext(req, resp, () -> {
                         ConvertEConsultToReferral2Action a = new ConvertEConsultToReferral2Action(
-                                sec, onAvail, reqDao, mock(SmartAuditService.class), FIXED_CLOCK);
+                                sec, onAvail, reqDao, mock(EReferralWorkflowService.class));
                         a.setServiceRequestId("FAKE-sr-rev");
                         a.execute();
                     })).isInstanceOf(SecurityException.class);
@@ -904,6 +982,8 @@ class Pr7562SecurityRemediationUnitTest {
 
         FhirR4RestService rest = new FhirR4RestService(
                 onPolicy, demoDao, provDao, docDao, ctlDocDao, mock(ClinicDAO.class), sec, audit);
+        rest.setDemographicMergedDao(mock(DemographicMergedDao.class));
+        when(demoDao.getDemographicById(1001)).thenReturn(buildDemo(1001, "FAKE-Pat", "9991112222", "ON", "AC"));
         rest.setRequestDaoProvider(reqDaoProvider);
 
         SmartAuthorizationService.SmartPrincipal userPrincipal = new SmartAuthorizationService.SmartPrincipal(
@@ -1148,7 +1228,7 @@ class Pr7562SecurityRemediationUnitTest {
         assertThat(collab.revokeByClientId(null, "R")).isZero();
         assertThat(collab.revokeByDemographicNo(null, "R")).isZero();
         assertThat(collab.revokeByDemographicNo(0, "R")).isZero();
-        assertThat(collab.revokeNativeSessionOnLogout(null)).isZero();
+        assertThat(collab.revokeSessionOnLogout(List.of(), List.of())).isZero();
         when(authDao.revokeByDemographicNo(eq(1001), eq("PATIENT_LOCKOUT_CHANGED"), any())).thenReturn(1);
         assertThat(collab.revokeByDemographicNo(1001, "PATIENT_LOCKOUT_CHANGED")).isEqualTo(1);
         verify(launchDao).invalidateByDemographicNo(eq(1001), any());
@@ -1242,10 +1322,13 @@ class Pr7562SecurityRemediationUnitTest {
         cfg.setSmartEnabled(true);
         cfg.setFhirBaseUrl(BASE_FHIR_URL);
         when(cfgDao.findSingleton()).thenReturn(Optional.of(cfg));
+        when(cfgDao.findSingletonForReadLock()).thenReturn(Optional.of(cfg));
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         LoggedInInfo staff = fakeClinician(42, "999998");
         when(sec.hasPrivilege(staff, SmartPrivileges.DEMOGRAPHIC, "r", "1001")).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(staff, 1001)).thenReturn(true);
+        DemographicDao charts = mock(DemographicDao.class);
+        when(charts.getDemographicById(1001)).thenReturn(buildDemo(1001, "FAKE-Smith", "9991112222", "BC", "AC"));
         DemographicMergedDao mergedDao = mock(DemographicMergedDao.class);
         var mergeRow = new io.github.carlos_emr.carlos.commn.model.DemographicMerged();
         mergeRow.setDemographicNo(1001);
@@ -1253,6 +1336,7 @@ class Pr7562SecurityRemediationUnitTest {
         when(mergedDao.findCurrentByDemographicNo(1001)).thenReturn(List.of(mergeRow));
         var launchSvc = new io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchService(
                 cfgDao, mock(SmartLaunchContextDao.class), sec, null, FIXED_CLOCK);
+        launchSvc.setDemographicDao(charts);
         launchSvc.setDemographicMergedDao(mergedDao);
         assertThatThrownBy(() -> launchSvc.createEhrLaunch(staff, 1001, null, null, null, "corr-m"))
                 .isInstanceOf(SmartProtocolException.class)
@@ -1438,14 +1522,14 @@ class Pr7562SecurityRemediationUnitTest {
         realAuthSvc.invalidateAllPendingConsents();
         assertThat(pcCache.getIfPresent("FAKE-h3")).isNull();
 
-        // 5. SmartGrantRevocationCollaborator.revokeNativeSessionOnLogout + TransactionSynchronization path.
+        // 5. SmartGrantRevocationCollaborator.revokeSessionOnLogout + TransactionSynchronization path.
         SmartAuthorizationDao revAuthDao = mock(SmartAuthorizationDao.class);
         SmartLaunchContextDao revLaunchDao = mock(SmartLaunchContextDao.class);
-        when(revAuthDao.revokeNonOfflineBySecurityNo(eq(42), eq("CLINICIAN_LOGOUT"), any())).thenReturn(1);
+        when(revAuthDao.revokeNonOfflineByGrantIds(eq(List.of("FAKE-grant")), eq("CLINICIAN_LOGOUT"), any())).thenReturn(1);
         SmartGrantRevocationCollaborator revCollab = new SmartGrantRevocationCollaborator(
                 onAvail, revAuthDao, revLaunchDao, FIXED_CLOCK);
         revCollab.setAuthorizationService(realAuthSvc);
-        assertThat(revCollab.revokeNativeSessionOnLogout(42)).isEqualTo(1);
+        assertThat(revCollab.revokeSessionOnLogout(List.of("FAKE-grant"), List.of())).isEqualTo(1);
         org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
         try {
             revCollab.revokeByClientId(CLIENT_ID, "SYNC_TEST");
@@ -1666,6 +1750,7 @@ class Pr7562SecurityRemediationUnitTest {
         SmartAuditService launchAudit = mock(SmartAuditService.class);
         var launchSvcWithAudit = new io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchService(
                 cfgDao, mock(SmartLaunchContextDao.class), sec, launchAudit, FIXED_CLOCK);
+        launchSvcWithAudit.setDemographicDao(charts);
         launchSvcWithAudit.setDemographicMergedDao(mergedDao);
         launchSvcWithAudit.setCaseManagementManager(cm);
         SmartClientDao launchClientDao = mock(SmartClientDao.class);
@@ -1766,6 +1851,7 @@ class Pr7562SecurityRemediationUnitTest {
         LoggedInInfo info = new LoggedInInfo();
         info.setLoggedInSecurity(sec);
         info.setLoggedInProvider(prov);
+        info.setSession(new org.springframework.mock.web.MockHttpSession());
         return info;
     }
 

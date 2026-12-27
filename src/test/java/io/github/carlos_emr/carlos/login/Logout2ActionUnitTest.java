@@ -158,8 +158,8 @@ class Logout2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should revoke native session-bound SMART grants when clinician logs out")
-    void shouldRevokeNativeSessionSmartGrants_whenClinicianLogsOut() {
+    @DisplayName("should leave other devices alone on logout without a SMART binding")
+    void shouldPreserveRemoteSessions_whenLoggingOutWithoutSmartBinding() {
         createAndRegisterMock(io.github.carlos_emr.carlos.managers.UserSessionManager.class);
         var smartRevocation = createAndRegisterMock(
                 io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
@@ -175,7 +175,7 @@ class Logout2ActionUnitTest extends CarlosUnitTestBase {
         session.setAttribute("user", "999998");
 
         assertThat(new Logout2Action().logout()).isEqualTo(ActionSupport.SUCCESS);
-        verify(smartRevocation).revokeNativeSessionOnLogout(4242);
+        org.mockito.Mockito.verifyNoInteractions(smartRevocation);
     }
 
     private static PendingMfaChallengeCache.PendingMfaChallenge challenge() {

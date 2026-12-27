@@ -34,7 +34,6 @@ import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicat
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
-import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.pdf.EReferralPdfComposer;
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
@@ -53,7 +52,6 @@ import java.util.Optional;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
-import org.hl7.fhir.r4.model.QuestionnaireResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
@@ -193,12 +191,11 @@ public class EReferralPdfDownload2Action extends ActionSupport {
             return NONE;
         }
 
-        List<SdcQuestionnaireService.ExtractedAnswer> answers = new ArrayList<>();
-        for (EReferralQuestionnaireResponse qrRow : questionnaireResponseDao.findByEReferralRequestId(entity.getId())) {
-            if (qrRow.getResponseJson() != null && !qrRow.getResponseJson().isBlank()) {
-                QuestionnaireResponse qr = sdcService.parseQuestionnaireResponse(qrRow.getResponseJson());
-                answers.addAll(sdcService.extractAnswers(qr));
-            }
+        var answers = sdcService.extractStoredAnswers(
+                questionnaireResponseDao.findByEReferralRequestId(entity.getId()), entity.getDemographicNo());
+        if (answers.isEmpty()) {
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
         }
 
         String patientLabel = buildPatientLabel(entity.getDemographicNo());
@@ -208,7 +205,7 @@ public class EReferralPdfDownload2Action extends ActionSupport {
                 : List.of();
         List<EReferralPdfComposer.AttachmentEntry> attachments = resolveAttachmentManifest(entity);
 
-        byte[] pdfBytes = pdfComposer.compose(entity, patientLabel, reasonText, answers, communications, attachments);
+        byte[] pdfBytes = pdfComposer.compose(entity, patientLabel, reasonText, answers.get(), communications, attachments);
         response.setStatus(HttpServletResponse.SC_OK);
         response.setContentType("application/pdf");
         response.setHeader("X-Content-Type-Options", "nosniff");

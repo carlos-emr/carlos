@@ -31,6 +31,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -66,6 +67,7 @@ import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.Queue;
 import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -81,6 +83,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMess
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageValidationException;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.pdf.EReferralPdfComposer;
 import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralOutboundRetryDeliveryHandler;
@@ -135,6 +138,7 @@ import io.github.carlos_emr.carlos.utility.ClinicalStartupCoordinator;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceException;
 import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
@@ -150,6 +154,7 @@ import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.Date;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -158,6 +163,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import org.apache.struts2.ActionContext;
@@ -167,11 +173,17 @@ import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.Communication;
 import org.hl7.fhir.r4.model.Patient;
 import org.hl7.fhir.r4.model.PractitionerRole;
+import org.hl7.fhir.r4.model.QuestionnaireResponse;
 import org.hl7.fhir.r4.model.ServiceRequest;
 import org.hl7.fhir.r4.model.StringType;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -206,6 +218,9 @@ class SmartSecurityAuditRemediationUnitTest {
     void shouldPageAuthorizedDocumentsBeyondTwoThousand_withoutReportingAnIncompleteTotal() {
         DocumentDao docs = mock(DocumentDao.class);
         CtlDocumentDao links = mock(CtlDocumentDao.class);
+        PatientLabRoutingDao routes = mock(PatientLabRoutingDao.class);
+        QueueDocumentLinkDao queues = mock(QueueDocumentLinkDao.class);
+        DemographicDao charts = activeChartDao();
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), anyString(), eq("r"), org.mockito.ArgumentMatchers.nullable(String.class)))
                 .thenReturn(true);
@@ -221,31 +236,15 @@ class SmartSecurityAuditRemediationUnitTest {
                     }
                     return batch;
                 });
-        when(links.findByDocumentNoAndModule(anyInt(), eq("demographic"))).thenAnswer(call -> {
-            CtlDocument link = new CtlDocument();
-            link.setId(new CtlDocumentPK("demographic", 1001, call.getArgument(0, Integer.class)));
-            link.setStatus("A");
-            return List.of(link);
-        });
         when(links.findDemographicLinksByDocumentNos(any())).thenAnswer(call -> {
-            @SuppressWarnings("unchecked")
-            List<Integer> ids = call.getArgument(0, List.class);
-            if (ids == null) {
-                return List.of();
-            }
-            List<CtlDocument> out = new ArrayList<>();
-            for (Integer id : ids) {
-                CtlDocument link = new CtlDocument();
-                link.setId(new CtlDocumentPK("demographic", 1001, id));
-                link.setStatus("A");
-                out.add(link);
-            }
-            return out;
+            Collection<Integer> ids = call.getArgument(0);
+            return ids.stream().map(id -> documentLink(id, 1001, "A")).toList();
         });
         var rest = new FhirR4RestService(new FhirR4ResourcePolicy(new SmartFeatureAvailability(() -> "BC")),
-                mock(DemographicDao.class), mock(ProviderDao.class), docs, links, mock(ClinicDAO.class), sec, null);
-        rest.setPatientLabRoutingDao(mock(PatientLabRoutingDao.class));
-        rest.setQueueDocumentLinkDao(mock(QueueDocumentLinkDao.class));
+                charts, mock(ProviderDao.class), docs, links, mock(ClinicDAO.class), sec, null);
+        rest.setDemographicMergedDao(mock(DemographicMergedDao.class));
+        rest.setPatientLabRoutingDao(routes);
+        rest.setQueueDocumentLinkDao(queues);
         var principal = new SmartAuthorizationService.SmartPrincipal(
                 "g-doc", CLIENT_ID, "999998", 42, 1001, null, null,
                 "patient/DocumentReference.rs", null, SmartLaunchContext.AUTH_METHOD_NATIVE_MFA);
@@ -279,28 +278,25 @@ class SmartSecurityAuditRemediationUnitTest {
                     .isInstanceOf(SmartProtocolException.class);
         }
 
-        // The newest 2,000 candidates have no active ownership link. Only document 1 remains eligible.
-        when(links.findByDocumentNoAndModule(org.mockito.ArgumentMatchers.intThat(id -> id > 1), eq("demographic")))
-                .thenReturn(List.of());
-        when(links.findDemographicLinksByDocumentNos(any())).thenAnswer(call -> {
-            @SuppressWarnings("unchecked")
-            List<Integer> ids = call.getArgument(0, List.class);
-            if (ids == null) {
-                return List.of();
-            }
-            List<CtlDocument> out = new ArrayList<>();
-            for (Integer id : ids) {
-                if (id != null && id == 1) {
-                    CtlDocument link = new CtlDocument();
-                    link.setId(new CtlDocumentPK("demographic", 1001, 1));
-                    link.setStatus("A");
-                    out.add(link);
-                }
-            }
-            return out;
+        // Queue 7 hides the newest 2,000 candidates. Only document 1 remains eligible.
+        when(sec.hasPrivilege(any(), eq("_queue.7"), eq("r"), isNull())).thenReturn(false);
+        when(queues.findQueueLinksByDocumentIds(any())).thenAnswer(call -> {
+            Collection<Integer> ids = call.getArgument(0);
+            return ids.stream().filter(id -> id > 1).map(id -> queueLink(id, 7, "A")).toList();
         });
+        clearInvocations(links, routes, queues, charts, sec);
         var empty = rest.searchResources(principal, "DocumentReference",
                 Map.of("patient", "Patient/1001", "_count", "1"), BASE_FHIR_URL, "sparse", true);
+        verify(links, times(10)).findDemographicLinksByDocumentNos(any());
+        verify(routes, times(10)).findDocRoutesByDocumentNos(any());
+        verify(queues, times(10)).findQueueLinksByDocumentIds(any());
+        verify(links, never()).findByDocumentNoAndModule(anyInt(), anyString());
+        verify(routes, never()).findByLabNoAndLabType(anyInt(), anyString());
+        verify(queues, never()).getQueueFromDocument(anyInt());
+        verify(charts).getDemographicById(1001);
+        verify(sec).isAllowedAccessToPatientRecord(any(), eq(1001));
+        verify(sec).hasPrivilege(any(), eq("_edoc"), eq("r"), eq("1001"));
+        verify(sec).hasPrivilege(any(), eq("_queue.7"), eq("r"), isNull());
         assertThat(empty.getEntry()).isEmpty();
         assertThat(empty.hasTotal()).isFalse();
         assertThat(empty.getLink("self").getUrl()).isEqualTo(BASE_FHIR_URL + "/DocumentReference/_search");
@@ -341,32 +337,25 @@ class SmartSecurityAuditRemediationUnitTest {
         Document queuedDoc = buildDoc(104, "lab", "FAKE Queued Doc", 'A', false, null);
         Document deletedLinkDoc = buildDoc(105, "lab", "FAKE Deleted Link", 'A', false, null);
         Document crossRoutedDoc = buildDoc(106, "lab", "FAKE Cross Routed", 'A', false, null);
+        Document historicalDoc = buildDoc(107, "lab", "FAKE Historical Link", 'A', false, null);
+        Document routedDoc = buildDoc(108, "lab", "FAKE Route Only", 'A', false, null);
 
-        Map<Integer, CtlDocument> linkByDoc = new java.util.HashMap<>();
+        List<CtlDocument> links = new ArrayList<>();
         for (Document d : List.of(labDoc, consultDoc, restrictedDoc, queuedDoc, deletedLinkDoc, crossRoutedDoc)) {
             when(docDao.getDocument(String.valueOf(d.getDocumentNo()))).thenReturn(d);
-            CtlDocument link = new CtlDocument();
-            link.setId(new CtlDocumentPK("demographic", 1001, d.getDocumentNo()));
-            link.setStatus(d.getDocumentNo() == 105 ? "D" : "A");
-            linkByDoc.put(d.getDocumentNo(), link);
+            CtlDocument link = documentLink(d.getDocumentNo(), 1001, d.getDocumentNo() == 105 ? "D" : "A");
+            links.add(link);
             when(ctlDao.findByDocumentNoAndModule(d.getDocumentNo(), "demographic")).thenReturn(List.of(link));
         }
-        when(ctlDao.findDemographicLinksByDocumentNos(any())).thenAnswer(call -> {
-            @SuppressWarnings("unchecked")
-            List<Integer> ids = call.getArgument(0, List.class);
-            List<CtlDocument> out = new ArrayList<>();
-            for (Integer id : ids) {
-                CtlDocument found = linkByDoc.get(id);
-                if (found != null) {
-                    out.add(found);
-                }
-            }
-            return out;
-        });
+        when(docDao.getDocument("107")).thenReturn(historicalDoc);
+        when(docDao.getDocument("108")).thenReturn(routedDoc);
+        var historicalLinks = List.of(documentLink(107, 1001, "A"), documentLink(107, 2002, "D"));
+        links.addAll(historicalLinks);
+        when(ctlDao.findByDocumentNoAndModule(107, "demographic")).thenReturn(historicalLinks);
+        when(ctlDao.findDemographicLinksByDocumentNos(any())).thenReturn(links);
         when(docDao.findActiveByDemographicId(eq(1001), org.mockito.ArgumentMatchers.isNull(), anyInt()))
-                .thenReturn(List.of(labDoc, consultDoc, restrictedDoc, queuedDoc, crossRoutedDoc));
-        when(docDao.findActiveByDemographicId(eq(1001), eq(106), anyInt()))
-                .thenReturn(List.of());
+                .thenReturn(List.of(routedDoc, historicalDoc, crossRoutedDoc, queuedDoc,
+                        restrictedDoc, consultDoc, labDoc));
 
         // Program restriction: provider 999998 is NOT in program 55 initially
         ProgramProvider otherProgram = new ProgramProvider();
@@ -374,16 +363,14 @@ class SmartSecurityAuditRemediationUnitTest {
         when(programMgr.getProgramDomain(any(), eq("999998"))).thenReturn(List.of(otherProgram));
 
         // Active inbox queue 7 on doc 104 without _queue.7 r
-        QueueDocumentLink activeQueue = new QueueDocumentLink();
-        activeQueue.setDocId(104);
-        activeQueue.setQueueId(7);
-        activeQueue.setStatus("A");
+        QueueDocumentLink activeQueue = queueLink(104, 7, "A");
+        QueueDocumentLink inactiveQueue = queueLink(102, 7, "D");
+        var defaultQueue = List.of(queueLink(108, 7, "A"), queueLink(108, Queue.DEFAULT_QUEUE_ID, "A"));
+        when(queueDao.getQueueFromDocument(102)).thenReturn(List.of(inactiveQueue));
         when(queueDao.getQueueFromDocument(104)).thenReturn(List.of(activeQueue));
-        when(queueDao.findQueueLinksByDocumentIds(any())).thenAnswer(call -> {
-            @SuppressWarnings("unchecked")
-            List<Integer> ids = call.getArgument(0, List.class);
-            return ids.contains(104) ? List.of(activeQueue) : List.of();
-        });
+        when(queueDao.getQueueFromDocument(108)).thenReturn(defaultQueue);
+        when(queueDao.findQueueLinksByDocumentIds(any()))
+                .thenReturn(List.of(inactiveQueue, activeQueue, defaultQueue.getFirst(), defaultQueue.getLast()));
 
         // PatientLabRouting DOC route also links doc 106 to patient 2002 (multi-patient/unauthorized)
         PatientLabRouting crossRoute = new PatientLabRouting();
@@ -391,15 +378,17 @@ class SmartSecurityAuditRemediationUnitTest {
         crossRoute.setLabNo(106);
         crossRoute.setLabType("DOC");
         when(plrDao.findByLabNoAndLabType(106, "DOC")).thenReturn(List.of(crossRoute));
-        when(plrDao.findDocRoutesByDocumentNos(any())).thenAnswer(call -> {
-            @SuppressWarnings("unchecked")
-            List<Integer> ids = call.getArgument(0, List.class);
-            return ids.contains(106) ? List.of(crossRoute) : List.of();
-        });
+        PatientLabRouting ownRoute = new PatientLabRouting();
+        ownRoute.setDemographicNo(1001);
+        ownRoute.setLabNo(108);
+        ownRoute.setLabType("DOC");
+        when(plrDao.findByLabNoAndLabType(108, "DOC")).thenReturn(List.of(ownRoute));
+        when(plrDao.findDocRoutesByDocumentNos(any())).thenReturn(List.of(crossRoute, ownRoute));
 
         FhirR4RestService rest = new FhirR4RestService(
-                policy, mock(DemographicDao.class), mock(ProviderDao.class), docDao, ctlDao,
+                policy, activeChartDao(), mock(ProviderDao.class), docDao, ctlDao,
                 mock(ClinicDAO.class), sec, audit);
+        rest.setDemographicMergedDao(mock(DemographicMergedDao.class));
         rest.setPatientLabRoutingDao(plrDao);
         rest.setQueueDocumentLinkDao(queueDao);
         rest.setProgramManager2(programMgr);
@@ -411,20 +400,27 @@ class SmartSecurityAuditRemediationUnitTest {
         // H-1: ALL clinical doc types (lab, consult) are served when canonical gate passes.
         assertThat(rest.readResource(pat1001, "DocumentReference", "101", "corr-h1-lab")).isNotNull();
         assertThat(rest.readResource(pat1001, "DocumentReference", "102", "corr-h1-consult")).isNotNull();
+        assertThat(rest.readResource(pat1001, "DocumentReference", "108", "corr-h1-route")).isNotNull();
 
-        // H-1: program-restricted doc 103, unauthorized queue doc 104, deleted-link doc 105, cross-routed doc 106 -> uniform 404!
-        for (String deniedId : List.of("103", "104", "105", "106")) {
+        // Historical links participate in the patient scope check even when only one live owner remains.
+        for (String deniedId : List.of("103", "104", "105", "106", "107")) {
             assertThatThrownBy(() -> rest.readResource(pat1001, "DocumentReference", deniedId, "corr-h1-deny-" + deniedId))
                     .as("DocumentReference/" + deniedId + " must fail closed with uniform 404")
                     .isInstanceOf(SmartProtocolException.class)
                     .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(404));
         }
 
-        // Search returns ONLY authorized non-restricted docs (101, 102) across all clinical types.
         Bundle search = rest.searchResources(pat1001, "DocumentReference", Map.of(), BASE_FHIR_URL, "corr-h1-s");
         assertThat(search.getEntry())
                 .extracting(e -> e.getResource().getIdElement().getIdPart())
-                .containsExactlyInAnyOrder("101", "102");
+                .containsExactly("108", "102", "101");
+        var user = new SmartAuthorizationService.SmartPrincipal(
+                "g-user", CLIENT_ID, "999998", 42, 1001, null, null,
+                "user/DocumentReference.rs", null, SmartLaunchContext.AUTH_METHOD_NATIVE_MFA);
+        assertThat(rest.searchResources(user, "DocumentReference", Map.of(), BASE_FHIR_URL, "history").getEntry())
+                .extracting(e -> e.getResource().getIdElement().getIdPart())
+                .containsExactly("108", "102", "101");
+        verify(sec).hasPrivilege(any(), eq("_demographic"), eq("r"), eq("2002"));
 
         // Granting program 55 and _queue.7 r unblocks docs 103 and 104 immediately.
         ProgramProvider allowedProgram = new ProgramProvider();
@@ -433,6 +429,9 @@ class SmartSecurityAuditRemediationUnitTest {
         when(sec.hasPrivilege(any(), eq("_queue.7"), eq("r"), isNull())).thenReturn(true);
         assertThat(rest.readResource(pat1001, "DocumentReference", "103", "corr-h1-prog-ok")).isNotNull();
         assertThat(rest.readResource(pat1001, "DocumentReference", "104", "corr-h1-q-ok")).isNotNull();
+        assertThat(rest.searchResources(pat1001, "DocumentReference", Map.of(), BASE_FHIR_URL, "after").getEntry())
+                .extracting(e -> e.getResource().getIdElement().getIdPart())
+                .containsExactly("108", "104", "103", "102", "101");
 
         // Revoking global _edoc r denies even doc 101 with uniform 404 + DENIED audit.
         when(sec.hasPrivilege(any(), eq("_edoc"), eq("r"), isNull())).thenReturn(false);
@@ -473,9 +472,10 @@ class SmartSecurityAuditRemediationUnitTest {
         SmartAuditService audit = mock(SmartAuditService.class);
 
         FhirR4RestService rest = new FhirR4RestService(
-                policy, mock(DemographicDao.class), mock(ProviderDao.class), mock(DocumentDao.class),
+                policy, activeChartDao(), mock(ProviderDao.class), mock(DocumentDao.class),
                 mock(CtlDocumentDao.class), mock(ClinicDAO.class), reqDao,
                 mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class), sec, audit);
+        rest.setDemographicMergedDao(mock(DemographicMergedDao.class));
 
         SmartAuthorizationService.SmartPrincipal principal = new SmartAuthorizationService.SmartPrincipal(
                 "g-h2", CLIENT_ID, "999998", 42, 1001, null, null,
@@ -511,6 +511,7 @@ class SmartSecurityAuditRemediationUnitTest {
         DemographicDao demoDao = mock(DemographicDao.class);
         when(demoDao.getDemographicById(1001)).thenReturn(buildDemo(1001, "FAKE-Pat", "9991112222", "ON", "AC"));
         msgSvc.setDemographicDao(demoDao);
+        msgSvc.setDemographicMergedDao(mock(DemographicMergedDao.class));
         SmartAuthorizationService.SmartPrincipal writePrincipal = new SmartAuthorizationService.SmartPrincipal(
                 "g-h2-w", CLIENT_ID, "999998", 42, 1001, null, null,
                 "patient/Bundle.c patient/ServiceRequest.cruds", null, SmartLaunchContext.AUTH_METHOD_NATIVE_MFA);
@@ -786,6 +787,7 @@ class SmartSecurityAuditRemediationUnitTest {
         FhirR4RestService rest = new FhirR4RestService(
                 policy, demoDao, mock(ProviderDao.class), mock(DocumentDao.class), mock(CtlDocumentDao.class),
                 clinicDao, sec, audit);
+        rest.setDemographicMergedDao(mock(DemographicMergedDao.class));
 
         // Token was launched on patient 1001, but holds user/Patient.rs and accesses 2002 & 3003!
         SmartAuthorizationService.SmartPrincipal userPrincipal = new SmartAuthorizationService.SmartPrincipal(
@@ -855,6 +857,7 @@ class SmartSecurityAuditRemediationUnitTest {
                 mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class),
                 revSvc, new SdcQuestionnaireService(), null, null, null, sec, null, FIXED_CLOCK);
         msgSvc.setDemographicDao(demoDao);
+        msgSvc.setDemographicMergedDao(mock(DemographicMergedDao.class));
 
         // H-7: REVOKE_SERVICE_REQUEST requires ServiceRequest.d (ServiceRequest.crus alone -> 403!).
         SmartAuthorizationService.SmartPrincipal noDeletePrincipal = new SmartAuthorizationService.SmartPrincipal(
@@ -1085,6 +1088,22 @@ class SmartSecurityAuditRemediationUnitTest {
             toggleAction.setEnabled(false);
             toggleAction.execute();
             assertThat(toggleResp.getStatus()).isEqualTo(303);
+            assertThat(existingClient.isEnabled()).isFalse();
+
+            // The registration form does not submit the separate toggle's enabled field.
+            MockHttpServletResponse editResp = new MockHttpServletResponse();
+            ServletActionContext.setResponse(editResp);
+            SaveSmartClient2Action editAction = new SaveSmartClient2Action(sec, adminSvc);
+            editAction.setClientId(CLIENT_ID);
+            editAction.setDisplayName("FAKE Renamed App");
+            editAction.setAuthMethod(existingClient.getAuthMethod());
+            editAction.setJwksJson(existingClient.getJwksJson());
+            editAction.setRedirectUris(REDIRECT_URI);
+            editAction.setAllowedScopes(existingClient.getAllowedScopes());
+            editAction.execute();
+            assertThat(editResp.getStatus()).isEqualTo(303);
+            assertThat(existingClient.getDisplayName()).isEqualTo("FAKE Renamed App");
+            assertThat(existingClient.isEnabled()).isFalse();
 
             MockHttpServletResponse shortSecretResp = new MockHttpServletResponse();
             ServletActionContext.setResponse(shortSecretResp);
@@ -1109,6 +1128,7 @@ class SmartSecurityAuditRemediationUnitTest {
         blankUrlCfg.setSmartEnabled(true);
         blankUrlCfg.setFhirBaseUrl("   ");
         when(cfgDao.findSingleton()).thenReturn(Optional.of(blankUrlCfg));
+        when(cfgDao.findSingletonForReadLock()).thenReturn(Optional.of(blankUrlCfg));
 
         SmartAuthorizationService authSvc = new SmartAuthorizationService(
                 cfgDao, mock(SmartClientDao.class), mock(SmartLaunchContextDao.class), mock(SmartAuthorizationDao.class),
@@ -1138,7 +1158,7 @@ class SmartSecurityAuditRemediationUnitTest {
                 StandardCharsets.UTF_8);
         assertThat(sql).doesNotContainPattern("\\bTIMESTAMP\\b");
         assertThat(sql).contains("`client_id` VARCHAR(128) DEFAULT NULL");
-        assertThat(sql).contains("BINARY TRIM(fhir_base_url) REGEXP ''^(?i:https)://");
+        assertThat(sql).contains("TRIM(fhir_base_url) REGEXP ''(?-i)^(?i:https)://");
         assertThat(sql).contains("idx_fhir_smart_auth_client");
         assertThat(sql).contains("idx_fhir_smart_launch_client");
         assertThat(sql).contains("UTC_TIMESTAMP(3)");
@@ -1173,6 +1193,7 @@ class SmartSecurityAuditRemediationUnitTest {
         FhirR4RestService rest = new FhirR4RestService(
                 policy, demoDao, provDao, mock(DocumentDao.class), mock(CtlDocumentDao.class),
                 mock(ClinicDAO.class), sec, null);
+        rest.setDemographicMergedDao(mock(DemographicMergedDao.class));
 
         SmartAuthorizationService.SmartPrincipal patScope = new SmartAuthorizationService.SmartPrincipal(
                 "g-m4", CLIENT_ID, "999998", 42, 1001, null, null,
@@ -1230,8 +1251,9 @@ class SmartSecurityAuditRemediationUnitTest {
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
         FhirR4RestService rest = new FhirR4RestService(
                 new FhirR4ResourcePolicy(new SmartFeatureAvailability(() -> "BC")),
-                mock(DemographicDao.class), providers, mock(DocumentDao.class), mock(CtlDocumentDao.class),
+                activeChartDao(), providers, mock(DocumentDao.class), mock(CtlDocumentDao.class),
                 mock(ClinicDAO.class), sec, null);
+        rest.setDemographicMergedDao(mock(DemographicMergedDao.class));
         var user = new SmartAuthorizationService.SmartPrincipal(
                 "g-user", CLIENT_ID, "999998", 42, 1001, null, null,
                 "user/Practitioner.rs user/PractitionerRole.rs", null, SmartLaunchContext.AUTH_METHOD_NATIVE_MFA);
@@ -1272,6 +1294,7 @@ class SmartSecurityAuditRemediationUnitTest {
         FhirR4RestService rest = new FhirR4RestService(
                 new FhirR4ResourcePolicy(new SmartFeatureAvailability(() -> "BC")),
                 patients, providers, mock(DocumentDao.class), mock(CtlDocumentDao.class), mock(ClinicDAO.class), sec, null);
+        rest.setDemographicMergedDao(mock(DemographicMergedDao.class));
         var chart = new SmartAuthorizationService.SmartPrincipal(
                 "g-chart", CLIENT_ID, "999998", 42, 1001, null, null,
                 "patient/Practitioner.rs patient/PractitionerRole.rs", null, SmartLaunchContext.AUTH_METHOD_NATIVE_MFA);
@@ -1403,12 +1426,55 @@ class SmartSecurityAuditRemediationUnitTest {
     }
 
     @Test
+    void shouldRejectLaunchBeforeIssuingAHandle_whenPatientIsMissingOrMergedOrClientCaseDiffers() {
+        SmartPlatformConfig config = new SmartPlatformConfig();
+        config.setSmartEnabled(true);
+        config.setFhirBaseUrl(BASE_FHIR_URL);
+        SmartPlatformConfigDao settings = mock(SmartPlatformConfigDao.class);
+        when(settings.findSingletonForReadLock()).thenReturn(Optional.of(config));
+        SmartLaunchContextDao launches = mock(SmartLaunchContextDao.class);
+        SecurityInfoManager sec = mock(SecurityInfoManager.class);
+        LoggedInInfo staff = fakeClinician(42, "999998");
+        when(sec.hasPrivilege(staff, "_demographic", "r", "1001")).thenReturn(true);
+        when(sec.isAllowedAccessToPatientRecord(staff, 1001)).thenReturn(true);
+        DemographicDao charts = mock(DemographicDao.class);
+        SmartEhrLaunchService service = new SmartEhrLaunchService(settings, launches, sec, null, FIXED_CLOCK);
+        when(settings.findSingleton()).thenReturn(Optional.of(config));
+        assertThat(service.requireConfiguredIssuer()).isEqualTo(BASE_FHIR_URL);
+        service.setDemographicDao(charts);
+        assertThatThrownBy(() -> service.createEhrLaunch(staff, 1001, null, null, null, "corr-no-merge-lookup"))
+                .isInstanceOfSatisfying(SmartProtocolException.class, ex -> assertThat(ex.getHttpStatus()).isEqualTo(403));
+
+        service.setDemographicMergedDao(mock(DemographicMergedDao.class));
+        assertThatThrownBy(() -> service.createEhrLaunch(staff, 1001, null, null, null, "corr-missing"))
+                .isInstanceOfSatisfying(SmartProtocolException.class, ex -> assertThat(ex.getHttpStatus()).isEqualTo(403));
+        Demographic patient = buildDemo(1001, "FAKE-Smith", "9991112222", "BC", "MERGED");
+        when(charts.getDemographicById(1001)).thenReturn(patient);
+        assertThatThrownBy(() -> service.createEhrLaunch(staff, 1001, null, null, null, "corr-merged"))
+                .isInstanceOfSatisfying(SmartProtocolException.class, ex -> assertThat(ex.getHttpStatus()).isEqualTo(403));
+
+        // Simulate the case-insensitive equality used by MariaDB's utf8mb4_general_ci collation.
+        patient.setPatientStatus("AC");
+        SmartClient registered = new SmartClient();
+        registered.setClientId("FAKE-App");
+        registered.setEnabled(true);
+        SmartClientDao clients = mock(SmartClientDao.class);
+        when(clients.findByClientId("FAKE-app")).thenReturn(Optional.of(registered));
+        service.setClientDao(clients);
+        assertThatThrownBy(() -> service.createEhrLaunch(staff, 1001, null, null, null, "corr-case", "FAKE-app"))
+                .isInstanceOfSatisfying(SmartProtocolException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo("unauthorized_client"));
+        verifyNoInteractions(launches);
+    }
+
+    @Test
     void shouldBoundAndConsumeLaunchContexts_whenStagingOrDenyingConsent() throws Exception {
         SmartPlatformConfigDao cfgDao = mock(SmartPlatformConfigDao.class);
         SmartPlatformConfig cfg = new SmartPlatformConfig();
         cfg.setSmartEnabled(true);
         cfg.setFhirBaseUrl(BASE_FHIR_URL);
         when(cfgDao.findSingleton()).thenReturn(Optional.of(cfg));
+        when(cfgDao.findSingletonForReadLock()).thenReturn(Optional.of(cfg));
 
         ECKey key = new ECKeyGenerator(Curve.P_384).keyID("FAKE-m7-kid").generate();
         SmartClient client = new SmartClient();
@@ -1461,12 +1527,20 @@ class SmartSecurityAuditRemediationUnitTest {
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
 
+        Demographic patient = buildDemo(1001, "FAKE-Smith", "9991112222", "BC", "AC");
+        DemographicDao charts = mock(DemographicDao.class);
+        when(charts.getDemographicById(1001)).thenReturn(patient);
+        DemographicMergedDao merges = mock(DemographicMergedDao.class);
         SmartEhrLaunchService launchSvc = new SmartEhrLaunchService(cfgDao, launchDao, sec, null, FIXED_CLOCK);
+        launchSvc.setDemographicDao(charts);
+        launchSvc.setDemographicMergedDao(merges);
         launchSvc.setClientDao(clientDao);
         SmartAuthorizationService authSvc = new SmartAuthorizationService(
                 cfgDao, clientDao, launchDao, mock(SmartAuthorizationDao.class),
                 mock(SmartJwtAssertionVerifier.class), mock(SmartIdTokenIssuer.class),
                 mock(SmartDirectOneIdVerifier.class), new SmartOriginValidator(), sec, null, FIXED_CLOCK);
+        authSvc.setDemographicDao(charts);
+        authSvc.setDemographicMergedDao(merges);
 
         LoggedInInfo staff = fakeClinician(42, "999998");
         assertThatThrownBy(() -> launchSvc.createEhrLaunch(
@@ -1541,6 +1615,18 @@ class SmartSecurityAuditRemediationUnitTest {
                 "st-3", BASE_FHIR_URL, boundLaunch.launchToken(), challenge, "S256",
                 BASE_FHIR_URL, "corr-m7-replay", 42, "999998"))
                 .isInstanceOf(SmartProtocolException.class);
+
+        // An explicit merge marker can appear after launch, even before a merge link is present.
+        var nextLaunch = launchSvc.createEhrLaunch(staff, 1001, null, null, null, "corr-next", CLIENT_ID);
+        var pending = authSvc.stageAuthorizeRequest(
+                CLIENT_ID, REDIRECT_URI, "code", "launch patient/Patient.rs",
+                "st-4", BASE_FHIR_URL, nextLaunch.launchToken(), challenge, "S256",
+                BASE_FHIR_URL, "corr-next", 42, "999998");
+        patient.setPatientStatus("MERGED");
+        var declined = authSvc.decideConsent(pending.handle(), staff, true, "corr-after-merge");
+        assertThat(declined.errorCode()).isEqualTo("access_denied");
+        assertThat(declined.authorizationCode()).isNull();
+        verify(launchDao).consumeAtomically(pending.launchContextId(), NOW);
     }
 
     @Test
@@ -1566,8 +1652,9 @@ class SmartSecurityAuditRemediationUnitTest {
         ObjectProvider<EReferralCommunicationDao> commDaoProvider = mock(ObjectProvider.class);
         ObjectProvider<EReferralQuestionnaireResponseDao> qrDaoProvider = mock(ObjectProvider.class);
         FhirR4RestService rest = new FhirR4RestService(
-                policy, mock(DemographicDao.class), mock(ProviderDao.class), mock(DocumentDao.class),
+                policy, activeChartDao(), mock(ProviderDao.class), mock(DocumentDao.class),
                 mock(CtlDocumentDao.class), mock(ClinicDAO.class), mock(SecurityInfoManager.class), null);
+        rest.setDemographicMergedDao(mock(DemographicMergedDao.class));
         rest.setRequestDaoProvider(reqDaoProvider);
         rest.setCommunicationDaoProvider(commDaoProvider);
         rest.setQrDaoProvider(qrDaoProvider);
@@ -1658,6 +1745,39 @@ class SmartSecurityAuditRemediationUnitTest {
     }
 
     @Test
+    void shouldDefaultOnlyNewClientsToEnabled_whenSavingWithoutAnExplicitState() {
+        SmartClientDao clients = mock(SmartClientDao.class);
+        SecurityInfoManager sec = mock(SecurityInfoManager.class);
+        LoggedInInfo admin = fakeClinician(42, "999998");
+        when(sec.hasPrivilege(admin, SmartPrivileges.SMART_ADMIN, "w", null)).thenReturn(true);
+        SmartAdminService service = new SmartAdminService(mock(SmartPlatformConfigDao.class), clients,
+                mock(SmartSigningKeyDao.class), mock(SmartKeyEnvelopeService.class),
+                new SmartOriginValidator(), sec, mock(SmartAuditService.class), FIXED_CLOCK);
+        String jwksUri = "https://partner.example.test/jwks";
+        String scopes = "launch patient/Patient.rs";
+        var client = service.registerClient(admin, CLIENT_ID, "Name", SmartClient.AUTH_PRIVATE_KEY_JWT,
+                null, jwksUri, null, List.of(REDIRECT_URI), scopes);
+        assertThat(client.isEnabled()).isTrue();
+        client.setId(42L);
+        when(clients.findByClientIdWithLock(CLIENT_ID, LockModeType.PESSIMISTIC_WRITE))
+                .thenReturn(Optional.of(client));
+
+        service.registerClient(admin, CLIENT_ID, "Name", SmartClient.AUTH_PRIVATE_KEY_JWT,
+                null, jwksUri, null, List.of(REDIRECT_URI), scopes, false);
+        assertThat(client.isEnabled()).isFalse();
+        var revoker = mock(SmartGrantRevocationCollaborator.class);
+        service.setRevocationCollaborator(revoker);
+        service.registerClient(admin, CLIENT_ID, "Rename", SmartClient.AUTH_PRIVATE_KEY_JWT,
+                null, jwksUri, null, List.of(REDIRECT_URI), scopes);
+        assertThat(client.isEnabled()).isFalse();
+        verifyNoInteractions(revoker);
+        service.registerClient(admin, CLIENT_ID, "Rename", SmartClient.AUTH_PRIVATE_KEY_JWT,
+                null, jwksUri, null, List.of(REDIRECT_URI), scopes, true);
+        assertThat(client.isEnabled()).isTrue();
+        verify(revoker).revokeByClientId(CLIENT_ID, "CLIENT_CONFIG_CHANGED");
+    }
+
+    @Test
     void shouldRetainGrants_whenResubmittingSameBasicSecret() {
         SmartClientDao clients = mock(SmartClientDao.class);
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
@@ -1681,6 +1801,61 @@ class SmartSecurityAuditRemediationUnitTest {
         service.registerClient(admin, CLIENT_ID, "Rotate", SmartClient.AUTH_CLIENT_SECRET_BASIC,
                 secret + "-changed", null, null, List.of(REDIRECT_URI), "launch patient/Patient.rs", true);
         verify(revoker).revokeByClientId(CLIENT_ID, "CLIENT_CONFIG_CHANGED");
+    }
+
+    @ParameterizedTest
+    @SmartIssuerCases
+    void shouldApplyUpgradeIssuerRules_whenSavingPlatformSettings(String issuer, boolean canonical) {
+        var config = new SmartPlatformConfig();
+        config.setSmartEnabled(true);
+        config.setFhirBaseUrl(BASE_FHIR_URL);
+        var revoker = mock(SmartGrantRevocationCollaborator.class);
+        var admin = fakeClinician(42, "999998");
+        var service = platformAdminService(admin, config, revoker);
+
+        if (canonical) {
+            service.savePlatformConfig(admin, true, issuer);
+            assertThat(config.getFhirBaseUrl()).isEqualTo(issuer.replaceFirst("/$", ""));
+            verify(revoker).revokeAll("SMART_ISSUER_CHANGED");
+        } else {
+            assertThatThrownBy(() -> service.savePlatformConfig(admin, true, issuer))
+                    .isInstanceOf(SmartProtocolException.class);
+            assertThat(config.getFhirBaseUrl()).isEqualTo(BASE_FHIR_URL);
+            verifyNoInteractions(revoker);
+        }
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = BASE_FHIR_URL)
+    void shouldRevokeMigratedGrants_whenIssuerIsChangedBeforeEnabling(String legacyIssuer) {
+        var config = new SmartPlatformConfig();
+        config.setSmartEnabled(false);
+        config.setFhirBaseUrl(legacyIssuer);
+        var revoker = mock(SmartGrantRevocationCollaborator.class);
+        var admin = fakeClinician(42, "999998");
+        var service = platformAdminService(admin, config, revoker);
+
+        String newIssuer = "https://new-emr.example.test/carlos/fhir/r4";
+        service.savePlatformConfig(admin, false, newIssuer);
+        verify(revoker).revokeAll("SMART_ISSUER_CHANGED");
+        assertThat(config.isSmartEnabled()).isFalse();
+        service.savePlatformConfig(admin, true, newIssuer);
+        assertThat(config.isSmartEnabled()).isTrue();
+        org.mockito.Mockito.verifyNoMoreInteractions(revoker);
+    }
+
+    private SmartAdminService platformAdminService(
+            LoggedInInfo admin, SmartPlatformConfig config, SmartGrantRevocationCollaborator revoker) {
+        var configs = mock(SmartPlatformConfigDao.class);
+        when(configs.findSingletonForUpdate()).thenReturn(Optional.of(config));
+        var security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(admin, SmartPrivileges.SMART_ADMIN, "w", null)).thenReturn(true);
+        var service = new SmartAdminService(configs, mock(SmartClientDao.class),
+                mock(SmartSigningKeyDao.class), mock(SmartKeyEnvelopeService.class),
+                new SmartOriginValidator(), security, null, FIXED_CLOCK);
+        service.setRevocationCollaborator(revoker);
+        return service;
     }
 
     @Test
@@ -1764,7 +1939,7 @@ class SmartSecurityAuditRemediationUnitTest {
         when(reqDao.findByFhirServiceRequestId("FAKE-sr-l2")).thenReturn(Optional.of(refReq));
 
         EReferralOutboundRetryDeliveryHandler handler = new EReferralOutboundRetryDeliveryHandler(
-                transport, refCfgDao, reqDao, mock(EReferralCommunicationDao.class));
+                transport, refCfgDao, reqDao, mock(EReferralCommunicationDao.class), mock(EReferralDirectMessagingService.class));
         handler.setSmartPlatformConfigDao(cfgDao);
 
         EReferralMessageLog entry = new EReferralMessageLog();
@@ -1778,6 +1953,113 @@ class SmartSecurityAuditRemediationUnitTest {
         verify(transport).redeliverViaDirectPartnerWithoutLogging(
                 eq("https://target.example.test/fhir/r4"), anyString(), bundleCaptor.capture(), eq("corr-l2"));
         assertThat(EReferralMessageBundleBuilder.encode(bundleCaptor.getValue())).contains(BASE_FHIR_URL);
+    }
+
+    private static EReferralQuestionnaireResponse storedAnswer(int patient, String value) {
+        var row = new EReferralQuestionnaireResponse();
+        row.setResponseJson("""
+                {"resourceType":"QuestionnaireResponse","status":"completed","subject":{"reference":"Patient/%d"},
+                 "item":[{"linkId":"1","answer":[{"valueString":"%s"}]}]}
+                """.formatted(patient, value));
+        return row;
+    }
+
+    private static Stream<Arguments> invalidStoredResponses() {
+        var manyItems = new QuestionnaireResponse();
+        manyItems.setStatus(QuestionnaireResponse.QuestionnaireResponseStatus.COMPLETED);
+        for (int i = 1; i <= 501; i++) {
+            manyItems.addItem().setLinkId(Integer.toString(i)).addAnswer().setValue(new StringType("yes"));
+        }
+        var tooMany = new EReferralQuestionnaireResponse();
+        tooMany.setResponseJson(EReferralMessageBundleBuilder.encode(manyItems));
+        var nested = new QuestionnaireResponse();
+        nested.setStatus(QuestionnaireResponse.QuestionnaireResponseStatus.COMPLETED);
+        nested.addItem().setLinkId("first").addAnswer().setValue(new StringType("first"));
+        var group = nested.addItem().setLinkId("group");
+        for (int i = 1; i <= 16; i++) {
+            group = group.addItem().setLinkId("level-" + i);
+        }
+        for (int i = 1; i <= 500; i++) {
+            group.addItem().setLinkId("leaf-" + i).addAnswer().setValue(new StringType("nested"));
+        }
+        var tooDeep = new EReferralQuestionnaireResponse();
+        tooDeep.setResponseJson(EReferralMessageBundleBuilder.encode(nested));
+        var malformed = new EReferralQuestionnaireResponse();
+        malformed.setResponseJson("{");
+        return Stream.of(true, false).flatMap(download -> Stream.of(
+                Arguments.of(download, "different patient", storedAnswer(2002, "fake-answer")),
+                Arguments.of(download, "501 items", tooMany),
+                Arguments.of(download, "over-depth items", tooDeep),
+                Arguments.of(download, "oversized answer", storedAnswer(1001, "x".repeat(65_537))),
+                Arguments.of(download, "malformed JSON", malformed),
+                Arguments.of(download, "missing payload", new EReferralQuestionnaireResponse())));
+    }
+
+    @ParameterizedTest(name = "download={0}, {1}")
+    @MethodSource("invalidStoredResponses")
+    void shouldBlockEntireReferralPacket_whenAnyStoredResponseIsInvalid(
+            boolean download, String reason, EReferralQuestionnaireResponse invalid) throws Exception {
+        var composer = mock(EReferralPdfComposer.class);
+        var response = requestReferralPdf(download, List.of(storedAnswer(1001, "valid"), invalid), composer);
+        assertThat(response.getStatus()).as(reason).isEqualTo(409);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        assertThat(response.getHeader("Content-Disposition")).isNull();
+        verifyNoInteractions(composer);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldPrintAllAnswersInOrder_whenStoredResponsesAreValid(boolean download) throws Exception {
+        var composer = mock(EReferralPdfComposer.class);
+        var answers = List.of(
+                new SdcQuestionnaireService.ExtractedAnswer("1", "1", List.of("first")),
+                new SdcQuestionnaireService.ExtractedAnswer("1", "1", List.of("second")));
+        byte[] pdf = "%PDF-test".getBytes(StandardCharsets.US_ASCII);
+        when(composer.compose(any(), isNull(), isNull(), eq(answers), any(), any())).thenReturn(pdf);
+        var response = requestReferralPdf(
+                download, List.of(storedAnswer(1001, "first"), storedAnswer(1001, "second")), composer);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsByteArray()).isEqualTo(pdf);
+    }
+
+    private MockHttpServletResponse requestReferralPdf(boolean download,
+            List<EReferralQuestionnaireResponse> rows, EReferralPdfComposer composer) throws Exception {
+        var on = new SmartFeatureAvailability(() -> "ON");
+        var sec = mock(SecurityInfoManager.class);
+        var clinician = fakeClinician(42, "999998");
+        when(sec.hasPrivilege(clinician, SmartPrivileges.CON, "r", null)).thenReturn(true);
+        when(sec.hasPrivilege(clinician, SmartPrivileges.CON, "r", "1001")).thenReturn(true);
+        when(sec.hasPrivilege(clinician, SmartPrivileges.DEMOGRAPHIC, "r", "1001")).thenReturn(true);
+        when(sec.isAllowedAccessToPatientRecord(clinician, 1001)).thenReturn(true);
+        var requests = mock(EReferralRequestDao.class);
+        var referral = new EReferralRequest();
+        referral.setId(9L);
+        referral.setDemographicNo(1001);
+        when(requests.findByFhirServiceRequestId("fake-referral")).thenReturn(Optional.of(referral));
+        var responses = mock(EReferralQuestionnaireResponseDao.class);
+        when(responses.findByEReferralRequestId(9L)).thenReturn(rows);
+        var request = new MockHttpServletRequest("GET", "/carlos/ereferral");
+        request.getSession().setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
+        var response = new MockHttpServletResponse();
+        try {
+            ActionContext.of().bind();
+            ServletActionContext.setRequest(request);
+            ServletActionContext.setResponse(response);
+            if (download) {
+                var action = new EReferralPdfDownload2Action(
+                        on, requests, responses, new SdcQuestionnaireService(), composer, sec);
+                action.setServiceRequestId("fake-referral");
+                action.execute();
+            } else {
+                var action = new PrintEReferralPacket2Action(
+                        sec, on, requests, responses, new SdcQuestionnaireService(), composer);
+                action.setServiceRequestId("fake-referral");
+                action.execute();
+            }
+            return response;
+        } finally {
+            ActionContext.clear();
+        }
     }
 
     @Test
@@ -1957,6 +2239,21 @@ class SmartSecurityAuditRemediationUnitTest {
         assertThat(props).contains("/smart/launch=60/60").contains("/smart/consent=60/60");
     }
 
+    private static CtlDocument documentLink(int documentNo, int patient, String status) {
+        CtlDocument link = new CtlDocument();
+        link.setId(new CtlDocumentPK("demographic", patient, documentNo));
+        link.setStatus(status);
+        return link;
+    }
+
+    private static QueueDocumentLink queueLink(int documentNo, int queueNo, String status) {
+        QueueDocumentLink link = new QueueDocumentLink();
+        link.setDocId(documentNo);
+        link.setQueueId(queueNo);
+        link.setStatus(status);
+        return link;
+    }
+
     private static Document buildDoc(
             int docNo, String doctype, String desc, char status, boolean restrictToProgram, Integer programId) {
         Document doc = new Document();
@@ -1968,6 +2265,12 @@ class SmartSecurityAuditRemediationUnitTest {
         doc.setRestrictToProgram(restrictToProgram);
         doc.setProgramId(programId);
         return doc;
+    }
+
+    private static DemographicDao activeChartDao() {
+        var patients = mock(DemographicDao.class);
+        when(patients.getDemographicById(1001)).thenReturn(buildDemo(1001, "FAKE-Pat", "9991112222", "ON", "AC"));
+        return patients;
     }
 
     private static Demographic buildDemo(int demoNo, String lastName, String hin, String hcType, String status) {
@@ -2017,6 +2320,7 @@ class SmartSecurityAuditRemediationUnitTest {
         prov.setLastName("Clinician");
         info.setLoggedInSecurity(sec);
         info.setLoggedInProvider(prov);
+        info.setSession(new org.springframework.mock.web.MockHttpSession());
         return info;
     }
 

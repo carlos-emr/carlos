@@ -74,6 +74,16 @@ public class SmartLaunchContextDao extends AbstractDaoImpl<SmartLaunchContext> {
                 .executeUpdate();
     }
 
+    /** Withdraws only the unconsumed launches issued in the departing session. */
+    public int invalidateByTokenHashes(List<String> hashes, Instant now) {
+        return entityManager.createQuery(
+                "UPDATE SmartLaunchContext l SET l.consumedAt = :now, l.lastUpdateDate = :now "
+                        + "WHERE l.launchTokenHash IN (:hashes) AND l.consumedAt IS NULL")
+                .setParameter("hashes", hashes)
+                .setParameter("now", now)
+                .executeUpdate();
+    }
+
     /**
      * Invalidates unconsumed launch contexts for a {@code security_no}.
      *
@@ -101,10 +111,15 @@ public class SmartLaunchContextDao extends AbstractDaoImpl<SmartLaunchContext> {
         if (providerNo == null || providerNo.isBlank()) {
             return 0;
         }
+        return invalidateByProviderNos(List.of(providerNo.trim()), now);
+    }
+
+    /** Invalidates only unconsumed launches for one batch of providers. */
+    public int invalidateByProviderNos(List<String> providerNos, Instant now) {
         return entityManager.createQuery(
                 "UPDATE SmartLaunchContext l SET l.consumedAt = :now, l.lastUpdateDate = :now "
-                        + "WHERE l.providerNo = :providerNo AND l.consumedAt IS NULL")
-                .setParameter("providerNo", providerNo.trim())
+                        + "WHERE l.providerNo IN (:providerNos) AND l.consumedAt IS NULL")
+                .setParameter("providerNos", providerNos)
                 .setParameter("now", now)
                 .executeUpdate();
     }

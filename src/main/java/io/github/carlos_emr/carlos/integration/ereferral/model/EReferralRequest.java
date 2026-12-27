@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.model;
 
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -31,6 +32,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.io.Serial;
 import java.time.LocalDateTime;
+import java.util.Set;
 
 /**
  * JPA entity mapped to {@code ereferral_request} tracking an Ontario eReferral or eConsult
@@ -61,6 +63,20 @@ public class EReferralRequest extends AbstractModel<Long> {
     /** Terminal status recorded when a referral has been revoked and its PHI erased. */
     public static final String STATUS_REVOKED = "REVOKED";
 
+    // Match the conditional updates in EReferralRequestDao.
+    private static final Set<String> TERMINAL_STATUSES =
+            Set.of("completed", "rejected", "revoked", "entered-in-error");
+
+    /** Identifies statuses that close the referral to further workflow transitions. */
+    public static boolean isTerminalStatus(String status) {
+        return status != null && TERMINAL_STATUSES.contains(Ascii.toLowerCase(status.trim()));
+    }
+
+    /** A correction stays available for review until reconciled or superseded. */
+    public boolean awaitsCorrection() {
+        return status != null && Ascii.equalsIgnoreCase("data-correction-pending", status);
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -88,6 +104,12 @@ public class EReferralRequest extends AbstractModel<Long> {
 
     @Column(name = "task_status", length = 32)
     private String taskStatus;
+
+    @Column(name = "status_after_correction", length = 32)
+    private String statusAfterCorrection;
+
+    @Column(name = "needs_in_person_visit", nullable = false)
+    private boolean inPersonVisitRequired;
 
     @Column(name = "placer_identifier", length = 128)
     private String placerIdentifier;
@@ -176,6 +198,39 @@ public class EReferralRequest extends AbstractModel<Long> {
 
     public void setStatus(String status) {
         this.status = status;
+        if (!awaitsCorrection()) {
+            statusAfterCorrection = null;
+        }
+    }
+
+    /** Keep the workflow status separate from the review marker shown to clinicians. */
+    public void beginCorrectionReview() {
+        if (!awaitsCorrection()) {
+            statusAfterCorrection = status;
+            status = "data-correction-pending";
+        }
+    }
+
+    /** A related Task or routing event can change the workflow without reviewing the correction. */
+    public void applyRelatedStatus(String nextStatus) {
+        if (isTerminalStatus(nextStatus)) {
+            inPersonVisitRequired = false;
+        } else if (awaitsCorrection()) {
+            statusAfterCorrection = nextStatus;
+            return;
+        }
+        setStatus(nextStatus);
+    }
+
+    /** Legacy pending corrections lack a saved status. Retain a known hold on those rows. */
+    public String workflowStatus() {
+        if (!awaitsCorrection()) {
+            return status;
+        }
+        if (statusAfterCorrection != null) {
+            return statusAfterCorrection;
+        }
+        return "on-hold".equals(taskStatus) ? "on-hold" : "active";
     }
 
     public String getTaskStatus() {
@@ -184,6 +239,14 @@ public class EReferralRequest extends AbstractModel<Long> {
 
     public void setTaskStatus(String taskStatus) {
         this.taskStatus = taskStatus;
+    }
+
+    public boolean isInPersonVisitRequired() {
+        return inPersonVisitRequired;
+    }
+
+    public void setInPersonVisitRequired(boolean inPersonVisitRequired) {
+        this.inPersonVisitRequired = inPersonVisitRequired;
     }
 
     public String getPlacerIdentifier() {
@@ -200,6 +263,18 @@ public class EReferralRequest extends AbstractModel<Long> {
 
     public void setCentralIntakeRoutingId(String centralIntakeRoutingId) {
         this.centralIntakeRoutingId = centralIntakeRoutingId;
+    }
+
+    /**
+     * Legacy referrals can have a revoked status without the PHI erasure flag.
+     * Completed and rejected referrals still allow follow-up communication.
+     *
+     * @return whether this referral's current state allows a clinician to send a message
+     */
+    public boolean allowsMessaging() {
+        return !isRevoked() && (status == null
+                || (!Ascii.equalsIgnoreCase(STATUS_REVOKED, status)
+                        && !Ascii.equalsIgnoreCase("entered-in-error", status)));
     }
 
     public boolean isRevoked() {

@@ -2431,8 +2431,104 @@
                 {
                   "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[5]",
                   "container": ""
+                },
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[6]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[7]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[8]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[9]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[10]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[11]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[12]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[13]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[14]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[15]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[16]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[17]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[18]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[19]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[20]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[21]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[22]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[23]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[24]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[25]",
+                  "container": ""
                 }
               ]
+            },
+            {
+              "name": "shouldPreserveRemovedAdminGrant_whenUpgradingOntario",
+              "container": ""
+            },
+            {
+              "name": "shouldPreserveVisitDecisions_whenUpgradingOntarioAndReapplying",
+              "container": ""
+            },
+            {
+              "name": "shouldSeedAdminGrantOnce_whenInstallingSharedSmart",
+              "container": ""
+            },
+            {
+              "name": "shouldUseTheHealthCardIndex_forExactAndOntarioPrefixSearches",
+              "container": ""
             },
             {
               "name": "shouldCompleteDeliveryOnce_whenClockHasSubMillisecondPrecision",

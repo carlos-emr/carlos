@@ -207,6 +207,23 @@ class AdministrationNavigationRegressionTest {
     }
 
     @Test
+    @DisplayName("Ontario workqueue navigation should admit either consultation or eReferral readers")
+    void shouldOfferOntarioWorkqueue_forEitherClinicalReadPrivilege() throws IOException {
+        String nav = Files.readString(LEFT_NAV);
+        String allow = "<c:set var=\"canViewEReferralWorkqueue\" value=\"${true}\" />";
+        assertThat(nav).containsOnlyOnce("/ereferral/viewWorkqueue").containsSubsequence(
+                "<c:set var=\"canViewEReferralWorkqueue\" value=\"${false}\" />",
+                "<oscar:oscarPropertiesCheck property=\"billregion\" value=\"ON\">",
+                "objectName=\"_con\" rights=\"r\">" + allow + "</security:oscarSec>",
+                "objectName=\"_ereferral\" rights=\"r\">" + allow + "</security:oscarSec>",
+                "</oscar:oscarPropertiesCheck>",
+                "<c:if test=\"${canSeeEReferralNav or canViewEReferralWorkqueue}\">",
+                "<c:if test=\"${ontarioReferralNav}\">",
+                "<c:if test=\"${canViewEReferralWorkqueue}\">",
+                "/ereferral/viewWorkqueue", "</c:if>");
+    }
+
+    @Test
     @DisplayName("Manage Flowsheets link should follow the action's per-object read gate")
     void shouldGuardManageFlowsheetsLink_withPerObjectReadChecks() throws IOException {
         // ManageFlowsheets2Action opens the list for read on any of these (issue #4623); the page

@@ -316,10 +316,10 @@ public class ContextualLaunchService {
                     launchRequest.correlationId(), "INSUFFICIENT_PRIVILEGE");
             return ContextualLaunchResult.denied("INSUFFICIENT_PRIVILEGE");
         }
-        if (Boolean.TRUE.equals(executeReadOnly(() -> SmartPrivileges.isMergedChart(demographicMergedDao, demographicNo)))) {
+        if (currentChart(demographicNo) == null) {
             recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "DENIED",
-                    launchRequest.correlationId(), "MERGED_PATIENT_CHART");
-            return ContextualLaunchResult.denied("MERGED_PATIENT_CHART");
+                    launchRequest.correlationId(), "PATIENT_CHART_UNAVAILABLE");
+            return ContextualLaunchResult.denied("PATIENT_CHART_UNAVAILABLE");
         }
 
         String rawTargetUrl = resolveRawTargetUrl(config, launchRequest);
@@ -420,6 +420,11 @@ public class ContextualLaunchService {
                 launchRequest.correlationId(), null);
         return ContextualLaunchResult.ready(
                 launchUrl, issuedLaunch.launchToken(), issuedLaunch.expiresAt(), cmsHubTopic, oneIdContext.uaoUpi());
+    }
+
+    private Demographic currentChart(int demographicNo) {
+        return executeReadOnly(() ->
+                SmartPrivileges.findCurrentChart(demographicDao, demographicMergedDao, demographicNo));
     }
 
     private <T> T executeReadOnly(Supplier<T> supplier) {
@@ -588,11 +593,13 @@ public class ContextualLaunchService {
             return null;
         }
         String hubTopic = userResult.hubTopic();
-        CmsPatientContext patientCtx = executeReadOnly(() -> {
-            Demographic demographic = demographicDao.getDemographicById(demographicNo);
-            return demographic != null ? buildCmsPatientContext(demographic) : null;
-        });
-        if (patientCtx != null && patientCtx.missingItems().isEmpty()) {
+        // A chart can be removed or merged while CMS establishes the user context.
+        Demographic chart = currentChart(demographicNo);
+        if (chart == null) {
+            throw new SmartProtocolException(403, "access_denied", "Patient chart is unavailable");
+        }
+        CmsPatientContext patientCtx = buildCmsPatientContext(chart);
+        if (patientCtx.missingItems().isEmpty()) {
             CmsEventResult openResult = contextManagementService.patientOpen(
                     scope, hubTopic, patientCtx, demographicNo, CmsAttempts.STANDARD);
             if (!openResult.isAcknowledged()) {

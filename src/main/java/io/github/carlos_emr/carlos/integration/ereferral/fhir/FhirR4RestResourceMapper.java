@@ -22,7 +22,9 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.fhir;
 
+import ca.uhn.fhir.parser.DataFormatException;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
@@ -33,6 +35,7 @@ import java.time.ZoneOffset;
 import java.util.Date;
 import java.util.Locale;
 import org.hl7.fhir.r4.model.Appointment;
+import org.hl7.fhir.r4.model.BooleanType;
 import org.hl7.fhir.r4.model.CodeableConcept;
 import org.hl7.fhir.r4.model.Coding;
 import org.hl7.fhir.r4.model.Communication;
@@ -97,6 +100,9 @@ public final class FhirR4RestResourceMapper {
         task.setId("task-" + req.getFhirServiceRequestId());
         task.setIntent(Task.TaskIntent.ORDER);
         task.setStatus(parseTaskStatus(req.getTaskStatus(), req.isRevoked()));
+        if (req.isInPersonVisitRequired() && !req.isRevoked()) {
+            task.addExtension(EReferralEventCode.NEED_TO_BE_SEEN_EXTENSION_URL, new BooleanType(true));
+        }
         task.setFocus(new Reference("ServiceRequest/" + req.getFhirServiceRequestId()));
         if (req.getDemographicNo() != null && req.getDemographicNo() > 0) {
             task.setFor(new Reference("Patient/" + req.getDemographicNo()));
@@ -160,16 +166,18 @@ public final class FhirR4RestResourceMapper {
 
     public static QuestionnaireResponse toFhirQuestionnaireResponse(
             EReferralQuestionnaireResponse row, EReferralRequest parent) {
+        QuestionnaireResponse parsed = parseStoredResponse(row.getResponseJson());
         QuestionnaireResponse qr = null;
-        if (row.getResponseJson() != null && !row.getResponseJson().isBlank()) {
-            QuestionnaireResponse parsed = EReferralMessageBundleBuilder.FHIR_R4.newJsonParser()
-                    .parseResource(QuestionnaireResponse.class, row.getResponseJson());
+        if (parsed != null && SdcQuestionnaireService.hasCompatibleSubject(
+                parsed, parent == null ? null : parent.getDemographicNo())) {
             qr = SdcQuestionnaireService.stripPartnerContent(parsed).orElse(null);
         }
         if (qr == null) {
-            // Older rows can contain a reference whose target was removed at ingestion.
+            // Do not relabel legacy answers from another subject or expose dangling local references.
             qr = new QuestionnaireResponse();
-            qr.setQuestionnaire(row.getQuestionnaireUrl());
+            if (!SdcQuestionnaireService.isLocalReference(row.getQuestionnaireUrl())) {
+                qr.setQuestionnaire(row.getQuestionnaireUrl());
+            }
             qr.setStatus(QuestionnaireResponse.QuestionnaireResponseStatus.ENTEREDINERROR);
         }
         qr.setId(row.getFhirQrId());
@@ -179,6 +187,19 @@ public final class FhirR4RestResourceMapper {
             qr.setSubject(null);
         }
         return qr;
+    }
+
+    private static QuestionnaireResponse parseStoredResponse(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            return EReferralMessageBundleBuilder.FHIR_R4.newJsonParser()
+                    .parseResource(QuestionnaireResponse.class, json);
+        } catch (DataFormatException malformed) {
+            // Project only the row metadata so one unreadable legacy response cannot abort a search.
+            return null;
+        }
     }
 
     public static HealthcareService toFhirHealthcareService(Clinic clinic) {
@@ -198,12 +219,14 @@ public final class FhirR4RestResourceMapper {
         return hs;
     }
 
-    private static ServiceRequest.ServiceRequestStatus parseServiceRequestStatus(String raw) {
+    /** Maps a stored referral status to its FHIR code for reads and direct status notifications. */
+    public static ServiceRequest.ServiceRequestStatus parseServiceRequestStatus(String raw) {
         if (raw == null || raw.isBlank()) {
             return ServiceRequest.ServiceRequestStatus.ACTIVE;
         }
         return switch (raw.trim().toLowerCase(Locale.ROOT)) {
             case "draft" -> ServiceRequest.ServiceRequestStatus.DRAFT;
+            case "unknown" -> ServiceRequest.ServiceRequestStatus.UNKNOWN;
             case "on-hold", "data-correction-pending" -> ServiceRequest.ServiceRequestStatus.ONHOLD;
             case "revoked" -> ServiceRequest.ServiceRequestStatus.REVOKED;
             case "completed" -> ServiceRequest.ServiceRequestStatus.COMPLETED;

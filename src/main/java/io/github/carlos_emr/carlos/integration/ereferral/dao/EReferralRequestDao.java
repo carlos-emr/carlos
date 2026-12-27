@@ -195,7 +195,14 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
             predicates.add(cb.equal(root.get("demographicNo"), demographicNo));
         }
         if (status != null) {
-            predicates.add(cb.equal(cb.lower(root.get("status")), status));
+            // A pending correction is projected as an on-hold ServiceRequest. Filter
+            // both storage values before either counting or applying the page offset.
+            var stored = cb.lower(cb.trim(root.<String>get("status")));
+            predicates.add(switch (status) {
+                case "on-hold" -> stored.in("on-hold", "data-correction-pending");
+                case "data-correction-pending" -> cb.disjunction();
+                default -> cb.equal(stored, status);
+            });
         }
         if (taskStatus != null) {
             predicates.add(cb.equal(cb.lower(root.get("taskStatus")), taskStatus));
@@ -230,7 +237,8 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
         }
         return entityManager.createQuery(
                         "UPDATE EReferralRequest r "
-                                + "SET r.workflowKind = :kind, r.lastUpdateUser = :actor, r.lastUpdateDate = :now "
+                                + "SET r.workflowKind = :kind, r.inPersonVisitRequired = TRUE, "
+                                + "r.lastUpdateUser = :actor, r.lastUpdateDate = :now "
                                 + "WHERE r.fhirServiceRequestId = :srId AND r.revoked = FALSE "
                                 + "AND r.workflowKind = :econsult "
                                 + "AND r.status NOT IN ('completed', 'rejected', 'revoked', 'entered-in-error')")
@@ -248,10 +256,11 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
         }
         return entityManager.createQuery(
                         "UPDATE EReferralRequest r "
-                                + "SET r.status = :status, r.lastUpdateUser = :actor, r.lastUpdateDate = :now "
+                                + "SET r.status = COALESCE(r.statusAfterCorrection, "
+                                + "CASE WHEN r.taskStatus = 'on-hold' THEN 'on-hold' ELSE 'active' END), "
+                                + "r.statusAfterCorrection = NULL, r.lastUpdateUser = :actor, r.lastUpdateDate = :now "
                                 + "WHERE r.fhirServiceRequestId = :srId AND r.revoked = FALSE "
                                 + "AND r.status = 'data-correction-pending'")
-                .setParameter("status", "active")
                 .setParameter("actor", actorUser)
                 .setParameter("now", now)
                 .setParameter("srId", fhirServiceRequestId)
@@ -265,7 +274,8 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
         return entityManager.createQuery(
                         "UPDATE EReferralRequest r "
                                 + "SET r.payloadJson = NULL, r.revoked = TRUE, r.revokedAt = :revokedAt, "
-                                + "r.status = :status, r.taskStatus = :taskStatus, "
+                                + "r.status = :status, r.taskStatus = :taskStatus, r.statusAfterCorrection = NULL, "
+                                + "r.inPersonVisitRequired = FALSE, "
                                 + "r.lastUpdateUser = :actor, r.lastUpdateDate = :revokedAt "
                                 + "WHERE r.id = :id AND r.revoked = FALSE")
                 .setParameter("revokedAt", revokedAt)

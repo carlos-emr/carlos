@@ -93,9 +93,17 @@ public class SmartOriginValidator {
         if (host == null || host.isBlank()) {
             throw new SmartProtocolException(400, "invalid_request", label + " missing valid host");
         }
+        // URI accepts an empty port and numbers outside the TCP range. Match the upgrade
+        // rule for an explicit port (one to five digits, 1 through 65535).
+        int port = uri.getPort();
+        String authority = uri.getRawAuthority();
+        if (authority.endsWith(":") || port == 0 || port > 65535
+                || (port > 0 && authority.length() - authority.lastIndexOf(':') - 1 > 5)) {
+            throw new SmartProtocolException(400, "invalid_request", label + " contains an invalid port");
+        }
         String rawPath = uri.getRawPath();
-        if (rawPath != null && (rawPath.contains("..") || rawPath.contains("//") || rawPath.contains("%2e")
-                || rawPath.contains("%2E"))) {
+        if (rawPath != null && (rawPath.contains("..") || rawPath.contains("//") || rawPath.contains("/./")
+                || rawPath.endsWith("/.") || rawPath.contains("%2e") || rawPath.contains("%2E"))) {
             throw new SmartProtocolException(400, "invalid_request", label + " contains unsafe path segments");
         }
         validateHostNotPrivateOrLoopback(host, label);

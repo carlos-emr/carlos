@@ -203,22 +203,22 @@ public class SmartAuthorizationDao extends AbstractDaoImpl<SmartAuthorization> {
     }
 
     /**
-     * Revokes active session-bound (non-{@code offline_access}) SMART grants for a clinician login
+     * Revokes active session-bound (non-{@code offline_access}) SMART grants owned by the departing session
      * on explicit CARLOS logout or session expiration while preserving explicitly consented
      * {@code offline_access} grants.
      *
-     * @param securityNo Integer CARLOS {@code security.security_no}
+     * @param grantIds opaque IDs issued in this session
      * @param reason     String non-PHI revocation reason token
      * @param now        Instant current UTC instant
      * @return int number of revoked rows
      */
-    public int revokeNonOfflineBySecurityNo(Integer securityNo, String reason, Instant now) {
+    public int revokeNonOfflineByGrantIds(List<String> grantIds, String reason, Instant now) {
         return entityManager.createQuery(
                 "UPDATE SmartAuthorization a SET a.status = :revoked, a.revokedAt = :now, "
                         + "a.revocationReason = :reason, a.lastUpdateDate = :now "
-                        + "WHERE a.securityNo = :secNo AND a.status <> :revoked "
+                        + "WHERE a.grantId IN (:grantIds) AND a.status <> :revoked "
                         + "AND a.refreshTokenHash IS NULL AND a.refreshFamilyId IS NULL")
-                .setParameter("secNo", securityNo)
+                .setParameter("grantIds", grantIds)
                 .setParameter("revoked", SmartAuthorization.STATUS_REVOKED)
                 .setParameter("reason", reason)
                 .setParameter("now", now)
@@ -272,11 +272,16 @@ public class SmartAuthorizationDao extends AbstractDaoImpl<SmartAuthorization> {
     }
 
     public int revokeByProviderNo(String providerNo, String reason, Instant now) {
+        return providerNo == null ? 0 : revokeByProviderNos(List.of(providerNo), reason, now);
+    }
+
+    /** Revokes outstanding grants for one batch of providers, preserving earlier revocation records. */
+    public int revokeByProviderNos(List<String> providerNos, String reason, Instant now) {
         return entityManager.createQuery(
                 "UPDATE SmartAuthorization a SET a.status = :revoked, a.revokedAt = :now, "
                         + "a.revocationReason = :reason, a.lastUpdateDate = :now "
-                        + "WHERE a.providerNo = :providerNo AND a.status <> :revoked")
-                .setParameter("providerNo", providerNo)
+                        + "WHERE a.providerNo IN (:providerNos) AND a.status <> :revoked")
+                .setParameter("providerNos", providerNos)
                 .setParameter("revoked", SmartAuthorization.STATUS_REVOKED)
                 .setParameter("reason", reason)
                 .setParameter("now", now)

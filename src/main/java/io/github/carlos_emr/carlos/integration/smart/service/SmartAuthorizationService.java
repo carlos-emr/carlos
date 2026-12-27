@@ -27,6 +27,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
@@ -48,11 +49,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.LockModeType;
-import jakarta.servlet.http.HttpSession;
-import jakarta.servlet.http.HttpSessionBindingEvent;
-import jakarta.servlet.http.HttpSessionBindingListener;
 import java.io.IOException;
-import java.io.Serializable;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -95,6 +92,9 @@ public class SmartAuthorizationService {
 
     /** Maximum lifetime of a single-use authorization code (60 seconds). */
     public static final Duration AUTH_CODE_TTL = Duration.ofSeconds(60);
+
+    /** Keep a binding until the latest possible expiry of a token issued against its code. */
+    static final Duration SESSION_GRANT_TTL = AUTH_CODE_TTL.plusHours(1);
 
     /** Maximum lifetime of a staged browser consent handle (5 minutes). */
     public static final Duration CONSENT_STAGE_TTL = Duration.ofMinutes(5);
@@ -292,28 +292,16 @@ public class SmartAuthorizationService {
     private final SecurityInfoManager securityInfoManager;
     private final SmartAuditService auditService;
     private final Clock clock;
-    // Only the session holds a live binding. Never retain the HTTP session, its ID or credentials.
-    private static final String SESSION_BINDING = SmartAuthorizationService.class.getName() + ".lifetime";
-
-    private static final class SessionLifetime implements HttpSessionBindingListener, Serializable {
-        private static final long serialVersionUID = 1L;
-        private volatile boolean ended;
-
-        @Override
-        public void valueUnbound(HttpSessionBindingEvent event) {
-            ended = true;
-        }
-    }
-
-    private final Cache<String, SessionLifetime> grantSessions = Caffeine.newBuilder()
+    private final Cache<String, SmartSessionBinding> grantSessions = Caffeine.newBuilder()
             .maximumSize(100_000)
-            .expireAfterWrite(AUTH_CODE_TTL.plusHours(1))
+            .expireAfterWrite(SESSION_GRANT_TTL)
             .build();
     private final Cache<String, PendingConsent> pendingConsents;
     private final Cache<Long, String> activeHandleByLaunchId;
     private AccountLivenessResolver accountLivenessResolver;
     private PlatformTransactionManager transactionManager;
     private CaseManagementManager caseManagementManager;
+    private DemographicDao demographicDao;
     private DemographicMergedDao demographicMergedDao;
 
     /**
@@ -412,6 +400,11 @@ public class SmartAuthorizationService {
     @Autowired(required = false)
     public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
         this.caseManagementManager = caseManagementManager;
+    }
+
+    /** Supplies the chart lookup to recheck launch eligibility at consent. */
+    public void setDemographicDao(DemographicDao demographicDao) {
+        this.demographicDao = demographicDao;
     }
 
     /** Injects {@link DemographicMergedDao} to block consent on merged child charts. */
@@ -830,11 +823,9 @@ public class SmartAuthorizationService {
                 }
                 boolean identityMatches = Objects.equals(staff.getLoggedInSecurity().getSecurityNo(), staged.securityNo())
                         && Objects.equals(staff.getLoggedInProviderNo(), staged.providerNo());
-                boolean chartAuthorized = identityMatches
-                        && !SmartPrivileges.isMergedChart(demographicMergedDao, staged.demographicNo())
-                        && SmartPrivileges.hasPatientChartAccess(securityInfoManager, staff, staged.demographicNo())
-                        && SmartPrivileges.isInProgramDomain(
-                                caseManagementManager, staff.getLoggedInProviderNo(), staged.demographicNo());
+                boolean chartAuthorized = identityMatches && SmartPrivileges.hasLaunchChartAccess(
+                        securityInfoManager, caseManagementManager, demographicDao, demographicMergedDao,
+                        staff, staged.demographicNo());
 
                 // Re-verify client enablement and registered redirect_uri under PESSIMISTIC_READ
                 // BEFORE emitting any callback redirect (approval or denial).
@@ -921,7 +912,6 @@ public class SmartAuthorizationService {
                 String rawCode = SmartSecretHasher.generateOpaqueToken();
                 SmartAuthorization auth = new SmartAuthorization();
                 auth.setGrantId(UUID.randomUUID().toString());
-                bindGrantToSession(auth.getGrantId(), staff.getSession());
                 auth.setClientId(staged.clientId());
                 auth.setProviderNo(staged.providerNo());
                 auth.setSecurityNo(staged.securityNo());
@@ -941,6 +931,9 @@ public class SmartAuthorizationService {
                 auth.setLastUpdateUser(staged.providerNo());
                 auth.setLastUpdateDate(now);
                 authorizationDao.persist(auth);
+                SmartSessionBinding binding = SmartSessionBinding.forSession(staff.getSession());
+                binding.trackGrant(auth.getGrantId());
+                grantSessions.put(auth.getGrantId(), binding);
 
                 recordSuccessAudit(staged.providerNo(), staged.demographicNo(), "SMART_AUTHZ_CODE_ISSUED",
                         staged.clientId(), correlationId);
@@ -1165,28 +1158,9 @@ public class SmartAuthorizationService {
         }
     }
 
-    private void bindGrantToSession(String grantId, HttpSession session) {
-        if (session != null) {
-            try {
-                synchronized (session) {
-                    SessionLifetime lifetime = (SessionLifetime) session.getAttribute(SESSION_BINDING);
-                    if (lifetime == null) {
-                        lifetime = new SessionLifetime();
-                        session.setAttribute(SESSION_BINDING, lifetime);
-                    }
-                    grantSessions.put(grantId, lifetime);
-                    return;
-                }
-            } catch (IllegalStateException expired) {
-                // Concurrent logout invalidated the session before consent could be saved.
-            }
-        }
-        throw new SmartProtocolException(401, ERR_ACCESS_DENIED, "Clinician session ended");
-    }
-
     private boolean hasLiveSession(SmartAuthorization auth) {
-        SessionLifetime lifetime = auth.getGrantId() == null ? null : grantSessions.getIfPresent(auth.getGrantId());
-        return lifetime != null && !lifetime.ended;
+        SmartSessionBinding lifetime = auth.getGrantId() == null ? null : grantSessions.getIfPresent(auth.getGrantId());
+        return lifetime != null && lifetime.isLive();
     }
 
     private GrantPrecheck precheckAuthorizationCodeGrant(

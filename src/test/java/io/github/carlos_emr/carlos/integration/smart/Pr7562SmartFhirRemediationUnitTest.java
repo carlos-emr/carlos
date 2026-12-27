@@ -53,6 +53,7 @@ import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
@@ -238,6 +239,7 @@ class Pr7562SmartFhirRemediationUnitTest {
         FhirR4RestService rest = new FhirR4RestService(
                 policy, demoDao, mock(ProviderDao.class), mock(DocumentDao.class),
                 reqDao, commDao, mock(EReferralQuestionnaireResponseDao.class), sec, audit);
+        rest.setDemographicMergedDao(mock(DemographicMergedDao.class));
 
         SmartAuthorizationService.SmartPrincipal userWithLaunch1001 = new SmartAuthorizationService.SmartPrincipal(
                 "g-u1", CLIENT_ID, "999998", 42, 1001, null, null,
@@ -294,6 +296,12 @@ class Pr7562SmartFhirRemediationUnitTest {
         assertThat(lockedProbe.getEntry()).isEmpty();
         verify(audit).record(eq("999998"), eq(3003), eq("FHIR_SEARCH:Patient"),
                 eq("POS_SMART_SERVER"), eq(CLIENT_ID), eq("DENIED"), eq("c12"), eq("CHART_ACCESS_DENIED"));
+
+        demo2002.setPatientStatus("MERGED");
+        assertThat(rest.searchResources(userWithLaunch1001, "Patient", Map.of("_id", "2002"), BASE_FHIR_URL, "c13")
+                .getEntry()).isEmpty();
+        verify(audit).record(eq("999998"), eq(2002), eq("FHIR_SEARCH:Patient"),
+                eq("POS_SMART_SERVER"), eq(CLIENT_ID), eq("DENIED"), eq("c13"), eq("CHART_ACCESS_DENIED"));
     }
 
     @Test
@@ -337,10 +345,13 @@ class Pr7562SmartFhirRemediationUnitTest {
         pp.setProgramId(55L);
         when(programMgr.getProgramDomain(any(), eq("999998"))).thenReturn(List.of(pp));
 
+        DemographicDao demoDao = mock(DemographicDao.class);
+        when(demoDao.getDemographicById(1001)).thenReturn(buildDemo(1001, "FAKE-Alpha", "9991112222", "BC", "AC"));
         FhirR4RestService rest = new FhirR4RestService(
                 new FhirR4ResourcePolicy(new SmartFeatureAvailability(() -> "BC")),
-                mock(DemographicDao.class), mock(ProviderDao.class), docDao, ctlDao,
+                demoDao, mock(ProviderDao.class), docDao, ctlDao,
                 mock(ClinicDAO.class), sec, null);
+        rest.setDemographicMergedDao(mock(DemographicMergedDao.class));
         rest.setPatientLabRoutingDao(plrDao);
         rest.setQueueDocumentLinkDao(queueDao);
         rest.setProgramManager2(programMgr);
@@ -359,6 +370,7 @@ class Pr7562SmartFhirRemediationUnitTest {
         verify(plrDao, never()).findByLabNoAndLabType(anyInt(), anyString());
         verify(queueDao, never()).getQueueFromDocument(anyInt());
         verify(programMgr, times(1)).getProgramDomain(any(), eq("999998"));
+        verify(demoDao).getDemographicById(1001);
     }
 
     @Test
@@ -383,6 +395,7 @@ class Pr7562SmartFhirRemediationUnitTest {
                 new FhirR4ResourcePolicy(new SmartFeatureAvailability(() -> "BC")),
                 demoDao, mock(ProviderDao.class), mock(DocumentDao.class), mock(CtlDocumentDao.class),
                 mock(ClinicDAO.class), sec, null);
+        rest.setDemographicMergedDao(mock(DemographicMergedDao.class));
 
         SmartAuthorizationService.SmartPrincipal userPrincipal = new SmartAuthorizationService.SmartPrincipal(
                 "g-fam", CLIENT_ID, "999998", 42, null, null, null,
@@ -438,25 +451,7 @@ class Pr7562SmartFhirRemediationUnitTest {
     }
 
     @Test
-    void shouldNeverNestRequiresNewTransactionsAndSerializeSessionLifetime_onSmartOAuthFlow() throws Exception {
-        // Verify private SessionLifetime is Serializable (safe for clustered HttpSession replication).
-        Class<?> sessionLifetimeClass = null;
-        for (Class<?> declared : SmartAuthorizationService.class.getDeclaredClasses()) {
-            if ("SessionLifetime".equals(declared.getSimpleName())) {
-                sessionLifetimeClass = declared;
-                break;
-            }
-        }
-        assertThat(sessionLifetimeClass).isNotNull();
-        assertThat(java.io.Serializable.class.isAssignableFrom(sessionLifetimeClass)).isTrue();
-        var ctor = sessionLifetimeClass.getDeclaredConstructor();
-        ctor.setAccessible(true);
-        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        try (ObjectOutputStream oos = new ObjectOutputStream(baos)) {
-            oos.writeObject(ctor.newInstance());
-        }
-        assertThat(baos.size()).isGreaterThan(0);
-
+    void shouldNeverNestRequiresNewTransactions_onSmartOAuthFlow() throws Exception {
         // Recording PlatformTransactionManager that fails hard if PROPAGATION_REQUIRES_NEW runs while outer TX depth > 0.
         AtomicInteger activeTxDepth = new AtomicInteger(0);
         AtomicInteger nestedRequiresNewCount = new AtomicInteger(0);
@@ -694,6 +689,8 @@ class Pr7562SmartFhirRemediationUnitTest {
         SmartEhrLaunchService launchSvc = new SmartEhrLaunchService(
                 cfgDao, mock(SmartLaunchContextDao.class), sec, launchAudit, FIXED_CLOCK);
         launchSvc.setClientDao(clientDao);
+        supplyLaunchChart(launchSvc, admin);
+        when(cfgDao.findSingletonForReadLock()).thenReturn(Optional.of(okCfg));
 
         assertThatThrownBy(() -> launchSvc.createEhrLaunch(admin, 1001, null, null, null, "corr-blank", "   "))
                 .isInstanceOf(SmartProtocolException.class)
@@ -702,6 +699,15 @@ class Pr7562SmartFhirRemediationUnitTest {
         launchSvc.createEhrLaunch(admin, 1001, null, null, null, "corr-bound", CLIENT_ID);
         verify(launchAudit).recordSuccess(eq("999998"), eq(1001), eq("SMART_LAUNCH_CREATE"),
                 eq("CLINICIAN"), eq(CLIENT_ID), eq("corr-bound"), isNull());
+
+        // Serialize the actual launch binding stored by the container.
+        var sessionAttributes = java.util.Collections.list(admin.getSession().getAttributeNames());
+        assertThat(sessionAttributes).hasSize(1);
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        try (ObjectOutputStream oos = new ObjectOutputStream(baos)) {
+            oos.writeObject(admin.getSession().getAttribute(sessionAttributes.getFirst()));
+        }
+        assertThat(baos.size()).isGreaterThan(0);
 
         MockHttpServletRequest launchReq = new MockHttpServletRequest("POST", "/carlos/smart/createLaunch");
         launchReq.setSecure(true);
@@ -898,7 +904,7 @@ class Pr7562SmartFhirRemediationUnitTest {
         holder.setActive(true);
         when(userRoleDao.getSecUserRolesByRoleName("doctor")).thenReturn(List.of(holder));
         privSvc.updatePrivilege(delegatedAdmin, "doctor", "bad/prefix$1001", "r", "0", "127.0.0.1", Locale.CANADA);
-        verify(revocation).revokeByProviderNo("999998", "PROVIDER_OR_ROLE_CHANGED");
+        verify(revocation).revokeByProviderNos(List.of("999998", "doctor"), "PROVIDER_OR_ROLE_CHANGED");
 
         oExisting.setPrivilege("o");
         when(validator.hasPrivilegeCeilingFor(delegatedAdmin, "bad/prefix$1001", "x")).thenReturn(false);
@@ -981,6 +987,8 @@ class Pr7562SmartFhirRemediationUnitTest {
         when(cfgDao.findSingleton()).thenReturn(Optional.of(badUrlCfg));
         SmartEhrLaunchService launchSvc = new SmartEhrLaunchService(
                 cfgDao, mock(SmartLaunchContextDao.class), sec, mock(SmartAuditService.class), FIXED_CLOCK);
+        supplyLaunchChart(launchSvc, admin);
+        when(cfgDao.findSingletonForReadLock()).thenReturn(Optional.of(badUrlCfg));
         assertThatThrownBy(() -> launchSvc.createEhrLaunch(admin, 1001, null, null, null, "c-bad", null))
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(503));
@@ -1202,6 +1210,11 @@ class Pr7562SmartFhirRemediationUnitTest {
                 mock(SmartIdTokenIssuer.class), mock(SmartDirectOneIdVerifier.class),
                 new SmartOriginValidator(), sec, audit, FIXED_CLOCK);
 
+        var charts = mock(DemographicDao.class);
+        when(charts.getDemographicById(1001)).thenReturn(buildDemo(1001, "FAKE-Alpha", "9991112222", "ON", "AC"));
+        authSvc.setDemographicDao(charts);
+        authSvc.setDemographicMergedDao(mock(DemographicMergedDao.class));
+
         // resolveRegisteredCorsOrigins returns only valid HTTPS origins.
         assertThat(authSvc.resolveRegisteredCorsOrigins()).containsExactly("https://app.example.test");
 
@@ -1375,6 +1388,14 @@ class Pr7562SmartFhirRemediationUnitTest {
         cfg.setSmartEnabled(true);
         cfg.setFhirBaseUrl(BASE_FHIR_URL);
         return cfg;
+    }
+
+    private static void supplyLaunchChart(SmartEhrLaunchService launch, LoggedInInfo clinician) {
+        var charts = mock(DemographicDao.class);
+        when(charts.getDemographicById(1001)).thenReturn(buildDemo(1001, "FAKE-Alpha", "9991112222", "ON", "AC"));
+        launch.setDemographicDao(charts);
+        launch.setDemographicMergedDao(mock(DemographicMergedDao.class));
+        clinician.setSession(new MockHttpServletRequest().getSession(true));
     }
 
     private static Demographic buildDemo(int id, String lastName, String hin, String hcType, String status) {

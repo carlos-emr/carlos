@@ -629,6 +629,13 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
                     .containsExactlyInAnyOrder(demo1.getDemographicNo(), demo2.getDemographicNo());
             assertThat(demographicDao.searchByHealthCard(hin))
                     .extracting(Demographic::getDemographicNo).containsExactly(demo2.getDemographicNo());
+            demo1.setHin("Q/\u212A.z" + uniquePrefix);
+            demographicDao.save(demo1);
+            hibernateTemplate.flush();
+            assertThat(demographicDao.searchByNormalizedHealthCard(hin))
+                    .extracting(Demographic::getDemographicNo).containsExactly(demo2.getDemographicNo());
+            assertThat(demographicDao.searchByNormalizedHealthCard("Qz" + uniquePrefix))
+                    .extracting(Demographic::getDemographicNo).containsExactly(demo1.getDemographicNo());
             assertThat(demographicDao.searchByNormalizedHealthCard(null)).isEmpty();
             assertThat(demographicDao.searchByNormalizedHealthCard(" ")).isEmpty();
         }
@@ -640,14 +647,17 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
             demo2.setHin(uniquePrefix.substring(0, 4) + "-" + uniquePrefix.substring(4) + " AB");
             demo2.setHcType("on");
             demo3.setHin(uniquePrefix);
-            for (Demographic patient : List.of(demo1, demo2, demo3)) {
+            demo3.setHcType("CA-BC");
+            demo4.setHin(uniquePrefix);
+            demo4.setHcType(" ca-on ");
+            for (Demographic patient : List.of(demo1, demo2, demo3, demo4)) {
                 demographicDao.save(patient);
             }
             hibernateTemplate.flush();
 
             assertThat(demographicDao.findOntarioHealthCardCandidates(uniquePrefix))
                     .extracting(Demographic::getDemographicNo)
-                    .containsExactlyInAnyOrder(demo1.getDemographicNo(), demo2.getDemographicNo());
+                    .containsExactlyInAnyOrder(demo1.getDemographicNo(), demo2.getDemographicNo(), demo4.getDemographicNo());
             assertThat(demographicDao.findOntarioHealthCardCandidates(null)).isEmpty();
             assertThat(demographicDao.findOntarioHealthCardCandidates("invalid")).isEmpty();
         }

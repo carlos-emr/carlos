@@ -101,6 +101,16 @@
         <constructor-arg ref="EReferAttachmentDataDaoImpl"/>
     </bean>
 
+    <bean id="eReferralWorkflowService"
+          class="io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService"
+          lazy-init="true">
+        <constructor-arg ref="eReferralRequestDao"/>
+        <constructor-arg ref="eReferralConfigDao"/>
+        <constructor-arg ref="eReferralMessageLogDao"/>
+        <constructor-arg ref="smartAuditService"/>
+        <constructor-arg ref="smartClock"/>
+    </bean>
+
     <bean id="eReferralRevocationService"
           class="io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService"
           lazy-init="true">
@@ -163,6 +173,7 @@
         <constructor-arg ref="eReferralConfigDao"/>
         <constructor-arg ref="eReferralRequestDao"/>
         <constructor-arg ref="eReferralCommunicationDao"/>
+        <constructor-arg ref="eReferralDirectMessagingService"/>
         <property name="smartPlatformConfigDao" ref="smartPlatformConfigDao"/>
     </bean>
 

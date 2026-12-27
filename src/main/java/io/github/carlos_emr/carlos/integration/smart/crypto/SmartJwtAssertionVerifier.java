@@ -29,9 +29,12 @@ import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSVerifier;
 import com.nimbusds.jose.crypto.ECDSAVerifier;
 import com.nimbusds.jose.crypto.RSASSAVerifier;
+import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.KeyOperation;
+import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
@@ -381,17 +384,6 @@ public class SmartJwtAssertionVerifier {
             throw new SmartProtocolException(401, "invalid_client", "No matching JWK found for kid");
         }
         for (JWK candidate : candidates) {
-            if (candidate.getKeyUse() != null && !com.nimbusds.jose.jwk.KeyUse.SIGNATURE.equals(candidate.getKeyUse())) {
-                continue;
-            }
-            if (candidate.getKeyOperations() != null
-                    && !candidate.getKeyOperations().isEmpty()
-                    && !candidate.getKeyOperations().contains(com.nimbusds.jose.jwk.KeyOperation.VERIFY)) {
-                continue;
-            }
-            if (candidate.getAlgorithm() != null && !alg.getName().equals(candidate.getAlgorithm().getName())) {
-                continue;
-            }
             try {
                 JWSVerifier verifier = buildVerifier(candidate, alg);
                 if (verifier != null && jwt.verify(verifier)) {
@@ -404,9 +396,33 @@ public class SmartJwtAssertionVerifier {
         throw new SmartProtocolException(401, "invalid_client", "Client assertion signature verification failed");
     }
 
+    /** Checks whether a registered key can verify at least one permitted client assertion algorithm. */
+    public static boolean supportsClientAssertion(JWK key) {
+        for (JWSAlgorithm algorithm : ALLOWED_ALGORITHMS) {
+            try {
+                if (buildVerifier(key, algorithm) != null) {
+                    return true;
+                }
+            } catch (JOSEException ignored) {
+                // A key that cannot initialize the verifier is unusable for this algorithm.
+            }
+        }
+        return false;
+    }
+
     private static JWSVerifier buildVerifier(JWK jwk, JWSAlgorithm alg) throws JOSEException {
+        if (jwk.getKeyUse() != null && !KeyUse.SIGNATURE.equals(jwk.getKeyUse())) {
+            return null;
+        }
+        if (jwk.getKeyOperations() != null && !jwk.getKeyOperations().isEmpty()
+                && !jwk.getKeyOperations().contains(KeyOperation.VERIFY)) {
+            return null;
+        }
+        if (jwk.getAlgorithm() != null && !alg.getName().equals(jwk.getAlgorithm().getName())) {
+            return null;
+        }
         if (JWSAlgorithm.ES384.equals(alg) && jwk instanceof ECKey ecKey) {
-            if (!com.nimbusds.jose.jwk.Curve.P_384.equals(ecKey.getCurve())) {
+            if (!Curve.P_384.equals(ecKey.getCurve())) {
                 return null;
             }
             return new ECDSAVerifier(ecKey.toPublicJWK());

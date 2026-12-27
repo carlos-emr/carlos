@@ -24,16 +24,11 @@ package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
-import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
-import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
-import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
-import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
-import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
-import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
@@ -43,19 +38,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * {@code POST /ereferral/reconcileCorrection}: POST-only clinician mutator marking a pending
@@ -70,12 +58,8 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
     private final transient EReferralRequestDao requestDao;
-    private final transient SmartAuditService auditService;
-    private final transient Clock clock;
-    private transient EReferralConfigDao configDao;
-    private transient EReferralMessageLogDao messageLogDao;
+    private final transient EReferralWorkflowService workflowService;
     private transient CaseManagementManager caseManagementManager;
-    private transient TransactionTemplate transactionTemplate;
 
     private String serviceRequestId;
 
@@ -83,30 +67,12 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
             EReferralRequestDao requestDao,
-            SmartAuditService auditService,
-            @Qualifier("smartClock") Clock clock) {
+            EReferralWorkflowService workflowService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
-        this.auditService = auditService;
-        this.clock = clock != null ? clock : Clock.systemUTC();
-        this.configDao = resolveOptionalBean(EReferralConfigDao.class);
-        this.messageLogDao = resolveOptionalBean(EReferralMessageLogDao.class);
+        this.workflowService = Objects.requireNonNull(workflowService, "workflowService");
         this.caseManagementManager = resolveOptionalBean(CaseManagementManager.class);
-        PlatformTransactionManager txMgr = resolveOptionalBean(PlatformTransactionManager.class);
-        this.transactionTemplate = txMgr != null ? new TransactionTemplate(txMgr) : null;
-    }
-
-    public void setConfigDao(EReferralConfigDao configDao) {
-        this.configDao = configDao;
-    }
-
-    public void setMessageLogDao(EReferralMessageLogDao messageLogDao) {
-        this.messageLogDao = messageLogDao;
-    }
-
-    public void setTransactionManager(PlatformTransactionManager transactionManager) {
-        this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
     }
 
     /** Injects optional {@link CaseManagementManager} for CAISI program-domain isolation. */
@@ -157,81 +123,13 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
                 || !SmartPrivileges.isInProgramDomain(caseManagementManager, providerNo, entity.getDemographicNo())) {
             throw new SecurityException("missing required sec object (_demographic/_con)");
         }
-        if (entity.isRevoked()) {
+        if (entity.isRevoked() || !workflowService.reconcileCorrection(entity, providerNo)) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
-        }
-
-        Boolean reconciled = reconcileAtomically(providerNo);
-        if (!Boolean.TRUE.equals(reconciled)) {
-            response.sendError(HttpServletResponse.SC_CONFLICT);
-            return NONE;
-        }
-
-        if (auditService != null) {
-            auditService.record(
-                    providerNo, entity.getDemographicNo(),
-                    "EREFERRAL_DATA_CORRECTION_RECONCILED", "RMS_SOURCE", null,
-                    "SUCCESS", UUID.randomUUID().toString(), null);
         }
 
         redirectToDetail(request, response, serviceRequestId);
         return NONE;
-    }
-
-    private Boolean reconcileAtomically(String providerNo) {
-        if (transactionTemplate != null) {
-            return transactionTemplate.execute(status -> reconcileLocked(providerNo));
-        }
-        return reconcileLocked(providerNo);
-    }
-
-    private Boolean reconcileLocked(String providerNo) {
-        Optional<EReferralRequest> lockedOpt = requestDao.findByFhirServiceRequestIdForUpdate(serviceRequestId)
-                .or(() -> requestDao.findByFhirServiceRequestId(serviceRequestId));
-        if (lockedOpt.isEmpty() || lockedOpt.get().isRevoked()) {
-            return Boolean.FALSE;
-        }
-        EReferralRequest entity = lockedOpt.get();
-        LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
-        int updated = requestDao.reconcileCorrectionIfActive(serviceRequestId, providerNo, now);
-        if (updated == 0) {
-            return Boolean.FALSE;
-        }
-        stageOutboundReconcileNotification(entity, providerNo, now);
-        return Boolean.TRUE;
-    }
-
-    private void stageOutboundReconcileNotification(
-            EReferralRequest entity, String providerNo, LocalDateTime now) {
-        if (configDao == null || messageLogDao == null) {
-            return;
-        }
-        Optional<EReferralConfig> configOpt = configDao.findSingleton();
-        if (configOpt.isEmpty() || !isDirectPartnerConfigured(configOpt.get())) {
-            return;
-        }
-        EReferralMessageLog staged = new EReferralMessageLog();
-        staged.setMessageHeaderId("mh-rec-" + UUID.randomUUID());
-        staged.setEventCode(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST.getCode());
-        staged.setDirection(EReferralMessageLog.DIRECTION_OUTBOUND);
-        staged.setServiceRequestRef(entity.getFhirServiceRequestId());
-        staged.setCorrelationId(UUID.randomUUID().toString());
-        staged.setOutcome(EReferralMessageLog.OUTCOME_RETRY_PENDING);
-        staged.setRetryCount(0);
-        staged.setNextRetryAt(now);
-        staged.setDeadLettered(false);
-        staged.setCreatedAt(now);
-        staged.setLastUpdateUser(providerNo);
-        staged.setLastUpdateDate(now);
-        messageLogDao.persist(staged);
-    }
-
-    private static boolean isDirectPartnerConfigured(EReferralConfig config) {
-        return config.isEnabled()
-                && config.isDirectMessagingEnabled()
-                && config.getPccgEndpointUrl() != null
-                && config.getPccgEndpointUrl().trim().startsWith("https://");
     }
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",

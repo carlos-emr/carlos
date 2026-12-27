@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -63,6 +64,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -248,6 +250,30 @@ class SmartRevocationAndFilterUnitTest {
         List<SmartBrowser.Attempt> pending = SmartBrowser.pending(req.getSession(false));
         assertThat(pending).hasSize(SmartBrowser.MAX_PENDING_PER_SESSION);
         assertThat(pending.getFirst().toString()).isEqualTo("Attempt[protected]");
+    }
+
+    @Test
+    void shouldInvalidateLaunchesAndRevokeGrantsInBoundedBatches_whenRoleHasManyProviders() {
+        SmartAuthorizationDao grants = mock(SmartAuthorizationDao.class);
+        SmartLaunchContextDao launches = mock(SmartLaunchContextDao.class);
+        var revoker = new SmartGrantRevocationCollaborator(
+                new SmartFeatureAvailability(() -> "BC"), grants, launches, FIXED_CLOCK);
+        List<String> providers = IntStream.range(100000, 100501).mapToObj(Integer::toString).toList();
+        List<String> first = providers.subList(0, 500);
+        List<String> last = providers.subList(500, 501);
+        String reason = "PROVIDER_OR_ROLE_CHANGED";
+        when(grants.revokeByProviderNos(first, reason, NOW)).thenReturn(12);
+        when(grants.revokeByProviderNos(last, reason, NOW)).thenReturn(1);
+
+        assertThat(revoker.revokeByProviderNos(List.of(), reason)).isZero();
+        org.mockito.Mockito.verifyNoInteractions(grants, launches);
+        assertThat(revoker.revokeByProviderNos(providers, reason)).isEqualTo(13);
+        var order = inOrder(launches, grants);
+        order.verify(launches).invalidateByProviderNos(first, NOW);
+        order.verify(grants).revokeByProviderNos(first, reason, NOW);
+        order.verify(launches).invalidateByProviderNos(last, NOW);
+        order.verify(grants).revokeByProviderNos(last, reason, NOW);
+        org.mockito.Mockito.verifyNoMoreInteractions(launches, grants);
     }
 
     @Test

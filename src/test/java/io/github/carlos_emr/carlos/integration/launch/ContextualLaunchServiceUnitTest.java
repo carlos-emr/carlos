@@ -28,10 +28,12 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -73,6 +75,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 /**
@@ -97,6 +101,7 @@ class ContextualLaunchServiceUnitTest {
     private CmsUserContextLoader cmsUserContextLoader;
     private SmartEhrLaunchService ehrLaunchService;
     private DemographicDao demographicDao;
+    private DemographicMergedDao mergedDao;
     private ProviderDao providerDao;
     private SecurityInfoManager securityInfoManager;
     private ContextualLaunchService launchService;
@@ -111,6 +116,8 @@ class ContextualLaunchServiceUnitTest {
         cmsUserContextLoader = mock(CmsUserContextLoader.class);
         ehrLaunchService = mock(SmartEhrLaunchService.class);
         demographicDao = mock(DemographicDao.class);
+        mergedDao = mock(DemographicMergedDao.class);
+        when(demographicDao.getDemographicById(1001)).thenReturn(fakeDemographic(1001, "9876543210"));
         providerDao = mock(ProviderDao.class);
         securityInfoManager = mock(SecurityInfoManager.class);
 
@@ -138,14 +145,10 @@ class ContextualLaunchServiceUnitTest {
                 cmsService, cmsEndpointResolver, cmsUserContextLoader,
                 ehrLaunchService, new SmartOriginValidator(),
                 demographicDao, providerDao, securityInfoManager, null, FIXED_CLOCK);
+        launchService.setDemographicMergedDao(mergedDao);
     }
 
-    @Test
-    void shouldLaunchOtnhubEconsultOverOneIdAndCms_withoutPhiInUrl() {
-        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/econsult/launch");
-        req.setSecure(true);
-        req.getSession(true);
-
+    private void stubDirectOneIdAndCms(MockHttpServletRequest req) {
         OneIdBrowserGrant grant = new OneIdBrowserGrant();
         grant.setId(55L);
         grant.setFlowMode(OneIdDirectLoginService.FLOW_MODE_DIRECT);
@@ -169,9 +172,14 @@ class ContextualLaunchServiceUnitTest {
                 .thenReturn(CmsEventResult.notNeeded("OH.userLogin", "fake-topic-99"));
         when(cmsService.patientOpen(any(), eq("fake-topic-99"), any(CmsPatientContext.class), eq(1001), any()))
                 .thenReturn(CmsEventResult.notNeeded("Patient-open", "fake-topic-99"));
+    }
 
-        Demographic demo = fakeDemographic(1001, "9876543210");
-        when(demographicDao.getDemographicById(1001)).thenReturn(demo);
+    @Test
+    void shouldLaunchOtnhubEconsultOverOneIdAndCms_withoutPhiInUrl() {
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/econsult/launch");
+        req.setSecure(true);
+        req.getSession(true);
+        stubDirectOneIdAndCms(req);
         Provider prov = fakeProvider("999998", "CPSO", "12345");
         when(providerDao.getProvider("999998")).thenReturn(prov);
 
@@ -188,7 +196,7 @@ class ContextualLaunchServiceUnitTest {
                 .isEqualTo(ContextualLaunchResult.Status.DISABLED);
         assertThat(launchService.prepareLaunch(req, fakeClinician(42, "999998"), request).status())
                 .isEqualTo(ContextualLaunchResult.Status.UNAVAILABLE);
-        org.mockito.Mockito.verifyNoInteractions(cmsService);
+        verifyNoInteractions(cmsService);
         ContextualLaunchResult result = launchService.prepareLaunch(req, fakeClinician(42, "999998"), request);
 
         assertThat(result.status()).isEqualTo(ContextualLaunchResult.Status.READY);
@@ -202,6 +210,45 @@ class ContextualLaunchServiceUnitTest {
                 .doesNotContain("FAKE-Patient");
         assertThat(result.toString()).doesNotContain("FAKE-opaque-launch-handle");
         verify(cmsService).patientOpen(any(), eq("fake-topic-99"), any(CmsPatientContext.class), eq(1001), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldDenyBeforeOneIdOrCms_whenChartIsMissingOrMarkedMergedWithoutALink(boolean missing) {
+        Demographic merged = fakeDemographic(1001, "9876543210");
+        merged.setPatientStatus("MERGED");
+        when(demographicDao.getDemographicById(1001)).thenReturn(missing ? null : merged);
+
+        var result = launchService.prepareLaunch(new MockHttpServletRequest(), fakeClinician(42, "999998"),
+                new ContextualLaunchRequest(ContextualLaunchTarget.OTNHUB_ECONSULT, 1001, null, null, null, "corr-chart"));
+
+        assertThat(result.status()).isEqualTo(ContextualLaunchResult.Status.DENIED);
+        assertThat(result.errorCategory()).isEqualTo("PATIENT_CHART_UNAVAILABLE");
+        verifyNoInteractions(enforcementService, cmsService, ehrLaunchService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldSkipPatientOpenAndLaunch_whenChartDisappearsOrMergesDuringCmsLogin(boolean missing) {
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/econsult/launch");
+        req.setSecure(true);
+        req.getSession(true);
+        stubDirectOneIdAndCms(req);
+        when(cmsService.establishUserContext(any(), any())).thenAnswer(call -> {
+            Demographic merged = fakeDemographic(1001, "9876543210");
+            merged.setPatientStatus("MERGED");
+            when(demographicDao.getDemographicById(1001)).thenReturn(missing ? null : merged);
+            return CmsEventResult.notNeeded("OH.userLogin", "fake-topic-99");
+        });
+        var request = new ContextualLaunchRequest(
+                ContextualLaunchTarget.OTNHUB_ECONSULT, 1001, "enc-1", null, null, "corr-1");
+
+        var result = launchService.prepareLaunch(req, fakeClinician(42, "999998"), request);
+
+        assertThat(result.status()).isEqualTo(ContextualLaunchResult.Status.DENIED);
+        verify(cmsService).establishUserContext(any(), any());
+        verify(cmsService, never()).patientOpen(any(), any(), any(), eq(1001), any());
+        verify(ehrLaunchService, never()).createEhrLaunch(any(), eq(1001), any(), any(), any(), any());
     }
 
     @Test
@@ -250,6 +297,7 @@ class ContextualLaunchServiceUnitTest {
                 cmsService, cmsEndpointResolver, cmsUserContextLoader,
                 ehrLaunchService, new SmartOriginValidator(),
                 demographicDao, providerDao, securityInfoManager, null, FIXED_CLOCK);
+        bcService.setDemographicMergedDao(mergedDao);
         assertThat(bcService.isEnabled()).isFalse();
         assertThat(bcService.prepareLaunch(req, fakeClinician(42, "999998"),
                 new ContextualLaunchRequest(ContextualLaunchTarget.OTNHUB_ECONSULT, 1001, null, null, null, "corr-bc"))
@@ -283,6 +331,7 @@ class ContextualLaunchServiceUnitTest {
                 cmsService, cmsEndpointResolver, cmsUserContextLoader,
                 ehrLaunchService, new SmartOriginValidator(),
                 demographicDao, providerDao, securityInfoManager, null, FIXED_CLOCK);
+        hybridService.setDemographicMergedDao(mergedDao);
 
         MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/econsult/launch");
         req.setSecure(true);
@@ -313,7 +362,6 @@ class ContextualLaunchServiceUnitTest {
                 .thenReturn(CmsEventResult.notNeeded("OH.userLogin", "fake-topic-hybrid"));
         when(cmsService.patientOpen(any(), eq("fake-topic-hybrid"), any(CmsPatientContext.class), eq(1001), any()))
                 .thenReturn(CmsEventResult.notNeeded("Patient-open", "fake-topic-hybrid"));
-        when(demographicDao.getDemographicById(1001)).thenReturn(fakeDemographic(1001, "9876543210"));
         when(providerDao.getProvider("999998")).thenReturn(fakeProvider("999998", "CPSO", "12345"));
 
         // Case 1: primary Direct grant resolves -> MUST bind primary Direct grant id 55L (not null, not 99L)
@@ -365,14 +413,12 @@ class ContextualLaunchServiceUnitTest {
         when(securityInfoManager.hasPrivilege(any(), eq(SmartPrivileges.EREFERRAL), eq("r"), eq("1001")))
                 .thenReturn(true);
 
-        // HIGH-3: merged child chart in demographic_merged -> DENIED (MERGED_PATIENT_CHART).
-        var mergedDao = mock(io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao.class);
+        // A current merge link rules out the child chart even without a status marker.
         when(mergedDao.findCurrentByDemographicNo(1001))
                 .thenReturn(List.of(new io.github.carlos_emr.carlos.commn.model.DemographicMerged()));
-        launchService.setDemographicMergedDao(mergedDao);
         ContextualLaunchResult mergedRes = launchService.prepareLaunch(req, fakeClinician(42, "999998"), launchReq);
         assertThat(mergedRes.status()).isEqualTo(ContextualLaunchResult.Status.DENIED);
-        assertThat(mergedRes.errorCategory()).isEqualTo("MERGED_PATIENT_CHART");
+        assertThat(mergedRes.errorCategory()).isEqualTo("PATIENT_CHART_UNAVAILABLE");
         when(mergedDao.findCurrentByDemographicNo(1001)).thenReturn(List.of());
 
         // HIGH-5: CAISI program domain enforced and patient out of domain -> DENIED.

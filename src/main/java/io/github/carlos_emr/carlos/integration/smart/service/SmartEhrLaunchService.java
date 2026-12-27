@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.smart.service;
 
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
@@ -40,6 +41,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -64,6 +66,7 @@ public class SmartEhrLaunchService {
     private final Clock clock;
     private SmartClientDao clientDao;
     private CaseManagementManager caseManagementManager;
+    private DemographicDao demographicDao;
     private DemographicMergedDao demographicMergedDao;
 
     /**
@@ -112,6 +115,11 @@ public class SmartEhrLaunchService {
     @Autowired(required = false)
     public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
         this.caseManagementManager = caseManagementManager;
+    }
+
+    /** Supplies the chart lookup for launch eligibility checks. */
+    public void setDemographicDao(DemographicDao demographicDao) {
+        this.demographicDao = demographicDao;
     }
 
     /** Injects {@link DemographicMergedDao} to reject launches against merged child charts. */
@@ -167,7 +175,7 @@ public class SmartEhrLaunchService {
             Long oneIdBrowserGrantId,
             String correlationId,
             String clientId) {
-        String configuredBaseUrl = requireConfiguredIssuer();
+        String configuredBaseUrl = requireConfiguredIssuer(configDao.findSingletonForReadLock());
         if (loggedInInfo == null || loggedInInfo.getLoggedInSecurity() == null
                 || loggedInInfo.getLoggedInProviderNo() == null
                 || loggedInInfo.getLoggedInProviderNo().isBlank()) {
@@ -176,27 +184,22 @@ public class SmartEhrLaunchService {
         if (demographicNo <= 0) {
             throw new SmartProtocolException(400, "invalid_request", "Valid patient context is required");
         }
-        if (SmartPrivileges.isMergedChart(demographicMergedDao, demographicNo)
-                || !SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, demographicNo)
-                || !SmartPrivileges.isInProgramDomain(
-                        caseManagementManager, loggedInInfo.getLoggedInProviderNo(), demographicNo)) {
+        if (!SmartPrivileges.hasLaunchChartAccess(securityInfoManager, caseManagementManager,
+                demographicDao, demographicMergedDao, loggedInInfo, demographicNo)) {
             recordAudit(loggedInInfo.getLoggedInProviderNo(), demographicNo, "SMART_LAUNCH_CREATE",
                     "DENIED", correlationId, "CHART_ACCESS_DENIED");
             throw new SmartProtocolException(403, "access_denied", "Clinician lacks chart authorization for patient");
         }
 
-        // A client identifier is an exact binding. Never silently widen whitespace-only clientId to unbound.
-        String boundClientId = null;
+        // Blank input must never silently widen a client-bound launch to an unbound launch.
         if (clientId != null) {
-            String trimmedClient = clientId.trim();
-            if (trimmedClient.isEmpty() || trimmedClient.length() > 128) {
+            if (clientId.isBlank() || clientId.length() > 128) {
                 throw new SmartProtocolException(400, "invalid_request", "Invalid SMART client identifier");
             }
-            boundClientId = trimmedClient;
-        }
-        if (boundClientId != null && clientDao != null) {
-            boolean enabledClient = clientDao.findByClientId(boundClientId)
+            // MariaDB can return a case-insensitive match. Require the exact registered ID.
+            boolean enabledClient = clientDao != null && clientDao.findByClientId(clientId)
                     .filter(SmartClient::isEnabled)
+                    .filter(client -> clientId.equals(client.getClientId()))
                     .isPresent();
             if (!enabledClient) {
                 throw new SmartProtocolException(400, "unauthorized_client", "Unknown or disabled SMART client");
@@ -218,7 +221,7 @@ public class SmartEhrLaunchService {
         ctx.setDemographicNo(demographicNo);
         ctx.setEncounterId(trimToNull(encounterId, 64));
         ctx.setServiceRequestId(trimToNull(serviceRequestId, 128));
-        ctx.setClientId(boundClientId);
+        ctx.setClientId(clientId);
         ctx.setOneIdBrowserGrantId(oneIdBrowserGrantId);
         ctx.setAuthMethod(authMethod);
         ctx.setExpiresAt(expiresAt);
@@ -226,10 +229,11 @@ public class SmartEhrLaunchService {
         ctx.setLastUpdateUser(loggedInInfo.getLoggedInProviderNo());
         ctx.setLastUpdateDate(now);
         launchContextDao.persist(ctx);
+        SmartSessionBinding.forSession(loggedInInfo.getSession()).trackLaunch(tokenHash);
 
         if (auditService != null) {
             auditService.recordSuccess(loggedInInfo.getLoggedInProviderNo(), demographicNo, "SMART_LAUNCH_CREATE",
-                    "CLINICIAN", boundClientId, correlationId, null);
+                    "CLINICIAN", clientId, correlationId, null);
         }
         return new IssuedLaunch(rawToken, expiresAt, configuredBaseUrl);
     }
@@ -249,12 +253,17 @@ public class SmartEhrLaunchService {
     /** Checks the SMART switch and validates the persisted issuer before a contextual caller publishes CMS context. */
     @Transactional(readOnly = true)
     public String requireConfiguredIssuer() {
-        SmartPlatformConfig config = configDao.findSingleton().filter(SmartPlatformConfig::isSmartEnabled)
+        return requireConfiguredIssuer(configDao.findSingleton());
+    }
+
+    private static String requireConfiguredIssuer(Optional<SmartPlatformConfig> settings) {
+        SmartPlatformConfig config = settings.filter(SmartPlatformConfig::isSmartEnabled)
                 .orElseThrow(() -> new SmartProtocolException(404, "not_found", "SMART EHR launch is disabled"));
-        String configuredBaseUrl = trimToNull(config.getFhirBaseUrl(), 512);
-        if (configuredBaseUrl == null) {
+        String configuredBaseUrl = config.getFhirBaseUrl();
+        if (configuredBaseUrl == null || configuredBaseUrl.isBlank()) {
             throw new SmartProtocolException(503, "temporarily_unavailable", "FHIR base URL not configured");
         }
+        configuredBaseUrl = configuredBaseUrl.trim();
         try {
             var uri = ORIGIN_VALIDATOR.validateHttpsUri(configuredBaseUrl, "FHIR base URL");
             if (uri.getRawQuery() != null || !uri.getRawPath().matches(".*/fhir/r4/?")) {

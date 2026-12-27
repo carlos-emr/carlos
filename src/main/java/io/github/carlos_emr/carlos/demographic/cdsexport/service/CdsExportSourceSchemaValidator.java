@@ -1,5 +1,6 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
@@ -131,6 +132,10 @@ public final class CdsExportSourceSchemaValidator {
 
     private static final CdsExportTableSchemaDto.Column LOCAL_PROGRAM_INDEX =
             new CdsExportTableSchemaDto.Column("program_id", "int(11)", "NO", null, null, null);
+    private static final CdsExportTableSchemaDto.Column FHIR_HIN_INDEX =
+            new CdsExportTableSchemaDto.Column(
+                    "fhir_hin", "varchar(20)", "YES", "utf8mb4", "utf8mb4_bin",
+                    "regexp_replace(`hin`,'(?-i)[^0-9A-Za-z]','')");
 
     public String verify(String scope, CdsExportTableSchemaDto actual, Set<String> columns)
             throws IOException {
@@ -160,10 +165,12 @@ public final class CdsExportSourceSchemaValidator {
             if (bytes.length > 1_048_576) invalid();
         }
         var expected = JSON.readValue(bytes, CdsExportTableSchemaDto.class);
-        if (scope.equals("demographic") && actual.columns().contains(LOCAL_PROGRAM_INDEX)) {
-            // Check the exact installed column and keep the pre-upgrade capture digest valid.
+        if (scope.equals("demographic")) {
+            // Only these exact local index definitions may be omitted. The original HIN is
+            // captured, and its virtual search key must not change the recovery digest.
             var portableColumns = new java.util.ArrayList<>(actual.columns());
             portableColumns.remove(LOCAL_PROGRAM_INDEX);
+            portableColumns.remove(FHIR_HIN_INDEX);
             actual = new CdsExportTableSchemaDto(
                     actual.table(), actual.engine(), portableColumns, actual.primaryKeyColumns());
         }

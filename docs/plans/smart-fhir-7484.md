@@ -5,13 +5,68 @@
 
 [Issue #7484](https://github.com/carlos-emr/carlos/issues/7484) tracks the full rollout. The release/2026.08 milestone is Phase 1. MariaDB remains the clinical source of truth. Requests continue through the terminal SMART filter, CARLOS services and JPA. Keep the AGPL-3.0-or-later boundary and the existing HAPI R4 structures and JSON support.
 
+## Ontario upgrade preflight
+
+Before cutover, check existing `private_key_jwt` registrations for remote key URLs with a query string. The new verifier rejects these URLs. This query lists affected remote-only registrations without printing the URLs.
+
+```sql
+SELECT client_id, enabled
+FROM fhir_smart_client
+WHERE auth_method = 'private_key_jwt'
+  AND NULLIF(TRIM(jwks_json), '') IS NULL
+  AND LOCATE('?', jwks_uri) > 0;
+```
+
+For each result, obtain a query-free HTTPS key URL or inline public JWKS from the partner and update the registration in SMART clients. Removing a tenant query by hand could select another tenant's keys. Updating a registration preserves its enabled or disabled state. For each enabled client, verify an authorization code exchange and, where enabled, a refresh before reopening traffic.
+
+If an older response contains malformed JSON or names a patient that cannot be verified against its referral, FHIR returns `entered-in-error` without answers. Download and print return HTTP 409 for a conflicting patient, missing or malformed response, unsafe text, more than 500 items, nesting deeper than 16 levels below a top-level item, or a label or answer longer than 65,536 characters. No partial packet is issued. Have the clinic review the original response and correct or split it through the clinical workflow before generating the packet.
+
+### Reconcile pending in-person referrals
+
+The previous Ontario handler did not store the Task's `need-to-be-seen` flag. It could mark a converted referral completed when only the eConsult Task was complete. Even an active referral could still have an outstanding visit request. Before switching versions, have the clinic compare these candidates with the sender's original Task and current appointment records. The migration defaults the new flag to false because the existing rows alone cannot establish whether an in-person visit is still required.
+
+```sql
+SELECT id, status, task_status, lastUpdateDate
+FROM ereferral_request
+WHERE workflow_kind = 'EREFERRAL'
+  AND ((status = 'completed' AND task_status = 'completed')
+       OR status NOT IN ('completed', 'rejected', 'revoked', 'entered-in-error'))
+  AND revoked = 0 AND revoked_at IS NULL;
+```
+
+Keep completed, revoked and uncertain cases closed. For each **confirmed pending** conversion, record the clinical approval. After migration, with traffic and writers still stopped, an authorized operator can mark the visit as required and reopen a completed conversion. Other open states, including pending corrections, and the Task status remain unchanged. In a dedicated MariaDB session set `@confirmed_id` and `@reviewed_at` from that single reviewed row and `@actor` to the operator's CARLOS provider number. Execute the following transaction one row at a time.
+
+```sql
+START TRANSACTION;
+UPDATE ereferral_request
+SET needs_in_person_visit = 1, status = IF(status = 'completed', 'active', status),
+    lastUpdateUser = @actor, lastUpdateDate = UTC_TIMESTAMP(3)
+WHERE id = @confirmed_id AND lastUpdateDate = @reviewed_at
+  AND workflow_kind = 'EREFERRAL' AND needs_in_person_visit = 0
+  AND ((status = 'completed' AND task_status = 'completed')
+       OR status NOT IN ('completed', 'rejected', 'revoked', 'entered-in-error'))
+  AND revoked = 0 AND revoked_at IS NULL AND CHAR_LENGTH(TRIM(@actor)) BETWEEN 1 AND 16;
+SET @changed = ROW_COUNT();
+INSERT INTO fhir_smart_audit_log
+    (created_at, provider_no, demographic_no, operation, outcome, correlation_id, lastUpdateUser)
+SELECT UTC_TIMESTAMP(3), @actor, demographic_no, 'EREFERRAL_CONVERSION_RECONCILED', 'SUCCESS', UUID(), @actor
+FROM ereferral_request WHERE id = @confirmed_id AND @changed = 1;
+SELECT @changed AS referrals_updated, ROW_COUNT() AS audits_written;
+```
+
+Run `COMMIT` only if both counts are one and no error occurred. Otherwise run `ROLLBACK` and review the case again. After reopening traffic, confirm appointment delivery with the sender. Subsequent Task notifications can omit the extension. An explicit false clears the visit request. A completed Task without an outstanding visit request stays terminal. During correction review, CARLOS keeps the latest nonterminal workflow status separately. Reconciliation restores that status, including any partner hold. Legacy pending rows retain a known Task hold and otherwise resume as active. An authoritative ServiceRequest completion closes the referral.
+
+For direct delivery, a reconciliation notification identifies the Patient by the Ontario health number supplied in the stored message. CARLOS rechecks the number against the chart before sending. If the message lacks a verifiable number, the worker holds the notification in the eReferral dead-letter queue. Confirm the referral with the partner and obtain a corrected message before retrying. Do not requeue a superseded notification after a new correction or a terminal status. Local review and its audit record remain committed even when delivery fails.
+
 ## Release milestone
 
 1. Apply the common Flyway migration before starting the new application. It preserves Ontario clients, keys, launches and grants. On upgrade SMART starts enabled only if both previous switches were on and `ereferral_config.fhir_base_url` is a canonical HTTPS URL ending in `/fhir/r4`. The migration copies the normalized issuer and token lifetimes once. If the legacy path uses different casing, SMART stays disabled and its issuer stays blank. The original Ontario URL remains in eReferral settings. Fresh clinics start disabled. The old Ontario audit history remains in `ereferral_audit_log`. New events from the shared audit service go to `fhir_smart_audit_log`. Audit exports spanning the upgrade need both sources.
-2. Use Administration → SMART-on-FHIR (Ontario SMART & eReferral in ON) → SMART clients with `_admin.smart`. Register a confidential client, provision a signing key, and set the externally reachable HTTPS issuer ending in `/fhir/r4`. Enable SMART and save. The Ontario messaging source URL remains in eReferral settings. Changing it no longer changes the SMART issuer.
+2. Use Administration → SMART-on-FHIR (Ontario SMART & eReferral in ON) → SMART clients with `_admin.smart`. Register a confidential client, provision a signing key, and set the externally reachable HTTPS issuer ending in `/fhir/r4`. Enable SMART and save. The Ontario messaging source URL remains in eReferral settings. Changing it no longer changes the SMART issuer. Absolute local Patient references use the SMART issuer. A partner Patient ID, even a numeric one, identifies a patient on that server. Bundle the matching Patient with its full URL and Ontario health number.
 3. Verify discovery, metadata and public JWKS. From a native MFA clinician session, submit a CSRF-protected same-origin HTTPS POST to `/smart/launch` with `demographicNo` in the form body. Pass only the returned `iss` and `launch` to the trusted app launch URL. Use S256 PKCE and consent to read a synthetic Patient. Verify that a different patient and a locked chart are denied. Outside Ontario, assert no eReferral or ONE ID access. In Ontario, exercise referral reads and revoked referral tombstones with the master switch on. Direct messaging also requires its own switch.
 
-Authorization codes and session-bound access tokens require the issuing node to retain a live session binding. Route consent, token exchange and API requests to that node. Logout or expiry invalidates the binding even if database cleanup fails. Restart, node changes or cache eviction require reauthorization. Issued offline refresh families remain subject to the normal account and grant checks.
+The migration adds an indexed, invisible virtual column `demographic.fhir_hin` for FHIR identifier searches. Allow time to build its index on the full patient table. The stored HIN stays unchanged. Ontario referral matching verifies the issuer and ten-digit health number against the original record after the indexed lookup. The [Ontario validation manual](../billing/external/ohipvalid_manual_mn.md) distinguishes the lifetime health number from the card version. An optional two-letter version cannot resolve duplicate charts.
+
+Authorization codes and session-bound access tokens require the issuing node to retain a live session binding. Route consent, token exchange and API requests to that node. Logout or expiry invalidates the browser binding even if database cleanup fails. Cleanup targets only this session’s launch handles and non-offline grants. Other sessions on this or another node remain active. Restart, node changes or cache eviction require reauthorization. Issued offline refresh families remain subject to the normal account and grant checks.
 
 DocumentReference searches can return an empty page with a next link when access checks filter out a full batch. Follow the opaque next link unchanged, including after a POST search. The cursor is tied to the grant and search, expires after five minutes and requires the same node. Restart the search if it expires. A missing Bundle.total means the full authorized count is unknown.
 
@@ -19,7 +74,7 @@ DocumentReference searches can return an empty page with a next link when access
 
 * Before the initial backup and migration, block SMART traffic and administrative changes, then stop all legacy writers. Keep old nodes stopped through migration. Verify the effective issuer and both legacy switches against the new SMART settings before starting new nodes and reopening traffic. Mixed-version operation can lose configuration changes during the one-time backfill.
 
-* To stop traffic, disable SMART in the platform form. Disabling SMART preserves client registrations, signing keys and audit history, and immediately revokes all active SMART grants and unconsumed launch handles (`SMART_PLATFORM_DISABLED`) so clinicians must re-authorize once SMART is re-enabled. Manual revocation actions remain available even while access is disabled.
+* To stop traffic, disable SMART in the platform form. Disabling SMART preserves client registrations, signing keys and audit history, and immediately revokes all active SMART grants and unconsumed launch handles (`SMART_PLATFORM_DISABLED`) so clinicians must re-authorize once SMART is re-enabled. Changing the issuer also revokes grants and launches, including legacy grants preserved during a disabled upgrade. Manual revocation actions remain available even while access is disabled.
 * Take a verified, consistent backup before migration. Prefer a forward fix on the migrated schema. The previous WAR will reject a future migration at startup. To roll back, quiesce traffic and use the supported recovery procedure to restore a matched database and application version. Reconcile any writes since the backup before restoring service. Keep Flyway validation enabled.
 * Keep SMART traffic blocked during recovery and on re-upgrade. Check the active version's issuer and switches before admitting traffic in each direction. Legacy Ontario uses both switches in `ereferral_config`. The new application reads `fhir_smart_config` and only backfills it once. Explicitly carry forward the operator's most recent decision.
 * Reconcile revocations, account changes and MFA resets performed during recovery. Older versions skip non-Ontario grant withdrawal. Revoke all affected grants and pending launches in the current version before reopening SMART. If the affected accounts cannot be established, revoke all grants and launches first.

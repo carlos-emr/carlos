@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 /**
@@ -354,7 +355,7 @@ public class ProviderPrivilegeService {
             return;
         }
 
-        // roleUserGroup can name a provider directly or a role. Lock in a stable order.
+        // roleUserGroup can name a provider directly or a role. Form batches in a stable order.
         Set<String> providers = new TreeSet<>();
         providers.add(targetGroup);
         for (SecUserRole holder : roleAssignments.getSecUserRolesByRoleName(targetGroup)) {
@@ -362,9 +363,7 @@ public class ProviderPrivilegeService {
                 providers.add(holder.getProviderNo().trim());
             }
         }
-        for (String provider : providers) {
-            smartRevocation.revokeByProviderNo(provider, "PROVIDER_OR_ROLE_CHANGED");
-        }
+        smartRevocation.revokeByProviderNos(List.copyOf(providers), "PROVIDER_OR_ROLE_CHANGED");
     }
 
     private static Integer extractPatientScopeDemographicNo(String objectName) {
@@ -376,8 +375,8 @@ public class ProviderPrivilegeService {
         if (!prefix.matches("^[A-Za-z0-9_.-]+$")) {
             return null;
         }
-        String suffix = objectName.substring(dollar + 1);
-        return suffix.matches("[1-9][0-9]{0,8}") ? Integer.valueOf(suffix) : null;
+        String suffix = PatientRecordAccess.canonicalizePositiveDemographicNo(objectName.substring(dollar + 1));
+        return suffix == null ? null : Integer.valueOf(suffix);
     }
 
     private SecObjPrivilege findExistingPrivilege(String rawGroup, String rawObject,

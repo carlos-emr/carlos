@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "467b5ec9118d0c1413fce6eb422ddf7fa62ab7f19bc00a98cdff0e54e0ea9b5b",
+ "migration_sha256": "ea4abad2d2aab350bd19b958618b232e8d9666ab55ebbfdf40fe18e176aa75f2",
  "province": "bc",
  "schema": {
   "checks": [
@@ -21472,6 +21472,18 @@
     "utf8mb4_general_ci",
     null,
     36
+   ],
+   [
+    "demographic",
+    "fhir_hin",
+    "varchar(20)",
+    "YES",
+    "NULL",
+    "VIRTUAL GENERATED, INVISIBLE",
+    "utf8mb4",
+    "utf8mb4_bin",
+    "regexp_replace(`hin`,'(?-i)[^0-9A-Za-z]','')",
+    62
    ],
    [
     "demographic",
@@ -189629,6 +189641,17 @@
     1,
     1,
     "chart_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "demographic",
+    "idx_demographic_fhir_hin",
+    1,
+    1,
+    "fhir_hin",
     "A",
     null,
     "BTREE",

@@ -40,11 +40,16 @@ import io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKey2A
 import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunch2Action;
 import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartConfig2Action;
 import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClient2Action;
+import java.io.IOException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.jsoup.Jsoup;
+import org.jsoup.parser.Parser;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -83,6 +88,17 @@ class Track2StrutsParameterContractUnitTest {
             Integer.class,
             long.class,
             Long.class);
+
+    @Test
+    void shouldReturnBadRequest_whenStrutsCannotConvertLaunchDemographicNo() throws IOException {
+        Path config = Path.of("src/main/webapp/WEB-INF/classes/struts-integration.xml");
+        var routes = Jsoup.parse(Files.readString(config), "", Parser.xmlParser());
+        var launch = routes.expectFirst("package[name=integration] > action[name='smart/launch']");
+        assertThat(launch.attr("class")).isEqualTo(CreateSmartLaunch2Action.class.getName());
+        var input = launch.expectFirst("result[name=input]");
+        assertThat(input.attr("type")).isEqualTo("httpheader");
+        assertThat(input.expectFirst("param[name=error]").text()).isEqualTo("400");
+    }
 
     @Test
     void shouldAnnotateEveryRequestParameterSetterWithStrutsParameter_acrossAllTrack2Actions() {

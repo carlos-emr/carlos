@@ -75,7 +75,7 @@
                 </div>
             </c:forEach>
 
-            <c:if test="${ereferralCanWrite}">
+            <c:if test="${ereferralCanSend}">
                 <form method="post" action="<c:url value='/ereferral/sendMessage'/>" class="mt-3 mb-4">
                     <input type="hidden" name="serviceRequestId" value="${carlos:forHtmlAttribute(ereferralRequest.fhirServiceRequestId)}">
                     <div class="mb-2">
@@ -84,20 +84,26 @@
                     </div>
                     <button type="submit" class="btn btn-primary btn-sm"><fmt:message key="ereferral.btn.sendMessage"/></button>
                 </form>
+            </c:if>
 
+            <c:if test="${ereferralCanWrite}">
                 <div class="d-flex gap-2">
-                    <form method="post" action="<c:url value='/ereferral/convertToReferral'/>">
-                        <input type="hidden" name="serviceRequestId" value="${carlos:forHtmlAttribute(ereferralRequest.fhirServiceRequestId)}">
-                        <button type="submit" class="btn btn-outline-secondary btn-sm">
-                            <fmt:message key="ereferral.btn.convertToReferral"/>
-                        </button>
-                    </form>
-                    <form method="post" action="<c:url value='/ereferral/reconcileCorrection'/>">
-                        <input type="hidden" name="serviceRequestId" value="${carlos:forHtmlAttribute(ereferralRequest.fhirServiceRequestId)}">
-                        <button type="submit" class="btn btn-outline-info btn-sm">
-                            <fmt:message key="ereferral.btn.reconcileCorrection"/>
-                        </button>
-                    </form>
+                    <c:if test="${ereferralCanConvert}">
+                        <form method="post" action="<c:url value='/ereferral/convertToReferral'/>">
+                            <input type="hidden" name="serviceRequestId" value="${carlos:forHtmlAttribute(ereferralRequest.fhirServiceRequestId)}">
+                            <button type="submit" class="btn btn-outline-secondary btn-sm">
+                                <fmt:message key="ereferral.btn.convertToReferral"/>
+                            </button>
+                        </form>
+                    </c:if>
+                    <c:if test="${ereferralCanReconcile}">
+                        <form method="post" action="<c:url value='/ereferral/reconcileCorrection'/>">
+                            <input type="hidden" name="serviceRequestId" value="${carlos:forHtmlAttribute(ereferralRequest.fhirServiceRequestId)}">
+                            <button type="submit" class="btn btn-outline-info btn-sm">
+                                <fmt:message key="ereferral.btn.reconcileCorrection"/>
+                            </button>
+                        </form>
+                    </c:if>
                     <fmt:message key="ereferral.confirm.revoke" var="confirmRevokeMsg"/>
                     <form method="post" action="<c:url value='/ereferral/revokeRequest'/>"
                           data-confirm-action="revoke"
