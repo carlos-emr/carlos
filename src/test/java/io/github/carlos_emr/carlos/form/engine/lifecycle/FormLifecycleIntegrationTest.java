@@ -441,6 +441,32 @@ class FormLifecycleIntegrationTest {
         if (isUnsaved) assertThat(open(confirmed.record().ref().id()).draft()).returns(unsaved, OpenedForm.OfferedDraft::patch).returns(false, OpenedForm.OfferedDraft::isOlder);
     }
 
+    @Test
+    void shouldRollBackDraftCleanup_whenAnotherWindowClaimsTheReplacementBase() throws Exception {
+        Edit submission = start().set("edgeTop", "3");
+        isReplyLost = true;
+        assertThat(catchThrowableOfType(FormRefusal.class, () -> site.save(submission)).code()).isEqualTo(Code.UNCERTAIN);
+        AnswerPatch pending = new AnswerPatch(values("edgeLeft", "7"), Map.of());
+        site.lifecycle.draft(site.user, site.session, submission.request().token(), pending);
+        SaveOutcome confirmed = site.save(submission);
+        assertThat(confirmed).returns(true, SaveOutcome::replayed).returns(true, SaveOutcome::hasDraft);
+
+        // The first window still owns the unsaved draft on the new-form base.
+        // A second window takes the saved record's draft slot before the first can move its edits.
+        int saved = confirmed.record().ref().id();
+        AnswerPatch other = new AnswerPatch(values("edgeLeft", "9"), Map.of());
+        site.lifecycle.draft(site.user, site.session, open(saved).token(), other);
+        assertThat(count("native_form_draft")).isEqualTo(2);
+
+        AnswerPatch replacement = new AnswerPatch(values("edgeLeft", "8"), Map.of());
+        FormRefusal refusal = catchThrowableOfType(FormRefusal.class,
+                () -> site.lifecycle.draft(site.user, site.session, confirmed.token(), replacement));
+        assertThat(refusal.code()).isEqualTo(Code.CONFLICT);
+        assertThat(open(0).draft().patch()).isEqualTo(pending);
+        assertThat(open(saved).draft().patch()).isEqualTo(other);
+        assertThat(count("native_form_draft")).isEqualTo(2);
+    }
+
     /** The transaction of the caller has the isolation that the engine needs, so without a guard everything would work, until the caller rolls it back. */
     @ParameterizedTest
     @ValueSource(strings = {"save", "draft", "command"})
