@@ -2060,6 +2060,17 @@ function renderRxStage() {
     }
 
    function checkAllergy(id,atcCode,din){
+     // A catalogue-to-custom rename replaces the table but reuses the card ID.
+     // Only the latest check on this exact table may release a waiting save.
+     const tableId = 'alleg_tbl_' + id;
+     const table = document.getElementById(tableId);
+     if (!table) return;
+     function finish(result) {
+       if (document.getElementById(tableId) !== table || table._rxAllergyCheck !== finish) return;
+       delete table._rxAllergyCheck;
+       CarlosAllergyAlert.render(document, id, result);
+     }
+     table._rxAllergyCheck = finish;
      const url = ctx + "/rx/showAllergy";
      const data="method=allergyData&demographicNo=<%=demoNo%>&atcCode="+encodeURIComponent(atcCode)+"&din="+encodeURIComponent(din || '')+"&id="+ encodeURIComponent(id) +"&rand="+ Math.floor(Math.random()*10001);
      CarlosAllergyAlert.render(document, id, {pending: true});
@@ -2068,12 +2079,12 @@ function renderRxStage() {
        onSuccess: function(transport) {
          var result = null;
          try { result = JSON.parse(transport.responseText); } catch (error) { /* show unavailable below */ }
-         CarlosAllergyAlert.render(document, id, result);
+         finish(result);
        },
-       onFailure: function() { CarlosAllergyAlert.render(document, id, null); }
+       onFailure: () => finish(null)
      });
      // A stalled transport must eventually settle as unavailable for manual review.
-     probe.ontimeout = () => CarlosAllergyAlert.render(document, id, null);
+     probe.ontimeout = () => finish(null);
      probe.timeout = 15000;
    }
    function checkIfInactive(id,dinNumber){
