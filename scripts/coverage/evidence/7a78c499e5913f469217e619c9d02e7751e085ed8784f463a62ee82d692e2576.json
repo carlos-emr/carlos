@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c097a0e3a7e2e2432d7abfc1e2536118e6ef4f97",
+  "comparisonSha256": "f3a735a4fa273ce06a982d0f225f84978e25903c2a1db145f025c1b5c3af86fe",
+  "baselineCommit": "2a8b79a591bf2ef2af8972150efc5791fa6cfe1c",
+  "baselineSourceTree": "c097a0e3a7e2e2432d7abfc1e2536118e6ef4f97",
+  "baselineReportSha256": "09e2e3124459f570531da4a9b9f54f00fadb6ac65df6a27a42c467174823e3c6",
+  "baselineLane": "PR #7327 focused Java 25 JUnit Platform + JaCoCo 0.8.16, 2857 passing cases (996 parser and corpus, 657 supporting parser, 21 text, 1183 prescription and JSP), no skips. Excludes the broader robustness and generated runs. Retains all higher prior floors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/LegacySigPreviewService.java": {
+      "executableLines": 273,
+      "lines": 99.26739926739927,
+      "instructions": 98.52216748768473,
+      "branches": 88.9589905362776,
+      "sourceBlob": "3f51c34bd010d8264b1f9f55278804e150f8a4d3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "executableLines": 2199,
+      "lines": 81.85538881309687,
+      "instructions": 83.56192425793245,
+      "branches": 72.6036709721278,
+      "sourceBlob": "7c5cdb1aaff212f79d7b480f2fc556b6a74eeb1f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/CombinedStrengths.java": {
+      "executableLines": 88,
+      "lines": 100.0,
+      "instructions": 99.125,
+      "branches": 90.66666666666667,
+      "sourceBlob": "74eaec5062d5865dfda614018353271bb8770bc7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/CourseCalculator.java": {
+      "executableLines": 346,
+      "lines": 97.10982658959537,
+      "instructions": 97.12444224095191,
+      "branches": 86.25592417061611,
+      "sourceBlob": "051e97015ca013c6a63fdcae4dfaf50d8413f9d8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/DoseParser.java": {
+      "executableLines": 435,
+      "lines": 95.40229885057471,
+      "instructions": 92.440073755378,
+      "branches": 84.39635535307517,
+      "sourceBlob": "2376fbcc8144f256786230a27217441b3ba9da5c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ProductDoseResolver.java": {
+      "executableLines": 400,
+      "lines": 93.25,
+      "instructions": 89.91336633663366,
+      "branches": 79.3103448275862,
+      "sourceBlob": "f6a77213eab75ebbdf54faeeffc10a60b2b87545"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ProductStrength.java": {
+      "executableLines": 188,
+      "lines": 99.46808510638297,
+      "instructions": 98.23298429319372,
+      "branches": 88.0952380952381,
+      "sourceBlob": "3804755daaa91e87dcbb0e28b3f92a6dc851560f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigAnswerComposer.java": {
+      "executableLines": 245,
+      "lines": 98.77551020408163,
+      "instructions": 98.2084690553746,
+      "branches": 91.76954732510288,
+      "sourceBlob": "3bc34726c1b44319a4791601dc816ffd79634d76"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/WrittenStrengths.java": {
+      "executableLines": 108,
+      "lines": 97.22222222222223,
+      "instructions": 95.20547945205479,
+      "branches": 85.8695652173913,
+      "sourceBlob": "fc872d1ba38103571728dbbae21d26b78878ccab"
+    }
+  }
+}

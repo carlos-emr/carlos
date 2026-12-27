@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/LeftoverRules.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 166,
+    "lines": 98.19277108433735,
+    "instructions": 98.14385150812065,
+    "branches": 92.3076923076923,
+    "sourceBlob": "d7a314246a92a831c77aa4bcf48d7da4ad75ad3d"
+  },
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+}

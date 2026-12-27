@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/PhraseBorders.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 38,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "3e2f29e101dfb18ae9c91a4cf376a9e9d2a8a4c2"
+  },
+  "evidenceSha256": "753d5a01f31c0b63bbbf1f02d063cb0dc067463ad02fd6e67e6e4d56652a6699"
+}

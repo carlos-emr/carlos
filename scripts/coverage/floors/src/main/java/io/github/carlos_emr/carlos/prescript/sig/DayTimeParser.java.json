@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/DayTimeParser.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 215,
+    "lines": 100.0,
+    "instructions": 99.6875,
+    "branches": 95.06437768240343,
+    "sourceBlob": "dd1cbfe1c6d7630cef2ea2ca6fd144d3f4e47608"
+  },
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+}

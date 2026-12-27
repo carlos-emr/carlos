@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/CourseCalculator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 346,
+    "lines": 97.86585365853658,
+    "instructions": 97.4502804691484,
+    "branches": 87.00980392156863,
+    "sourceBlob": "051e97015ca013c6a63fdcae4dfaf50d8413f9d8"
+  },
+  "evidenceSha256": "7a78c499e5913f469217e619c9d02e7751e085ed8784f463a62ee82d692e2576"
+}

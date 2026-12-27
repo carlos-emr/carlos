@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/RouteResolver.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 51,
+    "lines": 100.0,
+    "instructions": 99.14285714285714,
+    "branches": 94.44444444444444,
+    "sourceBlob": "e7bf0a540da2b0a6c8a91f382738516742d566c3"
+  },
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+}

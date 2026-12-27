@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ExactAmount.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 162,
+    "lines": 98.14814814814815,
+    "instructions": 98.71794871794872,
+    "branches": 91.95402298850574,
+    "sourceBlob": "3e747464fdc0b7bd258201e7af9142de8a038bcb"
+  },
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+}

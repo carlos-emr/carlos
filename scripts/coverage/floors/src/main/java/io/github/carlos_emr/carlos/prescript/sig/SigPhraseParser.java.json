@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigPhraseParser.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 301,
+    "lines": 99.66777408637874,
+    "instructions": 99.41990182954038,
+    "branches": 92.25352112676056,
+    "sourceBlob": "b1a7c03815741eb37fff6dfe610b1779048e8439"
+  },
+  "evidenceSha256": "753d5a01f31c0b63bbbf1f02d063cb0dc067463ad02fd6e67e6e4d56652a6699"
+}

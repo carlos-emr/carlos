@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/PassedText.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 288,
+    "lines": 96.52777777777777,
+    "instructions": 98.91095451633568,
+    "branches": 93.77990430622009,
+    "sourceBlob": "a6258810180219f90f8c87b7dfc16490bb134510"
+  },
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+}

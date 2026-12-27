@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigVocabulary.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 90,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 94.44444444444444,
+    "sourceBlob": "a8b8a8e73ef8dc7d1789e5aba2bb0fa61e4ace93"
+  },
+  "evidenceSha256": "753d5a01f31c0b63bbbf1f02d063cb0dc067463ad02fd6e67e6e4d56652a6699"
+}

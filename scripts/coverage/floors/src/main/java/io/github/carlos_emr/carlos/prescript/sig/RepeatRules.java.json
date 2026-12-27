@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/RepeatRules.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 229,
+    "lines": 96.06986899563319,
+    "instructions": 95.57945041816009,
+    "branches": 90.0,
+    "sourceBlob": "5ad7e2eae1772251df2d6e3701e36a19dfd39b84"
+  },
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+}

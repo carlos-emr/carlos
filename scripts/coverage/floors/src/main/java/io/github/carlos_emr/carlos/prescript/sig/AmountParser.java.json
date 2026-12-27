@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/AmountParser.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 65,
+    "lines": 98.46153846153847,
+    "instructions": 99.73856209150327,
+    "branches": 97.65625,
+    "sourceBlob": "71ca4b57cdf797df4ed678ad94ccf08919ba7f47"
+  },
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+}

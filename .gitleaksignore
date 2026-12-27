@@ -12,3 +12,34 @@ e94a0b9ff03e661a8d0d32c70de51c530d6066a4:docs/testing/release-2026.08-node-cases
 2d2fce49fa143e7eb5a706009cebe2bbc43fa3c9:src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeVisitRowIntegrationTest.java:generic-api-key:304
 # 2. JavaScript double-click date toggle expression in native form view script
 10a8a29bff689672ed39e76f37659659c6aff5e9:src/main/webapp/js/native-forms/view.js:generic-api-key:153
+
+# PR #7327. Four historical merges copied these files byte-for-byte from their
+# release parent. Pin only the reviewed findings at those commits and lines.
+# SHA-256 digests in baselineSurefireReportSha256 for the listed test reports.
+146c087ff7c16fd2c10f79cc00198a83a90df57a:scripts/coverage/evidence/0acee05567c02ff3c12778f8af7bf0b2d8cb7d0af3e793533fb29215ccbfcf7f.json:generic-api-key:131
+146c087ff7c16fd2c10f79cc00198a83a90df57a:scripts/coverage/evidence/0acee05567c02ff3c12778f8af7bf0b2d8cb7d0af3e793533fb29215ccbfcf7f.json:generic-api-key:132
+146c087ff7c16fd2c10f79cc00198a83a90df57a:scripts/coverage/evidence/1afa7514d969d14ddb2208ff5f73c2055279d26722ac960922e7b60a5cd1d4d6.json:generic-api-key:113
+146c087ff7c16fd2c10f79cc00198a83a90df57a:scripts/coverage/evidence/3513f72ce2aef069043185fc7a95619999d048f844259eb68f35ab3f9aad6881.json:generic-api-key:82
+146c087ff7c16fd2c10f79cc00198a83a90df57a:scripts/coverage/evidence/4a36ed12b2f9860ea1b3681106007bc8977d6cecdbfafb9865233b3f3571a11f.json:generic-api-key:130
+146c087ff7c16fd2c10f79cc00198a83a90df57a:scripts/coverage/evidence/4a36ed12b2f9860ea1b3681106007bc8977d6cecdbfafb9865233b3f3571a11f.json:generic-api-key:131
+146c087ff7c16fd2c10f79cc00198a83a90df57a:scripts/coverage/evidence/9ecc7c837934bdb8accec5bb5c5e5260b31ea39a60e484dbf5479ca10b7cc193.json:generic-api-key:133
+146c087ff7c16fd2c10f79cc00198a83a90df57a:scripts/coverage/evidence/9ecc7c837934bdb8accec5bb5c5e5260b31ea39a60e484dbf5479ca10b7cc193.json:generic-api-key:134
+146c087ff7c16fd2c10f79cc00198a83a90df57a:scripts/coverage/evidence/baaf6b311e8e99f48d0f6f23321d6b438735a94ba330bfbafac01ce62b236298.json:generic-api-key:92
+146c087ff7c16fd2c10f79cc00198a83a90df57a:scripts/coverage/evidence/baaf6b311e8e99f48d0f6f23321d6b438735a94ba330bfbafac01ce62b236298.json:generic-api-key:95
+146c087ff7c16fd2c10f79cc00198a83a90df57a:scripts/coverage/evidence/baaf6b311e8e99f48d0f6f23321d6b438735a94ba330bfbafac01ce62b236298.json:generic-api-key:96
+146c087ff7c16fd2c10f79cc00198a83a90df57a:scripts/coverage/evidence/f5862a0845d3cf5b0f9750d6ebe4c3dfefbbb2ff116dfc675f29944e93a00ab0.json:generic-api-key:133
+146c087ff7c16fd2c10f79cc00198a83a90df57a:scripts/coverage/evidence/f5862a0845d3cf5b0f9750d6ebe4c3dfefbbb2ff116dfc675f29944e93a00ab0.json:generic-api-key:134
+# Synthetic AES inputs used to produce and read in-memory HRM test data.
+76d9b9e118bf4b8da5fa556e7b340991c705420b:src/test/java/io/github/carlos_emr/carlos/integration/hrm/crypto/HrmCredentialVaultServiceUnitTest.java:generic-api-key:69
+76d9b9e118bf4b8da5fa556e7b340991c705420b:src/test/java/io/github/carlos_emr/carlos/integration/hrm/crypto/HrmPayloadDecryptorUnitTest.java:generic-api-key:48
+76d9b9e118bf4b8da5fa556e7b340991c705420b:src/test/java/io/github/carlos_emr/carlos/integration/hrm/ingest/HrmIngestionPipelineServiceUnitTest.java:generic-api-key:91
+a8b79f5ed4c5dac1b19338013e741a56d44665a2:src/test/java/io/github/carlos_emr/carlos/integration/hrm/HrmPostMergeReviewFixesUnitTest.java:generic-api-key:108
+# actions/attest-build-provenance commit pin in the ONE ID plan.
+76d9b9e118bf4b8da5fa556e7b340991c705420b:docs/plans/oneid-identity-foundation-6440-plan.md:sourcegraph-access-token:370
+# Inert SSH placeholder in the HRM conformance test (no key material).
+76d9b9e118bf4b8da5fa556e7b340991c705420b:src/test/java/io/github/carlos_emr/carlos/integration/hrm/HrmConformanceHarnessUnitTest.java:private-key:143
+# Fixed enrollment values A and B for the mock MFA manager.
+76d9b9e118bf4b8da5fa556e7b340991c705420b:src/test/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdDirectLoginAndStepUpParityUnitTest.java:generic-api-key:123
+76d9b9e118bf4b8da5fa556e7b340991c705420b:src/test/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdDirectLoginAndStepUpParityUnitTest.java:generic-api-key:124
+# Synthetic tablet signature request ID for the local browser fixture.
+3f493f6ce0d65f77417661c0e3c0bb331801c33b:scripts/tablet-signature-browser-check.js:generic-api-key:12

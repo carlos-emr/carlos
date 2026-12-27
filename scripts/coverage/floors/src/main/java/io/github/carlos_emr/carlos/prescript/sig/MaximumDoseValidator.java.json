@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/MaximumDoseValidator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 607,
+    "lines": 97.36408566721582,
+    "instructions": 96.42657733109995,
+    "branches": 86.23853211009174,
+    "sourceBlob": "14aaa6ecfb1f562e93d6801b41cd5da52cd158e9"
+  },
+  "evidenceSha256": "e0bb630679645ab0d8c8536856026146ee022cd014997456948ebb2721e8fc4c"
+}

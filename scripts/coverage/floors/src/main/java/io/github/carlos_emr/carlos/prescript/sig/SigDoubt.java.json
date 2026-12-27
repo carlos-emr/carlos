@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigDoubt.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 83,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "128ba458d1cb120619f46859a479bbaf339efa6c"
+  },
+  "evidenceSha256": "d86e9a4334bf40ab755b18ff28034382634d534be3868a726115a0750c671598"
+}

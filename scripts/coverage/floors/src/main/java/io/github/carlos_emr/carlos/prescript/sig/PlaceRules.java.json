@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/PlaceRules.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 243,
+    "lines": 98.35390946502058,
+    "instructions": 97.29241877256318,
+    "branches": 91.40811455847255,
+    "sourceBlob": "a9a13173c9241a4fa0f12d1b39eb451f95e002dd"
+  },
+  "evidenceSha256": "753d5a01f31c0b63bbbf1f02d063cb0dc067463ad02fd6e67e6e4d56652a6699"
+}
