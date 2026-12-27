@@ -320,6 +320,12 @@ class StagedSigUnitTest extends CarlosUnitTestBase {
                 continue;
             }
             field.setAccessible(true);
+            if ("chartDescription".equals(field.getName())) {
+                // The chart fallback must never replace the prescriber's text in a draft.
+                assertThat(field.get(source)).isNotNull();
+                assertThat(field.get(target)).isNull();
+                continue;
+            }
             assertThat(field.get(target))
                     .as("field '%s' must be copied by copyDraftFieldsTo()", field.getName())
                     .isEqualTo(field.get(source));
