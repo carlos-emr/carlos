@@ -116,3 +116,21 @@ test('instruction examples use the requested prescription and refuse a replaced 
     assert.equal(refused, 1);
     assert.equal(frame, null);
 });
+
+test('custom conversion cannot replace a card with a refused edit or failed calculation', () => {
+    for (const failure of [{_rxFailedPropertyEdits: {siInput: true}}, {_rxCalculationErrors: {updateQty: {}}},
+        {querySelector: selector => selector === '[aria-invalid="true"]' && {id: 'repeats_1'}}]) {
+        const card = Object.assign(fieldset(false, false), failure);
+        let refused = 0;
+        const context = {
+            document: {getElementById: id => id === card.id ? card : card.fields[id]},
+            confirm() { assert.fail('must resolve errors before conversion'); },
+            reportRefusedRequest() { refused++; }
+        };
+        vm.runInNewContext(rename, context);
+        context.changeDrugName('1', 'Original');
+        assert.equal(card.fields.drugName_1.value, 'Original');
+        assert.equal(card.isConnected, true);
+        assert.equal(refused, 1);
+    }
+});

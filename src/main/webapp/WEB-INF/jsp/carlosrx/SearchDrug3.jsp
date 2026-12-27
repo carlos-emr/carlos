@@ -1551,6 +1551,15 @@ function renderRxStage() {
             card._rxPendingPropertyEdits[input.id] = () => changeDrugName(randomId, origDrugName);
             return;
         }
+        // Conversion replaces the card with server values. Keep rejected edits visible for correction.
+        const invalid = card.querySelector?.('[aria-invalid="true"]');
+        if (invalid || Object.keys(card._rxFailedPropertyEdits || {}).length
+                || Object.keys(card._rxCalculationErrors || {}).length) {
+            input.value = origDrugName;
+            reportRefusedRequest({status: 409});
+            invalid?.focus?.();
+            return;
+        }
         if (!input.value.trim() || Array.from(input.value).length > 120 || !confirm(jsMsg.confirmChangeDrugName)) {
             input.value = origDrugName;
             return;
