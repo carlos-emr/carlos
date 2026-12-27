@@ -2,7 +2,7 @@
 
 [JSON Schemas](../../../src/main/resources/native-forms/spec/v1/) · [Expressions](expressions.md) · [Clinical operations](operations.md) · [Runtime and storage](runtime.md) · [Handoff](../engine-handoff.md)
 
-A native form is a directory of JSON files. CARLOS checks it, compiles it to an immutable plan and interprets that plan. No class, page, script, stylesheet, route, table or setting in CARLOS belongs to one form. The schemas in `src/main/resources/native-forms/spec/v1` are the contract: the same files validate a package at installation and an author's draft on a desk. Each key that is not explained here has a `$comment` in its schema.
+One unsigned ZIP or equivalent directory holds one native form release, including its artwork, printable templates and usage terms. CARLOS checks it, compiles it to an immutable plan and interprets that plan. No class, page, script, stylesheet, route, table or setting in CARLOS belongs to one form. The schemas in `src/main/resources/native-forms/spec/v1` are the contract: the same files validate a package at installation and an author's draft on a desk. Each key that is not explained here has a `$comment` in its schema.
 
 This page follows the way of an author: [begin](#begin), [ordinary wishes](#ordinary-wishes), [questions](#questions), [layout](#layout), [paper](#paper), [commands](#commands), [copies](#copies), [what a missing key means](#what-a-missing-key-means), [registration](#registration), [a second release](#a-second-release), [later versions of CARLOS](#later-versions-of-carlos), [compilation](#compilation) and [tools](#author-tools). `src/…` and `scripts/…` are files in the source of CARLOS.
 
@@ -23,7 +23,21 @@ This page follows the way of an author: [begin](#begin), [ordinary wishes](#ordi
 
 Every file must be listed in the manifest, and every listed file must be used. Working files of an author (`authoring/`, review notes, inventories) stay in the source repository and are not installed. Files are UTF-8 strict JSON: duplicate keys, trailing text, comments and non-finite numbers are refused. The [limits](#limits) are listed below.
 
-Three version numbers are independent: the specification (`1.0.0`), the clinical release of the form (`Questionnaire.version` = `manifest.release`) and the manifest digest that identifies exact bytes.
+### Package identity and optional metadata
+
+One ZIP contains regular files, with `manifest.json` at the archive root. Use stored or deflated members, unique relative paths with forward slashes, and no enclosing directory, links or encryption. For example, the author supplies `media/print/sheet.pdf`, a report names `assets/print/sheet.pdf`, and the packer includes its bytes under that path. Resolve each reference inside this release only. All presentations share this boundary. The supplied contents define the form. The hashes check the file set and identify exact bytes. No publisher lookup, reference copy, pre-approved digest list or signing key is required. Site access grants remain separate.
+
+| Field | Meaning |
+|---|---|
+| `format` and `specification` | Package envelope 1 and specification 1.0.0 |
+| `formStandard` | The reader for the payload. New packages declare `{"type":"carlos-modular","version":"1.0.0"}`. Original v1 manifests without this field mean the same pair. An unknown type or version stops import. |
+| Profile and layout | The Questionnaire declares the versioned native profile. The required layout attachment and every companion declare their own format. |
+| `id`, `edition`, `release` | Stable form and edition, then the published revision. `Questionnaire.version` equals `release`. Changing the package bytes requires a new release. |
+| Manifest SHA-256 | Exact release identity used by local policy and historical records. Recompressing a ZIP leaves this identity alone. |
+
+An optional top-level `extensions` map in the manifest carries **non-critical metadata only**. Set it in the primary `form.json` to preserve it through pack, unpack and repack. Use up to 16 HTTPS identifiers (maximum 255 characters) under a namespace you control. Each value is an opaque string of 1 to 65,536 characters. For example, `{"extensions":{"https://example.org/forms/publication":"bulletin-17"}}`. These identifiers are never fetched. Unknown entries are ignored at runtime. They cannot add files, enable features, invoke code, supply permissions or establish authenticity. Unknown fields outside this map remain errors.
+
+A future signing profile can allocate an identifier and specify the encoded signing information and exact bytes it covers, excluding its own field, within this envelope. This version neither creates nor verifies signatures. An installation requiring signatures would need a reader and site policy that explicitly enforce that profile. Adding metadata to an already published manifest changes its digest. Preserve the original package. `unpack` sets `legacyManifest: true` in source only to reproduce original v1 bytes. Remove that flag for a new release.
 
 ## Begin
 
@@ -333,9 +347,12 @@ A launch parameter is `text`, `integer`, `boolean` or `date`; the value in an en
 
 ## A second release
 
-A new release has the same `id` and `edition`, a higher `release`, and any other wording, options, pages, questions and rules. It takes the new records. **A saved record opens, prints and is edited with the release that wrote it**, which stays installed, so an old answer never stands under new words, and a new question cannot be answered in an old record. Nothing has to be done for this.
+Keep `id` and `edition` and increment `release` for a compatible correction. Preserve the original package and its assets. Use a new question identifier when the meaning changes and a distinct canonical for incompatible definitions. The new release takes new records. By default a saved record opens and prints with its writing release. Installing an update never rewrites a response.
 
-Two kinds of records have no release of their own and open with the new one: rows that the earlier program wrote into the source of a mapped form, and records whose release the policy of the site names under `opens` of the new one. For them the new release has to keep every old question with its type, every option and every column. `{"record": "savedBefore", "release": "1.1.0"}` chooses the old words of a single sentence, as a derived value that the page and the paper show; messages, history and export use the `text` of the question, which has no such choice, so a question whose meaning has changed is a new question. A form whose old records need other pages has an alternate ([Registration](#registration)).
+* For a print defect, an operator can specify `--print-correction OLD_MANIFEST_SHA256` while installing one compatible release. A separate corrected copy uses the stored answers and approved replacement report. Ordinary printing and the response retain the captured release. See [runtime](runtime.md) for compatibility checks.
+* For a compatible editor change, `--opens OLD_MANIFEST_SHA256` selects another presenter. Retain old question meanings, types, options, units, columns and storage bindings. A clinician must explicitly confirm a cross-release save. Timed saves cannot migrate a record. Editing the proposal requires fresh confirmation. The review is recorded with the new revision. Existing responses export against their own Questionnaire even when an editor uses a replacement.
+* An editable record opened under another release offers differences for visible, locked, automatic decimal scores with complete direct inputs from the saved answers. It shows the earlier and proposed values. A suggestion needs acceptance. Missing, unreadable, dependent or live inputs require manual review. Do not use this for speculative reconstruction or bulk recalculation. A completed engine response with changed answers compared with its previous completion exports as `amended`. Drafts remain `in-progress`. No amendment is inferred for a source with unknown completion.
+* Rows from earlier programs can lack a known writing release. Keep that uncertainty explicit. `{"record":"savedBefore","release":"1.1.0"}` can choose earlier wording in the layout. A form whose old records need other pages can use an alternate ([Registration](#registration)).
 
 ## Later versions of CARLOS
 
@@ -382,7 +399,17 @@ A result of a calculation with `"mode": "command"` stays as it is when an answer
 
 ## Author tools
 
-`scripts/native-forms/pack.py` makes a package from short files (`pack`), takes one apart (`unpack`) and checks one (`check`). Its header describes the commands. `form.json` replaces the Questionnaire, `layout.json` the encoded attachment, and all digests are calculated. An alternate presentation inherits every file that it does not replace, the layout included. It looks at digests, the file list and the schemas, and reports every problem of all files under the name of the author's file. It does not look at the Questionnaire of a finished package, at references, types, expressions and rules: only `VerifyFormsMain check` does.
+The toolkit needs Python 3.10 or later and the standard library. Run the first command once in CARLOS. Distribute the resulting toolkit separately from any clinic packages. Extract it, then run the remaining Python commands from the toolkit directory.
+
+```sh
+python3 scripts/native-forms/pack.py toolkit /tmp/native-form-toolkit.zip
+python3 scripts/native-forms/pack.py pack "$SOURCE" "$OUT/my-form.zip"
+python3 scripts/native-forms/pack.py check "$OUT/my-form.zip"
+python3 scripts/native-forms/pack.py unpack "$OUT/my-form.zip" "$OUT/rebuilt-source"
+carlos-ctl forms install --dry-run "$OUT/my-form.zip"
+```
+
+`pack` can also write a directory. `check` accepts ZIPs, unpacked packages and authoring directories. It checks file lists, digests, schemas and local image, help, link and report assets, including alternatives. The application compiler checks the full Questionnaire, types, bindings and clinical rules. An alternate inherits every file it does not replace.
 
 `java … io.github.carlos_emr.carlos.form.engine.catalog.VerifyFormsMain check <package directory>…` applies the complete compiler to packages that are not installed, also to one that was changed by hand. Its messages name the file and the place in the authoring directory, for example `layout.json#/controls/pain/number/min`; `--json` has that place under `source` and the place in the package beside it. `verify <generation directory>` applies it to a whole generation with its grants and conflicts. It also compares each package with the inventory: the roles of the relations, their identifier, owner and patient columns, their fixed columns and the write mode. Neither command knows the columns of a clinic. A misspelt column of an existing relation is only found where that relation exists, so open a form over existing relations once on a database that has them, before it goes to a clinic. The exit code is 0 without a problem, also with hints, 1 with a problem, 2 when nothing could be checked.
 

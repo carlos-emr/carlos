@@ -2,7 +2,7 @@
 
 **Scope.** Retain the CARLOS chart, existing session, chart permissions, patient and appointment context, names, bookmarks, print destinations and history. The two public form repositories contain separately versioned data. No patient record goes in either repository. No package can install controller code, supply an executable expression or specify a SQL query. eForms are excluded.
 
-The [capability review](capabilities.md) covers 55 registered destinations plus six direct workflows. The [dependency audit](dependencies.md) traces 108 original JSP sources. Format-1 package grants (`authoring/grants.json` in `carlos-forms` and `carlos-forms-rourke`, installed into a generation `policy.json`) supersede the retired format-2 qualification catalogue. The earlier isolated Rourke 2009 Ontario pilot used a separate application build and database (its standalone scripts were retired when `form/engine` replaced the prototype). No removal has passed the full clinical acceptance process.
+The [capability review](capabilities.md) covers 55 registered destinations plus six direct workflows. The [dependency audit](dependencies.md) traces 108 original JSP sources. Format-1 package grants (reviewed locally and installed into a generation `policy.json`) supersede the retired format-2 qualification catalogue. The earlier isolated Rourke 2009 Ontario pilot used a separate application build and database (its standalone scripts were retired when `form/engine` replaced the prototype). No removal has passed the full clinical acceptance process.
 
 ## Release 2026.08
 
@@ -201,26 +201,30 @@ The historical 2009 trial (retired when `form/engine` replaced the initial proto
 
 ## Reproduce the qualification stage
 
-Run from the CARLOS worktree using Java 25, after packaging. Set FORMS and ROURKE to the separate reviewed repositories containing format-1 `authoring/grants.json`. Synthetic qualification grants are for isolated test data only; never copy them unchanged to a clinic.
+Run with Java 25 after packaging. Set `FORMS` and `ROURKE` to the two authoring repositories. Set `MEDIA` to the private source root containing `<id>/media/` for each form that needs files. Keep these sources and the resulting ZIPs in authorized storage. No CARLOS media tree is needed. These examples use synthetic qualification data. Review each proposed permission before applying it locally.
 
 ```sh
 set -eu
 stage=$(mktemp -d)
-python3 - "$stage" "$FORMS" "$ROURKE" <<'PY'
-import json, pathlib, shutil, sys
-stage, regular, rourke = map(pathlib.Path, sys.argv[1:])
-for repo in (regular, rourke):
-    grants = json.loads((repo / "authoring/grants.json").read_text())
-    assert grants["format"] == 1
-    for package in grants["packages"]:
-        name = package["id"]
-        shutil.copytree(repo / name, stage / name, symlinks=True)
-PY
+TOOLKIT="$stage/toolkit"
+python3 scripts/native-forms/pack.py toolkit "$TOOLKIT"
+python3 "$FORMS/conversion/tools/assemble.py" "$FORMS" "$TOOLKIT" "$stage/general" --sources "$MEDIA" --review-grants
+python3 "$ROURKE/conversion/tools/assemble.py" "$ROURKE" "$TOOLKIT" "$stage/rourke" --sources "$MEDIA" --review-grants
+python3 scripts/native-forms/pack.py check "$stage/general"/*.zip "$stage/rourke"/*.zip
+mkdir "$stage/packages"
+for archive in "$stage/general"/*.zip "$stage/rourke"/*.zip; do
+    unzip -q "$archive" -d "$stage/packages/$(basename "$archive" .zip)"
+done
 lib=$(echo target/carlos-*/WEB-INF/lib)
-java -cp "target/classes:$lib/*" io.github.carlos_emr.carlos.form.engine.catalog.VerifyFormsMain check "$stage"/*
+java -cp "target/classes:$lib/*" io.github.carlos_emr.carlos.form.engine.catalog.VerifyFormsMain check "$stage/packages"/*
 node --test scripts/native-form-integrity.test.js scripts/native-form-expression.test.js scripts/native-form-model.test.js scripts/native-form-runtime.test.js
 python3 -m unittest discover -s scripts/native-forms -p 'test_*.py'
-python3 scripts/native-forms/pack.py check "$stage"/*
+```
+
+After reviewing `grants-for-review.json`, preview installation on the qualification site. Repeat for the Rourke directory.
+
+```sh
+carlos-ctl forms install --dry-run --grants "$stage/general/grants-for-review.json" "$stage/general"/*.zip
 ```
 
 Preflight must reject a staged directory that is missing, unapproved, duplicated or extra. Keep all other forms on the existing routes. The 99 routes cover 60 workflows, including current and historical BC-AR editions. BPMH, Vascular Tracker, Rh Immune Globulin and BC WCB use dedicated adapters for chart operations. Their data packages still define the controls and presentation. See the [release trials](release-2026.08.md) before selecting data for a particular province.

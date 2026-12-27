@@ -43,10 +43,10 @@ The remaining 49 workflows require integration. Validate every current and sourc
 
 ## Reproduce the pixel check
 
-Capture the same fixture in isolated systems using identical browser, fonts, viewport, time zone, locale and state. Put each pair in separate directories as `<package-id>.png`. Run the following from CARLOS with Python and Pillow.
+Capture the same fixture in isolated systems using identical browser, fonts, viewport, time zone, locale and state. Put each pair in separate directories as `<package-id>.png`. Run the following from CARLOS with Python and Pillow using the [qualification stage](implementation.md#reproduce-the-qualification-stage).
 
 ```sh
-python3 scripts/native-form-pixel-check.py "$STOCK" "$CANDIDATE" --grants "$FORMS/authoring/grants.json" --grants "$ROURKE/authoring/grants.json"
+python3 scripts/native-form-pixel-check.py "$STOCK" "$CANDIDATE" --grants "$stage/general/grants-for-review.json" --grants "$stage/rourke/grants-for-review.json"
 # or against an installed generation directory containing policy.json:
 python3 scripts/native-form-pixel-check.py "$STOCK" "$CANDIDATE" --generation "$GENERATION_DIR"
 ```
