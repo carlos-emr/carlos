@@ -422,6 +422,17 @@ path = [
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
+# REUSE does not recognize the short copyright and licence notices on these two files.
+[[annotations]]
+path = "main/java/io/github/carlos_emr/carlos/report/service/ReportProviderRoleService.java"
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = "test/java/io/github/carlos_emr/carlos/report/service/ReportProviderRoleServiceUnitTest.java"
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
 # CARLOS authored the CDS catalogue and its checksum descriptor. Keep both JSON files byte-stable.
 [[annotations]]
 path = [
