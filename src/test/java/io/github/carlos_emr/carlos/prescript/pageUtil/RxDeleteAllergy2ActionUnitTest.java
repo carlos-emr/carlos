@@ -25,6 +25,11 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -192,11 +197,40 @@ class RxDeleteAllergy2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseReactivation_whenNkdaWasAddedSinceTheListLoaded() throws Exception {
+        mockRequest.setAttribute(CarlosRxFilter.class.getName(), Boolean.TRUE);
+        var transactions = mock(PlatformTransactionManager.class);
+        when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        registerMock(PlatformTransactionManager.class, transactions);
+        var patients = mock(DemographicDao.class);
+        when(patients.findForUpdate(123)).thenReturn(new Demographic());
+        registerMock(DemographicDao.class, patients);
+        mockRequest.setParameter("ID", "42");
+        mockRequest.setParameter("demographicNo", "123");
+        mockRequest.setParameter("action", "activate");
+        openRxForPatient();
+        var nkda = new Allergy();
+        nkda.setId(87);
+        nkda.setTypeCode(0);
+        nkda.setDescription("No Known Drug Allergies");
+        when(mockRxPatient.getActiveAllergies()).thenReturn(new Allergy[]{nkda});
+        when(mockRxPatient.getDemographicNo()).thenReturn(123);
+        when(mockRxPatient.getAllergy(42)).thenReturn(mockAllergy);
+        when(mockAllergy.isNonDrug()).thenReturn(false);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(409);
+        verify(mockRxPatient, never()).activateAllergy(anyInt());
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
     @DisplayName("should audit a re-activation by id without the allergy description")
     void shouldAuditReactivationWithoutDescription_whenAllergyIsActivated() throws Exception {
         mockRequest.setParameter("ID", "42");
         mockRequest.setParameter("demographicNo", "123");
         mockRequest.setParameter("action", "activate");
+        when(mockRxPatient.activateAllergy(42)).thenReturn(true);
         openRxForPatient();
         when(mockRxPatient.getAllergy(42)).thenReturn(mockAllergy);
         when(mockRxPatient.getDemographicNo()).thenReturn(123);
@@ -269,6 +303,7 @@ class RxDeleteAllergy2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should re-activate the allergy when the request names the patient")
     void shouldActivateAllergy_whenRequestNamesPatient() throws Exception {
+        when(mockRxPatient.activateAllergy(42)).thenReturn(true);
         mockRequest.setParameter("ID", "42");
         mockRequest.setParameter("demographicNo", "123");
         mockRequest.setParameter("action", "activate");

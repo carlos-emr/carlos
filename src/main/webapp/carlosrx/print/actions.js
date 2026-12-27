@@ -68,6 +68,7 @@
             if (fax) setFaxControlsDisabled(true);
             return;
         }
+        if (fax && initialPharmacy?.fax && !faxQueued) checkFaxRecipient(form);
         addressSelect(false);
         setComment();
         refreshImage();

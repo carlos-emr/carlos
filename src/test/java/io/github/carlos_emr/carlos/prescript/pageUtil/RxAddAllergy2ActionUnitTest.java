@@ -27,6 +27,11 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -138,6 +143,70 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         if (mocks != null) {
             mocks.close();
         }
+    }
+
+    private DemographicDao openCarlosRx() {
+        mockRequest.setAttribute(CarlosRxFilter.class.getName(), Boolean.TRUE);
+        var transactions = mock(PlatformTransactionManager.class);
+        when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        registerMock(PlatformTransactionManager.class, transactions);
+        var patients = mock(DemographicDao.class);
+        registerMock(DemographicDao.class, patients);
+        return patients;
+    }
+
+    @Test
+    void shouldRejectNkda_whenAnotherWindowAddedADrugAllergy() throws Exception {
+        var patients = openCarlosRx();
+        when(patients.findForUpdate(123)).thenReturn(new Demographic());
+        mockRequest.setParameter("type", "0");
+        mockRequest.setParameter("name", "No Known Drug Allergies");
+        Allergy drug = new Allergy();
+        drug.setTypeCode(14);
+        when(mockRxPatient.getActiveAllergies()).thenReturn(new Allergy[]{drug});
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(409);
+        var order = org.mockito.Mockito.inOrder(patients, mockRxPatient);
+        order.verify(patients).findForUpdate(123);
+        order.verify(mockRxPatient).getActiveAllergies();
+        verify(mockRxPatient, never()).addAllergy(any(), any());
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldRefuseAllergySave_whenThePatientCannotBeLocked() throws Exception {
+        openCarlosRx();
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(409);
+        verify(mockRxPatient, never()).addAllergy(any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldReplaceOnlyTheConfirmedNkda_whenSavingADrugAllergy(boolean anotherNkda) throws Exception {
+        var patients = openCarlosRx();
+        when(patients.findForUpdate(123)).thenReturn(new Demographic());
+        var nkda = new Allergy();
+        nkda.setId(42);
+        nkda.setTypeCode(0);
+        nkda.setDescription("No Known Drug Allergies");
+        var other = new Allergy();
+        other.setId(43);
+        other.setTypeCode(0);
+        other.setDescription(anotherNkda ? "No Known Drug Allergies" : "Latex");
+        other.setNonDrug(true);
+        when(mockRxPatient.getAllergy(42)).thenReturn(nkda);
+        when(mockRxPatient.getActiveAllergies()).thenReturn(new Allergy[]{nkda, other});
+        when(mockRxPatient.amendActiveAllergy(any(), any(), eq(42))).thenReturn(true);
+        mockRequest.setParameter("allergyToArchive", "42");
+        mockRequest.setParameter("name", "Compounded drug");
+        mockRequest.setParameter("type", "0");
+        mockRequest.setParameter("nonDrug", "off");
+
+        assertThat(action.execute()).isEqualTo(anotherNkda ? ActionSupport.NONE : ActionSupport.SUCCESS);
+        verify(mockRxPatient, times(anotherNkda ? 0 : 1)).amendActiveAllergy(any(), any(), eq(42));
+        verify(mockRxPatient, never()).addAllergy(any(), any());
     }
 
     @Test

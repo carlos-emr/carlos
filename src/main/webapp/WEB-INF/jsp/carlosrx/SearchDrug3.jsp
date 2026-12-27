@@ -1862,13 +1862,18 @@ function renderRxStage() {
      const data="method=allergyData&demographicNo=<%=demoNo%>&atcCode="+encodeURIComponent(atcCode)+"&din="+encodeURIComponent(din || '')+"&id="+ encodeURIComponent(id) +"&rand="+ Math.floor(Math.random()*10001);
      const target = document.getElementById('alleg_tbl_' + id);
      if (!target) return;
-     // A conversion to a custom drug can replace the card while reusing its ID.
+     // Keep the exact drug identifiers for Save. Only the latest request for
+     // this rendered card may draw a result, even if a new card reuses its ID.
+     const refresh = () => checkAllergy(id, atcCode, din);
+     allergyChecks.set(target, refresh);
      function display(result) {
-         if (document.getElementById('alleg_tbl_' + id) === target) {
+         if (document.getElementById('alleg_tbl_' + id) === target && allergyChecks.get(target) === refresh) {
              CarlosAllergyAlert.render(document, id, result);
          }
      }
-     display({pending: true});
+     // Leave a known warning visible while waiting for the recheck.
+     if (target.dataset?.checkStatus === 'review') target.dataset.checkStatus = 'pending';
+     else display({pending: true});
      CarlosAjax.request(url, {method: 'post', postBody: data,
        requestHeaders: {'Accept': 'application/json'},
        onSuccess: function(transport) {
@@ -1879,6 +1884,8 @@ function renderRxStage() {
        onFailure: function() { display(null); }
      });
    }
+   const allergyChecks = new WeakMap();
+
    function checkIfInactive(id,dinNumber){
         var target = document.getElementById('inactive_' + id);
         if (!target) return;
@@ -1963,9 +1970,12 @@ function renderRxStage() {
                     }, onFailure: function (transport) {
                         if (transport && transport.status === 409 && transport.responseJSON
                                 && transport.responseJSON.error === 'STALE_RX_DISCONTINUE') {
+                            refreshAfterArchive(id);
                             if (stillSelected()) document.getElementById('discontinueChanged').hidden=false;
                         } else if (transport && transport.responseJSON
                                 && transport.responseJSON.error === 'INCOMPLETE_RX_DISCONTINUE') {
+                            // The archive committed. Only the encounter note failed.
+                            refreshAfterArchive(id);
                             alert(jsMsg.discontinueIncomplete);
                         } else {
                             reportRefusedRequest();
@@ -3207,7 +3217,7 @@ function retryRxCalculation(button) {
     }
 
     const {afterChecks: afterRxChecks, change: changeDraft} = RxSaveChecks.create(document.getElementById('drugForm'),
-        document.getElementById('rxSaveStatus'), () => rxInteractionCheck.refresh());
+        document.getElementById('rxSaveStatus'), () => rxInteractionCheck.refresh(), allergyChecks);
 
     // Nothing staged: warn instead of posting an empty save (#3869). The ReRx selection is left
     // intact so the prescriber can still stage it; the server also refuses an empty save, and

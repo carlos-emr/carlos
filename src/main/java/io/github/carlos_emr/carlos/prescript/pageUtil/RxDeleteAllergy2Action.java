@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import java.io.IOException;
@@ -118,7 +119,10 @@ public final class RxDeleteAllergy2Action extends ActionSupport {
             return NONE;
         }
         if (action != null && action.equals("activate")) {
-            patient.activateAllergy(id);
+            if (!CarlosRxAllergyWrite.apply(request, patient, allergy, null, () -> patient.activateAllergy(id))) {
+                response.sendError(HttpServletResponse.SC_CONFLICT);
+                return NONE;
+            }
             String ip = request.getRemoteAddr();
             // Named by id only: the allergy description is clinical text and is not copied into the audit log.
             LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), "Activate", LogConst.CON_ALLERGY, "" + id, ip, "" + patient.getDemographicNo(), null);

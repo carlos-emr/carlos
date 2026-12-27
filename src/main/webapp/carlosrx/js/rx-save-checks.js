@@ -13,7 +13,7 @@
             check.dataset.hasWarnings === 'true' || check.dataset.hasUnchecked === 'true';
     }
 
-    function create(form, notice, refreshInteractions) {
+    function create(form, notice, refreshInteractions, allergyChecks) {
         let waiting = false;
         let timedOut = null;
         let revision = 0;
@@ -72,16 +72,29 @@
                     pending().every(check => previous.checks.includes(check))) return proceed();
             }
 
-            // Another window may have changed the patient's medication list since
-            // this card was staged. Reuse an in-flight check or refresh a settled one.
+            // Another window may have changed the patient's medications or allergies
+            // since staging. Reuse in-flight checks and compare each refreshed result
+            // with the warning the prescriber already saw on that card.
             const interaction = form.querySelector('#interactingDrugErrorMsg');
-            let prior;
+            const prior = new Map();
+            const result = check => check === interaction ? visibleInteractions() : check.textContent;
+            const newWarning = check => needsReview(check) &&
+                (!prior.has(check) || prior.get(check) !== result(check));
             if (interaction && interaction.dataset.checkStatus === 'checked') {
-                prior = visibleInteractions();
+                prior.set(interaction, result(interaction));
                 refreshInteractions();
-                if (interaction.dataset.checkStatus !== 'pending' && needsReview(interaction)) {
-                    return message('review');
+            }
+            if (allergyChecks) {
+                for (const table of form.querySelectorAll('[id^="alleg_tbl_"]')) {
+                    const refresh = allergyChecks.get(table);
+                    if (!refresh || table.dataset.checkStatus === 'pending') continue;
+                    prior.set(table, result(table));
+                    refresh();
                 }
+            }
+            // An immediate failure may have completed before the observer is attached.
+            for (const check of prior.keys()) {
+                if (check.dataset.checkStatus !== 'pending' && newWarning(check)) return message('review');
             }
             const checks = pending();
             if (!checks.length) return proceed();
@@ -109,9 +122,7 @@
                 waiting = false;
                 timedOut = null;
                 if (changed) return message('changed');
-                const lateWarning = checks.some(check => needsReview(check) &&
-                    (check !== interaction || prior === undefined || prior !== visibleInteractions()));
-                if (lateWarning) return message('review');
+                if (checks.some(newWarning)) return message('review');
                 if (resume) {
                     message('');
                     proceed();

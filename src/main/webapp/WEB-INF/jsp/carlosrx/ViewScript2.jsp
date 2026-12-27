@@ -1182,6 +1182,18 @@
                         && form.elements.demographic_no.value === '<%= bean.getDemographicNo() %>');
             }
 
+            // A rejected fax reloads only the preview. Its recipient may have changed in
+            // the pharmacy directory while the button and encounter note still show the old one.
+            function checkFaxRecipient(form) {
+                if (initialPharmacy?.fax && form?.elements.faxPharmacyId?.value === initialPharmacy.id
+                        && form.elements.pharmaFax?.value === initialPharmacy.fax
+                        && form.elements.pharmaName?.value === initialPharmacy.name) return true;
+                hasFaxNumber = false;
+                setFaxControlsDisabled(true);
+                document.getElementById('faxRecipientChanged').hidden = false;
+                return false;
+            }
+
             function restoreFaxPreviewAfterFailure() {
                 // The explicit rejection replaced preview2Form with a result page.
                 // Rebuild the saved preview before offering a retry; otherwise the
@@ -1322,6 +1334,7 @@
                         document.getElementById('rxPreviewLoading').hidden = false;
                         return false;
                     }
+                    if (!checkFaxRecipient(frames['preview'].document.getElementById('preview2Form'))) return false;
                 } catch (previewAccessError) {
                     document.getElementById('rxPreviewLoading').hidden = false;
                     return false;
@@ -1650,6 +1663,7 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                     <% } %>
                 <% } %>
                 <output id="faxQueuedNotice" hidden><fmt:message key="carlosrx.print.queued"/></output>
+                <p id="faxRecipientChanged" role="alert" hidden><fmt:message key="carlosrx.print.recipientChanged"/></p>
                 <p id="faxRefusal" role="alert" hidden></p>
                 <div id="faxSubmissionUncertain" hidden>
                     <p role="alert"><fmt:message key="ViewScript.msgFaxUncertain"/></p>

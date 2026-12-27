@@ -71,8 +71,12 @@ public final class CarlosRxFilter extends HttpFilter {
         }, response);
     }
 
+    static boolean isWorkspace(HttpServletRequest request) {
+        return Boolean.TRUE.equals(request.getAttribute(MODULE));
+    }
+
     /** Return to the submitting module, including errors and post/redirect/get continuations. */
     public static String route(HttpServletRequest request, String legacy, String carlosRx) {
-        return Boolean.TRUE.equals(request.getAttribute(MODULE)) ? carlosRx : legacy;
+        return isWorkspace(request) ? carlosRx : legacy;
     }
 }

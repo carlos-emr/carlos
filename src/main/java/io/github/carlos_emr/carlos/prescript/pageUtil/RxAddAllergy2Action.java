@@ -31,6 +31,7 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import java.io.IOException;
@@ -270,11 +271,13 @@ public final class RxAddAllergy2Action extends ActionSupport {
         demographicNo = patient.getDemographicNo();
         allergy.setArchived(false);
 
-        if (archiveId == null) {
+        boolean saved = CarlosRxAllergyWrite.apply(request, patient, allergy, archiveId, () -> {
+            if (archiveId != null) return patient.amendActiveAllergy(RxUtil.Today(), allergy, archiveId);
             patient.addAllergy(RxUtil.Today(), allergy);
-        } else if (!patient.amendActiveAllergy(RxUtil.Today(), allergy, archiveId)) {
-            // The check above passed, but another session archived the original before this
-            // request could: the conditional archive is the arbiter, and nothing was written.
+            return true;
+        });
+        if (!saved) {
+            // The active list now conflicts with the form, or its original was already archived.
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }

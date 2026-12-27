@@ -88,6 +88,56 @@ async function checkHalfLetterShortcut(page) {
   assert.deepEqual(calls, [['pdf', 'PageSize.HALFLETTER'], ['resize', 'PageSize.HALFLETTER'], ['print', true]]);
 }
 
+// A pharmacy edit between attempts changes the hidden destination on iframe reload.
+// Keep the visible recipient and encounter text bound to the number the clinician saw.
+async function checkFaxRecipient(page) {
+  const source = fs.readFileSync(path.join(web, 'WEB-INF/jsp/carlosrx/ViewScript2.jsp'), 'utf8');
+  const handlers = source.slice(source.indexOf('function setFaxControlsDisabled('), source.indexOf('function restoreFaxPreviewAfterFailure('))
+    .replace('<%= bean.getDemographicNo() %>', '11') +
+    source.slice(source.indexOf('function sendFax('), source.indexOf('function unloadMess('));
+  await page.setContent(`<iframe name="preview" id="preview"></iframe><div id="standaloneTitle"></div>
+    <button id="printButton">Print</button><select id="printPageSize"></select>
+    <input id="removePharmacy" type="checkbox"><select id="faxNumber"><option>416-555-0101</option></select>
+    <button id="faxButton">Fax Sample 416-555-0102</button><p hidden id="faxRecipientChanged"></p>`);
+  await page.addScriptTag({ content: handlers });
+  await page.evaluate(() => {
+    Object.assign(window, {
+      initialPharmacy: { id: '17', fax: '416-555-0102', name: 'Sample' }, faxScriptNo: '24',
+      hasPreview: true, hasFaxNumber: true, canFaxScript: true, hasFaxSenderAccount: true,
+      isReprint: true, isSignatureSaved: false, hasStoredSignature: true, printPending: false,
+      faxQueued: false, faxPreviewReloading: false, faxSubmissionUncertain: false, faxSubmissionPending: false,
+      signatureUnconfirmed: () => false, confirm: () => true,
+      addressSelect() {}, applyPharmacyPreview() {}, reducePreview() {}, printPharmacy() {}, lockFaxNotes() {}, unlockFaxNotes() {},
+      refreshImage: () => setFaxControlsDisabled(shouldDisableFaxControls()),
+      submissions: 0, onPrint2: () => { window.submissions++; }
+    });
+    document.getElementById('preview').contentDocument.body.innerHTML = `<form id="preview2Form" data-script-id="24">
+      <input name="demographic_no" value="11"><input id="finalFax"><input name="faxPharmacyId" value="17">
+      <input name="pharmaName" value="Sample"><input name="pharmaFax" value="416-555-0102"></form>`;
+    window.setComment = () => {};
+  });
+  await page.addScriptTag({ path: path.join(web, 'carlosrx/print/actions.js') });
+  const result = await page.evaluate(async () => {
+    const frame = document.getElementById('preview');
+    const fax = document.getElementById('faxButton');
+    const remove = document.getElementById('removePharmacy');
+    remove.click();
+    const removed = fax.disabled;
+    remove.click();
+    fax.click();
+    const first = window.submissions;
+    resetFailedFaxSubmission(null);
+    const changed = frame.contentDocument.body.innerHTML.replace('416-555-0102', '416-555-0103');
+    const loaded = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+    frame.srcdoc = changed;
+    await loaded;
+    fax.click();
+    return { removed, first, retryDisabled: fax.disabled, retry: sendFax(false), total: window.submissions,
+      warning: !document.getElementById('faxRecipientChanged').hidden };
+  });
+  assert.deepEqual(result, { removed: true, first: 1, retryDisabled: true, retry: false, total: 1, warning: true });
+}
+
 // CARLOS Rx sets @page from the paper selector even when the printer defaults to Letter.
 // Keep pharmacy contact details beside the clinic so a signed sheet always contains a drug.
 async function checkCarlosRxA6(page) {
@@ -130,6 +180,7 @@ async function run({ throwIfCancelled }) {
   try {
     const page = await browser.newPage();
     await checkHalfLetterShortcut(page);
+    await checkFaxRecipient(page);
     await checkCarlosRxA6(page);
     for (const [paper, [width, height]] of Object.entries(papers)) {
       const cases = [[1, false, margin], [5, false, margin], [10, false, margin], [1, true, margin], [10, true, margin]];
