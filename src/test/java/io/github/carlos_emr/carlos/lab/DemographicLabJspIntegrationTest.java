@@ -98,6 +98,7 @@ class DemographicLabJspIntegrationTest {
     private static final Deque<Runnable> RESTORES = new ArrayDeque<>();
     private static final Hl7TextInfoDao HL7_REPORTS = mock(Hl7TextInfoDao.class);
     private static final Hl7TextMessageDao HL7_MESSAGES = mock(Hl7TextMessageDao.class);
+    private static final ProviderLabRoutingDao ROUTINGS = mock(ProviderLabRoutingDao.class);
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -111,7 +112,7 @@ class DemographicLabJspIntegrationTest {
                 .grantRole("doctor", "x")
                 // CommonLabResultData's static initializer (and the page's lab-lock lookups)
                 .bean(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class))
-                .bean(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class))
+                .bean(ProviderLabRoutingDao.class, ROUTINGS)
                 .bean(QueueDocumentLinkDao.class, mock(QueueDocumentLinkDao.class))
                 // Hl7textResultsData's static initializer
                 .bean(MeasurementsDeletedDao.class, mock(MeasurementsDeletedDao.class))
@@ -192,6 +193,34 @@ class DemographicLabJspIntegrationTest {
         assertThat(html.select("#labResultsTbl tbody tr a").text()).isEqualTo("FAKE TSH");
         assertThat(html.select("label[for^=flaggedLab]")).isEmpty();
         assertThat(html.select("input[name=flaggedLabs]")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "fr-CA"})
+    void shouldNameTheReportAsUnavailable_whenItsStoredMessageIsMissing(String language) throws Exception {
+        ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(language));
+        when(ROUTINGS.findMdsResultResultDataByDemoId(String.valueOf(PATIENT))).thenReturn(List.<Object[]>of(
+                new Object[] {903, null, null, null, null, null, null, null, null, null, null},
+                new Object[] {902, "9-902-1", "FAKE^PATIENT", null, null, null,
+                        java.sql.Timestamp.valueOf(OLDER_OBR_DATE), "R", null, "1", null}));
+        CarlosProperties.getInstance().setProperty("MDS_LABS", "yes");
+        try {
+            Document html = server.request(PAGE)
+                    .parameter("demographicNo", String.valueOf(PATIENT))
+                    .header("Accept-Language", language)
+                    .render(DemographicLabJspIntegrationTest::signIn)
+                    .assertOk()
+                    .document();
+
+            assertThat(html.select("#labResultsTbl tbody tr a").eachText()).containsExactly(
+                    "FAKE TSH", "Hem/Chem/Other", bundle.getString("oscarMDS.index.msgReportUnavailable"));
+            assertThat(html.select("#labResultsTbl tbody tr").last().text())
+                    .as("a report that cannot be read is neither final nor partial")
+                    .doesNotContain(bundle.getString("oscarMDS.index.msgFinal"))
+                    .doesNotContain(bundle.getString("oscarMDS.index.msgPartial"));
+        } finally {
+            CarlosProperties.getInstance().remove("MDS_LABS");
+        }
     }
 
     /** A signed-in provider with the lab privilege the page's _lab check reads. */

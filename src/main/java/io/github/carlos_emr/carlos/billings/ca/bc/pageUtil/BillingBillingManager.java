@@ -36,6 +36,8 @@ import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
 
+import org.apache.commons.lang3.math.NumberUtils;
+
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -103,10 +105,9 @@ public class BillingBillingManager implements Serializable {
         BillingmasterDAO masterDao = SpringUtils.getBean(BillingmasterDAO.class);
         List<Billingmaster> masters = masterDao.getBillingmasterByBillingNo(ConversionUtils.fromIntString(billing_no));
 
-        String billingCode = "";
-        String billingUnit = "";
-
         for (Billingmaster m : masters) {
+            String billingCode = "";
+            String billingUnit = "";
 
             if (billingType.equals("WCB")) {
                 WCB wcb = masterDao.getWcbByBillingNo(ConversionUtils.fromIntString(billing_no));
@@ -120,10 +121,13 @@ public class BillingBillingManager implements Serializable {
                 billingCode = m.getBillingCode();
                 billingUnit = m.getBillingUnit();
             }
-            BillingItem billingItem = new BillingItem(billingCode, billingUnit);
+            BillingItem billingItem = new BillingItem(billingCode, 0);
+            billingItem.units = NumberUtils.toDouble(billingUnit, 0);
             double gst = 0.0;
-            billingItem.fill(this.billTtype, gst / (m.getBillAmountAsDouble() - gst) * 100);
-            billingItem.lineTotal = m.getBillAmountAsDouble();
+            // Not the list price: a saved bill is shown with its own amount, whatever the fee list holds by now.
+            billingItem.describe(this.billTtype, gst / (m.getBillAmountAsDouble() - gst) * 100);
+            billingItem.savedAmount = m.getBillAmountAsDouble();
+            billingItem.lineTotal = billingItem.savedAmount;
             billingItem.gstFlag = false;
             if (billingItem.units != 0) {
                 billingItem.price = ((billingItem.lineTotal - gst) / billingItem.units);
@@ -259,6 +263,21 @@ public class BillingBillingManager implements Serializable {
 
     }
 
+    /** A service code whose price in the fee list is not an amount; it cannot be billed until that is corrected. */
+    public static final class UnreadablePriceException extends IllegalArgumentException {
+        private final String serviceCode;
+
+        public UnreadablePriceException(String serviceCode, Throwable cause) {
+            super("No readable price on BC service " + LogSafe.sanitizeForDisplay(serviceCode), cause);
+            this.serviceCode = serviceCode;
+        }
+
+        /** The code as the fee list holds it, for a message that tells the user which price to correct. */
+        public String getServiceCode() {
+            return serviceCode;
+        }
+    }
+
     public class BillingItem implements Serializable {
 
         String service_code;
@@ -267,6 +286,8 @@ public class BillingBillingManager implements Serializable {
         double percentage;
         double units;
         double lineTotal;
+        /** The amount of a saved line, or null while the bill is being made. */
+        Double savedAmount;
         boolean gstFlag = false;
         double gstTotal = 0;
         int lineNo;
@@ -357,13 +378,25 @@ public class BillingBillingManager implements Serializable {
             return this.lineNo;
         }
 
+        /**
+         * Fills in the service code's description, tax and list price.
+         *
+         * @throws UnreadablePriceException if the fee list holds no amount as its price
+         */
         public void fill(String billType) {
-            fill(billType, null);
+            BillingService service = describe(billType, null);
+            if (service != null) {
+                try {
+                    this.price = new BigDecimal(StringUtils.noNull(service.getValue()).trim()).doubleValue();
+                } catch (NumberFormatException notAnAmount) {
+                    throw new UnreadablePriceException(service.getServiceCode(), notAnAmount);
+                }
+            }
         }
 
         // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
         @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-        public void fill(String billType, Double percentage) {
+        private BillingService describe(String billType, Double percentage) {
             BillingServiceDao dao = SpringUtils.getBean(BillingServiceDao.class);
             List<BillingService> bss = null;
             //make sure to load private fee if required,but default to MSP fee if Private fee unavailable
@@ -376,7 +409,6 @@ public class BillingBillingManager implements Serializable {
             if (bss.size() > 0) {
                 BillingService bs = bss.get(0);
                 this.description = bs.getDescription();
-                this.price = Double.parseDouble(bs.getValue());
 
                 try {
                     this.gstFlag = bs.getGstFlag() && (StringUtils.filled(gstPercent) || percentage != null);
@@ -395,10 +427,17 @@ public class BillingBillingManager implements Serializable {
                                     + ", bsPercentage=" + LogSafe.sanitizeForDisplay(bs.getPercentage()) + ")",
                             eNum);
                 }
+                return bs;
             }
+            return null;
         }
 
         public double getLineTotal() {
+            if (savedAmount != null) {
+                // Not price times quantity: older and imported lines can have an amount but no quantity.
+                this.lineTotal = savedAmount;
+                return lineTotal;
+            }
 
             this.lineTotal = price * units;
             if (percentage < 100 && this.gstFlag) {

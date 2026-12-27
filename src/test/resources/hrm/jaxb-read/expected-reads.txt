@@ -3127,7 +3127,7 @@ without schema: read
   PatientRecord.ReportsReceived[0].Media = ReportMedia.DOWNLOAD "Download"
   PatientRecord.ReportsReceived[0].ReceivedDateTime = DateFullOrPartial
   PatientRecord.ReportsReceived[0].ReceivedDateTime.DateTime = calendar(dateTime) 2026-12-05T11:30:00
-  PatientRecord.ReportsReceived[0].ResultStatus = "C"
+  PatientRecord.ReportsReceived[0].ResultStatus = "S"
   PatientRecord.ReportsReceived[0].SendingFacility = "F007"
   PatientRecord.ReportsReceived[0].SendingFacilityReportNumber = "FAKE-VER-8001"
   PatientRecord.ReportsReceived[0].SubClass = "Discharge Summary"
@@ -3186,7 +3186,7 @@ without schema: read
   PatientRecord.ReportsReceived[0].Media = ReportMedia.DOWNLOAD "Download"
   PatientRecord.ReportsReceived[0].ReceivedDateTime = DateFullOrPartial
   PatientRecord.ReportsReceived[0].ReceivedDateTime.DateTime = calendar(dateTime) 2026-12-05T14:45:00
-  PatientRecord.ReportsReceived[0].ResultStatus = "D"
+  PatientRecord.ReportsReceived[0].ResultStatus = "C"
   PatientRecord.ReportsReceived[0].SendingFacility = "F007"
   PatientRecord.ReportsReceived[0].SendingFacilityReportNumber = "FAKE-VER-8001"
   PatientRecord.ReportsReceived[0].SubClass = "Discharge Summary"

@@ -403,7 +403,9 @@ public final class CdsImportCli {
                 }) {
             if (summary.containsKey(key)) result.put(key, summary.get(key));
         }
-        for (String key : java.util.List.of("resumeRequested", "maintenanceReleasePending")) {
+        for (String key :
+                java.util.List.of(
+                        "resumeRequested", "maintenanceReleasePending", "maintenanceActive")) {
             Object value = summary.get(key);
             if (value instanceof Boolean) result.put(key, value);
         }

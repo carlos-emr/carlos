@@ -149,6 +149,157 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         verify(manager).replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text", expected);
     }
 
+    /** An editor opened by a plain link holds no lock until its note is changed. */
+    @ParameterizedTest
+    @CsvSource({"free,", "free,Earlier history", "taken,", "replaced,"})
+    void shouldLockTheNoteAndStoreItsFirstHistory_whenEditingStartsInAnEditorOpenedByLink(String state, String history) {
+        note.setUuid("note-uuid");
+        var form = new CaseManagementEntryFormBean();
+        form.setCaseNote(note);
+        form.setLockPending(true);
+        request.getSession().setAttribute(ChartProgramContext.formKey(request, "101"), form);
+        request.getSession().removeAttribute("casemgmtNoteLock101");
+        var stored = new CaseManagementNote();
+        stored.setId(501L);
+        stored.setNote("Previous persisted text");
+        stored.setHistory(history);
+        when(manager.getNote("501")).thenReturn(note, stored);
+        var newest = new CaseManagementNote();
+        newest.setId("replaced".equals(state) ? 502L : 501L);
+        when(manager.getMostRecentNote("note-uuid")).thenReturn(newest);
+        if ("taken".equals(state)) {
+            var other = new CasemgmtNoteLock();
+            other.setId(11L);
+            other.setNoteId(501L);
+            other.setDemographicNo(101);
+            other.setProviderNo("888888");
+            other.setSessionId("another-session");
+            other.setLockAcquired(new java.util.Date());
+            when(locks.findByNoteDemo(101, 501L)).thenReturn(other);
+        }
+        doAnswer(call -> {
+            CasemgmtNoteLock taken = call.getArgument(0);
+            taken.setId(12L);
+            when(locks.find(12L)).thenReturn(taken);
+            return null;
+        }).when(locks).persist(any());
+
+        action.autosave();
+
+        boolean started = "free".equals(state);
+        assertThat(response.getStatus()).isEqualTo(started ? 200 : 409);
+        assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isEqualTo(started ? null : "true");
+        assertThat(form.isLockPending()).isEqualTo(!started);
+        verify(locks, times(started ? 1 : 0)).persist(any());
+        verify(manager, times(started ? 1 : 0)).replaceTmpSaveWithOwnedLock(any(), eq("11"), eq("501"), eq("Current unsaved text"));
+        // The history is the stored text, never the text being typed.
+        verify(manager, times(started && history == null ? 1 : 0)).saveNoteSimple(stored);
+        verify(manager, times(started && history == null ? 1 : 0)).addNewNoteLink(501L);
+        assertThat(stored.getHistory()).isEqualTo(started && history == null ? "Previous persisted text" : history);
+        if (started) {
+            assertThat(((CasemgmtNoteLock) request.getSession().getAttribute("casemgmtNoteLock101")).getId()).isEqualTo(12L);
+        }
+    }
+
+    /** The lock report of an open editor renews a lock; it never takes one. */
+    @Test
+    void shouldTakeNoLock_whenAnEditorOpenedByLinkOnlyReportsThatItIsOpen() {
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        var form = new CaseManagementEntryFormBean();
+        form.setCaseNote(note);
+        form.setLockPending(true);
+        request.getSession().setAttribute(ChartProgramContext.formKey(request, "101"), form);
+        request.getSession().removeAttribute("casemgmtNoteLock101");
+        request.setParameter("noteId", "501");
+
+        assertThat(action.renewNoteLock()).isEqualTo("none");
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(locks, never()).persist(any());
+        assertThat(form.isLockPending()).isTrue();
+    }
+
+    /** The page names the newest draft it heard of; the server knows which one its editor stored last. */
+    @Test
+    void shouldReplaceTheDraftThePageNeverHeardOf_whenAnAutosaveAnswerWasLost() {
+        when(manager.replaceTmpSaveWithOwnedLock(eq(submittedLock), eq("11"), eq("501"), anyString(), anyInt()))
+                .thenReturn(41, 42, 43, 51);
+
+        autosave("", EDITOR);
+        autosave("", EDITOR);
+        autosave("41", EDITOR);
+        autosave("", EDITOR + ".1");
+
+        var replaced = org.mockito.ArgumentCaptor.forClass(Integer.class);
+        verify(manager, times(4)).replaceTmpSaveWithOwnedLock(eq(submittedLock), eq("11"), eq("501"), anyString(), replaced.capture());
+        assertThat(replaced.getAllValues()).as("another editor of the window has its own draft").containsExactly(0, 41, 42, 0);
+        assertThat(response.getHeader("X-Carlos-Encounter-Draft-Id")).isEqualTo("51");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "editor/1", "two"})
+    void shouldRememberNoDraft_whenTheEditorIsNotNamedExactlyOnce(String editor) {
+        when(manager.replaceTmpSaveWithOwnedLock(eq(submittedLock), eq("11"), eq("501"), anyString(), anyInt())).thenReturn(41);
+        for (int i = 0; i < 2; i++) {
+            if ("two".equals(editor)) autosave("", EDITOR, EDITOR);
+            else autosave("", editor);
+        }
+
+        verify(manager, times(2)).replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text", 0);
+    }
+
+    /** A measurement group stores the draft inside its own transaction. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldFollowTheDraftOnlyOnceItIsCommitted_whenItIsStoredWithAMeasurementGroup(boolean committed) {
+        var form = new CaseManagementEntryFormBean();
+        form.setCaseNote(note);
+        request.getSession().setAttribute(ChartProgramContext.formKey(request, "101"), form);
+        when(manager.replaceTmpSaveWithOwnedLock(eq(submittedLock), eq("11"), eq("501"), anyString(), anyInt())).thenReturn(41, 42);
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            autosave("", EDITOR);
+            assertThat(response.getHeader("X-Carlos-Encounter-Draft-Id")).isNull();
+            assertThat(form.selectedDraftId()).isNull();
+            if (committed) org.springframework.transaction.support.TransactionSynchronizationUtils.triggerAfterCommit();
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+        assertThat(response.getHeader("X-Carlos-Encounter-Draft-Id")).isEqualTo(committed ? "41" : null);
+        assertThat(form.selectedDraftId()).isEqualTo(committed ? 41 : null);
+
+        autosave("", EDITOR);
+
+        // The first autosave replaced no draft; the second replaces the first one's only if that draft exists.
+        verify(manager, times(committed ? 1 : 0)).replaceTmpSaveWithOwnedLock(eq(submittedLock), eq("11"), eq("501"), anyString(), eq(41));
+        verify(manager, times(committed ? 1 : 2)).replaceTmpSaveWithOwnedLock(eq(submittedLock), eq("11"), eq("501"), anyString(), eq(0));
+    }
+
+    private static final String EDITOR = "6f0c7e1a-1111-4222-8333-000000000001";
+
+    private void autosave(String draft, String... editors) {
+        request.setParameter("encounterDraftId", draft);
+        request.setParameter("encounterDraftEditor", editors);
+        action.autosave();
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
+    /** An open editor reports about once a minute; only a window that is gone falls silent. */
+    @Test
+    void shouldCountTheEditorAsInUse_whenItReportsThatItIsStillOpen() {
+        var form = new CaseManagementEntryFormBean();
+        form.setCaseNote(note);
+        org.springframework.test.util.ReflectionTestUtils.setField(form, "lastUsed", 1L);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        request.getSession().setAttribute(ChartProgramContext.formKey(request, "101"), form);
+        request.setParameter("noteId", "501");
+
+        assertThat(action.renewNoteLock()).isEqualTo("none");
+
+        assertThat((long) org.springframework.test.util.ReflectionTestUtils.getField(form, "lastUsed"))
+                .isGreaterThan(System.currentTimeMillis() - 60_000);
+    }
+
     @Test
     void shouldKeepAutosaveRetryable_whenTheLockLookupTemporarilyFails() {
         var cached = (CasemgmtNoteLock) request.getSession().getAttribute("casemgmtNoteLock101");

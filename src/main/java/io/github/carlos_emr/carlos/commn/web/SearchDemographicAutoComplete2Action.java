@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.commn.web;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -140,6 +141,8 @@ public class SearchDemographicAutoComplete2Action extends ActionSupport {
 
         if (!"phone".equals(searchType) && searchStr.length() == 8 && searchStr.matches("([0-9]*)")) {
             list = demographicDao.searchDemographicByDOB(searchStr.substring(0, 4) + "-" + searchStr.substring(4, 6) + "-" + searchStr.substring(6, 8), 100, 0, providerNo, outOfDomain);
+        } else if ("hinOrPhone".equals(searchType)) {
+            list = searchByHinOrPhone(demographicDao, searchStr, stati, providerNo, outOfDomain);
         } else if ("hin".equals(searchType)) {
             if (activeOnly) {
                 list = demographicDao.searchDemographicByHINAndNotStatus(searchStr, stati, 20, 0, providerNo, outOfDomain);
@@ -301,6 +304,39 @@ public class SearchDemographicAutoComplete2Action extends ActionSupport {
         }
         return null;
 
+    }
+
+    /**
+     * Ten digits are a health number as well as a phone number. A health number is stored without the groups, the
+     * province and the version code it may be typed with, so its digits are searched, and the entry as it was
+     * typed for one that was stored so. A patient whom several of these find is listed once.
+     *
+     * @param inactiveStatuses the statuses to leave out, or {@code null} for patients of every status
+     */
+    private static List<Demographic> searchByHinOrPhone(DemographicDao demographicDao, String typed,
+            List<String> inactiveStatuses, String providerNo, boolean outOfDomain) {
+        String digits = typed.replaceAll("\\D", "");
+        Set<String> healthNumbers = new LinkedHashSet<>();
+        if (digits.length() == 10) {
+            healthNumbers.add(digits);
+        }
+        healthNumbers.add(typed);
+
+        List<Demographic> found = new ArrayList<>();
+        for (String hin : healthNumbers) {
+            found.addAll(inactiveStatuses == null
+                    ? demographicDao.searchDemographicByHIN(hin, 20, 0, providerNo, outOfDomain)
+                    : demographicDao.searchDemographicByHINAndNotStatus(hin, inactiveStatuses, 20, 0, providerNo, outOfDomain));
+        }
+        found.addAll(inactiveStatuses == null
+                ? demographicDao.searchDemographicByPhone(typed, 20, 0, providerNo, outOfDomain)
+                : demographicDao.searchDemographicByPhoneAndNotStatus(typed, inactiveStatuses, 20, 0, providerNo, outOfDomain));
+
+        Map<Integer, Demographic> once = new LinkedHashMap<>();
+        for (Demographic patient : found) {
+            once.putIfAbsent(patient.getDemographicNo(), patient);
+        }
+        return new ArrayList<>(once.values());
     }
 
     private static void putCustProvider(HashMap<String, String> h, String key, String providerNo,

@@ -29,6 +29,8 @@ import ca.uhn.hl7v2.validation.impl.NoValidation;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.ArrayList;
 
@@ -63,5 +65,29 @@ class MDSHandlerUnitTest {
 
         assertThat(comment).isEqualTo("result <5 and rising");
         assertThat(comment).doesNotContain("&lt;");
+    }
+
+    @ParameterizedTest(name = "OBX-8 [{0}] -> abnormal={1}")
+    @CsvSource({"'', false", "N, false", "N~N, false", "H, true", "LL, true", "N~LL, true", "N~R, true"})
+    void shouldTreatNormalFlagsAsNonAbnormal_inIsOBXAbnormal(String flag, boolean expectedAbnormal) throws Exception {
+        String hl7 = String.join("\r",
+                "MSH|^~\\&|MDS|LAB|CARLOS|CLINIC|202606121200||ORU^R01|FAKE-MDS|P|2.3",
+                "PID|1||99999^^^MDS||FAKE^Patient||19800101|F",
+                "OBR|1||FAKEACC|TEST^Test panel",
+                "OBX|1|NM|1234^Result||5.0|mmol/L|3.5-5.0|" + flag + "|||F",
+                "");
+        PipeParser parser = new PipeParser();
+        parser.setValidationContext(new NoValidation());
+        Message message = parser.parse(hl7);
+        MDSHandler handler = new MDSHandler();
+        handler.msg = message;
+        handler.terser = new Terser(message);
+        handler.rawHL7Body = hl7;
+        handler.obrGroups = new ArrayList();
+        ArrayList<String> obxPaths = new ArrayList<>();
+        obxPaths.add("/RESPONSE/ORDER_OBSERVATION(0)/OBSERVATION(0)/OBX");
+        handler.obrGroups.add(obxPaths);
+
+        assertThat(handler.isOBXAbnormal(0, 0)).isEqualTo(expectedAbnormal);
     }
 }

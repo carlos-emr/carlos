@@ -56,7 +56,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import org.apache.logging.log4j.Logger;
 import org.openpdf.text.DocumentException;
 
@@ -203,7 +202,7 @@ final class ConsultationLetterDataAssembler {
                 imagesSection);
 
         boolean faxTransmission = isFaxTransmission(request);
-        List<String> copyToLines = faxTransmission ? resolveCopyToLines(request, form) : List.of();
+        List<String> copyToLines = faxTransmission ? resolveCopyToLines(request) : List.of();
         return new AssembledLetter(dto, faxTransmission, copyToLines);
     }
 
@@ -519,8 +518,11 @@ final class ConsultationLetterDataAssembler {
                 || (recipientFax != null && !recipientFax.isBlank());
     }
 
-    private static List<String> resolveCopyToLines(
-            HttpServletRequest request, EctConsultationFormRequestUtil form) {
+    /**
+     * The people this letter is copied to, from the request that sends or prints it. The fax log is
+     * not a source: it also holds the people of earlier faxes, sent or failed.
+     */
+    private static List<String> resolveCopyToLines(HttpServletRequest request) {
         Map<String, String> formattedByKey = new LinkedHashMap<>();
 
         Object attrCopies = request.getAttribute(FAX_COPY_TO_ATTRIBUTE);
@@ -530,9 +532,7 @@ final class ConsultationLetterDataAssembler {
                     addCopyToRecipient(formattedByKey, recipient);
                 }
             }
-        }
-
-        if (formattedByKey.isEmpty()) {
+        } else {
             for (FaxRecipient nativeCopy : FaxCoverForm.nativeCopies(request)) {
                 addCopyToRecipient(formattedByKey, nativeCopy);
             }
@@ -550,15 +550,6 @@ final class ConsultationLetterDataAssembler {
                     } catch (Exception ignored) {
                         // Copy-to validation happens before render in the fax submission service.
                     }
-                }
-            }
-        }
-
-        if (formattedByKey.isEmpty()) {
-            Set<FaxRecipient> loggedCopies = form.getCopyToFaxLog();
-            if (loggedCopies != null) {
-                for (FaxRecipient copy : loggedCopies) {
-                    addCopyToRecipient(formattedByKey, copy);
                 }
             }
         }

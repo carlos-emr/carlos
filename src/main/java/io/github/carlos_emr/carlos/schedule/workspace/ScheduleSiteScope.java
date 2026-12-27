@@ -62,6 +62,19 @@ public record ScheduleSiteScope(boolean multisites, List<String> offered, String
     }
 
     /**
+     * The site a provider's column names on a working day ({@code schedule_date.reason}), whichever site is
+     * selected: with one selected the appointments of the others are hidden, and only the heading can say
+     * that the provider is somewhere else that day.
+     *
+     * @param reason the working day's reason column
+     * @return the site when it is one this login is offered, or {@code null}
+     */
+    public String daySite(String reason) {
+        String site = reason == null ? null : reason.trim();
+        return multisites && site != null && offered.contains(site) ? site : null;
+    }
+
+    /**
      * The legacy month cell's rule for a working day's site ({@code schedule_date.reason}): shown in
      * a multisite clinic when it is a site this login is offered and, with a site selected, that
      * site. The legacy page prints nothing for the {@code NONE} placeholder, nor any reason text
@@ -71,10 +84,7 @@ public record ScheduleSiteScope(boolean multisites, List<String> offered, String
      * @return the site to show, or {@code null}
      */
     public String shiftSite(String reason) {
-        String site = reason == null ? null : reason.trim();
-        if (!multisites || site == null || !offered.contains(site)) {
-            return null;
-        }
+        String site = daySite(reason);
         return selected == null || selected.equals(site) ? site : null;
     }
 }

@@ -108,7 +108,17 @@
                         <td><carlos:encode value="${row.decision}"/></td>
                         <td><carlos:encode value="${row.consentBasis}"/></td>
                         <td><carlos:encode value="${row.reasonText}"/></td>
-                        <td><carlos:encode value="${row.pcoiOutcomeCode}"/></td>
+                        <td>
+                            <c:choose>
+                                <c:when test="${row.pcoiOutcomeCode eq 'HL7_ACCEPTED'}"><fmt:message key="olis.consentReport.result.accepted"/></c:when>
+                                <c:when test="${row.pcoiOutcomeCode eq 'HL7_REJECTED'}"><fmt:message key="olis.consentReport.result.refused"/></c:when>
+                                <c:when test="${row.pcoiOutcomeCode eq 'HL7_NOT_APPLIED'}"><fmt:message key="olis.consentReport.result.notApplied"/></c:when>
+                                <c:when test="${row.pcoiOutcomeCode eq 'HL7_FAULT'}"><fmt:message key="olis.consentReport.result.unusable"/></c:when>
+                                <c:when test="${row.pcoiOutcomeCode eq 'HL7_UNKNOWN'}"><fmt:message key="olis.consentReport.result.noAnswer"/></c:when>
+                                <c:when test="${row.pcoiOutcomeCode eq 'HL7_NOT_SENT'}"><fmt:message key="olis.consentReport.result.notSent"/></c:when>
+                                <c:otherwise><carlos:encode value="${row.pcoiOutcomeCode}"/></c:otherwise>
+                            </c:choose>
+                        </td>
                     </tr>
                 </c:forEach>
                 <c:if test="${empty olisConsentRows}">

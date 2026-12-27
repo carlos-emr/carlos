@@ -104,10 +104,10 @@ for (const edition of [2017, 2020]) {
         }
     });
 
-    test('fallback ' + edition + ' accepts a complete gestation date without widening the field', () => {
+    test('fallback ' + edition + ' shows the whole gestation date and identifies its label', () => {
         const name = edition === 2020 ? 'formRourke2020p1' : 'formrourke2017p1';
         const page = read('jsp/form/' + name + '.jsp');
-        assert.match(page, /id="c_startOfGestation" name="c_startOfGestation" size="6" maxlength="10"/);
+        assert.match(page, /id="c_startOfGestation" name="c_startOfGestation" size="10" maxlength="10" aria-labelledby="c_startOfGestationLabel"/);
         assert.match(page, /inputField: "c_startOfGestation",\s*ifFormat: "%d\/%m\/%Y"/);
     });
 }

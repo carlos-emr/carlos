@@ -153,7 +153,8 @@ public class MessengerDemographicManagerImpl implements MessengerDemographicMana
     }
 
     /**
-     * Attach a demographic number to the given message id.
+     * Attach a demographic number to the given message id. A patient who is linked already stays
+     * linked once.
      *
      * @param loggedInInfo the logged in user information
      * @param messageId the message ID
@@ -165,6 +166,11 @@ public class MessengerDemographicManagerImpl implements MessengerDemographicMana
             throw new SecurityException("missing required sec object (_msg)");
         }
 
+        for (MsgDemoMap linked : msgDemoMapDao.findByMessageId(messageId)) {
+            if (Integer.valueOf(demographicNo).equals(linked.getDemographic_no())) {
+                return linked.getId();
+            }
+        }
         MsgDemoMap msgDemoMap = new MsgDemoMap();
         msgDemoMap.setDemographic_no(demographicNo);
         msgDemoMap.setMessageID(messageId);

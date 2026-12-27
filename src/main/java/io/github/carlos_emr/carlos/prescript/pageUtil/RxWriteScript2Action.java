@@ -69,8 +69,6 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
-import org.springframework.web.context.WebApplicationContext;
-import org.springframework.web.context.support.WebApplicationContextUtils;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -108,8 +106,8 @@ public final class RxWriteScript2Action extends ActionSupport {
     private static final Set<String> VALID_DURATION_UNITS = Set.of("D", "W", "M");
 
     /**
-     * Request attribute holding the bundle key of the notice createNewRx leaves in the staging pane when the picked
-     * item could not be staged. prescribe.jsp shows it in the user's language.
+     * Request attribute holding the bundle key of the notice left in the staging pane when the picked item could not
+     * be staged. prescribe.jsp shows it in the user's language.
      */
     static final String STAGE_ERROR_KEY_ATTRIBUTE = "rxStageErrorKey";
     static final String STAGE_NOT_PRESCRIBABLE_KEY = "SearchDrug.msgStageNotPrescribable";
@@ -796,7 +794,7 @@ public final class RxWriteScript2Action extends ActionSupport {
         boolean changed = !Objects.equals(org.apache.commons.lang3.StringUtils.trimToNull(rx.getCustomName()),
                 org.apache.commons.lang3.StringUtils.trimToNull(customName));
         var result = changed ? StagedSigCalculator.applyProductChange(rx, customName) : rx;
-        if (changed && customName != null && !RxUtil.isRxUniqueInStash(bean, result)) {
+        if (changed && customName != null && bean.hasOtherSameCard(result)) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
@@ -831,27 +829,27 @@ public final class RxWriteScript2Action extends ActionSupport {
         return Float.compare(previous, submitted) == 0 && Float.compare(submitted, expected) != 0;
     }
 
-    /** The signed-in provider's own default. One action object serves one request. */
-    private String defaultQuantity = DEFAULT_QUANTITY;
 
-    private void setDefaultQuantity(final HttpServletRequest request) {
-        defaultQuantity = DEFAULT_QUANTITY;
+    /**
+     * The signed-in prescriber's default quantity for a new card. It belongs to this request only and is
+     * handed to the code that fills the card, so another prescriber's request cannot replace it.
+     */
+    private String defaultQuantity() {
+        String quantity = null;
         try {
-            WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(request.getSession().getServletContext());
-            String provider = (String) request.getSession().getAttribute("user");
+            String provider = (String) request.getSession().getAttribute("user"); // NOSONAR javabugs:S2259 - getSession() never returns null
             if (provider != null) {
-                UserPropertyDAO dao = ctx.getBean(UserPropertyDAO.class);
-                UserProperty prop = dao.getProp(provider, UserProperty.RX_DEFAULT_QUANTITY);
-                // Decision 18 (#7483 P2-405): a blank stored default has the same meaning as no stored default (30).
-                if (prop != null && org.apache.commons.lang3.StringUtils.isNotBlank(prop.getValue())) {
-                    defaultQuantity = prop.getValue().trim();
-                }
+                UserProperty prop = SpringUtils.getBean(UserPropertyDAO.class)
+                        .getProp(provider, UserProperty.RX_DEFAULT_QUANTITY);
+                quantity = prop == null ? null : prop.getValue();
             } else {
                 logger.error("Provider is null", new NullPointerException());
             }
         } catch (Exception e) {
             logger.error("Error ({})", e.getClass().getSimpleName());
         }
+        // Preferences stores an empty row when the box is empty: the prescriber set no quantity.
+        return org.apache.commons.lang3.StringUtils.defaultIfBlank(quantity, DEFAULT_QUANTITY).trim();
     }
 
     private RxPrescriptionData.Prescription setCustomRxDurationQuantity(RxPrescriptionData.Prescription rx) {
@@ -915,16 +913,10 @@ public final class RxWriteScript2Action extends ActionSupport {
 			rx.setGCN_SEQNO("0");
             rx.setRegionalIdentifier("");
             rx.setAtcCode("");
-            RxUtil.setDefaultSpecialQuantityRepeat(rx, defaultQuantity);
+            RxUtil.setDefaultSpecialQuantityRepeat(rx, DEFAULT_QUANTITY);
             rx = setCustomRxDurationQuantity(rx);
 
-            List<RxPrescriptionData.Prescription> listRxDrugs = new ArrayList();
-
-            if (RxUtil.isRxUniqueInStash(bean, rx)) {
-                listRxDrugs.add(rx);
-            }
-            int rxStashIndex = bean.addStashItem(loggedInInfo, rx);
-            bean.setStashIndex(rxStashIndex);
+            List<RxPrescriptionData.Prescription> listRxDrugs = stageNewCard(request, loggedInInfo, bean, rx);
 
             String today = null;
             Calendar calendar = Calendar.getInstance();
@@ -1029,8 +1021,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             return NONE;
         }
 
-        // set default quantity;
-        setDefaultQuantity(request);
+        String defaultQuantity = defaultQuantity();
 
         // Changes staged Rx state: only the explicitly named patient's bean, never the fallback (#3875).
         RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
@@ -1040,11 +1031,11 @@ public final class RxWriteScript2Action extends ActionSupport {
         }
 
         synchronized (bean) {
-            return newCustomDrugLocked(bean, loggedInInfo);
+            return newCustomDrugLocked(bean, loggedInInfo, defaultQuantity);
         }
     }
 
-    private String newCustomDrugLocked(RxSessionBean bean, LoggedInInfo loggedInInfo) {
+    private String newCustomDrugLocked(RxSessionBean bean, LoggedInInfo loggedInInfo, String defaultQuantity) {
         String customDrugName = request.getParameter("name");
         try {
             RxPrescriptionData rxData = new RxPrescriptionData();
@@ -1065,16 +1056,10 @@ public final class RxWriteScript2Action extends ActionSupport {
 			rx.setGCN_SEQNO("0");
             rx.setRegionalIdentifier("");
             rx.setAtcCode("");
-            RxUtil.setDefaultSpecialQuantityRepeat(rx, defaultQuantity); // 1 OD, 20, 0;
+            RxUtil.setDefaultSpecialQuantityRepeat(rx, defaultQuantity);
             rx = setCustomRxDurationQuantity(rx);
 
-            List<RxPrescriptionData.Prescription> listRxDrugs = new ArrayList();
-
-            if (RxUtil.isRxUniqueInStash(bean, rx)) {
-                listRxDrugs.add(rx);
-            }
-            int rxStashIndex = bean.addStashItem(loggedInInfo, rx);
-            bean.setStashIndex(rxStashIndex);
+            List<RxPrescriptionData.Prescription> listRxDrugs = stageNewCard(request, loggedInInfo, bean, rx);
 
             String today = null;
             Calendar calendar = Calendar.getInstance();
@@ -1135,7 +1120,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             }
             if (!validCustomName(customDrugName, false)) return reportInvalidDraft();
             var customRx = StagedSigCalculator.applyProductChange(normalRx, customDrugName);
-            if (!RxUtil.isRxUniqueInStash(bean, customRx)) {
+            if (bean.hasOtherSameCard(customRx)) {
                 response.sendError(HttpServletResponse.SC_CONFLICT);
                 return NONE;
             }
@@ -1150,6 +1135,28 @@ public final class RxWriteScript2Action extends ActionSupport {
             return "newRx";
         }
         return reportInvalidDraft();
+    }
+
+    /**
+     * Adds a new card to the draft and says what prescribe.jsp shows for it. The caller holds the bean's
+     * monitor.
+     *
+     * <p>The card is drawn exactly when the draft gained it. {@link RxSessionBean#addStashItem} decides
+     * what counts as the same card (a renewal copy and a new card of one product are two cards); a second,
+     * different rule here left cards in the draft that the page never showed, and Save then refused the
+     * page's cards as stale (#6915). When the draft already had the card, the page says so.
+     *
+     * @return the cards to draw: the new one, or none
+     */
+    static List<RxPrescriptionData.Prescription> stageNewCard(HttpServletRequest request, LoggedInInfo loggedInInfo,
+                                                              RxSessionBean bean, RxPrescriptionData.Prescription rx) {
+        int index = bean.addStashItem(loggedInInfo, rx);
+        bean.setStashIndex(index);
+        if (bean.getStashItem(index) == rx) {
+            return List.of(rx);
+        }
+        request.setAttribute(STAGE_ERROR_KEY_ATTRIBUTE, STAGE_ALREADY_STAGED_KEY);
+        return List.of();
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -1171,8 +1178,7 @@ public final class RxWriteScript2Action extends ActionSupport {
         if (refuseUnlessPost()) {
             return NONE;
         }
-        // set default quantity
-        setDefaultQuantity(request);
+        String defaultQuantity = defaultQuantity();
         // Changes staged Rx state: only the explicitly named patient's bean, never the fallback (#3875).
         RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
         if (bean == null) {
@@ -1181,12 +1187,12 @@ public final class RxWriteScript2Action extends ActionSupport {
         }
 
         synchronized (bean) {
-            return createNewRxLocked(bean, loggedInInfo);
+            return createNewRxLocked(bean, loggedInInfo, defaultQuantity);
         }
     }
 
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of internal domain values")
-    private String createNewRxLocked(RxSessionBean bean, LoggedInInfo loggedInInfo) {
+    private String createNewRxLocked(RxSessionBean bean, LoggedInInfo loggedInInfo, String defaultQuantity) {
         String success = "newRx";
         try {
             RxPrescriptionData rxData = new RxPrescriptionData();
@@ -1333,17 +1339,6 @@ public final class RxWriteScript2Action extends ActionSupport {
             rx.setAtcCode(atcCode);
             RxUtil.setSpecialQuantityRepeat(rx, defaultQuantity);
             rx = setCustomRxDurationQuantity(rx);
-            List<RxPrescriptionData.Prescription> listRxDrugs = new ArrayList();
-            if (RxUtil.isRxUniqueInStash(bean, rx)) {
-                listRxDrugs.add(rx);
-            } else {
-                // Duplicate of something already staged: the stash de-dupes, but the
-                // pane is re-rendered from listRxDrugs, so leaving it empty blanked the
-                // pane with no explanation. Surface a notice instead of a silent blank.
-                request.setAttribute(STAGE_ERROR_KEY_ATTRIBUTE, STAGE_ALREADY_STAGED_KEY);
-            }
-            int rxStashIndex = bean.addStashItem(loggedInInfo, rx);
-            bean.setStashIndex(rxStashIndex);
             String today = null;
             Calendar calendar = Calendar.getInstance();
             SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd");
@@ -1356,7 +1351,8 @@ public final class RxWriteScript2Action extends ActionSupport {
             rx.setRxDate(tod);
             rx.setWrittenDate(tod);
 			rx.setDiscontinuedLatest(RxUtil.checkDiscontinuedBefore(rx)); // check and set if rx was discontinued before.
-            request.setAttribute("listRxDrugs", listRxDrugs);
+            // Last, so that a failure above leaves no card in the draft that the page does not show.
+            request.setAttribute("listRxDrugs", stageNewCard(request, loggedInInfo, bean, rx));
         } catch (Exception e) {
             logger.error("Error ({})", e.getClass().getSimpleName());
             // Fail loud: prescribe.jsp renders this notice in the staging pane rather

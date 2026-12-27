@@ -604,6 +604,12 @@ public class RxPrescriptionData {
         return prescriptions;
     }
 
+    /**
+     * Returns candidates for the legacy ATC and regional code lookups. For compatibility,
+     * these include all long-term rows, even stopped or archived courses. Both lookups
+     * check {@link Prescription#isCurrent()} before including a code. Use
+     * {@link #getActivePrescriptionsByPatient(int)} for the patient's active prescriptions.
+     */
     public Prescription[] getPrescriptionsByPatientHideDeleted(int demographicNo) {
         List<Prescription> lst = new ArrayList<Prescription>();
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
@@ -626,7 +632,7 @@ public class RxPrescriptionData {
         var dispensing = CdsImportedDispenseUnitResolver.resolveWithHistory(drugs, patient -> drugs);
         for (Drug drug : drugs) {
             Prescription p = toPrescription(drug, demographicNo, dispensing);
-            if (UniqueMedicationList.isActive(drug)) {
+            if (MedicationActivity.isActive(drug)) {
                 lst.add(p);
             }
         }
@@ -687,7 +693,7 @@ public class RxPrescriptionData {
             Prescription prescription = toPrescription(drug, demographicNo, dispensing);
             prescription.setPosition(drug.getPosition());
             if (!io.github.carlos_emr.carlos.util.StringUtils.filled(drug.getSpecial())) {
-                prescription.chartDescription = UniqueMedicationList.displayText(drug);
+                prescription.chartDescription = MedicationDisplay.text(drug);
             }
             result.add(prescription);
         }
@@ -1918,7 +1924,7 @@ public class RxPrescriptionData {
         public boolean isCurrent() {
             if (isArchived() || isDiscontinued() || isCustomNote()) return false;
             if (cdsCurrentness != null) return "CURRENT".equals(cdsCurrentness);
-            return UniqueMedicationList.isActiveCourse(isLongTerm(), getStartDateUnknown() ? null : getRxDate(),
+            return MedicationActivity.isActiveCourse(isLongTerm(), getStartDateUnknown() ? null : getRxDate(),
                     getEndDate(), isPastMed(), getRxStatus());
         }
 

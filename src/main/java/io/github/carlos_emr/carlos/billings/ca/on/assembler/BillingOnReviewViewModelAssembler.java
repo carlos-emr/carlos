@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.support.BillingReviewFeeCompar
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnClaimLoader;
 import io.github.carlos_emr.carlos.billings.ca.on.service.ServiceCodeLoader;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnLookupService;
+import io.github.carlos_emr.carlos.commn.ISO36612;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
@@ -235,10 +236,10 @@ public class BillingOnReviewViewModelAssembler {
                 .reviewAlerts(reviewAlerts);
     }
 
-    private static String buildPatientAddress(Demographic demo) {
+    static String buildPatientAddress(Demographic demo) {
         return nullToEmpty(demo.getFirstName()) + " " + nullToEmpty(demo.getLastName()) + "\n"
                 + nullToEmpty(demo.getAddress()) + "\n"
-                + nullToEmpty(demo.getCity()) + ", " + nullToEmpty(demo.getProvince()) + "\n"
+                + nullToEmpty(demo.getCity()) + ", " + nullToEmpty(ISO36612.forAddress(demo.getProvince())) + "\n"
                 + nullToEmpty(demo.getPostal()) + "\n"
                 + "Tel: " + nullToEmpty(demo.getPhone());
     }

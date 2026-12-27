@@ -25,10 +25,11 @@ package io.github.carlos_emr.carlos.integration.hrm.web;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmAttachmentFormat;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
-import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportAudit;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
@@ -134,16 +135,15 @@ public class HrmBinaryDownload2Action extends ActionSupport {
      * @return String resolved MIME content type
      */
     public static String contentTypeForExtension(String rawExtension) {
-        String ext = extractPrimaryExtensionToken(rawExtension);
-        return switch (ext) {
-            case "pdf" -> "application/pdf";
-            case "tif", "tiff" -> "image/tiff";
-            case "rtf" -> "text/enriched";
-            case "jpg", "jpeg" -> "image/jpeg";
-            case "gif" -> "image/gif";
-            case "png" -> "image/png";
-            case "htm", "html" -> "text/html";
-            default -> "application/octet-stream";
+        return switch (HrmAttachmentFormat.of(rawExtension)) {
+            case PDF -> "application/pdf";
+            case TIFF -> "image/tiff";
+            case RTF -> "text/enriched";
+            case JPEG -> "image/jpeg";
+            case GIF -> "image/gif";
+            case PNG -> "image/png";
+            case HTML -> "text/html";
+            case OTHER -> "application/octet-stream";
         };
     }
 
@@ -228,6 +228,10 @@ public class HrmBinaryDownload2Action extends ActionSupport {
         String contentDisposition = ContentDispositionHeader.buildStrict(
                 disposition, rawFilename, "hrm_report" + normalizedDotExt);
 
+        // Before the first byte is sent: a file that reached the user in part must be on record as well.
+        HrmReportAudit.record(loggedInInfo, LogConst.READ, document.getId(),
+                hrmDocumentToDemographicDao.findByHrmDocumentId(document.getId()), "download:" + disposition);
+
         response.setStatus(HttpServletResponse.SC_OK);
         response.setContentType(contentType);
         response.setHeader("X-Content-Type-Options", "nosniff");
@@ -237,14 +241,6 @@ public class HrmBinaryDownload2Action extends ActionSupport {
         // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- streams authorized binary HRM attachment with nosniff, strict inline allowlist (HTML forced to attachment), and RFC 6266 ContentDispositionHeader
         response.getOutputStream().write(payload);
         response.getOutputStream().flush();
-
-        LogAction.addLogSynchronous(
-                loggedInInfo,
-                LogConst.READ,
-                LogConst.CON_HRM,
-                document.getId() == null ? "" : String.valueOf(document.getId()),
-                null,
-                "download:" + disposition);
         return NONE;
     }
 
@@ -276,30 +272,8 @@ public class HrmBinaryDownload2Action extends ActionSupport {
         return null;
     }
 
-    private static String extractPrimaryExtensionToken(String rawExtension) {
-        if (rawExtension == null || rawExtension.isBlank()) {
-            return "";
-        }
-        String normalized = rawExtension.trim().toLowerCase(Locale.ROOT);
-        while (normalized.startsWith(".")) {
-            normalized = normalized.substring(1).trim();
-        }
-        if (normalized.isEmpty()) {
-            return "";
-        }
-        int sep = -1;
-        for (int i = 0; i < normalized.length(); i++) {
-            char c = normalized.charAt(i);
-            if (Character.isWhitespace(c) || c == '/' || c == '-') {
-                sep = i;
-                break;
-            }
-        }
-        return sep >= 0 ? normalized.substring(0, sep) : normalized;
-    }
-
     private static String normalizedDotExtension(String rawExtension) {
-        String token = extractPrimaryExtensionToken(rawExtension);
+        String token = HrmAttachmentFormat.extensionOf(rawExtension);
         if (token.isEmpty()) {
             return ".bin";
         }

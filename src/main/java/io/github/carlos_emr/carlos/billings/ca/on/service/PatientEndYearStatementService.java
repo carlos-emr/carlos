@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import io.github.carlos_emr.carlos.commn.ISO36612;
 import io.github.carlos_emr.carlos.commn.dao.FixedJasperReportDao;
 import io.github.carlos_emr.carlos.commn.dao.FixedJasperReportDao.InvoiceRow;
 import io.github.carlos_emr.carlos.report.FixedJasperDataSources;
@@ -204,7 +205,7 @@ public class PatientEndYearStatementService {
                 .patientName(demographic.getFormattedName())
                 .hin(demographic.getHin())
                 .address(demographic.getAddress() + " "
-                        + demographic.getCity() + " " + demographic.getProvince())
+                        + demographic.getCity() + " " + ISO36612.forAddress(demographic.getProvince()))
                 .phone(demographic.getPhone() + " " + demographic.getPhone2())
                 .invoiced(formatMoney(totalInvoiced))
                 .paid(formatMoney(totalPaid))

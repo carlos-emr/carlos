@@ -61,6 +61,8 @@
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<fmt:setBundle basename="oscarResources"/>
 
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 
@@ -109,7 +111,9 @@ if(scope != null && "clinic".equals(scope)) {
     }
 }
 
-    MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(flowsheet, custList);
+    Integer flowsheetPatient = demographic == null || demographic.isEmpty() ? null : Integer.valueOf(demographic);
+    String flowsheetProvider = (String) session.getAttribute("user");
+    MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(flowsheet, flowsheetProvider, flowsheetPatient, custList);
     long end = System.currentTimeMillis();
     long diff = end - start;
 
@@ -194,13 +198,13 @@ display:inline-block;
                         <h4>Measurement Details</h4>
 
                         <div class="mtype-details">
-                            Display Name: <br/>
-                            <input type="text" name="display_name" value="<carlos:encode value='<%= String.valueOf(h2.get("display_name")) %>' context="htmlAttribute"/>"/>
+                            <label for="itemDisplayName">Display Name:</label> <br/>
+                            <input type="text" name="display_name" id="itemDisplayName" value="<carlos:encode value='<%= s((String) h2.get("display_name")) %>' context="htmlAttribute"/>"/>
                         </div>
 
                         <div class="mtype-details">
-                            Guideline: <br/>
-                            <input type="text" name="guideline" value="<carlos:encode value='<%= String.valueOf(h2.get("guideline")) %>' context="htmlAttribute"/>"/>
+                            <label for="itemGuideline">Guideline:</label> <br/>
+                            <input type="text" name="guideline" id="itemGuideline" value="<carlos:encode value='<%= s((String) h2.get("guideline")) %>' context="htmlAttribute"/>"/>
                         </div>
 
                         <div class="mtype-details">
@@ -212,8 +216,8 @@ display:inline-block;
                         </div>
 
                         <div class="mtype-details">
-                            Value Name:<br/>
-                            <input type="text" name="value_name" value="<carlos:encode value='<%= String.valueOf(h2.get("value_name")) %>' context="htmlAttribute"/>"/>
+                            <label for="itemValueName">Value Name:</label><br/>
+                            <input type="text" name="value_name" id="itemValueName" value="<carlos:encode value='<%= s((String) h2.get("value_name")) %>' context="htmlAttribute"/>"/>
                         </div>
                     </div>
 
@@ -231,11 +235,8 @@ display:inline-block;
                                 <td>
                                     <div class="mtype-details">
                                         Strength: <br/> <select name="strength<%=count%>">
-                                        <option value="recommendation" <%=sel(e.getStrength(), "recommendation")%>    >
-                                            Recommendation
-                                        </option>
-                                        <option value="warning"        <%=sel(e.getStrength(), "warning")%>>Warning
-                                        </option>
+                                        <c:set var="ruleChoices" value="recommendation,warning,hidden"/><c:set var="ruleChoice" value="<%=e.getStrength()%>"/>
+                                        <%@ include file="flowsheetRuleChoices.jspf" %>
                                     </select>
                                     </div>
 
@@ -252,8 +253,8 @@ display:inline-block;
 							<div class="mtype-details">
 							<br />
                                <select name="type<%=count%>c<%=condCount%>" >
-                                        <option value="monthrange"        <%=sel("monthrange", cond.getType())%>     >Month Range</option>
-                                        <option value="lastValueAsInt"    <%=sel("lastValueAsInt",cond.getType())%>  >Last Int Value </option>
+                                        <c:set var="ruleChoices" value="monthrange,lastValueAsInt,patientAge,isMale,isFemale,isDataEqualToYes,-1"/><c:set var="ruleChoice" value="<%=cond.getType()%>"/>
+                                        <%@ include file="flowsheetRuleChoices.jspf" %>
                                    </select>
 							</div>
 
@@ -275,8 +276,8 @@ display:inline-block;
                                     <div class="mtype-details">
                                         <br/>
                                         <select name="type<%=count%>c<%=condCount%>">
-                                            <option value="monthrange">Month Range</option>
-                                            <option value="lastValueAsInt">Last Int Value</option>
+                                            <c:set var="ruleChoices" value="monthrange,lastValueAsInt,patientAge,isMale,isFemale,isDataEqualToYes,-1"/><c:set var="ruleChoice" value=""/>
+                                            <%@ include file="flowsheetRuleChoices.jspf" %>
                                         </select>
                                     </div>
 
@@ -301,8 +302,8 @@ display:inline-block;
                                 <td>
                                     <div class="mtype-details">
                                         Strength:<br/> <select name="strength<%=count%>">
-                                        <option value="recommendation">Recommendation</option>
-                                        <option value="warning">Warning</option>
+                                        <c:set var="ruleChoices" value="recommendation,warning,hidden"/><c:set var="ruleChoice" value=""/>
+                                        <%@ include file="flowsheetRuleChoices.jspf" %>
                                     </select>
                                     </div>
 
@@ -315,8 +316,8 @@ display:inline-block;
 					<div class="mtype-details">
 					<br />
                                <select name="type<%=count%>c1" >
-                                        <option value="monthrange"         >Month Range</option>
-                                        <option value="lastValueAsInt"     >Last Int Value </option>
+                                        <c:set var="ruleChoices" value="monthrange,lastValueAsInt,patientAge,isMale,isFemale,isDataEqualToYes,-1"/><c:set var="ruleChoice" value=""/>
+                                        <%@ include file="flowsheetRuleChoices.jspf" %>
                                    </select>
 					</div>
 
@@ -334,6 +335,10 @@ display:inline-block;
 
 
                     <div class="card card-body bg-body-tertiary">
+                        <%-- The rules file of an item has no rows here, so the page says that it is there. --%>
+                        <% if (!s((String) h2.get("ds_rules")).isBlank()) { %>
+                        <p id="shipped-marks"><fmt:message key="flowsheet.rule.shippedMarks"/></p>
+                        <% } %>
                         <table class="table table-striped">
                             <%
                                 Hashtable colourHash = mFlowsheet.getIndicatorHashtable();
@@ -533,11 +538,15 @@ $(document).ready(function () {
 	});
 });
 
+<fmt:message key="flowsheet.rule.valueRefused" var="valueRefused"/>
+<fmt:message key="flowsheet.rule.answerRefused" var="answerRefused"/>
 function validateRuleValue() {
     let isValid = true;
     $('.ruleValue').each(function() {
-        const value = $(this).val().trim();
-        const errorMessage = validateCondition(value);
+        const row = this.name.substring('value'.length);
+        const type = $(this.form.elements['type' + row]).val();
+        const param = $(this.form.elements['param' + row]).val();
+        const errorMessage = validateCondition(type, $(this).val(), param);
 
         // Find the closest error container in the same form-group div
         const errorContainer = $(this).parent().find('.errorRuleValue');
@@ -553,22 +562,25 @@ function validateRuleValue() {
     return isValid;
 }
 
-function validateCondition(value) {
-    if (!value) return "";
-
-    const patterns = {
-        range: /^\d+-\d+$/,
-        gt: /^>[\d.]+$/,
-        lt: /^<[\d.]+$/,
-        eq: /^\d+(\.\d+)?$/
-    };
-
-    for (const key in patterns) {
-        if (patterns[key].test(value)) {
-            return ""; // Valid input
-        }
+// The values RecommendationCondition and RuleThreshold accept on the server. A narrower check here
+// would keep a stored rule from being saved again; rule-value-cases.json tests both sides.
+function validateCondition(type, value, param) {
+    if (type === 'isDataEqualToYes') {
+        // The server takes every other text for No.
+        return value === 'Yes' || value === 'No' ? "" : "${carlos:forJavaScript(answerRefused)}";
     }
-    return "Invalid input. Please enter a value in one of the following formats: 5-10, >5, <10, 7";
+    const blank = !value.trim();
+    // The server skips a blank row; every rule has one for a new condition.
+    const skipped = blank && !param.trim() && (type === 'monthrange' || type === 'lastValueAsInt');
+    if (skipped || !['monthrange', 'lastValueAsInt', 'patientAge'].includes(type)) return "";
+
+    const threshold = value.replaceAll('&gt;', '>').replaceAll('&lt;', '<');
+    const number = '-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d{1,3})?';
+    const range = new RegExp('^[ \\t]*(' + number + ')[ \\t]*-[ \\t]*(' + number + ')[ \\t]*$').exec(threshold);
+    const single = new RegExp('^[ \\t]*(?:>=|<=|>|<' + (type === 'monthrange' ? '' : '|!=') + ')?[ \\t]*('
+        + (type === 'patientAge' ? '-?\\d+' : number) + ')[ \\t]*$').test(threshold);
+    const valid = range ? Number(range[1]) <= Number(range[2]) : single;
+    return valid ? "" : "${carlos:forJavaScript(valueRefused)}";
 }
 </script>
 

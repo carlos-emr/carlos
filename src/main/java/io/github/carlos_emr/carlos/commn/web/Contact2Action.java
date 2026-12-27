@@ -705,17 +705,7 @@ public class Contact2Action extends ActionSupport {
                 }
             }
 
-            // specialty should be from the relational table via specialty id.
-            // converting back to id here.
-            if (!StringUtils.isNumeric(contactRole)) {
-                String specialtyDesc;
-                for (ContactSpecialty specialty : specialtyList) {
-                    specialtyDesc = specialty.getSpecialty().trim();
-                    if (specialtyDesc.equalsIgnoreCase(contactRole)) {
-                        contactRole = specialty.getId() + "";
-                    }
-                }
-            }
+            contactRole = specialtyChoice(contactRole, specialtyList);
 
             request.setAttribute("specialties", specialtyList);
             request.setAttribute("contactRole", contactRole);
@@ -724,6 +714,23 @@ public class Contact2Action extends ActionSupport {
         }
 
         return "pForm";
+    }
+
+    /**
+     * What the editor window's specialty list selects for a team member's stored role: specialty should be from the
+     * relational table via specialty id, so a role that is the name of a specialty is converted back to its id.
+     */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private static String specialtyChoice(String role, List<ContactSpecialty> specialties) {
+        if (!StringUtils.isNumeric(role)) {
+            for (ContactSpecialty specialty : specialties) {
+                if (specialty.getSpecialty().trim().equalsIgnoreCase(role)) {
+                    return specialty.getId() + "";
+                }
+            }
+        }
+        return role;
     }
 
     public String editContact() {
@@ -957,10 +964,13 @@ public class Contact2Action extends ActionSupport {
 
             // changes for the ProfessionalSpecialist table
             if (DemographicContact.TYPE_PROFESSIONALSPECIALIST == contactType) {
+                // The window shows a member's role in this patient's team, not the specialty in the clinic's directory.
+                String shownRole = demographicContact == null ? null : java.util.Objects.toString(
+                        specialtyChoice(demographicContact.getRole(), contactSpecialtyDao.findAll()), "");
                 // convert from a ProfessionalContact to ProfessionalSpecialist
                 try {
                     ProfessionalSpecialist updated = SpringUtils.getBean(io.github.carlos_emr.carlos.utility.SpecialistContactEditPersister.class)
-                            .update(loggedInInfo, contact, request.getParameter("specialistEditVersion"), request);
+                            .update(loggedInInfo, contact, request.getParameter("specialistEditVersion"), request, shownRole);
                     request.setAttribute("specialistEditVersion", io.github.carlos_emr.carlos.utility.SpecialistContactEditVersion.of(updated));
                 } catch (java.util.ConcurrentModificationException | IllegalArgumentException rejectedEdit) {
                     status.setRollbackOnly();
@@ -1285,18 +1295,19 @@ public class Contact2Action extends ActionSupport {
                     && contactId != null ? professionalSpecialistDao.find(contactId.intValue()) : null;
             Integer role = ContactIds.numeric(c.getRole());
             if (role != null) {
-                ContactSpecialty specialty = null;
+                // The role chosen for this patient decides: the directory may record another specialty.
+                ContactSpecialty specialty = contactSpecialtyDao.find(role.intValue());
                 /*
                  * Try to recover if the specialty is null,
                  * then set it to unknown if nothing could be found.
                  *
                  * First look in the contact info for a specialty.
                  */
-                if (specialist != null) {
+                if (specialist != null && (specialty == null || "UNKNOWN".equals(specialty.getSpecialty()))) {
                     Integer specialtyType = ContactIds.numeric(specialist.getSpecialtyType());
-                    if (specialtyType != null) specialty = contactSpecialtyDao.find(specialtyType.intValue());
+                    ContactSpecialty recorded = specialtyType == null ? null : contactSpecialtyDao.find(specialtyType.intValue());
+                    if (recorded != null) specialty = recorded;
                 }
-                if (specialty == null) specialty = contactSpecialtyDao.find(role.intValue());
 
                 /*
                  * Try to set "UNKNOWN" if that fails.

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/web/SearchDemographicAutoComplete2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 20,
+    "executableLines": 41,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "5ceea07c4842b1b578372710a64c3e517333b664"
+    "sourceBlob": "d4888a43943589f4e3670131fe86d89a04b496a6"
   },
-  "evidenceSha256": "06281a8ec0ff27e547dfa6b4d48f28854449938e24a02c6c5ca122cfb975b816"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

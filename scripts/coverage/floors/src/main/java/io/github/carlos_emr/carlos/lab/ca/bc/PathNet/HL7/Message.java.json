@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/Message.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 119,
+    "executableLines": 10,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "6f137a70f2af2339be94add3e789b1f36cb0e128"
+    "sourceBlob": "6578cc283c537c2e76d3dbfb5e43ab444fb6b0b1"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

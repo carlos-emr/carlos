@@ -479,7 +479,7 @@ public class PrimarySessionCompletionService {
         grant.setStatus(GRANT_STATUS_ACTIVE);
         grant.setUpdatedAt(now);
         if (auditService != null) {
-            auditService.record(
+            auditService.recordInTransaction(
                     OneIdExactBytes.fromUtf8Bytes(grant.getDeploymentId()),
                     "ONEID_FACILITY_SELECTED",
                     "SUCCESS",

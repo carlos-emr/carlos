@@ -23,49 +23,50 @@
 package io.github.carlos_emr.carlos.integration.olis.hl7;
 
 /**
- * Supported Ontario Health OLIS Interface Specification ({@code R01.32}) HL7 v2.5.1
- * {@code QBP^Q11} query profiles.
+ * The query types of the OLIS Interface Specification R01.33 (section 10.2.4.2) that CARLOS can ask, each with the
+ * stored procedure it names in {@code SPR-3}.
  *
  * @since 2026-12-20
  */
 public enum OlisHl7QueryProfile {
 
-    /** Patient Lab Results Query by HIN/MRN, DOB, sex, and date range. */
-    Z01("Z01", "Retrieve Laboratory Information", "QBP_Z01"),
+    /** Results of one patient, by health number or medical record number, date of birth and period. */
+    Z01("Z01", "Retrieve Laboratory Information for Patient", "Z_QryLabInfoForPatientID"),
 
-    /** Patient Lab Results Query by Placer Group Number (ORC-4) and patient identity. */
-    Z02("Z02", "Retrieve Laboratory Information for Order ID", "QBP_Z02"),
+    /** One order of a patient, by its placer group number. */
+    Z02("Z02", "Retrieve Laboratory Information for Order ID", "Z_QryLabInfoForOrderID"),
 
-    /** Practitioner scheduled/manual polling query by requesting/ordering license. */
-    Z04("Z04", "Retrieve Laboratory Information Updates for Practitioner", "QBP_Z04"),
+    /** New results for a practitioner. */
+    Z04("Z04", "Retrieve Laboratory Information Updates for Practitioner", "Z_QryLabInfoUpdatesForPractitionerID"),
 
-    /** Destination Laboratory query by laboratory license and time window. */
-    Z05("Z05", "Retrieve Laboratory Information for Destination Laboratory", "QBP_Z05"),
+    /** New orders for a destination laboratory. */
+    Z05("Z05", "Retrieve Laboratory Information Updates for Destination Laboratory",
+            "Z_QryLabInfoUpdatesForLaboratoryID"),
 
-    /** Facility/Clinic scheduled polling query by HIC/facility identifier. */
-    Z06("Z06", "Retrieve Laboratory Information Updates for Facility", "QBP_Z06"),
+    /** New results for an ordering facility. */
+    Z06("Z06", "Retrieve Laboratory Information Updates for Ordering Facility", "Z_QryLabInfoUpdatesForHCFID"),
 
-    /** Specimen / Test Request query by specimen or collection center. */
-    Z07("Z07", "Retrieve Laboratory Information for Specimen", "QBP_Z07"),
+    /** Results that are reportable to Public Health. */
+    Z07("Z07", "Retrieve Laboratory Information Reportable to Public Health", "Z_QryLabInfoByPHBReportFlag"),
 
-    /** Special / Public Health query. */
-    Z08("Z08", "Retrieve Laboratory Information for Special Public Health", "QBP_Z08"),
+    /** Results that are reportable to Cancer Care Ontario. */
+    Z08("Z08", "Retrieve Laboratory Information Reportable to Cancer Care Ontario", "Z_QryLabInfoByCCOReportFlag"),
 
-    /** Patient Identity / Demographics lookup query. */
-    Z50("Z50", "Identify Patient", "QBP_Z50");
+    /** Identifiers of a patient, by name, sex and date of birth. */
+    Z50("Z50", "Identify Patient by Name, Sex, and Date of Birth", "Z_IDPatientByNameSexDoB");
 
     private final String code;
     private final String description;
-    private final String messageProfileId;
+    private final String storedProcedure;
 
-    OlisHl7QueryProfile(String code, String description, String messageProfileId) {
+    OlisHl7QueryProfile(String code, String description, String storedProcedure) {
         this.code = code;
         this.description = description;
-        this.messageProfileId = messageProfileId;
+        this.storedProcedure = storedProcedure;
     }
 
     /**
-     * Returns the HL7 {@code MSH-9.2} trigger event / {@code QPD-1.1} query code.
+     * Returns the trigger event of {@code MSH-9.2}.
      *
      * @return String profile code ({@code Z01}..{@code Z50})
      */
@@ -74,7 +75,7 @@ public enum OlisHl7QueryProfile {
     }
 
     /**
-     * Returns the HL7 {@code QPD-1.2} query description.
+     * Returns the published name of the query.
      *
      * @return String query description
      */
@@ -83,12 +84,21 @@ public enum OlisHl7QueryProfile {
     }
 
     /**
-     * Returns the HL7 {@code MSH-21} message profile identifier.
+     * Returns the stored procedure that OLIS runs for the query ({@code SPR-3.1}).
      *
-     * @return String profile identifier
+     * @return String published procedure name
      */
-    public String getMessageProfileId() {
-        return messageProfileId;
+    public String getStoredProcedure() {
+        return storedProcedure;
+    }
+
+    /**
+     * Returns the format of the answer ({@code SPR-2}).
+     *
+     * @return String {@code T} (a table) for {@link #Z50}, otherwise {@code R} (segments)
+     */
+    public String getResponseFormat() {
+        return this == Z50 ? "T" : "R";
     }
 
     /**

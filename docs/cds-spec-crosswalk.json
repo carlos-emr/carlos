@@ -39168,7 +39168,8 @@
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
-          "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
+          "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
+          "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationDisplay.java"
         ],
         "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
         "tests": [
@@ -39177,7 +39178,8 @@
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCategoryProjectionBoundaryUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationServiceUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
-          "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java"
+          "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
+          "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxUniquePrescriptionsUnitTest.java#shouldPreferWrittenDirectionsThenTheRecordedDose_whenImportingARegimen"
         ],
         "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."
       },
@@ -39237,7 +39239,8 @@
           "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java",
           "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java",
           "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmSetupForm2Action.java",
-          "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
+          "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
+          "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationDisplay.java"
         ],
         "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
         "tests": [
@@ -39247,7 +39250,8 @@
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationServiceUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
           "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataImportedRefillsUnitTest.java",
-          "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java"
+          "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
+          "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxUniquePrescriptionsUnitTest.java#shouldPreferWrittenDirectionsThenTheRecordedDose_whenImportingARegimen"
         ],
         "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."
       },
@@ -39277,7 +39281,8 @@
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java",
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
-          "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
+          "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
+          "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationDisplay.java"
         ],
         "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
         "tests": [
@@ -39291,7 +39296,8 @@
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCategoryProjectionBoundaryUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationServiceUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
-          "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java"
+          "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
+          "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxUniquePrescriptionsUnitTest.java#shouldPreferWrittenDirectionsThenTheRecordedDose_whenImportingARegimen"
         ],
         "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."
       },
@@ -39352,7 +39358,9 @@
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummary.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
           "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java",
-          "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java"
+          "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java",
+          "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationActivity.java",
+          "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationDisplay.java"
         ],
         "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
         "tests": [
@@ -39563,7 +39571,8 @@
           "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp",
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
-          "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java"
+          "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java",
+          "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationDisplay.java"
         ],
         "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
         "tests": [
@@ -39579,7 +39588,8 @@
           "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java#shouldRestoreTheOriginalDispensingAndSeparateInstructions_whenImportingThePatientArchive",
           "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java#shouldPreserveUnexposedFields_whenRenamingAnOwnedWholeQuantityFavorite",
-          "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/MedicationDetailsUnitTest.java#shouldPreserveSingleIngredientTopicalConcentration_andAvoidLossyLegacyProjection"
+          "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/MedicationDetailsUnitTest.java#shouldPreserveSingleIngredientTopicalConcentration_andAvoidLossyLegacyProjection",
+          "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxUniquePrescriptionsUnitTest.java#shouldPreferWrittenDirectionsThenTheRecordedDose_whenImportingARegimen"
         ],
         "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."
       },
@@ -40203,7 +40213,7 @@
       }
     },
     "scope": "Reachable leaf/attribute/choice contract of the two pinned wire XSDs, shared by explicitly selected PCON-2024-02 and OntarioMD-5.2 logical profiles; documentary review is not certification of all CDS-S logical requirements. Reviewed path groups distinguish native projections from protected generic source preservation. Native projection eligibility can be conditional, as described. On 2026-11-05, Codex independently reviewed the FrmSetupForm2Action reader update for PR #5602: the ongoing-concerns prefill changed, while the reviewed medication dose, pharmacy-instruction and timing mappings and their getDrugList/medicationLine reader behavior remain unchanged. On 2026-11-10, the shared CPP archive and authored PersonalHistory residual contract, sealed-payload defaults and receiving importer were reviewed together with native export round-trip evidence. This documents conditional CARLOS extensions, not standard receiver support for those extensions.",
-    "sha256": "5e2b762128f0a46f4f0675e17e4a5360597b9693ff01bb0dbd521d9b908d8574"
+    "sha256": "877dd70176b12db801ce91fe13f90302ca8e84b2f26703e4b43db11e0a4027e2"
   },
   "root": "cds:OmdCds",
   "schemas": [

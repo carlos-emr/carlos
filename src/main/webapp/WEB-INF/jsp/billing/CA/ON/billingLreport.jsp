@@ -22,10 +22,10 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 --%>
 <%--
-  Purpose: Renders Ontario MOH "L"-series XML reports via client-side XSLT transformation.
-  Paired action: OnMohLReport2Action populates mohLReportViewModel, optional mohLReportError, pageLang.
-  When a server-side file-read error is present, #MOHreportSource and billing-moh-report.js are omitted
-  so only one error banner renders without JavaScript null dereference.
+  Purpose: Shows an Ontario MOH "L"-series XML report as the HTML that the server built from it.
+  Paired action: OnMohLReport2Action populates mohLReportHtml, optional mohLReportError, pageLang.
+  One error banner shows when the file could not be read (mohLReportError) or when no report could be
+  built from it (no mohLReportHtml). The report needs no script in the browser.
   @since 2026-12-19
 --%>
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
@@ -61,14 +61,13 @@
             </div>
         </c:when>
         <c:otherwise>
-            <div id="MOHreportError" class="alert alert-danger" role="alert" hidden>
-                Unable to display this Ontario MOH XML report. The report data or stylesheet could not be processed.
-            </div>
-            <div id="MOHreport"></div>
-            <label for="MOHreportSource" hidden>Ontario MOH XML Report Source</label>
-            <textarea id="MOHreportSource" hidden
-                      data-stylesheet="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/ON/${carlos:forHtmlAttribute(mohLReportViewModel.stylesheetName)}.xsl"><carlos:encode value="${mohLReportViewModel.reportXml}" context="html"/></textarea>
-            <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/billing-moh-report.js" defer></script>
+            <c:if test="${empty mohLReportHtml}">
+                <div id="MOHreportError" class="alert alert-danger" role="alert">
+                    Unable to display this Ontario MOH XML report. The report data or stylesheet could not be processed.
+                </div>
+            </c:if>
+            <%-- Markup from BillingMohReportHtmlComposer, which has escaped every value of the report. --%>
+            <div id="MOHreport">${mohLReportHtml}</div>
         </c:otherwise>
     </c:choose>
 </main>

@@ -26,14 +26,17 @@ import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 
 @Tag("unit")
 @DisplayName("Clinical report SQL JDBC boundary")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class ClinicalReportSqlJdbcUnitTest {
 
     @Test

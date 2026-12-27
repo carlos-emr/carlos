@@ -32,11 +32,13 @@ import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
@@ -99,10 +101,15 @@ class DemographicMergedUnitTest extends CarlosUnitTestBase {
     }
 
     private void link(int source, int head) {
+        var row = row(source, head);
+        when(dao.findCurrentByDemographicNo(source)).thenReturn(List.of(row));
+    }
+
+    private static io.github.carlos_emr.carlos.commn.model.DemographicMerged row(int source, int head) {
         var row = new io.github.carlos_emr.carlos.commn.model.DemographicMerged();
         row.setDemographicNo(source);
         row.setMergedTo(head);
-        when(dao.findCurrentByDemographicNo(source)).thenReturn(List.of(row));
+        return row;
     }
 
     @Test
@@ -137,6 +144,22 @@ class DemographicMergedUnitTest extends CarlosUnitTestBase {
         assertThat(merged.findHead(1)).isNull();
         assertThat(merged.findHead(2)).isNull();
         assertThat(merged.findHead(3)).isEqualTo(4);
+    }
+
+    /** 1 is merged into 2, and 2 into 3; 4 has two active merges, one of them into 3. */
+    @ParameterizedTest
+    @CsvSource({"1, '1,2,3'", "3, '1,2,3'", "4, 4", "9, 9"})
+    void shouldListTheChartsOfOnePatient_fromAnyOfThem(int chart, String charts) {
+        link(1, 2);
+        link(2, 3);
+        var links = List.of(row(4, 3), row(4, 9));
+        when(dao.findCurrentByDemographicNo(4)).thenReturn(links);
+        when(dao.findCurrentByMergedTo(2)).thenReturn(List.of(row(1, 2)));
+        when(dao.findCurrentByMergedTo(3)).thenReturn(List.of(row(2, 3), links.get(0)));
+        when(dao.findCurrentByMergedTo(9)).thenReturn(List.of(links.get(1)));
+
+        assertThat(new DemographicMergeResolver(dao).chartsOf(chart)).containsExactlyInAnyOrder(
+                Arrays.stream(charts.split(",")).map(Integer::valueOf).toArray(Integer[]::new));
     }
 
     @Test

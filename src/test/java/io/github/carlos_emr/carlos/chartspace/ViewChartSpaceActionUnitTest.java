@@ -426,7 +426,8 @@ class ViewChartSpaceActionUnitTest {
         assertThat(boxes.path("Rx").asText()).isEqualTo("medications");
         assertThat(boxes.path("tickler").asText()).isEqualTo("ticklers");
         assertThat(boxes.path("measurements").asText()).isEqualTo("measurements");
-        assertThat(boxes.size()).isEqualTo(18);
+        assertThat(boxes.path("eConsult").asText()).isEqualTo("econsults");
+        assertThat(boxes.size()).isEqualTo(19);
     }
 
     @Test

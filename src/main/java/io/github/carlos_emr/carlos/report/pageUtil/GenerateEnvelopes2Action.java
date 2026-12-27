@@ -43,6 +43,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.commn.ISO36612;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -285,7 +286,7 @@ public class GenerateEnvelopes2Action extends ActionSupport {
     static String formatEnvelopeLabel(Demographic d) {
         return Objects.toString(d.getFirstName(), "") + " " + Objects.toString(d.getLastName(), "") + "\n"
                 + Objects.toString(d.getAddress(), "") + "\n"
-                + Objects.toString(d.getCity(), "") + ", " + Objects.toString(d.getProvince(), "") + "\n"
+                + Objects.toString(d.getCity(), "") + ", " + Objects.toString(ISO36612.forAddress(d.getProvince()), "") + "\n"
                 + Objects.toString(d.getPostal(), "");
     }
 

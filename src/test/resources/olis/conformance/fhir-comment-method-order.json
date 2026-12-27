@@ -1,0 +1,382 @@
+{
+  "resourceType": "Bundle",
+  "type": "searchset",
+  "entry": [
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "p1",
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "code": "JHN"
+                }
+              ]
+            },
+            "value": "9999999927"
+          }
+        ],
+        "name": [
+          {
+            "family": "FAKE-ORDER",
+            "given": [
+              "FAKE-LINE"
+            ]
+          }
+        ],
+        "gender": "female",
+        "birthDate": "1970-05-10"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Specimen",
+        "id": "sp1",
+        "type": {
+          "coding": [
+            {
+              "system": "http://ehealthontario.ca/fhir/NamingSystem/lab/specimen-source",
+              "code": "UR",
+              "display": "Urine"
+            }
+          ]
+        },
+        "receivedTime": "2026-12-18T08:15:00-05:00",
+        "collection": {
+          "collectedDateTime": "2026-12-18T08:00:00-05:00",
+          "bodySite": {
+            "text": "Catheter Urine"
+          }
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Specimen",
+        "id": "sp2",
+        "type": {
+          "coding": [
+            {
+              "system": "http://ehealthontario.ca/fhir/NamingSystem/lab/specimen-source",
+              "code": "CVX",
+              "display": "Cervix"
+            }
+          ]
+        },
+        "receivedTime": "2026-12-18T08:15:00-05:00",
+        "collection": {
+          "collectedDateTime": "2026-12-18T08:00:00-05:00"
+        },
+        "note": [
+          {
+            "text": "Patient may not have fasted for test"
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "ServiceRequest",
+        "id": "ua",
+        "extension": [
+          {
+            "url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-sort-key",
+            "valueString": "B020"
+          }
+        ],
+        "status": "completed",
+        "intent": "order",
+        "subject": {
+          "reference": "Patient/p1"
+        },
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "code": "FILL"
+                }
+              ]
+            },
+            "value": "FAKE-REQ-1-F"
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "code": "PLAC"
+                }
+              ]
+            },
+            "value": "FAKE-REQ-1"
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "https://ehealthontario.ca/fhir/CodeSystem/olis-test-request-code",
+              "code": "TR10480-2",
+              "display": "Urinalysis"
+            }
+          ]
+        },
+        "specimen": [
+          {
+            "reference": "Specimen/sp1"
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "ServiceRequest",
+        "id": "chl",
+        "extension": [
+          {
+            "url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-trq-sort-key",
+            "valueString": "A010"
+          }
+        ],
+        "status": "completed",
+        "intent": "order",
+        "subject": {
+          "reference": "Patient/p1"
+        },
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "code": "FILL"
+                }
+              ]
+            },
+            "value": "FAKE-REQ-2-F"
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "code": "PLAC"
+                }
+              ]
+            },
+            "value": "FAKE-REQ-2"
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "https://ehealthontario.ca/fhir/CodeSystem/olis-test-request-code",
+              "code": "TR10607-0",
+              "display": "Chlamydia"
+            }
+          ]
+        },
+        "specimen": [
+          {
+            "reference": "Specimen/sp2"
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o3",
+        "extension": [
+          {
+            "url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-sort-key",
+            "valueString": "B020.003"
+          }
+        ],
+        "status": "final",
+        "basedOn": [
+          {
+            "reference": "ServiceRequest/ua"
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "20454-5",
+              "display": "Protein"
+            }
+          ]
+        },
+        "valueString": "THIRD"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "on",
+        "status": "final",
+        "basedOn": [
+          {
+            "reference": "ServiceRequest/ua"
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "5778-6",
+              "display": "Color"
+            }
+          ]
+        },
+        "valueString": "UNKEYED"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o1",
+        "extension": [
+          {
+            "url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-sort-key",
+            "valueString": "B020.001"
+          }
+        ],
+        "status": "final",
+        "basedOn": [
+          {
+            "reference": "ServiceRequest/ua"
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "5811-5",
+              "display": "Specific gravity"
+            }
+          ]
+        },
+        "valueString": "FIRST"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o2",
+        "extension": [
+          {
+            "url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-sort-key",
+            "valueString": "B020.002"
+          }
+        ],
+        "status": "final",
+        "basedOn": [
+          {
+            "reference": "ServiceRequest/ua"
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "20454-5",
+              "display": "Protein"
+            }
+          ]
+        },
+        "valueString": "SECOND"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "oc",
+        "extension": [
+          {
+            "url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-sort-key",
+            "valueString": "A010.001"
+          }
+        ],
+        "status": "final",
+        "basedOn": [
+          {
+            "reference": "ServiceRequest/chl"
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "21190-4",
+              "display": "Chlamydia DNA"
+            }
+          ]
+        },
+        "valueString": "NEGATIVE",
+        "method": {
+          "text": "PCR"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "id": "dr",
+        "status": "final",
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "code": "ACSN"
+                }
+              ]
+            },
+            "value": "FAKE-ACC-ORDER"
+          }
+        ],
+        "basedOn": [
+          {
+            "reference": "ServiceRequest/ua"
+          },
+          {
+            "reference": "ServiceRequest/chl"
+          }
+        ],
+        "subject": {
+          "reference": "Patient/p1"
+        },
+        "code": {
+          "text": "Lab"
+        },
+        "specimen": [
+          {
+            "reference": "Specimen/sp1"
+          },
+          {
+            "reference": "Specimen/sp2"
+          }
+        ],
+        "issued": "2026-12-19T12:00:00-05:00",
+        "result": [
+          {
+            "reference": "Observation/o3"
+          },
+          {
+            "reference": "Observation/on"
+          },
+          {
+            "reference": "Observation/o1"
+          },
+          {
+            "reference": "Observation/o2"
+          },
+          {
+            "reference": "Observation/oc"
+          }
+        ]
+      }
+    }
+  ]
+}

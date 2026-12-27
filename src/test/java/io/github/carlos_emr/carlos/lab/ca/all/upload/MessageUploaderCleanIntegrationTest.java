@@ -25,8 +25,11 @@ package io.github.carlos_emr.carlos.lab.ca.all.upload;
 import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
+import io.github.carlos_emr.carlos.commn.dao.utils.AuthUtils;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
+import io.github.carlos_emr.carlos.lab.FileUploadCheck;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.test.logging.HibernateSessionAssertions;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -36,6 +39,7 @@ import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.apache.logging.log4j.Level;
@@ -44,6 +48,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.UnexpectedRollbackException;
@@ -88,6 +95,7 @@ class MessageUploaderCleanIntegrationTest extends CarlosTestBase {
     @Autowired private Hl7TextInfoDao infos;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager em;
     private final Map<Field, Object> originalBeans = new LinkedHashMap<>();
+    private final java.util.Set<Integer> checksums = new java.util.HashSet<>();
     private TransactionTemplate tx;
 
     @BeforeEach
@@ -116,6 +124,22 @@ class MessageUploaderCleanIntegrationTest extends CarlosTestBase {
 
     private void purge() {
         tx.executeWithoutResult(status -> {
+            // Provider routing takes a MySQL-only advisory-lock row that the H2 schema does not create.
+            em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)").executeUpdate();
+            if (!checksums.isEmpty()) {
+                var labs = em.createQuery("select m.id from Hl7TextMessage m where m.fileUploadCheckId in :checksums", Integer.class)
+                        .setParameter("checksums", checksums).getResultList();
+                if (!labs.isEmpty()) {
+                    em.createQuery("delete from ProviderLabRoutingModel p where p.labType = 'HL7' and p.labNo in :labs")
+                            .setParameter("labs", labs).executeUpdate();
+                    em.createNativeQuery("delete from providerLabRoutingLock where lab_no in (:labs)")
+                            .setParameter("labs", labs).executeUpdate();
+                }
+                em.createQuery("delete from Hl7TextMessage m where m.fileUploadCheckId in :checksums")
+                        .setParameter("checksums", checksums).executeUpdate();
+                em.createQuery("delete from FileUploadCheck f where f.id in :checksums")
+                        .setParameter("checksums", checksums).executeUpdate();
+            }
             em.createQuery("delete from Hl7TextInfo i where i.lastName = :name")
                     .setParameter("name", SYNTHETIC_LAST_NAME).executeUpdate();
             em.createQuery("delete from Hl7TextMessage m where m.fileUploadCheckId = :checksum")
@@ -325,5 +349,93 @@ class MessageUploaderCleanIntegrationTest extends CarlosTestBase {
 
         assertThat(countMessages()).as("nothing the upload stored was committed").isZero();
         assertThat(countInfos()).isZero();
+    }
+
+    /**
+     * Uploads one file the way every entry point does: the checksum and the report are one transaction,
+     * and a type's handler answers a failure by cleaning up and rejecting the file.
+     */
+    private FileUploadCheck.StoreOutcome upload(String type, String report) throws Exception {
+        return FileUploadCheck.storeIfNew("FAKE.hl7",
+                () -> new java.io.ByteArrayInputStream(report.getBytes(StandardCharsets.UTF_8)), "999998", checksum -> {
+                    checksums.add(checksum);
+                    try {
+                        MessageUploader.routeReport(AuthUtils.initLoginContext(), "synthetic", type, report, checksum);
+                        return true;
+                    } catch (Exception refused) {
+                        MessageUploader.clean(checksum);
+                        return false;
+                    }
+                });
+    }
+
+    private Hl7TextInfo storedReport() {
+        return tx.execute(status -> em.createQuery("select i from Hl7TextInfo i where i.lastName = :name", Hl7TextInfo.class)
+                .setParameter("name", SYNTHETIC_LAST_NAME).getSingleResult());
+    }
+
+    private static String report(String version, String results) {
+        return "MSH|^~\\&|FAKELAB|TEST|CARLOS|TEST|20260310120000||ORU^R01|FAKE-1|P|" + version + "\r"
+                + "PID|1||9999999998||" + SYNTHETIC_LAST_NAME + "^FAKE||19800102|F\r"
+                + "ORC|RE||FAKEACC\r"
+                + "OBR|1||FAKEACC|CHEM^Chemistry|||20260310080000||||||||||||||||||F\r"
+                + results;
+    }
+
+    private static final String TWO_CRITICAL_RESULTS =
+            "OBX|1|NM|CRE^Creatinine||611|umol/L|60-110|HH|||F\rOBX|2|NM|K^Potassium||6.9|mmol/L|3.5-5.0|HH|||F\r";
+
+    @ParameterizedTest(name = "{0} report in HL7 {1}")
+    @CsvSource({"CML,2.2", "CML,2.3.1", "CML,2.5", "CML,2.5.1", "InsideLabUpload2Action,2.3"})
+    void shouldStoreEveryResult_whenNoOwnReaderCanReadTheMessage(String type, String version) throws Exception {
+        assertThat(upload(type, report(version, TWO_CRITICAL_RESULTS))).isEqualTo(FileUploadCheck.StoreOutcome.STORED);
+
+        Hl7TextInfo stored = storedReport();
+        assertThat(stored.getResultStatus()).as("marked abnormal in the inbox").isEqualTo("A");
+        assertThat(stored.getFinalResultCount()).isPositive();
+        var shown = Factory.getHandler(type, report(version, TWO_CRITICAL_RESULTS));
+        assertThat(shown.getOBXCount(0)).isEqualTo(2);
+        assertThat(shown.getOBXResult(0, 0)).isEqualTo("611");
+    }
+
+    @Test
+    void shouldRefuseTheReportAndAcceptItAgain_whenItsReaderFindsNoResults() throws Exception {
+        // The MDS reader finds its orders through segments of its own, which this report does not have.
+        String report = report("2.5", TWO_CRITICAL_RESULTS);
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
+            try {
+                MessageUploader.routeReport(AuthUtils.initLoginContext(), "synthetic", "MDS", report, CHECKSUM);
+            } catch (Exception refused) {
+                throw new IllegalStateException(refused);
+            }
+        })).hasRootCauseInstanceOf(IllegalArgumentException.class).rootCause()
+                .hasMessageContaining("none of the results").hasMessageNotContaining(SYNTHETIC_LAST_NAME);
+
+        assertThat(upload("MDS", report)).isEqualTo(FileUploadCheck.StoreOutcome.REJECTED);
+        assertThat(countInfos()).as("nothing is stored").isZero();
+
+        // The refused file is not remembered: sent again under the right type it is stored, once.
+        assertThat(upload("CML", report)).isEqualTo(FileUploadCheck.StoreOutcome.STORED);
+        assertThat(upload("CML", report)).isEqualTo(FileUploadCheck.StoreOutcome.ALREADY_RECORDED);
+        assertThat(countInfos()).isEqualTo(1);
+    }
+
+    /** OBX-3.1 is optional, so the reader of Excelleris must not take a result without a code for an empty order. */
+    @Test
+    void shouldStoreAndMarkTheReport_whenItsOnlyResultHasNoCode() throws Exception {
+        String report = report("2.3", "OBX|1|NM|^FAKE Troponin||99.9|ng/L|0-14|HH|||F\r");
+
+        assertThat(upload("PATHL7", report)).isEqualTo(FileUploadCheck.StoreOutcome.STORED);
+        assertThat(storedReport().getResultStatus()).as("marked abnormal in the inbox").isEqualTo("A");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "NTE|1||Specimen received, no result yet\\r", "OBX|1|NM|K^Potassium|||mmol/L|3.5-5.0||||I\\r"})
+    void shouldStoreTheReport_whenItHasNoResultYet(String pending) throws Exception {
+        for (String type : new String[]{"ALPHA", "CML"}) {
+            assertThat(upload(type, report("2.3", pending.replace("\\r", "\r")).replace("FAKE-1", type)))
+                    .as(type).isEqualTo(FileUploadCheck.StoreOutcome.STORED);
+        }
+        assertThat(countInfos()).isEqualTo(2);
     }
 }

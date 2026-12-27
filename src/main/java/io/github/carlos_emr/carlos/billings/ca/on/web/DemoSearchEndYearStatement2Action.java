@@ -25,6 +25,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.PatientEndYearStatementSummary;
 import io.github.carlos_emr.carlos.billings.ca.on.service.PatientEndYearStatementService;
+import io.github.carlos_emr.carlos.commn.ISO36612;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -82,7 +83,7 @@ public class DemoSearchEndYearStatement2Action extends ActionSupport {
                 .patientName(demographic.getFormattedName())
                 .hin(demographic.getHin())
                 .address(demographic.getAddress() + " "
-                        + demographic.getCity() + " " + demographic.getProvince())
+                        + demographic.getCity() + " " + ISO36612.forAddress(demographic.getProvince()))
                 .phone(demographic.getPhone() + " " + demographic.getPhone2())
                 .build();
         request.setAttribute("summary", summary);

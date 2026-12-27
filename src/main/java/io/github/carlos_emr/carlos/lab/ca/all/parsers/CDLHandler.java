@@ -27,6 +27,7 @@ import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Message;
 import ca.uhn.hl7v2.model.Segment;
 import ca.uhn.hl7v2.model.v23.message.ORU_R01;
+import ca.uhn.hl7v2.model.v23.segment.NTE;
 import ca.uhn.hl7v2.parser.Parser;
 import ca.uhn.hl7v2.parser.PipeParser;
 import ca.uhn.hl7v2.util.Terser;
@@ -71,13 +72,15 @@ public class CDLHandler extends DefaultGenericHandler {
      * {@code terser}, {@code segmentNames}, and {@code obrGroups}.
      *
      * @param hl7Body String raw HL7 message text
-     * @throws HL7Exception if HAPI cannot parse the message structure
+     * @throws HL7Exception if HAPI cannot parse the message structure, or it is another one
      */
     @Override
     public void init(String hl7Body) throws HL7Exception {
         typedMsg = null;
 
-        String normalized = normalizeSegments(hl7Body == null ? "" : hl7Body);
+        // The comment keeps the character the laboratory typed, as if it had been escaped.
+        String normalized = rewriteText(normalizeSegments(hl7Body == null ? "" : hl7Body), "NTE", 3, 0,
+                text -> text.replace("^", "\\S\\").replace("&", "\\T\\"));
         Parser parser = new PipeParser();
         parser.setValidationContext(new NoValidation());
 
@@ -89,7 +92,8 @@ public class CDLHandler extends DefaultGenericHandler {
         if (parsed instanceof ORU_R01 oru) {
             this.typedMsg = oru;
         } else {
-            LOG.error("CDLHandler received non-v2.3 ORU_R01 message structure");
+            // Read here, the report would look empty. Refused, Factory gives it to the general reader.
+            throw new HL7Exception("The CDL reader supports ORU_R01 in HL7 2.3 only");
         }
         this.obrGroups = buildObrGroups();
     }
@@ -229,7 +233,7 @@ public class CDLHandler extends DefaultGenericHandler {
     }
 
     /**
-     * Collects distinct observation headers across all observations with non-empty names,
+     * Collects distinct observation headers across all observations that the report views show,
      * preserving first-seen encounter order.
      *
      * @return ArrayList of distinct headers
@@ -241,7 +245,7 @@ public class CDLHandler extends DefaultGenericHandler {
         for (int i = 0; i < obrCount; i++) {
             int obxCount = getOBXCount(i);
             for (int j = 0; j < obxCount; j++) {
-                if (!getOBXName(i, j).isEmpty()) {
+                if (!MessageHandler.displayName(this, i, j, "unnamed").isEmpty()) {
                     distinct.add(getObservationHeader(i, j));
                 }
             }
@@ -333,7 +337,7 @@ public class CDLHandler extends DefaultGenericHandler {
     }
 
     /**
-     * Returns {@code OBX-5.1} observation result value.
+     * Returns {@code OBX-5.1} observation result value, with every line of a text value.
      *
      * @param i int zero-based OBR index
      * @param j int zero-based OBX index
@@ -341,7 +345,15 @@ public class CDLHandler extends DefaultGenericHandler {
      */
     @Override
     public String getOBXResult(int i, int j) {
-        return getString(getRawField(getOBXSegment(i, j), 5, 0, 1, 1));
+        Segment obx = getOBXSegment(i, j);
+        if (obx == null) {
+            return "";
+        }
+        try {
+            return TextObservationValue.read(obx, this::getString);
+        } catch (HL7Exception | RuntimeException unreadable) {
+            return "";
+        }
     }
 
     /**
@@ -369,19 +381,29 @@ public class CDLHandler extends DefaultGenericHandler {
     }
 
     /**
-     * Returns {@code OBX-8} repetition 0 abnormal flag.
+     * Returns every populated {@code OBX-8} repetition, joined by {@code "~"} in transmitted order.
      *
      * @param i int zero-based OBR index
      * @param j int zero-based OBX index
-     * @return String abnormal flag or {@code ""}
+     * @return String abnormal flags or {@code ""}
      */
     @Override
     public String getOBXAbnormalFlag(int i, int j) {
-        return getString(getRawField(getOBXSegment(i, j), 8, 0, 1, 1));
+        Segment obx = getOBXSegment(i, j);
+        if (obx == null) {
+            return "";
+        }
+        try {
+            return MessageHandler.abnormalFlags(obx);
+        } catch (HL7Exception e) {
+            LOG.debug("Unable to read OBX-8 repetitions", e);
+            return "";
+        }
     }
 
     /**
-     * Classifies whether the observation is abnormal via {@link MessageHandler#isAbnormalFlag(String)}.
+     * Classifies whether the observation is abnormal via {@link MessageHandler#effectiveFlag(String)}
+     * and {@link MessageHandler#isAbnormalFlag(String)}.
      *
      * @param i int zero-based OBR index
      * @param j int zero-based OBX index
@@ -389,7 +411,7 @@ public class CDLHandler extends DefaultGenericHandler {
      */
     @Override
     public boolean isOBXAbnormal(int i, int j) {
-        return MessageHandler.isAbnormalFlag(getOBXAbnormalFlag(i, j));
+        return MessageHandler.isAbnormalFlag(MessageHandler.effectiveFlag(getOBXAbnormalFlag(i, j)));
     }
 
     /**
@@ -435,7 +457,7 @@ public class CDLHandler extends DefaultGenericHandler {
 
     /**
      * Returns the count of {@code NTE} segments attached to {@code ORDER_OBSERVATION(i).OBSERVATION(j)},
-     * returning {@code 0} if a single placeholder NTE has null {@code NTE-3(0)}.
+     * returning {@code 0} if a single placeholder NTE has no text in any part of {@code NTE-3}.
      *
      * @param i int zero-based OBR index
      * @param j int zero-based OBX index
@@ -448,14 +470,14 @@ public class CDLHandler extends DefaultGenericHandler {
         }
         var obs = typedMsg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j);
         int reps = obs.getNTEReps();
-        if (reps == 1 && getRawField(obs.getNTE(0), 3, 0, 1, 1) == null) {
+        if (reps == 1 && commentText(obs.getNTE(0)).isEmpty()) {
             return 0;
         }
         return reps;
     }
 
     /**
-     * Returns {@code NTE(k)-3(0)} for observation {@code (i, j)}.
+     * Returns the whole {@code NTE(k)-3} text for observation {@code (i, j)}, one line per repetition.
      *
      * @param i int zero-based OBR index
      * @param j int zero-based OBX index
@@ -467,8 +489,11 @@ public class CDLHandler extends DefaultGenericHandler {
         if (k < 0 || k >= getOBXCommentCount(i, j)) {
             return "";
         }
-        Segment nte = typedMsg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE(k);
-        return getString(getRawField(nte, 3, 0, 1, 1));
+        return commentText(typedMsg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE(k));
+    }
+
+    private static String commentText(NTE nte) {
+        return MessageHandler.commentText(nte.getComment()).trim();
     }
 
     /**
@@ -501,13 +526,14 @@ public class CDLHandler extends DefaultGenericHandler {
 
     @Override
     public String getDOB() {
-        return safeFormatDateTime(getRawField(getPidSegment(), 7, 0, 1, 1));
+        return birthDateAsSent(getRawField(getPidSegment(), 7, 0, 1, 1));
     }
 
     @Override
     public String getAge() {
         String dob = getDOB();
-        if (dob.isEmpty()) {
+        // The parser of dates would read "10-05-1980" as a day in the year 10.
+        if (!dob.matches("\\d{4}-\\d{2}-\\d{2}")) {
             return "N/A";
         }
         Date birthDate = UtilDateUtilities.StringToDate(dob, "yyyy-MM-dd");
@@ -543,9 +569,22 @@ public class CDLHandler extends DefaultGenericHandler {
         return typedMsg == null ? "" : getString(typedMsg.getMSH().getSendingApplication().getNamespaceID().getValue());
     }
 
+    /**
+     * Returns the formatted {@code OBR-7} of the first order that has one. {@code PV1-44}, when the
+     * patient was admitted, only stands in when no order has a collection time.
+     *
+     * @return String formatted service date/time or {@code ""}
+     */
     @Override
     public String getServiceDate() {
-        return getString(getRawField(getPv1Segment(), 44, 0, 1, 1));
+        int obrCount = getOBRCount();
+        for (int i = 0; i < obrCount; i++) {
+            String collected = getTimeStamp(i, 0);
+            if (!collected.isEmpty()) {
+                return collected;
+            }
+        }
+        return safeFormatDateTime(getRawField(getPv1Segment(), 44, 0, 1, 1));
     }
 
     @Override
@@ -683,33 +722,5 @@ public class CDLHandler extends DefaultGenericHandler {
             LOG.debug("Unable to read HL7 field {} component {}", field, component, e);
             return null;
         }
-    }
-
-    private String safeFormatDateTime(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return "";
-        }
-        String digits = raw.trim();
-        if (digits.length() > 14) {
-            digits = digits.substring(0, 14);
-        }
-        String pattern;
-        String outputPattern;
-        if (digits.length() >= 14) {
-            pattern = "yyyyMMddHHmmss";
-            outputPattern = "yyyy-MM-dd HH:mm:ss";
-        } else if (digits.length() >= 12) {
-            digits = digits.substring(0, 12);
-            pattern = "yyyyMMddHHmm";
-            outputPattern = "yyyy-MM-dd HH:mm";
-        } else if (digits.length() >= 8) {
-            digits = digits.substring(0, 8);
-            pattern = "yyyyMMdd";
-            outputPattern = "yyyy-MM-dd";
-        } else {
-            return "";
-        }
-        Date parsed = UtilDateUtilities.StringToDate(digits, pattern);
-        return parsed == null ? "" : UtilDateUtilities.DateToString(parsed, outputPattern);
     }
 }

@@ -164,7 +164,7 @@ class SpecialistContactEditPersisterIntegrationTest extends CarlosTestBase {
         var request = new org.springframework.mock.web.MockHttpServletRequest();
         request.setParameter("pcontact.workPhone", "604-555-0100");
         request.setParameter("pcontact.fax", "604-555-0101 (mom)");
-        assertThatThrownBy(() -> persister.update(writer, contact, before, request))
+        assertThatThrownBy(() -> persister.update(writer, contact, before, request, null))
                 .isInstanceOf(io.github.carlos_emr.carlos.phone.PhoneColumnForm.Refused.class);
         assertThat(SpecialistContactEditVersion.of(specialistDao.find(initial.getId()))).isEqualTo(before);
     }
@@ -180,7 +180,7 @@ class SpecialistContactEditPersisterIntegrationTest extends CarlosTestBase {
         request.setParameter("pcontact.fax", "604-555-0110");
         var before = committedFields();
 
-        assertThatThrownBy(() -> persister.update(writer, contact, SpecialistContactEditVersion.of(initial), request))
+        assertThatThrownBy(() -> persister.update(writer, contact, SpecialistContactEditVersion.of(initial), request, null))
                 .isInstanceOf(io.github.carlos_emr.carlos.phone.PhoneColumnForm.Refused.class);
 
         assertThat(committedFields()).containsExactly(before);
@@ -198,7 +198,7 @@ class SpecialistContactEditPersisterIntegrationTest extends CarlosTestBase {
         request.setParameter("pcontact.workPhone", number);
         request.setParameter("pcontact.workPhoneExtension", extension);
 
-        persister.update(writer, contact, SpecialistContactEditVersion.of(initial), request);
+        persister.update(writer, contact, SpecialistContactEditVersion.of(initial), request, null);
 
         assertThat(committedFields()).startsWith("2 Test St, Testville, A1A 1A1, ON, CA,", stored);
     }
@@ -222,10 +222,32 @@ class SpecialistContactEditPersisterIntegrationTest extends CarlosTestBase {
         request.setParameter("pcontact.fax", shown.getFax());
         var contact = editedContact(specialistId, "2 Test St", "Testville", "A1A 1A1", "ON", "CA");
 
-        persister.update(writer, contact, SpecialistContactEditVersion.of(initial), request);
+        persister.update(writer, contact, SpecialistContactEditVersion.of(initial), request, null);
 
         assertThat(committedFields()).containsExactly("2 Test St, Testville, A1A 1A1, ON, CA,",
                 "  old desk  ", " 604.555.0104 ", null, "  old fax  ");
+    }
+
+    @ParameterizedTest(name = "directory {0}, shown {1}")
+    @CsvSource(nullValues = "-", value = {
+            "Cardiology, Family Doctor, Cardiology", "5, 64, 5", "-, Family Doctor, -", "64, 64, Family Doctor",
+            "64, -, Family Doctor"})
+    void shouldReplaceTheDirectorysSpecialty_onlyWhenItWasShown(String stored, String shown, String expected) {
+        var writer = loggedInAs(WRITER_PROVIDER, WRITER_ROLE, "w");
+        createCommittedSpecialist("1 Test St, Testville, A1A 1A1, ON, CA,");
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> entityManager
+                .createQuery("update ProfessionalSpecialist p set p.specialtyType = :type where p.id = :id")
+                .setParameter("type", stored).setParameter("id", specialistId).executeUpdate());
+        var initial = specialistDao.find(specialistId);
+        var contact = editedContact(specialistId, "2 Test St", "Testville", "A1A 1A1", "ON", "CA");
+        contact.setSpecialty("Family Doctor");
+
+        persister.update(writer, contact, SpecialistContactEditVersion.of(initial), new MockHttpServletRequest(), shown);
+
+        assertThat(committedFields()[0]).isEqualTo("2 Test St, Testville, A1A 1A1, ON, CA,");
+        assertThat(new TransactionTemplate(transactionManager).<Object>execute(status -> entityManager
+                .createNativeQuery("select specType from professionalSpecialists where specId = ?1")
+                .setParameter(1, specialistId).getSingleResult())).isEqualTo(expected);
     }
 
     private Object[] committedFields() {

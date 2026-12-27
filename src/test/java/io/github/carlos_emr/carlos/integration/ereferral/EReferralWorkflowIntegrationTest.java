@@ -90,7 +90,7 @@ class EReferralWorkflowIntegrationTest {
     }
 
     @Test
-    void shouldProjectRejectedTaskAsClosed_whenSearchingForItsOrderAndAppointment() throws Exception {
+    void shouldDistinguishRejectedTaskFromRevokedOrder_whenSearchingForItsOrderAndAppointment() throws Exception {
         withReferralStore(requests -> {
             var request = referral("FAKE-workflow", 1001);
             request.setStatus("rejected");
@@ -100,13 +100,17 @@ class EReferralWorkflowIntegrationTest {
             assertThat(request.isRevoked()).isFalse();
             assertThat(FhirR4RestResourceMapper.toFhirTask(request).getStatus()).isEqualTo(Task.TaskStatus.REJECTED);
             assertThat(FhirR4RestResourceMapper.toFhirServiceRequest(request).getStatus())
-                    .isEqualTo(ServiceRequest.ServiceRequestStatus.REVOKED);
-            assertThat(FhirR4RestResourceMapper.toFhirAppointment(request).getStatus())
+                    .isEqualTo(ServiceRequest.ServiceRequestStatus.ACTIVE);
+            assertThat(FhirR4RestResourceMapper.toFhirAppointment(
+                    new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralAppointments.Entry("appointment", "cancelled", null, null, null, null, null, null, null),
+                    request).getStatus())
                     .isEqualTo(Appointment.AppointmentStatus.CANCELLED);
             assertStatusSearchMatchesRead(requests, request);
-            assertThat(requests.countActive(1001, "active", null, null, null)).isZero();
+            assertThat(requests.countActive(
+                    new io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria(1001, io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4ReferralStatuses.storedForServiceRequest(java.util.Set.of("active"), false), io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4ReferralStatuses.storedForServiceRequest(java.util.Set.of("active"), true), null, null, null))).isOne();
             request.setRevoked(true);
-            assertThat(requests.countActive(1001, "revoked", null, null, null)).isZero();
+            assertThat(requests.countActive(
+                    new io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria(1001, io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4ReferralStatuses.storedForServiceRequest(java.util.Set.of("revoked"), false), io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4ReferralStatuses.storedForServiceRequest(java.util.Set.of("revoked"), true), null, null, null))).isZero();
         });
     }
 
@@ -120,12 +124,21 @@ class EReferralWorkflowIntegrationTest {
             collision.setPlacerIdentifier("OTHER");
             requests.persist(collision);
 
-            assertThat(requests.countActive(null, null, null, null, "RX-1")).isOne();
-            assertThat(requests.searchActive(null, null, null, null, "RX-1", 0, 1))
+            assertThat(requests.countActive(
+                    new io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria(null, null, null, null, null, java.util.Set.of("RX-1")))).isOne();
+            assertThat(requests.searchActive(
+                    new io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria(null, null, null, null, null, java.util.Set.of("RX-1")),
+                    0, 1))
                     .extracting(EReferralRequest::getDemographicNo).containsExactly(1001);
-            assertThat(requests.searchActive(null, null, null, null, "RX-1", 1, 1)).isEmpty();
-            assertThat(requests.searchActive(null, null, null, null, "FAKE-order", 0, 1)).isEmpty();
-            assertThat(requests.searchActive(2002, null, null, null, "RX-1", 0, 1))
+            assertThat(requests.searchActive(
+                    new io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria(null, null, null, null, null, java.util.Set.of("RX-1")),
+                    1, 1)).isEmpty();
+            assertThat(requests.searchActive(
+                    new io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria(null, null, null, null, null, java.util.Set.of("FAKE-order")),
+                    0, 1)).isEmpty();
+            assertThat(requests.searchActive(
+                    new io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria(2002, null, null, null, null, java.util.Set.of("RX-1")),
+                    0, 1))
                     .extracting(EReferralRequest::getDemographicNo).containsExactly(2002);
         });
     }
@@ -265,9 +278,9 @@ class EReferralWorkflowIntegrationTest {
 
             if (!convert) {
                 // Legacy Ontario stored the replacement before retiring the prior notification.
-                jdbc.update("INSERT INTO ereferral_message_log (message_header_id, event_code, direction, "
+                jdbc.update("INSERT INTO ereferral_message_log (message_header_id, client_id, source_endpoint, event_code, direction, "
                         + "service_request_ref, correlation_id, outcome, retry_count, dead_lettered, created_at, lastUpdateDate) "
-                        + "VALUES ('mh-rec-legacy', 'notify-update-service-request', 'OUTBOUND', 'FAKE-workflow', "
+                        + "VALUES ('mh-rec-legacy', '', '', 'notify-update-service-request', 'OUTBOUND', 'FAKE-workflow', "
                         + "'FAKE-legacy', 'DEAD_LETTER', 1, TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
             }
             assertThat(transition.getAsBoolean()).isTrue();
@@ -289,7 +302,7 @@ class EReferralWorkflowIntegrationTest {
                         .containsEntry("outcome", "CANCELLED")
                         .containsEntry("error_category", "RECONCILIATION_SUPERSEDED");
                 var staged = context.getBean(EReferralMessageLogDao.class)
-                        .findByMessageHeaderId((String) message.get("message_header_id")).orElseThrow();
+                        .findOutbound((String) message.get("message_header_id")).orElseThrow();
                 assertReconciliationDelivery(context, config, staged, expected);
             }
             var audit = jdbc.queryForMap("SELECT * FROM fhir_smart_audit_log");
@@ -343,11 +356,17 @@ class EReferralWorkflowIntegrationTest {
 
     private static void assertStatusSearchMatchesRead(EReferralRequestDao dao, EReferralRequest request) {
         String status = FhirR4RestResourceMapper.toFhirServiceRequest(request).getStatus().toCode();
-        assertThat(dao.countActive(1001, status, null, null, null)).isOne();
-        assertThat(dao.searchActive(1001, status, null, null, null, 0, 1))
+        assertThat(dao.countActive(
+                new io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria(1001, io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4ReferralStatuses.storedForServiceRequest(java.util.Set.of(status), false), io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4ReferralStatuses.storedForServiceRequest(java.util.Set.of(status), true), null, null, null))).isOne();
+        assertThat(dao.searchActive(
+                new io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria(1001, io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4ReferralStatuses.storedForServiceRequest(java.util.Set.of(status), false), io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4ReferralStatuses.storedForServiceRequest(java.util.Set.of(status), true), null, null, null),
+                0, 1))
                 .extracting(EReferralRequest::getFhirServiceRequestId).containsExactly("FAKE-workflow");
-        assertThat(dao.searchActive(1001, status, null, null, null, 1, 1)).isEmpty();
-        assertThat(dao.countActive(1001, "on-hold".equals(status) ? "active" : "on-hold", null, null, null))
+        assertThat(dao.searchActive(
+                new io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria(1001, io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4ReferralStatuses.storedForServiceRequest(java.util.Set.of(status), false), io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4ReferralStatuses.storedForServiceRequest(java.util.Set.of(status), true), null, null, null),
+                1, 1)).isEmpty();
+        assertThat(dao.countActive(
+                new io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria(1001, io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4ReferralStatuses.storedForServiceRequest(java.util.Set.of("on-hold".equals(status) ? "active" : "on-hold"), false), io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4ReferralStatuses.storedForServiceRequest(java.util.Set.of("on-hold".equals(status) ? "active" : "on-hold"), true), null, null, null)))
                 .isZero();
     }
 }

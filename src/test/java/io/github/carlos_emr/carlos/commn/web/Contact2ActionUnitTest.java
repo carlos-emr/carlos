@@ -119,7 +119,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.utility.SpecialistContactEditPersister.class, persister);
         RuntimeException rejected = stale ? new java.util.ConcurrentModificationException("changed")
                 : new IllegalArgumentException("invalid address");
-        when(persister.update(any(), same(posted), eq("rendered-version"), same(mockRequest))).thenThrow(rejected);
+        when(persister.update(any(), same(posted), eq("rendered-version"), same(mockRequest), any())).thenThrow(rejected);
         ContactSpecialtyDao previous = Contact2Action.contactSpecialtyDao;
         Contact2Action.contactSpecialtyDao = mockContactSpecialtyDao;
         try {
@@ -305,7 +305,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         var persister = mock(SpecialistContactEditPersister.class);
         replaceSpringUtilsBean(SpecialistContactEditPersister.class, persister);
         // The transactional specialist writer participates in the action's contact transaction.
-        when(persister.update(any(), same(posted), eq("original-version"), same(mockRequest)))
+        when(persister.update(any(), same(posted), eq("original-version"), same(mockRequest), any()))
                 .thenAnswer(call -> new TransactionTemplate(transactions).execute(status -> {
                     var specialist = new ProfessionalSpecialist();
                     DemographicContactCreator.specialistPhones(mockRequest, specialist).requireValid();
@@ -335,7 +335,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         ReflectionTestUtils.setField(specialist, "id", 37);
         var persister = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.utility.SpecialistContactEditPersister.class);
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.utility.SpecialistContactEditPersister.class, persister);
-        when(persister.update(any(), same(contact), eq("original-version"), same(mockRequest))).thenReturn(specialist);
+        when(persister.update(any(), same(contact), eq("original-version"), same(mockRequest), any())).thenReturn(specialist);
 
         withStaticWriteDependencies(() -> {
             var action = new Contact2Action();
@@ -798,7 +798,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         var saved = new ProfessionalSpecialist(67890);
         var persister = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.utility.SpecialistContactEditPersister.class);
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.utility.SpecialistContactEditPersister.class, persister);
-        when(persister.update(any(), same(posted), eq("original"), same(mockRequest))).thenReturn(saved);
+        when(persister.update(any(), same(posted), eq("original"), same(mockRequest), any())).thenReturn(saved);
         if (removed) {
             org.mockito.Mockito.doThrow(new org.springframework.dao.OptimisticLockingFailureException("removed"))
                     .when(mockDemographicContactDao).updateTeamRole(41, DEMOGRAPHIC_NUMBER, "67890", 3, "12");
@@ -813,6 +813,102 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
             assertThat(mockRequest.getAttribute("contactId")).isEqualTo(removed ? null : 67890);
             verify(mockDemographicContactDao, never()).persist(any());
         });
+    }
+
+    @ParameterizedTest(name = "role {0}, directory {1}, saved {2}")
+    @CsvSource(nullValues = "-", value = {
+            // Never shown in the window, so not the user's to change: a text, or the id of a consultation service.
+            "Family Doctor, Cardiology, Family Doctor, Cardiology",
+            "Family Doctor, 5, Family Doctor, 5",
+            "64, Cardiology, 64, Cardiology",
+            "64, 5, 12, 5",
+            "FAKE Cardiology, FAKE Cardiology, 64, FAKE Cardiology",
+            "Family Doctor, -, Family Doctor, -",
+            "-, -, 12, -",
+            // The value the window showed.
+            "12, 12, 64, 64",
+            "fake cardiology, 64, 12, 12",
+            "Family Doctor, Family Doctor, 64, 64"})
+    void shouldKeepTheDirectorysSpecialty_whenItIsNotTheRoleThatWasShown(
+            String role, String directory, String posted, String expected) {
+        addRequestParameter("demographicContactId", "41");
+        var link = existingAssociation(DemographicContact.TYPE_PROFESSIONALSPECIALIST);
+        link.setCategory(DemographicContact.CATEGORY_PROFESSIONAL);
+        link.setRole(role);
+
+        assertThat(directorySpecialtyAfterSaving(directory, posted)).isEqualTo(expected);
+        // The role in the patient's team is the one the user chose.
+        assertThat(mockRequest.getAttribute("contactRole")).isEqualTo(posted);
+    }
+
+    @Test
+    void shouldChangeTheDirectorysSpecialty_whenTheSpecialistIsNotYetOnATeam() {
+        addRequestParameter("demographicContactId", "0");
+
+        assertThat(directorySpecialtyAfterSaving("12", "64")).isEqualTo("64");
+    }
+
+    /** Saves the editor window of directory specialist 67890 and returns the specialty its row then holds. */
+    private String directorySpecialtyAfterSaving(String directory, String posted) {
+        registerContactActionBeans();
+        var row = new ProfessionalSpecialist(67890);
+        row.setSpecialtyType(directory);
+        var entityManager = mock(jakarta.persistence.EntityManager.class);
+        when(entityManager.find(ProfessionalSpecialist.class, 67890, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE))
+                .thenReturn(row);
+        var persister = new SpecialistContactEditPersister(mockSecurityInfoManager);
+        ReflectionTestUtils.setField(persister, "entityManager", entityManager);
+        replaceSpringUtilsBean(SpecialistContactEditPersister.class, persister);
+        when(mockContactSpecialtyDao.findAll()).thenReturn(List.of(
+                specialty(12, "FAKE Dermatology"), specialty(64, "FAKE Cardiology ")));
+        addRequestParameter("contactType", Integer.toString(DemographicContact.TYPE_PROFESSIONALSPECIALIST));
+        addRequestParameter("specialistEditVersion",
+                io.github.carlos_emr.carlos.utility.SpecialistContactEditVersion.of(row));
+        var contact = new ProfessionalContact();
+        contact.setId(67890);
+        contact.setLastName("FAKE-Specialist");
+        contact.setSpecialty(posted);
+        withStaticWriteDependencies(() -> {
+            var action = new Contact2Action();
+            action.setPcontact(contact);
+            assertThat(action.saveProContact()).isEqualTo("pForm");
+        });
+        assertThat(mockResponse.getStatus()).isEqualTo(200);
+        assertThat(row.getLastName()).isEqualTo("FAKE-Specialist");
+        return row.getSpecialtyType();
+    }
+
+    private static io.github.carlos_emr.carlos.commn.model.ContactSpecialty specialty(int id, String name) {
+        var specialty = new io.github.carlos_emr.carlos.commn.model.ContactSpecialty();
+        specialty.setId(id);
+        specialty.setSpecialty(name);
+        return specialty;
+    }
+
+    @ParameterizedTest(name = "role {0}, directory {1}")
+    @CsvSource(nullValues = "-", value = {
+            "64, 12, FAKE Cardiology",
+            "64, Dermatology, FAKE Cardiology",
+            // Only a role that names no specialty is read from the directory.
+            "999, 12, FAKE Dermatology",
+            "1, 12, FAKE Dermatology",
+            "1, 999, UNKNOWN",
+            "1, -, UNKNOWN",
+            "Family Doctor, 12, Family Doctor"})
+    void shouldShowTheRoleChosenForThePatient_whenTheDirectoryRecordsAnotherSpecialty(
+            String role, String directory, String shown) {
+        registerContactActionBeans();
+        var specialist = new ProfessionalSpecialist(4);
+        specialist.setSpecialtyType(directory);
+        when(mockProfessionalSpecialistDao.find(4)).thenReturn(specialist);
+        var known = List.of(specialty(1, "UNKNOWN"), specialty(12, "FAKE Dermatology"), specialty(64, "FAKE Cardiology"));
+        known.forEach(entry -> org.mockito.Mockito.lenient().when(mockContactSpecialtyDao.find(entry.getId().intValue()))
+                .thenReturn(entry));
+        var member = contactRow(DemographicContact.TYPE_PROFESSIONALSPECIALIST, "4", role);
+
+        withStaticWriteDependencies(() -> Contact2Action.fillContactNames(List.of(member)));
+
+        assertThat(member.getRole()).isEqualTo(shown);
     }
 
     @Test

@@ -151,6 +151,7 @@ class HrmBatch7RemoveProviderH2IntegrationTest extends CarlosTestBase {
                 hrmDocumentCommentDao,
                 hrmCategoryDao,
                 subClassAssignmentRepository,
+                null,
                 demographicDao,
                 providerDao,
                 hrmProviderRoutingService,

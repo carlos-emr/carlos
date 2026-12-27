@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.documentManager.htmlpdf.engine.BundledFontRes
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.engine.BundledFontSet;
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.engine.LocalOnlyUserAgent;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -39,6 +40,7 @@ import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.xhtmlrenderer.pdf.ITextRenderer;
 
 import java.io.ByteArrayOutputStream;
@@ -60,6 +62,7 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 @Tag("unit")
 @Tag("htmlpdf")
 @DisplayName("FallbackFontRuns Unit Tests")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class FallbackFontRunsUnitTest {
 
     private static final String CJK_STYLE = "font-family:'CARLOS CJK'; font-style:normal";

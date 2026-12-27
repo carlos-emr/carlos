@@ -86,6 +86,21 @@ class PreventionPrecisionDisplayUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldSayWhichRecordsAreDosesGiven_forReadersThatCountThem() {
+        var refused = record(42, "2026-01-01");
+        refused.setRefused(true);
+        var ineligible = record(43, "2026-01-01");
+        ineligible.setIneligible(true);
+        var neverRemind = record(44, "2026-01-01");
+        neverRemind.setNever(true);
+        when(preventions.findByTypeAndDemoNo("Td", 7)).thenReturn(List.of(
+                record(41, "2026-01-01"), refused, ineligible, neverRemind));
+
+        assertThat(PreventionData.listForCheckedPatient("Td", 7, Date.valueOf("2000-01-01")))
+                .extracting(row -> row.get("complete")).containsExactly(true, false, false, false);
+    }
+
+    @Test
     void shouldKeepNativeAnchorAndClinicalCalculations_forYearOnlyHistory() {
         var nativeRecord = record(41, "2019-01-01");
         nativeRecord.getPreventionExts().clear();

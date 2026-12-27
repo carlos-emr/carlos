@@ -189,8 +189,10 @@ done
      opaque server-side credential-cache token, and the password update POST consumes that token
      only after old-password, confirmation, complexity, and CSRF validation pass.
    - Browser JavaScript provides immediate feedback, but direct POSTs are still validated
-     server-side against `password_min_length`, `password_min_groups`, group character sets, and
-     `IGNORE_PASSWORD_REQUIREMENTS`.
+     server-side against `password_min_length`, `password_min_groups`, group character sets,
+     `IGNORE_PASSWORD_REQUIREMENTS` and `password.pastPasswordsToNotUse`.
+   - Every change of a stored password (by the user, at a forced reset, by an administrator) keeps
+     the replaced login row in `SecurityArchive`, which is the history that rule reads.
 
 3. **A provider's own password change**:
    - Both Preferences entry points apply the same `PasswordPolicy` on the server before anything
@@ -213,6 +215,9 @@ Password policies can be configured in `carlos.properties`:
 ```properties
 # Password-history policy uses the legacy password.* namespace.
 # Previous passwords to check (prevent reuse); shipped default is 0.
+# Applied when users choose their own password: on both Preferences pages and at a forced reset,
+# the ONE ID sign-in's forced reset included. Not applied to a password an administrator sets.
+# A blank, negative or malformed value reads as 0 (rule off), with a warning in the log.
 password.pastPasswordsToNotUse=0
 
 # Forced-reset routing and complexity use legacy underscore-separated keys.

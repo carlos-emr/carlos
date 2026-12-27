@@ -28,7 +28,9 @@
  */
 package io.github.carlos_emr.carlos.hospitalReportManager;
 
+import io.github.carlos_emr.carlos.commn.printing.FontSettings;
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
+import io.github.carlos_emr.carlos.commn.printing.PdfWriterFactory;
 
 
 import org.openpdf.text.Element;
@@ -41,6 +43,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
+import io.github.carlos_emr.carlos.integration.hrm.service.HrmReportStatusBanner;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -53,14 +56,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Locale;
+import java.util.Objects;
+import java.util.StringJoiner;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import org.apache.pdfbox.Loader;
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.engine.ImageDecoding;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Generates printable PDF documents from Hospital Report Manager (HRM) reports.
@@ -76,15 +79,15 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *   <li><strong>PDF attachments:</strong> Validated and emitted with their original bytes</li>
  * </ul>
  *
- * <p>Also extends {@link PdfPageEventHelper} to participate in page lifecycle events.
- * Uses OpenPDF ({@code org.openpdf.*}) for PDF generation.</p>
+ * <p>Every page of a text report names the patient and carries the clinic's confidentiality
+ * statement and the page number ({@link PdfWriterFactory}). Uses OpenPDF ({@code org.openpdf.*}) for PDF generation.</p>
  *
  * @see HRMReport
  * @see HRMReportParser
  * @see HRMDocument
  * @since 2019-04-12
  */
-public class HRMPDFCreator extends PdfPageEventHelper {
+public class HRMPDFCreator {
     private Logger logger = MiscUtils.getLogger();
     private OutputStream outputStream;
     private HRMDocument hrmDocument;
@@ -135,42 +138,54 @@ public class HRMPDFCreator extends PdfPageEventHelper {
         }
     }
 
-    /** Writes every page of a report, or tells the caller that the report could not be printed. */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    /**
+     * Writes every page of a report, or tells the caller that the report could not be printed.
+     *
+     * @throws HrmAttachmentNotPrintableException if the report is an attachment of a type that is
+     *         never printed; the caller can offer the download instead
+     * @throws PDFGenerationException if a printable report could not be printed completely
+     */
     public void printPdf() throws PDFGenerationException {
         if (hrmReport == null) {
             throw new PDFGenerationException("HRM report is unavailable");
         }
         try {
             if (!hrmReport.isBinary()) {
-                writePageDocument(null, "");
+                writePageDocument(null, null);
             } else {
                 byte[] content = hrmReport.getBinaryContent();
                 if (content == null || content.length == 0) {
                     throw new PDFGenerationException("HRM attachment is empty");
                 }
-                String declared = hrmReport.getFileExtension();
-                String extension = declared == null ? "" : declared.strip().toLowerCase(Locale.ROOT);
-                switch (extension) {
-                    case ".gif", ".jpg", ".jpeg", ".png", ".tif", ".tiff" -> writePageDocument(content, extension);
-                    case ".htm", ".html" -> writeHtml(content);
-                    default -> {
-                        // Historical senders can omit or vary the extension. Accept an actual PDF
-                        // while preserving its original bytes. Other formats remain downloadable.
-                        try (var pdf = Loader.loadPDF(content)) {
-                            if (pdf.getNumberOfPages() == 0) {
-                                throw new PDFGenerationException("HRM attachment contains no PDF pages");
-                            }
-                        }
-                        outputStream.write(content);
-                    }
+                HrmAttachmentFormat format = HrmAttachmentFormat.of(hrmReport.getFileExtension());
+                switch (format) {
+                    case GIF, JPEG, PNG, TIFF -> writePageDocument(content, format);
+                    case HTML -> writeHtml(content);
+                    default -> writeOriginalPdf(content);
                 }
             }
             outputStream.flush();
         } catch (IOException | DocumentException e) {
             throw new PDFGenerationException("Could not print the complete HRM report", e);
         }
+    }
+
+    /**
+     * Historical senders can omit or vary the extension. Accept an actual PDF while preserving its
+     * original bytes. Other formats remain downloadable.
+     */
+    private void writeOriginalPdf(byte[] content) throws IOException, PDFGenerationException {
+        try (var pdf = Loader.loadPDF(content)) {
+            if (pdf.getNumberOfPages() == 0) {
+                throw new PDFGenerationException("HRM attachment contains no PDF pages");
+            }
+        } catch (IOException e) {
+            if (HrmAttachmentFormat.isPrintable(hrmReport.getFileExtension(), content)) {
+                throw e;
+            }
+            throw new HrmAttachmentNotPrintableException();
+        }
+        outputStream.write(content);
     }
 
     private void writeHtml(byte[] content) throws IOException, PDFGenerationException {
@@ -187,19 +202,24 @@ public class HRMPDFCreator extends PdfPageEventHelper {
         }
     }
 
-    private void writePageDocument(byte[] content, String extension) throws IOException, DocumentException {
+    private void writePageDocument(byte[] content, HrmAttachmentFormat format) throws IOException, DocumentException {
         // Stage the complete report. A failure on a later TIFF page must never emit a partial attachment.
         Path staged = PathValidationUtils.createSecureTempFile("hrm-print-", ".pdf").toPath();
         try {
             try (OutputStream file = Files.newOutputStream(staged); Document pages = new Document(PageSize.LETTER)) {
-                PdfWriter.getInstance(pages, file).setPageEvent(this);
-                if (content != null) {
+                if (content == null) {
+                    PatientHeading heading = new PatientHeading(pages, hrmReport);
+                    // HRM 4.3 (HRM04.03): the clinic's confidentiality statement is on every page.
+                    PdfWriterFactory.newInstanceWithWrappedFooter(pages, file, FontSettings.HELVETICA_10PT) // NOSONAR java:S2095 - closed with the document "pages"
+                            .setPageEvent(heading);
+                } else {
+                    PdfWriter.getInstance(pages, file);
                     pages.setMargins(0, 0, 0, 0);
                 }
                 pages.open();
                 if (content == null) {
                     generateHRMReport(hrmReport, pages);
-                } else if (extension.equals(".tiff") || extension.equals(".tif")) {
+                } else if (format == HrmAttachmentFormat.TIFF) {
                     addTiffPages(pages, content);
                 } else {
                     validateImageDimensions(content);
@@ -303,8 +323,6 @@ public class HRMPDFCreator extends PdfPageEventHelper {
      * @throws IOException if font creation fails
      * @throws DocumentException if PDF document operations fail
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private void generateHRMReport(HRMReport hrmReport, Document document) throws IOException, DocumentException {
         BaseFont baseFont = PdfFonts.createFont(BaseFont.COURIER, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
         Font font = new Font(baseFont, 10, Font.NORMAL);
@@ -324,6 +342,8 @@ public class HRMPDFCreator extends PdfPageEventHelper {
         //Creates the main page table
         PdfPTable mainPage = new PdfPTable(1);
         mainPage.setWidthPercentage(100);
+        // The text is one cell. Start it here and continue it, instead of moving it to page 2.
+        mainPage.setSplitLate(false);
         PdfPCell cell = new PdfPCell();
         cell.setBorder(0);
 
@@ -351,6 +371,13 @@ public class HRMPDFCreator extends PdfPageEventHelper {
         //Adds a separator and spacing
         mainPage.addCell(separator);
         mainPage.addCell(space);
+
+        if (hrmReport.getReportCount() > 1) {
+            cell.setPhrase(PdfFonts.phrase("The file from the sending facility holds " + hrmReport.getReportCount()
+                    + " reports. Only the first one is printed here.", boldFont));
+            mainPage.addCell(cell);
+            mainPage.addCell(space);
+        }
 
         //If the report is binary, outputs a message letting the user know that there was an attachment
         if (hrmReport.isBinary()) {
@@ -413,18 +440,75 @@ public class HRMPDFCreator extends PdfPageEventHelper {
         cell.setHorizontalAlignment(Element.ALIGN_RIGHT);
         metaDataBox.addCell(cell);
 
-        String resultStatus = hrmReport.getResultStatus() != null && hrmReport.getResultStatus().equalsIgnoreCase("C") ? "Cancelled" : "Signed by the responsible author and Released by health records";
-        cell.setPhrase(PdfFonts.phrase(resultStatus, font));
+        cell.setPhrase(PdfFonts.phrase(describeResultStatus(hrmReport.getResultStatus()), font));
         cell.setHorizontalAlignment(Element.ALIGN_LEFT);
         metaDataBox.addCell(cell);
 
         cell = new PdfPCell(metaDataBox);
         cell.setBorder(15);
 
-        //Adds the metaDataBox to the main page
-        mainPage.addCell(cell);
-
         //Adds the table to the document
         document.add(mainPage);
+
+        //Adds the metaDataBox in a table of its own, which moves to the next page as a whole
+        PdfPTable closingBox = new PdfPTable(1);
+        closingBox.setWidthPercentage(100);
+        closingBox.addCell(cell);
+        document.add(closingBox);
+    }
+
+    /**
+     * Writes above the text of every page whose report it is, so that a page which gets separated
+     * can still be matched to its patient.
+     */
+    private static final class PatientHeading extends PdfPageEventHelper {
+        private static final float PAPER_MARGIN = 18;
+        private static final float GAP = 6;
+        private final PdfPTable table = new PdfPTable(1);
+
+        /** Reserves the heading's space, so the document must not be open yet. */
+        PatientHeading(Document pages, HRMReport report) throws IOException, DocumentException {
+            StringJoiner patient = new StringJoiner("  ");
+            addKnown(patient, "", report.getLegalName());
+            addKnown(patient, "DOB: ", report.getDateOfBirthAsString());
+            if (report.getHCN() != null) {
+                addKnown(patient, "HCN: ", report.getHCN() + " " + Objects.toString(report.getHCNVersion(), ""));
+            }
+            BaseFont baseFont = PdfFonts.createFont(BaseFont.COURIER, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
+            PdfPCell cell = new PdfPCell(PdfFonts.phrase(patient.toString(), new Font(baseFont, 8, Font.BOLD)));
+            cell.setBorder(Rectangle.NO_BORDER);
+            cell.setPadding(0);
+            table.setTotalWidth(pages.right() - pages.left());
+            table.setLockedWidth(true);
+            table.addCell(cell);
+            pages.setMargins(pages.leftMargin(), pages.rightMargin(),
+                    Math.max(pages.topMargin(), PAPER_MARGIN + table.getTotalHeight() + GAP), pages.bottomMargin());
+        }
+
+        private static void addKnown(StringJoiner line, String label, String value) {
+            if (value != null && !value.isBlank()) {
+                line.add(label + value.strip());
+            }
+        }
+
+        @Override
+        public void onEndPage(PdfWriter writer, Document document) {
+            table.writeSelectedRows(0, -1, document.left(),
+                    document.getPageSize().getHeight() - PAPER_MARGIN, writer.getDirectContent());
+        }
+    }
+
+    /** Only a report that was sent as signed may be printed as signed. */
+    private static String describeResultStatus(String resultStatus) {
+        HrmReportStatusBanner.Banner status = HrmReportStatusBanner.classify(resultStatus);
+        return switch (status.kind()) {
+            case CANCELLED -> "Cancelled";
+            case AMENDED -> "Corrected or amended";
+            case PRELIMINARY -> "Preliminary, subject to final revision";
+            case FINAL -> status.rawCode().startsWith("S")
+                    ? "Signed by the responsible author and Released by health records" : "Final";
+            case UNDEFINED -> status.rawCode() + " (not defined by the HRM standard, check with the sending facility)";
+            case UNKNOWN -> "Not stated by the sending facility";
+        };
     }
 }

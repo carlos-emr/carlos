@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/ConsultationRequestArchive.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 105,
-    "lines": 70.19,
-    "instructions": 65.0,
-    "branches": 0.0,
-    "sourceBlob": "037a2142d7bb9cf4b14de6cbda71bd0f4a1a2408"
+    "executableLines": 3,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "5c13caf115f247cb06f80fa4035d0865e275e06c"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

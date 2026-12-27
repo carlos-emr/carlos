@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6063e44b1634322dd933bf45c0ee062e2af2510c",
+  "comparisonSha256": "b94bde971540338572db9f0b3c3f077464dd8bdc6a077bd232bb7a953afbf1c6",
+  "baselineCommit": "9d6f1a56faf812c13bd7a4fb4be7c0ee3698b025",
+  "baselineSourceTree": "6063e44b1634322dd933bf45c0ee062e2af2510c",
+  "baselineReportSha256": "a5f73df03c91cbce0eeec532d15850e0f992cc107dd2932ef76e318b3d309201",
+  "baselineLane": "Local JaCoCo run at 9d6f1a56fa (OpenJDK 25.0.3): Focused mvn -o -Dtest=<selected classes> jacoco:prepare-agent surefire:test runs for OLIS order issuer evidence, lab history, display, review and measurement filing followed by mvn jacoco:report. Focused run for #7555 across 6 test classes. Counts and hashes retain only the latest full report per class (1 superseded reports). No zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 450,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionServiceUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisLaboratoryCopyUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisMeasurementFilingIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsDataUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.util.LabVersionChainUnitTest"
+  ],
+  "baselineTestReportsSha256": "a6b75f5c7f317d2c114211095dfb13b5b32ad0ded11014995035b7b7af335851",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/ingest/OlisOrderEvidence.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.0,
+      "sourceBlob": "483c8834d81663c1aaaa6bc677bf93ece2afa4dc"
+    }
+  }
+}

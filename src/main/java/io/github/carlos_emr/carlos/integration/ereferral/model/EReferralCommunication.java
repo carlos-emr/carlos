@@ -36,8 +36,8 @@ import java.time.LocalDateTime;
  * JPA entity mapped to {@code ereferral_communication} tracking bidirectional FHIR
  * {@code Communication} thread messages attached to an {@link EReferralRequest}.
  *
- * <p>On referral revocation, {@link #messageText} is atomically erased ({@code null}) and
- * {@link #payloadRedacted} is set to {@code true}. {@link #toString()} omits {@code messageText}.</p>
+ * <p>On referral revocation, {@link #messageText} and {@link #earlierTextsJson} are atomically erased ({@code null})
+ * and {@link #payloadRedacted} is set to {@code true}. {@link #toString()} omits both texts.</p>
  *
  * @since 2026-12-21
  */
@@ -67,11 +67,19 @@ public class EReferralCommunication extends AbstractModel<Long> {
     @Column(name = "sent_at", nullable = false)
     private LocalDateTime sentAt;
 
+    /** For a late positive answer, the newest Task already known when that answer arrived. */
+    @Column(name = "answer_visible_through")
+    private LocalDateTime answerVisibleThrough;
+
     @Column(name = "payload_redacted", nullable = false)
     private boolean payloadRedacted;
 
     @Column(name = "message_text", columnDefinition = "MEDIUMTEXT")
     private String messageText;
+
+    /** The texts an amended message had before, in the form that {@code EReferralEarlierTexts} writes and reads. */
+    @Column(name = "earlier_texts_json", columnDefinition = "MEDIUMTEXT")
+    private String earlierTextsJson;
 
     @Column(name = "lastUpdateUser", length = 16)
     private String lastUpdateUser;
@@ -128,6 +136,14 @@ public class EReferralCommunication extends AbstractModel<Long> {
         this.sentAt = sentAt;
     }
 
+    public LocalDateTime getAnswerVisibleThrough() {
+        return answerVisibleThrough;
+    }
+
+    public void setAnswerVisibleThrough(LocalDateTime answerVisibleThrough) {
+        this.answerVisibleThrough = answerVisibleThrough;
+    }
+
     public boolean isPayloadRedacted() {
         return payloadRedacted;
     }
@@ -142,6 +158,14 @@ public class EReferralCommunication extends AbstractModel<Long> {
 
     public void setMessageText(String messageText) {
         this.messageText = messageText;
+    }
+
+    public String getEarlierTextsJson() {
+        return earlierTextsJson;
+    }
+
+    public void setEarlierTextsJson(String earlierTextsJson) {
+        this.earlierTextsJson = earlierTextsJson;
     }
 
     public String getLastUpdateUser() {

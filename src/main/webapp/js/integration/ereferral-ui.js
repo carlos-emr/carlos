@@ -40,43 +40,13 @@
     }
   }
 
-  function handleDataRedirect(doc) {
-    const targetDoc = doc || root.document;
-    if (!targetDoc || typeof targetDoc.querySelector !== 'function') {
-      return false;
-    }
-    const el = targetDoc.querySelector('[data-redirect-url]');
-    if (!el) {
-      return false;
-    }
-    const raw = (el.getAttribute('data-redirect-url') || '').trim();
-    if (!raw) {
-      return false;
-    }
-    try {
-      const parsed = new URL(raw);
-      if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
-        return false;
-      }
-      if (root.location && typeof root.location.replace === 'function') {
-        root.location.replace(parsed.href);
-        return true;
-      }
-    } catch (_err) {
-      return false;
-    }
-    return false;
-  }
-
   function init(doc) {
     bindConfirmForms(doc);
-    handleDataRedirect(doc);
   }
 
   if (typeof module === 'object' && module.exports) {
     module.exports = {
-      bindConfirmForms: bindConfirmForms,
-      handleDataRedirect: handleDataRedirect
+      bindConfirmForms: bindConfirmForms
     };
   } else if (root.document) {
     if (root.document.readyState === 'loading') {

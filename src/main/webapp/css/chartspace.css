@@ -78,6 +78,7 @@
 .cs-block[data-block="labs"] { --cs-box-color: #a0509c; }
 .cs-block[data-block="measurements"] { --cs-box-color: #344887; }
 .cs-block[data-block="consultations"] { --cs-box-color: #6c2dc7; }
+.cs-block[data-block="econsults"] { --cs-box-color: #6c2dc7; }
 .cs-block[data-block="forms"] { --cs-box-color: #917611; }
 .cs-block[data-block="eforms"] { --cs-box-color: #008000; }
 .cs-block[data-widget-type="ocean"] { --cs-box-color: #1d6fa5; }

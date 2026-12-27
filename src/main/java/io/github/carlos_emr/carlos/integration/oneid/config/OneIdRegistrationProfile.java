@@ -130,19 +130,7 @@ public class OneIdRegistrationProfile {
         OneIdEnvironment env = environment != null ? environment : OneIdEnvironment.PST;
         OneIdRegistrationProfile profile = new OneIdRegistrationProfile();
         profile.setDeploymentId(deploymentId);
-        profile.setEnvironment(env);
-        profile.setIssuer(env.getOidcOrigin());
-        profile.setAuthorizeUrl(env.getDefaultAuthorizeUrl());
-        profile.setTokenUrl(env.getDefaultTokenUrl());
-        profile.setCanonicalAssertionAudience(env.getCanonicalAssertionAudience());
-        profile.setRevocationUrl(env.getDefaultRevocationUrl());
-        profile.setRevocationAssertionAudience(env.getCanonicalAssertionAudience());
-        profile.setEndSessionUrl(env.getDefaultEndSessionUrl());
-        profile.setJwksUrl(env.getDefaultJwksUrl());
-        env.getDefaultGatewayOrigin().ifPresent(origin -> {
-            profile.setGatewayBaseOrigin(origin);
-            profile.setAllowedCoAudiences(List.of(origin));
-        });
+        profile.useEnvironment(env);
         profile.setProvisionalFields(new LinkedHashSet<>(List.of(
                 "clientId",
                 "issuer",
@@ -152,6 +140,48 @@ public class OneIdRegistrationProfile {
                 "activeSigningKeyAlias"
         )));
         return profile;
+    }
+
+    /**
+     * Moves this profile to an Ontario Health environment: the environment itself and every broker
+     * address, assertion audience, gateway origin and co-audience that belongs to it. They change
+     * together because a profile that names one environment and holds an address of another sends
+     * its users, or its client assertions, to the wrong system.
+     *
+     * @param target OneIdEnvironment environment whose published addresses replace the present ones
+     */
+    public void useEnvironment(OneIdEnvironment target) {
+        setEnvironment(target);
+        setIssuer(target.getPublishedIssuer());
+        // Left empty, the address that the environment publishes is read.
+        setDiscoveryUrl(null);
+        setAuthorizeUrl(target.getDefaultAuthorizeUrl());
+        setTokenUrl(target.getDefaultTokenUrl());
+        setCanonicalAssertionAudience(target.getCanonicalAssertionAudience());
+        setRevocationUrl(target.getDefaultRevocationUrl());
+        setRevocationAssertionAudience(target.getCanonicalAssertionAudience());
+        setEndSessionUrl(target.getDefaultEndSessionUrl());
+        setJwksUrl(target.getDefaultJwksUrl());
+        setGatewayBaseOrigin(target.getDefaultGatewayOrigin().orElse(null));
+        setAllowedCoAudiences(target.getGatewayOrigins());
+    }
+
+    /**
+     * Every key alias the profile holds, in use or earlier. Named without {@code get}, because the profile is
+     * stored as JSON and this is not a field of it.
+     *
+     * @return Set&lt;String&gt; aliases, in the order of the settings page
+     */
+    public Set<String> keyAliases() {
+        Set<String> aliases = new LinkedHashSet<>();
+        aliases.add(activeSigningKeyAlias);
+        aliases.addAll(previousPublicKeyAliases);
+        aliases.add(activeDecryptionKeyAlias);
+        aliases.addAll(previousDecryptionKeyAliases);
+        aliases.add(oidcMtlsKeyAlias);
+        aliases.add(gatewayMtlsKeyAlias);
+        aliases.removeIf(alias -> alias == null || alias.isBlank());
+        return aliases;
     }
 
     /**
@@ -604,6 +634,22 @@ public class OneIdRegistrationProfile {
     public void setPermittedAmrValues(List<String> permittedAmrValues) {
         this.permittedAmrValues = permittedAmrValues == null
                 ? new ArrayList<>() : new ArrayList<>(permittedAmrValues);
+    }
+
+    /**
+     * Updates the configured {@code acr} and {@code amr} assurance allowlists when provided.
+     * A {@code null} argument leaves the existing list unchanged; an empty list clears it.
+     *
+     * @param acrValues List&lt;String&gt; replacement {@code acr} allowlist, or {@code null} to keep existing
+     * @param amrValues List&lt;String&gt; replacement {@code amr} allowlist, or {@code null} to keep existing
+     */
+    public void configureAssuranceValues(List<String> acrValues, List<String> amrValues) {
+        if (acrValues != null) {
+            this.permittedAcrValues = new ArrayList<>(acrValues);
+        }
+        if (amrValues != null) {
+            this.permittedAmrValues = new ArrayList<>(amrValues);
+        }
     }
 
     public OneIdAccessTokenReplayMode getAccessTokenReplayMode() {

@@ -30,12 +30,11 @@
 
 package io.github.carlos_emr.carlos.lab.ca.bc.PathNet;
 
-import java.text.DateFormat;
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Properties;
+import java.util.Set;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObrDao;
@@ -53,6 +52,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.mds.data.ReportStatus;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
+import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 /**
@@ -82,7 +82,19 @@ public class PathnetLabTest {
 
     public ArrayList labResults = new ArrayList();
 
+    private boolean loadFailed;
+
     public PathnetLabTest() {
+    }
+
+    /** Whether the lab has a patient record. Without one the page has no patient and no results to show. */
+    public boolean isReportFound() {
+        return pid != null;
+    }
+
+    /** Whether reading the report failed, so that the fields hold only what was read before the failure. */
+    public boolean isLoadFailed() {
+        return loadFailed;
     }
 
     public ArrayList<ReportStatus> getStatusArray(String labID) {
@@ -154,30 +166,33 @@ public class PathnetLabTest {
 
         try {
 
-            for (Object[] o : dao.findPidsAndMshByMessageId(0)) {
+            for (Object[] o : dao.findPidsAndMshByMessageId(ConversionUtils.fromIntString(labid))) {
                 Hl7Pid p = (Hl7Pid) o[0];
                 Hl7Msh msh = (Hl7Msh) o[1];
 
-                pName = removeCarat(p.getPatientName());
+                pName = StringUtils.noNull(removeCarat(p.getPatientName()));
                 pSex = p.getSex();
-                pHealthNum = p.getExternalId();
+                pHealthNum = StringUtils.noNull(p.getExternalId());
                 pDOB = getFirstValSpace(ConversionUtils.toDateString(p.getDateOfBirth()));
                 pPhone = p.getHomeNumber();
                 patientLocation = msh.getSendingFacility();
                 pid = p.getId().toString();
             }
 
-
+            if (pid == null) {
+                return;
+            }
             List<Hl7Obr> obrs = obrDao.findByPid(ConversionUtils.fromIntString(pid));
 
+            status = reportStatus(obrs);
             for (Hl7Obr obr : obrs) {
                 serviceDate = ConversionUtils.toDateString(obr.getResultsReportStatusChange());
-                status = obr.getResultStatus(); //.equals("F") ? "Final" : "Partial")
-                Properties p = sepDocNameNum(obr.getOrderingProvider());
+                String orderedBy = StringUtils.noNull(obr.getOrderingProvider());
+                Properties p = sepDocNameNum(orderedBy);
                 docNum = p.getProperty("num", "");
-                accessionNum = justGetAccessionNumber(obr.getFillerOrderNumber());
-                docName = p.getProperty("name", obr.getOrderingProvider());
-                String ccs = obr.getResultCopiesTo();
+                accessionNum = data.justGetAccessionNumber(obr.getFillerOrderNumber());
+                docName = p.getProperty("name", orderedBy);
+                String ccs = StringUtils.noNull(obr.getResultCopiesTo());
                 String docs[] = ccs.split("~");
                 StringBuilder sb = new StringBuilder();
                 for (int i = 0; i < docs.length; i++) {
@@ -189,26 +204,31 @@ public class PathnetLabTest {
                 ccedDocs = sb.toString();
             }
         } catch (Exception e) {
+            loadFailed = true;
             MiscUtils.getLogger().error("Error", e);
         }
     }
 
+    // As in the lab lists (PathNetLabResults.REPORT_STATUS_HQL): a report that mixes statuses is
+    // still pending, except corrected results beside final ones.
+    private static String reportStatus(List<Hl7Obr> obrs) {
+        Set<String> statuses = new HashSet<>();
+        for (Hl7Obr obr : obrs) {
+            statuses.add(StringUtils.noNull(obr.getResultStatus()));
+        }
+        if (statuses.size() < 2) {
+            return String.join("", statuses);
+        }
+        return statuses.equals(Set.of("C", "F")) ? "C" : "P";
+    }
 
     public String getAge() {
         return getAge(this.pDOB);
     }
 
     public String getAge(String s) {
-        String age = "N/A";
-        try {
-            // Some examples
-            DateFormat formatter = new SimpleDateFormat("yyyyMMdd");
-            java.util.Date date = formatter.parse(s);
-            age = UtilDateUtilities.calcAge(date);
-        } catch (ParseException e) {
-            //empty
-        }
-        return age;
+        java.util.Date date = ConversionUtils.fromDateString(s);
+        return date == null ? "N/A" : UtilDateUtilities.calcAge(date);
     }
 
     public static String removeCarat(String s) {
@@ -217,15 +237,6 @@ public class PathnetLabTest {
         }
         return s;
     }
-
-    public String justGetAccessionNumber(String s) {
-        String[] ss = s.split("-");
-        if (ss.length == 3)
-            return ss[0];
-        else
-            return ss[1];
-    }
-
 
     public ArrayList<GroupResults> getResultsOld(String pid) {
         ArrayList<GroupResults> list = new ArrayList<GroupResults>();
@@ -265,19 +276,24 @@ public class PathnetLabTest {
 
     public ArrayList<GroupResults> getResults(String pid) {
         ArrayList<GroupResults> list = new ArrayList<GroupResults>();
+        if (pid == null) {
+            return list;
+        }
         Hl7ObrDao dao = SpringUtils.getBean(Hl7ObrDao.class);
         Hl7ObxDao obxDao = SpringUtils.getBean(Hl7ObxDao.class);
         try {
             GroupResults gr = null;
             for (Hl7Obr obr : dao.findByPid(ConversionUtils.fromIntString(pid))) {
-                String gName = obr.getDiagnosticServiceSectId();
+                String gName = StringUtils.noNull(obr.getDiagnosticServiceSectId());
 
                 if (gr == null || !gName.equals(gr.groupName)) {
                     gr = new GroupResults();
                     gr.groupName = gName;
                     list.add(gr);
                 }
-                gr.addHeaderResults(obr.getNote());
+                if (obr.getNote() != null) {
+                    gr.addHeaderResults(obr.getNote());
+                }
                 String obrId = "" + obr.getId();
 
                 for (Object[] o : obxDao.findObxAndObrByObrId(ConversionUtils.fromIntString(obrId))) {
@@ -305,6 +321,7 @@ public class PathnetLabTest {
                 }
             }
         } catch (Exception e) {
+            loadFailed = true;
             MiscUtils.getLogger().error("Error", e);
         }
         return list;

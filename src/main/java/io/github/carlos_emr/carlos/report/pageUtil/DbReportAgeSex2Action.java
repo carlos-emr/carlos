@@ -29,7 +29,7 @@
 
 package io.github.carlos_emr.carlos.report.pageUtil;
 
-import java.util.Date;
+import java.time.LocalDate;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -48,8 +48,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * <p>Migrated from {@code oscarReport/dbReportAgeSex.jsp}. Accepts POST only and
  * enforces {@code _report} or {@code _admin.reporting} write privilege before
- * deleting stale age/sex records, repopulating them using a hardcoded year-of-birth
- * floor of 1800, and forwarding to the report view.
+ * rebuilding the age/sex records for the clinic's date and forwarding to the report view.
  *
  * @since 2026-04-05
  */
@@ -86,8 +85,7 @@ public class DbReportAgeSex2Action extends ActionSupport {
         }
 
         try {
-            reportAgeSexDao.deleteAllByDate(new Date());
-            reportAgeSexDao.populateAll("1800");
+            reportAgeSexDao.rebuild(LocalDate.now());
         } catch (Exception e) {
             MiscUtils.getLogger().error("Failed to regenerate age/sex report data — data may be inconsistent", e);
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to regenerate report data");

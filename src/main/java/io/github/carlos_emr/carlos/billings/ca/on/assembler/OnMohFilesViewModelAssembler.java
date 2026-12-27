@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.utility.WebUtils;
 import jakarta.servlet.http.HttpSession;
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -108,12 +109,11 @@ public class OnMohFilesViewModelAssembler {
         OnEdtFolder effectiveFolder = displayFolder != null ? displayFolder : OnEdtFolder.INBOX;
         Optional<String> configuredRoot = effectiveFolder.resolveConfiguredPath();
         String unzipMessage = "";
-        List<MohFileEntryDto> entries = List.of();
 
         if (configuredRoot.isEmpty()) {
             logger.warn("Ontario MOH EDT directory is not configured for {}", effectiveFolder.propertyKey());
             unzipMessage = failureMessageIfUnzipRequested(performUnzip, unzipFileName);
-            return buildViewModel(effectiveFolder, entries, unzipMessage, session);
+            return buildViewModel(effectiveFolder, Optional.empty(), unzipMessage, locale, session);
         }
 
         File configuredDir;
@@ -123,8 +123,8 @@ public class OnMohFilesViewModelAssembler {
         } catch (SecurityException e) {
             logger.error("Invalid Ontario MOH EDT directory configuration for {}: {}",
                     effectiveFolder.folderCode(), LogSafe.exceptionTrace(e));
-            return buildViewModel(effectiveFolder, List.of(),
-                    failureMessageIfUnzipRequested(performUnzip, unzipFileName), session);
+            return buildViewModel(effectiveFolder, Optional.empty(),
+                    failureMessageIfUnzipRequested(performUnzip, unzipFileName), locale, session);
         }
 
         if (performUnzip && unzipFileName != null && !unzipFileName.isBlank()) {
@@ -134,8 +134,8 @@ public class OnMohFilesViewModelAssembler {
                             locale, "billing.moveMohFiles.error.invalidFolder");
         }
 
-        entries = snapshotRegularFiles(configuredDir);
-        return buildViewModel(effectiveFolder, entries, unzipMessage, session);
+        return buildViewModel(
+                effectiveFolder, snapshotRegularFiles(effectiveFolder, configuredDir), unzipMessage, locale, session);
     }
 
     private static String failureMessageIfUnzipRequested(boolean performUnzip, String unzipFileName) {
@@ -179,10 +179,20 @@ public class OnMohFilesViewModelAssembler {
         }
     }
 
-    private List<MohFileEntryDto> snapshotRegularFiles(File configuredDir) {
+    /**
+     * Lists the folder, or returns empty when it could not be read, which is not the same as a folder without files.
+     */
+    private Optional<List<MohFileEntryDto>> snapshotRegularFiles(OnEdtFolder folder, File configuredDir) {
         Path dirPath = configuredDir.toPath();
+        if (Files.notExists(dirPath) && folder != OnEdtFolder.INBOX) {
+            // The first archived, staged or sent file creates these folders. Nothing in CARLOS creates the inbox,
+            // so a missing inbox is a moved or unmounted volume, and ministry reports may be waiting on it.
+            logger.info("Ontario MOH EDT directory for {} does not exist yet", folder.propertyKey());
+            return Optional.of(List.of());
+        }
         if (!Files.isDirectory(dirPath)) {
-            return List.of();
+            logger.error("Ontario MOH EDT directory for {} is missing or not a directory", folder.propertyKey());
+            return Optional.empty();
         }
         List<FileSnapshot> snapshots = new ArrayList<>();
         try (Stream<Path> listing = Files.list(dirPath)) {
@@ -206,9 +216,10 @@ public class OnMohFilesViewModelAssembler {
                             LogSafe.exceptionTrace(e));
                 }
             });
-        } catch (IOException e) {
-            logger.error("Failed listing Ontario MOH directory: {}", LogSafe.exceptionTrace(e));
-            return List.of();
+        } catch (IOException | UncheckedIOException e) {
+            logger.error("Failed listing Ontario MOH EDT directory for {}: {}",
+                    folder.propertyKey(), LogSafe.exceptionTrace(e));
+            return Optional.empty();
         }
 
         snapshots.sort(Comparator.comparing(FileSnapshot::lastModified)
@@ -222,15 +233,20 @@ public class OnMohFilesViewModelAssembler {
             String formattedDate = DATE_FORMATTER.format(snapshot.lastModified().atZone(systemZone));
             results.add(new MohFileEntryDto(snapshot.name(), encoded, formattedDate));
         }
-        return results;
+        return Optional.of(results);
     }
 
     private static OnMohFilesViewModel buildViewModel(
             OnEdtFolder folder,
-            List<MohFileEntryDto> entries,
+            Optional<List<MohFileEntryDto>> listing,
             String unzipMessage,
+            Locale locale,
             HttpSession session) {
-        List<String> errorMessages = popFlashMessages(session, WebUtils.ERROR_MESSAGE_SESSION_KEY);
+        List<String> errorMessages = new ArrayList<>(popFlashMessages(session, WebUtils.ERROR_MESSAGE_SESSION_KEY));
+        if (listing.isEmpty()) {
+            errorMessages.add(OnMohFileTransferService.formatLocalized(
+                    locale, "billing.moveMohFiles.error.folderUnreadable"));
+        }
         List<String> infoMessages = popFlashMessages(session, WebUtils.INFO_MESSAGE_SESSION_KEY);
         return new OnMohFilesViewModel(
                 folder.folderCode(),
@@ -239,7 +255,8 @@ public class OnMohFilesViewModelAssembler {
                 folder == OnEdtFolder.OUTBOX,
                 folder == OnEdtFolder.SENT,
                 folder.directAccessPermitted(),
-                entries,
+                listing.isPresent(),
+                listing.orElse(List.of()),
                 errorMessages,
                 infoMessages,
                 unzipMessage);

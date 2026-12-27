@@ -55,6 +55,7 @@ public final class LegacyNavbarCommands {
             Map.entry(TicklerBlockLoader.BLOCK_ID, "tickler"),
             Map.entry(MeasurementBlockLoader.BLOCK_ID, "measurements"),
             Map.entry(ConsultationBlockLoader.BLOCK_ID, "consultation"),
+            Map.entry(EconsultBlockLoader.BLOCK_ID, "eConsult"),
             Map.entry(FormBlockLoader.BLOCK_ID, "forms"),
             Map.entry(EFormBlockLoader.BLOCK_ID, "eforms"),
             Map.entry(MessengerBlockLoader.BLOCK_ID, "msgs"),

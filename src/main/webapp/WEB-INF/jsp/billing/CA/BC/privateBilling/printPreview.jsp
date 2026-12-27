@@ -70,7 +70,8 @@
          class="no-print d-flex flex-wrap align-items-center gap-3 mb-3 p-2 bg-white border rounded"
          data-list-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/privateBilling/Statements"
          data-preview-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/privateBilling/StatementPreview"
-         data-bill-ids="${carlos:forHtmlAttribute(billIds)}">
+         data-bill-ids="${carlos:forHtmlAttribute(billIds)}"
+         data-provider-id="${carlos:forHtmlAttribute(providerId)}">
         <button id="btnPrintStatements" type="button" class="btn btn-primary btn-sm">Print</button>
         <button id="btnBackToStatements" type="button" class="btn btn-secondary btn-sm">Go Back</button>
         <div class="form-check mb-0">
@@ -82,7 +83,7 @@
         </div>
     </div>
 
-    <c:forEach var="statement" items="${patientBills}">
+    <c:forEach var="statement" items="${patientBills}" varStatus="printed">
         <section class="statement-page">
             <header class="d-flex justify-content-between align-items-start border-bottom pb-2 mb-3">
                 <div>
@@ -142,10 +143,8 @@
                     <th scope="col">Invoice</th>
                     <th scope="col">Date</th>
                     <th scope="col">Practitioner</th>
-                    <th scope="col">GST #</th>
                     <th scope="col">Service Code</th>
                     <th scope="col">Description</th>
-                    <th scope="col" class="text-end">GST Amount</th>
                     <th scope="col" class="text-end">Amount</th>
                     <th scope="col" class="text-end">Received</th>
                 </tr>
@@ -156,10 +155,8 @@
                         <td>${carlos:forHtml(item.billingNo())}</td>
                         <td>${carlos:forHtml(item.billingDate())}</td>
                         <td>${carlos:forHtml(item.practitionerName())}</td>
-                        <td>${carlos:forHtml(item.gstNo())}</td>
                         <td>${carlos:forHtml(item.serviceCode())}</td>
                         <td>${carlos:forHtml(item.description())}</td>
-                        <td class="text-end"><fmt:formatNumber value="${item.gstAmount()}" type="currency"/></td>
                         <td class="text-end"><fmt:formatNumber value="${item.amount()}" type="currency"/></td>
                         <td class="text-end"><fmt:formatNumber value="${item.received()}" type="currency"/></td>
                     </tr>
@@ -197,14 +194,6 @@
                     <table class="table table-sm table-borderless mb-0">
                         <tbody>
                         <tr>
-                            <th scope="row" class="text-end">Subtotal:</th>
-                            <td class="text-end"><fmt:formatNumber value="${statement.totals().subtotal()}" type="currency"/></td>
-                        </tr>
-                        <tr>
-                            <th scope="row" class="text-end">Total GST:</th>
-                            <td class="text-end"><fmt:formatNumber value="${statement.totals().totalGst()}" type="currency"/></td>
-                        </tr>
-                        <tr>
                             <th scope="row" class="text-end">Total:</th>
                             <td class="text-end"><fmt:formatNumber value="${statement.totals().grandTotal()}" type="currency"/></td>
                         </tr>
@@ -216,18 +205,27 @@
                             <th scope="row" class="text-end">Refunds:</th>
                             <td class="text-end"><fmt:formatNumber value="${statement.totals().refunds()}" type="currency"/></td>
                         </tr>
+                        <c:if test="${statement.totals().adjustments().signum() ne 0}">
+                        <tr>
+                            <th scope="row" class="text-end"><fmt:message key="billing.bc.invoice.adjustments"/></th>
+                            <td class="text-end"><fmt:formatNumber value="${statement.totals().adjustments()}" type="currency"/></td>
+                        </tr>
+                        </c:if>
                         <tr class="border-top fw-bold">
                             <th scope="row" class="text-end">Balance:</th>
                             <td class="text-end"><fmt:formatNumber value="${statement.totals().balance()}" type="currency"/></td>
                         </tr>
                         </tbody>
                     </table>
+                    <%-- GST is added to the stored amount of a taxable service and is not kept apart from it, so
+                         the statement can only say that it is included. --%>
+                    <div class="small text-end"><fmt:message key="billing.bc.privateStatement.amountsIncludeGst"/></div>
                 </div>
             </div>
 
             <div class="mb-3">
-                <label class="form-label fw-semibold small" for="comment_${carlos:forHtmlAttribute(statement.demographicNo())}">Comments</label>
-                <textarea id="comment_${carlos:forHtmlAttribute(statement.demographicNo())}"
+                <label class="form-label fw-semibold small" for="comment_${printed.count}">Comments</label>
+                <textarea id="comment_${printed.count}"
                           class="form-control form-control-sm"
                           rows="2"></textarea>
             </div>
@@ -238,6 +236,7 @@
         </section>
     </c:forEach>
 </div>
+<script src="${pageContext.request.contextPath}/share/javascript/carlosCsrfForm.js"></script>
 <script src="${pageContext.request.contextPath}/js/bc-private-billing-statements.js"></script>
 </body>
 </html>

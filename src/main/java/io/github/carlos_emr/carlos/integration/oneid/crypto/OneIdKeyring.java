@@ -25,10 +25,11 @@ package io.github.carlos_emr.carlos.integration.oneid.crypto;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeMap;
@@ -42,6 +43,10 @@ import java.util.TreeSet;
  * {@link #currentKeyId()}. {@link #toString()} reports only key identifiers and never exposes raw
  * key material.</p>
  *
+ * <p>A clinic that starts with the derived key and sets a key file later has data sealed under the
+ * derived key {@code 1}. {@link #withDerivedKeyForReading} keeps that key for reading, beside a key
+ * {@code 1} of the file's own.</p>
+ *
  * @since 2026-12-05
  */
 public final class OneIdKeyring {
@@ -51,8 +56,13 @@ public final class OneIdKeyring {
 
     private static final String KEY_ALGORITHM = "AES";
 
+    /** The identifier of the key derived from the application secret. */
+    private static final int DERIVED_KEY_ID = 1;
+
     private final int currentKeyId;
     private final SortedMap<Integer, SecretKey> keys;
+    /** The derived key {@code 1} of the time before the key file; {@code null} when there is none. */
+    private final SecretKey derivedKeyForReading;
 
     /**
      * Constructs an immutable keyring from numbered 32-byte AES keys.
@@ -63,6 +73,10 @@ public final class OneIdKeyring {
      *                                  not 32 bytes, or {@code currentKeyId} is absent
      */
     public OneIdKeyring(int currentKeyId, Map<Integer, byte[]> keyMaterial) {
+        this(currentKeyId, keyMaterial, null);
+    }
+
+    private OneIdKeyring(int currentKeyId, Map<Integer, byte[]> keyMaterial, SecretKey derivedKeyForReading) {
         if (keyMaterial == null || keyMaterial.isEmpty()) {
             throw new IllegalArgumentException("ONE ID keyring must contain at least one key");
         }
@@ -85,6 +99,7 @@ public final class OneIdKeyring {
         }
         this.currentKeyId = currentKeyId;
         this.keys = Collections.unmodifiableSortedMap(copy);
+        this.derivedKeyForReading = derivedKeyForReading;
     }
 
     /**
@@ -97,7 +112,24 @@ public final class OneIdKeyring {
     public static OneIdKeyring fromDerivedMasterKey(String applicationSecretKey) {
         byte[] derived = OneIdKeyDerivation.deriveDefaultKey1(applicationSecretKey);
         try {
-            return new OneIdKeyring(1, Map.of(1, derived));
+            return new OneIdKeyring(DERIVED_KEY_ID, Map.of(DERIVED_KEY_ID, derived));
+        } finally {
+            Arrays.fill(derived, (byte) 0);
+        }
+    }
+
+    /**
+     * Returns this keyring with the key derived from {@code encryption.util.secret.key} added for
+     * reading what was sealed before the key file was set. It never seals, and it is not one of
+     * {@link #keyIds()}.
+     *
+     * @param applicationSecretKey String value of {@code encryption.util.secret.key}
+     * @return OneIdKeyring the same numbered keys, and the derived key for reading
+     */
+    OneIdKeyring withDerivedKeyForReading(String applicationSecretKey) {
+        byte[] derived = OneIdKeyDerivation.deriveDefaultKey1(applicationSecretKey);
+        try {
+            return copyWith(currentKeyId, new SecretKeySpec(derived, KEY_ALGORITHM), null);
         } finally {
             Arrays.fill(derived, (byte) 0);
         }
@@ -127,13 +159,18 @@ public final class OneIdKeyring {
      * @return OneIdKeyring rotated keyring
      */
     public OneIdKeyring withRotatedCurrentKey(int nextKeyId, SecureRandom random) {
+        return copyWith(nextKeyId, derivedKeyForReading, random);
+    }
+
+    /** These numbered keys, with a new one from {@code random} when {@code nextKeyId} is not among them. */
+    private OneIdKeyring copyWith(int nextKeyId, SecretKey derivedKey, SecureRandom random) {
         TreeMap<Integer, byte[]> material = new TreeMap<>();
         try {
             for (Map.Entry<Integer, SecretKey> entry : keys.entrySet()) {
                 material.put(entry.getKey(), entry.getValue().getEncoded());
             }
             material.computeIfAbsent(nextKeyId, id -> randomKeyBytes(random));
-            return new OneIdKeyring(nextKeyId, material);
+            return new OneIdKeyring(nextKeyId, material, derivedKey);
         } finally {
             material.values().forEach(bytes -> Arrays.fill(bytes, (byte) 0));
         }
@@ -167,13 +204,21 @@ public final class OneIdKeyring {
     }
 
     /**
-     * Looks up a retained key by identifier.
+     * Returns the keys an envelope with this identifier can have been sealed with, in the order to
+     * try them. Only identifier {@code 1} can have two: the key file's own and the derived one.
      *
      * @param keyId int positive key identifier from an envelope header
-     * @return Optional&lt;SecretKey&gt; matching key if present
+     * @return List&lt;SecretKey&gt; the keys to try; empty when the identifier is unknown
      */
-    Optional<SecretKey> key(int keyId) {
-        return Optional.ofNullable(keys.get(keyId));
+    List<SecretKey> keysToRead(int keyId) {
+        List<SecretKey> candidates = new ArrayList<>(2);
+        if (keys.containsKey(keyId)) {
+            candidates.add(keys.get(keyId));
+        }
+        if (keyId == DERIVED_KEY_ID && derivedKeyForReading != null) {
+            candidates.add(derivedKeyForReading);
+        }
+        return candidates;
     }
 
     private static byte[] randomKeyBytes(SecureRandom random) {

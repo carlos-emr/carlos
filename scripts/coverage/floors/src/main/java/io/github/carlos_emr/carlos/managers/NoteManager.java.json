@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/NoteManager.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 106,
+    "executableLines": 104,
     "lines": 94.34,
     "instructions": 97.16,
     "branches": 77.42,
-    "sourceBlob": "d9af4ce77d188987ba7ab140894c41763aac1180"
+    "sourceBlob": "aee2f070d63605b82806db83b52cd66e22b45886"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

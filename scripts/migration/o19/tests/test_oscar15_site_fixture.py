@@ -409,10 +409,12 @@ class TestTheExpectedSetIsReplacedWhole(unittest.TestCase):
         self.write_set(self.expected, "new")
         name = "adaptation-ledger.txt"
         (self.expected / name).write_text("manifest o19map-13+11e82b0d, province on\n")
-        for version, province, expected in (("o19map-14+4cf499e6", "on", 0),
-                                             ("o19map-14+6931ec59", "on", 1),
+        for version, province, expected in (("o19map-14+facf14e0", "on", 0),
                                              ("o19map-13+11e82b0d", "on", 1),
-                                             ("o19map-14+4cf499e6", "bc", 1)):
+                                             ("o19map-14+410dc7ca", "on", 1),
+                                             ("o19map-14+4cf499e6", "on", 1),
+                                             ("o19map-14+6931ec59", "on", 1),
+                                             ("o19map-14+facf14e0", "bc", 1)):
             (self.out / name).write_text(f"manifest {version}, province {province}\n")
             self.assertEqual(self.quietly(self.reproduce.check_expected, self.out)[0], expected)
 

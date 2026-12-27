@@ -132,6 +132,11 @@ migration/
            V1.0.59.111__widen_chart_copies_of_forms.sql
            V1.0.59.112__widen_form_texts_to_oscar_19_lengths.sql
            V1.0.59.114__smart_fhir_common_foundation.sql
+           V1.0.59.118__separate_independent_hrm_reports.sql
+           V1.0.59.120__date_cdl_reports_from_their_message.sql
+           V1.0.59.122__mark_automatic_eform_follow_ups.sql
+           V1.0.59.123__widen_eform_value_names.sql
+           V1.0.59.125__use_numeric_rules_for_gad7_and_crl.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -153,6 +158,14 @@ migration/
            V1.0.59.94__on_performance_indexes_round2.sql
            V1.0.59.101__preserve_labreq07_order_fields.sql
            V1.0.59.103__preserve_antenatal_2020_history.sql
+           V1.0.59.115__keep_ereferral_corrections_and_message_identity.sql
+           V1.0.59.116__store_ereferral_appointments.sql
+           V1.0.59.117__recognise_replaced_hrm_files.sql
+           V1.0.59.119__record_when_ereferral_content_was_applied.sql
+           V1.0.59.121__track_late_ereferral_answers.sql
+           V1.0.59.127__index_oneid_token_cleanup_by_login.sql
+           V1.0.59.128__raise_olis_answer_limit.sql
+           V1.0.59.129__record_for_whom_olis_was_asked.sql
   bc/      V1.0.1__bc_schema.sql            # British Columbia-only tables (structure)
            V1.0.2__bc_data.sql              # British Columbia reference data (rows)
            V1.0.6__restore_live_legacy_bc_tables_and_reference_data.sql
@@ -167,10 +180,12 @@ migration/
            V1.0.59.95__bc_performance_indexes_round2.sql
            V1.0.59.109__widen_birth_types_of_antenatal_2003.sql
            V1.0.59.113__preserve_bc_rourke_2009_history.sql
+           V1.0.59.124__preserve_bc_history_payment_amount.sql
+           V1.0.59.126__grant_system_provider_ticklers.sql
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.114`.
+`V1.0.3` onward is a forward delta. The highest migration in this branch is `on/V1.0.59.129`.
 Allocate new migration versions in merge order. PR #6291 (MCEDT credentials) must renumber any
 unpublished versions below the release tip before merging.
 Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
@@ -231,7 +246,8 @@ only for a unique, nonzero numeric match. Review zero and ambiguous references m
 For example, MariaDB stores both `4E2` and `00400` as the integer `400`. If both providers
 exist, the migration leaves the reference as `400` for manual reconciliation.
 
-The thirteen unreleased native form migrations are `V1.0.59.100` to `V1.0.59.112` (109 for BC only). Discard and rebuild
+The fourteen native form migrations run from `V1.0.59.100` to `V1.0.59.113`.
+Versions 101 and 103 apply only to Ontario, and 109 and 113 only to BC. Discard and rebuild
 disposable trial databases that used an earlier draft numbering, and those that ran `V1.0.59.100`
 before `common/V1.0.59.81` and `bc/V1.0.59.84` arrived from the release line. Never repair a live
 migration history to accept a different script at an existing version.
@@ -356,10 +372,46 @@ and restore the session's previous values even when they fail. `common/V1.0.59.1
 `ALLOW_INVALID_DATES,NO_AUTO_VALUE_ON_ZERO`, and `on/V1.0.59.101` restores `sql_mode` inside an exit handler.
 The rows that are stored fit as before.
 
+`bc/V1.0.59.113` preserves all 288 additional flags of the BC edition of `formRourke2009`
+on the standard 1,227-column table. Added columns are nullable so missing answers stay distinct
+from explicit zeros. Review other table layouts before importing.
+
 The common SMART foundation follows BC's Rourke history migration at `V1.0.59.113`.
 Use `common/V1.0.59.114` and follow the [SMART upgrade preflight](../../../docs/plans/smart-fhir-7484.md#ontario-upgrade-preflight).
 Rebuild disposable databases that applied the unpublished `V1.0.59.96` draft.
-The next available version is `V1.0.59.115`.
+
+`on/V1.0.59.115` keeps a partner's correction beside the referral until a clinician decides on it,
+records which sender a message ID belongs to, and compares partner-chosen IDs exactly.
+`on/V1.0.59.116` stores the appointments a partner reports for an eReferral.
+`on/V1.0.59.117` records the size and time of HRM files to detect a replaced file.
+`common/V1.0.59.118` marks an HRM report that shares its number with a different report of the
+patient, in an invisible column for the same reason as `V1.0.59.74`.
+`on/V1.0.59.119` records when an eReferral's current content was applied, so that a clinician
+can tell when a pending correction is older than that content.
+`common/V1.0.59.120` gives undated CDL reports the date in their stored message so corrected
+versions are linked.
+`on/V1.0.59.121` keeps a late request to see a patient visible without changing the order of
+the specialist's answers.
+`common/V1.0.59.122` marks automatic eForm follow-up attachments so a manual tickler cannot
+suppress a reminder.
+
+`common/V1.0.59.123` widens the field name of a stored eForm answer (`eform_values.var_name`)
+from 30 to 255 characters (#6913). Names truncated before the upgrade cannot be recovered.
+`bc/V1.0.59.124` widens the payment column of the BC billing history to ten characters so
+a debit or refund keeps its cents beside the minus sign.
+`common/V1.0.59.125` gives the measurement types GAD7 and CRL the numeric rules their
+seeded rule IDs never named. Run `python3 scripts/test-measurement-validation-migration.py`
+like the regressions below to check both provinces' seed rows.
+`bc/V1.0.59.126` grants the system provider `-1` the tickler right its chronic-disease reminders need.
+`on/V1.0.59.127` indexes the ONE ID token clean-up queue by login so a password change does
+not wait for another user's token.
+`on/V1.0.59.128` raises the OLIS answer limit from 4 to 10 MiB, including for clinics that
+still have the former default, and clears page pointers that polling no longer uses between runs.
+`on/V1.0.59.129` records in the OLIS transaction log which practitioner requested the query.
+
+`V1.0.59.96` through `V1.0.59.99` remain unused because the native form migrations merged first.
+Rebuild disposable databases that ran the draft migrations from PR #7555 before their renumbering.
+The next available version is `V1.0.59.130`.
 
 Verify a backup before upgrading. Keep the service stopped if the conversion fails.
 Check `sudo carlos-ctl db-info`, fix the cause and confirm that only the failed

@@ -1111,7 +1111,7 @@ class ResponseSanitizationFilterUnitTest {
             String body = response.getContentAsString();
             assertThat(body).contains("replacement é 漢 🙂").doesNotContain("STALE");
             if (html && newWriter) {
-                assertThat(body).containsOnlyOnce("src=\"/carlos/share/javascript/logoutBroadcast.js\"");
+                assertThat(body).containsOnlyOnce("src=\"/carlos/share/javascript/logoutBroadcast.js?v=");
                 assertThat(body.split("src=\"/carlos/csrfguard\"", -1)).hasSize(includeCsrf ? 2 : 1);
             } else {
                 assertThat(body).isEqualTo(replacement);

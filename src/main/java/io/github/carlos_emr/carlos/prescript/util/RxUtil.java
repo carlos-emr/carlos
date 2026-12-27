@@ -1814,6 +1814,12 @@ public class RxUtil {
         // Deliberate compatibility no-op: staged prescriptions contain clinical information.
     }
 
+    /**
+     * Fills a new card that has no earlier prescription to copy from.
+     *
+     * @param defaultQuantity the prescriber's own default quantity; passed in because a value kept
+     *                        here would be shared by every prescriber on the server
+     */
     public static void setDefaultSpecialQuantityRepeat(RxPrescriptionData.Prescription rx, String defaultQuantity) {
 
         String defaultRx = RxSettings.get("default_instruction");
@@ -1955,6 +1961,12 @@ public class RxUtil {
         return s.trim();
     }
 
+    /**
+     * Fills a new card from the prescriber's latest prescription of the same drug for this patient, or
+     * from the defaults when there is none.
+     *
+     * @param defaultQuantity the prescriber's own default quantity
+     */
     public static void setSpecialQuantityRepeat(RxPrescriptionData.Prescription rx, String defaultQuantity) {
         DrugDao dao = (DrugDao) SpringUtils.getBean(DrugDao.class);
         Drug previous = findPreviousDrug(dao, rx);

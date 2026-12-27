@@ -37,7 +37,11 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.util.StringBuilderUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class EFormBase {
     protected final String imageMarker = "${oscar_image_path}";
@@ -109,17 +113,43 @@ public class EFormBase {
         formHtml = EFormAssetReferences.normalizeBareAssetReferences(
                 EFormAssetReferences.foldLiteralMarkerLeadingSlash(formHtml));
         String output = contextPath + "/eform/displayImage?imagefile=";
+        List<int[]> scriptTexts = scriptTexts(formHtml);
         StringBuilder html = new StringBuilder(formHtml);
         int pointer = StringBuilderUtils.indexOfIgnoreCase(html, imageMarker, 0);
         while (pointer >= 0) {
             // Read the delimiter before rewriting: once the prefix is substituted it contains its
             // own '=' and '?', so the opening quote can no longer be found by scanning backwards.
             char openingDelimiter = pointer > 0 ? html.charAt(pointer - 1) : '\0';
+            // Every change so far lies before this marker, so its place in the authored form follows from the length.
+            int authored = pointer - (html.length() - formHtml.length());
+            boolean inScript = scriptTexts.stream().anyMatch(text -> text[0] <= authored && authored < text[1]);
             html = html.replace(pointer, pointer + imageMarker.length(), output);
-            encodeUrlHostileFileNameCharacters(html, pointer + output.length(), openingDelimiter);
+            encodeUrlHostileFileNameCharacters(html, pointer + output.length(), openingDelimiter, inScript);
             pointer = StringBuilderUtils.indexOfIgnoreCase(html, imageMarker, 0);
         }
         formHtml = html.toString();
+    }
+
+    /** A script element's start tag. A quoted attribute value may hold a {@code >}. */
+    private static final Pattern SCRIPT_START_TAG = Pattern.compile(
+            "<script(?=[\\s/>])(?:[^>\"']++|\"[^\"]*+\"|'[^']*+')*+>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SCRIPT_END_TAG = Pattern.compile("</script[\\s/>]", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * Where the program text of the script elements lies, as {@code {start, end}} pairs in document order. The
+     * attributes of a script's own tag are not part of it, and a script element that program text writes into the
+     * page does not start another one.
+     */
+    private static List<int[]> scriptTexts(String html) {
+        List<int[]> texts = new ArrayList<>();
+        Matcher startTag = SCRIPT_START_TAG.matcher(html);
+        Matcher endTag = SCRIPT_END_TAG.matcher(html);
+        int from = 0;
+        while (startTag.find(from)) {
+            from = endTag.find(startTag.end()) ? endTag.start() : html.length();
+            texts.add(new int[] {startTag.end(), from});
+        }
+        return texts;
     }
 
     /**
@@ -146,6 +176,10 @@ public class EFormBase {
      */
     private static final String URL_HOSTILE_FILENAME_CHARACTERS = "[]{}|\\^ ()";
 
+    /** A quote or angle bracket written as a character reference, escaped once or more often. */
+    private static final Pattern ESCAPED_DELIMITER = Pattern.compile(
+            "&(?:amp;)*+(?:quot|apos|lt|gt|#0*+(?:34|39|60|62)|#x0*+(?:22|27|3c|3e));", Pattern.CASE_INSENSITIVE);
+
     /**
      * Percent-encodes {@link #URL_HOSTILE_FILENAME_CHARACTERS} in the filename that follows a
      * just-substituted {@code imagefile=} prefix, in place.
@@ -158,28 +192,39 @@ public class EFormBase {
      *   <li><strong>Unquoted</strong> ({@code url(${oscar_image_path}bg.png)}) — the first quote,
      *       {@code >}, {@code )} or whitespace ends it. The {@code )} case matters for
      *       {@code style="background-image:url(…)"}, where encoding the closing paren would
-     *       corrupt the CSS.</li>
+     *       corrupt the CSS. A quote or angle bracket that is itself escaped ends it too: a saved
+     *       letter is markup held in a text box ({@code &amp;lt;img src=&amp;quot;${oscar_image_path}logo.png&amp;quot;}),
+     *       and what follows its picture is the letter's own text.</li>
+     *   <li><strong>In program text</strong>, any quote or backtick ends it. Forms add the filename at
+     *       runtime ({@code '${oscar_image_path}' + name}), also inside markup they write
+     *       ({@code "<img src='${oscar_image_path}" + name + "'>"}): there the quote that ends the
+     *       string literal is not the one before the marker, and what follows is code. A name spelled
+     *       out in full is still encoded.</li>
      * </ul>
      *
-     * <p>The marker also appears in comments and in JavaScript string literals, where forms
-     * concatenate the filename on at runtime ({@code '${oscar_image_path}' + name}). There the
-     * closing quote immediately follows the prefix, so the scan stops at once and nothing is
-     * rewritten.</p>
+     * <p>Two things end the name everywhere, because neither is part of it: a backslash that escapes a
+     * quote ({@code \"}; encoded, it would no longer escape the quote and the script would not
+     * parse), and <code>${</code>, which starts another marker or a template literal's expression. In
+     * program text every backslash starts an escape, also the first of several before a quote.</p>
      *
      * @param html             the document being rewritten
      * @param start            index just past the substituted prefix, where the filename begins
      * @param openingDelimiter the character immediately before the marker, or {@code '\0'} if the
      *                         marker began the document
+     * @param inScript         whether the marker is in the program text of a script element
      */
     private static void encodeUrlHostileFileNameCharacters(
-            StringBuilder html, int start, char openingDelimiter) {
-        boolean quoted = openingDelimiter == '"' || openingDelimiter == '\'';
+            StringBuilder html, int start, char openingDelimiter, boolean inScript) {
+        boolean quoted = isQuote(openingDelimiter, inScript);
         for (int index = start; index < html.length(); index++) {
             char current = html.charAt(index);
-            boolean atEnd = quoted
-                    ? current == openingDelimiter
-                    : current == '"' || current == '\'' || current == '>' || current == ')'
-                            || Character.isWhitespace(current);
+            char next = index + 1 < html.length() ? html.charAt(index + 1) : '\0';
+            boolean closes = quoted && !inScript ? current == openingDelimiter : isQuote(current, inScript);
+            boolean atEnd = closes
+                    || (current == '\\' && (inScript || isQuote(next, false)))
+                    || (current == '$' && next == '{')
+                    || (!quoted && (current == '>' || current == ')' || Character.isWhitespace(current)
+                            || (current == '&' && ESCAPED_DELIMITER.matcher(html).region(index, html.length()).lookingAt())));
             if (atEnd) {
                 return;
             }
@@ -189,6 +234,11 @@ public class EFormBase {
                 index += encoded.length() - 1;
             }
         }
+    }
+
+    /** Whether a character opens and closes a value: an HTML quote, or in program text also a backtick. */
+    private static boolean isQuote(char character, boolean inScript) {
+        return character == '"' || character == '\'' || (inScript && character == '`');
     }
 
     //------------getters/setters----

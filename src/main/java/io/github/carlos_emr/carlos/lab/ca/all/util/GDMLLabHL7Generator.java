@@ -125,14 +125,14 @@ public class GDMLLabHL7Generator {
 		String accession = safeWithDefault(lab.getAccession(), "LAB" + System.currentTimeMillis());
 
 		sb.append("PID|1|")
-			.append(safe(lab.getHin())).append("^FW^ON")  // PID-2 = HIN^FW^ON (External ID)
-			.append("|").append(accession)  // PID-3 = ACCESSION (Internal ID)
-			.append("||").append(safeUpper(lab.getLastName()))  // PID-4 empty, PID-5 starts with name
-			.append("^").append(safeUpper(lab.getFirstName()))
+			.append(escapeText(lab.getHin())).append("^FW^ON")  // PID-2 = HIN^FW^ON (External ID)
+			.append("|").append(escapeText(accession))  // PID-3 = ACCESSION (Internal ID)
+			.append("||").append(escapeText(safeUpper(lab.getLastName())))  // PID-4 empty, PID-5 starts with name
+			.append("^").append(escapeText(safeUpper(lab.getFirstName())))
 			.append("^")  // Middle name placeholder (empty) - PID-5-3
-			.append("||").append(formatDate(lab.getDob())).append("|").append(lab.getSex())  // PID-7, PID-8
+			.append("||").append(formatDate(lab.getDob())).append("|").append(escapeText(lab.getSex()))  // PID-7, PID-8
 			.append("|||^^^^||")  // PID-9, PID-10, PID-11, PID-12
-			.append(safe(lab.getPhone()))  // PID-13 = HOME phone
+			.append(escapeText(lab.getPhone()))  // PID-13 = HOME phone
 			.append("\n");
 	}
 
@@ -162,7 +162,7 @@ public class GDMLLabHL7Generator {
 					// ZDR format: ZDR|||billingNum|givenName^familyName^middleName
 					// Field 3 = billing number (for getDocNums()), Field 4 = name (for getCCDocs())
 					// Note: Currently we don't capture CC billing numbers from the form, so field 3 is empty
-					sb.append("ZDR||||").append(name.givenName).append("^").append(name.familyName).append("^\n");
+					sb.append("ZDR||||").append(escapeText(name.givenName)).append("^").append(escapeText(name.familyName)).append("^\n");
 				}
 			}
 		}
@@ -188,18 +188,18 @@ public class GDMLLabHL7Generator {
 	private static void buildOBR(StringBuilder sb, Lab lab) {
 		LabTest firstTest = lab.getTests().get(0);
 		String testDateTime = formatShortDateTime(firstTest.getDate());
-		String testCode = safeWithDefault(firstTest.getCode(), "253");
-		String testName = safeWithDefault(firstTest.getName(), "LABORATORY");
+		String testCode = escapeText(safeWithDefault(firstTest.getCode(), "253"));
+		String testName = escapeText(safeWithDefault(firstTest.getName(), "LABORATORY").toUpperCase());
 
 		sb.append("OBR|1|||")
-			.append(testCode).append("^").append(testName.toUpperCase())
-			.append("^L").append(testCode).append("A^").append(testName.toUpperCase())
+			.append(testCode).append("^").append(testName)
+			.append("^L").append(testCode).append("A^").append(testName)
 			.append("|R|").append(testDateTime).append("|").append(testDateTime)
 			.append("||0000||N|||||")
 			// OBR-16: Ordering Provider in XCN format
-			.append(safeWithDefault(lab.getBillingNo(), "00000"))  // XCN-1: ID
-			.append("^").append(safeUpper(lab.getProviderLastName()))  // XCN-2: Family Name
-			.append("^").append(safeUpper(lab.getProviderFirstName()))  // XCN-3: Given Name
+			.append(escapeText(safeWithDefault(lab.getBillingNo(), "00000")))  // XCN-1: ID
+			.append("^").append(escapeText(safeUpper(lab.getProviderLastName())))  // XCN-2: Family Name
+			.append("^").append(escapeText(safeUpper(lab.getProviderFirstName())))  // XCN-3: Given Name
 			.append("^")  // XCN-4: Middle (empty)
 			.append("^")  // XCN-5: Suffix (empty)
 			.append("^")  // XCN-6: Prefix (empty - could be "DR." if needed)
@@ -257,7 +257,7 @@ public class GDMLLabHL7Generator {
 	 */
 	private static String buildObxIdentifier(LabTest test, String defaultCode, int testCounter) {
 		String code = safeWithDefault(test.getCode(), defaultCode);
-		return code + "&" + (20 + testCounter) + "^" + safeUpper(test.getName());
+		return escapeText(code) + "&" + (20 + testCounter) + "^" + escapeText(safeUpper(test.getName()));
 	}
 
 	/**
@@ -265,8 +265,8 @@ public class GDMLLabHL7Generator {
 	 *
 	 * The appended OBX sets OBX-1 to the provided set ID, OBX-2 to the value type, OBX-3 to the identifier,
 	 * OBX-4 to "1", OBX-5 to the test value, OBX-6 to the unit, OBX-7 to the reference range, OBX-8 to the test flag
-	 * (defaults to "N"), OBX-11 to the test status (defaults to "F"), OBX-13 to the blocked status, and leaves other
-	 * fields as empty placeholders; the segment is terminated with a newline.
+	 * (empty when none was chosen), OBX-11 to the test status (defaults to "F"), OBX-13 to the blocked status, and
+	 * leaves other fields as empty placeholders; the segment is terminated with a newline.
 	 *
 	 * @param sb the StringBuilder to append the OBX segment to
 	 * @param testCounter the sequence number to use for OBX-1 (set ID)
@@ -277,16 +277,16 @@ public class GDMLLabHL7Generator {
 	 */
 	private static void appendObx(StringBuilder sb, int testCounter, String valueType, String identifier, LabTest test, String refRange) {
 		sb.append("OBX|").append(testCounter).append("|") // OBX-1
-			.append(valueType).append("|") // OBX-2
+			.append(escapeText(valueType)).append("|") // OBX-2
 			.append(identifier).append("|") // OBX-3
 			.append("1|") // OBX-4
-			.append(safe(test.getCodeValue())).append("|") // OBX-5
-			.append(safe(test.getCodeUnit())).append("|") // OBX-6
+			.append(escapeText(test.getCodeValue())).append("|") // OBX-5
+			.append(escapeText(test.getCodeUnit())).append("|") // OBX-6
 			.append(refRange).append("|") // OBX-7
-			.append(safeWithDefault(test.getFlag(), "N")).append("|") // OBX-8
+			.append(escapeText(test.getFlag())).append("|") // OBX-8: no default, N would say "judged normal"
 			.append("|")  // OBX-9
 			.append("|")  // OBX-10
-			.append(safeWithDefault(test.getStat(), "F")).append("|") // OBX-11
+			.append(escapeText(safeWithDefault(test.getStat(), "F"))).append("|") // OBX-11
 			.append("|")  // OBX-12
 			.append(getBlockedStatus(test)).append("|") // OBX-13
 			.append("|")  // OBX-14
@@ -295,16 +295,16 @@ public class GDMLLabHL7Generator {
 	}
 
 	/**
-	 * Appends an NTE segment containing the test notes to the given StringBuilder if notes are present.
+	 * Appends one NTE segment for each line of the test notes to the given StringBuilder.
 	 *
-	 * The segment is formatted as: NTE|||{notes}\n. If the test has no notes (null or empty), nothing is appended.
+	 * Each segment is formatted as: NTE|||{line}\n. If the test has no notes, nothing is appended.
 	 *
-	 * @param sb the StringBuilder to append the NTE segment to
-	 * @param test the LabTest whose notes will be written into the NTE segment
+	 * @param sb the StringBuilder to append the NTE segments to
+	 * @param test the LabTest whose notes will be written into the NTE segments
 	 */
 	private static void appendNteIfPresent(StringBuilder sb, LabTest test) {
-		if (test.getNotes() != null && !test.getNotes().isEmpty()) {
-			sb.append("NTE|||").append(test.getNotes()).append("\n");
+		for (String line : noteLines(test.getNotes())) {
+			sb.append("NTE|||").append(escapeText(line)).append("\n");
 		}
 	}
 
@@ -323,8 +323,8 @@ public class GDMLLabHL7Generator {
 		if (test.getRefRangeLow() != null && !test.getRefRangeLow().isEmpty()
 				&& test.getRefRangeHigh() != null && !test.getRefRangeHigh().isEmpty()) {
 			// Build format: low-high^low - high (with space around dash in formatted part)
-			String low = test.getRefRangeLow();
-			String high = test.getRefRangeHigh();
+			String low = escapeText(test.getRefRangeLow());
+			String high = escapeText(test.getRefRangeHigh());
 			return low + "-" + high + "^" + low + " - " + high;
 		} else if (test.getRefRangeText() != null && !test.getRefRangeText().isEmpty()) {
 			// If only text provided, try to parse it or use as second component
@@ -333,14 +333,14 @@ public class GDMLLabHL7Generator {
 			if (text.contains(" - ")) {
 				String[] parts = text.split(" - ");
 				if (parts.length == 2) {
-					return parts[0].trim() + "-" + parts[1].trim() + "^" + text;
+					return escapeText(parts[0].trim()) + "-" + escapeText(parts[1].trim()) + "^" + escapeText(text);
 				} else {
 					// Can't parse, use as-is (not ideal but better than nothing)
-					return text;
+					return escapeText(text);
 				}
 			} else {
 				// Single value or non-standard format, use as-is
-				return text;
+				return escapeText(text);
 			}
 		}
 		return "";

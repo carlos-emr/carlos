@@ -139,10 +139,13 @@ class EFormBrowserRenderPageServletUnitTest extends CarlosUnitTestBase {
             assertThat(response.getHeader("Referrer-Policy")).isEqualTo("no-referrer");
             assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
             assertThat(response.getHeader("Content-Security-Policy"))
-                    .contains("frame-src 'none'")
                     .contains("child-src 'none'")
                     .contains("worker-src 'none'")
                     .contains("connect-src http://localhost:8080/carlos/EFormApCacheForPdfGenerationServlet");
+            // A form may frame a page of the eForm image folder, and nothing else on this server.
+            assertThat(response.getHeader("Content-Security-Policy").split("; "))
+                    .filteredOn(directive -> directive.startsWith("frame-src "))
+                    .containsExactly("frame-src http://localhost:8080/carlos/EFormImageViewForPdfGenerationServlet");
             assertThat(response.getContentAsString())
                     .contains("window.__carlosEformPdfRender=true;")
                     .contains("/carlos/eform/eform-runtime-compat.js");
@@ -194,6 +197,29 @@ class EFormBrowserRenderPageServletUnitTest extends CarlosUnitTestBase {
 
         assertThat(EFormBrowserRenderPageServlet.buildLoopbackConnectSource(nonLoopbackLocal, ""))
                 .isEqualTo("'none'");
+    }
+
+    @Test
+    void shouldAllowNoFrame_whenRequestHasNoLoopbackAddress() throws Exception {
+        EFormData data = savedEForm(502, 1001, "999998", null, "<html><body><p>Hello</p></body></html>");
+        when(eFormDataDao.find(Integer.valueOf(502))).thenReturn(data);
+        when(eFormValueDao.findByFormDataId(502)).thenReturn(List.of());
+        try (EFormRenderTokenService.RenderLease lease =
+                EFormRenderTokenService.getInstance().lease(502, "999998")) {
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/EFormViewForPdfGenerationServlet");
+            request.setContextPath("/carlos");
+            request.setRemoteAddr("127.0.0.1");
+            request.setServerName("clinic.example.invalid");
+            request.setParameter("browserRender", "true");
+            request.setParameter("fdid", "502");
+            request.setParameter(EFormBrowserRenderPageServlet.RENDER_TOKEN_PARAM, lease.token().queryValue());
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            servlet.doGet(request, response);
+
+            assertThat(response.getHeader("Content-Security-Policy").split("; "))
+                    .contains("frame-src 'none'", "connect-src 'none'");
+        }
     }
 
     @Test

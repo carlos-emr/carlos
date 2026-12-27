@@ -274,6 +274,25 @@ class ScheduleTemplateComposerUnitTest {
     }
 
     @Test
+    @DisplayName("a working day is at the site the schedule was set up for, and a day not worked at none")
+    void shouldReadTheSite_ofAWorkingDayOnly() {
+        ScheduleDate worked = day('1', "FAKE Day");
+        worked.setReason(" FAKE Annex ");
+        ScheduleDate away = day('0', "FAKE Day");
+        away.setReason("FAKE Annex");
+        ScheduleDate plain = day('1', "FAKE Day");
+        plain.setReason(" ");
+        when(scheduleDateDao.findByProviderNoAndDate(SELF, ScheduleWallClock.date(TODAY))).thenReturn(worked);
+        when(scheduleDateDao.findByProviderNoAndDate(SELF, ScheduleWallClock.date(TODAY.plusDays(1)))).thenReturn(away);
+        when(scheduleDateDao.findByProviderNoAndDate(SELF, ScheduleWallClock.date(TODAY.plusDays(2)))).thenReturn(plain);
+
+        assertThat(composer.siteInForce(SELF, TODAY)).isEqualTo("FAKE Annex");
+        assertThat(composer.siteInForce(SELF, TODAY.plusDays(1))).isNull();
+        assertThat(composer.siteInForce(SELF, TODAY.plusDays(2))).isNull();
+        assertThat(composer.siteInForce(SELF, TODAY.plusDays(3))).isNull();
+    }
+
+    @Test
     @DisplayName("the code a move checks is the code the strip draws at every minute, for an uneven slice length")
     void shouldAgreeWithStrip_forEveryMinute() {
         String timecode = "1BD_1D1";

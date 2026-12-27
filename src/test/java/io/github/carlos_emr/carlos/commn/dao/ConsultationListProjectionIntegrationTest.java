@@ -229,4 +229,36 @@ class ConsultationListProjectionIntegrationTest extends CarlosTestBase {
         assertThat(rows).allSatisfy(row -> assertThat(row.status()).isEqualTo(FaxJob.STATUS.SENT));
         assertThat(faxLogs.findConsultationFaxRows(99)).isEmpty();
     }
+
+    /** One logged fax of the record numbered 42, or of a consultation when the type is missing. */
+    private void logFax(String recipient, String transactionType, Date startTime) {
+        FaxJob job = new FaxJob();
+        job.setDestination("5550000"); job.setRecipient(recipient); job.setStatus(FaxJob.STATUS.COMPLETE);
+        entityManager.persist(job);
+        FaxClientLog log = new FaxClientLog();
+        log.setRequestId(42); log.setFaxId(job.getId()); log.setStartTime(startTime);
+        log.setTransactionType(transactionType);
+        faxLogs.persist(log);
+    }
+
+    @Test
+    void shouldReturnOnlyConsultationFaxes_whenOtherRecordsShareTheNumber() {
+        logFax("FAKE consultation", "CONSULTATION", new Date(1000L));
+        // Consultation faxes logged before the type was stored, and those copied from OSCAR 19.
+        logFax("FAKE untyped consultation", null, new Date(2000L));
+        for (String other : List.of("EFORM", "DOCUMENT", "RX", "FORM")) logFax("FAKE " + other, other, new Date(3000L));
+
+        assertThat(oneStatement(() -> faxLogs.findConsultationFaxRows(42))).extracting(ConsultationFaxRow::recipient)
+                .containsExactly("FAKE untyped consultation", "FAKE consultation");
+    }
+
+    @Test
+    void shouldReturnLastLoggedFaxFirst_whenStartTimesAreEqualOrMissing() {
+        for (Date startTime : java.util.Arrays.asList(null, new Date(1000L)))
+            for (int i = 1; i <= 3; i++) logFax("FAKE " + (startTime == null ? "undated " : "dated ") + i, "CONSULTATION", startTime);
+
+        assertThat(oneStatement(() -> faxLogs.findConsultationFaxRows(42))).extracting(ConsultationFaxRow::recipient)
+                .containsExactly("FAKE dated 3", "FAKE dated 2", "FAKE dated 1",
+                        "FAKE undated 3", "FAKE undated 2", "FAKE undated 1");
+    }
 }

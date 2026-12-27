@@ -36,6 +36,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.casemgmt.model.ProviderExt;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -53,6 +54,10 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  * @since 2026-09-17
  */
 public class ProEditSignature2Action extends ActionSupport {
+    /** Result, and request attribute with the typed text, of a signature that cannot be stored whole. */
+    public static final String TOO_LONG = "tooLong";
+    public static final String REFUSED_SIGNATURE = "refusedSignature";
+
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     HttpServletRequest request = ServletActionContext.getRequest();
@@ -62,8 +67,8 @@ public class ProEditSignature2Action extends ActionSupport {
     /**
      * Persists the bound signature for the session provider after authorization.
      *
-     * @return {@link #SUCCESS} on save, {@link #NONE} after HTTP 405 for a non-POST
-     *         request, or {@code eject} when the session has no provider number
+     * @return {@link #SUCCESS} on save, {@link #TOO_LONG} with HTTP 400 when the column cannot
+     *         hold the signature, {@link #NONE} after HTTP 405 for a non-POST request, or {@code eject} when the session has no provider number
      * @throws SecurityException if _pref write permission is absent
      * @throws ServletException if servlet processing fails
      * @throws IOException if the HTTP error cannot be written
@@ -83,6 +88,13 @@ public class ProEditSignature2Action extends ActionSupport {
         String providerNo = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo();
         if (providerNo == null)
             return "eject";
+
+        if (!ProviderExt.signatureFits(this.signature)) {
+            // The form shows the typed text again, so that the provider can shorten it.
+            request.setAttribute(REFUSED_SIGNATURE, this.signature);
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return TOO_LONG;
+        }
 
         ProSignatureData sigData = new ProSignatureData();
         //String sig = frm.getSignature();

@@ -191,8 +191,248 @@ test('mouse paste stays unsaved when a response arrives before the field blurs',
   assert.equal(f.warns(), false);
 });
 
+/*
+ * Print on the Rourke 2017 and 2020 pages. The server makes the PDF from the stored record named by the hidden formId, so
+ * these tests run the pages' own script with the autosaver and look at which record each Print asks for.
+ */
+function rourkePage(edition, { formId = '0', startOfPregnancy = '', confirmSave = true } = {}) {
+  const visit = legacyVisit(Number(edition), Number(formId), false, startOfPregnancy);
+  const {form, alerts, printed, popups, requests, manual, ctx, saver} = visit;
+  const fields = Object.fromEntries(Array.from(form.elements, field => [field.name, field]));
+  form.openSaved = false;
+  ctx.confirm = () => confirmSave;
+  return {
+    printed, alerts, popups, requests, manual, fields, banner: visit.status,
+    type(name, value) { fields[name].value = value; visit.edit(); },
+    pressPrint() { if (ctx.onPrint() !== false) form.submit(); },
+    pressSave() { ctx.onSave(); },
+    pressSaveAndExit() { ctx.onSaveExit(); },
+    hasPendingEdits() { return saver.hasEdits(); },
+    autosave() { saver.timerIncrement(); saver.timerIncrement(); },
+  };
+}
+
+for (const edition of ['2017', '2020']) {
+  test(`Rourke ${edition}: Print stores text typed just before it and asks for the record that holds it`, () => {
+    const page = rourkePage(edition);
+    page.type('p2_pConcern2m', 'FAKE concern typed last');
+    page.pressPrint();
+    assert.deepEqual(page.printed, [], 'nothing may print before the text is stored');
+    assert.equal(page.requests.length, 1);
+    assert.equal(page.requests[0].body.get('p2_pConcern2m'), 'FAKE concern typed last');
+    page.pressPrint();
+    page.requests[0].answer(42);
+    assert.equal(page.requests.length, 1, 'a second press while storing must not store twice');
+    assert.equal(page.printed.length, 1, 'a second press while storing must not print twice');
+    assert.equal(page.printed[0].formId, '42');
+    assert.equal(page.printed[0].submit, 'printAllJasperReport');
+  });
+
+  test(`Rourke ${edition}: Print after an autosave asks for the autosaved record`, () => {
+    const page = rourkePage(edition, { formId: '8' });
+    page.type('p2_pConcern2m', 'FAKE autosaved concern');
+    page.autosave();
+    page.requests[0].answer(9);
+    page.pressPrint();
+    assert.equal(page.requests.length, 1, 'the autosaved record already holds everything');
+    assert.deepEqual(page.printed.map(print => print.formId), ['9']);
+  });
+
+  test(`Rourke ${edition}: Print during an autosave waits for it and stores what was typed since`, () => {
+    const page = rourkePage(edition, { formId: '8' });
+    page.type('p2_pConcern2m', 'FAKE first');
+    page.autosave();
+    page.type('p2_pConcern2m', 'FAKE first and second');
+    page.pressPrint();
+    page.requests[0].answer(9);
+    assert.deepEqual(page.printed, [], 'record 9 does not hold the second text');
+    assert.equal(page.requests.length, 2);
+    assert.equal(page.requests[1].body.get('p2_pConcern2m'), 'FAKE first and second');
+    page.requests[1].answer(10);
+    assert.deepEqual(page.printed.map(print => print.formId), ['10']);
+  });
+
+  test(`Rourke ${edition}: Print re-saves edits typed while Print's own save request is in flight`, () => {
+    const page = rourkePage(edition, { formId: '8' });
+    page.type('p2_pConcern2m', 'FAKE before print');
+    page.pressPrint();
+    assert.equal(page.requests.length, 1);
+    page.type('p2_pConcern2m', 'FAKE edited while saving');
+    page.requests[0].answer(9);
+    assert.deepEqual(page.printed, [], 'record 9 does not hold edits typed while Print was saving');
+    assert.equal(page.requests.length, 2);
+    assert.equal(page.requests[1].body.get('p2_pConcern2m'), 'FAKE edited while saving');
+    page.requests[1].answer(10);
+    assert.deepEqual(page.printed.map(print => print.formId), ['10']);
+  });
+
+  for (const save of ['pressSave', 'pressSaveAndExit']) {
+    test(`Rourke ${edition}: ${save} during Print cannot submit pending edits a second time`, () => {
+      const page = rourkePage(edition, { formId: '8' });
+      page.type('p2_pConcern2m', 'FAKE before print');
+      page.pressPrint();
+      page.type('p2_pConcern2m', 'FAKE edited while saving');
+      page[save]();
+      assert.deepEqual(page.printed, [], 'Print is already saving these entries');
+      assert.equal(page.hasPendingEdits(), true);
+      assert.equal(page.banner.innerText, 'rourkePreparingPrintMessage');
+      page.requests[0].answer(9);
+      assert.equal(page.requests.length, 2);
+      assert.equal(page.requests[1].body.get('p2_pConcern2m'), 'FAKE edited while saving');
+      assert.equal(page.requests[1].body.get('formId'), '9');
+      page.requests[1].answer(10);
+      assert.deepEqual(page.printed, [{
+        formId: '10', submit: 'printAllJasperReport', target: edition === '2017' ? '_self' : page.popups[0].name,
+      }]);
+      assert.equal(page.hasPendingEdits(), false);
+      page.type('p2_pConcern2m', 'FAKE after print');
+      page[save]();
+      assert.equal(new URL(page.manual[0].responseURL).searchParams.get('submit'), save === 'pressSave' ? 'save' : 'exit');
+    });
+
+    test(`Rourke ${edition}: ${save} can retry after Print fails to store the entries`, () => {
+      const page = rourkePage(edition, { formId: '8' });
+      page.type('p2_pConcern2m', 'FAKE before print');
+      page.pressPrint();
+      page[save]();
+      page.requests[0].refuse();
+      assert.equal(page.hasPendingEdits(), true);
+      assert.ok(page.popups.every(popup => popup.closed));
+      page[save]();
+      assert.deepEqual(page.printed, []);
+      assert.equal(page.manual.length, 1);
+      assert.equal(page.manual[0].body.get('formId'), '8');
+      assert.equal(new URL(page.manual[0].responseURL).searchParams.get('submit'), save === 'pressSave' ? 'save' : 'exit');
+    });
+
+    test(`Rourke ${edition}: ${save} leaves the print destination intact and can still be cancelled afterwards`, () => {
+      const page = rourkePage(edition, { formId: '8', confirmSave: false });
+      page.type('p2_pConcern2m', 'FAKE before print');
+      page.pressPrint();
+      page[save]();
+      assert.deepEqual(page.printed, []);
+      page.requests[0].answer(9);
+      assert.deepEqual(page.printed, [{
+        formId: '9', submit: 'printAllJasperReport', target: edition === '2017' ? '_self' : page.popups[0].name,
+      }]);
+      page.type('p2_pConcern2m', 'FAKE after print');
+      page[save]();
+      assert.equal(page.printed.length, 1);
+      assert.equal(page.hasPendingEdits(), true);
+    });
+  }
+
+  test(`Rourke ${edition}: Print rejects an invalid measurement entered while saving and allows a corrected retry`, () => {
+    const page = rourkePage(edition, { formId: '8' });
+    page.type('p2_pConcern2m', 'FAKE before print');
+    page.pressPrint();
+    page.type('p1_ht1w', '50 cm');
+    page.requests[0].answer(9);
+    assert.equal(page.requests.length, 1, 'the invalid measurement must never be sent');
+    assert.deepEqual(page.printed, []);
+    assert.deepEqual(page.alerts, ['rourkeMeasurementError']);
+    assert.ok(page.popups.every(popup => popup.closed));
+    assert.match(page.banner.innerText, /Measurements must be numeric/);
+    page.type('p1_ht1w', '');
+    page.type('p2_pConcern2m', 'FAKE corrected');
+    page.pressPrint();
+    assert.equal(page.requests[1].body.get('formId'), '9');
+    page.requests[1].answer(10);
+    assert.deepEqual(page.printed.map(print => print.formId), ['10']);
+  });
+
+  test(`Rourke ${edition}: Print of an unchanged record prints it without storing another version`, () => {
+    const page = rourkePage(edition, { formId: '8' });
+    page.fields['CSRF-TOKEN'].value = 'FAKE-2';
+    page.pressPrint();
+    assert.equal(page.requests.length, 0, 'printing an older version must not make it the newest one');
+    assert.deepEqual(page.printed.map(print => print.formId), ['8']);
+    assert.deepEqual(page.alerts, []);
+  });
+
+  test(`Rourke ${edition}: Print says so and prints nothing when the entries cannot be stored`, () => {
+    const page = rourkePage(edition, { formId: '8' });
+    page.type('p2_pConcern2m', 'FAKE concern');
+    page.pressPrint();
+    assert.deepEqual(page.printed, []);
+    page.requests[0].refuse();
+    assert.deepEqual(page.printed, []);
+    assert.deepEqual(page.alerts, ['rourkePrintNotSavedMessage']);
+    assert.ok(page.popups.every(popup => popup.closed), 'no empty print window may stay open');
+    page.pressPrint();
+    page.requests[1].answer(9);
+    assert.deepEqual(page.printed.map(print => print.formId), ['9'], 'a second try can still print');
+
+    const unknown = rourkePage(edition, { formId: '8' });
+    unknown.type('p2_pConcern2m', 'FAKE pending write');
+    unknown.pressPrint();
+    unknown.requests[0].answer(9, '?formId=9', 500);
+    unknown.pressPrint();
+    unknown.pressSave();
+    assert.equal(unknown.requests.length, 1, 'an unconfirmed revision must never be replayed');
+    assert.equal(unknown.manual.length, 0);
+    assert.deepEqual(unknown.printed, []);
+    assert.ok(unknown.popups.every(popup => popup.closed));
+    assert.equal(unknown.hasPendingEdits(), true);
+
+    const invalid = rourkePage(edition, { formId: '8' });
+    invalid.type('p1_ht1w', '50 cm');
+    invalid.pressPrint();
+    assert.equal(invalid.requests.length, 0);
+    assert.deepEqual(invalid.printed, []);
+    assert.deepEqual(invalid.alerts, ['rourkeMeasurementError']);
+  });
+
+  test(`Rourke ${edition}: the box of the start of pregnancy holds a whole date`, () => {
+    const page = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/form',
+      edition === '2017' ? 'formrourke2017p1.jsp' : 'formRourke2020p1.jsp'), 'utf8');
+    const [box] = page.match(/<input\b[^>]*name="c_startOfGestation"[^%]*/);
+    assert.equal(Number(/maxlength="(\d+)"/.exec(box)[1]), '28/03/2023'.length);
+    assert.equal(Number(/ size="(\d+)"/.exec(box)[1]), '28/03/2023'.length);
+  });
+
+  // A record of an earlier version may hold a year that the short box had cut off.
+  // The server also requires two digits for both month and day in ISO dates.
+  for (const date of ['28/03/2', '28/3/23', '31/02/2024', '28/03/0002', 'about March', '31/08/2024', '23/11/2026',
+    '2024-1-3', '2024-1-03', '2024-01-3', '2024-02-30', '2024-08-31']) {
+    test(`Rourke ${edition}: no save takes the start of pregnancy "${date}" of a child born on 30/08/2024`, () => {
+      const page = rourkePage(edition, { formId: '8', startOfPregnancy: date });
+      page.pressSave();
+      page.pressSaveAndExit();
+      assert.deepEqual(page.alerts, ['rourkeStartOfPregnancyError', 'rourkeStartOfPregnancyError']);
+      page.type('p2_pConcern2m', 'FAKE concern');
+      page.pressPrint();
+      assert.equal(page.alerts.length, 3);
+      page.autosave();
+      assert.match(page.banner.innerText, /rourkeStartOfPregnancyError/);
+      assert.deepEqual(page.printed, []);
+      assert.equal(page.requests.length, 0);
+
+      page.fields.c_startOfGestation.value = '23/11/2023';
+      page.autosave();
+      assert.equal(page.requests.length, 1, 'the corrected date is saved');
+      assert.equal(page.requests[0].body.get('c_startOfGestation'), '23/11/2023');
+    });
+  }
+
+  for (const date of ['', '23/11/2023', '3/1/2024', '03/1/2024', '3/01/2024', '30/08/2024', '2024-01-03', '2024-02-29']) {
+    test(`Rourke ${edition}: a save takes the start of pregnancy "${date}"`, () => {
+      const page = rourkePage(edition, { formId: '8', startOfPregnancy: date });
+      page.pressSave();
+      assert.deepEqual(page.alerts, []);
+      assert.equal(page.manual[0].body.get('c_startOfGestation'), date);
+      assert.equal(new URL(page.manual[0].responseURL).searchParams.get('submit'), 'save');
+      const timed = rourkePage(edition, { formId: '8', startOfPregnancy: date });
+      timed.type('p2_pConcern2m', 'FAKE concern');
+      timed.autosave();
+      assert.equal(timed.requests.length, 1);
+      assert.equal(timed.requests[0].body.get('c_startOfGestation'), date);
+    });
+  }
+}
+
 // Exercise the same editor handlers that dispatch manual saves, print and graphs.
-function legacyVisit(year, id, updated = false) {
+function legacyVisit(year, id, updated = false, startOfPregnancy = '') {
   const web = path.join(__dirname, '../src/main/webapp');
   const jsp = fs.readFileSync(path.join(web, 'WEB-INF/jsp/form', 'formrourke' + year + 'complete.jsp'), 'utf8');
   const revision = fs.readFileSync(path.join(web, 'share/javascript/forms/form-saved-revision.js'), 'utf8');
@@ -204,12 +444,13 @@ function legacyVisit(year, id, updated = false) {
   const actions = (section('function reset()', 'function checkMeasures()') + measurementCheck +
     section('function resetDate(textbox)', 'function setDefaultValues()') + setup +
     section('let validationFailedMessage =', 'let limitRowsTextAreas =')).replaceAll(/<fmt:message [^>]*\/>/g, 'Confirm')
-    .replaceAll('<%=request.getContextPath()%>', '/carlos').replaceAll('<%=project_home%>', 'carlos');
+    .replaceAll(/<%=\s*request.getContextPath\(\)\s*%>/g, '/carlos').replaceAll('<%=project_home%>', 'carlos')
+    .replace(/<carlos:encode value="\$\{(\w+)}"[^>]*\/>/g, '$1').replace(/\$\{carlos:forJavaScript\((\w+)\)}/g, '$1');
   const handlers = {};
   const requests = [], history = [], manual = [], graphs = [], popups = [], redirects = [], exits = [], refreshes = [];
   const status = {getClientRects: () => [{}], setAttribute(key, value) { this[key] = value; }};
   const note = {name: 'note', type: 'text', value: 'First'};
-  const prompts = [], changes = [];
+  const prompts = [], changes = [], alerts = [], printed = [];
   const links = Array.from({length: 8}, () => ({hidden: id <= 0}));
   const spaces = id <= 0 ? links.map(() => ({remove() { this.removed = true; }})) : [];
   const date = {name: 'p1_date1w', type: 'text', value: '07/04/2026',
@@ -228,7 +469,10 @@ function legacyVisit(year, id, updated = false) {
     fields.push({name, type: 'hidden', value});
   }
   fields.push(note, hint, no, prior, date);
-  if (updated) fields.push({name: 'c_birthDate', type: 'text', value: '08/01/2020'});
+  fields.push({name: 'c_birthDate', type: 'text', value: updated ? '08/01/2020' : '30/08/2024'},
+    {name: 'c_startOfGestation', type: 'text', value: startOfPregnancy},
+    {name: 'p2_pConcern2m', type: 'textarea', value: ''},
+    {name: 'CSRF-TOKEN', type: 'hidden', value: 'FAKE-1'});
   // Exercise the production save validator. A pending height without a visit date must
   // block an append, while an acknowledged graph request reads only the saved revision.
   for (const [, name] of measurementCheck.matchAll(/"(p[1-4]_(?:ht|wt|hc|bmi)\w+)"/g)) {
@@ -249,6 +493,10 @@ function legacyVisit(year, id, updated = false) {
   const location = {origin: 'https://example.invalid', assign: url => redirects.push(url)};
   const form = {elements: fields, action: '/original',
     openSaved: true,
+    submit() {
+      printed.push({formId: fields.namedItem('formId').value, target: this.target,
+        submit: new URL(this.action, location.origin).searchParams.get('submit')});
+    },
     querySelectorAll(selector) {
       if (selector === '[data-graph-placeholder]') return spaces.filter(space => !space.removed);
       assert.equal(selector, '[data-saved-graph][hidden]');
@@ -286,6 +534,7 @@ function legacyVisit(year, id, updated = false) {
       this.responseText = JSON.stringify({success: true, newFormId, newNewUrl, formAutosaveDate});
       this.listeners.load({target: this});
     }
+    refuse() { this.answer(0, "", 422); }
     respond(receipt, status = 200, mime = 'application/json; charset=UTF-8') {
       this.status = status;
       this.mime = mime;
@@ -298,19 +547,23 @@ function legacyVisit(year, id, updated = false) {
   const intervals = new Set();
   const ctx = vm.createContext({
     document: {forms: {0: form, frmP1: form}, baseURI: 'https://example.invalid/carlos/form/',
-      getElementById: key => ({frmP1: form, rourkeSaveStatus: progress, p1_date1w: date})[key], getElementsByName: () => [status]},
+      getElementById: key => ({frmP1: form, rourkeSaveStatus: progress, p1_date1w: date})[key] ?? fields.namedItem(key), getElementsByName: () => [status]},
     location, history: browserHistory, Event, SubmitEvent: Event,
-    alert() {}, setDefaultValues() {}, calcAge() {}, adjustSizes() {},
+    alert: message => alerts.push(message), setDefaultValues() {}, calcAge() {}, adjustSizes() {},
     window: {location, confirm: message => { prompts.push(message); return form.openSaved; }, addEventListener(name, callback) { handlers[name] = callback; },
       completeEncounterForm: (source, ...args) => { exits.push([source === ctx.window, ...args]); },
       refreshEncounterForms: (source, patient) => { refreshes.push([source === ctx.window, patient]); },
-      open: (...args) => { popups.push(args); }, history: browserHistory},
+      open(_url, name) {
+        const popup = {name, closed: false, document: {body: {}}, close() { this.closed = true; }};
+        popups.push(popup);
+        return popup;
+      }, history: browserHistory},
     confirm: () => true, popPage: url => graphs.push(new URL(url)),
     setInterval(callback) { intervals.add(callback); return callback; },
     clearInterval(callback) { intervals.delete(callback); },
     FormData: Snapshot, URL, URLSearchParams, XMLHttpRequest: Request,
   });
-  const saver = vm.runInContext([revision, shared('forms-timed-autosave'), revisionComponent, shared('form-choice-history'), actions, 'formsTimedAutosaver'].join('\n'), ctx);
+  const saver = vm.runInContext([revision, shared('completed-age'), shared('forms-timed-autosave'), revisionComponent, shared('form-choice-history'), actions, 'formsTimedAutosaver'].join('\n'), ctx);
   ctx.init();
   const warns = () => {
     const event = new Event('beforeunload', {cancelable: true});
@@ -318,7 +571,7 @@ function legacyVisit(year, id, updated = false) {
     return event.defaultPrevented;
   };
   const graph = () => ctx.onGraph('/form?formId=' + id + '&__cfgfile=a&__cfgfile=b', 'growth');
-  return {form, prior, no, hint, note, handlers, saver, requests, history, manual, graphs, popups, status, ctx, intervals,
+  return {form, prior, no, hint, note, printed, alerts, handlers, saver, requests, history, manual, graphs, popups, status, ctx, intervals,
     redirects, exits, refreshes, graph, links, spaces, date, changes, prompts, warns, snapshot: () => new Snapshot(), edit: () => handlers.input(), submit: () => saver.saveForm()};
 }
 
@@ -559,24 +812,29 @@ for (const year of [2017, 2020]) {
     assert.equal(f.status.innerText, 'Wait here');
     assert.equal(f.status.role, 'alert');
     assert.equal(f.form.action, '/original');
-    assert.deepEqual([f.manual.length, f.graphs.length, f.popups.length], [0, 0, 0]);
+    assert.deepEqual([f.manual.length, f.graphs.length, f.popups.length], [0, 0, year === 2017 ? 0 : 1]);
     f.requests[0].answer(13, '?formname=Rourke' + year + '&demographic_no=555005&formId=13');
     assert.equal(f.saver.changed, true);
-    assert.equal(f.ctx.onPrint(), true);
+    assert.equal(f.ctx.onPrint(), false, 'a second press waits for the pending edits too');
+    assert.deepEqual(f.printed, []);
     const print = f.snapshot();
     assert.equal(print.get('formId'), '13');
     assert.equal(print.get('ID'), '13');
     assert.equal(print.get('note'), 'Newer edits');
     assert.equal(print.has(f.hint.name), true);
     assert.equal(print.get('__clearedChoices'), f.prior.name);
-    assert.match(f.form.action, /submit=printAllJasperReport/);
-    f.graph();
-    assert.deepEqual(f.graphs[0].searchParams.getAll('formId'), ['13']);
-    assert.deepEqual(f.graphs[0].searchParams.getAll('__cfgfile'), ['a', 'b']);
     f.submit();
+    assert.equal(f.requests.length, 2);
     assert.equal(f.requests[1].body.get('__clearedChoices'), f.prior.name);
+    assert.equal(f.requests[1].body.get('note'), 'Newer edits');
     f.requests[1].answer(14);
     assert.equal(f.saver.changed, false);
+    assert.equal(f.printed.length, 1);
+    assert.equal(f.printed[0].formId, '14');
+    assert.match(f.form.action, /submit=printAllJasperReport/);
+    f.graph();
+    assert.deepEqual(f.graphs[0].searchParams.getAll('formId'), ['14']);
+    assert.deepEqual(f.graphs[0].searchParams.getAll('__cfgfile'), ['a', 'b']);
     f.hint.checked = false;
     f.no.checked = true;
     f.note.value = 'Notes\nŁódź & <text>';
@@ -879,8 +1137,8 @@ test('both legacy editors load the pinned revision component after the shared ti
   const assets = [
     ['form/form-completion.js', '?v=3'],
     ['share/javascript/forms/form-saved-revision.js', '?v=2'],
-    ['share/javascript/forms/forms-timed-autosave.js', '?v=6'],
-    ['share/javascript/forms/form-revision-autosave.js', '?v=8'],
+    ['share/javascript/forms/forms-timed-autosave.js', '?v=7'],
+    ['share/javascript/forms/form-revision-autosave.js', '?v=9'],
     ['share/javascript/forms/form-choice-history.js', '?v=3'],
   ];
   for (const year of [2017, 2020]) {

@@ -370,9 +370,21 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
                         + " and document_no=?",
                 patient,
                 patient + 7);
+        // An imported eConsult keeps the digest of its import in docxml; its content is its file.
+        String digest = "<otn-import sha256=\"" + "0a".repeat(32) + "\"/>";
+        sql.update(
+                "update document set docxml=? where document_no=? and doctype=?",
+                digest,
+                patient + 8,
+                marker);
+        sql.update(
+                "update document set docxml=? where document_no=? and doctype=?",
+                digest + "<p>Stored HTML</p>",
+                patient + 9,
+                marker);
         read.executeWithoutResult(
                 status -> {
-                    assertThat(documents.countCdsExportFileRows(patient)).isEqualTo(4);
+                    assertThat(documents.countCdsExportFileRows(patient)).isEqualTo(5);
                     var rows = documents.findCdsExportFileRowsAfter(patient, null, 32);
                     assertThat(rows)
                             .extracting(io.github.carlos_emr.carlos.commn.dto.CdsExportRawRowDto::id)
@@ -380,7 +392,8 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
                                     (long) patient + 1,
                                     (long) patient + 2,
                                     (long) patient + 6,
-                                    (long) patient + 7);
+                                    (long) patient + 7,
+                                    (long) patient + 8);
                     assertThat(rows.getFirst().cells().keySet())
                             .containsExactly("docfilename", "document_no");
                     assertThat(
@@ -992,8 +1005,9 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
 
     @Test
     void shouldRefuseAnUnknownColumnInAnOtherwiseOperationalTable_beforeExcludingItsValues() {
-        String column = "cds_export_probe_" + patient;
-        sql.execute("alter table AppDefinition add column `" + column + "` varchar(8) null");
+        String column = "cds_export_probe", value = "FAKE" + patient;
+        sql.execute("alter table AppDefinition add column `" + column + "` varchar(32) null");
+        sql.update("insert into AppDefinition(name,`" + column + "`) values('FAKE probe',?)", value);
         try (var log =
                 io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(
                         "carlos.cds.safeTechnical")) {
@@ -1006,9 +1020,11 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
                                                             status -> catalogue.readSourceSchema()))
                                     .hasMessage("CDS_EXPORT_CLINIC_SOURCE_UNREVIEWED"));
             assertThat(log.messages())
-                    .anyMatch(message -> message.contains("\"tables\":[\"AppDefinition\"]"))
-                    .noneMatch(message -> message.contains(column) || message.contains(Integer.toString(patient)));
+                    .anyMatch(message -> message.contains("\"tables\":[\"AppDefinition\"]")
+                            && message.contains("\"columns\":[\"AppDefinition." + column + "\"]"))
+                    .noneMatch(message -> message.contains(Integer.toString(patient)));
         } finally {
+            sql.update("delete from AppDefinition where name='FAKE probe'");
             sql.execute("alter table AppDefinition drop column `" + column + "`");
         }
     }

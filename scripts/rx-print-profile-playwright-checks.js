@@ -60,6 +60,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const h = require('./lib/playwright-harness');
+const { forgeChartContext } = require('./lib/chart-context-token');
 const ui = require('./lib/playwright-ui');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { masterRecordLink } = require('./lib/master-record-link');
@@ -142,8 +143,7 @@ async function verifyEncounterWriteRefusals(s, context, request, tokens, referen
     s.sql.rows(`SELECT * FROM prescription WHERE demographic_no=${s.patient} ORDER BY script_no`),
     s.sql.rows(`SELECT * FROM drugs WHERE demographic_no=${s.patient} ORDER BY drugid`),
   ]);
-  const parts = tokens[0].split('.');
-  const forged = `${parts[0]}.${parts[1][0] === 'A' ? 'B' : 'A'}${parts[1].slice(1)}`;
+  const forged = forgeChartContext(tokens[0]);
   const otherLoginCsrf = await sessionToken(s.master, s.config.baseUrl);
   const capturedHeaders = request.headers();
   const baseHeaders = { 'content-type': 'application/x-www-form-urlencoded',
@@ -646,6 +646,8 @@ async function workflow(s) {
       { waitUntil: 'domcontentloaded', timeout: 20000 });
     await opened.waitForLoadState('domcontentloaded', { timeout: 20000 });
     await waitForNavbars(opened, 30000);
+    // The chart asks for its note once the page stands; until then the form names no note.
+    await opened.locator('textarea[name="caseNote_note"]').first().waitFor({ state: 'visible', timeout: 20000 });
     const committedId = write.headers()['x-carlos-encounter-note-id'];
     h.assert(/^[1-9]\d*$/.test(committedId)
       && await opened.locator('#caseManagementEntryForm [name="noteId"]').inputValue() === committedId

@@ -22,9 +22,7 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
-import java.util.ResourceBundle;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -198,12 +196,8 @@ public class ProviderRole2Action extends ActionSupport {
             throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
 
-        Locale locale = request.getLocale() != null ? request.getLocale() : Locale.getDefault();
-        ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", locale);
-        String deleteLabel = bundle.getString("global.btnDelete");
-        boolean isDeleteSubmit = isSubmit && ("Delete".equals(rawSubmit) || deleteLabel.equals(rawSubmit));
-        boolean isAddSubmit = isSubmit && !isDeleteSubmit
-                && ("Add".equals(rawSubmit) || bundle.getString("global.btnAdd").equals(rawSubmit));
+        boolean isDeleteSubmit = isSubmit && "Delete".equals(rawSubmit);
+        boolean isAddSubmit = isSubmit && "Add".equals(rawSubmit);
         boolean roleIdRequired = isUpdate || isDeleteSubmit;
 
         // Every row of the page posts its own roleId, but Add only creates a new assignment and never

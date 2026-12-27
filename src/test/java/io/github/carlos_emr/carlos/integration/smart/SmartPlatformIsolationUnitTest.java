@@ -53,7 +53,6 @@ import jakarta.persistence.Table;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.Optional;
 import org.apache.struts2.ActionContext;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
@@ -136,8 +135,8 @@ class SmartPlatformIsolationUnitTest {
             assertThat(new ViewSmartClients2Action(security, admin).execute()).isEqualTo("success");
             assertThat(request.getAttribute("smartConfig")).isSameAs(config);
             assertThat(request.getAttribute("canWriteSmart")).isEqualTo(false);
-            new ViewEReferralSettings2Action(security, new SmartFeatureAvailability(() -> "BC"),
-                    referral, messages).execute();
+            new ViewEReferralSettings2Action(security, new SmartFeatureAvailability(() -> "BC"), referral, messages,
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService.class)).execute();
             assertThat(response.getStatus()).isEqualTo(404);
             verifyNoInteractions(referral, messages);
         } finally {

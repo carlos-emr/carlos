@@ -20,6 +20,7 @@ import io.github.carlos_emr.carlos.mobile.MobileAdministrationService;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.SoapTokenService;
+import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.AfterEach;
@@ -36,6 +37,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Date;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -80,6 +82,9 @@ class AccountAccessRevocationTransactionIntegrationTest extends CarlosTestBase {
     private ServiceRequestTokenDao requestTokenDao;
 
     @Autowired
+    private SecurityArchiveDao securityArchiveDao;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -103,7 +108,7 @@ class AccountAccessRevocationTransactionIntegrationTest extends CarlosTestBase {
         });
         service = new AccountAccessRevocationService(mock(UserSessionManager.class), mock(SoapTokenService.class),
                 accessTokenDao, failingOnce, securityDao, mock(AccountLivenessResolver.class),
-                mock(SecurityArchiveDao.class), mock(CasemgmtNoteLockDao.class));
+                securityArchiveDao, mock(CasemgmtNoteLockDao.class));
 
         admin = new LoggedInInfo();
         Security adminLogin = new Security();
@@ -123,6 +128,8 @@ class AccountAccessRevocationTransactionIntegrationTest extends CarlosTestBase {
             entityManager.createQuery("DELETE FROM ServiceRequestToken t WHERE t.providerNo = :p")
                     .setParameter("p", PROVIDER).executeUpdate();
             entityManager.createQuery("DELETE FROM Security s WHERE s.providerNo = :p")
+                    .setParameter("p", PROVIDER).executeUpdate();
+            entityManager.createQuery("DELETE FROM SecurityArchive a WHERE a.providerNo = :p")
                     .setParameter("p", PROVIDER).executeUpdate();
         });
     }
@@ -169,6 +176,44 @@ class AccountAccessRevocationTransactionIntegrationTest extends CarlosTestBase {
         assertThat(storedLogin(deletedLogin)).isNull();
         assertThat(storedLogin(otherLogin)).isNotNull();
         assertThat(grantsRemain()).isFalse();
+    }
+
+    @Test
+    @DisplayName("should add the replaced password to the history only when the forced reset commits")
+    void shouldArchiveTheReplacedPassword_whenAForcedResetCommits() {
+        Integer id = persistLogin("txresetuser", null);
+        requiresNew().executeWithoutResult(status -> securityDao.findForUpdate(id).setForcePasswordReset(Boolean.TRUE));
+        persistGrants();
+        Security before = storedLogin(id);
+        String version = SecurityEditVersion.forPasswordReset(before);
+
+        assertThat(resetPassword(id, "stale-version")).isFalse();
+        assertThat(archivedPasswords(id)).isEmpty();
+
+        failRequestTokenDeletion.set(true);
+        assertThatThrownBy(() -> resetPassword(id, version)).isInstanceOf(IllegalStateException.class);
+        assertThat(archivedPasswords(id)).isEmpty();
+        assertThat(storedLogin(id).getPassword()).isEqualTo(before.getPassword());
+
+        assertThat(resetPassword(id, version)).isTrue();
+
+        assertThat(storedLogin(id).getPassword()).isEqualTo("{test-fixture-new}");
+        assertThat(archivedPasswords(id)).containsExactly(before.getPassword());
+        // The next change then finds the password that was just replaced.
+        assertThat(requiresNew().<List<String>>execute(status ->
+                securityArchiveDao.findPreviousPasswordsByProviderNo(PROVIDER, 5)))
+                .containsExactly(before.getPassword());
+    }
+
+    private boolean resetPassword(Integer id, String version) {
+        return Boolean.TRUE.equals(requiresNew().<Boolean>execute(status ->
+                service.resetPasswordAndRevoke(id, version, "{test-fixture-new}")));
+    }
+
+    private List<String> archivedPasswords(Integer securityNo) {
+        return requiresNew().execute(status -> entityManager.createQuery(
+                "SELECT a.password FROM SecurityArchive a WHERE a.securityNo = :s ORDER BY a.id", String.class)
+                .setParameter("s", securityNo).getResultList());
     }
 
     @Test

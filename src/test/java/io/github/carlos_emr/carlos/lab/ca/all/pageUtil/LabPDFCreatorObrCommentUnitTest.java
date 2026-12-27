@@ -63,7 +63,7 @@ class LabPDFCreatorObrCommentUnitTest {
         when(handler.getHeaders()).thenReturn(new ArrayList<>(List.of("CHEM")));
         when(handler.getOBRCount()).thenReturn(1);
         when(handler.getOBRName(0)).thenReturn("FAKE Chemistry");
-        when(handler.getObservationHeader(0, 0)).thenReturn("CHEM");
+        when(handler.getOBRCommentHeader(0)).thenReturn("CHEM");
         when(handler.getOBRCommentCount(0)).thenReturn(1);
         when(handler.getOBRComment(0, 0)).thenReturn("<p>FAKE-备注 &lt;5 mmol/L</p><p>さくら <b>repeat</b></p>");
         when(handler.getPatientName()).thenReturn("FAKE-陈, 小明");
@@ -96,7 +96,7 @@ class LabPDFCreatorObrCommentUnitTest {
         when(handler.getHeaders()).thenReturn(new ArrayList<>(List.of("CHEM")));
         when(handler.getOBRCount()).thenReturn(1);
         when(handler.getOBRName(0)).thenReturn("FAKE Chemistry");
-        when(handler.getObservationHeader(0, 0)).thenReturn("CHEM");
+        when(handler.getOBRCommentHeader(0)).thenReturn("CHEM");
         when(handler.getOBRCommentCount(0)).thenReturn(comments.size());
         for (int k = 0; k < comments.size(); k++) {
             when(handler.getOBRComment(0, k)).thenReturn(comments.get(k));
@@ -117,6 +117,33 @@ class LabPDFCreatorObrCommentUnitTest {
         }
         assertThat(starts.values().stream().map(position -> Math.round(position.getYDirAdj())).distinct())
                 .as("each comment on a row of its own").hasSize(comments.size());
+    }
+
+    @Test
+    @DisplayName("should print OBX and OBR comments cleanly on a 3-column unstructured PATHL7 table")
+    void shouldPrintObxAndObrComments_onThreeColumnUnstructuredPathl7Table() throws Exception {
+        String hl7 = String.join("\r",
+                "MSH|^~\\&|FAKELAB|TEST|CARLOS|CLINIC|20260310120000||ORU^R01|FAKE-PDF-1|P|2.3",
+                "PID|1|9999999999|9999999999||FAKE^PATIENT||19800102|F",
+                "OBR|1||FAKEACC|CELLPATH^CELLPATH|||20260310080000|||||||||||||||||CELLPATH|F",
+                "NTE|1|L|FAKE-OBR-NOTE-1111",
+                "OBX|1|FT|CODE1^Biopsy Line||FAKE biopsy line one||||||F|||20260310080000",
+                "NTE|1|L|FAKE-OBX-NOTE-2222",
+                "OBX|2|FT|CODE1^Biopsy Line||FAKE biopsy line two||||||F|||20260310080000") + "\r";
+        var handler = new io.github.carlos_emr.carlos.lab.ca.all.parsers.PATHL7Handler();
+        handler.init(hl7);
+
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        LabPDFCreator creator = new LabPDFCreator();
+        creator.setOs(output);
+        creator.setHandler(handler);
+        creator.printPdf();
+
+        try (var pdf = Loader.loadPDF(output.toByteArray())) {
+            String text = new PDFTextStripper().getText(pdf).replaceAll("\\s+", " ");
+            assertThat(text).contains("FAKE biopsy line one", "FAKE biopsy line two",
+                    "FAKE-OBX-NOTE-2222", "FAKE-OBR-NOTE-1111");
+        }
     }
 
     /** The first glyph of each marker word, as PDFBox lays the page out. */

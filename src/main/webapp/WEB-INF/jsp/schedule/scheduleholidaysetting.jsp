@@ -75,9 +75,9 @@
 
 <%
     ScheduleHolidayDao scheduleHolidayDao = SpringUtils.getBean(ScheduleHolidayDao.class);
-    ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
-    String opDelete = bundle.getString("schedule.scheduleholidaysetting.btnDelete");
-    String opSave = bundle.getString("schedule.scheduleholidaysetting.btnSave");
+    // What the buttons send, the same in every language; only their labels are translated.
+    String opDelete = "Delete";
+    String opSave = "Save";
 %>
 
 <% //save or delete the holiday settings

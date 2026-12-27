@@ -30,7 +30,7 @@ import java.net.UnknownHostException;
 import java.util.Locale;
 
 /**
- * Fail-closed SSRF and transport endpoint validator for OntarioMD OLIS HL7 v2.5.1 HIAL SOAP
+ * Fail-closed SSRF and transport endpoint validator for OntarioMD OLIS HL7 HIAL SOAP
  * endpoints.
  *
  * <p>Requires strict {@code https://} scheme, rejects userinfo, fragments, control characters,

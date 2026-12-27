@@ -22,32 +22,39 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService;
+import org.springframework.beans.factory.annotation.Autowired;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
-import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
-import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * {@code POST /ereferral/reconcileCorrection}: POST-only clinician mutator marking a pending
- * {@code notify-data-correction} review as reconciled ({@code _con w} or {@code _ereferral w}).
+ * {@code POST /ereferral/reconcileCorrection}: records what a clinician decided about a waiting correction of a
+ * referral, either to accept it or to keep the present values ({@code _con w}).
+ *
+ * <p>New corrections await a local decision. Older records carry a versioned review that
+ * the workflow service reconciles with the partner.</p>
  *
  * @since 2026-12-21
  */
@@ -55,31 +62,34 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
 
     private static final long serialVersionUID = 1L;
 
+    private transient CaseManagementManager caseManagementManager;
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
     private final transient EReferralRequestDao requestDao;
+    private final transient SmartAuditService auditService;
+    private final transient EReferralDirectMessagingService messagingService;
+
     private final transient EReferralWorkflowService workflowService;
-    private transient CaseManagementManager caseManagementManager;
 
     private String serviceRequestId;
     private String correctionVersion;
+    private String decision;
+    private String correctionReceived;
+    private String contentApplied;
 
     public ReconcileEReferralCorrection2Action(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
             EReferralRequestDao requestDao,
+            EReferralDirectMessagingService messagingService,
+            SmartAuditService auditService,
             EReferralWorkflowService workflowService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
+        this.messagingService = Objects.requireNonNull(messagingService, "messagingService");
+        this.auditService = auditService;
         this.workflowService = Objects.requireNonNull(workflowService, "workflowService");
-        this.caseManagementManager = resolveOptionalBean(CaseManagementManager.class);
-    }
-
-    /** Injects optional {@link CaseManagementManager} for CAISI program-domain isolation. */
-    @Autowired(required = false)
-    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
-        this.caseManagementManager = caseManagementManager;
     }
 
     @StrutsParameter
@@ -87,9 +97,31 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
         this.serviceRequestId = serviceRequestId;
     }
 
+    /** Digest of a correction saved in the earlier workflow, before separate pending content. */
     @StrutsParameter
     public void setCorrectionVersion(String correctionVersion) {
         this.correctionVersion = correctionVersion;
+    }
+
+    /** {@code accept} or {@code keep}. */
+    @StrutsParameter
+    public void setDecision(String decision) {
+        this.decision = decision;
+    }
+
+    /** When the correction the clinician saw arrived, so that a newer one is not decided on unseen. */
+    @StrutsParameter
+    public void setCorrectionReceived(String correctionReceived) {
+        this.correctionReceived = correctionReceived;
+    }
+
+    /**
+     * The time CARLOS keeps with the values the clinician saw as the present ones (the last update of the partner that
+     * was applied), so that a later update is not overwritten unseen. Blank for a referral that does not know it.
+     */
+    @StrutsParameter
+    public void setContentApplied(String contentApplied) {
+        this.contentApplied = contentApplied;
     }
 
     @Override
@@ -116,26 +148,70 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
+        boolean legacy = decision == null && correctionReceived == null && contentApplied == null;
+        boolean accept = "accept".equals(decision);
+        LocalDateTime received = parseTime(correctionReceived);
+        boolean contentTimeKnown = contentApplied != null && !contentApplied.isBlank();
+        LocalDateTime contentTime = contentTimeKnown ? parseTime(contentApplied) : null;
+        if (!legacy && (correctionVersion != null || received == null || contentTimeKnown && contentTime == null
+                || !accept && !"keep".equals(decision))) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
 
         Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestId(serviceRequestId);
         if (foundOpt.isEmpty()) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
         EReferralRequest entity = foundOpt.get();
-        String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
         if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())
-                || !SmartPrivileges.hasEReferralWriteAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())
-                || !SmartPrivileges.isInProgramDomain(caseManagementManager, providerNo, entity.getDemographicNo())) {
-            throw new SecurityException("missing required sec object (_demographic/_con)");
+                || !SmartPrivileges.isInProgramDomain(caseManagementManager,
+                        loggedInInfo.getLoggedInProviderNo(), entity.getDemographicNo())) {
+            throw new SecurityException("missing required sec object (_demographic)");
         }
-        if (entity.isRevoked() || !workflowService.reconcileCorrection(entity, providerNo, correctionVersion)) {
+        if (!SmartPrivileges.hasEReferralWriteAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
+            throw new SecurityException("missing required sec object (_con/_ereferral)");
+        }
+        if (entity.isRevoked()) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
 
+        if (legacy) {
+            if (!workflowService.reconcileCorrection(entity, loggedInInfo.getLoggedInProviderNo(), correctionVersion)) {
+                response.sendError(HttpServletResponse.SC_CONFLICT);
+                return NONE;
+            }
+            redirectToDetail(request, response, serviceRequestId);
+            return NONE;
+        }
+        if (!messagingService.decideOnCorrection(
+                serviceRequestId, received, contentTime, accept, loggedInInfo.getLoggedInProviderNo())) {
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
+        }
+
+        if (auditService != null) {
+            auditService.record(
+                    loggedInInfo.getLoggedInProviderNo(), entity.getDemographicNo(),
+                    accept ? "EREFERRAL_DATA_CORRECTION_ACCEPTED" : "EREFERRAL_DATA_CORRECTION_DECLINED", "RMS_SOURCE", null,
+                    "SUCCESS", UUID.randomUUID().toString(), null);
+        }
+
         redirectToDetail(request, response, serviceRequestId);
         return NONE;
+    }
+
+    private static LocalDateTime parseTime(String text) {
+        if (text == null) {
+            return null;
+        }
+        try {
+            return LocalDateTime.parse(text);
+        } catch (DateTimeParseException notATime) {
+            return null;
+        }
     }
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
@@ -153,11 +229,8 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
         response.setHeader("Location", target);
     }
 
-    private static <T> T resolveOptionalBean(Class<T> type) {
-        try {
-            return SpringUtils.getBean(type);
-        } catch (RuntimeException ignored) {
-            return null;
-        }
+    @Autowired(required = false)
+    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
+        this.caseManagementManager = caseManagementManager;
     }
 }

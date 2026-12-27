@@ -22,6 +22,13 @@
  */
 package io.github.carlos_emr.carlos.integration.smart.service;
 
+import org.springframework.transaction.annotation.Isolation;
+import java.util.stream.Stream;
+import java.util.function.Supplier;
+import java.util.Optional;
+import java.time.Duration;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.JWK;
@@ -151,6 +158,9 @@ public class SmartAdminService {
         }
         SmartPlatformConfig config = configDao.findSingletonForUpdate().orElseThrow(() -> new SmartProtocolException(
                 503, "temporarily_unavailable", "SMART platform configuration row missing"));
+        if (enabled && !hasSigningKey()) {
+            storeFirstSigningKey(generateFirstSigningKey(admin.getLoggedInProviderNo()));
+        }
         boolean wasEnabled = config.isSmartEnabled();
         String previousBase = config.getFhirBaseUrl();
         boolean issuerChanged = !Objects.equals(previousBase, base);
@@ -279,18 +289,26 @@ public class SmartAdminService {
             Boolean enabled) {
         requireAdmin(admin, "w");
         List<String> normalizedRedirects = validateAndNormalizeClientMetadata(clientId, displayName, redirectUris);
-        List<SmartScopeParser.ParsedScope> parsedScopes = SmartScopeParser.parse(allowedScopes);
+        List<SmartScopeParser.ParsedScope> parsedScopes = accept("allowedScopes", "smart.admin.error.scopes",
+                () -> SmartScopeParser.parse(allowedScopes));
         if (parsedScopes.stream().anyMatch(s -> "system".equals(s.context()))) {
             throw new SmartProtocolException(400, "invalid_scope", "System scopes are not supported for EHR launch");
         }
         String normalizedScopes = SmartScopeParser.format(parsedScopes);
         String serializedRedirects = serializeRedirectUris(normalizedRedirects);
         boolean isPrivateKeyJwt = SmartClient.AUTH_PRIVATE_KEY_JWT.equals(authMethod);
+        if (!isPrivateKeyJwt || trimToNull(jwksUri) != null && trimToNull(jwksJson) != null) {
+            // Never accept a private key pasted into the form, even for a different authentication method.
+            validateKeySources(jwksUri, jwksJson);
+        }
         String normalizedJwksUri = isPrivateKeyJwt ? trimToNull(jwksUri) : null;
         String normalizedJwksJson = isPrivateKeyJwt ? trimToNull(jwksJson) : null;
 
         Instant now = clock.instant();
         SmartClient client = findClientForUpdate(clientId).orElseGet(SmartClient::new);
+        if (client.getId() == null && isRegisteredInOtherLetters(clientId)) {
+            throw new SmartClientEntryException("clientId", "smart.admin.error.clientIdCase");
+        }
         String secretHash = resolveClientSecretHash(
                 authMethod, rawClientSecret, jwksUri, jwksJson, client.getClientSecretHash());
         boolean isNew = client.getId() == null;
@@ -301,7 +319,7 @@ public class SmartAdminService {
                 || !Objects.equals(client.getJwksUri(), normalizedJwksUri)
                 || !Objects.equals(client.getJwksJson(), normalizedJwksJson)
                 || !Objects.equals(client.getRedirectUrisJson(), serializedRedirects)
-                || !Objects.equals(client.getAllowedScopes(), normalizedScopes));
+                || !SmartScopeParser.covers(normalizedScopes, client.getAllowedScopes()));
 
         client.setClientId(clientId);
         client.setDisplayName(displayName.trim());
@@ -322,8 +340,9 @@ public class SmartAdminService {
         } else {
             clientDao.merge(client);
         }
-        if (securityConfigChanged && revocationCollaborator != null) {
-            revocationCollaborator.revokeByClientId(clientId, "CLIENT_CONFIG_CHANGED");
+        if (securityConfigChanged && revocationCollaborator != null
+                && revocationCollaborator.revokeByClientId(clientId, "CLIENT_CONFIG_CHANGED") > 0) {
+            recordAdminSuccess(admin.getLoggedInProviderNo(), "SMART_CLIENT_GRANTS_REVOKED", clientId);
         }
         invalidateClientJwksAfterCommit(clientId);
         recordAdminSuccess(admin.getLoggedInProviderNo(), "SMART_CLIENT_REGISTER", clientId);
@@ -369,17 +388,18 @@ public class SmartAdminService {
     private List<String> validateAndNormalizeClientMetadata(
             String clientId, String displayName, List<String> redirectUris) {
         if (clientId == null || !clientId.matches("^[A-Za-z0-9._-]{3,128}$")) {
-            throw new SmartProtocolException(400, "invalid_request", "Invalid client_id format");
+            throw new SmartClientEntryException("clientId", "smart.admin.error.clientId");
         }
         if (displayName == null || displayName.isBlank() || displayName.length() > 128) {
-            throw new SmartProtocolException(400, "invalid_request", "Invalid display_name");
+            throw new SmartClientEntryException("displayName", "smart.admin.error.displayName");
         }
         if (redirectUris == null || redirectUris.isEmpty()) {
-            throw new SmartProtocolException(400, "invalid_request", "At least one HTTPS redirect_uri is required");
+            throw new SmartClientEntryException("redirectUris", "smart.admin.error.redirectUris");
         }
         List<String> normalized = new ArrayList<>(redirectUris.size());
         for (String uri : redirectUris) {
-            originValidator.validateHttpsUri(uri, "redirect_uri");
+            accept("redirectUris", "smart.admin.error.redirectUris",
+                    () -> originValidator.validateHttpsUri(uri, "redirect_uri"));
             normalized.add(uri.trim());
         }
         return normalized;
@@ -395,17 +415,17 @@ public class SmartAdminService {
             if (existingHash != null && SmartSecretHasher.verifyClientSecret(rawClientSecret, existingHash)) {
                 return existingHash;
             }
-            return SmartSecretHasher.hashClientSecret(rawClientSecret);
+            return accept("clientSecret", "smart.admin.error.clientSecret",
+                    () -> SmartSecretHasher.hashClientSecret(rawClientSecret));
         }
-        throw new SmartProtocolException(400, "invalid_request", "Unsupported client auth_method");
+        throw new SmartClientEntryException("authMethod", "smart.admin.error.authMethod");
     }
 
     private void validatePrivateKeyJwtMaterial(String jwksUri, String jwksJson) {
         boolean hasUri = jwksUri != null && !jwksUri.isBlank();
         boolean hasJson = jwksJson != null && !jwksJson.isBlank();
         if (!hasUri && !hasJson) {
-            throw new SmartProtocolException(
-                    400, "invalid_request", "private_key_jwt client requires jwks_json or jwks_uri");
+            throw new SmartClientEntryException("jwksJson", "smart.admin.error.keySetMissing");
         }
         if (hasUri && hasJson) {
             throw new SmartProtocolException(
@@ -419,6 +439,9 @@ public class SmartAdminService {
             }
         }
         if (hasJson) {
+            if (jwksJson.length() <= MAX_INLINE_JWKS_BYTES && holdsSecretKey(jwksJson)) {
+                throw new SmartClientEntryException("jwksJson", "smart.admin.error.privateKey");
+            }
             String trimmedJson = jwksJson.trim();
             if (trimmedJson.length() > MAX_INLINE_JWKS_BYTES) {
                 throw new SmartProtocolException(400, "invalid_request", "Inline JWKS JSON exceeds maximum size");
@@ -427,7 +450,7 @@ public class SmartAdminService {
             try {
                 parsed = JWKSet.parse(trimmedJson);
             } catch (ParseException e) {
-                throw new SmartProtocolException(400, "invalid_request", "Invalid inline JWKS JSON");
+                throw new SmartClientEntryException("jwksJson", "smart.admin.error.keySet");
             }
             List<JWK> keys = parsed.getKeys();
             if (keys.isEmpty() || keys.size() > MAX_INLINE_JWKS_KEYS) {
@@ -465,7 +488,7 @@ public class SmartAdminService {
     @Transactional
     public SmartSigningKey rotateSigningKey(LoggedInInfo admin, String algorithm) {
         requireAdmin(admin, "w");
-        configDao.findSingletonForUpdate();
+        beginKeyChange(admin.getLoggedInProviderNo());
         Instant now = clock.instant();
         String actor = admin.getLoggedInProviderNo();
         SmartSigningKey created = envelopeService.generateSigningKey(algorithm, actor, now);
@@ -523,7 +546,7 @@ public class SmartAdminService {
      */
     @Transactional(readOnly = true)
     public Map<String, Object> exportPublicJwks() {
-        return envelopeService.exportPublicJwks(signingKeyDao.findActiveKeys());
+        return envelopeService.exportPublicJwks(publishedKeys().stream().map(PublishedKey::key).toList());
     }
 
     private void recordAdminSuccess(String actorProviderNo, String eventType, String clientId) {
@@ -536,7 +559,7 @@ public class SmartAdminService {
      * Revokes exactly one explicitly selected scope and audits the actor and target atomically,
      * retrying transient InnoDB lock/deadlock conflicts cleanly across fresh transactions.
      */
-    public void revokeGrants(LoggedInInfo admin, String clientId, String providerNo, boolean revokeAll) {
+    public int revokeGrants(LoggedInInfo admin, String clientId, String providerNo, boolean revokeAll) {
         requireAdmin(admin, "w");
         String client = trimToNull(clientId);
         String provider = trimToNull(providerNo);
@@ -545,33 +568,33 @@ public class SmartAdminService {
                 || (providerNo != null && (provider == null || provider.isEmpty() || providerNo.length() > 16))) {
             throw new SmartProtocolException(400, "invalid_request", "Select one revocation target");
         }
-        Runnable work = () -> {
+        java.util.function.IntSupplier work = () -> {
+            int count;
             String operation;
             if (client != null) {
                 operation = "ADMIN_SMART_CLIENT_REVOKE";
-                revocationCollaborator.revokeByClientId(client, operation);
+                count = revocationCollaborator.revokeByClientId(client, operation);
             } else if (provider != null) {
                 operation = "ADMIN_SMART_REVOKE";
-                revocationCollaborator.revokeByProviderNo(provider, operation);
+                count = revocationCollaborator.revokeByProviderNo(provider, operation);
             } else {
                 operation = "ADMIN_SMART_REVOKE_ALL";
-                revocationCollaborator.revokeAll(operation);
+                count = revocationCollaborator.revokeAll(operation);
             }
             if (auditService != null) {
                 auditService.recordSuccess(
                         admin.getLoggedInProviderNo(), null, operation, "ADMIN", client, null, provider);
             }
+            return count;
         };
         if (transactionManager == null || TransactionSynchronizationManager.isActualTransactionActive()) {
-            work.run();
-            return;
+            return work.getAsInt();
         }
         TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
         txTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
         for (int attempt = 1; ; attempt++) {
             try {
-                txTemplate.executeWithoutResult(status -> work.run());
-                return;
+                return txTemplate.execute(status -> work.getAsInt());
             } catch (RuntimeException ex) {
                 if (!DatabaseWriteConflict.isConflict(ex) || attempt >= MAX_REVOKE_RETRY_ATTEMPTS) {
                     throw ex;
@@ -585,9 +608,178 @@ public class SmartAdminService {
         }
     }
 
+    /** Ends only grants established through the Ontario identity service. */
+    public int revokeOneIdGrants(LoggedInInfo admin) {
+        requireAdmin(admin, "w");
+        int revoked = revocationCollaborator.revokeAllOneIdBacked("ADMIN_SMART_REVOKE_ALL");
+        recordAdminSuccess(admin.getLoggedInProviderNo(), "SMART_ONEID_GRANTS_REVOKED", null);
+        return revoked;
+    }
+
     private void requireAdmin(LoggedInInfo admin, String privilege) {
         if (admin == null || !securityInfoManager.hasPrivilege(admin, SmartPrivileges.SMART_ADMIN, privilege, null)) {
             throw new SmartProtocolException(403, "access_denied", "Missing _admin.smart privilege");
+        }
+    }
+
+    private static final Duration PUBLISHED_AFTER_REPLACEMENT =
+            Duration.ofSeconds(SmartAuthorizationService.MAX_ACCESS_TOKEN_SECONDS).plusMinutes(5);
+
+    public record PublishedKey(SmartSigningKey key, Instant until) {
+    }
+
+    private record TrustedKey(SmartSigningKey key, Instant replacedAt) {
+    }
+
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE",
+            justification = "Client ids hold ASCII letters, digits, dots, hyphens and underscores only")
+    private boolean isRegisteredInOtherLetters(String clientId) {
+        return clientDao.findAllOrdered().stream()
+                .anyMatch(registered -> clientId.equalsIgnoreCase(registered.getClientId()));
+    }
+
+    private static boolean holdsSecretKey(String pasted) {
+        if (pasted.contains("PRIVATE KEY-----")) {
+            return true;
+        }
+        try {
+            JsonNode entered = JSON.readTree(pasted);
+            return Stream.of("d", "k", "priv").anyMatch(name -> entered.findValue(name) != null);
+        } catch (JsonProcessingException notJson) {
+            return false;
+        }
+    }
+
+    private static <V> V accept(String field, String messageKey, Supplier<V> check) {
+        try {
+            return check.get();
+        } catch (SmartProtocolException | IllegalArgumentException refused) {
+            throw new SmartClientEntryException(field, messageKey);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public boolean hasSigningKey() {
+        return signingKeyDao.findPrimaryActiveKey().isPresent();
+    }
+
+    @Transactional(readOnly = true)
+    public List<PublishedKey> listSigningKeys(LoggedInInfo admin) {
+        requireAdmin(admin, "r");
+        return publishedKeys();
+    }
+
+    private List<PublishedKey> publishedKeys() {
+        Instant now = clock.instant();
+        List<PublishedKey> published = new ArrayList<>();
+        for (TrustedKey trusted : trustedKeys()) {
+            Instant until = trusted.replacedAt() != null
+                    ? trusted.replacedAt().plus(PUBLISHED_AFTER_REPLACEMENT) : null;
+            if (until == null || now.isBefore(until)) {
+                published.add(new PublishedKey(trusted.key(), until));
+            }
+        }
+        return published;
+    }
+
+    private List<TrustedKey> trustedKeys() {
+        List<TrustedKey> trusted = new ArrayList<>();
+        Instant nextMadeAt = null;
+        for (SmartSigningKey key : signingKeyDao.findActiveKeys()) {
+            // Keys replaced before CARLOS noted when: the next newer key took over the day it was made.
+            trusted.add(new TrustedKey(key, key.getRetiredAt() != null ? key.getRetiredAt() : nextMadeAt));
+            if (key.getRetiredAt() == null) {
+                nextMadeAt = key.getCreatedAt();
+            }
+        }
+        return trusted;
+    }
+
+    private void beginKeyChange(String actor) {
+        configDao.findSingletonForUpdate();
+        signingKeyDao.lockForChange();
+        Instant now = clock.instant();
+        for (TrustedKey trusted : trustedKeys()) {
+            if (trusted.key().getRetiredAt() == null && trusted.replacedAt() != null) {
+                signingKeyDao.retire(trusted.key().getKid(), trusted.replacedAt(), actor, now);
+            }
+        }
+    }
+
+    public SmartSigningKey generateFirstSigningKey(String actor) {
+        return envelopeService.generateSigningKey(null, actor, clock.instant());
+    }
+
+    @Transactional
+    public void storeFirstSigningKey(SmartSigningKey key) {
+        if (hasSigningKey()) {
+            return;
+        }
+        signingKeyDao.persist(key);
+        if (auditService != null) {
+            auditService.record(key.getLastUpdateUser(), null, "SMART_SIGNING_KEY_CREATED",
+                    "ADMIN", null, "SUCCESS", null, null);
+        }
+    }
+
+    private SmartSigningKey replaceSigningKey(String actor, String algorithm) {
+        Instant now = clock.instant();
+        SmartSigningKey created = envelopeService.generateSigningKey(algorithm, actor, now);
+        signingKeyDao.persist(created);
+        signingKeyDao.retireOthers(created.getKid(), actor, now);
+        return created;
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void withdrawSigningKey(LoggedInInfo admin, String kid) {
+        requireAdmin(admin, "w");
+        String actor = admin.getLoggedInProviderNo();
+        beginKeyChange(actor);
+        Optional<SmartSigningKey> inUse = signingKeyDao.findPrimaryActiveKey();
+        if (!signingKeyDao.withdraw(kid, actor, clock.instant())) {
+            return;
+        }
+        if (inUse.isPresent() && inUse.get().getKid().equals(kid)) {
+            replaceSigningKey(actor, inUse.get().getAlgorithm());
+        }
+        if (auditService != null) {
+            auditService.record(actor, null, "SMART_SIGNING_KEY_WITHDRAWN", "ADMIN", null, "SUCCESS", null, null);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<String> idTokenSigningAlgorithm() {
+        List<String> published = publishedKeys().stream()
+                .map(pk -> pk.key().getAlgorithm())
+                .filter(alg -> alg != null && !alg.isBlank())
+                .distinct()
+                .toList();
+        if (!published.isEmpty()) {
+            return published;
+        }
+        return List.of(signingKeyDao.findPrimaryActiveKey()
+                .map(SmartSigningKey::getAlgorithm)
+                .filter(alg -> alg != null && !alg.isBlank())
+                .orElse(SmartKeyEnvelopeService.DEFAULT_SIGNING_ALGORITHM));
+    }
+
+    private void validateKeySources(String jwksUri, String jwksJson) {
+        if (trimToNull(jwksJson) != null) {
+            if (jwksJson.length() > MAX_INLINE_JWKS_BYTES) {
+                throw new SmartClientEntryException("jwksJson", "smart.admin.error.keySet");
+            }
+            if (holdsSecretKey(jwksJson)) {
+                throw new SmartClientEntryException("jwksJson", "smart.admin.error.privateKey");
+            }
+            try {
+                JWKSet.parse(jwksJson);
+            } catch (ParseException e) {
+                throw new SmartClientEntryException("jwksJson", "smart.admin.error.keySet");
+            }
+        }
+        if (trimToNull(jwksUri) != null) {
+            accept("jwksUri", "ereferral.admin.error.address",
+                    () -> originValidator.validateHttpsUri(jwksUri, "jwks_uri"));
         }
     }
 }

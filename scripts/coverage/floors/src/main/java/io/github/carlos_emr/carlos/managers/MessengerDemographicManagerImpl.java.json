@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/MessengerDemographicManagerImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 45,
+    "executableLines": 9,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "4ba168a4e51fb25c5dcef134ddd2f231928959b0"
+    "sourceBlob": "abd6939bb5aeae30940f22045a5b287f566a5812"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

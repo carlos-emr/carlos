@@ -131,6 +131,7 @@ public class TeleplanS00Dao extends AbstractDaoImpl<TeleplanS00> {
         return q.getResultList();
     }
 
+    /** The remittance's lines of every other type than this one; {@link #search_taS01} lists that type. */
     @SuppressWarnings("unchecked")
     public List<TeleplanS00> search_taS00(Integer s21Id, String type, String practitionerNo) {
         Query q = entityManager.createQuery("select t from TeleplanS00 t where t.s21Id=?1 and t.s00Type<>?2 and t.practitionerNo like ?3 order by t.id");
@@ -140,9 +141,10 @@ public class TeleplanS00Dao extends AbstractDaoImpl<TeleplanS00> {
         return q.getResultList();
     }
 
+    /** The remittance's lines of this type only. */
     @SuppressWarnings("unchecked")
     public List<TeleplanS00> search_taS01(Integer s21Id, String type, String practitionerNo) {
-        Query q = entityManager.createQuery("select t from TeleplanS00 t where t.s21Id=?1 and t.s00Type<>?2 and t.practitionerNo like ?3 order by t.id");
+        Query q = entityManager.createQuery("select t from TeleplanS00 t where t.s21Id=?1 and t.s00Type=?2 and t.practitionerNo like ?3 order by t.id");
         q.setParameter(1, s21Id);
         q.setParameter(2, type);
         q.setParameter(3, practitionerNo);

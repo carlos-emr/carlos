@@ -342,7 +342,11 @@ async function main({ throwIfCancelled } = {}) {
     }
     run(deleteLabStatements(labUploads));
     if (hrmSnapshot) {
-      run(restoreHrmStatements(hrmSnapshot.hrmId, hrmSnapshot.demographics, hrmSnapshot.providers));
+      run([
+        ...restoreHrmStatements(hrmSnapshot.hrmId, hrmSnapshot.demographics, hrmSnapshot.providers),
+        `UPDATE HRMDocument SET unmatchedProviders=${hrmSnapshot.unknownRecipients === null ? 'NULL'
+          : sqlString(hrmSnapshot.unknownRecipients)} WHERE id=${sqlString(hrmSnapshot.hrmId)}`,
+      ]);
     }
     if (forwardingFixture) {
       run([
@@ -503,9 +507,12 @@ async function main({ throwIfCancelled } = {}) {
         WHERE hrmDocumentId=${sqlString(hrmId)} ORDER BY id`),
       providers: sql.rows(`SELECT id, providerNo, signedOff, signedOffTimestamp, viewed, filed, mrpDemographicNo FROM HRMDocumentToProvider
         WHERE hrmDocumentId=${sqlString(hrmId)} ORDER BY id`),
+      unknownRecipients: sql.rows(`SELECT unmatchedProviders FROM HRMDocument WHERE id=${sqlString(hrmId)}`)[0][0],
     };
     // Fixture: the report is unclaimed (a -1 row, as an unmatched HRM delivery leaves it) and the
-    // MRP does not hold it yet, so both the MRP row and the -1 cleanup are observable.
+    // MRP does not hold it yet, so both the MRP row and the -1 cleanup are observable. The -1 row
+    // stays while the report names a recipient CARLOS does not know, as the demo report does.
+    sql.execute(`UPDATE HRMDocument SET unmatchedProviders=NULL WHERE id=${sqlString(hrmId)}`);
     sql.execute(`DELETE FROM HRMDocumentToProvider WHERE hrmDocumentId=${sqlString(hrmId)}
       AND providerNo IN (${sqlString(patient.mrp)}, '-1')`);
     sql.execute(`INSERT INTO HRMDocumentToProvider (providerNo, hrmDocumentId, signedOff, viewed)

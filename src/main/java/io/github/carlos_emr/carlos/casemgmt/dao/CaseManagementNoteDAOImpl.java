@@ -41,8 +41,10 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import java.util.Arrays;
@@ -224,6 +226,19 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
             }
         }
         return result;
+    }
+
+    @Override
+    public Set<Long> getSupersededNoteIds(Collection<Long> noteIds) {
+        Set<Long> superseded = new HashSet<>();
+        List<Long> ids = noteIds.stream().distinct().toList();
+        for (int start = 0; start < ids.size(); start += TIMELINE_BATCH_SIZE) {
+            superseded.addAll(entityManager().createQuery("select n.id from CaseManagementNote n where n.id in :ids"
+                            + " and n.uuid <> '' and exists (select later.id from CaseManagementNote later"
+                            + " where later.uuid = n.uuid and later.demographic_no = n.demographic_no and later.id > n.id)", Long.class)
+                    .setParameter("ids", ids.subList(start, Math.min(start + TIMELINE_BATCH_SIZE, ids.size()))).getResultList());
+        }
+        return superseded;
     }
 
     @SuppressWarnings("unchecked")

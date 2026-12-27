@@ -34,6 +34,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateService;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.commn.dao.SecurityArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -130,7 +131,8 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
     private String execute() throws Exception {
         return new SecurityUpdate2Action(
                 methodSecurity,
-                new SecurityRecordUpdateService(securityDao, securityManager, targetValidator, revocationService),
+                new SecurityRecordUpdateService(securityDao, mock(SecurityArchiveDao.class), securityManager,
+                        targetValidator, revocationService),
                 targetValidator).execute();
     }
 

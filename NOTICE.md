@@ -74,6 +74,11 @@ under GPL-3.0-or-later where permitted. The native form migration entries in
 [`database/mysql/REUSE.toml`](database/mysql/REUSE.toml) preserve the original
 Flyway checksums. Clinical content and third-party materials keep their own terms.
 
+Some tests, scripts and documentation pages with work by outside authors were moved to a
+new licence in December 2026.
+[`outside-authors-2026-12-24.md`](docs/legal/relicensing/outside-authors-2026-12-24.md)
+records what the project owner confirmed about them, and which files were put back.
+
 ## Prescription Directions
 
 The new prescription parser, prescribing card and tests written by CARLOS
@@ -101,8 +106,8 @@ organizations. The licence texts are in [`LICENSES/`](LICENSES/).
 
 Files added to `scripts/` since February 2026 are under AGPL-3.0-or-later,
 copyright CARLOS Contributors, unless the file or its directory names someone
-else. [`scripts/REUSE.toml`](scripts/REUSE.toml) records this for files that
-cannot hold a notice of their own.
+else or another licence. [`scripts/REUSE.toml`](scripts/REUSE.toml) records this
+for files that cannot hold a notice of their own.
 
 ## Web services
 
@@ -156,7 +161,8 @@ and says what was changed.
 Unless a page or its annotation specifies another licence, pages, screenshots
 and result tables added to `docs/` since February 2026 are under
 [CC BY 4.0](LICENSES/CC-BY-4.0.txt), copyright CARLOS Contributors.
-[`docs/REUSE.toml`](docs/REUSE.toml) lists them. The [DOM serialization
+[`docs/REUSE.toml`](docs/REUSE.toml) lists them. An unlisted page with no notice
+of its own keeps its original terms. The [DOM serialization
 guide](docs/dom-serialization.md) carries the same AGPL-3.0-or-later licence
 as the serializer. The clean-room evidence in
 `docs/security/cleanroom/` is under AGPL-3.0-or-later instead, recorded in the

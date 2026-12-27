@@ -203,6 +203,7 @@ Files: scripts/fixtures/nginx-proxy-params-legacy.conf
        scripts/migration/o19/tests/test_oscar15_site_fixture.py
        scripts/migration/o19/tests/test_stable_tables.py
        src/main/resources/db/o19/import-rourke-answers.sql
+       src/test/java/io/github/carlos_emr/carlos/integration/ereferral/ReferralTestPolicy.java
 Copyright: 2026 CARLOS Contributors
 License: AGPL-3.0-only
 
@@ -320,7 +321,6 @@ Files: .github/workflows/package-smoke.yml
        src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRuntimeIdentity.java
        src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsJdbcAdmissionGuard.java
        src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsJdbcAdmissionInitializer.java
-       src/main/java/io/github/carlos_emr/carlos/managers/AuditLogPurgeService.java
        src/main/java/io/github/carlos_emr/carlos/utility/CarlosConnectionCheckout.java
        src/main/java/io/github/carlos_emr/carlos/utility/CarlosConnectionFactory.java
        src/main/java/io/github/carlos_emr/carlos/utility/CarlosDriverConnectionFactory.java
@@ -483,7 +483,8 @@ Files: NOTICE.md
 Copyright: 2026 CARLOS Contributors
 License: GPL-3+
 
-Files: docs/rx/prescribing-quantities.md
+Files: docs/legal/relicensing/outside-authors-2026-12-24.md
+       docs/rx/prescribing-quantities.md
        docs/rx/prescribing-quantity-calculation.md
        docs/testing/coverage-floor-policy.md
 Copyright: 2026 CARLOS Contributors
@@ -498,18 +499,11 @@ Comment:
 
 Files: docs/cds-spec-crosswalk.json
        docs/testing/release-2026.08-node-cases.json
+       scripts/playwright-suite.json
        scripts/REUSE.toml
+       scripts/ci/test_outside_author_licences.py
 Copyright: 2026 CARLOS Contributors
 License: AGPL-3.0-or-later
-
-Files: scripts/playwright-suite.json
-Copyright: 2026 CARLOS Contributors
-           2026 José Martínez Ríos
-License: AGPL-3.0-or-later and GPL-2+
-Comment:
- The unchanged chartspace entry by José Martínez Ríos retains the GPL-2+
- terms of the source package at #4627. AGPL-3.0-or-later covers the other
- entries, including the prescribing checks.
 
 Files: docs/sig-parser.md
        scripts/rx-card-calculation-order.test.js
