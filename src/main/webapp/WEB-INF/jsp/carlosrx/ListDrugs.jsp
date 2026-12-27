@@ -164,7 +164,7 @@
         <tr>
             <th scope="col" class="rx-extra"><fmt:message key="carlosrx.entered"/></th>
             <th scope="col"><fmt:message key="SearchDrug.msgRxDate"/></th>
-            <th scope="col"><fmt:message key="carlosrx.daysToExpiry"/></th>
+            <th scope="col" data-sort="number"><fmt:message key="carlosrx.daysToExpiry"/></th>
             <th scope="col" class="rx-action"><fmt:message key="carlosrx.shortLongTerm"/></th>
             <th scope="col"><fmt:message key="SearchDrug.msgPrescription"/></th>
             <% if (hasRxWriteAccess) { %>

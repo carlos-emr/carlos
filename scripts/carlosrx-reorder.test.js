@@ -74,3 +74,15 @@ test('Active and Expired partition the profile even after a long-term course end
         assert.equal(vm.runInNewContext(expression, {drug}), active);
     }
 });
+
+test('profile sort keeps unknown expiry last and sorts prescriptions as text', () => {
+    assert.match(list, /data-sort="number"><fmt:message key="carlosrx.daysToExpiry"/);
+    const state = {};
+    vm.runInNewContext(page.slice(page.indexOf('function ts_getInnerText('), page.indexOf('function addEvent(')), state);
+    const sorted = (values, numeric, descending) => values.map(value => ({cells: [value]}))
+        .sort(state.profileComparator(0, numeric, descending)).map(row => row.cells[0]);
+    const days = ['—', '10', '0', '2'];
+    assert.deepEqual(sorted(days, true, false), ['0', '2', '10', '—']);
+    assert.deepEqual(sorted(days, true, true), ['10', '2', '0', '—']);
+    assert.deepEqual(sorted(['URSODIOL 10', 'furosemide 20'], false, false), ['furosemide 20', 'URSODIOL 10']);
+});

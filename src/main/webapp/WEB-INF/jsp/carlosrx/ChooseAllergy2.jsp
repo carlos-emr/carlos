@@ -149,10 +149,10 @@
                 var content = document.getElementById(typecode + "_content");
                 if (imgsrc.indexOf('expander') != -1) {
                     document.getElementById(typecode + "_img").src = '<%= request.getContextPath() %>/images/collapser.png';
-                    content.classList.remove('carlos-collapsed');
+                    content.style.display = 'block';
                 } else {
                     document.getElementById(typecode + "_img").src = '<%= request.getContextPath() %>/images/expander.png';
-                    content.classList.add('carlos-collapsed');
+                    content.style.display = 'none';
                 }
 
             }

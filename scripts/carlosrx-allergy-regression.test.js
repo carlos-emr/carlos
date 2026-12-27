@@ -94,3 +94,19 @@ test('later allergy choices supersede delayed forms and searches without suppres
     requests[0].success('updated');
     assert.deepEqual(rendered, ['latest', 'latest', 'updated', 'reload']);
 });
+
+test('standalone generic and compound result groups expand and collapse from their inline state', () => {
+    const chooser = read('jsp/carlosrx/ChooseAllergy2.jsp');
+    const start = chooser.indexOf('function toggleSection(');
+    const toggle = chooser.slice(start, chooser.indexOf('</script>', start));
+    for (const type of ['11', '12']) {
+        const image = {src: '/images/expander.png'};
+        const group = {style: {display: 'none'}};
+        const state = {document: {getElementById: id => id === type + '_img' ? image : group}};
+        require('node:vm').runInNewContext(toggle, state);
+        state.toggleSection(type);
+        assert.equal(group.style.display, 'block');
+        state.toggleSection(type);
+        assert.equal(group.style.display, 'none');
+    }
+});
