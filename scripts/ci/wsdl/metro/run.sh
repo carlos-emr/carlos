@@ -41,7 +41,7 @@ run_probe() {
     mkdir -p "$stage/$name"
     java -Dmetro.descriptor="$web/web.xml" -Dmetro.clients="$stage/clients" -Djava.io.tmpdir="$stage/$name" -Dhapi.home="$stage/$name" \
         -XX:+EnableDynamicAgentLoading -Djdk.attach.allowAttachSelf=true -Xmx2048m \
-        -Djava.awt.headless=true -Duser.language=en -Duser.country=CA \
+        -Djava.awt.headless=true -Duser.language=en -Duser.country=CA -Duser.timezone=UTC \
         --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED \
         -cp "$cp" "$pkg.$main" "$out/$name" "$name" > "$out/$name.log" 2>&1 || {
             tail -40 "$out/$name.log" >&2

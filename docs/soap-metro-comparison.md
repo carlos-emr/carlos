@@ -40,6 +40,8 @@ The 231 comparisons check HTTP status and headers. XML comparisons preserve name
 
 Separate dispatch checks exercise `uploadGammaDynacare` with populated fields in both WSDL order and the [Postman collection](postman-soap-collection.json) order (`file_name`, `oscar_provider_no`, `contents`). The handler reorders only a validation copy for this legacy case. The checks verify all three bound values and reject malformed or duplicate fields before dispatch.
 
+The replay JVM uses UTC to match the timestamps in the frozen responses. Separate HTTP checks exercise date-only values in all 31 top-level date arguments. A date without an offset denotes midnight in the server’s timezone. An explicit offset is preserved. The checks also require a complete SOAP fault if the chosen XML profile cannot represent a schedule code or document status.
+
 A [separate client process](../scripts/ci/wsdl/metro/clients/) generates ports with Metro 4.0.3 from the frozen WSDLs. It calls every operation and catches both declared login faults, first with frozen metadata and again using the running server's WSDL URLs. Service implementations in the replay are synthetic to avoid patient data and database writes. Resource-specific, authorization and persistence tests remain separate.
 
 ## Outgoing Ontario requests
@@ -51,6 +53,8 @@ A [separate client process](../scripts/ci/wsdl/metro/clients/) generates ports w
 | [OLIS SOAP and HL7](security/cleanroom/track2-olis/olis-v4.4-traceability-matrix.md) | A local HTTPS peer verifies the client certificate, SOAPAction, signature over the SOAP body and timestamp, and HL7 payload. It returns success, a SOAP fault and oversized responses with fixed and chunked delivery. |
 
 For MCEDT downloads the first MIME part is the SOAP envelope. The HTTPS transport tests cover quoted and unquoted `start` identifiers, including a stale identifier. The decoder ignores this parameter while preserving the boundary and `start-info`.
+
+HCV and MCEDT use the JVM’s HTTPS proxy selection for their configured service URL. Changing the endpoint on an existing port fails before either destination is contacted. MCEDT uploads with MTOM disabled carry the signed content inline. Download verification supports both content-only signatures and signatures that include the MIME headers.
 
 [OntarioEbsContractUnitTest](../src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/OntarioEbsContractUnitTest.java) exercises 37 exchanges. [OlisSoapTransportIntegrationTest](../src/test/java/io/github/carlos_emr/carlos/integration/olis/soap/OlisSoapTransportIntegrationTest.java) exercises four. Metro can report unknown WS-Policy assertions for the Ontario WSDLs. The application configures WSS4J explicitly and tests what the independent peer actually receives.
 
