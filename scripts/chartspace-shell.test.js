@@ -760,6 +760,39 @@ test('returning from either Rx link reloads both allergies and medications', asy
     await settleAll();
     assert.deepEqual(loads, { allergies: index + 2, medications: index + 2 });
   }
+  // A prescriber can consult the chart before saving or open Rx via a middle click.
+  // Exercise both modules without relying on an opener or another click on the chart.
+  let expected = 3;
+  for (const directory of ['carlosrx/js', 'share/javascript']) {
+    const events = {};
+    const tab = {
+      addEventListener(name, fn) {
+        assert.equal(events[name], undefined, 'initialize refresh once per tab');
+        events[name] = fn;
+      },
+      BroadcastChannel: class {
+        constructor(name) { this.listener = win.channels[name]; }
+        postMessage(data) { this.listener?.onmessage({ data }); }
+        close() {}
+      }
+    };
+    tab.top = tab;
+    const context = require(path.join(JS_DIR, '../..', directory, 'rx-patient-context.js'));
+    context.create('2').install(tab);
+    context.create('2').install(tab);
+    for (const trigger of ['blur', 'blur', 'pagehide']) {
+      events[trigger]();
+      win.flush();
+      await settleAll();
+      expected++;
+      assert.deepEqual(loads, { allergies: expected, medications: expected });
+    }
+    context.create('3').install(tab);
+    events.blur();
+    win.flush();
+    await settleAll();
+    assert.deepEqual(loads, { allergies: expected, medications: expected }, 'different patient');
+  }
 });
 
 test('a box whose row link opened a new window reloads once when the chart has the focus again', async () => {

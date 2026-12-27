@@ -206,6 +206,24 @@
             if (!demographicNo) {
                 return;
             }
+            // A chart may be consulted more than once before the Rx tab closes.
+            // Use its patient channel even for tabs opened without an opener.
+            if (win.top === win && typeof win.BroadcastChannel === 'function' && !state.refreshInstalled) {
+                state.refreshInstalled = true;
+                function refreshChart() {
+                    if (!state.demographicNo) return;
+                    try {
+                        var channel = new win.BroadcastChannel('carlos_chart_refresh_' + state.demographicNo);
+                        channel.postMessage({block: 'medications'});
+                        channel.postMessage({block: 'allergies'});
+                        channel.close();
+                    } catch (error) {
+                        // The launching chart also refreshes on its first return.
+                    }
+                }
+                win.addEventListener('blur', refreshChart);
+                win.addEventListener('pagehide', refreshChart);
+            }
             function current(url, data) {
                 return tag(url, state.demographicNo, state.chartContext, data);
             }
