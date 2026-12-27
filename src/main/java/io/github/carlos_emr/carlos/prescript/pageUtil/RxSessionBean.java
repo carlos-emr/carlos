@@ -54,10 +54,16 @@ public class RxSessionBean implements java.io.Serializable {
     private int stashIndex = -1;
     private Hashtable allergyWarnings = new Hashtable();
     private Hashtable missingAllergyWarnings = new Hashtable();
-    private Hashtable workingAllergyWarnings = new Hashtable();
+    private transient Hashtable workingAllergyWarnings = new Hashtable();
     private CopyOnWriteArrayList reRxDrugIdList = new CopyOnWriteArrayList<>();
     private HashMap randomIdDrugIdPair = new HashMap();
     private List<HashMap<String, String>> listMedHistory = new ArrayList();
+
+    @java.io.Serial
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        this.workingAllergyWarnings = new Hashtable();
+    }
 
     public List<HashMap<String, String>> getListMedHistory() {
         return listMedHistory;

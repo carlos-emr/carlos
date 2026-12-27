@@ -96,26 +96,38 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         action = new RxWriteScript2Action();
     }
 
-    /** The parser AJAX response and staged prescription must agree on the dose, quantity and original instructions. */
+    /**
+     * The parser AJAX response and staged prescription must agree on the dose, quantity and original
+     * instructions. An amount that cannot be counted in units of the product answers a zero dose and
+     * {@code calQuantity} "0", which the Rx page reads as "keep the entered quantity": units, IU and
+     * mEq whatever the verb (#7335), and more grams than one tablet holds. This product has no
+     * strength on file, so one amount a tablet can hold counts as one tablet. The staged card keeps
+     * what it held as well: this one was staged with no quantity, so it still holds none
+     * ({@link #stagedQuantityOfAnEmptyCard}).
+     */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-        "1000 mg po tid x 7 days | 1 | 21",
-        "Take 5mg po tid x 7 days | 1 | 21",
+        "1000 mg po tid x 7 days | 0 | 0",
+        "Take 5mg po tid x 7 days | 0 | 0",
         "Take 5mL po tid x 7 days | 5 | 105",
         "Apply 2 g BID x 7 days | 2 | 28",
         "Rub well in 2g BID x 7 days | 2 | 28",
         "2g TOP. BID x 7 days | 2 | 28",
-        "20 IU SC BID x 7 days | 20 | 280",
-        "20 mEq IV daily x 3 days | 20 | 60",
-        "20IU IM BID x 7 days | 20 | 280",
-        "20 IU qhs x 30 days | 20 | 600",
-        "20IU IV qhs x 30 days | 20 | 600",
-        "20IU sl qhs x 7 days | 1 | 7",
-        "20 IU per dose PO BID x 7 days | 20 | 280",
-        "20IU/dose SL BID x 7 days | 20 | 280",
-        "Take 17 g per dose PO daily x 7 days | 17 | 119",
-        "Take 17g/dose PO daily x 7 days | 17 | 119",
-        "500 mg per dose PO BID x 7 days | 1 | 14",
+        "20 IU SC BID x 7 days | 0 | 0",
+        "Take 20 IU SC BID x 7 days | 0 | 0",
+        "12 units SC QHS x 30 days | 0 | 0",
+        "Inject 12 units QHS x 30 days | 0 | 0",
+        "10 units SC QHS x 7 days then 12 units SC QHS x 7 days | 0 | 0",
+        "20 mEq IV daily x 3 days | 0 | 0",
+        "20IU IM BID x 7 days | 0 | 0",
+        "20 IU qhs x 30 days | 0 | 0",
+        "20IU IV qhs x 30 days | 0 | 0",
+        "20IU sl qhs x 7 days | 0 | 0",
+        "20 IU per dose PO BID x 7 days | 0 | 0",
+        "20IU/dose SL BID x 7 days | 0 | 0",
+        "Take 17 g per dose PO daily x 7 days | 0 | 0",
+        "Take 17g/dose PO daily x 7 days | 0 | 0",
+        "500 mg per dose PO BID x 7 days | 0 | 0",
         "100IU/mL SC tid x 7 days | 0 | 0",
         "100IU/5mL IM tid x 7 days | 0 | 0",
         "100units/mL SC tid x 7 days | 0 | 0",
@@ -128,14 +140,14 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         "1000 mg po 10mL tid x 7 days | 10 | 210",
         "1000 mg PO 2 tablets TID x 7 days | 2 | 42",
         "Take 1 sachet in 125 mL BID x 7 days | 1 | 14",
-        "Take 0.5mL po OD x 7 days | 0.5 | 4",
-        "0.5IU SC OD x 7 days | 0.5 | 4",
+        "Take 0.5mL po OD x 7 days | 0.5 | 3.5",
+        "0.5IU SC OD x 7 days | 0 | 0",
         "1000 mg po 2 tid x 7 days | 2 | 42",
         "1000 mg (2 tabs) po tid x 7 days | 2 | 42",
         "Take 1 1/2 TID x 10 days | 1.5 | 45",
-        "1 g IV in 100 mL Q8H x 7 days | 1 | 21",
-        "Take 1000 mg PO, max 8 tabs daily x 7 days | 1 | 7",
-        "Take 1000 IU by mouth daily x 30 days | 1 | 30",
+        "1 g IV in 100 mL Q8H x 7 days | 0 | 0",
+        "Take 1000 mg PO, max 8 tabs daily x 7 days | 0 | 0",
+        "Take 1000 IU by mouth daily x 30 days | 0 | 0",
         "2 g topically BID x 14 days | 2 | 56",
         "Take 10 mg/kg po tid x 7 days | 0 | 0"
     })
@@ -148,6 +160,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "1001");
         addRequestParameter("action", "parseInstructions");
         addRequestParameter("randomId", "123");
+        addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("instruction", instruction);
 
         executeActionMethod(action, "updateDrug");
@@ -157,7 +170,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         assertThat(body.path("takeMin").asDouble()).isEqualTo(dose);
         assertThat(body.path("takeMax").asDouble()).isEqualTo(dose);
         assertThat(body.path("calQuantity").asText()).isEqualTo(quantity);
-        assertThat(bean.getStashItem2(123).getQuantity()).isEqualTo(quantity);
+        assertThat(bean.getStashItem2(123).getQuantity()).isEqualTo(stagedQuantityOfAnEmptyCard(quantity));
         assertThat(bean.getStashItem2(123).getSpecial()).contains(instruction);
     }
 
@@ -166,8 +179,9 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
      * the Rx page stages it, "500.0 mg" from the legacy drug-choice page) and its form in
      * {@code drugForm}. A typed strength is divided by that strength, so the response and the staged
      * card agree on the number of units per dose and the quantity; a strength that is not a whole
-     * number of units of the product calculates nothing, and a combination product in either
-     * format keeps the one-unit default.
+     * number of units of the product calculates nothing, which leaves this card without a quantity
+     * ({@link #stagedQuantityOfAnEmptyCard}). A combination product in either format is counted by the
+     * ingredient that has the typed amount, and a liquid by its millilitres.
      */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
@@ -180,7 +194,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         "Take 3 mg po daily x 30 days | 1.0mg | TABLET | 3 | 90",
         "Take 1 g po tid x 7 days | 500.0mg | CAPSULE | 2 | 42",
         "Take 300 mg po daily x 30 days | 500.0mg | TABLET | 0 | 0",
-        "Take 250 mg po tid x 10 days | 250.0mg/5.0ml | SUSPENSION | 0 | 0"
+        "Take 250 mg po tid x 10 days | 250.0mg/5.0ml | SUSPENSION | 5 | 150"
     })
     void shouldDivideByProductStrength_whenStagedDrugHasKnownStrength(String instruction, String dosage,
             String drugForm, double dose, String quantity) throws Exception {
@@ -194,6 +208,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "1001");
         addRequestParameter("action", "parseInstructions");
         addRequestParameter("randomId", "123");
+        addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("instruction", instruction);
 
         executeActionMethod(action, "updateDrug");
@@ -205,7 +220,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         assertThat(body.path("calQuantity").asText()).isEqualTo(quantity);
         RxPrescriptionData.Prescription staged = bean.getStashItem2(123);
         assertThat(staged.getTakeMin()).isEqualTo((float) dose);
-        assertThat(staged.getQuantity()).isEqualTo(quantity);
+        assertThat(staged.getQuantity()).isEqualTo(stagedQuantityOfAnEmptyCard(quantity));
         assertThat(staged.getDosage()).isEqualTo(dosage);
         assertThat(staged.getSpecial()).isEqualTo(instruction);
     }
@@ -231,6 +246,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "1001");
         addRequestParameter("action", "parseInstructions");
         addRequestParameter("randomId", "123");
+        addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("instruction", instruction);
 
         executeActionMethod(action, "updateDrug");
@@ -298,7 +314,8 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
     /**
      * The quantity callback derives the duration from the typed quantity and the structured dose.
      * A 1000-unit dose used to be rendered as "1,000" and the division threw, so the callback
-     * answered nothing and the card kept no duration.
+     * answered nothing and the card kept no duration. Drugs saved by earlier releases still hold
+     * such doses.
      */
     @Test
     void shouldDeriveDuration_whenUpdateQtyFollowsAThousandUnitDose() throws Exception {
@@ -306,11 +323,14 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "999998", 1001);
         rx.setRandomId(123);
         rx.setSpecial("Take 1000 units po daily");
-        RxUtil.instrucParser(rx);
+        rx.setTakeMin(1000f);
+        rx.setTakeMax(1000f);
+        rx.setFrequencyCode("OD");
         bean.getStashList().add(rx);
         addRequestParameter("demographicNo", "1001");
         addRequestParameter("action", "updateQty");
         addRequestParameter("randomId", "123");
+        addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("quantity", "30000");
 
         executeActionMethod(action, "updateDrug");
@@ -322,6 +342,35 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         assertThat(body.path("duration").asText()).isEqualTo("30");
         assertThat(body.path("durationUnit").asText()).isEqualTo("D");
         assertThat(body.path("calQuantity").asText()).isEqualTo("30000");
+    }
+
+    @Test
+    void shouldStageAndReportOneNewCalculation_whenTheCustomStrengthChanges() throws Exception {
+        RxSessionBean bean = stageReRxSession(1001);
+        var rx = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        rx.setRandomId(123);
+        rx.setCustomName("Metformin 500 mg");
+        rx.setSpecial("Take 1000 mg BID x 7 days");
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getQuantity()).isEqualTo("28");
+        bean.getStashList().add(rx);
+        addRequestParameter("demographicNo", "1001");
+        addRequestParameter("randomId", "123");
+        addRequestParameter("draftRevision", rx.getDraftRevision());
+        addRequestParameter("calculationAck", "0");
+        addRequestParameter("customName", "Metformin 1000 mg");
+
+        executeActionMethod(action, "saveCustomName");
+
+        assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        JsonNode body = OBJECT_MAPPER.readTree(getMockResponse().getContentAsString());
+        assertThat(body.path("calculationSequence").asInt()).isEqualTo(1);
+        assertThat(body.path("takeMin").asDouble()).isEqualTo(1);
+        assertThat(body.path("takeMax").asDouble()).isEqualTo(1);
+        assertThat(body.path("calQuantity").asText()).isEqualTo("14");
+        assertThat(rx.getSpecial()).isEqualTo("Take 1000 mg BID x 7 days");
+        assertThat(rx.getQuantity()).isEqualTo("14");
+        assertThat(rx.getTakeMax()).isEqualTo(1f);
     }
 
     /** The quantity callback divides by the exact interval of a periodic frequency: one dose every three months lasts three months. */
@@ -336,6 +385,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "1001");
         addRequestParameter("action", "updateQty");
         addRequestParameter("randomId", "123");
+        addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("quantity", "1");
 
         executeActionMethod(action, "updateDrug");
@@ -359,6 +409,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "1001");
         addRequestParameter("action", "updateQty");
         addRequestParameter("randomId", "123");
+        addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("quantity", quantity);
 
         executeActionMethod(action, "updateDrug");
@@ -382,6 +433,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "1001");
         addRequestParameter("action", "updateQty");
         addRequestParameter("randomId", "123");
+        addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("quantity", "2");
 
         executeActionMethod(action, "updateDrug");
@@ -409,6 +461,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "1001");
         addRequestParameter("action", "parseInstructions");
         addRequestParameter("randomId", "123");
+        addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("instruction", "Take 17 g per dose PO daily x 7 days");
 
         executeActionMethod(action, "updateDrug");
@@ -441,6 +494,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "1001");
         addRequestParameter("action", "parseInstructions");
         addRequestParameter("randomId", "123");
+        addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("instruction", instruction);
 
         executeActionMethod(action, "updateDrug");
@@ -1153,6 +1207,18 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
                 eq("drugid=" + drugId), any(), any(), any()), never());
         logAction.verify(() -> LogAction.addLogStrict(any(), eq(LogConst.DISCONTINUE), any(),
                 eq("drugid=" + drugId), any(), any(), any()), never());
+    }
+
+    /**
+     * What a card that was staged with no quantity holds after its directions were read. A calculated
+     * count is filled in. When nothing was calculated the reply carries {@code calQuantity} "0", and the
+     * card is left as it was, without a quantity: a zero written into it would print as {@code Qty:0}.
+     *
+     * @param calQuantity String the {@code calQuantity} the reply carries
+     * @return String the staged quantity, empty when none was calculated
+     */
+    private static String stagedQuantityOfAnEmptyCard(String calQuantity) {
+        return "0".equals(calQuantity) ? "" : calQuantity;
     }
 
     /**

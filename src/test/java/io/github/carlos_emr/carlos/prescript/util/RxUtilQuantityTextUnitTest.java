@@ -1317,4 +1317,101 @@ class RxUtilQuantityTextUnitTest {
         assertThat(staged.getRecordedUnitName()).isEqualTo(expectedUnit);
     }
 
+    /**
+     * Owner decision D3: directions longer than the bound are saved as written with nothing parsed,
+     * so a dispense count written in them is not read and cannot block the save. At or under the
+     * bound the same count still disagrees with the entered quantity.
+     */
+    @Test
+    void shouldLeaveTheDispenseCountUnread_whenDirectionsExceedTheBound() {
+        String under = "Take 1 tablet BID. Dispense 7 tablets.";
+        String over = under + " Counsel.".repeat(1_000);
+
+        assertThat(RxUtil.conflictingDispenseCount(under, "14", null)).isTrue();
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing(under, "14", null, 0))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        assertThat(RxUtil.conflictingDispenseCount(over, "14", null)).isFalse();
+        PrescriptionDispensingFooter.requireConsistentDispensing(over, "14", null, 0);
+    }
+
+    @Test
+    void shouldFailClosedInCoversAllFills_forContainersMittePrnAndUnderCoveredCourses() {
+        // Container unit ("inhaler"), Mitte ("days"), and PRN must not trigger multi-fill end-date truncation.
+        RxPrescriptionData.Prescription inhaler = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        inhaler.setQuantity("1");
+        inhaler.setUnitName("inhaler");
+        inhaler.setRepeat(2);
+        inhaler.setTakeMin(1f);
+        inhaler.setTakeMax(1f);
+        inhaler.setFrequencyCode("OD");
+        inhaler.setDuration("3");
+        inhaler.setDurationUnit("M");
+        assertThat(RxUtil.coversAllFills(inhaler)).isFalse();
+
+        RxPrescriptionData.Prescription mitte = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        mitte.setQuantity("30");
+        mitte.setUnitName("days");
+        mitte.setRepeat(2);
+        mitte.setTakeMin(1f);
+        mitte.setTakeMax(1f);
+        mitte.setFrequencyCode("OD");
+        mitte.setDuration("90");
+        mitte.setDurationUnit("D");
+        assertThat(RxUtil.coversAllFills(mitte)).isFalse();
+
+        RxPrescriptionData.Prescription prn = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        prn.setQuantity("30");
+        prn.setRepeat(2);
+        prn.setPrn(true);
+        prn.setTakeMin(1f);
+        prn.setTakeMax(1f);
+        prn.setFrequencyCode("OD");
+        prn.setDuration("90");
+        prn.setDurationUnit("D");
+        assertThat(RxUtil.coversAllFills(prn)).isFalse();
+
+        // Bare container count "1" with 1 repeat on a 30-day daily course covers only 2/30 (< 80%): must fail closed.
+        RxPrescriptionData.Prescription bareContainer = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        bareContainer.setQuantity("1");
+        bareContainer.setRepeat(1);
+        bareContainer.setTakeMin(1f);
+        bareContainer.setTakeMax(1f);
+        bareContainer.setFrequencyCode("OD");
+        bareContainer.setDuration("30");
+        bareContainer.setDurationUnit("D");
+        assertThat(RxUtil.coversAllFills(bareContainer)).isFalse();
+
+        // Over-covered fills (50 * 3 = 150 > 90 days) mean duration is per-fill, not covering all fills.
+        RxPrescriptionData.Prescription perFill = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        perFill.setQuantity("50");
+        perFill.setRepeat(2);
+        perFill.setTakeMin(1f);
+        perFill.setTakeMax(1f);
+        perFill.setFrequencyCode("OD");
+        perFill.setDuration("3");
+        perFill.setDurationUnit("M");
+        assertThat(RxUtil.coversAllFills(perFill)).isFalse();
+
+        // Exact 30 * 3 = 90 on 90 days and 28 * 3 = 84 on 3 months (90 days, >= 80%) both cover all fills.
+        RxPrescriptionData.Prescription exact90 = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        exact90.setQuantity("30");
+        exact90.setRepeat(2);
+        exact90.setTakeMin(1f);
+        exact90.setTakeMax(1f);
+        exact90.setFrequencyCode("OD");
+        exact90.setDuration("90");
+        exact90.setDurationUnit("D");
+        assertThat(RxUtil.coversAllFills(exact90)).isTrue();
+
+        RxPrescriptionData.Prescription pack28 = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        pack28.setQuantity("28");
+        pack28.setRepeat(2);
+        pack28.setTakeMin(1f);
+        pack28.setTakeMax(1f);
+        pack28.setFrequencyCode("OD");
+        pack28.setDuration("3");
+        pack28.setDurationUnit("M");
+        assertThat(RxUtil.coversAllFills(pack28)).isTrue();
+    }
+
 }

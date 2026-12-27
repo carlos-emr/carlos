@@ -117,6 +117,7 @@ class RxWriteScript2ActionListPreviousInstructionsUnitTest extends CarlosUnitTes
         // The read is also authorised for the patient whose stash it reads (#3908).
         when(mockSecurityInfoManager.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
+        when(mockRequest.getMethod()).thenReturn("POST");
         when(mockRequest.getSession()).thenReturn(mockSession);
 
         bean = new RxSessionBean();
@@ -147,6 +148,20 @@ class RxWriteScript2ActionListPreviousInstructionsUnitTest extends CarlosUnitTes
         if (mocks != null) {
             mocks.close();
         }
+    }
+
+    @Test
+    @DisplayName("should reject GET requests with 405 and Allow POST without mutating session history")
+    void shouldRejectNonPostMethod_whenListingPreviousInstructions() throws Exception {
+        when(mockRequest.getMethod()).thenReturn("GET");
+        when(mockRequest.getParameter("randomId")).thenReturn("42");
+
+        String result = action.listPreviousInstructions();
+
+        assertThat(result).isEqualTo(RxWriteScript2Action.NONE);
+        verify(mockResponse).setHeader("Allow", "POST");
+        verify(mockResponse).sendError(eq(HttpServletResponse.SC_METHOD_NOT_ALLOWED), anyString());
+        assertThat(bean.getListMedHistory()).hasSize(1);
     }
 
     // @NullSource covers the parameter being absent altogether, which is the shape the

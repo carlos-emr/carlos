@@ -155,6 +155,7 @@ class RxPatientWriteAuthorizationUnitTest {
                 "writeScript.updateReRxDrug", "writeScript.saveCustomName", "writeScript.newCustomNote",
                 "writeScript.newCustomDrug", "writeScript.normalDrugSetCustom", "writeScript.createNewRx",
                 "writeScript.updateDrug", "writeScript.updateSpecialInstruction", "writeScript.updateProperty",
+                "writeScript.previewLegacyQuantity",
                 "rePrescribe.represcribe", "rePrescribe.represcribe2", "rePrescribe.represcribeMultiple",
                 "rePrescribe.saveReRxDrugIdToStash", "rePrescribe.repcbAllLongTerm",
                 "rePrescribe.saveDigitalSignature", "rePrescribe.reprint", "rePrescribe.reprint2",

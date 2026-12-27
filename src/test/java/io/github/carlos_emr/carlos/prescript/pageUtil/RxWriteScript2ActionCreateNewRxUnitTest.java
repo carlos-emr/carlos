@@ -317,6 +317,20 @@ class RxWriteScript2ActionCreateNewRxUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should mark the system fallback as a suggestion when the stored quantity is blank")
+    void shouldUseDefault30_whenStoredDefaultQuantityIsBlank() throws Exception {
+        storeDefaultQuantity(request, "999998", "   ");
+        request.setParameter("text", "SYNTHETIC SINGLE");
+
+        RxPrescriptionData.Prescription staged = stage(combination("TABLET",
+                new String[] {"SYNTHETIC 250MG", "250.0", "MG"}));
+
+        assertThat(staged.getQuantity()).isEqualTo("30");
+        assertThat(staged.getDefaultQuantity()).isEqualTo("30");
+        assertThat(staged.isQuantitySuggested()).isTrue();
+    }
+
+    @Test
     @DisplayName("should not repeat a strength when the ingredient name omits its leading zero")
     void shouldNotRepeatStrength_whenIngredientNameOmitsLeadingZero() throws Exception {
         request.setParameter("text", "LORAZEPAM .5MG");
