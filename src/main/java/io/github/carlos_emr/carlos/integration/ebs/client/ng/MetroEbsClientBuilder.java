@@ -201,7 +201,10 @@ final class MetroEbsClientBuilder {
 
     /** OnlineHCValidator maps SOAP faults to validation results. Keep provider diagnostics out of those results. */
     private static SOAPFaultException securityFault(String code) {
-        String message = "EBS security processing failed";
+        return securityFault(code, "EBS security processing failed");
+    }
+
+    private static SOAPFaultException securityFault(String code, String message) {
         try {
             return new SOAPFaultException(SOAPFactory.newInstance().createFault(message, new QName(SOAP, code, "s")));
         } catch (SOAPException failure) {
@@ -309,8 +312,23 @@ final class MetroEbsClientBuilder {
                     new WSEncryptionPart("UsernameToken", WSConstants.WSSE_NS, "Element"),
                     new WSEncryptionPart("Timestamp", WSConstants.WSU_NS, "Element"),
                     new WSEncryptionPart("Body", SOAP, "Element")));
-            signature.build(crypto.get());
+            signature.build(signingCrypto());
             message.saveChanges();
+        }
+
+        // The signing store is loaded lazily. Report configuration failures to HCV just like
+        // signing failures, without disclosing file paths or changing transport exceptions.
+        private Crypto signingCrypto() {
+            try {
+                return crypto.get();
+            } catch (WebServiceException failure) {
+                if (failure.getCause() instanceof PlaintextCryptoPasswordEncryptor.EncryptedPasswordException refusal) {
+                    throw securityFault("Client", refusal.getMessage());
+                }
+                throw securityFault("Client");
+            } catch (IllegalArgumentException malformedProperties) {
+                throw securityFault("Server");
+            }
         }
 
         private SOAPMessage verify(SOAPMessage message, Closer streams, int expected) throws Exception {

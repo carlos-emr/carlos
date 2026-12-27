@@ -34,6 +34,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Properties;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -63,6 +64,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -173,8 +175,10 @@ class EdtClientBuilderTransportUnitTest {
         assertReplaysReleased();
     }
 
-    @Test
-    void shouldReturnHcvFault_whenConfiguredSigningAliasIsMissing() {
+    @ParameterizedTest
+    @CsvSource({"missing-alias, Client", "missing-properties, Client", "malformed-properties, Server",
+            "missing-store, Client", "malformed-store, Client", "wrong-password, Client", "encrypted-setting, Client"})
+    void shouldReturnHcvFault_whenSigningConfigurationIsUnusable(String scenario, String faultCode) throws Exception {
         OnlineHCValidator validator;
         try (var properties = mockStatic(CarlosProperties.class)) {
             var configuration = mock(CarlosProperties.class);
@@ -182,17 +186,48 @@ class EdtClientBuilderTransportUnitTest {
             validator = new OnlineHCValidator();
         }
         var config = builder(peer.address(), false).getConfig();
-        config.setKeystoreUser("missing-fixture-alias");
+        if (scenario.equals("missing-alias")) config.setKeystoreUser("missing-fixture-alias");
         validator.getBuilder().setConfig(config);
-        validator.getBuilder().setClientKeystoreFilename(keys.clientProperties().toUri().toString());
+        validator.getBuilder().setClientKeystoreFilename(signingProperties(scenario).toUri().toString());
 
         var result = validator.validate("0000000000", "ZZ");
 
         assertThat(result.getResponseCode()).isEqualTo(HCValidator.NOT_VALID_RESPONSE_CODE);
-        assertThat(result.getEbsFault().getCode()).endsWith(":Client");
-        assertThat(result.getEbsFault().getMessage()).isEqualTo("EBS security processing failed");
+        assertThat(result.getEbsFault().getCode()).endsWith(":" + faultCode);
+        if (scenario.equals("encrypted-setting")) {
+            assertThat(result.getEbsFault().getMessage()).contains("docs/migration/ebs-without-jasypt.md")
+                    .doesNotContain("synthetic-value");
+        } else {
+            assertThat(result.getEbsFault().getMessage()).isEqualTo("EBS security processing failed");
+        }
         peer.assertHealthy();
         assertThat(peer.requests).isEmpty();
+    }
+
+    private Path signingProperties(String scenario) throws IOException {
+        Path file = temporaryDirectory.resolve("signing.properties");
+        var properties = new Properties();
+        try (var input = Files.newInputStream(keys.clientProperties())) {
+            properties.load(input);
+        }
+        String prefix = "org.apache.wss4j.crypto.merlin.keystore.";
+        Path store = temporaryDirectory.resolve("synthetic.p12");
+        switch (scenario) {
+            case "missing-alias" -> { return keys.clientProperties(); }
+            case "missing-properties" -> { return file; }
+            case "malformed-properties" -> { return Files.writeString(file, "key=\\uZZZZ"); }
+            case "missing-store", "malformed-store" -> {
+                if (scenario.equals("malformed-store")) Files.writeString(store, "invalid fixture");
+                properties.setProperty(prefix + "file", store.toUri().toString());
+            }
+            case "wrong-password" -> properties.setProperty(prefix + "password", "wrong-fixture-password");
+            case "encrypted-setting" -> properties.setProperty(prefix + "password", "ENC(synthetic-value)");
+            default -> throw new IllegalArgumentException(scenario);
+        }
+        try (var output = Files.newOutputStream(file)) {
+            properties.store(output, "Synthetic HCV signing configuration");
+        }
+        return file;
     }
 
     @Test
