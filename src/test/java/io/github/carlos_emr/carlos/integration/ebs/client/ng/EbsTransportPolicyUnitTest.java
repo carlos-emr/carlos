@@ -9,6 +9,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.NoSuchAlgorithmException;
@@ -19,7 +20,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.core.OverridingClassLoader;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -33,6 +33,16 @@ class EbsTransportPolicyUnitTest {
     @TempDir Path directory;
 
     @Test
+    void shouldKeepServiceIdentity_whenUsingBeanConfiguration() {
+        var config = new EdtClientBuilderConfig();
+        config.setServiceId("TEST0001");
+        var builder = new EdtClientBuilder();
+        builder.setConfig(config);
+        assertThat(EdtClientBuilder.createIdpHeader(builder.getConfig().getServiceId()).getServiceUserMUID())
+                .isEqualTo("TEST0001");
+    }
+
+    @Test
     void shouldRejectUnknownContract_beforeOpeningTheTransport() {
         var builder = new EdtClientBuilder();
         assertThatThrownBy(() -> builder.build(Runnable.class)).isInstanceOf(IllegalArgumentException.class);
@@ -41,19 +51,23 @@ class EbsTransportPolicyUnitTest {
     @Test
     void shouldReportMissingWsdl_whenTheInstallationIsIncomplete() throws Exception {
         // Hide just the packaged HCV contract without modifying the shared test classpath.
-        var loader = new OverridingClassLoader(EdtClientBuilder.class.getClassLoader()) {
-            @Override protected boolean isEligibleForOverriding(String name) {
-                return name.equals(EdtClientBuilder.class.getName());
+        var classes = EdtClientBuilder.class.getProtectionDomain().getCodeSource().getLocation();
+        var builderName = EdtClientBuilder.class.getName();
+        try (var loader = new URLClassLoader(new URL[]{classes}, EdtClientBuilder.class.getClassLoader()) {
+            @Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                if (name.equals(builderName) && findLoadedClass(name) == null) return findClass(name);
+                return super.loadClass(name, resolve);
             }
             @Override public URL getResource(String name) {
                 return name.startsWith("META-INF/ontario/hcv/") ? null : super.getResource(name);
             }
-        };
-        var type = loader.loadClass(EdtClientBuilder.class.getName());
-        var builder = type.getConstructor().newInstance();
-        var build = type.getMethod("build", Class.class);
-        assertThatThrownBy(() -> build.invoke(builder, HCValidation.class))
-                .cause().isInstanceOf(WebServiceException.class).hasMessageContaining("Missing packaged Ontario WSDL: hcv/");
+        }) {
+            var type = loader.loadClass(builderName);
+            var builder = type.getConstructor().newInstance();
+            var build = type.getMethod("build", Class.class);
+            assertThatThrownBy(() -> build.invoke(builder, HCValidation.class))
+                    .cause().isInstanceOf(WebServiceException.class).hasMessageContaining("Missing packaged Ontario WSDL: hcv/");
+        }
     }
 
     @Test
