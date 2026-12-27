@@ -92,7 +92,7 @@ class WaitingListNoteLimitJspRegressionTest {
                 "src/main/webapp/WEB-INF/jsp/waitinglist/DisplayWaitingList.jsp"), StandardCharsets.UTF_8);
         String row = page.substring(page.indexOf("<c:forEach var=\"waitingListBean\""));
         String noteBox = row.substring(row.indexOf("<textarea cols=\"45\" name=\"waitingListBean[${ctr.index}].note\""));
-        String body = noteBox.substring(noteBox.indexOf(">", noteBox.indexOf("onblur=\"setParameters(this);\"")) + 1,
+        String body = noteBox.substring(noteBox.indexOf(">", noteBox.indexOf("class=\"data3\"")) + 1,
                 noteBox.indexOf("</textarea>"));
         // Only the row the action refused (the row and patient posted) shows the posted text, encoded for the
         // text-area body; every other row shows its saved note, encoded the same way.

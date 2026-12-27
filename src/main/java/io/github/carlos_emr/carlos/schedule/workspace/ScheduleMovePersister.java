@@ -26,14 +26,15 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * Stores a Schedule Workspace move that {@link ScheduleMoveValidator} accepted (#7452), checking the
- * overlap again where no other booking can slip in between.
+ * day's rules and the overlap again where no other booking can slip in between.
  *
  * <p>The validator's overlap check reads the day without locks, so two users dropping appointments
  * into the same free slot at the same moment would both pass it. This transaction first takes the
  * provider row lock every booking path takes ({@code ScheduleDateDao.lockProviderForScheduleChange}:
  * the Add Appointment form, REST, the SOAP reservation, schedule overrides), then reads the target
  * day with the booking path's locking read, previous-day overnight visits included, then the moved
- * appointment, and then the template rules of the slots it would cover. A move a rule now refuses is
+ * appointment, and then the template rules of the slots it would cover and the site the provider works
+ * at that day. A move a rule now refuses is
  * refused with that rule; a move whose rules or new interval now need a confirmation the user has not
  * given (a template or date override changed in between, or another appointment took the slot) is
  * refused with the confirmation list again. Nothing is stored either way. Schedule overrides take the
@@ -83,7 +84,7 @@ public class ScheduleMovePersister {
      * @param scheduleDateDao  the provider lock shared with every booking path
      * @param appointmentDao   the locking read of the target day
      * @param scheduleManager  the versioned, archived and audited appointment edit
-     * @param templateComposer the target slot's template rule
+     * @param templateComposer the target slot's template rule and the day's site
      */
     @Autowired
     public ScheduleMovePersister(ScheduleDateDao scheduleDateDao, OscarAppointmentDao appointmentDao,
@@ -154,6 +155,9 @@ public class ScheduleMovePersister {
         if (refused != null) {
             return Outcome.ruleRefused(refused);
         }
+        if (ScheduleMoveValidator.atOtherSite(templateComposer, move.sites(), current, move.providerNo(), date)) {
+            confirm.add(ScheduleMoveValidator.OTHER_SITE);
+        }
         if (ScheduleMoveValidator.overlaps(day, move.appointmentNo(), move.stored())) {
             confirm.add(ScheduleMoveValidator.OVERLAP);
         }
@@ -174,7 +178,7 @@ public class ScheduleMovePersister {
      * What came of a move.
      *
      * @param moved     the stored appointment, or {@code null} when nothing was stored
-     * @param confirm   what the user must confirm first, when the slot's rule or an overlap has changed
+     * @param confirm   what the user must confirm first, when the slot's rule, the day's site or an overlap has changed
      *                  since the validator's check
      * @param forbidden whether the target column is no longer a provider on file
      * @param rule      the template rule that now refuses the move ({@code templateSameDay} or
