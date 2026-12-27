@@ -45,6 +45,8 @@ import java.time.Instant;
 import java.util.*;
 import java.util.List;
 
+import javax.imageio.ImageIO;
+
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
@@ -130,6 +132,9 @@ public class FrmCustomedPDFServlet extends HttpServlet {
     private static final float NARROW_PHARMACY_GAP = 5f;
     /** Prescription body top margin when no narrow-page pharmacy block is reserved. */
     private static final float DEFAULT_BODY_TOP_MARGIN = 185f;
+    private static final float SIGNATURE_HEIGHT = 40f;
+    private static final float BELOW_SIGNATURE_LINE = 30f;
+    private static final float BOTTOM_CLEARANCE = 8f;
     private final FaxConfigDao faxConfigDao = SpringUtils.getBean(FaxConfigDao.class);
     private final FaxJobDao faxJobDao = SpringUtils.getBean(FaxJobDao.class);
     private final FaxManager faxManager = SpringUtils.getBean(FaxManager.class);
@@ -798,6 +803,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         private String origPrintDate = null;
         private String numPrint = null;
         private byte[] signatureImage;
+        private final PdfPTable disclaimer = new PdfPTable(1);
         Locale locale = null;
 
         private PharmacyInfo pharmacyInfo;
@@ -943,6 +949,26 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                     + (DEFAULT_BODY_TOP_MARGIN - NARROW_PHARMACY_TOP_OFFSET);
         }
 
+        private float signatureLineOffset() {
+            // Leave space above and below the image. Unsigned copies keep their writing space.
+            return signatureImage == null ? 30f : SIGNATURE_HEIGHT + 8f;
+        }
+
+        /** Reserve the signature and footer on every page, including pages ending with a QR code. */
+        private float prepareFooter(Rectangle page, BaseFont bf) {
+            String text = CarlosProperties.getInstance().getProperty("DEFAULT_FAX_COVERPAGE_COMMENT", "");
+            disclaimer.setTotalWidth(page.getWidth() - 25f);
+            if (!text.isBlank()) {
+                PdfPCell cell = new PdfPCell(PdfFonts.phrase(text, new Font(bf, 9)));
+                cell.setBorder(Rectangle.NO_BORDER);
+                cell.setHorizontalAlignment(Element.ALIGN_CENTER);
+                cell.setLeading(10f, 0);
+                cell.setPaddingTop(4f);
+                disclaimer.addCell(cell);
+            }
+            return signatureLineOffset() + BELOW_SIGNATURE_LINE + disclaimer.getTotalHeight() + BOTTOM_CLEARANCE;
+        }
+
         private PdfPTable createPrescriberHeadingTable(BaseFont bf, String newline) {
             PdfPTable prescriberHeadingTable = new PdfPTable(1);
             prescriberHeadingTable.setTotalWidth(180f);
@@ -1008,97 +1034,29 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 patientHeadingTable.writeSelectedRows(0, -1, 13f, height - PATIENT_HEADER_TOP_OFFSET, cb);
                 patientHeadingTable.setSpacingAfter(10f);
 
-                /*
-                 * find the current position of the PDF writer
-                 * and then draw black borders around the prescription
-                 */
-                float endPara = writer.getVerticalPosition(true);
-
-                // draw left line
+                float signatureLine = writer.getVerticalPosition(true) - signatureLineOffset();
+                float frameBottom = signatureLine - BELOW_SIGNATURE_LINE;
                 cb.setRGBColorStrokeF(0f, 0f, 0f);
                 cb.setLineWidth(0.5f);
-                cb.moveTo(13f, endPara - 60);
-                cb.lineTo(13f, height - 15f);
+                cb.rectangle(13f, frameBottom, 272f, height - 15f - frameBottom);
+                cb.moveTo(75f, signatureLine);
+                cb.lineTo(280f, signatureLine);
                 cb.stroke();
 
-                // draw right line 285, 20, 285, 405, 0.5
-                cb.setRGBColorStrokeF(0f, 0f, 0f);
-                cb.setLineWidth(0.5f);
-                cb.moveTo(285f, endPara - 60);
-                cb.lineTo(285f, height - 15f);
-                cb.stroke();
-
-                // draw top line 10, 405, 285, 405, 0.5
-                cb.setRGBColorStrokeF(0f, 0f, 0f);
-                cb.setLineWidth(0.5f);
-                cb.moveTo(13f, height - 15f);
-                cb.lineTo(285f, height - 15f);
-                cb.stroke();
-
-                // draw bottom line 10, 20, 285, 20, 0.5
-                cb.setRGBColorStrokeF(0f, 0f, 0f);
-                cb.setLineWidth(0.5f);
-                cb.moveTo(13f, endPara - 60);
-                cb.lineTo(285f, endPara - 60);
-                cb.stroke();
-
-                /*
-                 * Add the "signature" label and draw a line to display under
-                 * the Signature ____________________________
-                 */
-                PdfFonts.showTextAligned(cb, PdfContentByte.ALIGN_LEFT, geti18nTagValue(locale, "RxPreview.msgSignature"), new Font(bf, 10), 20f, endPara - 30f, 0); // Render line for Signature 75, 55, 280, 55, 0.5
-                cb.setRGBColorStrokeF(0f, 0f, 0f);
-                cb.setLineWidth(0.5f);
-                cb.moveTo(75f, endPara - 30f);
-                cb.lineTo(280f, endPara - 30f);
-                cb.stroke();
-
-                /*
-                 *  Insert the signature image just above the Signature line.
-                 *  The line is placed Y: -30f above the end of the prescription
-                 *  The line length starts at X: 75f and ends at X: 280f.
-                 *  Therefore, the image total width = 205f - maybe add 10f in padding to 185f
-                 *  with the bottom left corner located at X: 75f Y: -31f
-                 *  Also need to account for the height of the signature
-                 */
-                if (this.signatureImage != null && this.signatureImage.length > 0) {
-                    Image img = Image.getInstance(this.signatureImage);
-                    float imageWidth = 185f;
-                    float imageHeight = 40f;
-                    // scale the origin image to fix these exact parameters width x height
-                    img.scaleToFit(imageWidth, imageHeight);
-                    // image, image_width, 0, 0, image_height, x, y
-                    cb.addImage(img, imageWidth, 0, 0, imageHeight, 75f, endPara - 28f);
+                PdfFonts.showTextAligned(cb, PdfContentByte.ALIGN_LEFT, geti18nTagValue(locale, "RxPreview.msgSignature"),
+                        new Font(bf, 10), 20f, signatureLine, 0);
+                if (signatureImage != null) {
+                    cb.addImage(Image.getInstance(signatureImage), 185f, 0, 0, SIGNATURE_HEIGHT, 75f, signatureLine + 2f);
                 }
-
-                /*
-                 * Add the prescribers name just below the signature line
-                 */
-                PdfFonts.showTextAligned(cb, PdfContentByte.ALIGN_LEFT, this.sigDoctorName, new Font(bf, 10), 90, endPara - 40f, 0);
-
-                /*
-                 * add the number times printed to the bottom right of the Rx
-                 */
+                PdfFonts.showTextAligned(cb, PdfContentByte.ALIGN_LEFT, sigDoctorName, new Font(bf, 10),
+                        90, signatureLine - 10f, 0);
                 if (origPrintDate != null && numPrint != null) {
                     String rePrintStr = geti18nTagValue(locale, "RxPreview.msgReprintBy") + " " + this.sigDoctorName + "; " + geti18nTagValue(locale, "RxPreview.msgOrigPrinted") + ": " + origPrintDate + "; " + geti18nTagValue(locale, "RxPreview.msgTimesPrinted") + ": " + numPrint;
-                    PdfFonts.showTextAligned(cb, PdfContentByte.ALIGN_LEFT, rePrintStr, new Font(bf, 6), 50, endPara - 48, 0);
+                    PdfFonts.showTextAligned(cb, PdfContentByte.ALIGN_LEFT, rePrintStr, new Font(bf, 6), 50, signatureLine - 18f, 0);
                 }
-
-                /*
-                 * Add the page number, also to the bottom right of the Rx
-                 */
-                String footer = String.valueOf(writer.getPageNumber());
-                PdfFonts.showTextAligned(cb, PdfContentByte.ALIGN_RIGHT, footer, new Font(bf, 10), 280, endPara - 57, 0);
-
-                /*
-                 * Add preferred fax cover page disclaimer comment to bottom of Faxed Rx
-                 */
-                String confidentiality = CarlosProperties.getInstance().getProperty("DEFAULT_FAX_COVERPAGE_COMMENT", "");
-                ColumnText columnText = new ColumnText(cb);
-                columnText.addText(PdfFonts.phrase(confidentiality, new Font(bf, 9)));
-                columnText.setSimpleColumn(13f, 0, page.getWidth() - 12f, 60, 10, Element.ALIGN_CENTER | Element.ALIGN_TOP);
-                columnText.go();
-
+                PdfFonts.showTextAligned(cb, PdfContentByte.ALIGN_RIGHT, String.valueOf(writer.getPageNumber()),
+                        new Font(bf, 10), 280, frameBottom + 3f, 0);
+                disclaimer.writeSelectedRows(0, -1, 13f, disclaimer.getTotalHeight() + BOTTOM_CLEARANCE, cb);
             } catch (Exception e) {
                 logger.error("Prescription PDF field population failed ({})", e.getClass().getSimpleName());
             }
@@ -1890,8 +1848,9 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 signatureImage, locale, pharmacyInfo);
         // The prescription body is 270 points wide; narrow paper places the pharmacy below
         // the patient header instead of outside the page, and reserves that block's full height.
+        BaseFont bf = PdfFonts.createFont(BaseFont.HELVETICA, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
         document.setMargins(15, pageSize.getWidth() - 285f + 5f,
-                pageHeader.bodyTopMargin(pageSize), 60);
+                pageHeader.bodyTopMargin(pageSize), pageHeader.prepareFooter(pageSize, bf));
         writer.setPageEvent(pageHeader);
         document.addTitle(title);
         document.addSubject("");
@@ -1904,8 +1863,6 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         document.newPage();
 
         PdfContentByte cb = writer.getDirectContent();
-        BaseFont bf = PdfFonts.createFont(BaseFont.HELVETICA, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
-
         cb.setRGBColorStroke(0, 0, 255);
         renderPrescriptions(document, bf, listRx, additNotes);
         renderQrCode(document, req, loggedInInfo);
@@ -1917,46 +1874,50 @@ public class FrmCustomedPDFServlet extends HttpServlet {
 
     private static void renderPrescriptions(Document document, BaseFont bf, List<String> listRx, String additNotes)
             throws DocumentException {
-        boolean hasAdditionalNote = additNotes != null && !additNotes.isEmpty();
-
-        // render prescriptions
-        Iterator<String> rxStr = listRx.iterator();
-
-        while (rxStr.hasNext()) {
-            Paragraph rxEntry = new Paragraph(PdfFonts.phrase(rxStr.next(), new Font(bf, 10)));
+        for (String drug : listRx) {
+            Paragraph rxEntry = new Paragraph(PdfFonts.phrase(drug, new Font(bf, 10)));
             rxEntry.setKeepTogether(true);
             rxEntry.setSpacingBefore(1f);
-
-            // this adds a small margin to the bottom to the list to
-            // accommodate the prescriber's signature.
-            if (!rxStr.hasNext() && !hasAdditionalNote) {
-                rxEntry.setSpacingAfter(40f);
-            }
-
             document.add(rxEntry);
         }
 
-        // render additional notes
-        if (hasAdditionalNote) {
+        if (additNotes != null && !additNotes.isEmpty()) {
             Paragraph p = new Paragraph(PdfFonts.phrase(additNotes, new Font(bf, 10)));
             p.setKeepTogether(true);
             p.setSpacingBefore(10f);
-            p.setSpacingAfter(40f);
             document.add(p);
         }
     }
 
     private static void renderQrCode(Document document, HttpServletRequest req, LoggedInInfo loggedInInfo)
             throws DocumentException, IOException {
-        if (PrescriptionQrCodeUIBean.isPrescriptionQrCodeEnabledForProvider(loggedInInfo.getLoggedInProviderNo())) {
-            int scriptId = Integer.parseInt(req.getParameter(PARAM_SCRIPT_ID));
-            byte[] qrCodeImage = PrescriptionQrCodeUIBean.getPrescriptionHl7QrCodeImage(scriptId);
-            Image qrCode = null;
-            if (qrCodeImage != null) {
-                qrCode = Image.getInstance(qrCodeImage);
+        if (!PrescriptionQrCodeUIBean.isPrescriptionQrCodeEnabledForProvider(loggedInInfo.getLoggedInProviderNo())) {
+            return;
+        }
+        int scriptId = Integer.parseInt(req.getParameter(PARAM_SCRIPT_ID));
+        byte[] qrCodeImage = PrescriptionQrCodeUIBean.getPrescriptionHl7QrCodeImage(scriptId);
+        if (qrCodeImage == null) {
+            return;
+        }
+
+        // QrCodeUtils stacks opaque squares with transparent gaps. Add each square to
+        // the document separately so page breaks never shrink or split a whole stack.
+        var strip = ImageIO.read(new ByteArrayInputStream(qrCodeImage));
+        int top = 0;
+        while (top < strip.getHeight()) {
+            int bottom = top;
+            while (bottom < strip.getHeight() && (strip.getRGB(0, bottom) >>> 24) != 0) {
+                bottom++;
             }
-            if (qrCode != null) {
-                document.add(qrCode);
+            int size = bottom - top;
+            Image qrCode = Image.getInstance(strip.getSubimage(0, top, size, size), null);
+            // Even on a fresh page OpenPDF adds half a line of leading above the image.
+            qrCode.scaleToFit(Math.min(size, document.right() - document.left()),
+                    document.top() - document.bottom() - 8f);
+            document.add(qrCode);
+            top = bottom;
+            while (top < strip.getHeight() && (strip.getRGB(0, top) >>> 24) == 0) {
+                top++;
             }
         }
     }
