@@ -10,9 +10,10 @@
             check.dataset.hasWarnings === 'true' || check.dataset.hasUnchecked === 'true';
     }
 
-    function create(form, notice, refreshInteractions) {
+    function create(form, notice, refreshInteractions, refreshAllergy) {
         let waiting = false;
         let timedOut = null;
+        let retryDraft = null;
 
         function message(state) {
             notice.dataset.state = state;
@@ -42,36 +43,51 @@
                 const previous = timedOut;
                 timedOut = null;
                 previous.observer.disconnect();
-                // A manual retry acknowledges the timeout, not a result that arrived later.
+                // A retry still waits for pending checks and pauses for any late warning.
                 if (previous.hasNewWarning()) return message('review');
-                if (previous.draft === snapshot() && previous.checks.every(check => form.contains(check)) &&
-                    pending().every(check => previous.checks.includes(check))) return proceed();
             }
 
-            // Another window may have changed the patient's medication list since
-            // this card was staged. Reuse an in-flight check or refresh a settled one.
+            // Another window may have changed the patient's allergies or medication list.
+            // Reuse in-flight probes and compare refreshed results with what was visible.
             const interaction = form.querySelector('#interactingDrugErrorMsg');
-            let prior;
-            if (interaction && interaction.dataset.checkStatus === 'checked') {
-                prior = visibleInteractions();
-                refreshInteractions();
-                if (interaction.dataset.checkStatus !== 'pending' && needsReview(interaction)) {
-                    return message('review');
-                }
+            const prior = new Map();
+            function displayed(check) {
+                return check === interaction ? visibleInteractions() : check.textContent;
             }
+            for (const table of form.querySelectorAll('[data-rx-allergy]')) {
+                if (table.dataset.checkStatus === 'pending') continue;
+                prior.set(table, displayed(table));
+                refreshAllergy(table.dataset.rxAllergy, table.dataset.atc, table.dataset.din);
+            }
+            if (interaction && interaction.dataset.checkStatus === 'checked') {
+                prior.set(interaction, displayed(interaction));
+                refreshInteractions();
+            }
+            // A synchronous request failure can render a result without a pending phase.
+            if (Array.from(prior.keys()).some(newWarning)) return message('review');
             const checks = pending();
-            if (!checks.length) return proceed();
+            if (!checks.length) {
+                retryDraft = null;
+                return proceed();
+            }
             const draft = snapshot();
 
             waiting = true;
             message('waiting');
             const observer = new MutationObserver(() => finish(false));
             observer.observe(form, {subtree: true, attributes: true, attributeFilter: ['data-check-status']});
-            const timer = setTimeout(() => finish(true), 4000);
+            // A retry of the same draft allows the 15-second transport limits to settle.
+            // Otherwise a consistently slow service would time out on every attempt.
+            const timer = setTimeout(() => finish(true), retryDraft === draft ? 16000 : 4000);
+            retryDraft = null;
+
+            function newWarning(check) {
+                return check.dataset.checkStatus !== 'pending' && needsReview(check) &&
+                    (!prior.has(check) || prior.get(check) !== displayed(check));
+            }
 
             function hasNewWarning() {
-                return checks.some(check => check.dataset.checkStatus !== 'pending' && needsReview(check) &&
-                    (check !== interaction || prior === undefined || prior !== visibleInteractions()));
+                return checks.some(newWarning);
             }
 
             function finish(expired) {
@@ -81,7 +97,8 @@
                 if (expired && remaining.length && !changed) {
                     // Keep watching for a late warning but never auto-save after a timeout.
                     waiting = false;
-                    timedOut = {draft, checks, observer, hasNewWarning};
+                    timedOut = {observer, hasNewWarning};
+                    retryDraft = draft;
                     return message('timeout');
                 }
                 observer.disconnect();

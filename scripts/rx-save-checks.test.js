@@ -9,6 +9,7 @@ function fixture(t, ...states) {
         fields: {drugName_1: 'FAKE'}, contains: check => checks.includes(check),
         querySelector: () => form.interaction,
         querySelectorAll: selector => selector.startsWith('#') ? [form.interaction] :
+            selector === '[data-rx-allergy]' ? checks.filter(check => check.dataset.rxAllergy) :
             checks.filter(check => check.dataset.checkStatus === 'pending')
     };
     const notice = {dataset: {}};
@@ -24,6 +25,9 @@ function fixture(t, ...states) {
     t.mock.timers.enable({apis: ['setTimeout']});
     const afterChecks = create(form, notice, () => {
         form.interaction.dataset.checkStatus = 'pending';
+    }, (id, atc, din) => {
+        form.probe = [id, atc, din];
+        checks.find(check => check.dataset.rxAllergy === id).dataset.checkStatus = 'pending';
     });
     const saved = [];
     return {form, checks, saved, state: () => notice.dataset.state,
@@ -76,6 +80,7 @@ test('a timeout requires an explicit second click, with no automatic late save',
     assert.equal(f.state(), 'timeout');
     assert.deepEqual(f.saved, []);
     f.save();
+    assert.deepEqual(f.saved, []);
     f.answer(0, 'checked');
     assert.deepEqual(f.saved, ['save']);
 });
@@ -156,5 +161,48 @@ test('a clear result after timeout allows a manual retry without auto-saving', t
     f.answer(0, 'checked');
     assert.deepEqual(f.saved, []);
     f.save();
+    assert.deepEqual(f.saved, ['save']);
+});
+
+test('a timeout retry still waits for the last check and pauses on a new warning', t => {
+    const f = fixture(t, 'pending', 'pending');
+    f.save();
+    t.mock.timers.tick(4000);
+    f.answer(0, 'checked');
+    f.save();
+    assert.equal(f.state(), 'waiting');
+    assert.deepEqual(f.saved, []);
+    f.answer(1, 'review');
+    assert.equal(f.state(), 'review');
+    assert.deepEqual(f.saved, []);
+});
+
+test('a new allergy pauses print, an unchanged recheck allows the next print', t => {
+    const f = fixture(t, 'checked');
+    Object.assign(f.checks[0].dataset, {rxAllergy: '1', atc: 'A01', din: '123'});
+    f.save('print');
+    assert.deepEqual(f.form.probe, ['1', 'A01', '123']);
+    assert.equal(f.state(), 'waiting');
+    f.checks[0].textContent = 'Severe allergy';
+    f.answer(0, 'review');
+    assert.equal(f.state(), 'review');
+    assert.deepEqual(f.saved, []);
+    f.save('print');
+    f.answer(0, 'review');
+    assert.deepEqual(f.saved, ['print']);
+});
+
+test('a retry lets a consistently slow recheck finish without bypassing it', t => {
+    const f = fixture(t, 'checked');
+    f.form.interaction = f.checks[0];
+    f.save();
+    t.mock.timers.tick(5000);
+    f.answer(0, 'checked');
+    assert.deepEqual(f.saved, []);
+    f.save();
+    t.mock.timers.tick(5000);
+    assert.equal(f.state(), 'waiting');
+    assert.deepEqual(f.saved, []);
+    f.answer(0, 'checked');
     assert.deepEqual(f.saved, ['save']);
 });

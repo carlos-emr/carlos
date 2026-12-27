@@ -203,6 +203,7 @@
                 options.fetch(options.url, {
                     credentials: 'same-origin',
                     cache: 'no-store',
+                    signal: AbortSignal.timeout(15000),
                     headers: {Accept: 'application/json'}
                 }).then(function (response) {
                     // An expired session follows a redirect to the login page: not JSON, so unavailable.

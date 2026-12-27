@@ -2063,7 +2063,7 @@ function renderRxStage() {
      const url = ctx + "/rx/showAllergy";
      const data="method=allergyData&demographicNo=<%=demoNo%>&atcCode="+encodeURIComponent(atcCode)+"&din="+encodeURIComponent(din || '')+"&id="+ encodeURIComponent(id) +"&rand="+ Math.floor(Math.random()*10001);
      CarlosAllergyAlert.render(document, id, {pending: true});
-     CarlosAjax.request(url, {method: 'post', postBody: data,
+     const probe = CarlosAjax.request(url, {method: 'post', postBody: data,
        requestHeaders: {'Accept': 'application/json'},
        onSuccess: function(transport) {
          var result = null;
@@ -2072,6 +2072,9 @@ function renderRxStage() {
        },
        onFailure: function() { CarlosAllergyAlert.render(document, id, null); }
      });
+     // A stalled transport must eventually settle as unavailable for manual review.
+     probe.ontimeout = () => CarlosAllergyAlert.render(document, id, null);
+     probe.timeout = 15000;
    }
    function checkIfInactive(id,dinNumber){
         var target = document.getElementById('inactive_' + id);
@@ -3591,7 +3594,7 @@ function retryRxCalculation(button) {
     }
 
     const afterRxChecks = RxSaveChecks.create(document.getElementById('drugForm'),
-        document.getElementById('rxSaveStatus'), () => rxInteractionCheck.refresh());
+        document.getElementById('rxSaveStatus'), () => rxInteractionCheck.refresh(), checkAllergy);
 
     // Nothing staged: warn instead of posting an empty save (#3869). The ReRx selection is left
     // intact so the prescriber can still stage it; the server also refuses an empty save, and
