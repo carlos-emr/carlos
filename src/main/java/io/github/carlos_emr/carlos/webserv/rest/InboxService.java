@@ -83,8 +83,8 @@ public class InboxService extends AbstractServiceImpl {
     private record Candidate(LabResultData report, Integer id, Integer patient) {}
 
     /**
-     * Lists the logged-in provider's new (unacknowledged) inbox items: up to 20 readable labs
-     * and documents, mixed, as the Inbox's "all" view selects them.
+     * Lists the logged-in provider's new (unacknowledged) inbox items: up to 20 readable labs,
+     * documents and hospital reports, mixed, as the Inbox's "all" view selects them.
      *
      * <p>Each item's {@code discipline} is a document's type, in full, or a lab's discipline
      * display string; it is empty for a document saved without a type (#5685). The response's
@@ -139,6 +139,8 @@ public class InboxService extends AbstractServiceImpl {
                     counts.merge(source, 1, Integer::sum);
                 }
             }
+            // A page of hospital reports the user may not see is not the last one.
+            if (response.isHospitalReportPageOccupied()) advancing.add(Source.HRM);
             // A short batch may reflect accession collapsing. Only an empty or repeated
             // source page, or a full quota for that source, lets us stop looking.
             if (advancing.stream().allMatch(source -> counts.getOrDefault(source, 0) >= maximum)) break;
@@ -167,7 +169,10 @@ public class InboxService extends AbstractServiceImpl {
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         ProviderLabRoutingDao dao = SpringUtils.getBean(ProviderLabRoutingDao.class);
-        return access.countVisible(loggedInInfo, dao.findByProviderNo(providerNo, "N"));
+        // Hospital reports have routes of their own; a lab route of that type is a leftover the inbox does not list.
+        return access.countVisible(loggedInInfo, dao.findByProviderNo(providerNo, "N").stream()
+                        .filter(route -> !LabResultData.HRM.equals(route.getLabType())).toList())
+                + inboxManager.countUnsignedHospitalReports(loggedInInfo);
     }
 
     private static InboxTo1 toInboxItem(LabResultData result, Integer id, Integer patient) {

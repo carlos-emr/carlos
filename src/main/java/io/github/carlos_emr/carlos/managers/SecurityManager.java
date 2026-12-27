@@ -39,6 +39,7 @@ import org.springframework.transaction.annotation.Propagation;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PasswordPolicy;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import io.github.carlos_emr.CarlosProperties;
@@ -46,7 +47,6 @@ import io.github.carlos_emr.carlos.log.LogAction;
 
 import java.util.Date;
 import java.util.List;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @Service
 public class SecurityManager {
@@ -101,9 +101,11 @@ public class SecurityManager {
      * @param actor LoggedInInfo the user completing enrollment
      * @param verified Security the login copy verified during sign-in
      * @param encryptedSecret String the encrypted secret staged for this setup
-     * @throws IllegalStateException if the login changed or already has an MFA secret
+     * @throws MfaEnrollmentRefusedException if the login changed or already has an MFA secret
      */
-    @org.springframework.transaction.annotation.Transactional
+    // The refusal comes before anything is written, so a caller's own transaction can still save what
+    // it records about the refusal.
+    @org.springframework.transaction.annotation.Transactional(noRollbackFor = MfaEnrollmentRefusedException.class)
     public void enrollMfaSecretIfUnregistered(LoggedInInfo actor, Security verified, String encryptedSecret) {
         if (encryptedSecret == null || encryptedSecret.isEmpty()) {
             throw new IllegalArgumentException("An MFA enrollment needs a secret");
@@ -111,12 +113,21 @@ public class SecurityManager {
         String expectedVersion = SecurityEditVersion.forPasswordReset(verified);
         Security current = securityDao.findForUpdate(verified.getId());
         if (current == null || !SecurityEditVersion.forPasswordReset(current).equals(expectedVersion)) {
-            throw new IllegalStateException("Login credentials changed before the MFA update");
+            throw new MfaEnrollmentRefusedException("Login credentials changed before the MFA update");
         }
         if (!current.isMfaRegistrationNeeded()) {
-            throw new IllegalStateException("Login already completed MFA enrollment");
+            throw new MfaEnrollmentRefusedException("Login already completed MFA enrollment");
         }
         storeMfaSecret(actor, current, encryptedSecret);
+    }
+
+    /** A first MFA enrollment that was refused before anything was written. */
+    public static final class MfaEnrollmentRefusedException extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        MfaEnrollmentRefusedException(String message) {
+            super(message);
+        }
     }
 
     private void storeMfaSecret(LoggedInInfo actor, Security current, String encryptedSecret) {
@@ -127,19 +138,14 @@ public class SecurityManager {
         LogAction.addLogSynchronous(actor, "SecurityManager.updateSecurityRecord", "id=" + current.getId());
     }
 
-    @SuppressFBWarnings(value = "HARD_CODE_PASSWORD",
-            justification = "\"0\" is a policy threshold sentinel (zero past passwords to check), "
-                    + "not a credential; compared against the pastPasswordsToNotUse config property")
-    // "0" = policy threshold, not a password — prevents false positive on method name containing "password"
     public boolean checkPasswordAgainstPrevious(String newPassword, String providerNo) {
         //check previous passwords policy if the password is being changed
-        String previousPasswordPolicy = CarlosProperties.getInstance().getProperty("password.pastPasswordsToNotUse", "0");
+        int numToGoBack = PasswordPolicy.passwordsToRemember(CarlosProperties.getInstance());
         try {
             Security dbSecurity = securityDao.getByProviderNo(providerNo);
 
-			if (!"0".equals(previousPasswordPolicy) && !this.matchesPassword(newPassword, dbSecurity.getPassword())) {
+			if (numToGoBack > 0 && !this.matchesPassword(newPassword, dbSecurity.getPassword())) {
 
-                int numToGoBack = Integer.parseInt(previousPasswordPolicy);
                 List<String> archives = securityArchiveDao.findPreviousPasswordsByProviderNo(providerNo, numToGoBack);
 
                 boolean foundItInPast = false;

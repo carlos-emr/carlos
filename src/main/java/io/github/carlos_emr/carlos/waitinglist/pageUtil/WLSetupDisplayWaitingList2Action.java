@@ -59,6 +59,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
+import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -114,17 +115,21 @@ public final class WLSetupDisplayWaitingList2Action extends ActionSupport {
 
     private Logger log = MiscUtils.getLogger();
 
-    /** Request attribute: why the page refused the posted note (#6141); DisplayWaitingList.jsp shows it. */
+    /** Request attribute: why the page refused the posted note (#6141) or date; DisplayWaitingList.jsp shows it. */
     static final String NOTE_ERRORS = "waitingListNoteErrors";
 
     /**
      * Request attribute: the note text the user posted when the page refused it (#6139), so the refused row's
-     * note box shows what they typed. It is set only with {@link #NOTE_ERRORS}, from the validated row's own
-     * note parameter, and the page encodes it for the text-area body; the page never echoes a raw parameter.
+     * note box shows what they typed. It is set only with {@link #NOTE_ERRORS} or {@link #ENTRY_GONE}, from the
+     * validated row's own note parameter, and the page encodes it for the text-area body; the page never echoes a raw parameter.
      */
     static final String NOTE_SUBMITTED = "waitingListSubmittedNote";
     /** Submitted date belonging to the same refused row as {@link #NOTE_SUBMITTED}. */
     static final String DATE_SUBMITTED = "waitingListSubmittedDate";
+    /** Request attribute: true when {@link #NOTE_ERRORS} holds the refusal of the row's date. */
+    static final String DATE_REFUSED = "waitingListDateRefused";
+    /** Request attribute: true when the patient of the posted row is no longer on the list, so nothing was saved. */
+    static final String ENTRY_GONE = "waitingListEntryGone";
 
     private final SecurityInfoManager securityInfoManager =
             SpringUtils.getBean(SecurityInfoManager.class);
@@ -202,10 +207,10 @@ public final class WLSetupDisplayWaitingList2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
-            // The page's update button submits the three selectors only when a row's note or
-            // date field has been edited (setParameters() fills them on blur); clicking update
-            // without editing a row leaves them blank and means "reposition", handled by the
-            // fallback below. So the selector validation applies only when a selector is present.
+            // The page's update button submits the three selectors only when its row's note or
+            // date field has been edited; clicking update on an unedited row leaves them blank
+            // and means "reposition", handled by the fallback below. So the selector validation
+            // applies only when a selector is present.
             boolean anySelector = !isBlank(demographicNumSelected) || !isBlank(wlNoteSelected)
                     || !isBlank(onListSinceSelected);
             if (anySelector) {
@@ -263,9 +268,18 @@ public final class WLSetupDisplayWaitingList2Action extends ActionSupport {
 
             // A note longer than the column holds was cut there with only a warning while the page
             // reported success (#6141). It is refused before any row changes, and the page says why.
-            List<String> noteErrors = anySelector ? WLWaitingListUtil.noteLengthErrors(waitingListNote) : List.of();
+            // So is a date that cannot be read.
+            List<String> noteErrors = new ArrayList<>();
+            if (anySelector) {
+                noteErrors.addAll(WLWaitingListUtil.noteLengthErrors(waitingListNote));
+                if (WLWaitingListUtil.isInvalidOnListSince(onListSince)) {
+                    noteErrors.add(ResourceBundle.getBundle("oscarResources", request.getLocale())
+                            .getString("oscarwaitinglist.displayWaitingList.invalidDate"));
+                    request.setAttribute(DATE_REFUSED, Boolean.TRUE);
+                }
+            }
             if (!noteErrors.isEmpty()) {
-                log.warn("WLSetupDisplayWaitingList2Action/execute(): refused a waiting-list note over its length limit"); // NOSONAR javasecurity:S5145 — fixed text, no request data
+                log.warn("WLSetupDisplayWaitingList2Action/execute(): refused a waiting-list note over its length limit or an unreadable date"); // NOSONAR javasecurity:S5145 — fixed text, no request data
                 request.setAttribute(NOTE_ERRORS, noteErrors);
                 request.setAttribute(NOTE_SUBMITTED, waitingListNote);
                 request.setAttribute(DATE_SUBMITTED, onListSince);
@@ -276,8 +290,15 @@ public final class WLSetupDisplayWaitingList2Action extends ActionSupport {
                     // is an edit, and treating the empty box as "no row selected" left the old
                     // note on the record.
                     if (anySelector) {
-                        WLWaitingListUtil.updateWaitingListRecord(waitingListId,
-                                waitingListNote == null ? "" : waitingListNote, demographicNo, onListSince);
+                        // Someone may have taken the patient off the list since this page was drawn. Saving
+                        // the row then would put the patient back, so it is not saved, and the page says so.
+                        if (!WLWaitingListUtil.updateCurrentWaitingListRecord(waitingListId,
+                                waitingListNote == null ? "" : waitingListNote, demographicNo, onListSince)) {
+                            log.info("WLSetupDisplayWaitingList2Action/execute(): refused an update of a patient who is no longer on the list"); // NOSONAR javasecurity:S5145 — fixed text, no request data
+                            request.setAttribute(ENTRY_GONE, Boolean.TRUE);
+                            request.setAttribute(NOTE_SUBMITTED, waitingListNote);
+                            response.setStatus(HttpServletResponse.SC_CONFLICT);
+                        }
                     } else {
                         WLWaitingListUtil.rePositionWaitingList(waitingListId);
                     }

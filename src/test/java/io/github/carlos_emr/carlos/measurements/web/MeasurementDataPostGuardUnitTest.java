@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.measurements.web;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -26,6 +27,7 @@ class MeasurementDataPostGuardUnitTest extends CarlosWebTestBase {
     private void withAction(ThrowingConsumer work) throws Exception {
         Object previous = ReflectionTestUtils.getField(MeasurementData2Action.class, "measurementDao");
         replaceSpringUtilsBean(MeasurementDao.class, measurements);
+        replaceSpringUtilsBean(MeasurementTypeDao.class, mock(MeasurementTypeDao.class));
         replaceSpringUtilsBean(OscarAppointmentDao.class, appointments);
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
         // The base grants every privilege; the chart's own restriction is a separate check (granted here, denied in

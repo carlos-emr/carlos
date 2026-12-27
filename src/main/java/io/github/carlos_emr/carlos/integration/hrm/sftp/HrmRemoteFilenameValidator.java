@@ -45,7 +45,8 @@ public final class HrmRemoteFilenameValidator {
     /**
      * Validates a single-segment remote filename from the HRM SFTP inbox, rejecting
      * blanks, directory traversal ({@code .}, {@code ..}), path separators ({@code /},
-     * {@code \}), NUL/control characters, and excessive lengths.
+     * {@code \}), NUL/control characters, and excessive lengths. Dots inside a name are harmless:
+     * without a separator it names a file of the inbox, and CARLOS stores the report under a name of its own.
      *
      * @param filename String candidate remote filename
      * @return String validated filename
@@ -70,11 +71,6 @@ public final class HrmRemoteFilenameValidator {
                         HrmSftpException.Category.INVALID_FILENAME,
                         "Remote filename contains forbidden path, glob, or control characters");
             }
-        }
-        if (filename.contains("..")) {
-            throw new HrmSftpException(
-                    HrmSftpException.Category.INVALID_FILENAME,
-                    "Remote filename must not contain traversal sequence");
         }
         return filename;
     }

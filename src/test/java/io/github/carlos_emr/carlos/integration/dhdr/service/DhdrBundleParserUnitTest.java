@@ -24,15 +24,21 @@ package io.github.carlos_emr.carlos.integration.dhdr.service;
 
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrBundlePage;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrDispenseEvent;
+import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrDosage;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrOutcomeIssue;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -45,6 +51,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Tag("unit")
 @Tag("dhdr")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class DhdrBundleParserUnitTest {
 
     private static final ZoneId TORONTO = ZoneId.of("America/Toronto");
@@ -178,6 +185,138 @@ class DhdrBundleParserUnitTest {
                 .containsExactly(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 6));
     }
 
+    /** One dispense of the older shape, whose contained Medication holds these JSON members. */
+    private DhdrDispenseEvent product(String members) {
+        return parser.parse("""
+            {"resourceType":"Bundle","type":"searchset","entry":[{"resource":{"resourceType":"MedicationDispense",
+             "id":"1","status":"completed","medicationReference":{"reference":"#m"},"contained":[
+              {"resourceType":"Substance","id":"s","code":{"coding":[{"code":"1"},{"code":"2","display":"FAKE-THREE"}]}},
+              {"resourceType":"Medication","id":"m",%s}]}}]}
+            """.formatted(members)).events().get(0);
+    }
+
+    private static final String DIN_CODING =
+            "{\"system\":\"http://hl7.org/fhir/NamingSystem/ca-hc-din\",\"code\":\"00000001\"%s}";
+    private static final String CCDD_CODING = "{\"system\":\"https://fhir.infoway-inforoute.ca/CodeSystem/hc-ccdd\","
+            + "\"code\":\"1\",\"display\":\"FAKEDRUGINE 5 mg tablet\"}";
+
+    @Test
+    @DisplayName("should keep the brand name of the DIN apart from the generic name, and never group by it")
+    void shouldReadProductName_apartFromGenericName() {
+        String brand = DIN_CODING.formatted(",\"display\":\"FAKE-BRAND\"");
+        DhdrDispenseEvent both = parser.parse(searchset(null,
+                document("1", "2026-01-01", "FAKEDRUGINE", "10 MG", "TABLET", "00000001")
+                        .replace(DIN_CODING.formatted(""), brand))).events().get(0);
+
+        assertThat(both.genericName()).isEqualTo("FAKEDRUGINE");
+        assertThat(both.productName()).isEqualTo("FAKE-BRAND");
+        assertThat(both.groupKey()).isEqualTo("drug|fakedrugine|10 mg|tablet");
+
+        // The Ontario profile makes the brand name mandatory and the generic name and the text optional.
+        DhdrDispenseEvent brandOnly = product("\"code\":{\"coding\":[" + CCDD_CODING + "," + brand + "]},"
+                + "\"form\":{\"text\":\"tablet\"},\"amount\":{\"numerator\":{\"value\":5,\"unit\":\"mg\"}}");
+
+        assertThat(brandOnly.productName()).isEqualTo("FAKE-BRAND");
+        assertThat(brandOnly.genericName()).isNull();
+        assertThat(brandOnly.strength()).isEqualTo("5 mg");
+        assertThat(brandOnly.groupKey()).startsWith("single|");
+    }
+
+    @Test
+    @DisplayName("should name the product by its PIN or its drug data set text when the DIN carries no name")
+    void shouldReadProductName_fromPinOrDataSet() {
+        assertThat(product("\"code\":{\"coding\":[" + CCDD_CODING + "," + DIN_CODING.formatted("") + "]}")
+                .productName()).isEqualTo("FAKEDRUGINE 5 mg tablet");
+        assertThat(product("\"code\":{\"coding\":[" + CCDD_CODING + ",{\"system\":"
+                + "\"http://ehealthontario.ca/fhir/NamingSystem/ca-on-local-pin\",\"code\":\"09999999\","
+                + "\"display\":\"FAKE COMPOUND CREAM\"}]}").productName()).isEqualTo("FAKE COMPOUND CREAM");
+
+        // Ontario's older examples give the brand name under the data set's older system name.
+        DhdrDispenseEvent older = product("\"code\":{\"coding\":[{\"system\":"
+                + "\"https://fhir.infoway-inforoute.ca/CodeSystem/canadianclinicaldrugdataset\",\"code\":\"1\","
+                + "\"display\":\"FAKE-BRAND\"}]}");
+        assertThat(older.productName()).isEqualTo("FAKE-BRAND");
+        assertThat(older.strength()).isNull();
+        assertThat(product("\"code\":{\"text\":\"FAKEDRUGINE\"}").productName()).isNull();
+    }
+
+    @Test
+    @DisplayName("should list each ingredient of a compound with its own strength")
+    void shouldReadIngredients_ofCompound() {
+        DhdrDispenseEvent compound = product("""
+            "code":{"text":"FAKE cream"},"ingredient":[
+              {"itemCodeableConcept":{"text":"FAKE-ONE"},"strength":{"numerator":{"value":1,"unit":"%"}}},
+              {"itemCodeableConcept":{"coding":[{"display":"FAKE-TWO"}]}},
+              {"itemReference":{"reference":"#s"},
+               "strength":{"numerator":{"value":2,"unit":"mg"},"denominator":{"value":1,"unit":"mL"}}},
+              {"itemReference":{"reference":"#none","display":"FAKE-FOUR"}},
+              {"strength":{"numerator":{"value":9,"unit":"mg"}},"itemCodeableConcept":{"coding":[{"code":"9"}]}}]
+            """);
+
+        assertThat(compound.ingredients())
+                .containsExactly("FAKE-ONE 1 %", "FAKE-TWO", "FAKE-THREE 2 mg / 1 mL", "FAKE-FOUR");
+        assertThat(compound.genericName()).isEqualTo("FAKE cream");
+        assertThat(product("\"code\":{\"text\":\"FAKEDRUGINE\"}").ingredients()).isEmpty();
+    }
+
+    /** The dosage instructions of one dispense, each given as its JSON members. */
+    private List<DhdrDosage> dosages(String... instructions) {
+        return parser.parse("""
+            {"resourceType":"Bundle","type":"searchset","entry":[{"resource":{"resourceType":"MedicationDispense",
+             "id":"1","status":"completed","dosageInstruction":[{%s}]}}]}
+            """.formatted(String.join("},{", instructions))).events().get(0).dosages();
+    }
+
+    @Test
+    @DisplayName("should say which end of a dose range was sent when the other is missing")
+    void shouldReadDoseLimit_whenRangeHasOneEnd() {
+        String range = "\"doseAndRate\":[{\"doseRange\":{%s}}]";
+        String low = "\"low\":{\"value\":1,\"unit\":\"tablet\"}";
+        String high = "\"high\":{\"value\":4,\"unit\":\"tablet\"}";
+
+        List<DhdrDosage> dosages = dosages(range.formatted(high), range.formatted(low),
+                range.formatted(low + "," + high),
+                "\"doseAndRate\":[{\"doseQuantity\":{\"value\":2,\"unit\":\"tablet\"}}]");
+
+        assertThat(dosages).extracting(DhdrDosage::dose)
+                .containsExactly("4 tablet", "1 tablet", "1 to 4 tablet", "2 tablet");
+        assertThat(dosages).extracting(DhdrDosage::doseLimit)
+                .containsExactly(DhdrDosage.DoseLimit.UP_TO, DhdrDosage.DoseLimit.AT_LEAST, null, null);
+    }
+
+    @Test
+    @DisplayName("should read the maximum dose with its comparator, and the additional instructions")
+    void shouldReadMaximumDose_andAdditionalInstructions() {
+        List<DhdrDosage> dosages = dosages("""
+            "text":"FAKE take when sore",
+            "maxDosePerPeriod":{"numerator":{"comparator":"<=","value":8,"unit":"tablet"},"denominator":{"value":1,"unit":"day"}},
+            "additionalInstruction":[{"text":"FAKE with food"},{"coding":[{"display":"FAKE no alcohol"}]},{}]
+            """, "\"maxDosePerPeriod\":{\"numerator\":{\"value\":3,\"unit\":\"g\"},\"denominator\":{\"value\":24,\"unit\":\"hours\"}}",
+                "\"additionalInstruction\":[{\"text\":\"FAKE shake well\"}]", "\"sequence\":4");
+
+        assertThat(dosages).extracting(DhdrDosage::maximumDose)
+                .containsExactly("<= 8 tablet / 1 day", "3 g / 24 hours", null);
+        assertThat(dosages.get(0).additionalInstructions()).containsExactly("FAKE with food", "FAKE no alcohol");
+        assertThat(dosages.get(2).additionalInstructions()).containsExactly("FAKE shake well");
+    }
+
+    @Test
+    @DisplayName("should read the as-needed mark, the route and the instruction for the patient")
+    void shouldReadAsNeeded_withRouteAndPatientInstruction() {
+        List<DhdrDosage> dosages = dosages("""
+            "text":"FAKE two tablets","asNeededBoolean":true,"patientInstruction":"FAKE with food",
+            "route":{"coding":[{"code":"PO"}],"text":"FAKE swallow"}
+            """, "\"asNeededBoolean\":false,\"route\":{\"coding\":[{\"code\":\"PO\",\"display\":\"FAKE oral\"}]}",
+                "\"asNeededCodeableConcept\":{\"text\":\"FAKE pain\"},\"route\":{\"coding\":[{\"code\":\"PO\"}]}",
+                "\"asNeededBoolean\":true", "\"patientInstruction\":\"FAKE rinse\"", "\"asNeededBoolean\":false");
+
+        assertThat(dosages).extracting(DhdrDosage::asNeeded).containsExactly(true, false, true, true, false);
+        assertThat(dosages).extracting(DhdrDosage::route)
+                .containsExactly("FAKE swallow", "FAKE oral", "PO", null, null);
+        assertThat(dosages).extracting(DhdrDosage::patientInstruction)
+                .containsExactly("FAKE with food", null, null, null, "FAKE rinse");
+    }
+
     @Test
     @DisplayName("should group the same drug, strength and form and give an ungroupable event a key of its own")
     void shouldGroupEvents_byDrugStrengthAndForm() {
@@ -198,6 +337,44 @@ class DhdrBundleParserUnitTest {
         assertThat(ungrouped.events()).hasSize(2);
         assertThat(ungrouped.events().get(0).groupKey()).startsWith("single|")
                 .isNotEqualTo(ungrouped.events().get(1).groupKey());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"completed,COMPLETED,false", "entered-in-error,REVERSED,true", "cancelled,NOT_COMPLETED,true",
+            "declined,NOT_COMPLETED,true", "stopped,NOT_COMPLETED,true", "on-hold,NOT_COMPLETED,true",
+            "preparation,NOT_COMPLETED,true", "in-progress,NOT_COMPLETED,true", "unknown,,false",
+            "FAKE-no-such-code,,false"})
+    @DisplayName("should read what became of the dispense in both shapes, and claim nothing DHDR did not say")
+    void shouldReadDispenseStatus_forEachCode(String code, DhdrDispenseEvent.DispenseStatus expected,
+            boolean notCompleted) {
+        String current = document("1", "2026-01-01", "FAKEDRUGINE", "10 MG", "TABLET", "00000001")
+                .replace("\"status\":\"completed\"", "\"status\":\"" + code + "\"");
+        String older = """
+            {"resourceType":"Bundle","type":"searchset","entry":[{"resource":{"resourceType":"MedicationDispense",
+             "id":"1","status":"%s","medicationCodeableConcept":{"text":"FAKEDRUGINE"}}}]}
+            """.formatted(code);
+
+        for (String reply : List.of(searchset(null, current), older)) {
+            assertThat(parser.parse(reply).events()).singleElement().satisfies(event -> {
+                assertThat(event.genericName()).isEqualTo("FAKEDRUGINE");
+                assertThat(event.status()).isEqualTo(expected);
+                assertThat(event.notCompleted()).isEqualTo(notCompleted);
+            });
+        }
+    }
+
+    @Test
+    @DisplayName("should read every dispense of a document that is itself entered in error as reversed")
+    void shouldReadDispenseAsReversed_whenItsDocumentIsEnteredInError() {
+        String deleted = document("1", "2026-01-01", "FAKEDRUGINE", "10 MG", "TABLET", "00000001")
+                .replace("\"status\":\"final\"", "\"status\":\"entered-in-error\"");
+        String amended = document("2", "2026-02-01", "FAKEDRUGINE", "10 MG", "TABLET", "00000001")
+                .replace("\"status\":\"final\"", "\"status\":\"amended\"");
+
+        DhdrBundlePage page = parser.parse(searchset(null, deleted, amended));
+
+        assertThat(page.events()).extracting(DhdrDispenseEvent::status).containsExactly(
+                DhdrDispenseEvent.DispenseStatus.REVERSED, DhdrDispenseEvent.DispenseStatus.COMPLETED);
     }
 
     @Test
@@ -254,6 +431,50 @@ class DhdrBundleParserUnitTest {
         assertThat(page.events()).hasSize(2);
         assertThat(page.events().get(0).reference()).isNull();
         assertThat(page.dispenseRefs()).containsExactly("MedicationDispense/78");
+    }
+
+    @Test
+    @DisplayName("should count the entries that should have given an event and gave none")
+    void shouldCountUnreadEntries_whenEntryGivesNoEvent() {
+        String withoutDispense = document("2", "2026-01-01", "FAKEDRUGINE", "10 MG", "TABLET", "00000001")
+                .replace("\"resourceType\":\"MedicationDispense\"", "\"resourceType\":\"MedicationAdministration\"");
+        String reply = searchset(null,
+                document("1", "2026-01-01", "FAKEDRUGINE", "10 MG", "TABLET", "00000001"), withoutDispense,
+                "{\"resourceType\":\"Bundle\",\"type\":\"document\"}",
+                "{\"resourceType\":\"MedicationStatement\",\"status\":\"active\"}")
+                .replace("\"entry\":[{\"fullUrl\":\"urn:uuid:outer-0\"",
+                        "\"entry\":[{\"fullUrl\":\"urn:uuid:no-resource\"},{\"fullUrl\":\"urn:uuid:outer-0\"");
+
+        DhdrBundlePage page = parser.parse(reply);
+
+        assertThat(page.events()).hasSize(1);
+        assertThat(page.unreadEntries()).isEqualTo(4);
+    }
+
+    @Test
+    @DisplayName("should not count messages from DHDR or the supporting resources of an older search as unread")
+    void shouldNotCountEntry_whenItNeverHoldsAnEvent() {
+        String message = """
+            {"resourceType":"OperationOutcome","issue":[{"severity":"information","code":"informational"}]}
+            """;
+        String older = """
+            {"resourceType":"Bundle","type":"searchset","entry":[
+              {"resource":{"resourceType":"MedicationDispense","id":"1","status":"completed"},"search":{"mode":"match"}},
+              {"resource":{"resourceType":"Medication","id":"2"},"search":{"mode":"include"}},
+              {"resource":{"resourceType":"Location","id":"3"},"search":{"mode":"include"}},
+              {"resource":{"resourceType":"Patient","id":"4"}},
+              {"resource":{"resourceType":"Practitioner","id":"5"}},
+              {"resource":{"resourceType":"PractitionerRole","id":"6"}},
+              {"resource":{"resourceType":"Organization","id":"7"}},
+              {"resource":{"resourceType":"MedicationRequest","id":"8","status":"active","intent":"order"}},
+              {"resource":%1$s},
+              {"resource":{"resourceType":"Bundle","type":"document","entry":[{"resource":%1$s}]}}]}
+            """.formatted(message);
+
+        assertThat(parser.parse(older).unreadEntries()).isZero();
+        assertThat(parser.parse(older).events()).hasSize(1);
+        assertThat(parser.parse(message).unreadEntries()).isZero();
+        assertThat(parser.parse(searchset(null)).unreadEntries()).isZero();
     }
 
     @Test

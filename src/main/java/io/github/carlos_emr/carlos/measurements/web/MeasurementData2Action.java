@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.measurements.web;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.text.MessageFormat;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -44,6 +45,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -53,16 +55,23 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.MeasurementType;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.HealthTrackerEntry;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.HealthTrackerMeasurementPersister;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctValidation;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
 
+import org.apache.commons.text.StringEscapeUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -343,7 +352,10 @@ public class MeasurementData2Action extends ActionSupport {
      * A request that names no valid patient, or a caller without write access to that patient, is refused before
      * anything is stored; the measurement is stored against the patient number the rights check judged.
      *
-     * @return JSON object containing boolean to let the user know if the save was successful or not
+     * <p>The reading must meet the rule of its measurement type and carry a readable observation date that is not in
+     * the future. A refused one is not stored, and the answer lists the reasons.</p>
+     *
+     * @return JSON object with the boolean {@code success}, and the messages {@code errors} when it is false
      * @throws SecurityException when there is no session, no valid patient number, or no write access to it
      */
     public String saveMeasurement() throws NumberFormatException, IOException {
@@ -355,10 +367,15 @@ public class MeasurementData2Action extends ActionSupport {
         String measurementType = request.getParameter("type");
         String measurementValue = request.getParameter("value");
         String measurementInstruction = request.getParameter("instruction");
-        Date dateObserved = observationDate(request.getParameterValues("dateObserved"));
+        String[] dates = request.getParameterValues("dateObserved");
+        Date dateObserved = observationDate(dates);
         if (dateObserved == null) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            writeJson(objectMapper.writeValueAsString(Map.of(SUCCESS_KEY, false, "invalidKeys", List.of("dateObserved"))));
+            List<String> errors = isValidMeasurementType(measurementType)
+                    ? List.of(plainText(MessageFormat.format(LocaleUtils.getMessage(request, "errors.invalidDate"), measurementType)))
+                    : List.of();
+            writeJson(objectMapper.writeValueAsString(Map.of(SUCCESS_KEY, false, "invalidKeys", List.of("dateObserved"),
+                    "errors", errors)));
             return NONE;
         }
         HashMap<String, Object> hashMap = new HashMap<String, Object>();
@@ -368,7 +385,11 @@ public class MeasurementData2Action extends ActionSupport {
         } catch (NumberFormatException e) {
             MiscUtils.getLogger().error("Failed to save measurement - invalid appointment ID", e);
         }
-        if (isValidMeasurementType(measurementType) && !StringUtils.isNullOrEmpty(measurementValue)) {
+        boolean complete = isValidMeasurementType(measurementType) && !StringUtils.isNullOrEmpty(measurementValue);
+        List<String> refusals = complete
+                ? refusals(measurementType, measurementInstruction, measurementValue, dates[0]) : List.of();
+
+        if (complete && refusals.isEmpty()) {
             Measurement measurement = new Measurement();
             measurement.setDataField(measurementValue);
             measurement.setType(measurementType);
@@ -384,11 +405,41 @@ public class MeasurementData2Action extends ActionSupport {
             writeJson(json);
         } else {
             hashMap.put(SUCCESS_KEY, false);
+            hashMap.put("errors", refusals);
             String json = objectMapper.writeValueAsString(hashMap);
             writeJson(json);
         }
 
         return NONE;
+    }
+
+    /**
+     * Why a reading typed into the measurement dialog may not be stored, by the rule its type has in the measurement
+     * type catalogue: the check of the Health Tracker, so the entry pages agree. The dialog words the unit itself
+     * ("in BPMB", or nothing for a blood pressure), and an instruction the catalogue does not have finds no rule;
+     * the type then decides.
+     *
+     * @return the reasons in the user's language as plain text, empty when the reading may be stored
+     */
+    private List<String> refusals(String type, String instruction, String value, String dateObserved) {
+        MeasurementTypeDao catalogue = SpringUtils.getBean(MeasurementTypeDao.class);
+        List<MeasurementType> rows = catalogue.findByTypeAndMeasuringInstruction(type, instruction);
+        if (rows.isEmpty()) {
+            rows = catalogue.findByType(type);
+        }
+        String label = rows.isEmpty() ? type : Objects.toString(rows.getFirst().getTypeDisplayName(), type);
+        HealthTrackerEntry entry = new HealthTrackerEntry(type, type, label, Objects.toString(instruction, ""), value,
+                "", Objects.toString(dateObserved, ""), false);
+        EctValidation validation = new EctValidation();
+        return new HealthTrackerMeasurementPersister(measurementDao, validation)
+                .validate(entry, validation.rulesOf(rows)).stream()
+                .map(failure -> plainText(getText(failure.messageKey(), failure.arguments())))
+                .toList();
+    }
+
+    /** The shared validation messages are list items for a page; the dialog shows them as text. */
+    private static String plainText(String message) {
+        return StringEscapeUtils.unescapeHtml4(message.replaceAll("<[^>]*>", "")).trim();
     }
 
 

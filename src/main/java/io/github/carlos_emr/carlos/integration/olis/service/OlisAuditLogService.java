@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.integration.olis.model.OlisAlertEvent;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConsentOverrideLog;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import org.springframework.transaction.annotation.Propagation;
@@ -42,6 +43,12 @@ import org.springframework.transaction.annotation.Transactional;
  * @since 2026-12-20
  */
 public class OlisAuditLogService {
+
+    /** How long OLIS applies an override with express consent (OLIS Interface Specification R01.33, 7.1.4). */
+    static final Duration HL7_OVERRIDE_LIFETIME = Duration.ofHours(8);
+
+    /** How long OLIS applies an override in an emergency. */
+    static final Duration HL7_EMERGENCY_LIFETIME = Duration.ofHours(4);
 
     private final OlisTransactionLogDao transactionLogDao;
     private final OlisConsentOverrideLogDao consentOverrideLogDao;
@@ -68,9 +75,39 @@ public class OlisAuditLogService {
     }
 
     /**
+     * Records what a clinician did on their own behalf: the acting provider is also the one OLIS was asked for.
+     *
+     * @return OlisTransactionLog persisted audit entity
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public OlisTransactionLog recordTransaction(
+            String providerNo,
+            Integer demographicNo,
+            OlisTransactionLog.Transport transport,
+            String queryProfile,
+            OlisTransactionLog.Outcome outcome,
+            Integer httpStatus,
+            String xRequestId,
+            String xCorrelationId,
+            String xGtwyTxId,
+            String xLobTxId,
+            String consentBlockCode,
+            boolean consentOverrideUsed,
+            int resultCount,
+            long durationMs,
+            String errorCategory,
+            String diagnosticCode) {
+        return recordTransaction(providerNo, providerNo, demographicNo, transport, queryProfile, outcome, httpStatus, // NOSONAR java:S2229 - this call already runs in a new transaction of its own
+                xRequestId, xCorrelationId, xGtwyTxId, xLobTxId, consentBlockCode, consentOverrideUsed, resultCount,
+                durationMs, errorCategory, diagnosticCode);
+    }
+
+    /**
      * Persists a structured, PHI-free OLIS transaction log entry in a new independent transaction.
      *
      * @param providerNo          String acting provider number or {@code SYSTEM}
+     * @param requestingPractitioner String provider number, licence or facility OLIS was asked for (nullable);
+     *                            differs from {@code providerNo} for an automatic or manual download
      * @param demographicNo       Integer chart demographic ID (nullable for clinic polls)
      * @param transport           OlisTransactionLog.Transport FHIR_R4 or HL7_SOAP
      * @param queryProfile        String {@code FHIR_DIAGNOSTIC_REPORT} or {@code Z01}..{@code Z50}
@@ -91,6 +128,7 @@ public class OlisAuditLogService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public OlisTransactionLog recordTransaction(
             String providerNo,
+            String requestingPractitioner,
             Integer demographicNo,
             OlisTransactionLog.Transport transport,
             String queryProfile,
@@ -112,6 +150,7 @@ public class OlisAuditLogService {
         OlisTransactionLog log = new OlisTransactionLog();
         log.setCreatedAt(now);
         log.setProviderNo(actor);
+        log.setRequestingPractitioner(truncate(sanitizeToken(requestingPractitioner, null), 96));
         log.setDemographicNo(demographicNo);
         log.setTransport(Objects.requireNonNull(transport, "transport").name());
         log.setQueryProfile(truncate(sanitizeToken(queryProfile, "UNKNOWN"), 32));
@@ -150,6 +189,17 @@ public class OlisAuditLogService {
     }
 
     /**
+     * Stores how a recorded consent override went on, in a new independent transaction.
+     *
+     * @param log OlisConsentOverrideLog entry that {@link #recordConsentOverride} returned, with its new outcome
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void updateConsentOverride(OlisConsentOverrideLog log) {
+        log.setLastUpdateDate(clock.instant());
+        consentOverrideLogDao.merge(log);
+    }
+
+    /**
      * Persists a PHI-free operational alert event in a new independent transaction.
      *
      * @param alertType OlisAlertEvent.AlertType alert category
@@ -170,7 +220,7 @@ public class OlisAuditLogService {
         alert.setCreatedAt(now);
         alert.setAlertType(Objects.requireNonNull(alertType, "alertType").name());
         alert.setSeverity(Objects.requireNonNull(severity, "severity").name());
-        alert.setMessage(truncate(stripControls(message == null ? alertType.name() : message), 255));
+        alert.setMessage(alertText(alertType, message));
         alert.setAcknowledged(false);
         alert.setLastUpdateUser(safeActor);
         alert.setLastUpdateDate(now);
@@ -178,15 +228,42 @@ public class OlisAuditLogService {
     }
 
     /**
+     * Persists an alert unless the same one was raised before, for a trouble that every poll meets again.
+     *
+     * @param alertType OlisAlertEvent.AlertType alert category
+     * @param severity  OlisAlertEvent.Severity alert severity
+     * @param message   String PHI-free alert message (bounded to 255 chars) that names what is in trouble
+     * @param actor     String operator or {@code SYSTEM}
+     * @return boolean {@code true} if this alert is new
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean recordAlertOnce(
+            OlisAlertEvent.AlertType alertType,
+            OlisAlertEvent.Severity severity,
+            String message,
+            String actor) {
+        if (alertEventDao.exists(alertType.name(), alertText(alertType, message))) {
+            return false;
+        }
+        recordAlert(alertType, severity, message, actor); // NOSONAR java:S2229 - this call already runs in a new transaction of its own
+        return true;
+    }
+
+    private static String alertText(OlisAlertEvent.AlertType alertType, String message) {
+        return truncate(stripControls(message == null ? alertType.name() : message), 255);
+    }
+
+    /**
      * Checks whether the acting clinician has a recent, server-recorded {@code CONTINUE} consent
      * override entry for the target patient in {@code olis_consent_override_log}. For FHIR R4
      * overrides, strictly requires {@code pcoiOutcomeCode = OVERRIDE_REPORTED} (merely launching
-     * the viewlet does not satisfy verification).
+     * the viewlet does not satisfy verification). An HL7 override counts when OLIS accepted it, for as long
+     * as it lasts in OLIS. A later {@code REFUSE} of the same clinician for the same patient ends the override.
      *
      * @param providerNo      String acting clinician provider number
      * @param demographicNo   Integer chart demographic ID
      * @param transport       OlisTransactionLog.Transport required transport, or {@code null} for either
-     * @param freshnessWindow java.time.Duration maximum age of the override record
+     * @param freshnessWindow java.time.Duration maximum age of the record of a FHIR R4 override
      * @return boolean {@code true} only when a verified active server override exists
      */
     @Transactional(readOnly = true)
@@ -194,44 +271,48 @@ public class OlisAuditLogService {
             String providerNo,
             Integer demographicNo,
             OlisTransactionLog.Transport transport,
-            java.time.Duration freshnessWindow) {
+            Duration freshnessWindow) {
         if (providerNo == null || providerNo.isBlank() || demographicNo == null || demographicNo <= 0) {
             return false;
         }
-        java.time.Duration window = (freshnessWindow == null || freshnessWindow.isNegative()
+        Duration window = (freshnessWindow == null || freshnessWindow.isNegative()
                 || freshnessWindow.isZero())
-                ? java.time.Duration.ofMinutes(60)
+                ? Duration.ofMinutes(60)
                 : freshnessWindow;
-        Instant since = clock.instant().minus(window);
+        Instant now = clock.instant();
         String trimmedProvider = providerNo.trim();
-        if (transport == OlisTransactionLog.Transport.FHIR_R4) {
-            return consentOverrideLogDao.findLatestActiveOverride(
-                    trimmedProvider,
-                    demographicNo,
-                    OlisTransactionLog.Transport.FHIR_R4.name(),
-                    "OVERRIDE_REPORTED",
-                    since).isPresent();
+        if (transport != OlisTransactionLog.Transport.FHIR_R4 && consentOverrideLogDao.findLatestActiveOverride(
+                trimmedProvider,
+                demographicNo,
+                OlisTransactionLog.Transport.HL7_SOAP.name(),
+                OlisConsentOverrideLog.Hl7Result.HL7_ACCEPTED.name(),
+                now.minus(HL7_OVERRIDE_LIFETIME),
+                now.minus(HL7_EMERGENCY_LIFETIME)).isPresent()) {
+            return true;
         }
-        if (transport == OlisTransactionLog.Transport.HL7_SOAP) {
-            return consentOverrideLogDao.findLatestActiveOverride(
-                    trimmedProvider,
-                    demographicNo,
-                    OlisTransactionLog.Transport.HL7_SOAP.name(),
-                    "HL7_INLINE_OVERRIDE",
-                    since).isPresent();
-        }
-        return consentOverrideLogDao.findLatestActiveOverride(
-                        trimmedProvider,
-                        demographicNo,
-                        OlisTransactionLog.Transport.HL7_SOAP.name(),
-                        "HL7_INLINE_OVERRIDE",
-                        since).isPresent()
-                || consentOverrideLogDao.findLatestActiveOverride(
-                        trimmedProvider,
-                        demographicNo,
-                        OlisTransactionLog.Transport.FHIR_R4.name(),
-                        "OVERRIDE_REPORTED",
-                        since).isPresent();
+        Instant since = now.minus(window);
+        return transport != OlisTransactionLog.Transport.HL7_SOAP && consentOverrideLogDao.findLatestActiveOverride(
+                trimmedProvider,
+                demographicNo,
+                OlisTransactionLog.Transport.FHIR_R4.name(),
+                "OVERRIDE_REPORTED",
+                since,
+                since).isPresent();
+    }
+
+    /**
+     * Tells whether OLIS may still hold an HL7 override of the clinician for the patient. That is so for as long as
+     * the override lasts, unless OLIS refused it, never got it or confirmed that it was withdrawn.
+     *
+     * @param providerNo    String acting clinician provider number
+     * @param demographicNo int chart demographic ID
+     * @return boolean {@code true} when a refusal has to be told to OLIS
+     */
+    @Transactional(readOnly = true)
+    public boolean mayOlisHoldHl7Override(String providerNo, int demographicNo) {
+        Instant now = clock.instant();
+        return consentOverrideLogDao.existsHl7OverrideNotWithdrawn(providerNo.trim(), demographicNo,
+                now.minus(HL7_OVERRIDE_LIFETIME), now.minus(HL7_EMERGENCY_LIFETIME));
     }
 
     private static String defaultActor(String actor) {

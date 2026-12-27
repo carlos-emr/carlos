@@ -332,7 +332,7 @@ test('toolbar Save retains the dirty editor and selected issues on a stale-revis
   vm.runInContext(block('    function saveNoteAjax(', '    function savePage('), h.context);
   Object.assign(h.context, { caseNote: 'editor', caisiEnabled: false, deferNoteSaveUntilIssues: () => false,
     $F: () => 'dirty draft', clearAutoSaveTimer() {}, setTimer() { timers++; }, savingNoteError: 'Save failed',
-    noteLockLostError: 'Your note lock has been lost; copy your text and reopen the chart.', lostNoteLock: false,
+    askToReplaceGroupNoteCopies: () => false, noteLockLostError: 'Your note lock has been lost; copy your text and reopen the chart.', lostNoteLock: false,
     draftSaveConflictMessage: 'Draft conflict',
     beginNoteSwitchSave: () => () => { restored++; }, Form: { serialize: () => 'note=dirty&issue=12' },
     CarlosAjax: { request: (url, options) => requests.push(options) } });
@@ -495,6 +495,18 @@ test('explicit Reset still clears provider, role, sort and both issue controls',
   assert.equal(h.view.resetFilter.value, true);
   assert.equal(h.requests.length, 1);
 });
+
+for (const reset of [false, true]) {
+  test(`${reset ? 'Reset' : 'Filter'} works in a chart that offers no role to filter by`, () => {
+    const h = headingFilterHarness();
+    delete h.fields.editor;
+    delete h.view.filter_roles;
+    h.view.elements = h.view.elements.filter(field => field.name !== 'filter_roles');
+    h.context.filter(reset);
+    assert.equal(h.requests.length, 1);
+    assert.deepEqual(h.view.filter_providers.map(field => field.checked), [!reset, false]);
+  });
+}
 
 for (const mode of ['apply', 'heading', 'reset']) {
   test(`${mode} restores its resulting selections and legacy issue value after replacing the form`, () => {

@@ -26,6 +26,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockitoAnnotations;
 
@@ -138,6 +140,28 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             assertThat(executeAction(inject(new ScheduleEditTemplate2Action())))
                     .isEqualTo(ActionSupport.SUCCESS);
         }
+
+        /** Only opening the page and its Edit are reads; every other value may write, in whatever language. */
+        @ParameterizedTest
+        @CsvSource({"GET,Supprimer", "GET,Enregistrer", "GET,Borrar", "GET,Guardar", "GET,delete", "HEAD,Save"})
+        void shouldRefuseAnyOtherOperation_whenNotPosted(String method, String operation) throws Exception {
+            allowPrivilege("_admin.schedule", "w");
+            mockRequest.setMethod(method);
+            addRequestParameter("dboperation", operation);
+
+            assertThat(executeAction(inject(new ScheduleEditTemplate2Action()))).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
+        }
+
+        @Test
+        void shouldOpenTheTemplate_whenEditIsReadByGet() throws Exception {
+            allowPrivilege("_admin.schedule", "w");
+            mockRequest.setMethod("GET");
+            addRequestParameter("dboperation", "Edit");
+            assertThat(executeAction(inject(new ScheduleEditTemplate2Action())))
+                    .isEqualTo(ActionSupport.SUCCESS);
+        }
     }
 
     @Nested
@@ -237,8 +261,8 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
         }
 
         @Test
-        @DisplayName("should NOT block unknown dboperation on GET (narrow mutation detection)")
-        void shouldAllowUnknownOperationOnGet() throws Exception {
+        @DisplayName("should allow the read-only Edit on GET")
+        void shouldAllowEditOperation_onGet() throws Exception {
             allowPrivilege("_admin.schedule", "w");
             mockRequest.setMethod("GET");
             addRequestParameter("dboperation", "Edit");
@@ -253,6 +277,19 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             addRequestParameter("dboperation", " Save ");
             assertThat(executeAction(inject(new ScheduleHolidaySetting2Action())))
                     .isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        /** Only opening the page and its Edit are reads; every other value may write, in whatever language. */
+        @ParameterizedTest
+        @CsvSource({"GET,Supprimer", "GET,Enregistrer", "GET,Borrar", "GET,Guardar", "GET,delete", "HEAD,Save"})
+        void shouldRefuseAnyOtherOperation_whenNotPosted(String method, String operation) throws Exception {
+            allowPrivilege("_admin.schedule", "w");
+            mockRequest.setMethod(method);
+            addRequestParameter("dboperation", operation);
+
+            assertThat(executeAction(inject(new ScheduleHolidaySetting2Action()))).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         }
     }
 
@@ -332,6 +369,33 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
                     .isEqualTo("error.refusal.scheduleDateInvalid");
             org.mockito.Mockito.verifyNoInteractions(overrides);
             assertThat(cache).containsOnlyKeys(date).containsEntry(date, "cached");
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {"pl", "fr", "en"})
+        @DisplayName("should save the date from the word the popup posts in every language")
+        void shouldSaveTheDate_inEveryLanguage(String language) throws Exception {
+            ScheduleDateSave2Action action = postedSave("Save");
+            mockRequest.addPreferredLocale(java.util.Locale.forLanguageTag(language));
+            addRequestParameter("available", "0");
+
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+
+            verify(overrides).replaceOverride(org.mockito.ArgumentMatchers.eq("999998"),
+                    org.mockito.ArgumentMatchers.eq(java.sql.Date.valueOf("2031-05-14")),
+                    org.mockito.ArgumentMatchers.argThat(override -> override != null && override.getAvailable() == '0'));
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {"pl", "fr", "en"})
+        @DisplayName("should delete the date's change from the word the popup posts in every language")
+        void shouldDeleteTheDate_inEveryLanguage(String language) throws Exception {
+            ScheduleDateSave2Action action = postedSave("Delete");
+            mockRequest.addPreferredLocale(java.util.Locale.forLanguageTag(language));
+
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+
+            verify(overrides).replaceOverride("999998", java.sql.Date.valueOf("2031-05-14"), null);
         }
 
         @Test

@@ -156,6 +156,19 @@ ENCODE_PROP_VALUE_RE = re.compile(
     r"""<carlos:encode\b[^>]*\bvalue\s*=\s*["']\s*<%=\s*props\.getProperty\b"""
 )
 RAW_FORM_PROPERTY_RE = re.compile(r"""<%=\s*props\.getProperty\s*\(""")
+# Two raw outputs print no text of the record, so Class F leaves them alone:
+#  - a condition that chooses between two string literals ("selected" or "");
+CONSTANT_CHOICE_RE = re.compile(
+    r"""<%=\s*props\.getProperty\s*\((?:(?!%>).)*?\?\s*"(?:[^"\\]|\\.)*"\s*:\s*"(?:[^"\\]|\\.)*"\s*%>""", re.DOTALL)
+#  - the state of a tick, bare in the tag of its box: FrmRecordHelp loads a tinyint column as the
+#    text checked='checked' or as nothing, which works only without encoding. The outputs of a tag
+#    that was not closed, and so takes in the next one, are reported.
+JSP_ELEMENT_RE = re.compile(r"<%.*?%>", re.DOTALL)
+# As in HTML, a quote opens a value only behind an equals sign.
+INPUT_TAG_RE = re.compile(
+    r"""<(input\b(?:=(?:\s*"[^"]*"|\s*'[^']*'|(?!\s*["']))|[^>=])*)>""", re.IGNORECASE)
+TICK_BOX_RE = re.compile(r"""\btype\s*=\s*["']?(?:checkbox|radio)\b""", re.IGNORECASE)
+QUOTED_VALUE_RE = re.compile(r"""=\s*(?:"[^"]*"|'[^']*')""")
 
 
 def load_allowlist(path: Path = ALLOWLIST_FILE) -> list[str]:
@@ -308,7 +321,14 @@ def count_raw_form_property_outputs(rel: str, text: str) -> int:
     if not rel.startswith("src/main/webapp/WEB-INF/jsp/form/"):
         return 0
     cleaned = ENCODE_PROP_VALUE_RE.sub("<carlos:encode value=", text)
-    return len(RAW_FORM_PROPERTY_RE.findall(cleaned))
+    cleaned = CONSTANT_CHOICE_RE.sub("", cleaned)
+    hits = len(RAW_FORM_PROPERTY_RE.findall(cleaned))
+    # One control character stands for each raw output; the quotes and angle brackets of all other JSP code go.
+    marked = JSP_ELEMENT_RE.sub(lambda match: "\x01" if RAW_FORM_PROPERTY_RE.match(match.group()) else "", cleaned)
+    for tag in INPUT_TAG_RE.findall(marked):
+        if "<" not in tag and TICK_BOX_RE.search(tag):
+            hits -= QUOTED_VALUE_RE.sub("", tag).count("\x01")
+    return hits
 
 
 def main() -> int:

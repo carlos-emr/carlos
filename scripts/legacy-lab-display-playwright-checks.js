@@ -29,8 +29,8 @@
  *   cml      legacy-lab-display          passes every step (finding 184, Forward, is fixed: #4558).
  *   mds      legacy-lab-display-mds      passes every step (its display, finding 194, is fixed: #4567;
  *                                        its Forward, finding 184: #4558).
- *   pathnet  legacy-lab-display-pathnet  ends SKIP (never PASS) when the legacy BC tables are absent; on
- *                                        a BC install it would fail at its display step (finding 195).
+ *   pathnet  legacy-lab-display-pathnet  ends SKIP (never PASS) when the legacy BC tables are absent; its
+ *                                        display, finding 195, is fixed (#6926).
  * Unset, the type is cml. Any other value is an error.
  *
  * STEPS, in order, for the one type of the run: seed; Display; Acknowledge; Forward picker; Forward.
@@ -63,8 +63,8 @@
  *        object that was never set. Behind it, the result query returned entities keyed by the segmentID
  *        every row shares, so a report showed its first result once per row; the second MDS result row
  *        guards that.
- *   195  PathNet display shows an empty report (PathnetLabTest.populateLab reads message 0). The pathnet
- *        run needs the legacy BC tables.
+ *   195  (fixed, #6926) PathNet display showed an empty report: PathnetLabTest.populateLab read message 0
+ *        instead of the lab it was asked for. The pathnet run needs the legacy BC tables.
  *
  * PATHNET. hl7_message / hl7_msh / hl7_pid / hl7_orc / hl7_obr / hl7_obx / hl7_link are created by the BC
  * migrations only. An Ontario install has no table for a BCP lab to live in, so the pathnet run ends

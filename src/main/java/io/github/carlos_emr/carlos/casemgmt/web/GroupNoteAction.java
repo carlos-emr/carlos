@@ -52,10 +52,10 @@ public class GroupNoteAction {
         return saveGroupNote(loggedInInfo, cform, programId, membersForSave(cform.getNoteId()));
     }
 
-    /** The actual rows used by a replacement; authorize this plan before its first mutation. */
+    /** The rows a replacement retires, on every revision of the note; authorize this plan before its first mutation. */
     static List<ExistingMember> membersForSave(String noteId) {
         List<ExistingMember> members = new ArrayList<>();
-        for (GroupNoteLink link : groupNoteDao.findLinksByNoteId(Integer.parseInt(noteId))) {
+        for (GroupNoteLink link : groupNoteDao.findLinksOfEveryRevision(Integer.parseInt(noteId))) {
             members.add(new ExistingMember(link));
         }
         return members;

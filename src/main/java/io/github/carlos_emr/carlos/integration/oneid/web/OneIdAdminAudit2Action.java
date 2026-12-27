@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdSecurityAuditDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdTokenCleanupQueueDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdSecurityAudit;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountNameResolver;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdFederatedDenyLatch;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -36,6 +37,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * Read-only paginated audit and secret-free operational counters viewer ({@code GET /admin/oneId/audit})
@@ -47,6 +49,7 @@ public class OneIdAdminAudit2Action extends OneIdActionSupport {
 
     private static final long serialVersionUID = 1L;
     private static final int DEFAULT_PAGE_SIZE = 50;
+    private static final int MAX_PAGE = 10_000;
 
     private final transient OneIdFeatureAvailability availability;
     private final transient SecurityInfoManager securityInfoManager;
@@ -55,10 +58,11 @@ public class OneIdAdminAudit2Action extends OneIdActionSupport {
     private final transient OneIdTokenCleanupQueueDao cleanupQueueDao;
     private final transient OneIdNotificationOutboxDao outboxDao;
     private final transient OneIdFederatedDenyLatch denyLatch;
+    private final transient OneIdAccountNameResolver nameResolver;
 
     /** Default Struts constructor using lazy Spring bean resolution. */
     public OneIdAdminAudit2Action() {
-        this(new OneIdFeatureAvailability(), null, null, null, null, null, null);
+        this(new OneIdFeatureAvailability(), null, null, null, null, null, null, null);
     }
 
     /** Constructor for deterministic unit testing. */
@@ -69,7 +73,8 @@ public class OneIdAdminAudit2Action extends OneIdActionSupport {
             OneIdSecurityAuditDao auditDao,
             OneIdTokenCleanupQueueDao cleanupQueueDao,
             OneIdNotificationOutboxDao outboxDao,
-            OneIdFederatedDenyLatch denyLatch) {
+            OneIdFederatedDenyLatch denyLatch,
+            OneIdAccountNameResolver nameResolver) {
         this.availability = availability != null ? availability : new OneIdFeatureAvailability();
         this.securityInfoManager = securityInfoManager;
         this.runtimeLoader = runtimeLoader;
@@ -77,6 +82,7 @@ public class OneIdAdminAudit2Action extends OneIdActionSupport {
         this.cleanupQueueDao = cleanupQueueDao;
         this.outboxDao = outboxDao;
         this.denyLatch = denyLatch;
+        this.nameResolver = nameResolver;
     }
 
     @Override
@@ -101,24 +107,36 @@ public class OneIdAdminAudit2Action extends OneIdActionSupport {
         OneIdProfileRuntimeLoader loader = resolveBean(runtimeLoader, OneIdProfileRuntimeLoader.class);
         byte[] deployBytes = OneIdExactBytes.toUtf8Bytes(loader.getTrustRoots().getDeploymentId());
 
-        Integer secNoFilter = parseOptionalInt(req.getParameter("securityNo"));
+        OneIdAccountNameResolver names = resolveBean(nameResolver, OneIdAccountNameResolver.class);
+        String account = blankToNull(req.getParameter("securityNo"));
+        Integer secNoFilter = account != null ? names.findSecurityNo(account).orElse(null) : null;
         String eventType = blankToNull(req.getParameter("eventType"));
         String supportRef = blankToNull(req.getParameter("supportRef"));
-        int page = Math.min(Math.max(1, parseIntOrDefault(req.getParameter("page"), 1)), 10_000);
+        int page = Math.min(Math.max(1, parseIntOrDefault(req.getParameter("page"), 1)), MAX_PAGE);
         int offset = (page - 1) * DEFAULT_PAGE_SIZE;
 
-        OneIdSecurityAuditDao dao = resolveBean(auditDao, OneIdSecurityAuditDao.class);
-        List<OneIdSecurityAudit> rows = dao.findFiltered(
-                deployBytes, secNoFilter, eventType, supportRef, offset, DEFAULT_PAGE_SIZE);
-        long total = dao.countFiltered(deployBytes, secNoFilter, eventType, supportRef);
+        List<OneIdSecurityAudit> rows = List.of();
+        long total = 0;
+        if (account != null && secNoFilter == null) {
+            // Searching without the filter would show the events of every account instead.
+            req.setAttribute("oneIdAuditAccountUnknown", Boolean.TRUE);
+        } else {
+            OneIdSecurityAuditDao dao = resolveBean(auditDao, OneIdSecurityAuditDao.class);
+            rows = dao.findFiltered(deployBytes, secNoFilter, eventType, supportRef, offset, DEFAULT_PAGE_SIZE);
+            total = dao.countFiltered(deployBytes, secNoFilter, eventType, supportRef);
+        }
 
         OneIdTokenCleanupQueueDao queueDao = resolveBean(cleanupQueueDao, OneIdTokenCleanupQueueDao.class);
         OneIdNotificationOutboxDao notifDao = resolveBean(outboxDao, OneIdNotificationOutboxDao.class);
         OneIdFederatedDenyLatch latch = resolveBean(denyLatch, OneIdFederatedDenyLatch.class);
 
         req.setAttribute("oneIdAuditRows", rows);
+        req.setAttribute("oneIdAccountNames", names.describe(rows.stream()
+                .flatMap(row -> Stream.of(row.getSecurityNo(), row.getActorSecurityNo())).toList()));
         req.setAttribute("oneIdAuditTotal", total);
         req.setAttribute("oneIdAuditPage", page);
+        req.setAttribute("oneIdAuditTotalPages",
+                (int) Math.min(MAX_PAGE, Math.max(1L, (total + DEFAULT_PAGE_SIZE - 1) / DEFAULT_PAGE_SIZE)));
         req.setAttribute("oneIdPendingRevocations", queueDao.countPendingRevocations(deployBytes));
         req.setAttribute("oneIdExhaustedNotifications", notifDao.countByDeploymentAndStatus(deployBytes, "EXHAUSTED"));
         req.setAttribute("oneIdPendingLatchCount", latch.pendingReconciliationCount());
@@ -129,19 +147,14 @@ public class OneIdAdminAudit2Action extends OneIdActionSupport {
         return (raw == null || raw.isBlank()) ? null : raw.trim();
     }
 
-    private static Integer parseOptionalInt(String raw) {
+    private static int parseIntOrDefault(String raw, int fallback) {
         if (raw == null || raw.isBlank()) {
-            return null;
+            return fallback;
         }
         try {
-            return Integer.valueOf(raw.trim());
+            return Integer.parseInt(raw.trim());
         } catch (NumberFormatException e) {
-            return null;
+            return fallback;
         }
-    }
-
-    private static int parseIntOrDefault(String raw, int fallback) {
-        Integer v = parseOptionalInt(raw);
-        return v != null ? v : fallback;
     }
 }

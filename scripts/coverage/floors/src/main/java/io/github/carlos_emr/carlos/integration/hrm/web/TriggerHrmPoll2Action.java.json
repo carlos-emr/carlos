@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/TriggerHrmPoll2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 25,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "2c2436486b9b63246a08ca3332bcd7a918aa0827"
+    "executableLines": 27,
+    "lines": 66.66666666666667,
+    "instructions": 73.19587628865979,
+    "branches": 64.28571428571429,
+    "sourceBlob": "0f82b603fa060279e15ddb56baa97c9c1c581cc4"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

@@ -112,8 +112,9 @@ public class EReferralRetryScheduler {
     private void runScheduledSweepSafely() {
         try {
             runScheduledSweep();
-        } catch (RuntimeException ex) {
-            LOG.warn("Ontario eReferral scheduled retry sweep failed ({})", ex.getClass().getSimpleName());
+        } catch (Throwable failure) {
+            // Whatever leaves this method, a missing class for example, would end the schedule until the next restart.
+            LOG.warn("Ontario eReferral scheduled retry sweep failed ({})", failure.getClass().getSimpleName());
         }
     }
 }

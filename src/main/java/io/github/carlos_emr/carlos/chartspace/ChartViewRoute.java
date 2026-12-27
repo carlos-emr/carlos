@@ -71,7 +71,9 @@ public final class ChartViewRoute {
      * {@code reason}, {@code reasonCode}, {@code encType}, {@code userName},
      * {@code appointmentDate}, {@code startTime}, {@code status} and {@code date} (a bad value is
      * refused or dropped). {@code noteId} is passed on only as a number ({@code casemgmt/forward.jsp})
-     * and the note editor checks that the note is the patient's. The others are not validated on
+     * and the note editor checks that the note is the patient's. The address goes on naming it after
+     * the note was saved again, so the editor opens its newest version, or the provider's draft of
+     * it ({@code CaseManagementEntry2Action.edit()}). The others are not validated on
      * that path: {@code selectId} is compared with the patient only by the POST note-attach path,
      * not when the frame opens, so callers must not rely on any check of it or of
      * {@code casetoEncounter}, {@code updateParent}, {@code providerview}, {@code apptProvider_no}

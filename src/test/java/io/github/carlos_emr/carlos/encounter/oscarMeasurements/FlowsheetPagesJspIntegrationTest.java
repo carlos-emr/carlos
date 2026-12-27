@@ -1,0 +1,300 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
+
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
+import io.github.carlos_emr.carlos.commn.dao.FavoriteDao;
+import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
+import io.github.carlos_emr.carlos.commn.dao.FlowSheetDrugDao;
+import io.github.carlos_emr.carlos.commn.dao.FlowSheetDxDao;
+import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
+import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
+import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
+import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
+import io.github.carlos_emr.carlos.commn.model.Flowsheet;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBean;
+import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
+import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.context.WebApplicationContext;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/**
+ * The flowsheet page and the Health Tracker of a patient whose clinic has one built-in flowsheet,
+ * "builtin", and one provider with an own version of it, "fprv": which flowsheets the tracker's
+ * switcher and the older chart offer, which right opens the data entry windows, and what an
+ * administrator can switch.
+ */
+@DisplayName("Flowsheet pages with a provider's own version of a flowsheet")
+@Tag("integration")
+@Tag("measurement")
+class FlowsheetPagesJspIntegrationTest {
+
+    private static final String FLOWSHEET = "/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheet.jsp";
+    private static final String HEALTH_TRACKER = "/WEB-INF/jsp/encounter/oscarMeasurements/HealthTracker.jsp";
+    private static final String MANAGE_FLOWSHEETS = "/WEB-INF/jsp/admin/manageFlowsheets.jsp";
+    private static final String OLDER_CHART_LINKS = "/WEB-INF/jsp/casemgmt/navigation.jsp";
+    private static final String PATIENT = "101";
+    private static final String PROVIDER = "999998";
+
+    @TempDir
+    Path files;
+
+    private final Set<String> switchedOff = new HashSet<>();
+    /** Flowsheets whose own right lets the role read only. */
+    private final Set<String> readOnly = new HashSet<>();
+    private final FlowSheetUserCreated ownVersion = new FlowSheetUserCreated();
+    private final CaseManagementManager chartRights = mock(CaseManagementManager.class);
+    private Object previousConfiguration;
+    private JspRenderServer server;
+
+    @BeforeEach
+    void startClinic() throws Exception {
+        ReflectionTestUtils.setField(ownVersion, "id", 1);
+        ownVersion.setName("fprv");
+        ownVersion.setDisplayName("FAKE own version");
+        ownVersion.setScope(FlowSheetUserCreated.SCOPE_PROVIDER);
+        ownVersion.setScopeProviderNo(PROVIDER);
+        ownVersion.setTemplate("builtin");
+        ownVersion.setDxcodeTriggers("icd9:250");
+        ownVersion.setXmlContent("<flowsheet name=\"stored\" display_name=\"FAKE own version\"/>");
+        FlowSheetUserCreatedDao custom = mock(FlowSheetUserCreatedDao.class);
+        when(custom.getAllUserCreatedFlowSheets()).thenReturn(List.of(ownVersion));
+        when(custom.findByProviderScope(anyString(), eq(PROVIDER))).thenAnswer(call ->
+                call.getArgument(0).equals(ownVersion.getTemplate()) ? ownVersion : null);
+        when(custom.findByProviderScopeName("fprv", PROVIDER)).thenReturn(ownVersion);
+        FlowsheetDao settings = mock(FlowsheetDao.class);
+        when(settings.findByName(anyString())).thenAnswer(call -> {
+            Flowsheet setting = new Flowsheet();
+            setting.setExternal(true);
+            setting.setEnabled(!switchedOff.contains(call.<String>getArgument(0)));
+            return setting;
+        });
+
+        var constructor = MeasurementTemplateFlowSheetConfig.class.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        MeasurementTemplateFlowSheetConfig configuration = constructor.newInstance();
+        configuration.setFlowSheets(List.of(Files.writeString(files.resolve("builtin.xml"),
+                "<flowsheet name='builtin' display_name='Built-in sheet' dxcode_triggers='icd9:250'/>").toFile(),
+                Files.writeString(files.resolve("tracker.xml"), "<flowsheet name='tracker' display_name='Health Tracker'/>").toFile()));
+        previousConfiguration = ReflectionTestUtils.getField(
+                MeasurementTemplateFlowSheetConfig.class, "measurementTemplateFlowSheetConfig");
+        ReflectionTestUtils.setField(
+                MeasurementTemplateFlowSheetConfig.class, "measurementTemplateFlowSheetConfig", configuration);
+        DxresearchDAO problems = mock(DxresearchDAO.class);
+        when(problems.findResearchAndCodingSystemByDemographicAndCondingSystem("icd9", PATIENT)).thenReturn(
+                List.<Object[]>of(new Object[] {"2026-01-02", "2026-01-02", "FAKE diabetes", "250", 1, "A", PROVIDER}));
+        DemographicManager patients = mock(DemographicManager.class);
+        Demographic patient = new Demographic();
+        patient.setFirstName("FAKE");
+        patient.setLastName("FAKE-Patient");
+        when(patients.getDemographic(any(), eq(PATIENT))).thenReturn(patient);
+
+        server = JspRenderServer.builder(files)
+                .jsp(FLOWSHEET, HEALTH_TRACKER, MANAGE_FLOWSHEETS, OLDER_CHART_LINKS)
+                // It keeps the date DAO of its first use in a static field.
+                .isolateClass(dxResearchBean.class).isolateClass(dxResearchBeanHandler.class)
+                .bean(PartialDateDao.class, mock(PartialDateDao.class))
+                .bean(SecurityInfoManager.class, rights())
+                .bean(SecObjPrivilegeDao.class, storedRights())
+                .bean(FlowSheetUserCreatedDao.class, custom)
+                .bean(FlowsheetDao.class, settings)
+                .bean(FlowSheetCustomizationDao.class, mock(FlowSheetCustomizationDao.class))
+                .bean(FlowSheetDrugDao.class, mock(FlowSheetDrugDao.class))
+                .bean(FlowSheetDxDao.class, mock(FlowSheetDxDao.class))
+                .bean(DxresearchDAO.class, problems)
+                .bean(DemographicDao.class, mock(DemographicDao.class))
+                .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
+                .bean(DemographicManager.class, patients)
+                .bean(CaseManagementManager.class, chartRights)
+                .bean(MeasurementGroupStyleDao.class, mock(MeasurementGroupStyleDao.class))
+                .bean(DrugDao.class, mock(DrugDao.class))
+                .bean(FavoriteDao.class, mock(FavoriteDao.class))
+                .bean(PrescriptionDao.class, mock(PrescriptionDao.class))
+                .bean(OscarLogDao.class, mock(OscarLogDao.class))
+                .bean(MeasurementTypeDao.class, mock(MeasurementTypeDao.class))
+                .start();
+    }
+
+    @AfterEach
+    void stopClinic() throws Exception {
+        ReflectionTestUtils.setField(MeasurementTemplateFlowSheetConfig.class,
+                "measurementTemplateFlowSheetConfig", previousConfiguration);
+        if (server != null) {
+            server.close();
+        }
+    }
+
+    @Test
+    void shouldKeepDataEntryClosed_whenTheOpenedFlowsheetIsReadOnly() throws Exception {
+        assertThat(flowsheetPage("builtin")).contains("<title>FAKE own version").contains("popup(width,height,url,windowName)");
+
+        readOnly.add("builtin");
+        assertThat(flowsheetPage("builtin")).contains("<title>FAKE own version").contains("function fsPopup(")
+                .doesNotContain("popup(width,height,url,windowName)");
+    }
+
+    @Test
+    void shouldOfferOwnVersion_whenTheFlowsheetItReplacesIsNotOffered() throws Exception {
+        assertThat(flowsheetsOffered()).as("the built-in entry opens it").containsExactly("Built-in sheet");
+
+        switchedOff.add("builtin");
+        assertThat(flowsheetsOffered()).containsExactly("FAKE own version");
+    }
+
+    @Test
+    void shouldOpenTheBuiltInFlowsheet_whenOnlyTheOwnVersionIsSwitchedOff() throws Exception {
+        when(chartRights.hasAccessRight(eq("measurements"), anyString(), anyString(), anyString(), anyString())).thenReturn(true);
+        switchedOff.add("fprv");
+
+        assertThat(flowsheetsOffered()).containsExactly("Built-in sheet");
+        assertThat(linkedInTheOlderChart()).containsExactly("Built-in sheet");
+        assertThat(flowsheetPage("builtin")).contains("<title>Built-in sheet").doesNotContain("FAKE own version");
+    }
+
+    @Test
+    void shouldLetAnAdministratorSwitchOwnVersionBackOn_whenItWasSwitchedOff() throws Exception {
+        switchedOff.add("fprv");
+        MeasurementTemplateFlowSheetConfig.getInstance().reloadFlowsheets();
+
+        var row = open(MANAGE_FLOWSHEETS, "").document().select("tbody tr:contains(FAKE own version)");
+
+        assertThat(row).hasSize(1);
+        assertThat(row.select("a[onclick]").eachAttr("onclick")).containsExactly("submitFlowsheetAction('enable','fprv');");
+        assertThat(row.select("a[href*=ViewEditFlowsheet]")).as("the clinic's editor cannot open it").isEmpty();
+    }
+
+    @Test
+    void shouldLinkOwnFlowsheetInTheOlderChart_whenItReplacesNoneThatIsLinked() throws Exception {
+        when(chartRights.hasAccessRight(eq("measurements"), anyString(), anyString(), anyString(), anyString())).thenReturn(true);
+        assertThat(linkedInTheOlderChart()).as("the built-in entry opens it").containsExactly("Built-in sheet");
+
+        ownVersion.setTemplate(null);
+        assertThat(linkedInTheOlderChart()).containsExactly("Built-in sheet", "FAKE own version");
+        ownVersion.setDxcodeTriggers("icd9:401");
+        assertThat(linkedInTheOlderChart()).as("made for another diagnosis").containsExactly("Built-in sheet");
+    }
+
+    private List<String> linkedInTheOlderChart() throws Exception {
+        MeasurementTemplateFlowSheetConfig.getInstance().reloadFlowsheets();
+        return open(OLDER_CHART_LINKS, "").document().select("a[onclick*=ViewTemplateFlowSheet]").eachText();
+    }
+
+    private String flowsheetPage(String template) throws Exception {
+        return open(FLOWSHEET, template).body();
+    }
+
+    private List<String> flowsheetsOffered() throws Exception {
+        MeasurementTemplateFlowSheetConfig.getInstance().reloadFlowsheets();
+        return open(HEALTH_TRACKER, "tracker").document().select("#tracker-bar a[href*=template]:not([href$=tracker])").eachText();
+    }
+
+    private JspRenderServer.RenderedPage open(String page, String template) throws Exception {
+        LoggedInInfo user = mock(LoggedInInfo.class);
+        when(user.getLoggedInProviderNo()).thenReturn(PROVIDER);
+        return server.request(page).parameter("demographic_no", PATIENT).parameter("template", template)
+                .render(request -> {
+                    request.getSession().setAttribute("user", PROVIDER);
+                    request.getSession().setAttribute("userrole", "doctor");
+                    request.setAttribute("flowsheetWriteAccess", true);
+                    LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
+                    if (OLDER_CHART_LINKS.equals(page)) {
+                        // Its access tag asks the web application's own context.
+                        WebApplicationContext beans = mock(WebApplicationContext.class);
+                        when(beans.getBean(CaseManagementManager.class)).thenReturn(chartRights);
+                        request.getServletContext().setAttribute(
+                                WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, beans);
+                    }
+                }).assertOk();
+    }
+
+    private SecurityInfoManager rights() {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        Secuserrole role = new Secuserrole();
+        role.setRoleName("doctor");
+        when(security.getRoles(any())).thenReturn(List.of(role));
+        when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
+        when(security.hasPrivilege(any(), anyString(), anyString(), any())).thenAnswer(call ->
+                SecurityInfoManager.READ.equals(call.getArgument(2))
+                        || !readOnly.contains(call.<String>getArgument(1).replace("_flowsheet.", "")));
+        return security;
+    }
+
+    /** The role holds flowsheets in full; one flowsheet has rights of its own only while it is read-only. */
+    private SecObjPrivilegeDao storedRights() {
+        SecObjPrivilegeDao stored = mock(SecObjPrivilegeDao.class);
+        when(stored.findByObjectNames(any())).thenAnswer(call -> {
+            List<SecObjPrivilege> rights = new ArrayList<>();
+            for (String object : call.<Collection<String>>getArgument(0)) {
+                boolean restricted = readOnly.contains(object.replace("_flowsheet.", ""));
+                if ("_flowsheet".equals(object) || restricted) {
+                    SecObjPrivilege right = new SecObjPrivilege();
+                    right.setId(new SecObjPrivilegePrimaryKey("doctor", object));
+                    right.setPrivilege(restricted ? "r" : "x");
+                    right.setPriority(0);
+                    rights.add(right);
+                }
+            }
+            return rights;
+        });
+        return stored;
+    }
+}

@@ -589,7 +589,7 @@ async function run() {
     await page.locator('input[name="search"]').first().click();
     const roleRow = page.locator('tr', { hasText: providerNo }).first();
     await roleRow.locator('select[name="roleNew"]').selectOption('doctor');
-    await roleRow.locator('input[name="submit"][value="Add"]').click();
+    await roleRow.locator('button[name="submit"][value="Add"]').click();
     const assignedRoles = rows(`SELECT role_name FROM secUserRole WHERE provider_no='${escapeSql(providerNo)}'`);
     assert(assignedRoles.length === 1 && assignedRoles[0][0] === 'doctor',
       `Role assignment must grant only doctor: ${JSON.stringify(assignedRoles)}`);

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdProfileRuntimeLoader.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 94,
-    "lines": 69.15,
-    "instructions": 71.95,
-    "branches": 44.0,
-    "sourceBlob": "b3b95cfcb52ae378c0dd5afd8ae6c15483a41238"
+    "executableLines": 101,
+    "lines": 83.16831683168317,
+    "instructions": 85.59322033898304,
+    "branches": 64.81481481481481,
+    "sourceBlob": "0fd516a07bb55722801e02fa9fd84939f706e5a2"
   },
-  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

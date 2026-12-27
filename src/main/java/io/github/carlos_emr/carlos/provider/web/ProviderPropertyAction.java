@@ -215,11 +215,11 @@ public final class ProviderPropertyAction {
         saveAllowEmpty(request, propertyDAO, providerNo, UserProperty.DISPLAY_DOCUMENT_AS, "display_document_as");
         saveCheckbox(request, propertyDAO, providerNo, UserProperty.EDOC_BROWSER_IN_DOCUMENT_REPORT, "edoc_browser_in_document_report");
         saveCheckbox(request, propertyDAO, providerNo, UserProperty.EDOC_BROWSER_IN_MASTER_FILE, "edoc_browser_in_master_file");
-        saveIfPresent(request, propertyDAO, providerNo, "encounterWindowWidth", "encounterWindowWidth");
-        saveIfPresent(request, propertyDAO, providerNo, "encounterWindowHeight", "encounterWindowHeight");
+        saveAllowEmpty(request, propertyDAO, providerNo, "encounterWindowWidth", "encounterWindowWidth");
+        saveAllowEmpty(request, propertyDAO, providerNo, "encounterWindowHeight", "encounterWindowHeight");
         saveCheckbox(request, propertyDAO, providerNo, "encounterWindowMaximize", "encounterWindowMaximize");
         saveScheduleNavigationMode(request, propertyDAO, providerNo);
-        saveIfPresent(request, propertyDAO, providerNo, "quickChartSize", "quickChartSize");
+        saveAllowEmpty(request, propertyDAO, providerNo, "quickChartSize", "quickChartSize");
 
         // eChart display settings (Yes/No radios; an absent or malformed value leaves the stored one).
         // This is the only writer of the Documents grouping preference: a blank or malformed value

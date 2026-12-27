@@ -21,6 +21,7 @@ import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.Arguments;
@@ -30,12 +31,16 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** Exercise all consumers of the two PathNet constructor projections. */
 @DisplayName("PathNet lab list status conversion")
 class PathnetResultsDataUnitTest extends CarlosUnitTestBase {
     private Hl7MshDao dao;
+    private Hl7ObxDao hl7ObxDao;
 
     @BeforeEach
     void setUp() {
@@ -45,7 +50,7 @@ class PathnetResultsDataUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(EFormDocsDao.class);
         createAndRegisterMock(Hl7MessageDao.class);
         createAndRegisterMock(Hl7ObrDao.class);
-        createAndRegisterMock(Hl7ObxDao.class);
+        hl7ObxDao = createAndRegisterMock(Hl7ObxDao.class);
         createAndRegisterMock(Hl7OrcDao.class);
         createAndRegisterMock(Hl7PidDao.class);
     }
@@ -97,5 +102,16 @@ class PathnetResultsDataUnitTest extends CarlosUnitTestBase {
         assertThat(result.finalRes).isEqualTo("F".equals(status));
         assertThat(result.patientName).isEqualTo("FAKE PATHNET");
         assertThat(result.acknowledgedStatus).isEqualTo("patient".equals(route) ? "U" : "N");
+    }
+
+    @Test
+    void shouldIncludeCriticalAndDirectionalAbnormalFlags_whenCountingPathnetAbnormalResults() {
+        when(hl7ObxDao.findByMessageIdAndAbnormalFlags(eq(9001), anyList()))
+                .thenReturn(List.<Object[]>of(new Object[]{"LL"}));
+
+        int count = new PathnetResultsData().findPathnetAdnormalResults("9001");
+
+        assertThat(count).isEqualTo(1);
+        verify(hl7ObxDao).findByMessageIdAndAbnormalFlags(9001, List.of("A", "AA", "H", "HH", "L", "LL", "<", ">"));
     }
 }

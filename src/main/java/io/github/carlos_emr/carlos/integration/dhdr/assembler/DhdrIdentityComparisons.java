@@ -26,9 +26,11 @@ import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrPatientIdentity;
 import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrDisplayDates;
 import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrGenders;
 import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrText;
+import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrEventPatient;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrIdentityComparison;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrIdentityComparison.Item;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrIdentityComparison.State;
+import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrNotice;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -108,6 +110,46 @@ public final class DhdrIdentityComparisons {
                 state(emrBirth, dhdrBirth, searched, emrBirth != null && emrBirth.equals(dhdrBirth))));
 
         return new DhdrIdentityComparison(items, age(emrBirth, today), age(dhdrBirth, today));
+    }
+
+    /**
+     * Compares the patient DHDR sent with one event with the patient CARLOS records, by the same
+     * rules. A value CARLOS itself lacks is not held against the event: the identity table marks it.
+     *
+     * @param emr    DhdrPatientIdentity the CARLOS patient, or {@code null} when the record cannot be read
+     * @param dhdr   DhdrPatientIdentity the event's patient, or {@code null} when DHDR sent none
+     * @param bundle ResourceBundle the page's language bundle
+     * @param today  LocalDate today's date at the clinic
+     * @return DhdrEventPatient what is wrong with the event's patient, or {@code null} when nothing is
+     */
+    public static DhdrEventPatient eventPatient(
+            DhdrPatientIdentity emr, DhdrPatientIdentity dhdr, ResourceBundle bundle, LocalDate today) {
+        if (dhdr == null) {
+            return new DhdrEventPatient(DhdrNotice.WARNING, label(bundle, "eventPatient.none"), List.of());
+        }
+        boolean differs = false;
+        boolean serious = false;
+        List<DhdrEventPatient.Item> items = new ArrayList<>();
+        for (Item item : compare(emr, dhdr, bundle, today).items()) {
+            boolean mismatch = item.state() == State.MISMATCH;
+            boolean missing = item.state() == State.MISSING && !item.emr().isEmpty();
+            differs |= mismatch || missing;
+            // Two people can share a name, and one name can be spelled in two ways; these two items
+            // tell people apart.
+            serious |= mismatch && (item.name().equals("HEALTH_CARD_NUMBER") || item.name().equals("BIRTH_DATE"));
+            items.add(new DhdrEventPatient.Item(label(bundle, "item." + item.name()), item.dhdr(),
+                    mismatch ? label(bundle, "identity.mismatch")
+                            : missing ? label(bundle, "identity.missing") : ""));
+        }
+        if (!differs) {
+            return null;
+        }
+        String level = serious ? DhdrNotice.DANGER : DhdrNotice.WARNING;
+        return new DhdrEventPatient(level, label(bundle, "eventPatient." + level), items);
+    }
+
+    private static String label(ResourceBundle bundle, String key) {
+        return DhdrText.get(bundle, "dhdr.history.label." + key);
     }
 
     /**

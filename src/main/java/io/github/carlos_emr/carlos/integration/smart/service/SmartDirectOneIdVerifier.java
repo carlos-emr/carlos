@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforceme
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import java.time.Instant;
 import java.util.Objects;
+import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -102,9 +103,14 @@ public class SmartDirectOneIdVerifier {
         if (!availability.isOntarioBillingRegion() || oneIdBrowserGrantId == null) {
             return VerificationResult.denied("ONEID_ENFORCEMENT_UNAVAILABLE");
         }
-        OneIdGrantEnforcementService enforcementService = directEnforcementService != null
-                ? directEnforcementService
-                : (enforcementServiceProvider != null ? enforcementServiceProvider.getIfAvailable() : null);
+        OneIdGrantEnforcementService enforcementService = directEnforcementService;
+        if (enforcementService == null && enforcementServiceProvider != null) {
+            try {
+                enforcementService = enforcementServiceProvider.getIfAvailable();
+            } catch (BeansException unavailable) {
+                return VerificationResult.denied("ONEID_ENFORCEMENT_UNAVAILABLE");
+            }
+        }
         if (enforcementService == null) {
             return VerificationResult.denied("ONEID_ENFORCEMENT_UNAVAILABLE");
         }

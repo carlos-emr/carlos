@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.security;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
@@ -11,6 +12,19 @@ import io.github.carlos_emr.carlos.commn.dao.ServiceAccessTokenDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao;
 import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.dao.ProviderDao;
+import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkHistoryDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdProfileConfigDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdSecurityEpochDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdTokenCleanupQueueDao;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdFederatedDenyLatch;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
 import io.github.carlos_emr.carlos.security.AccountAccessRevocationService.Reason;
@@ -23,10 +37,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.time.Clock;
 import java.util.Arrays;
 import java.util.List;
 
@@ -132,6 +148,7 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRevokeOnlyAfterCommit_whenAForcedResetSucceeds() {
         Security updated = actor.getLoggedInSecurity();
+        when(securityDao.findForUpdate(99)).thenReturn(updated);
         when(securityDao.resetPasswordIfCurrent(99, "current", "FAKE-hash")).thenReturn(updated);
         TransactionSynchronizationManager.initSynchronization();
         try {
@@ -162,7 +179,9 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSkipAllGrantDeletion_whenForcedResetHasBecomeStale() {
         assertThat(service.resetPasswordAndRevoke(99, "stale", "FAKE-hash")).isFalse();
-        verifyNoInteractions(soapTokens, accessTokens, requestTokens, sessions);
+        when(securityDao.findForUpdate(99)).thenReturn(actor.getLoggedInSecurity());
+        assertThat(service.resetPasswordAndRevoke(99, "stale", "FAKE-hash")).isFalse();
+        verifyNoInteractions(soapTokens, accessTokens, requestTokens, sessions, securityArchives);
     }
 
     @Test
@@ -363,6 +382,50 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
             assertThat(service.wasRevokedSince(42, "100", before)).isTrue();
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    @DisplayName("should name the administrator, the changed login and the address in the ONE ID audit")
+    void shouldNameTheAdministrator_inTheOneIdAudit() {
+        OneIdProfileRuntimeLoader profiles = mock(OneIdProfileRuntimeLoader.class);
+        OneIdDeploymentTrustRoots trustRoots = mock(OneIdDeploymentTrustRoots.class);
+        when(profiles.getTrustRoots()).thenReturn(trustRoots);
+        when(trustRoots.getDeploymentId()).thenReturn("fake-clinic");
+        OneIdSecurityAuditService audit = mock(OneIdSecurityAuditService.class);
+        var lifecycle = new OneIdLifecycleInvalidationService(new OneIdFeatureAvailability(() -> "ON"), profiles,
+                mock(OneIdProfileConfigDao.class), mock(OneIdAccountLinkDao.class),
+                mock(OneIdAccountLinkHistoryDao.class), mock(OneIdSecurityEpochDao.class),
+                mock(OneIdBrowserGrantDao.class), mock(OneIdTokenCleanupQueueDao.class),
+                mock(OneIdFederatedDenyLatch.class), audit, securityDao,
+                mock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class), Clock.systemUTC());
+        ObjectProvider<OneIdLifecycleInvalidationService> provider = mock();
+        when(provider.getIfAvailable()).thenReturn(lifecycle);
+        service.setOneIdLifecycle(provider);
+        when(securityDao.findForUpdate(42)).thenReturn(mfaLogin("FAKE-enc-secret"));
+        actor.setIp("192.0.2.7");
+        String region = CarlosProperties.getInstance().getProperty("billregion");
+        CarlosProperties.getInstance().setProperty("billregion", "ON");
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.revokeAfterAdminEdit(actor, 42, "100", "100");
+            service.revokeAfterAdminEdit(actor, 42, "100", "101");
+            service.resetMfaAndRevoke(actor, mfaLogin("FAKE-enc-secret"), null);
+            service.deleteLoginAndRevoke(actor, 42, null);
+            service.revokeLogin(actor, 42, "100", Reason.PASSWORD_CHANGED, null);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+            if (region == null) {
+                CarlosProperties.getInstance().remove("billregion");
+            } else {
+                CarlosProperties.getInstance().setProperty("billregion", region);
+            }
+        }
+
+        for (String reason : List.of("ADMIN_EDIT", "SECURITY_PROVIDER_REASSIGNED", "MFA_RESET",
+                "SECURITY_DELETED", "PASSWORD_CHANGED")) {
+            verify(audit).record("fake-clinic", "ONEID_LIFECYCLE_INVALIDATION", "SUCCESS", reason, 42, 99, null,
+                    "192.0.2.7", null, "reasonCode=" + reason + " actorProviderNo=999998");
         }
     }
 

@@ -33,6 +33,7 @@
 <%@page import="java.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanUserPassDAO" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -85,6 +86,13 @@
         </div>
         <%}%>
 
+        <c:if test="${not empty requestScope.message}">
+        <div class="alert alert-success alert-dismissible" role="status">
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            <div style="white-space: pre-line"><carlos:encode value="${requestScope.message}"/></div>
+        </div>
+        </c:if>
+
         <security:oscarSec roleName="<%=roleName%>" objectName="_billing,_admin.billing" rights="w">
         <oscar:oscarPropertiesCheck property="BILLING_SUPERUSER" value="<%=superUser%>">
             <h4>Manually Set Sequence #</h4>
@@ -99,8 +107,8 @@
             <h4>Set Teleplan UserName Password</h4>
             <form action="${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplan" method="post">
                 <input type="hidden" name="method" value="setUserName"/>
-                Username: <input type="text" name="user"/>
-                Password: <input type="password" name="pass"/>
+                <label for="teleplanUser">Username:</label> <input type="text" name="user" id="teleplanUser" required/>
+                <label for="teleplanPassword">Password:</label> <input type="password" name="pass" id="teleplanPassword" required/>
                 <input class="btn btn-secondary" type="submit" value="save"/>
             </form>
         </oscar:oscarPropertiesCheck>
@@ -137,10 +145,8 @@
             <h4>Change Teleplan Password</h4>
             <form action="${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplan" method="post">
                 <input type="hidden" name="method" value="changePass"/>
-                Current Password: <input type="password" name="oldpass"/>
-                <br>
-                New Password: <input type="password" name="newpass"/>
-                Confirm Password: <input type="password" name="confpass"/>
+                <label for="changedPassword">New Password:</label> <input type="password" name="newpass" id="changedPassword" required/>
+                <label for="confirmedPassword">Confirm Password:</label> <input type="password" name="confpass" id="confirmedPassword" required/>
                 <input class="btn btn-secondary" type="submit" value="save"/>
             </form>
         </oscar:oscarPropertiesCheck>
@@ -150,16 +156,19 @@
             <h4>Set Teleplan Password</h4>
             <form action="${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplan" method="post">
                 <input type="hidden" name="method" value="setPass"/>
-                New Password: <input type="password" name="newpass"/>
+                <label for="storedPassword">New Password:</label> <input type="password" name="newpass" id="storedPassword" required/>
                 <input class="btn btn-secondary" type="submit" value="save"/>
             </form>
         </oscar:oscarPropertiesCheck>
 
+        <%-- The remittance import needs the billing administration right, as the action requires. --%>
+        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.billing" rights="w">
         <h4>Get Remittance</h4>
         <form action="${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplan" method="post">
             <input type="hidden" name="method" value="remit"/>
             <input class="btn btn-secondary" type="submit" value="Get Remittance"/>
         </form>
+        </security:oscarSec>
         <%}%>
         </security:oscarSec>
     </div>

@@ -1,13 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/managers/AuditLogPurgeService.java",
-  "kind": "floor",
-  "floor": {
-    "executableLines": 357,
-    "lines": 92.43697478991596,
-    "instructions": 87.71739130434783,
-    "branches": 73.92996108949416,
-    "sourceBlob": "469db0ec26ca0bb9a862a09b08d7d1a8356ed5ff"
-  },
-  "evidenceSha256": "16e62c66ea1630d7044d5cbb67bed5a67b408fa3c553edba4c9d76453500bcc6"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/AuditLogPurgeService.java"
 }

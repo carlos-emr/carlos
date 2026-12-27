@@ -70,6 +70,24 @@ public final class LabPatientAccess {
     }
 
     /**
+     * The patient to name in the audit log for a lab: the one it is filed under, whatever patient the
+     * request names, so that the entry appears in that patient's audit trail.
+     *
+     * @return the patient's number, or {@code null} for a lab that is not matched to a patient
+     */
+    public static String auditPatient(PatientLabRoutingDao routings, int labNo, String labType) {
+        String patient = null;
+        List<PatientLabRouting> owners = routings.findByLabNoAndLabType(labNo, labType);
+        if (owners != null) {
+            for (PatientLabRouting owner : owners) {
+                Integer demographic = owner == null ? null : owner.getDemographicNo();
+                if (demographic != null && demographic > 0) patient = demographic.toString();
+            }
+        }
+        return patient;
+    }
+
+    /**
      * Authorizes the other versions a display page reads beside a selected report that the caller
      * has already passed through {@link #requireLab}: version links, acknowledgement history and
      * comments. {@code versions} must be the same server-resolved chain the page itself uses, never

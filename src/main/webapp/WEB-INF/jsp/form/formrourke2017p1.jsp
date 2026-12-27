@@ -200,7 +200,7 @@
                 </p>
                 <p>
                     <span id="c_startOfGestationLabel"><fmt:message key="encounter.formRourke1.msgStartOfPregnancy"/></span>:
-                    <input type="text" id="c_startOfGestation" name="c_startOfGestation" size="6" maxlength="10" aria-labelledby="c_startOfGestationLabel"
+                    <input type="text" id="c_startOfGestation" name="c_startOfGestation" size="10" maxlength="10" aria-labelledby="c_startOfGestationLabel"
                            value="<carlos:encode value='<%= props.getProperty("c_startOfGestation", "") %>' context="htmlAttribute"/>">
                     <button type="button" id="c_startOfGestation_cal" aria-label="<carlos:encode value='${rourkeCalendarLabel}' context='htmlAttribute'/>"><img src="<%= request.getContextPath() %>/images/cal.gif" alt=""></button>
                     &nbsp;&nbsp; <fmt:message key="encounter.formRourke1.msgLenght"/>:

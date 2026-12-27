@@ -33,11 +33,22 @@ function valid() {
     triggerDropAcknowledged: true,triggerAbsentAfterDrop: true,cleanupAcknowledged: true,logTimeZone: 'UTC',requests};
 }
 function audit() {
-  return [96,97].map(line => `UNKNOWN     1  ERROR handlers.CMLHandler (CMLHandler.java:${line}) @AbstractDaoImpl.persist :: org.hibernate.exception.GenericJDBCException java.sql.SQLException`).join('\n')
-    + '\nFAIL server log audit: 2 unexplained signature(s), 0 known, 2 event(s) since 2026-10-19 18:55:06 UTC\n';
+  return 'UNKNOWN     1  ERROR handlers.CMLHandler (CMLHandler.java:97) @MariaDbCompatibilityDriver$JdbcHandler.invokeNative :: org.hibernate.exception.JDBCConnectionException java.sql.SQLTransientConnectionException\n'
+    + 'FAIL server log audit: 1 unexplained signature(s), 0 known, 1 event(s) since 2026-10-19 18:55:06 UTC\n';
 }
+// One refusal as the application logs it: the database's own message in Hibernate's warning, then the types and frames.
+// Uploads of the signed feed carry no upload reference.
 function errors() {
-  return [96,97].map((line,index) => `2026-10-19 18:55:32,${index}00 ERROR handlers.CMLHandler (CMLHandler.java:${line}) - Error\norg.hibernate.exception.GenericJDBCException: could not execute statement [Synthetic signed upload failure probe]\nCaused by: java.sql.SQLException: Synthetic signed upload failure probe\n`).join('');
+  return `2026-10-19 18:55:32,000 WARN  spi.SqlExceptionHelper (SqlExceptionHelper.java:143) - HHH000247: ErrorCode: 1644, SQLState: 45000
+2026-10-19 18:55:32,001 WARN  spi.SqlExceptionHelper (SqlExceptionHelper.java:144) - (conn=44) Synthetic signed upload failure probe
+2026-10-19 18:55:32,100 ERROR handlers.CMLHandler (CMLHandler.java:97) - Could not upload message:${' '}
+org.hibernate.exception.JDBCConnectionException
+  at org.hibernate.exception.internal.StandardSQLExceptionConverter.convert:34
+  at jdk.proxy3.$Proxy179.persist:-1
+  [remaining frames omitted]
+Caused by: java.sql.SQLTransientConnectionException
+  at org.mariadb.jdbc.export.ExceptionFactory.createException:333
+`;
 }
 
 test('private fsynced intent precedes fault work, persists actual request receipts and excludes secret fields', t => {
@@ -55,16 +66,21 @@ test('private fsynced intent precedes fault work, persists actual request receip
   assert.throws(() => createFaultReceipt(dir,{...intent,accession:'Foreign'}));
 });
 
-test('only the exact source-bound pair within the actual500 request is recognized without changing raw audit', () => {
-  assert.deepEqual(verifyOwnedFaultWindow(errors(),valid(),sources,audit()),{intentionalFaultEvents:2,allOtherErrorsRefused:true,rawStrictAuditUnmodified:true});
+test('only the exact source-bound fault within the actual500 request is recognized without changing raw audit', () => {
+  assert.deepEqual(verifyOwnedFaultWindow(errors(),valid(),sources,audit()),{intentionalFaultEvents:1,allOtherErrorsRefused:true,rawStrictAuditUnmodified:true});
 });
 
 test('unrelated SQL errors, loggers, messages, duplicate events and out-of-request errors all remain failures', () => {
   const extra='2026-10-19 18:55:32,900 ERROR other.Action (Action.java:1) - SQLException\njava.sql.SQLException: unrelated\n';
   for (const text of [errors()+extra, errors().replace('handlers.CMLHandler','other.Action'),
     errors().replace('Synthetic signed upload failure probe','Other SQL failure'),
-    errors().replace('CMLHandler.java:97','CMLHandler.java:96'),errors().replace('18:55:32','18:55:34'),
-    errors().replace('GenericJDBCException','NullPointerException'),errors().split('2026-10-19 18:55:32,100')[0]]) {
+    errors().replace('CMLHandler.java:97','CMLHandler.java:96'),errors().replaceAll('18:55:32','18:55:34'),
+    errors().replace('JDBCConnectionException','NullPointerException'),errors().split('2026-10-19 18:55:32,100')[0],
+    errors().slice(errors().indexOf('2026-10-19 18:55:32,100')),
+    errors()+errors().slice(errors().indexOf('2026-10-19 18:55:32,100')).replace('32,100','32,200'),
+    errors().replace('(conn=44)','[lab-upload 00000000-0000-4000-8000-000000000002] (conn=44)'),
+    errors().replace('JDBCConnectionException','JDBCConnectionException: could not execute statement'),
+    errors()+'Synthetic signed upload failure probe\n']) {
     assert.throws(() => verifyOwnedFaultWindow(text,valid(),sources,audit()));
   }
 });
@@ -85,8 +101,8 @@ test('missing or different source bindings cannot accept a historical or altered
 
 
 test('a raw strict audit with any other signature, extra event or absent evidence remains failure', () => {
-  for (const text of ['', audit() + 'UNKNOWN 1 ERROR Other.Action', audit().replace('2 event(s)', '3 event(s)'),
-    audit().replace('UNKNOWN', 'KNOWN'), audit().replace('java.sql.SQLException', 'java.sql.OtherException')]) {
+  for (const text of ['', audit() + 'UNKNOWN 1 ERROR Other.Action', audit().replace('1 event(s)', '2 event(s)'),
+    audit().replace('UNKNOWN', 'KNOWN'), audit().replace('java.sql.SQLTransientConnectionException', 'java.sql.OtherException')]) {
     assert.throws(() => verifyOwnedFaultWindow(errors(),valid(),sources,text));
   }
 });
@@ -124,16 +140,16 @@ test('a self-consistent but unowned trigger body or SQL cannot stand in for the 
 const severeJul = '19-Oct-2026 18:55:32.900 SEVERE [main] org.apache.catalina.core.ApplicationContext log Unexpected independent server failure\n';
 const warningJul = '19-Oct-2026 18:55:32.900 WARNING [main] org.apache.catalina.core.ApplicationContext log Independent warning\n';
 for (const position of ['before', 'between', 'after']) {
-  test(`unrelated JUL SEVERE ${position} the measured pair remains a failure`, () => {
+  test(`unrelated JUL SEVERE ${position} the measured events remains a failure`, () => {
     const original = errors();
     const text = position === 'before' ? severeJul + original : position === 'after' ? original + severeJul
       : original.replace('2026-10-19 18:55:32,100', severeJul + '2026-10-19 18:55:32,100');
     assert.throws(() => verifyOwnedFaultWindow(text, valid(), sources, audit()), /severe JUL/);
   });
 }
-test('recognized JUL warnings are separate records and do not alter the owned pair', () => {
+test('recognized JUL warnings are separate records and do not alter the owned fault', () => {
   const text = warningJul + errors().replace('2026-10-19 18:55:32,100', warningJul + '2026-10-19 18:55:32,100') + warningJul;
-  assert.equal(verifyOwnedFaultWindow(text, valid(), sources, audit()).intentionalFaultEvents, 2);
+  assert.equal(verifyOwnedFaultWindow(text, valid(), sources, audit()).intentionalFaultEvents, 1);
 });
 for (const [label, extra] of Object.entries({
   'unknown JUL level': severeJul.replace('SEVERE', 'UNKNOWN'),
@@ -149,8 +165,8 @@ for (const [label, extra] of Object.entries({
   });
 }
 test('normal Java frames and omitted-frame markers remain valid measured stack lines', () => {
-  const text = errors().replaceAll('Caused by:', '\tat io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl.persist(AbstractDaoImpl.java:170)\n\t... 3 more\nCaused by:');
-  assert.equal(verifyOwnedFaultWindow(text, valid(), sources, audit()).intentionalFaultEvents, 2);
+  const text = errors().replaceAll('Caused by:', '  at io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl.persist:170\n  [remaining frames omitted]\nCaused by:');
+  assert.equal(verifyOwnedFaultWindow(text, valid(), sources, audit()).intentionalFaultEvents, 1);
 });
 test('a JUL warning cannot shelter a following independent exception trace', () => {
   assert.throws(() => verifyOwnedFaultWindow(errors() + warningJul + 'java.lang.IllegalStateException: independent failure\n', valid(), sources, audit()));
@@ -164,7 +180,8 @@ test('an additional duplicate SQL cause cannot be hidden in the final measured t
 
 test('rejected private SQL cause is absent from the public failure diagnostic', () => {
   const privateMarker = 'SYNTHETIC_PRIVATE_CLINICAL_MARKER_9F32';
-  const text = errors().replace('Caused by: java.sql.SQLException: Synthetic signed upload failure probe', 'Caused by: java.sql.SQLException: ' + privateMarker);
+  const text = errors().replace('Caused by: java.sql.SQLTransientConnectionException', '$&: ' + privateMarker);
+  assert(text.includes(privateMarker));
   assert.throws(() => verifyOwnedFaultWindow(text, valid(), sources, audit()), error => {
     assert(error instanceof Error);
     assert(!error.message.includes(privateMarker), 'Rejected SQL cause must remain private');

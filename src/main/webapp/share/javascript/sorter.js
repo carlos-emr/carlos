@@ -108,6 +108,11 @@ window.popup = function (height, width, url, name) {
         } else {
             selected = Array.prototype.slice.call(nodes);
         }
+        var toggles = document.querySelectorAll("#carlos-split-workspace .carlos-split-page-select");
+        for (var i = 0; i < toggles.length; i++) {
+            var chosen = toggles[i].parentNode.parentNode.classList.contains("selected");
+            toggles[i].setAttribute("aria-pressed", chosen ? "true" : "false");
+        }
     }
 
     function clearSelection() {
@@ -143,7 +148,27 @@ window.popup = function (height, width, url, name) {
         if (isNaN(prevAngle)) {
             prevAngle = 0;
         }
-        var nextAngle = (prevAngle + 90) % 360;
+        wrapper.setAttribute("rotate", String((prevAngle + 90) % 360));
+
+        // An image without a src yet also counts as complete, but has no size.
+        if (origSource.complete && origSource.naturalWidth) {
+            drawRotatedPage(wrapper);
+        } else if (!wrapper._carlosRotatesOnLoad) {
+            // A canvas drawn now would stay empty: the loader gives up on an image that is no longer in the page.
+            wrapper._carlosRotatesOnLoad = true;
+            origSource.addEventListener("load", function () {
+                if (wrapper.getAttribute("rotate") !== "0") {
+                    drawRotatedPage(wrapper);
+                }
+            }, { once: true });
+        }
+    }
+
+    /** Replaces the page picture by its loaded image, turned by the wrapper's rotate attribute. */
+    function drawRotatedPage(wrapper) {
+        var currentEl = wrapper.querySelector("canvas.page, img.page");
+        var origSource = wrapper._carlosOrigPageSource;
+        var nextAngle = parseInt(wrapper.getAttribute("rotate"), 10);
 
         var srcW = origSource.naturalWidth || origSource.width || 100;
         var srcH = origSource.naturalHeight || origSource.height || 100;
@@ -175,7 +200,6 @@ window.popup = function (height, width, url, name) {
         if (currentEl.parentNode === wrapper) {
             wrapper.replaceChild(rotated, currentEl);
         }
-        wrapper.setAttribute("rotate", String(nextAngle));
     }
 
     function openZoomDialog(wrapper) {
@@ -238,7 +262,8 @@ window.popup = function (height, width, url, name) {
         }
         var parent = li.parentNode;
         if (direction < 0 && li.previousElementSibling) {
-            parent.insertBefore(li, li.previousElementSibling);
+            // The neighbour moves, so the keyboard focus stays in the page being moved.
+            parent.insertBefore(li.previousElementSibling, li.nextElementSibling);
         } else if (direction > 0 && li.nextElementSibling) {
             parent.insertBefore(li.nextElementSibling, li);
         }
@@ -264,7 +289,7 @@ window.popup = function (height, width, url, name) {
     }
 
     function setToolbarDisabled(locked) {
-        var items = document.querySelectorAll("#carlos-split-toolbar-list li:not(#carlos-split-close)");
+        var items = document.querySelectorAll("#carlos-split-toolbar-list button:not(#carlos-split-close)");
         for (var i = 0; i < items.length; i++) {
             if (locked) {
                 items[i].setAttribute("aria-disabled", "true");
@@ -297,6 +322,10 @@ window.popup = function (height, width, url, name) {
             ? workspace.dataset.queueId.trim()
             : "1";
         var patientName = (workspace.dataset && workspace.dataset.patientName) ? workspace.dataset.patientName : "";
+
+        var selectPageLabel = (workspace.dataset && workspace.dataset.selectPageLabel) || "Select page {0}";
+        var unsavedPagesLabel = (workspace.dataset && workspace.dataset.unsavedPagesLabel)
+            || "The pages you arranged have not been saved. Close this window anyway?";
 
         // Append mutation status and cancel-waiting button inside #carlos-split-toolbar
         var statusEl = document.getElementById("split-save-status");
@@ -337,7 +366,16 @@ window.popup = function (height, width, url, name) {
             var controls = document.createElement("div");
             controls.className = "carlos-split-page-controls";
 
-            (function (targetWrapper, targetLi) {
+            (function (targetWrapper, targetLi, pageNumber) {
+                // The page picture answers only to the mouse; this button selects the page from the keyboard.
+                var selectBtn = createControlButton(
+                    selectPageLabel.replace("{0}", String(pageNumber)),
+                    "M6.5 11.56 3.22 8.28a.75.75 0 0 1 1.06-1.06L6.5 9.44l5.22-5.22a.75.75 0 1 1 1.06 1.06L6.5 11.56z",
+                    function () { selectWrapper(targetWrapper, true); }
+                );
+                selectBtn.classList.add("carlos-split-page-select");
+                selectBtn.setAttribute("aria-pressed", "false");
+                controls.appendChild(selectBtn);
                 controls.appendChild(createControlButton(
                     "Move page earlier",
                     "M10.28 3.22a.75.75 0 0 1 0 1.06L6.56 8l3.72 3.72a.75.75 0 1 1-1.06 1.06l-4.25-4.25a.75.75 0 0 1 0-1.06l4.25-4.25a.75.75 0 0 1 1.06 0z",
@@ -363,7 +401,7 @@ window.popup = function (height, width, url, name) {
                 targetWrapper.addEventListener("dblclick", function () {
                     openZoomDialog(targetWrapper);
                 });
-            })(wrapper, li);
+            })(wrapper, li, i + 1);
 
             li.replaceChild(wrapper, img);
             wrapper.appendChild(img);
@@ -559,14 +597,27 @@ window.popup = function (height, width, url, name) {
             });
         }
 
+        var closeConfirmed = false;
+
+        /** The question to ask before the window closes, or an empty text when nothing would be lost. */
+        function closeQuestion() {
+            if (isMutationLocked()) {
+                return "A document split is still in progress. Close this window anyway?";
+            }
+            return builder.querySelector("div[rotate]") ? unsavedPagesLabel : "";
+        }
+
         var closeBtn = document.getElementById("carlos-split-close");
         if (closeBtn) {
             closeBtn.addEventListener("click", function () {
-                if (isMutationLocked()) {
-                    if (typeof window.confirm === "function"
-                        && !window.confirm("A document split is still in progress. Close this window anyway?")) {
+                var question = closeQuestion();
+                if (question && typeof window.confirm === "function") {
+                    if (!window.confirm(question)) {
                         return;
                     }
+                    closeConfirmed = true;
+                    // The browser keeps a window open that no script has opened; its pages must stay protected.
+                    setTimeout(function () { closeConfirmed = false; }, 2000);
                 }
                 if (typeof window.close === "function") {
                     window.close();
@@ -585,7 +636,8 @@ window.popup = function (height, width, url, name) {
             }
         });
         window.addEventListener("beforeunload", function (event) {
-            if (isMutationLocked()) {
+            // The browser asks with its own words, so it is not asked again after the question above.
+            if (!closeConfirmed && closeQuestion()) {
                 event.preventDefault();
                 event.returnValue = "";
             }

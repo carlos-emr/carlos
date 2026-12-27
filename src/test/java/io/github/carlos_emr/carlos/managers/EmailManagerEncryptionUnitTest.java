@@ -26,11 +26,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -38,15 +41,18 @@ import java.util.List;
 import io.github.carlos_emr.carlos.commn.dao.EmailConfigDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.EmailLogDaoImpl;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailConfig;
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
 import io.github.carlos_emr.carlos.commn.model.EmailLog.ChartDisplayOption;
 import io.github.carlos_emr.carlos.commn.model.EmailLog.EmailStatus;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
 import io.github.carlos_emr.carlos.email.core.EmailData;
 import io.github.carlos_emr.carlos.email.core.EmailSender;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.EmailSendingException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -54,6 +60,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -80,6 +88,7 @@ class EmailManagerEncryptionUnitTest extends CarlosUnitTestBase {
     @Mock private DemographicManager demographicManager;
     @Mock private ProviderManager2 providerManager;
     @Mock private LoggedInInfo loggedInInfo;
+    @Mock private EmailComposeManager emailComposeManager;
     @InjectMocks private EmailManager emailManager;
 
     @BeforeEach
@@ -143,6 +152,58 @@ class EmailManagerEncryptionUnitTest extends CarlosUnitTestBase {
 
             assertThat(result.getErrorMessage()).doesNotContain("FAKE").doesNotContain("7311");
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("should delete the files made for the email once the send has ended")
+    void shouldDeleteTheFilesMadeForTheEmail_afterTheSend(boolean delivered) throws Exception {
+        Path appTemp = Files.createDirectories(Path.of(System.getProperty("java.io.tmpdir"), "carlos-temp"));
+        Path message = onePagePdf(Files.createTempFile(appTemp, "FAKE-message", ".pdf"));
+        Path prepared = onePagePdf(Files.createTempFile(appTemp, "FAKE-prepared", ".pdf"));
+        EmailAttachment attachment = new EmailAttachment("FAKE.pdf", prepared.toString(), DocumentType.DOC, 1);
+        EmailData data = encryptedEmail("FAKE-secret message");
+        data.setIsAttachmentEncrypted(true);
+        data.getAttachments().add(attachment);
+        List<Path> sent = new ArrayList<>();
+
+        try (var edoc = mockStatic(ConvertToEdoc.class);
+                var senders = mockConstruction(EmailSender.class, (sender, context) -> doAnswer(call -> {
+                    for (EmailAttachment file : ((EmailData) context.arguments().get(2)).getAttachments()) {
+                        Path path = Path.of(file.getFilePath());
+                        assertThat(path).exists();
+                        sent.add(path);
+                    }
+                    if (!delivered) {
+                        throw new EmailSendingException("FAKE-transport failure");
+                    }
+                    return null;
+                }).when(sender).send())) {
+            edoc.when(() -> ConvertToEdoc.saveAsTempPDF(any(EmailData.class))).thenReturn(message);
+
+            EmailLog result = emailManager.sendEmail(loggedInInfo, data);
+
+            assertThat(result.getStatus()).isEqualTo(delivered ? EmailStatus.SUCCESS : EmailStatus.FAILED);
+            assertThat(sent).hasSize(2).allSatisfy(path -> assertThat(path).doesNotExist());
+            assertThat(message).doesNotExist();
+            // The caller made this one and deletes it, so it must still find it.
+            assertThat(attachment.getFilePath()).isEqualTo(prepared.toString());
+            assertThat(prepared).exists();
+        } finally {
+            Files.deleteIfExists(prepared);
+            Files.deleteIfExists(message);
+            for (Path path : sent) {
+                Files.deleteIfExists(path);
+            }
+        }
+    }
+
+    private static Path onePagePdf(Path file) throws Exception {
+        try (var pdf = new org.apache.pdfbox.pdmodel.PDDocument()) {
+            pdf.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+            pdf.save(file.toFile());
+        }
+        return file;
     }
 
     @Test

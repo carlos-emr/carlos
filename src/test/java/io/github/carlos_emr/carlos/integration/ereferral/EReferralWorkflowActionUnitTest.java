@@ -87,6 +87,7 @@ class EReferralWorkflowActionUnitTest {
         ServletActionContext.setRequest(request);
         ServletActionContext.setResponse(response);
         referral.setFhirServiceRequestId("FAKE-workflow");
+        referral.setId(1L);
         referral.setDemographicNo(1001);
         when(requests.findByFhirServiceRequestId("FAKE-workflow")).thenReturn(Optional.of(referral));
         when(security.hasPrivilege(staff, SmartPrivileges.DEMOGRAPHIC, "r", "1001")).thenReturn(true);
@@ -138,7 +139,10 @@ class EReferralWorkflowActionUnitTest {
         var settings = mock(EReferralConfigDao.class);
         when(settings.findSingleton()).thenReturn(Optional.of(config));
         var action = new ViewEReferralDetail2Action(security, availability, requests,
-                mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class), settings);
+                mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), settings,
+                new io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService());
         action.setCaseManagementManager(programs);
         action.setServiceRequestId("FAKE-workflow");
 
@@ -153,14 +157,15 @@ class EReferralWorkflowActionUnitTest {
                 canReconcile ? EReferralWorkflowService.pendingReview(referral).orElseThrow().version() : null);
         config.setPccgEndpointUrl("/gateway");
         assertThat(action.execute()).isEqualTo("success");
-        assertThat(request.getAttribute("ereferralCanSend")).isEqualTo(false);
+        assertThat(request.getAttribute("ereferralMessagesDelivered")).isEqualTo(false);
+        assertThat(request.getAttribute("ereferralCanSend")).isEqualTo(canSend);
     }
 
     @ParameterizedTest
     @CsvSource({
             "https://partner.example.test/fhir?tenant=on, 400, false",
             "https://partner.example.test/fhir?,          400, false",
-            "/gateway/pccg/v1,                            303, false",
+            "/gateway/pccg/v1,                            400, false",
             "hTtPs://partner.example.test:8443/Fhir,      303, true"
     })
     void shouldValidateDirectEndpointBeforeSavingSettings(String endpoint, int status, boolean direct)
@@ -170,19 +175,27 @@ class EReferralWorkflowActionUnitTest {
         var settings = mock(EReferralConfigDao.class);
         var config = new EReferralConfig();
         when(settings.findSingletonForUpdate()).thenReturn(Optional.of(config));
-        var action = new SaveEReferralSettings2Action(security, availability, settings, null, null, null);
+        var credential = mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService.class);
+        when(credential.isStored()).thenReturn(true);
+        var action = new SaveEReferralSettings2Action(security, availability, settings,
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao.class),
+                credential, new io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator(),
+                null, java.time.Clock.systemUTC());
         action.setTransactionManager(null);
         action.setEnabled(true);
         action.setDirectMessagingEnabled(true);
+        action.setFhirBaseUrl("https://emr.example.test/fhir");
         action.setPccgEndpointUrl(endpoint);
 
-        action.execute();
+        try (var log = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
+            action.execute();
+        }
 
         assertThat(response.getStatus()).isEqualTo(status);
         if (status == 400) {
             verifyNoInteractions(settings);
         } else {
-            verify(settings).merge(config);
+            verify(settings).saveOrUpdate(config);
             assertThat(config.getPccgEndpointUrl()).isEqualTo(endpoint);
             assertThat(config.directPartnerEndpoint().isPresent()).isEqualTo(direct);
         }
@@ -225,7 +238,7 @@ class EReferralWorkflowActionUnitTest {
         referral.setFhirServiceRequestId("fake-workflow");
         var revocations = mock(EReferralRevocationService.class);
         when(revocations.revokeAndErasePhi(eq("FAKE-workflow"), eq("999998"), isNull(), anyString(), eq(true)))
-                .thenReturn(new EReferralRevocationService.RevocationReceipt("FAKE-workflow", false, 0, 0, null));
+                .thenReturn(new EReferralRevocationService.RevocationReceipt("FAKE-workflow", false, 0, 0, null, false));
         var action = new RevokeEReferralRequest2Action(security, availability, requests, revocations);
         action.setCaseManagementManager(programs);
         action.setServiceRequestId("FAKE-workflow");
@@ -249,7 +262,9 @@ class EReferralWorkflowActionUnitTest {
             action.execute();
         } else {
             when(workflow.reconcileCorrection(referral, "999998", "FAKE-version")).thenReturn(changed);
-            var action = new ReconcileEReferralCorrection2Action(security, availability, requests, workflow);
+            var action = new ReconcileEReferralCorrection2Action(security, availability, requests,
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService.class),
+                    null, workflow);
             action.setCorrectionVersion("FAKE-version");
             action.setCaseManagementManager(programs);
             action.setServiceRequestId("FAKE-workflow");

@@ -42,12 +42,10 @@ package io.github.carlos_emr.carlos.lab.ca.all.util;
 import java.io.BufferedInputStream;
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.io.StringReader;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
@@ -77,8 +75,9 @@ public class Utilities {
         File validatedFile = PathValidationUtils.validateExistingDocumentPath(fileName);
 
         ArrayList<String> messages = new ArrayList<String>();
-        try (InputStream is = new FileInputStream(validatedFile);
-             BufferedReader br = new BufferedReader(new InputStreamReader(is))) {
+        // A file that cannot be read fails the upload. Answering with the messages read so far would
+        // record it as uploaded without its reports.
+        try (BufferedReader br = new BufferedReader(new StringReader(LabFileText.read(validatedFile)))) {
 
             String line = null;
             boolean firstPIDflag = false; //true if the first PID segment has been processed false otherwise
@@ -111,11 +110,6 @@ public class Utilities {
 
             // add the last message
             messages.add(sb.toString());
-
-        } catch (FileNotFoundException e) {
-            MiscUtils.getLogger().error("File not found - ", e);
-        } catch (IOException e) {
-            MiscUtils.getLogger().error("An IOException occurred while working with file streams - ", e);
         }
 
         return (messages);

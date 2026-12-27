@@ -147,7 +147,7 @@ public class GenerateTeleplanFile2Action extends ActionSupport {
             MiscUtils.getLogger().error("BC Teleplan generation failed: " + error.message(),
                     TeleplanExportErrors.diagnostic(failure));
             response.setStatus(error.status());
-            request.setAttribute("error", error.message());
+            request.setAttribute("error", TeleplanExportErrors.operatorMessage(failure));
         }
         return renderPage(loggedInInfo);
     }

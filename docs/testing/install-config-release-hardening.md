@@ -72,5 +72,4 @@ assertions, including 79 existing unreviewed zero floors, pending the required
 native union and review. Native installation details are recorded in the PR.
 The wider release matrix retains its external/incomplete acceptance work and
 continues to block publication. No waiver or publication bypass is added. See
-[the publication procedure](release-publication.md) and
-[audit purge recovery](../audit-log-purge.md) for operational requirements.
+[the publication procedure](release-publication.md) for operational requirements.

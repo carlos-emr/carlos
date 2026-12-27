@@ -179,6 +179,55 @@ class CdsImportAttemptBudgetUnitTest {
     }
 
     @Test
+    void shouldReleaseTheWindowAfterTheAttemptHasClosedIt_whenTheRunWasCancelled()
+            throws Exception {
+        for (var outcome : CdsImportMaintenanceService.ReleaseStatus.values()) {
+            Fixture f = new Fixture();
+            when(f.ledger.isSealed("run")).thenReturn(false);
+            when(f.jobs.snapshot(eq("run"), eq(1L), eq(f.document), any()))
+                    .thenThrow(new CdsImportException("IMPORT_CANCELLED"));
+            when(f.ledger.cancelledReleaseRequested("run")).thenReturn(true);
+            when(f.ledger.claimReporting("run")).thenReturn(2L);
+            when(f.maintenance.reconcileCompletedRelease(any())).thenReturn(outcome);
+            try (var keys = f.keys()) {
+                f.engine.execute("run");
+            }
+            var order = inOrder(f.ledger, f.window, f.maintenance, f.reports);
+            order.verify(f.window).close();
+            order.verify(f.ledger)
+                    .endPreflight(
+                            "run", 1L, "CANCELLED_BEFORE_WRITE", "IMPORT_CANCELLED", null);
+            order.verify(f.maintenance).reconcileCompletedRelease(any());
+            switch (outcome) {
+                case RELEASED -> order.verify(f.ledger).maintenanceReleaseReconciled("run", 2L);
+                case REQUIRES_RECONCILIATION ->
+                        order.verify(f.ledger).maintenanceReleaseFailed("run", 2L, null);
+                default ->
+                        order.verify(f.ledger)
+                                .maintenanceReleaseDeferred("run", 2L, outcome.name());
+            }
+            order.verify(f.ledger).maintenanceReleaseRetryAttempted("run", 2L);
+            order.verify(f.reports).generate(eq("run"), eq(2L), any());
+            // The failed attempt's own owner never reopens CARLOS.
+            verify(f.window, never()).allowReopen();
+        }
+    }
+
+    @Test
+    void shouldLeaveTheWindowClosed_whenAFailedRunWasNotCancelled() throws Exception {
+        Fixture f = new Fixture();
+        when(f.ledger.isSealed("run")).thenReturn(false);
+        when(f.jobs.snapshot(eq("run"), eq(1L), eq(f.document), any()))
+                .thenThrow(new CdsImportException("CDS_XML_INVALID"));
+        try (var keys = f.keys()) {
+            f.engine.execute("run");
+        }
+        verify(f.ledger).endPreflight("run", 1L, "FAILED_BEFORE_WRITE", "CDS_XML_INVALID", null);
+        verify(f.maintenance, never()).reconcileCompletedRelease(any());
+        verify(f.window, never()).allowReopen();
+    }
+
+    @Test
     void shouldNeverReclassifyUnknownCommitAsStall_whenTheWorkerWasSilent() throws Exception {
         Fixture f = new Fixture();
         when(f.records.write(anyString(), anyLong(), any(), any(), any(), any(), any(), any()))
@@ -333,6 +382,19 @@ class CdsImportAttemptBudgetUnitTest {
     }
 
     @Test
+    void shouldLeaveTheReleaseOfACancelledRunToAWorker_whenItsOwnWorkerDied() throws Exception {
+        Fixture f = new Fixture();
+        when(f.ledger.cancelledReleaseRequested("run")).thenReturn(true);
+        f.engine.superviseFatal("run");
+        // The request puts the run back into the queue, so it must follow this report delivery.
+        var order = inOrder(f.ledger, f.reports);
+        order.verify(f.ledger).workerStopped("run", 1L);
+        order.verify(f.reports).generate("run", 1L);
+        order.verify(f.ledger).cancelledReleaseRequested("run");
+        verify(f.maintenance, never()).reconcileCompletedRelease(any());
+    }
+
+    @Test
     void shouldLogSafeRunCorrelation_forSavedEvidenceFileWithoutDurableDiagnostic()
             throws Exception {
         Fixture f = new Fixture();
@@ -386,6 +448,7 @@ class CdsImportAttemptBudgetUnitTest {
         final CdsImportJobService jobs = mock(CdsImportJobService.class);
         final CdsImportPlanningService planning = mock(CdsImportPlanningService.class);
         final CdsImportNativeService records = mock(CdsImportNativeService.class);
+        final CdsImportMaintenanceService maintenance = mock(CdsImportMaintenanceService.class);
         final CdsImportMaintenanceService.Owner window =
                 mock(CdsImportMaintenanceService.Owner.class);
         final CdsImportFileVerificationService verification =
@@ -438,7 +501,6 @@ class CdsImportAttemptBudgetUnitTest {
             when(coordinatorOwner.control("run"))
                     .thenReturn(new CdsImportControlDto(true, true, 1L, false, true));
             when(coordinator.acquire()).thenReturn(coordinatorOwner);
-            var maintenance = mock(CdsImportMaintenanceService.class);
             when(maintenance.acquire()).thenReturn(window);
             when(window.releaseVerified()).thenReturn(true);
             when(window.read(any()))

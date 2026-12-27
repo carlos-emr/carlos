@@ -22,6 +22,9 @@
  */
 package io.github.carlos_emr.carlos.integration.smart.web;
 
+import org.apache.commons.lang3.StringUtils;
+import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.log.LogAction;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
@@ -94,20 +97,32 @@ public class RevokeSmartGrants2Action extends ActionSupport {
         boolean valid = switch (scope) {
             case "provider" -> !hasClient && validTarget(targetProviderNo, 16);
             case "client" -> !hasProvider && validTarget(targetClientId, 128);
-            case "all" -> !hasClient && !hasProvider;
+            case "all", "oneId" -> !hasClient && !hasProvider;
             case null, default -> false;
         };
         if (!valid) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
+        targetProviderNo = targetProviderNo == null ? null : targetProviderNo.trim();
+        targetClientId = targetClientId == null ? null : targetClientId.trim();
         try {
-            adminService.revokeGrants(loggedInInfo, targetClientId, targetProviderNo, "all".equals(scope));
+            int revoked = "oneId".equals(scope)
+                    ? adminService.revokeOneIdGrants(loggedInInfo)
+                    : adminService.revokeGrants(loggedInInfo, targetClientId, targetProviderNo, "all".equals(scope));
+            String target = switch (scope) {
+                case "client" -> "client " + targetClientId;
+                case "provider" -> "provider " + targetProviderNo;
+                case "oneId" -> "ONE ID";
+                default -> "all";
+            };
+            LogAction.addLogSynchronous(loggedInInfo, LogConst.DELETE, LogConst.CON_SMART_GRANTS,
+                    StringUtils.left(target, MAX_LOGGED_TARGET), null, "revoked=" + revoked);
+            redirectToClients(request, response, revoked);
         } catch (SmartProtocolException ex) {
             response.sendError(ex.getHttpStatus());
             return NONE;
         }
-        redirectToClients(request, response);
         return NONE;
     }
 
@@ -117,10 +132,10 @@ public class RevokeSmartGrants2Action extends ActionSupport {
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
             justification = "Same-application context-relative redirect to fixed SMART admin clients route validated by RedirectValidationUtils")
-    private static void redirectToClients(HttpServletRequest request, HttpServletResponse response)
+    private static void redirectToClients(HttpServletRequest request, HttpServletResponse response, int revoked)
             throws IOException {
         String ctx = request.getContextPath() != null ? request.getContextPath() : "";
-        String target = ctx + "/admin/smart/viewClients?revoked=1";
+        String target = ctx + "/admin/smart/viewClients?revoked=" + revoked;
         if (!RedirectValidationUtils.isValidRelativeRedirect(target)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return;
@@ -128,4 +143,6 @@ public class RevokeSmartGrants2Action extends ActionSupport {
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
         response.setHeader("Location", target);
     }
+
+    private static final int MAX_LOGGED_TARGET = 80;
 }

@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.commn.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.commn.model.ContactSpecialty;
 import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalContact;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -156,6 +157,59 @@ class ProfessionalContactEditorJspIntegrationTest {
         } else {
             assertThat(first.attr("value")).isEqualTo("AB");
         }
+    }
+
+    static Stream<Arguments> storedRoles() {
+        return Stream.of(
+                // The four roles of the Contacts editor are not names of a specialty.
+                Arguments.of("Family Doctor", "Family Doctor", "Family Doctor"),
+                Arguments.of("Referring Doctor", "Referring Doctor", "Referring Doctor"),
+                Arguments.of("FAKE \"role\" <b>", "FAKE \"role\" <b>", "FAKE \"role\" <b>"),
+                // The id of a specialty that left the list.
+                Arguments.of("999", "999", "999"),
+                Arguments.of("64", "64", "FAKE Cardiology"));
+    }
+
+    @ParameterizedTest(name = "role \"{0}\"")
+    @MethodSource("storedRoles")
+    void shouldOpenTheWholeFormAndKeepTheRole_whenATeamMemberIsEdited(String role, String value, String label)
+            throws Exception {
+        ProfessionalContact contact = new ProfessionalContact();
+        contact.setId(37);
+        contact.setLastName("FAKE-Contact");
+        contact.setFirstName("FAKE-External");
+
+        // What Contact2Action.editHealthCareTeam sets for a role that is not the name of a specialty.
+        Document html = server.render(PAGE, request -> {
+            request.setAttribute("pcontact", contact);
+            request.setAttribute("specialties", List.of(specialty(12, "FAKE Dermatology"), specialty(64, "FAKE Cardiology")));
+            request.setAttribute("contactRole", role);
+            request.setAttribute("demographicContactId", "71");
+            request.setAttribute("contactType", DemographicContact.TYPE_CONTACT);
+        }).assertOk().document();
+
+        Elements selected = html.getElementById("pcontact.specialty").select("option[selected]");
+        assertThat(selected).hasSize(1);
+        assertThat(selected.first().attr("value")).isEqualTo(value);
+        assertThat(selected.first().text()).isEqualTo(label);
+        assertThat(html.select("input[name='submitbtn']")).hasSize(1);
+    }
+
+    @Test
+    void shouldOfferOnlyTheSpecialties_whenTheContactHasNoRole() throws Exception {
+        Document html = server.render(PAGE, request ->
+                request.setAttribute("specialties", List.of(specialty(12, "FAKE Dermatology"), specialty(64, "FAKE Cardiology"))))
+                .assertOk().document();
+
+        assertThat(html.getElementById("pcontact.specialty").select("option").eachAttr("value")).containsExactly("12", "64");
+        assertThat(html.getElementById("pcontact.specialty").select("option[selected]")).isEmpty();
+    }
+
+    private static ContactSpecialty specialty(int id, String name) {
+        ContactSpecialty specialty = new ContactSpecialty();
+        specialty.setId(id);
+        specialty.setSpecialty(name);
+        return specialty;
     }
 
     /**

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/ProviderConverter.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 60,
+    "executableLines": 8,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "3829481a9def9a33ff5782208037dcebcf9f4c49"
+    "sourceBlob": "0daae75cb52dcd56d859533989e1343e6b5134a3"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

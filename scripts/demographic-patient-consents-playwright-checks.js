@@ -72,7 +72,7 @@ async function workflow(s) {
     h.assert(JSON.stringify(rows[0].slice(1)) === JSON.stringify(['1', '0', today, '', '0']),
       `The stored consent is ${JSON.stringify(rows[0].slice(1))}`);
     const shown = (await consentSection().innerText()).replace(/\s+/g, ' ');
-    h.assert(shown.includes(typeName) && shown.includes(`Consented:${today}`), `The read view shows: ${shown.slice(0, 200)}`);
+    h.assert(shown.includes(typeName) && shown.includes(`Consented: ${today}`), `The read view shows: ${shown.slice(0, 200)}`);
   });
 
   await s.step('Opt Out flips the same consent with its opt-out date, shown on the read view and the reopened Edit form', async () => {
@@ -84,10 +84,10 @@ async function workflow(s) {
     h.assert(rows.length === 1 && rows[0][0] === consentId, 'Opt Out did not change the same consent row');
     h.assert(rows[0][2] === '1' && rows[0][4] === today && rows[0][5] === '0', `The opted-out consent is ${JSON.stringify(rows[0].slice(1))}`);
     const shown = (await consentSection().innerText()).replace(/\s+/g, ' ');
-    h.assert(shown.includes(`Opted Out:${today}`), `The read view shows: ${shown.slice(0, 200)}`);
+    h.assert(shown.includes(`Opted Out: ${today}`), `The read view shows: ${shown.slice(0, 200)}`);
     await openEdit(master);
     h.assert(await master.locator(`#optout_${TYPE}`).isChecked(), 'The reopened Edit form does not show Opt Out');
-    h.assert((await master.locator(`#consentDate_${TYPE}`).innerText()).includes(`Opted Out:${today}`), 'The Edit form does not show the opt-out date');
+    h.assert((await master.locator(`#consentDate_${TYPE}`).innerText()).includes(`Opted Out: ${today}`), 'The Edit form does not show the opt-out date');
   });
 
   await s.step('a GET to Update Record carrying a consent choice is refused and stores nothing', async () => {

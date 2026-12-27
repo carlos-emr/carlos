@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
@@ -48,6 +49,11 @@ final class DemographicPhoneForm {
             "wPhoneExt", "web.record.details.workPhoneExt", PREFERENCE, "phone.preferred");
 
     private DemographicPhoneForm() {
+    }
+
+    /** What a new patient's home phone starts with. 905- is an Ontario area code, so no other province gets it. */
+    static String clinicPrefix(CarlosProperties properties) {
+        return properties.getProperty("phoneprefix", properties.isOntarioBillingRegion() ? "905-" : "");
     }
 
     static String notesLabel(HttpServletRequest request) {

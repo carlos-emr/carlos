@@ -4603,6 +4603,27 @@ describe('drafts and timed saves', () => {
             assert.equal(await state(page).textContent(), 'Unsaved changes');
         });
 
+        it('leaves the form untouched and the draft pending when a question no longer fits', async () => {
+            const incompatible = {...draft, page: 'notes', set: {...draft.set, gone: 'x'}};
+            const page = await opened('river-walk', {draft: incompatible});
+            const use = offer(page).getByRole('button', {name: 'Use them'});
+            await use.click();
+            await page.locator('.nf-notice', {hasText: 'left out: gone'}).waitFor();
+            assert.equal(await use.isVisible(), true);
+            assert.equal(await field(page, 'guide').isVisible(), true);
+            assert.equal(await field(page, 'guide').inputValue(), '');
+            assert.deepEqual(await visible(page), ['walk']);
+            assert.equal(await field(page, 'distance').inputValue(), '');
+            await offer(page).getByRole('button', {name: 'Discard them'}).waitFor();
+            await fill(page, {guide: 'FAKE new'});
+            await button(page, 'Save').click();
+            await saved(page);
+            const [body] = backend.bodies('nativeSave');
+            assert.deepEqual(body.set, {guide: 'FAKE new'});
+            assert.equal(body.keepDraft, true);
+            assert.deepEqual(backend.bodies('nativeDraft'), []);
+        });
+
         it('says with the offer that the record is another one by now, and no longer than the offer stands', async () => {
             const older = {draft: {...draft, isOlder: true, notice: 'FAKE started from another version.'}, record: {id: '7', isNew: false}};
             const discarded = await opened('river-walk', older);
@@ -4621,21 +4642,6 @@ describe('drafts and timed saves', () => {
             await offer(used).waitFor({state: 'detached'});
             assert.equal(await field(used, 'guide').inputValue(), 'FAKE kept');
             assert.equal(await words(used).count(), 0);
-        });
-
-        it('leaves the form untouched and the draft pending when one answer no longer fits', async () => {
-            const page = await opened('river-walk', {draft: {...draft, page: 'notes', set: {...draft.set, gone: 'x'}}});
-            await offer(page).getByRole('button', {name: 'Use them'}).click();
-            await notice(page, 'left out: gone').waitFor();
-            assert.deepEqual(await visible(page), ['walk']);
-            assert.equal(await field(page, 'guide').inputValue(), '');
-            assert.equal(await field(page, 'distance').inputValue(), '');
-            await offer(page).getByRole('button', {name: 'Discard them'}).waitFor();
-            await fill(page, {guide: 'FAKE new'});
-            await button(page, 'Save').click();
-            await saved(page);
-            assert.equal(backend.bodies('nativeSave')[0].keepDraft, true);
-            assert.deepEqual(backend.bodies('nativeDraft'), []);
         });
 
         it('stay until they are discarded when nothing of them fits the record any more, and cannot be used', async () => {

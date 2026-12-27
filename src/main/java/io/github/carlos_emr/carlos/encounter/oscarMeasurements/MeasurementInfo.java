@@ -38,11 +38,14 @@ import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -56,11 +59,18 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class MeasurementInfo {
     private static Logger log = MiscUtils.getLogger();
 
-    ArrayList<String> warning = null;
+    /** One reminder with the item it is about, so that a rule can still hide the item afterwards. */
+    private record Reminder(String measurement, String message) {
+    }
+
+    private final List<Reminder> warnings = new ArrayList<>();
     Hashtable<String, String> warningHash = new Hashtable<String, String>();
-    ArrayList<String> recommendations = null;
+    private final List<Reminder> recommendations = new ArrayList<>();
     Hashtable<String, String> recommendationHash = new Hashtable<String, String>();
     HashMap<String, Boolean> hiddens = new HashMap<String, Boolean>();
+    /** The items that are preventions, by item name; see {@link #getPreventions}. */
+    private final Map<String, LastPrevention> preventions = new HashMap<>();
+    private Locale locale = Locale.getDefault();
 
     ArrayList measurementList = new ArrayList();
     Hashtable measurementHash = new Hashtable();
@@ -76,6 +86,10 @@ public class MeasurementInfo {
         demographicNo = demographic;
     }
 
+    /**
+     * The items with a warning or a recommendation, which "Add overdue" offers for entry. An item
+     * a rule hides for this patient is left out, as it is on the flowsheet.
+     */
     public ArrayList getList() {
         ArrayList<String> list = new ArrayList<String>();
 
@@ -89,6 +103,7 @@ public class MeasurementInfo {
             list.add(e.nextElement());
         }
 
+        list.removeIf(this::getHidden);
         return list;
     }
 
@@ -97,17 +112,22 @@ public class MeasurementInfo {
     }
 
     public ArrayList getWarnings() {
-        if (warning == null) {
-            warning = new ArrayList();
-        }
-        return warning;
+        return messagesOfShownItems(warnings);
     }
 
     public ArrayList getRecommendations() {
-        if (recommendations == null) {
-            recommendations = new ArrayList();
+        return messagesOfShownItems(recommendations);
+    }
+
+    /** Decided when the list is read: the rule that hides an item may run after its reminder's rule. */
+    private ArrayList<String> messagesOfShownItems(List<Reminder> reminders) {
+        ArrayList<String> messages = new ArrayList<>();
+        for (Reminder reminder : reminders) {
+            if (!getHidden(reminder.measurement())) {
+                messages.add(reminder.message());
+            }
         }
-        return recommendations;
+        return messages;
     }
 
     public boolean getHidden(String measurement) {
@@ -139,24 +159,41 @@ public class MeasurementInfo {
         EctMeasurementsDataBeanHandler.populateSourceLabs(readings);
     }
 
+    /**
+     * Loads when each vaccine or screening test of the flowsheet was last given, from the patient's
+     * preventions: the records its row shows and its link opens. The rules then judge a prevention
+     * item by those records and not by measurements, which hold none for it.
+     *
+     * <p>When preventions cannot be read the reminder stays and says so: a failed read must not
+     * look like a patient who is up to date.</p>
+     *
+     * @param loggedInInfo the user, for the right to read the chart and the language of the messages
+     * @param flowsheet the flowsheet whose prevention items are wanted
+     */
+    public void getPreventions(LoggedInInfo loggedInInfo, MeasurementFlowSheet flowsheet) {
+        if (loggedInInfo != null && loggedInInfo.getLocale() != null) {
+            locale = loggedInInfo.getLocale();
+        }
+        for (String name : flowsheet.getMeasurementList()) {
+            FlowSheetItem item = flowsheet.getFlowSheetItem(name);
+            if (item != null && item.getMeasurementType() == null && item.getPreventionType() != null) {
+                preventions.put(name, LastPrevention.read(loggedInInfo, item.getPreventionType(), demographicNo));
+            }
+        }
+    }
+
     public ArrayList getMeasurementData(String measurement) {
         return (ArrayList) measurementHash.get(measurement);
     }
 
     public void addRecommendation(String measurement, String recommendationMessage) {
-        if (recommendations == null) {
-            recommendations = new ArrayList();
-        }
         recommendationHash.put(measurement, recommendationMessage);
-        recommendations.add(recommendationMessage);
+        recommendations.add(new Reminder(measurement, recommendationMessage));
     }
 
     public void addWarning(String measurement, String warningMessage) {
-        if (warning == null) {
-            warning = new ArrayList();
-        }
         warningHash.put(measurement, warningMessage);
-        warning.add(warningMessage);
+        warnings.add(new Reminder(measurement, warningMessage));
     }
 
     public void addHidden(String measurement, boolean hidden) {
@@ -198,7 +235,16 @@ public class MeasurementInfo {
 //        }
 //    }
 
+    /**
+     * The whole months since the item was last recorded, or -1 when no dated record is known. A
+     * prevention item is answered from the patient's preventions once
+     * {@link #getPreventions(LoggedInInfo, MeasurementFlowSheet)} has loaded them.
+     */
     public int getLastDateRecordedInMonths(String measurement) {
+        LastPrevention prevention = preventions.get(measurement);
+        if (prevention != null) {
+            return prevention.months();
+        }
         int numMonths = -1;
         ArrayList list = getMeasurementData(measurement);
         Hashtable h = null;
@@ -219,6 +265,10 @@ public class MeasurementInfo {
     }
 
     public String getLastDateRecordedInMonthsMsg(String measurement) {
+        LastPrevention prevention = preventions.get(measurement);
+        if (prevention != null) {
+            return prevention.message(locale);
+        }
         String message = "";
         int numMonths = -1;
         ArrayList list = getMeasurementData(measurement);

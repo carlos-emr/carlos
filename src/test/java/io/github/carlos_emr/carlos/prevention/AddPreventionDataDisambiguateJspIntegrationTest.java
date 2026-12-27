@@ -13,6 +13,7 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
 import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
@@ -31,7 +32,9 @@ import io.github.carlos_emr.carlos.commn.model.CVCMedication;
 import io.github.carlos_emr.carlos.commn.model.CVCMedicationLotNumber;
 import io.github.carlos_emr.carlos.commn.model.Consent;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
+import io.github.carlos_emr.carlos.commn.model.PreventionExt;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
 import io.github.carlos_emr.carlos.drools.DroolsHelper;
@@ -39,6 +42,8 @@ import io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager;
 import io.github.carlos_emr.carlos.managers.DHIRSubmissionManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
+import io.github.carlos_emr.carlos.test.web.FieldNames;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -52,8 +57,14 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.ResourceBundle;
+import java.util.Set;
+import org.assertj.core.api.SoftAssertions;
+import org.hl7.fhir.dstu3.model.Bundle;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
@@ -63,7 +74,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.kie.api.KieBase;
 import org.springframework.beans.BeanUtils;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -91,10 +106,12 @@ import org.springframework.web.util.UriComponentsBuilder;
  */
 @Tag("integration")
 @Tag("prevention")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class AddPreventionDataDisambiguateJspIntegrationTest {
     private static final String INDEX = "/WEB-INF/jsp/prevention/index.jsp";
     private static final String PAGE = "/WEB-INF/jsp/prevention/AddPreventionDataDisambiguate.jsp";
     private static final String ADD = "/WEB-INF/jsp/prevention/AddPreventionData.jsp";
+    private static final String REVIEW = "/WEB-INF/jsp/prevention/review.jsp";
     private static final int MARKUP_PATIENT = 1001;
     private static final int ACCENTED_PATIENT = 1002;
     private static final int CHART_PATIENT = 1003;
@@ -190,6 +207,8 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
                 .jsp(PAGE)
                 .jsp(ADD)
                 .jsp(INDEX)
+                .jsp(REVIEW)
+                .bean(ProviderDao.class, mock(ProviderDao.class))
                 .bean(DHIRSubmissionManager.class, mock(DHIRSubmissionManager.class))
                 .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
                 .bean(PreventionManager.class, mock(PreventionManager.class))
@@ -321,6 +340,40 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
     }
 
     @Test
+    void shouldSayThatNothingCanBeSent_whenDhirIsSwitchedOn() throws Exception {
+        CarlosProperties properties = CarlosProperties.getInstance();
+        String old = (String) properties.setProperty("dhir.enabled", "true");
+        SoftAssertions pages = new SoftAssertions();
+        Set<String> messages = new HashSet<>();
+        try {
+            for (String language : List.of("en", "fr", "es", "pl", "pt-BR")) {
+                String message = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(language))
+                        .getString("oscarprevention.addpreventiondata.dhirWarning");
+                messages.add(message);
+                pages.assertThat(message).as(language).contains("CARLOS EMR", "DHIR", "ONE ID").doesNotContain("OneId");
+                for (String page : List.of(INDEX, ADD, REVIEW)) {
+                    // The nurse has signed in to ONE ID, which fills none of the values the submission needs.
+                    Document html = server.request(page).header("Accept-Language", language)
+                            .parameter("demographic_no", String.valueOf(ACCENTED_PATIENT)).parameter("prevention", "Tdap")
+                            .render(request -> {
+                                signIn(request);
+                                request.getSession().removeAttribute("oneIdEmail");
+                                request.setAttribute("bundle", new Bundle());
+                                request.setAttribute("demographicNo", String.valueOf(ACCENTED_PATIENT));
+                            }).assertOk().document();
+                    pages.assertThat(html.text()).as(page + " in " + language)
+                            .contains(message).doesNotContain("not logged into OneId");
+                }
+            }
+        } finally {
+            if (old == null) properties.remove("dhir.enabled");
+            else properties.setProperty("dhir.enabled", old);
+        }
+        pages.assertThat(messages).as("one translation for each language").hasSize(5);
+        pages.assertAll();
+    }
+
+    @Test
     void shouldReopenTheRecordedDose_whenTheFlowsheetNamesFluAndThePreferredPicklistDiffers() throws Exception {
         Object oldConfig = ReflectionTestUtils.getField(PreventionDisplayConfig.class, "preventionDisplayConfig");
         Object oldDao = ReflectionTestUtils.getField(PreventionData.class, "preventionDao");
@@ -363,6 +416,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         private static KieBase oldRules;
         private final List<Prevention> saved = new ArrayList<>();
         private final PreventionDao dao = SpringUtils.getBean(PreventionDao.class);
+        private final PreventionExtDao extensions = SpringUtils.getBean(PreventionExtDao.class);
         private final Object oldDao = ReflectionTestUtils.getField(PreventionData.class, "preventionDao");
         private final PreventionDisplayConfig oldConfig = PreventionDisplayConfig.getInstance();
 
@@ -395,7 +449,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
 
         @AfterEach
         void restoreChartHistory() {
-            reset(dao);
+            reset(dao, extensions);
             ReflectionTestUtils.setField(PreventionData.class, "preventionDao", oldDao);
             ReflectionTestUtils.setField(PreventionDisplayConfig.class, "preventionDisplayConfig", oldConfig);
         }
@@ -460,6 +514,68 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
             assertThat(saved.getFirst().getSnomedId()).isEqualTo("123");
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"listed", "among the hidden types", "in the classic view"})
+        void shouldNameTheVaccine_whenItsEntryIsFiledUnderTheCatchAllType(String place) throws Exception {
+            var config = preferredConfig(SpringUtils.getBean(CVCMappingDao.class));
+            ReflectionTestUtils.setField(PreventionDisplayConfig.class, "preventionDisplayConfig", config);
+            if ("among the hidden types".equals(place)) {
+                config.getPrevention("OtherA").remove("showIfMinRecordNum");
+            }
+            saveDose("OtherA", null);
+            saveDose("OtherA", null);
+            // The import stores the name under cdsName only; the prevention form stores name.
+            when(extensions.findByPreventionId(18)).thenReturn(List.of(extension("cdsName", "FAKE Spikevax <b>[XBB]</b>")));
+            when(extensions.findByPreventionId(19)).thenReturn(List.of(extension("name", "FAKE Clinic brand")));
+            CarlosProperties properties = CarlosProperties.getInstance();
+            String before = (String) properties.setProperty("PREVENTION_CLASSIC_VIEW",
+                    "in the classic view".equals(place) ? "yes" : "no");
+            try {
+                Document chart = openChart();
+
+                assertThat(chart.select("#otherElements .preventionProcedure"))
+                        .hasSize("among the hidden types".equals(place) ? 2 : 0);
+                assertThat(entry(chart, 18).text()).startsWith("Name: FAKE Spikevax <b>[XBB]</b> Age: ");
+                assertThat(entry(chart, 18).select("b")).isEmpty();
+                assertThat(entry(chart, 19).text()).startsWith("Name: FAKE Clinic brand Age: ");
+            } finally {
+                if (before == null) properties.remove("PREVENTION_CLASSIC_VIEW");
+                else properties.setProperty("PREVENTION_CLASSIC_VIEW", before);
+            }
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {false, true})
+        void shouldNameTheVaccineInTheHoverText_whenOnlyTheImportedNameIsStored(boolean hidden) throws Exception {
+            var config = preferredConfig(SpringUtils.getBean(CVCMappingDao.class));
+            ReflectionTestUtils.setField(PreventionDisplayConfig.class, "preventionDisplayConfig", config);
+            if (hidden) {
+                config.getPrevention("Td").putAll(Map.of("minAge", "0", "maxAge", "1"));
+                config.getPrevention("Td").remove("showIfMinRecordNum");
+            }
+            saveDose("Td", null);
+            saveDose("Td", null);
+            when(extensions.findByPreventionId(18)).thenReturn(List.of(
+                    extension("cdsName", "FAKE Td <b>[adsorbed]</b>"), extension("comments", "FAKE comment")));
+            when(extensions.findByPreventionId(19)).thenReturn(List.of(extension("comments", "FAKE comment")));
+
+            Document chart = openChart();
+
+            assertThat(chart.select("#otherElements .preventionProcedure")).hasSize(hidden ? 2 : 0);
+            // The hover script turns exactly these entities and <br/> back into text and line breaks.
+            assertThat(entry(chart, 18).attr("data-boxover")).contains(
+                    "body=[Name: FAKE Td &lt;b&gt;&#91;adsorbed&#93;&lt;/b&gt;<br/>FAKE comment<br/>Administered By: ");
+            assertThat(entry(chart, 19).attr("data-boxover")).contains("body=[FAKE comment<br/>Administered By: ");
+            // The type already says what was given, so the entry itself stays as short as before.
+            assertThat(entry(chart, 18).text()).startsWith("Age: ");
+        }
+
+        private Element entry(Document chart, int id) {
+            var entries = chart.select(".preventionProcedure[onclick*='?id=" + id + "&']");
+            assertThat(entries).hasSize(1);
+            return entries.first();
+        }
+
         private void addFromChart(Document chart, String label) throws Exception {
             var links = chart.select("a[onclick]").stream().filter(link -> label.equals(link.text())).toList();
             assertThat(links).hasSizeGreaterThan(1).allSatisfy(link -> assertThat(link.attr("onclick"))
@@ -512,6 +628,110 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         } finally {
             ReflectionTestUtils.setField(PreventionData.class, "preventionDao", oldDao);
         }
+    }
+
+    @Test
+    void shouldOpenTheEditFormWithTheImportedName_whenTheVaccineHasNoOtherName() throws Exception {
+        Object oldDao = ReflectionTestUtils.getField(PreventionData.class, "preventionDao");
+        PreventionExtDao extensions = SpringUtils.getBean(PreventionExtDao.class);
+        PreventionDao dao = mock(PreventionDao.class);
+        Prevention imported = new Prevention();
+        ReflectionTestUtils.setField(imported, "id", 19);
+        imported.setDemographicId(CHART_PATIENT);
+        imported.setPreventionType("OtherA");
+        imported.setProviderNo("999998");
+        imported.setCreatorProviderNo("999998");
+        imported.setPreventionDate(new Date());
+        when(dao.find((Object) Integer.valueOf(19))).thenReturn(imported);
+        when(extensions.findByPreventionId(19)).thenReturn(List.of(extension("cdsName", "FAKE \"Spikevax\" <XBB>")));
+        try {
+            ReflectionTestUtils.setField(PreventionData.class, "preventionDao", dao);
+            Document edit = openForm("id", "19", "");
+            assertThat(edit.select("input[name=name]").eachAttr("value")).containsExactly("FAKE \"Spikevax\" <XBB>");
+        } finally {
+            reset(extensions);
+            ReflectionTestUtils.setField(PreventionData.class, "preventionDao", oldDao);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "Tdap, YYYY, 2019, Recorded date was year-only: 2019; the exact day is unknown.",
+            "Tdap, YYYY-MM, 2019-05, Recorded date was year and month only: 2019-05; the exact day is unknown.",
+            "H1N1, YYYY, 2019, Recorded date was year-only: 2019; the exact day is unknown.",
+            "PAP, YYYY-MM, 2019-05, Recorded date was year and month only: 2019-05; the exact day is unknown.",
+            "Smoking, YYYY, 2019, Recorded date was year-only: 2019; the exact day is unknown."})
+    void shouldShowRecordedDateAndNoteItInComments_whenOnlyYearOrMonthIsKnown(
+            String type, String format, String recorded, String note) throws Exception {
+        for (String comment : new String[] {null, " ", "FAKE <b>comment</b>"}) {
+            Document edit = openRecordedOn("2019-05-01", format, type, comment);
+
+            assertThat(edit.select("textarea[name=comments]")).hasSize(1);
+            assertThat(edit.selectFirst("textarea[name=comments]").wholeText())
+                    .isEqualTo(comment == null || comment.isBlank() ? note : comment + "\n" + note);
+            // The date box stays required: the exact day is the user's to type.
+            Element date = edit.selectFirst("input[name=prevDate]");
+            assertThat(date.attr("type")).isEqualTo("date");
+            assertThat(date.hasAttr("required")).isTrue();
+            assertThat(date.attr("aria-describedby")).startsWith("recordedDate");
+            assertThat(edit.getElementById(date.attr("aria-describedby")).text()).contains("Recorded date: " + recorded + ".");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Tdap", "H1N1", "PAP", "Smoking"})
+    void shouldLeaveCommentsAsStored_whenExactDayIsRecorded(String type) throws Exception {
+        Document edit = openRecordedOn("2019-01-01", null, type, "FAKE comment");
+
+        Element date = edit.selectFirst("input[name=prevDate]");
+        assertThat(date.val()).isEqualTo("2019-01-01");
+        assertThat(date.hasAttr("aria-describedby")).isFalse();
+        assertThat(edit.selectFirst("textarea[name=comments]").wholeText()).isEqualTo("FAKE comment");
+        assertThat(edit.text()).doesNotContain("Recorded date");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Tdap", "H1N1", "PAP", "Smoking"})
+    void shouldNameTheCommentsAndExplainTheDateOnce_inEveryLayout(String type) throws Exception {
+        Document edit = openRecordedOn("2019-01-01", "YYYY", type, null);
+
+        assertThat(FieldNames.of(edit, "textarea[name=comments]")).containsExactly("Comments");
+        assertThat(edit.select("[id^=recordedDate]")).hasSize(1);
+    }
+
+    /** The edit form of a saved prevention whose date is known to the precision {@code format} names. */
+    private static Document openRecordedOn(String day, String format, String type, String comment) throws Exception {
+        Object oldDao = ReflectionTestUtils.getField(PreventionData.class, "preventionDao");
+        PreventionExtDao extensions = SpringUtils.getBean(PreventionExtDao.class);
+        PartialDateDao dates = SpringUtils.getBean(PartialDateDao.class);
+        PreventionDao dao = mock(PreventionDao.class);
+        Prevention saved = new Prevention();
+        ReflectionTestUtils.setField(saved, "id", 19);
+        saved.setDemographicId(CHART_PATIENT);
+        saved.setPreventionType(type);
+        saved.setProviderNo("999998");
+        saved.setCreatorProviderNo("999998");
+        saved.setPreventionDate(java.sql.Timestamp.valueOf(day + " 00:00:00"));
+        when(dao.find((Object) Integer.valueOf(19))).thenReturn(saved);
+        when(dates.getFormat(PartialDate.PREVENTION, 19, PartialDate.PREVENTION_PREVENTIONDATE)).thenReturn(format);
+        if (comment != null) {
+            when(extensions.findByPreventionId(19)).thenReturn(List.of(extension("comments", comment)));
+        }
+        try {
+            ReflectionTestUtils.setField(PreventionData.class, "preventionDao", dao);
+            return openForm("id", "19", "");
+        } finally {
+            reset(extensions);
+            when(dates.getFormat(PartialDate.PREVENTION, 19, PartialDate.PREVENTION_PREVENTIONDATE)).thenReturn(null);
+            ReflectionTestUtils.setField(PreventionData.class, "preventionDao", oldDao);
+        }
+    }
+
+    private static PreventionExt extension(String key, String value) {
+        PreventionExt extension = new PreventionExt();
+        extension.setKeyval(key);
+        extension.setVal(value);
+        return extension;
     }
 
     @Test

@@ -138,11 +138,10 @@ public class ConsultationClinicalData2Action extends ActionSupport {
 
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_rx", "r");
         requireProgram(loggedInInfo, demographicNo);
-        List<Drug> medications = prescriptionManager.getActiveMedications(loggedInInfo, demographicNo);
-
-        if (medications != null) {
-            medicationToJson(response, medications, "Medications");
-        }
+        requireMedicationList(loggedInInfo, demographicNo);
+        // The chart summary groups by structured regimen. An explicit import also needs the
+        // written directions of each active row, which can specify different application sites.
+        medicationToJson(response, prescriptionManager.getActiveMedications(loggedInInfo, demographicNo), "Medications");
 
         return null;
     }
@@ -156,22 +155,23 @@ public class ConsultationClinicalData2Action extends ActionSupport {
             logger.warn("fetchLongTermMedications called without demographicNo");
             return null;
         }
-        int demoId;
-        try {
-            demoId = Integer.parseInt(demographicNo);
-        } catch (NumberFormatException e) {
-            logger.warn("fetchLongTermMedications: invalid demographicNo");
-            return null;
-        }
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_rx", "r");
         requireProgram(loggedInInfo, demographicNo);
-        List<Drug> medications = prescriptionManager.getLongTermDrugs(loggedInInfo, demoId);
-
-        if (medications != null) {
-            medicationToJson(response, medications, "LongTermMedications");
-        }
+        requireMedicationList(loggedInInfo, demographicNo);
+        // Chosen among the long-term rows only: a drug prescribed again by searching for it leaves the
+        // earlier row in place, and a newer row without the flag must not hide it.
+        List<Drug> longTerm = prescriptionManager.getLongTermDrugs(loggedInInfo, Integer.valueOf(demographicNo));
+        medicationToJson(response, longTerm, "LongTermMedications");
 
         return null;
+    }
+
+    /** Both imports must refuse a missing read privilege instead of showing an empty medication list. */
+    private void requireMedicationList(LoggedInInfo login, String patient) {
+        PatientRecordAccess.require(securityInfoManager, login, patient, "_demographic", "r");
+        if (!securityInfoManager.hasPrivilege(login, "_demographic", "r", (String) null)) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
     }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
@@ -365,6 +365,9 @@ public class ConsultationClinicalData2Action extends ActionSupport {
     private void medicationToJson(HttpServletResponse response, List<Drug> medications, String notetype) {
 
         ObjectNode json = objectMapper.createObjectNode();
+        if (medications == null) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
         json.put("noteType", notetype);
         json.put("note", currentMedicationText(medications));
 

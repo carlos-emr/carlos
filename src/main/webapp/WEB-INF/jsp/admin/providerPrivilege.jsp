@@ -172,12 +172,26 @@
 
     <script>
         jQuery(document).ready(function () {
-            jQuery('#addtbl').DataTable({
+            const addTable = jQuery('#addtbl').DataTable({
                 "lengthMenu": [[8, 16, 32, -1], [8, 16, 32, "<fmt:message key="encounter.LeftNavBar.AllLabs"/>"]],
                 "order": [],
                 "language": {
                     "url": "<%=request.getContextPath() %>/library/DataTables/i18n/<fmt:message key="global.i18n.datatablescode"/>.json"
                 }
+            });
+
+            // DataTables keeps only the rows of the page in view in the document, and the browser posts
+            // only those. Add the ticked objects of the other pages to what the form sends.
+            jQuery(document.forms.namedItem('myform2')).on('formdata', function (event) {
+                const formData = event.originalEvent.formData;
+                addTable.rows().nodes().toArray().forEach(function (row) {
+                    if (row.isConnected || !row.querySelector('input[name^="object$"]:checked')) {
+                        return;
+                    }
+                    row.querySelectorAll('input[type="checkbox"]:checked, select').forEach(function (control) {
+                        formData.append(control.name, control.value);
+                    });
+                });
             });
         });
     </script>

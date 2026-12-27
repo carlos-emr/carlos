@@ -40,7 +40,7 @@ oscar/encounter/oscarMeasurements/flowsheets/socialLegal.drl 18
 oscar/encounter/oscarMeasurements/flowsheets/tracker.drl 0
 oscar/form/added-text.jrxml d02410c2c08a61da264388758b7964e1c53d2f76a3c10d804e8d8f7108a26b96
 oscar/form/bcar2020/BCAR2020_pg1.jrxml 6c99affd8df04e29eb308d37ea3963d59212e6f8e2e4ae63869566506ec87518
-oscar/form/bcar2020/BCAR2020_pg2.jrxml 133223ec62cb7be59657e384189404dd7710886bf9433598ebfd9baa75eeb1b5
+oscar/form/bcar2020/BCAR2020_pg2.jrxml cc19f78df4e4efc7731e4cee51dbb309d9814d16bf78cb5c92a1523a5060eafb
 oscar/form/bcar2020/BCAR2020_pg3.jrxml eda75f806832b0f89461b4269032b4c64e3ff8a456afa9c1b09698f05bbff916
 oscar/form/bcar2020/BCAR2020_pg4.jrxml 362a07bbb5c74b982bed644b9f7e298837d7a3a232c964d039bb7e49ebea825f
 oscar/form/bcar2020/BCAR2020_pg5.jrxml 362a07bbb5c74b982bed644b9f7e298837d7a3a232c964d039bb7e49ebea825f
@@ -49,10 +49,10 @@ oscar/form/rourke2017/page1.jrxml 405b65e381784fd921db0c72199a4ffe01cd32d90b1bb6
 oscar/form/rourke2017/page2.jrxml 9061b9dbcc24cba03e0b65c9354f3fe9754c29efddeddaae480e9e83d0a5da60
 oscar/form/rourke2017/page3.jrxml 0fc376e5828614a1bae18bf9bf96af846312778266580efbccc8d5657bebe038
 oscar/form/rourke2017/page4.jrxml 912e082debfb8dc5e281b4daae84ecbabda7b8a9cc7c3bdca4bf81922c6c47d1
-oscar/form/rourke2020/page1.jrxml 24dc13a44df17ed9202e9f71db2772c47c6480db460a4637ff4a2eae0761aa30
-oscar/form/rourke2020/page2.jrxml 37139747820aad9e4488c8960f6912065ed7df555da82b6a278011e36907f02c
+oscar/form/rourke2020/page1.jrxml a69ce7a87da0f1463b7d22feeadc0b5e7cd9aeffa5b92b6620437d46d74113d7
+oscar/form/rourke2020/page2.jrxml 8d5b291ed63f4fe46ef1424cf5954b474956852bd00da4401498b71487f2d573
 oscar/form/rourke2020/page3.jrxml 7b3f49f2a67cec663d490003058b7a7c3550585d370560eccf9f0052cdc49987
-oscar/form/rourke2020/page4.jrxml c64fc7725e65e290ee1ff104f606614bbc4df9c0b58ef86c1e850aae23587652
+oscar/form/rourke2020/page4.jrxml c9ddb983265f7abc3341acc7ed01b212859bc53c9e428a22a33eaecd9e611899
 oscar/oscarBilling/ca/bc/reports/broadcastmessages.jrxml 9f482ae76e067e3ff9f9c7fd56ae88839b0d98d077249b9e5cd29aa76b8f28c2
 oscar/oscarBilling/ca/bc/reports/msppremsum.practsum.jrxml 4a91162b63a2d8f6623081935c0683fae5446b043f8bfa852379917065c204a1
 oscar/oscarBilling/ca/bc/reports/msppremsum.s23.jrxml c04a7c9ef295230581058633c4d2aa0369443fd4c0c99b5c00f92e51578fcccb
@@ -198,11 +198,12 @@ periodicHealthVisit.xml BMI rec 3
 periodicHealthVisit.xml BMI target 2
 periodicHealthVisit.xml WAIS rec 3
 periodicHealthVisit.xml WAIS target 2
-periodicHealthVisit.xml DTaP rec 2
+periodicHealthVisit.xml Tdap rec 2
 periodicHealthVisit.xml Flu rec 2
 periodicHealthVisit.xml Pneumovax rec 2
-periodicHealthVisit.xml VZ rec 1
-periodicHealthVisit.xml HPV Vaccine rec 4
+periodicHealthVisit.xml RZV rec 1
+periodicHealthVisit.xml LZV rec 1
+periodicHealthVisit.xml HPV Vaccine rec 3
 periodicHealthVisit.xml PAP rec 5
 periodicHealthVisit.xml MAM rec 5
 periodicHealthVisit.xml COLONOSCOPY rec 2

@@ -772,9 +772,12 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
 
         try {
             // Build parameterized SQL query
-            String sql = "select map.messageID is null as isnull, map.demographic_no, ml.message, ml.status, m.thesubject, m.thedate, m.theime, m.attachment, m.pdfattachment, m.sentby, m.type "
+            // One row per message, as in estInbox: a join would repeat a message for each linked patient, and the
+            // pages, which are counted in messages, would end before the last ones.
+            String sql = "select not exists (select 1 from msgDemoMap linked where linked.messageID = m.messageid) as isnull, "
+                    + "(select map.demographic_no from msgDemoMap map where map.messageID = m.messageid limit 1) as demographic_no, "
+                    + "ml.message, ml.status, m.thesubject, m.thedate, m.theime, m.attachment, m.pdfattachment, m.sentby, m.type "
                     + "from messagelisttbl ml, messagetbl m "
-                    + " left outer join msgDemoMap map on (map.messageID = m.messageid) "
                     + " where provider_no = :providerNo"
                     + " and status like 'del' and remoteLocation = :remoteLocation "
                     + " and (ml.destinationFacilityId IS NULL OR ml.destinationFacilityId < 1) "
@@ -929,8 +932,11 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
 
         try {
             // Build parameterized SQL query
-            String sql = "select map.messageID is null as isnull, map.demographic_no, m.messageid as status, m.messageid, thedate, theime, thesubject, sentby, sentto, attachment, pdfattachment "
-                    + "from messagetbl m left outer join msgDemoMap map on (map.messageID = m.messageid) "
+            // One row per message, as in estInbox and estDeletedInbox.
+            String sql = "select not exists (select 1 from msgDemoMap linked where linked.messageID = m.messageid) as isnull, "
+                    + "(select map.demographic_no from msgDemoMap map where map.messageID = m.messageid limit 1) as demographic_no, "
+                    + "m.messageid as status, m.messageid, thedate, theime, thesubject, sentby, sentto, attachment, pdfattachment "
+                    + "from messagetbl m "
                     + "where sentbyNo = :providerNo"
                     + " and sentByLocation = :sentByLocation  "
                     + getSQLSearchFilterParameterized(searchCols)

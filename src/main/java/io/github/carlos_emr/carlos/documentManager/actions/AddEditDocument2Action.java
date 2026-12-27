@@ -54,6 +54,7 @@ import jakarta.servlet.http.HttpSession;
 import io.github.carlos_emr.CarlosProperties;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.io.IOUtils;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
@@ -70,6 +71,7 @@ import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
+import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
@@ -283,7 +285,7 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
         if (providerId != null) { // TODO: THIS NEEDS TO RUN THRU THE lab forwarding rules!
             WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(request.getSession().getServletContext());
             ProviderInboxRoutingDao providerInboxRoutingDao = (ProviderInboxRoutingDao) ctx.getBean(ProviderInboxRoutingDao.class);
-            providerInboxRoutingDao.addToProviderInbox(providerId, Integer.parseInt(doc_no), "DOC");
+            providerInboxRoutingDao.addToProviderInbox(existingProviderOrUnassigned(providerId), Integer.parseInt(doc_no), "DOC");
         }
         // add to queuelinkdocument
 
@@ -299,6 +301,19 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
 
         return NONE;
 
+    }
+
+    /**
+     * The provider whose inbox receives an upload. A document routed to a provider that does not exist would be
+     * in nobody's inbox and not among the unassigned documents either, so it is filed as unassigned instead.
+     */
+    private static String existingProviderOrUnassigned(String providerNo) {
+        if (CommonLabResultData.NOT_ASSIGNED_PROVIDER_NO.equals(providerNo)
+                || SpringUtils.getBean(ProviderDao.class).getProvider(providerNo) != null) {
+            return providerNo;
+        }
+        MiscUtils.getLogger().warn("Uploaded document names a provider that does not exist; filing it as unassigned");
+        return CommonLabResultData.NOT_ASSIGNED_PROVIDER_NO;
     }
 
     /**

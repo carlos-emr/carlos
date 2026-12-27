@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdUaoAuthority;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdStrictJsonReader;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdUaoIdentifier;
+import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.ByteBuffer;
@@ -46,6 +47,7 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
@@ -579,7 +581,8 @@ public class OneIdUaoService {
      * @param midSession      boolean {@code true} if the grant is already {@code ACTIVE}
      * @param remoteIp        String client IP for audit hashing
      * @return UaoOption bound UAO option
-     * @throws IllegalStateException    if mid-session switch requires fresh OIDC re-authorization
+     * @throws IllegalStateException    if mid-session switch requires fresh OIDC re-authorization, or
+     *                                  the grant has ended or does not wait for an organisation
      * @throws IllegalArgumentException if {@code selectedUaoUpi} is not actively authorized, or is
      *                                  not the organisation the grant's token was issued for
      */
@@ -627,13 +630,26 @@ public class OneIdUaoService {
             throw new IllegalArgumentException("Selected UAO is not the organisation the ONE ID token was issued for");
         }
 
+        // The grant was read before this transaction, and saving it writes back every column. The
+        // update takes the row and tells whether the grant still stands as it was read, so that a
+        // grant ended meanwhile is neither revived nor reported as given an organisation.
+        String expectedStatus = midSession
+                ? PrimarySessionCompletionService.GRANT_STATUS_ACTIVE
+                : OneIdStepUpService.GRANT_STATUS_PENDING_UAO;
+        Instant now = clock.instant();
+        if (!expectedStatus.equals(grant.getStatus())
+                || browserGrantDao.transitionStatusConditionally(
+                        grant.getId(), expectedStatus, expectedStatus, now) != 1) {
+            throw new IllegalStateException("The ONE ID grant no longer waits for an organisation");
+        }
+
         grant.setSelectedUaoUpi(verifiedOption.uaoUpi());
         grant.setSelectedUaoName(verifiedOption.friendlyName());
-        grant.setUpdatedAt(clock.instant());
+        grant.setUpdatedAt(now);
         browserGrantDao.merge(grant);
 
         if (auditService != null) {
-            auditService.record(
+            auditService.recordInTransaction(
                     OneIdExactBytes.fromUtf8Bytes(grant.getDeploymentId()),
                     midSession ? "ONEID_UAO_SWITCHED" : "ONEID_UAO_SELECTED",
                     "SUCCESS",

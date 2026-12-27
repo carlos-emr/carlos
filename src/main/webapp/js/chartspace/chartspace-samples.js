@@ -47,6 +47,7 @@
     ticklers: ['FAKE Call patient with results', 'FAKE Book follow-up', 'FAKE Renew prescription'],
     measurements: ['FAKE BP 128/82', 'FAKE Weight 72 kg', 'FAKE Heart rate 68'],
     consultations: ['FAKE Cardiology', 'FAKE Dermatology', 'FAKE Orthopaedics'],
+    econsults: ['FAKE eConsult: dermatology reply', 'FAKE eConsult: cardiology reply'],
     forms: ['FAKE Annual health exam', 'FAKE Rourke 2020'],
     eforms: ['FAKE Lab requisition', 'FAKE Imaging requisition'],
     socialHistory: ['FAKE Non-smoker', 'FAKE Exercises twice a week'],

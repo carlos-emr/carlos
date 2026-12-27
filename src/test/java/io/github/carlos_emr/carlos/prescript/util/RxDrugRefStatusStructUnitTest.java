@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.prescript.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.Map;
@@ -30,6 +31,7 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * The contract {@code RxDrugRef.getUpdateStatus()} documents: every key it names is present as a
@@ -41,6 +43,7 @@ import org.junit.jupiter.api.Test;
  * promises — so a caller could not tell "not supplied" from "supplied empty".
  */
 @Tag("unit")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class RxDrugRefStatusStructUnitTest {
 
     @Test

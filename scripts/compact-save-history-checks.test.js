@@ -150,7 +150,7 @@ test('an unacknowledged compact save never tears down or releases its recoverabl
   const editor = { value: 'unsaved text', parentNode: { id: 'n52' } }; let finished = 0;
   const context = vm.createContext({
     $: () => editor, $F: () => editor.value, origCaseNote: 'before', origObservationDate: '', noteIssuesChanged: false,
-    unsavedNoteWarning: 'Save first?', confirm: () => true, deferNoteSaveUntilIssues: () => false,
+    unsavedNoteWarning: 'Save first?', confirm: () => true, askToReplaceGroupNoteCopies: () => false, deferNoteSaveUntilIssues: () => false,
     ajaxSaveNote: (_div, _note, _text, complete) => complete(false), finishChangeToView: () => { finished++; },
   });
   vm.runInContext(functionBody('function changeToView(', 'function finishChangeToView('), context);

@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.integration.smart.web;
 
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartClient;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
@@ -80,17 +79,37 @@ public class ViewSmartClients2Action extends ActionSupport {
         }
 
         try {
-            List<SmartClient> clients = adminService.listClients(loggedInInfo);
-            request.setAttribute("smartAdminLocale", LocaleUtils.resolveBundleLocale(request));
-            request.setAttribute("smartClients", clients);
-            request.setAttribute("smartSigningKeys", adminService.listActiveSigningKeys(loggedInInfo));
-            request.setAttribute("smartConfig", adminService.platformConfig(loggedInInfo));
-            request.setAttribute("canWriteSmart", Boolean.valueOf(
-                    securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null)));
+            fillPage(request, adminService, loggedInInfo,
+                    securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null));
+            setOutcome(request);
             return SUCCESS;
         } catch (SmartProtocolException ex) {
             response.sendError(ex.getHttpStatus());
             return NONE;
         }
+    }
+
+    private static void setOutcome(HttpServletRequest request) {
+        for (String outcome : List.of("saved", "rotated", "withdrawn")) {
+            if ("1".equals(request.getParameter(outcome))) {
+                request.setAttribute("smartOutcome", "smart.admin.done." + outcome);
+                return;
+            }
+        }
+        String revoked = request.getParameter("revoked");
+        if (revoked != null && revoked.matches("[0-9]{1,9}")) {
+            request.setAttribute("smartOutcome", "smart.admin.done.revoked");
+            request.setAttribute("smartOutcomeCount", Integer.valueOf(revoked));
+        }
+    }
+
+    static void fillPage(
+            HttpServletRequest request, SmartAdminService adminService, LoggedInInfo loggedInInfo, boolean canWrite) {
+        request.setAttribute("smartAdminLocale", LocaleUtils.resolveBundleLocale(request));
+        request.setAttribute("smartConfig", adminService.platformConfig(loggedInInfo));
+        request.setAttribute("smartClients", adminService.listClients(loggedInInfo));
+        request.setAttribute("smartSigningKeys",
+                adminService.listSigningKeys(loggedInInfo).stream().map(SmartSigningKeyDto::of).toList());
+        request.setAttribute("canWriteSmart", canWrite);
     }
 }

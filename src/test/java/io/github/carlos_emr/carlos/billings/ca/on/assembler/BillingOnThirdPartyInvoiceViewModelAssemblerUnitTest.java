@@ -47,6 +47,7 @@ import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONExt;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -164,6 +165,10 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
     }
 
     private BillingOnThirdPartyInvoiceViewModel assembleWithPayMethodDescription(String description) {
+        return assemble(description, null);
+    }
+
+    private BillingOnThirdPartyInvoiceViewModel assemble(String description, Demographic patient) {
         BillingONCHeader1Dao headerDao = mock(BillingONCHeader1Dao.class);
         BillingONExtDao extDao = mock(BillingONExtDao.class);
         BillingONPaymentDao paymentDao = mock(BillingONPaymentDao.class);
@@ -183,6 +188,10 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
         when(header.getDemographicNo()).thenReturn(null);
         when(header.getDemographicName()).thenReturn("Patient One");
         when(header.getSex()).thenReturn("1");
+        if (patient != null) {
+            when(header.getDemographicNo()).thenReturn(7);
+            when(demographicDao.getDemographic("7")).thenReturn(patient);
+        }
         when(headerDao.find((Object) 42)).thenReturn(header);
         when(headerDao.findActiveItems(42)).thenReturn(Collections.emptyList());
         Properties clinicProperties = new Properties();
@@ -199,6 +208,17 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
                 headerDao, extDao, paymentDao, billingServiceDao, clinicDao, demographicDao,
                 providerDao, siteDao, thirdPartyRecordService)
                 .assemble(invoiceRequest(), null);
+    }
+
+    @Test
+    void shouldPrintTheProvinceSymbol_whenTheInvoiceGoesToThePatient() {
+        properties.setProperty("useDemoClinicInfoOnInvoice", "true");
+        Demographic patient = new Demographic();
+        patient.setCity("Toronto");
+        patient.setProvince("CA-ON");
+        patient.setPostal("M5V 1A1");
+
+        assertThat(assemble("FAKE Cheque", patient).getBillTo()).contains("Toronto,ON\nM5V 1A1");
     }
 
     @Test

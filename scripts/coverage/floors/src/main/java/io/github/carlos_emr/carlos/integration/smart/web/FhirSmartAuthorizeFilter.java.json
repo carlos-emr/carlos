@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/FhirSmartAuthorizeFilter.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 161,
-    "lines": 86.95652173913044,
-    "instructions": 83.2258064516129,
-    "branches": 63.492063492063494,
-    "sourceBlob": "853830075c77fbf0a1ec93d2335f892909101691"
+    "lines": 89.11917098445596,
+    "instructions": 87.37373737373737,
+    "branches": 74.17582417582418,
+    "sourceBlob": "04b817c1b4740e522f3eeb41e42d40953e090a54"
   },
-  "evidenceSha256": "fff4bc37760f40d98721eb60f48a434bd2ff1eb517b226ea02914837f2799800"
+  "evidenceSha256": "f74f903b53f6190f6e609ff99ce051ff277c89b5e96a9f3986d3a1b1f1fbb206"
 }

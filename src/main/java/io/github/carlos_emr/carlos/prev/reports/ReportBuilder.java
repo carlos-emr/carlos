@@ -611,9 +611,10 @@ public class ReportBuilder {
     // Age at last birthday uses a sortable YYYYMMDD key. A partial date with a recorded zero
     // month or day and a short year with optional leading whitespace or a plus sign keep their MariaDB
     // interpretation. Malformed components and impossible dates cannot satisfy a completed-age or month-interval test.
+    // The CDS maintenance guard's SQL parser cannot read a BETWEEN that ends with a CASE.
     private static final String DEMOGRAPHICS_WITH_BIRTH_DATE = """
             (SELECT demographic_no, sex, birth_year, CASE WHEN birth_month BETWEEN 0 AND 12
-                AND birth_day BETWEEN 0 AND CASE
+                AND birth_day >= 0 AND birth_day <= CASE
                     WHEN birth_month = 2 THEN CASE WHEN birth_year <> 0 AND MOD(birth_year, 4) = 0
                         AND (MOD(birth_year, 100) <> 0 OR MOD(birth_year, 400) = 0) THEN 29 ELSE 28 END
                     WHEN birth_month IN (4, 6, 9, 11) THEN 30 ELSE 31 END

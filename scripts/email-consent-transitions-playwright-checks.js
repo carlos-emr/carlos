@@ -11,7 +11,7 @@ const {nextEmailSenderId}=require('./lib/email-sender-fixture-id');
 const q=h.sqlString,NAME='email-consent-transitions';
 const STATUS={in:'Explicit Opt-In',out:'Explicit Opt-Out',unknown:'Unknown'};
 
-/** Pin the release's warning/acknowledgment and composer-snapshot contract. */
+/** Pin the warning before an email without explicit consent, and the refusal of one after an opt-out. */
 async function workflow(s) {
   const {sql,patient,marker,provider}=s,recipient=marker.toLowerCase()+'@example.com',sender=marker.toLowerCase()+'-sender@example.com';
   const properties=sql.rows("SELECT value FROM property WHERE name='email_communication'");
@@ -95,6 +95,30 @@ async function workflow(s) {
   const chart=await s.chart(),list=await s.popup(chart,chart.locator('a[onclick*="/eform/efmformslistadd"]').first(),'consent-mail-forms');
   let deliveries=0;
   const logs=()=>sql.value(`SELECT COUNT(*) FROM emailLog WHERE configId=${configId}`);
+  /** The toolbar's Email button for a patient who refused email: one message, and nothing saved or sent. */
+  async function toolbarRefuses() {
+    const form=await s.popup(list,list.getByRole('link',{name,exact:true}),'consent-mail-form');
+    await form.locator('#remoteEmailButton').waitFor();
+    h.assert(await form.locator('#emailConsentStatus').inputValue()===STATUS.out,'eForm toolbar has the wrong initial consent');
+    const before=sql.value(`SELECT COUNT(*) FROM eform_data WHERE fid=${fid}`),oldLogs=logs();
+    const dialogs=await h.withExpectedDialogs(form,()=>form.locator('#remoteEmailButton').click(),{promptText:'Yes'});
+    h.assert(dialogs.length===1&&dialogs[0].text.includes('refused email'),'A refusal must be told, not asked about');
+    h.assert(sql.value(`SELECT COUNT(*) FROM eform_data WHERE fid=${fid}`)===before&&logs()===oldLogs&&sink.messages.length===deliveries,'Email to a patient who refused it saved/sent work');
+    h.assert(await form.locator('#ownedDraft').inputValue()===marker+'-FORM','The refusal discarded the eForm draft');
+    await form.close();
+  }
+  /** A window opened before the patient refused: the server sends nothing and hands the email back. */
+  async function sendIsRefused(page,label,body) {
+    const subject=marker+' '+label,before=logs();await page.locator('#subjectEmail').fill(subject);
+    const [response]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/email/emailSendAction')),
+      page.locator('#btnSend').click()]);
+    h.assert(response.status()===200,'A refused email must show the form again');
+    const refusal=await page.locator('#emailConsentRefusedMessage').innerText();
+    h.assert(refusal.includes('was not sent')&&refusal.includes('refused email'),'The refusal does not say that nothing was sent');
+    h.assert(await page.locator('#subjectEmail').inputValue()===subject&&await page.locator('#bodyEmail').inputValue()===body,'The refusal lost the entered email');
+    h.assert(await page.locator('input[name="emailConsentStatus"]').inputValue()===STATUS.out,'The refused window still shows the older consent');
+    h.assert(logs()===before&&sink.messages.length===deliveries,'An email to a patient who refused it was sent or logged');
+  }
   async function compose(state,{refuseFirst=false}={}) {
     const form=await s.popup(list,list.getByRole('link',{name,exact:true}),'consent-mail-form');
     await form.locator('#remoteEmailButton').waitFor();
@@ -130,25 +154,32 @@ async function workflow(s) {
     h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}`)==='0','Do not add as note created a clinical note');
     if(!page.isClosed())await page.close();
   }
-  for(const state of ['unknown','out','in'])await s.step('fresh '+STATUS[state]+': truthful consent display, warning acknowledgment and one actual delivery',async()=>{
+  await s.step('fresh '+STATUS.out+': the Email button stops with a message',async()=>{
+    await setConsent('out');await toolbarRefuses();await setConsent('unknown');
+  });
+  for(const state of ['unknown','in'])await s.step('fresh '+STATUS[state]+': truthful consent display, warning acknowledgment and one actual delivery',async()=>{
     if(state!=='unknown')await setConsent(state);
     await send(await compose(state,{refuseFirst:state!=='in'}),'fresh-'+state);
   });
-  for(const changed of ['out','unknown'])await s.step('open opt-in composer then native '+STATUS[changed]+': snapshot, validation and actual send contract',async()=>{
+  for(const changed of ['out','unknown'])await s.step('open opt-in composer then native '+STATUS[changed]+': validation and actual send contract',async()=>{
     await setConsent('in');const draft=await compose('in');
     const text=marker+' PENDING '+changed;await draft.locator('#bodyEmail').fill(text);
     await setConsent(changed);
     h.assert(await draft.locator('input[name="emailConsentStatus"]').inputValue()===STATUS.in,'Existing composer did not retain the documented consent snapshot');
     await draft.locator('#subjectEmail').fill('');const before=logs();await draft.locator('#btnSend').click();await draft.locator('#subjectError').waitFor({state:'visible'});
     h.assert(await draft.locator('#bodyEmail').inputValue()===text&&logs()===before&&sink.messages.length===deliveries,'Validation discarded/sent the pending draft');
-    // Current release does not recheck consent at send. This is explicit observed
-    // coverage of its existing acknowledgment/snapshot policy, not an opt-in gate.
+    // The send reads the consent again. Only a refusal stops it, and the same window can send once
+    // the consent in the chart is changed.
+    if(changed==='out') {
+      await sendIsRefused(draft,'refused-out',text);await setConsent('in');
+      await draft.locator('#doNotAddAsNoteOption').check();
+    }
     await send(draft,'changed-'+changed,text);
-    const fresh=await compose(changed,{refuseFirst:true});await fresh.close();
+    if(changed!=='out'){const fresh=await compose(changed,{refuseFirst:true});await fresh.close();}
   });
-  await s.step('restored native opt-in sends exactly once and all six deliveries reconcile',async()=>{
+  await s.step('restored native opt-in sends exactly once and all five deliveries reconcile',async()=>{
     await setConsent('in');await send(await compose('in'),'restored-in');
-    h.assert(deliveries===6&&sink.messages.length===6&&logs()==='6','Unexpected final consent mail delivery count');
+    h.assert(deliveries===5&&sink.messages.length===5&&logs()==='5','Unexpected final consent mail delivery count');
   });
 }
 

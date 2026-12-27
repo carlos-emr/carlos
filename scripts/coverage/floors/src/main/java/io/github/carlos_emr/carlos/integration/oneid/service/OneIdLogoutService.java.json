@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdLogoutService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 403,
-    "lines": 77.37,
-    "instructions": 73.73,
-    "branches": 51.98,
-    "sourceBlob": "22f573d8334aa3ad36921a7a4cfe3af73d3797e4"
+    "executableLines": 441,
+    "lines": 80.91603053435115,
+    "instructions": 80.50108932461873,
+    "branches": 60.89108910891089,
+    "sourceBlob": "8153bc358f81c79890ed2a5d5e5c802c1f9b4acc"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
 }

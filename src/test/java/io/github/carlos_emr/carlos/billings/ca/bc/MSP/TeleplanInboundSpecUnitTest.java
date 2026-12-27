@@ -19,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -40,6 +41,7 @@ import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -53,6 +55,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 @Tag("unit")
 @Tag("billing")
 @DisplayName("Teleplan 4.8 inbound records to MSP")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
 
     private BillingmasterDAO masters;
@@ -185,6 +188,22 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         field(line, "P122", 419, "T2T2T2");
     }
 
+    /** P122 has six characters in the format ANANAN and stays blank for an address outside Canada. */
+    @ParameterizedTest(name = "[{0}] is sent as [{1}]")
+    @CsvSource({"S4P 3Y2,S4P3Y2", "s4p 3y2,S4P3Y2", "S4P-3Y2,S4P3Y2", "' S4P3Y2 ',S4P3Y2", "S4P3Y2,S4P3Y2",
+            "90210-1234,'      '", "90210,'      '", "S4P 3Y,'      '", "'','      '", ",'      '"})
+    void shouldSendTheWholePostalCodeWithoutItsSpace_forReciprocalClaims(String stored, String sent) {
+        Billingmaster bill = claim();
+        bill.setOinInsurerCode("SK");
+        bill.setOinRegistrationNo("123456789");
+        bill.setOinPostalcode(stored);
+
+        String line = format(bill);
+
+        assertThat(line).hasSize(424);
+        field(line, "P122", 419, sent);
+    }
+
     @Test
     void shouldKeepThePostalCodeAtByte419_whenAReciprocalNameHasAccents(@TempDir Path directory) throws Exception {
         var row = claim();
@@ -231,6 +250,23 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> submission(false, invalid, valid)).hasMessageContaining("printable ASCII");
     }
 
+    /** The row of such a claim stands under the claim before it, where that claim's own errors would stand too. */
+    @Test
+    void shouldNameTheClaimAndItsPatient_whenTheSimulationLeavesItOut() throws Exception {
+        var valid = claim();
+        valid.setBillingmasterNo(122);
+        var invalid = claim();
+        invalid.setIcbcClaimNo("L1005214");
+        String report = submissionFor("ICBC", null, true, valid, invalid).getHtmlFile();
+        assertThat(report).contains("Invoice 41 \u2014 Local ID 0000123 \u2014 TEST,ALICE \u2014 not in the file: "
+                + TeleplanExportErrors.INVALID_ICBC_NUMBER + "</a>");
+        assertThat(report.indexOf("not in the file")).isGreaterThan(report.indexOf("billingmaster_no=0000122"));
+
+        var workSafe = workSafeClaim("19937", "1", 123, "12.345");
+        assertThat(compensation(workSafe, true).getHtmlFile()).contains("Invoice 41 \u2014 Local ID 0000123 \u2014 "
+                + "TEST,ALICE \u2014 not in the file: Teleplan claim amount must use whole cents</a>");
+    }
+
     @Test
     void shouldKeepAllWorkSafeClaimsFixedWidth_whenAWorkerNameHasAccents() throws Exception {
         var fixture = workSafeClaim("19937", "1", 123, "12.34");
@@ -248,6 +284,14 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldSendThePlainApostrophe_whenAWorkerNameHasATypographicOne() throws Exception {
+        var fixture = workSafeClaim("19937", "1", 123, "12.34");
+        fixture.worker().setLastName("O\u2019FAKE");
+        assertThat(compensation(fixture, false).getMspFile().lines().filter(line -> line.startsWith("C02"))).hasSize(4)
+                .allSatisfy(line -> field(line, "P110", 300, "O'FAKE            "));
+    }
+
+    @Test
     void shouldZeroBcIdentification_whenAnOtherInsurerClaimStillHasLocalIdentifiers() {
         // §2.4.1 P14, P16 and P18 override the patient's local identifiers for other insurers.
         for (String insurer : List.of("NU", "IN")) {
@@ -258,6 +302,42 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
             String line = format(bill);
             field(line, "P14–P18 " + insurer, 26, "0".repeat(16));
             field(line, "P100–P102", 265, insurer + "000012345678");
+        }
+    }
+
+    @Test
+    void shouldSendTheDigitsOnly_whenASavedRegistrationEndsInPartOfTheWordNull() {
+        // Bills saved for a patient whose card had no version hold "null" after the number, cut to twelve
+        // characters. §2.4.1 P102 takes twelve digits, zero filled on the left.
+        for (String saved : List.of("12345678null", "123456789nul", "1234567890nu", "12345678901n")) {
+            Billingmaster bill = claim();
+            bill.setOinInsurerCode("AB");
+            bill.setOinRegistrationNo(saved);
+            String digits = saved.replaceAll("[a-z]", "");
+            field(format(bill), "P102", 267, "0".repeat(12 - digits.length()) + digits);
+            assertThat(TeleplanClaimFields.reportHealthNumber(bill)).isEqualTo(digits);
+        }
+        Billingmaster payPatient = claim();
+        payPatient.setOinInsurerCode("PP");
+        payPatient.setOinRegistrationNo("9012372173nu");
+        field(format(payPatient), "P102", 267, "901237217300");
+        // Quebec's numbers start with letters and are sent as they are.
+        Billingmaster quebec = claim();
+        quebec.setOinInsurerCode("QC");
+        quebec.setOinRegistrationNo("NULL12345678");
+        field(format(quebec), "P102", 267, "NULL12345678");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"N1234567", "D1234567", "H1234567", "M1234567", "T1234567", "n1234567"})
+    void shouldSendTheLetterAndDigitsOnly_whenASavedNorthwestTerritoriesNumberEndsInNull(String number) {
+        // The number is one letter and seven digits, so the whole word fits the twelve characters after it.
+        Billingmaster bill = claim();
+        bill.setOinInsurerCode("NT");
+        for (String saved : List.of(number + "null", number)) {
+            bill.setOinRegistrationNo(saved);
+            field(format(bill), "P100–P102", 265, "NT0000" + number);
+            assertThat(TeleplanClaimFields.reportHealthNumber(bill)).isEqualTo(number);
         }
     }
 
@@ -384,6 +464,25 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         for (String result : List.of(checks.checkC02("123", bill), checks.checkC02("123", row))) {
             assertThat(result.contains("C02:P14")).isEqualTo(regular);
             assertThat(result.contains("C02:P18")).isEqualTo(regular);
+        }
+    }
+
+    /** §2.4.1 P14 and P102. With another insurer the registration is the only number that names the patient. */
+    @ParameterizedTest(name = "insurer [{0}], registration [{1}]")
+    @CsvSource({"AB,'',true", "AB,,true", "AB,000000000000,true", "AB,null,true", "IN,'',true", "AB,123456789,false",
+            "NT,N1234567,false", "'','',false", "PP,'',false", "WC,'',false"})
+    void shouldReportAMissingRegistration_forBothC02Reports(String insurer, String registration, boolean missing)
+            throws Exception {
+        when(createAndRegisterMock(BillingServiceDao.class).findVisitTypes()).thenReturn(List.of("E"));
+        Billingmaster bill = claim();
+        bill.setOinInsurerCode(insurer);
+        bill.setOinRegistrationNo(registration);
+        ResultSet row = mock(ResultSet.class);
+        when(row.getString("oin_insurer_code")).thenReturn(insurer);
+        when(row.getString("oin_registration_no")).thenReturn(registration);
+        CheckBillingData checks = new CheckBillingData();
+        for (String result : List.of(checks.checkC02("123", bill), checks.checkC02("123", row))) {
+            assertThat(result.contains("C02:P102")).isEqualTo(missing);
         }
     }
 
@@ -899,6 +998,7 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
             var error = TeleplanExportErrors.describe(failure);
             assertThat(error.status()).isEqualTo(400);
             assertThat(error.message()).contains(message);
+            assertThat(TeleplanExportErrors.operatorMessage(failure)).isEqualTo("Invoice 41 \u2014 " + error.message());
         });
     }
 
@@ -926,6 +1026,20 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> compensation(fixture, false)).hasMessageContaining("WCB form PHN conflicts");
     }
 
+    /** The correction page once joined the number with a missing version as "null", cut to the column's twelve characters. */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "AB"})
+    void shouldSendTheWaitingWorkSafeClaim_whenItsFormEndsWithTheWordNull(String chartVersion) throws Exception {
+        var fixture = workSafeClaim("19937", "1", 123, "12.34");
+        fixture.worker().setVer(chartVersion);
+        fixture.form().setW_phn("9012372173nu");
+        assertThat(compensation(fixture, false).getMspFile()).contains("WC901237217300");
+        assertThat(compensation(fixture, true).getNumClaims()).isEqualTo(1);
+        fixture.form().setW_phn("9000000000nu");
+        assertThatThrownBy(() -> compensation(fixture, false)).hasMessageContaining("WCB form PHN conflicts");
+    }
+
     @Test
     void shouldNeverDropTheEndOfAClinicalReport_whenTheTwoNotesAreFull() throws Exception {
         var fixture = workSafeClaim("19937", "1", 123, "12.34");
@@ -943,6 +1057,18 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         fixture.row().setBillingCode("19950");
         fixture.form().setW_extrafeeitem("19950");
         assertThat(compensation(fixture, false).getMspFile()).contains("C02").doesNotContain("N01");
+    }
+
+    @Test
+    void shouldCountALineBreakAsOneCharacter_whenAStoredReportFillsBothNotes() throws Exception {
+        // The form's box counts 800 characters with one for each line end. A browser posts two (CR LF).
+        var fixture = workSafeClaim("19937", "1", 123, "12.34");
+        String typed = "A".repeat(399) + "\n" + "B".repeat(397) + "END";
+        fixture.form().setW_clinicinfo(typed.replace("\n", "\r\n"));
+        assertThat(compensation(fixture, false).getMspFile())
+                .contains("W" + "A".repeat(399) + " \r", "W" + "B".repeat(397) + "END\r");
+        fixture.form().setW_clinicinfo(typed.replace("\n", "\r\n") + "!");
+        assertThatThrownBy(() -> compensation(fixture, false)).hasMessageContaining("800");
     }
 
     @Test

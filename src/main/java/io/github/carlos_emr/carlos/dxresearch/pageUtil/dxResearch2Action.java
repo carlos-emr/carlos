@@ -135,7 +135,7 @@ public class dxResearch2Action extends ActionSupport {
                     dao.save(r);
 
                     String ip = request.getRemoteAddr();
-                    LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.UPDATE, "DX", "" + r.getId(), ip, "");
+                    LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.UPDATE, "DX", "" + r.getId(), ip, demographicNo);
 
                 }
 
@@ -163,7 +163,7 @@ public class dxResearch2Action extends ActionSupport {
                         dao.persist(dr);
 
                         String ip = request.getRemoteAddr();
-                        LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.ADD, "DX", "" + dr.getId(), ip, "");
+                        LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.ADD, "DX", "" + dr.getId(), ip, demographicNo);
 
                     }
                 }

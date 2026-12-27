@@ -57,6 +57,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -896,6 +897,35 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(billingmasterDAO, appointmentDao, appointmentArchiveDao);
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"T,'',T,'','',''", "B,' ',T,,'',''", "T,61235,T,'',T,''", "'',61235,B,61236,'',B"})
+    @DisplayName("should save the preselected referral type only when a practitioner number was entered")
+    void shouldStoreNoReferralType_withoutAPractitionerNumber(String type1, String number1, String type2, String number2,
+            String stored1, String stored2) throws Exception {
+        request.setMethod("POST");
+        request.getSession().setAttribute("user", "100");
+        BillingSessionBean bean = populatedBillingSessionBean("123");
+        bean.getBillItem().add(new BillingBillingManager()
+                .new BillingItem("00100", "Office visit", "100.00", "100", 1));
+        bean.setReferType1(type1);
+        bean.setReferral1(number1);
+        bean.setReferType2(type2);
+        bean.setReferral2(number2);
+        stageBill(bean);
+        doAnswer(invocation -> {
+            ReflectionTestUtils.setField((Billing) invocation.getArgument(0), "id", 456);
+            return null;
+        }).when(billingmasterDAO).save(any(Billing.class));
+        ArgumentCaptor<Billingmaster> saved = ArgumentCaptor.forClass(Billingmaster.class);
+
+        assertThat(saveAs("")).isEqualTo(ActionSupport.SUCCESS);
+
+        verify(billingmasterDAO).save(saved.capture());
+        assertThat(saved.getValue().getReferralFlag1()).isEqualTo(stored1);
+        assertThat(saved.getValue().getReferralNo1()).isEqualTo(number1);
+        assertThat(saved.getValue().getReferralFlag2()).isEqualTo(stored2);
     }
 
     @Test

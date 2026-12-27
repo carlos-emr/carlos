@@ -7,7 +7,8 @@
 // autocomplete ▸ Add ▸ status filter ▸ Search ▸ Clear.
 // Asserts: a multi-code search adds every selected code once; a partial start
 // date persists as YYYY-MM-01 plus its partial-date format and redisplays as
-// entered; an unknown code is refused visibly, and the error page's Resolve
+// entered, also after Resolve; a date that does not exist is refused with a
+// message and changes nothing; an unknown code is refused visibly, and the error page's Resolve
 // posts through the oscarDxResearch alias; re-adding a resolved code
 // reactivates the same row; Delete from active archives it (status D); the
 // report's Active/Resolved/Deleted/All filters list exactly the owned rows
@@ -100,6 +101,18 @@ async function workflow(s) {
       'The registry does not redisplay the partial start date as entered');
   });
 
+  await s.step('a start date that does not exist is refused visibly and changes nothing', async () => {
+    await registry.locator(`#startdate1st${ids['401']}`).click();
+    await registry.locator(`#startdatenew${ids['401']}`).fill('2019-02-30');
+    await clickAndAwaitReload(registry, rowOf('401').getByRole('link', { name: 'Update', exact: true }));
+    assert((await registry.locator('.action-errors').innerText()).includes('2019-02-30'), 'The refused start date produced no visible error');
+    assert(sql.value(`SELECT CONCAT(d.start_date, d.status, p.format) FROM dxresearch d JOIN partial_date p ON p.table_id=d.dxresearch_no
+      WHERE d.dxresearch_no=${ids['401']} AND p.table_name=3 AND p.field_name=4`) === '2019-03-01AYYYY-MM',
+      'The refused start date changed the stored date or its precision');
+    assert((await registry.locator(`#startdate1st${ids['401']}`).innerText()).trim() === '2019-03',
+      'The page with the message does not show the stored start date');
+  });
+
   await s.step('an unknown code is refused visibly and the error page resolves through its own route', async () => {
     await registry.locator('[name="xml_research1"]').fill('Z9Z9');
     for (const i of [2, 3, 4, 5]) await registry.locator(`[name="xml_research${i}"]`).fill('');
@@ -120,6 +133,19 @@ async function workflow(s) {
     assert(sql.value(`SELECT COUNT(*) FROM dxresearch WHERE demographic_no=${patient} AND dxresearch_code='272'`) === '1',
       'Re-adding a resolved code created a duplicate row');
     await rowOf('272').getByRole('link', { name: 'Resolve', exact: true }).waitFor({ state: 'visible' });
+  });
+
+  await s.step('Resolve keeps an approximate start date approximate', async () => {
+    await clickAndAwaitReload(registry, rowOf('401').getByRole('link', { name: 'Resolve', exact: true }));
+    await expectValue(sql, `SELECT CONCAT(start_date, status) FROM dxresearch WHERE dxresearch_no=${ids['401']}`, '2019-03-01C',
+      'Resolve did not persist or changed the start date');
+    assert(sql.value(`SELECT format FROM partial_date WHERE ${PARTIAL} AND table_id=${ids['401']}`) === 'YYYY-MM',
+      'Resolve turned a year-and-month start date into an exact one');
+    const resolved = await registry.locator('#displayDxCodeTable tr').filter({ has: registry.locator('td', { hasText: /^401$/ }) }).innerText();
+    assert(resolved.includes('2019-03') && !resolved.includes('2019-03-01'), 'The resolved diagnosis does not show its approximate start date');
+    await registry.locator('[name="xml_research1"]').fill('401');
+    await clickAndAwaitReload(registry, registry.locator('[name="codeAdd"]'));
+    await expectValue(sql, status('401'), 'A', 'Re-adding the resolved code did not reactivate it');
   });
 
   await s.step('Delete from active archives directly and Resolve changes only its own row', async () => {

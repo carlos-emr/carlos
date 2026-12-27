@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidato
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
@@ -95,7 +96,8 @@ public class OneIdSecurityAuditService {
     }
 
     /**
-     * Persists a structured security audit record inside the caller's transaction.
+     * Persists a structured security audit record in a transaction of its own, so that it stays when
+     * the caller's work is refused or rolled back.
      *
      * @param deploymentId    String server-owned deployment id
      * @param eventType       String canonical ONE ID audit event name
@@ -109,8 +111,43 @@ public class OneIdSecurityAuditService {
      * @param detailSummary   String optional sanitized, PHI-free, secret-free summary (&lt;= 512 chars)
      * @return String support reference persisted on the audit row
      */
-    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public String record(
+            String deploymentId,
+            String eventType,
+            String outcome,
+            String reasonCode,
+            Integer securityNo,
+            Integer actorSecurityNo,
+            Long grantId,
+            String clientIp,
+            String supportRef,
+            String detailSummary) {
+        return persist(deploymentId, eventType, outcome, reasonCode, securityNo, actorSecurityNo, grantId, clientIp,
+                supportRef, detailSummary);
+    }
+
+    /**
+     * Persists the record of a change in the transaction of that change: both are stored or neither
+     * is. Takes the arguments of {@link #record}, and refuses to run without a transaction.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public String recordInTransaction(
+            String deploymentId,
+            String eventType,
+            String outcome,
+            String reasonCode,
+            Integer securityNo,
+            Integer actorSecurityNo,
+            Long grantId,
+            String clientIp,
+            String supportRef,
+            String detailSummary) {
+        return persist(deploymentId, eventType, outcome, reasonCode, securityNo, actorSecurityNo, grantId, clientIp,
+                supportRef, detailSummary);
+    }
+
+    private String persist(
             String deploymentId,
             String eventType,
             String outcome,

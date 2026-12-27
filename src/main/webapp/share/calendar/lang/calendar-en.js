@@ -47,6 +47,7 @@ Calendar._TT["TIME"] = "Time:";
 Calendar._TT["CLOSE"] = "Close";
 Calendar._TT["TODAY"] = "Today";
 Calendar._TT["CHOOSE_DATE"] = "Choose a date";
+Calendar._TT["INVALID_DATE"] = "This date cannot be read. Write it like {0}, or pick it from the calendar.";
 
 /* English is the flatpickr default — no locale file to load */
 Calendar._flatpickrLocale = null;

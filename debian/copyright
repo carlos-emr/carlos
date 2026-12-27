@@ -203,6 +203,7 @@ Files: scripts/fixtures/nginx-proxy-params-legacy.conf
        scripts/migration/o19/tests/test_oscar15_site_fixture.py
        scripts/migration/o19/tests/test_stable_tables.py
        src/main/resources/db/o19/import-rourke-answers.sql
+       src/test/java/io/github/carlos_emr/carlos/integration/ereferral/ReferralTestPolicy.java
 Copyright: 2026 CARLOS Contributors
 License: AGPL-3.0-only
 
@@ -320,7 +321,6 @@ Files: .github/workflows/package-smoke.yml
        src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRuntimeIdentity.java
        src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsJdbcAdmissionGuard.java
        src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsJdbcAdmissionInitializer.java
-       src/main/java/io/github/carlos_emr/carlos/managers/AuditLogPurgeService.java
        src/main/java/io/github/carlos_emr/carlos/utility/CarlosConnectionCheckout.java
        src/main/java/io/github/carlos_emr/carlos/utility/CarlosConnectionFactory.java
        src/main/java/io/github/carlos_emr/carlos/utility/CarlosDriverConnectionFactory.java

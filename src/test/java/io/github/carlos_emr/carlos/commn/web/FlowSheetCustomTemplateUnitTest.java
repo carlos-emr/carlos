@@ -11,6 +11,8 @@ import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService;
 import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService.CascadeCheckResult;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -99,10 +101,12 @@ class FlowSheetCustomTemplateUnitTest extends CarlosUnitTestBase {
         if (!"absent".equals(count)) request.setParameter("count", count);
         var response = new MockHttpServletResponse();
         var config = mock(MeasurementTemplateFlowSheetConfig.class);
-        when(config.getFlowSheet("Synthetic template")).thenReturn(exists ? mock(MeasurementFlowSheet.class) : null);
+        when(config.getFlowSheet(eq("Synthetic template"), any(), any())).thenReturn(exists ? mock(MeasurementFlowSheet.class) : null);
         when(config.getItemFromObject(any())).thenReturn(new XmlElement("measurement"));
         try (var servlet = mockStatic(ServletActionContext.class);
-             var templates = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
+             var templates = mockStatic(MeasurementTemplateFlowSheetConfig.class);
+             var types = mockConstruction(EctMeasurementTypeBeanHandler.class, (known, context) ->
+                     when(known.getMeasurementType("BP")).thenReturn(mock(EctMeasurementTypesBean.class)))) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
             templates.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);

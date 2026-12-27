@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/dao/OlisConsentOverrideLogDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 41,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "ecfd4b3cb114a95226af5dec5644090f5d76fb22"
+    "executableLines": 48,
+    "lines": 75.0,
+    "instructions": 76.99115044247787,
+    "branches": 50.0,
+    "sourceBlob": "a239d3470e646281c591923294327e7ee6125fe0"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

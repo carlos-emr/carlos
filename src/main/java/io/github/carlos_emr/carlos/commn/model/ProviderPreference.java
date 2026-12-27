@@ -50,8 +50,22 @@ import io.github.carlos_emr.CarlosProperties;
 @Entity
 public class ProviderPreference extends AbstractModel<String> implements Serializable {
 
+    /**
+     * Capacity of the default diagnostic code column, in characters. Outside strict SQL mode the
+     * database drops the end of a longer code without an error, and what is left can be another valid
+     * code, so callers must refuse it.
+     */
+    public static final int DEFAULT_DX_CODE_MAX_LENGTH = 4;
+
     @Embeddable
     public static class QuickLink {
+        /**
+         * Capacity of the two columns, in characters. Outside strict SQL mode the database drops the
+         * end of a longer text without an error, so callers must refuse it.
+         */
+        public static final int NAME_MAX_LENGTH = 64;
+        public static final int URL_MAX_LENGTH = 255;
+
         private String name;
         private String url;
 
@@ -112,11 +126,14 @@ public class ProviderPreference extends AbstractModel<String> implements Seriali
         }
     }
 
+    private static final int DEFAULT_SLOT_MINUTES = 15;
+    private static final int MAX_SLOT_MINUTES = 120;
+
     @Id
     private String providerNo;
     private Integer startHour = 8;
     private Integer endHour = 18;
-    private Integer everyMin = 15;
+    private Integer everyMin = DEFAULT_SLOT_MINUTES;
     private String myGroupNo = null;
     private String colourTemplate = "deepblue";
     private String newTicklerWarningWindow = "disabled";
@@ -192,6 +209,17 @@ public class ProviderPreference extends AbstractModel<String> implements Seriali
 
     public void setEndHour(Integer endHour) {
         this.endHour = endHour;
+    }
+
+    /**
+     * The length of a provider's schedule slots, which a booking that states no length takes.
+     *
+     * @param stored the provider's saved preferences, or {@code null} when there are none
+     * @return the saved length when a schedule can use it (1 to 120 minutes), otherwise 15
+     */
+    public static int slotMinutes(ProviderPreference stored) {
+        Integer saved = stored == null ? null : stored.everyMin;
+        return saved == null || saved < 1 || saved > MAX_SLOT_MINUTES ? DEFAULT_SLOT_MINUTES : saved;
     }
 
     public Integer getEveryMin() {
@@ -292,6 +320,11 @@ public class ProviderPreference extends AbstractModel<String> implements Seriali
 
     public void setDefaultDoNotDeleteBilling(int defaultDoNotDeleteBilling) {
         this.defaultDoNotDeleteBilling = defaultDoNotDeleteBilling;
+    }
+
+    /** Whether the column can hold the whole default diagnostic code. */
+    public static boolean defaultDxCodeFits(String code) {
+        return code == null || code.length() <= DEFAULT_DX_CODE_MAX_LENGTH;
     }
 
     public String getDefaultDxCode() {
