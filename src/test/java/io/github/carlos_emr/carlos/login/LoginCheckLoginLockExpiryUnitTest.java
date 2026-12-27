@@ -448,4 +448,105 @@ class LoginCheckLoginLockExpiryUnitTest {
         assertThat(new LoginCheckLogin.AccountAddressKey(null, WAN_IP).foldedName).isEmpty();
         assertThat(LoginCheckLogin.foldUserName("LockExpiryUser")).isEqualTo(USER_NAME);
     }
+
+    @Test
+    @DisplayName("should enforce boundary-safe CIDR, exact IP, and legacy octet prefix rules in ipFound")
+    void shouldMatchOnlyBoundarySafeAddresses_inIpFound() {
+        CarlosProperties.getInstance().setProperty("login_local_ip",
+                "172.16, 192.168.1., 10.0.0.0/12, 127.0.0.1, ::1, fe80::/10, bad/8, 10.0.0.0/abc, 10.0.0.0/-1, 10.0.0.0/33, 192.168.1.1., 999.1, -1.2, abc");
+
+        // Null and malformed candidate inputs never match.
+        assertThat(LoginCheckLogin.ipFound(null)).isFalse();
+        assertThat(LoginCheckLogin.ipFound("not-an-ip")).isFalse();
+        assertThat(LoginCheckLogin.ipFound(":::bad")).isFalse();
+        assertThat(LoginCheckLogin.ipFound("10.255")).isFalse();
+        assertThat(LoginCheckLogin.ipFound("-1.0.0.1")).isFalse();
+        assertThat(LoginCheckLogin.ipFound("256.0.0.1")).isFalse();
+
+        // Legacy 1-3 octet prefixes match exact octet boundaries and reject prefix collisions like 172.160.x.x.
+        assertThat(LoginCheckLogin.ipFound("172.16.0.1")).isTrue();
+        assertThat(LoginCheckLogin.ipFound("172.160.0.1")).isFalse();
+        assertThat(LoginCheckLogin.ipFound("192.168.1.42")).isTrue();
+        assertThat(LoginCheckLogin.ipFound("192.168.10.42")).isFalse();
+
+        // CIDR IPv4 (including partial-byte /12 mask) and exact IPv4.
+        assertThat(LoginCheckLogin.ipFound("10.15.255.254")).isTrue();
+        assertThat(LoginCheckLogin.ipFound("10.16.0.1")).isFalse();
+        assertThat(LoginCheckLogin.ipFound("127.0.0.1")).isTrue();
+        assertThat(LoginCheckLogin.ipFound("127.0.0.2")).isFalse();
+
+        // Exact IPv6 and CIDR IPv6 (with family mismatch guard).
+        assertThat(LoginCheckLogin.ipFound("::1")).isTrue();
+        assertThat(LoginCheckLogin.ipFound("fe80::1")).isTrue();
+        assertThat(LoginCheckLogin.ipFound("fec0::1")).isFalse();
+        assertThat(LoginCheckLogin.ipFound("2001:db8::1")).isFalse();
+    }
+
+    @Test
+    @DisplayName("should normalize IPv6 addresses to /64 across lockout tracking and unlock")
+    void shouldCollapseIpv6AddressesToSlash64_acrossLockoutAndUnlock() {
+        assertThat(LoginCheckLogin.normalizeLockoutIp(null)).isNull();
+        assertThat(LoginCheckLogin.normalizeLockoutIp(WAN_IP)).isEqualTo(WAN_IP);
+        assertThat(LoginCheckLogin.normalizeLockoutIp(":::bad")).isEqualTo(":::bad");
+        assertThat(LoginCheckLogin.normalizeLockoutIp("::ffff:198.51.100.42")).isEqualTo("::ffff:198.51.100.42");
+        assertThat(LoginCheckLogin.normalizeLockoutIp("2001:db8:1:2:aaaa::1")).isEqualTo("2001:db8:1:2::/64");
+        assertThat(LoginCheckLogin.normalizeLockoutIp("2001:db8:1:2:bbbb::9")).isEqualTo("2001:db8:1:2::/64");
+
+        CarlosProperties.getInstance().setProperty("login_lock", "false");
+        LoginCheckLogin check1 = new LoginCheckLogin();
+        check1.updateLoginList("2001:db8:1:2:aaaa::1", USER_NAME);
+        LoginCheckLogin check2 = new LoginCheckLogin();
+        check2.updateLoginList("2001:db8:1:2:bbbb::2", USER_NAME);
+        LoginCheckLogin check3 = new LoginCheckLogin();
+        check3.updateLoginList("2001:db8:1:2:cccc::3", USER_NAME);
+
+        // Rotating the host suffix within the same /64 shares the lockout bucket.
+        assertThat(new LoginCheckLogin().isBlock("2001:db8:1:2:dddd::4", USER_NAME)).isTrue();
+        assertThat(new LoginCheckLogin().unlock("2001:db8:1:2:eeee::5")).isTrue();
+        assertThat(new LoginCheckLogin().unlock("2001:db8:1:2:eeee::5")).isFalse();
+        assertThat(new LoginCheckLogin().isBlock("2001:db8:1:2:dddd::4", USER_NAME)).isFalse();
+        assertThat(new LoginCheckLogin().isPinHashUpgradeNeeded()).isFalse();
+    }
+
+    @Test
+    @DisplayName("should evict oldest non-pending entry at capacity without evicting in-flight reservations")
+    void shouldEvictOldestNonPendingEntry_whenLockListAtCapacity() {
+        int previousMax = LoginCheckLogin.maxLockListEntries;
+        CarlosProperties.getInstance().setProperty("login_lock", "false");
+        LoginList lockList = LoginList.getLoginListInstance();
+        try {
+            LoginCheckLogin.maxLockListEntries = 2;
+
+            // Put two non-pending entries with identical timestamps so both comparison outcomes execute.
+            java.util.GregorianCalendar sameTime = new java.util.GregorianCalendar();
+            LoginInfoBean b1 = new LoginInfoBean(sameTime, MAX_FAILED_TIMES, 10);
+            LoginInfoBean b2 = new LoginInfoBean(sameTime, MAX_FAILED_TIMES, 10);
+            lockList.put("198.51.100.1", b1);
+            lockList.put("198.51.100.2", b2);
+
+            new LoginCheckLogin().updateLoginList("198.51.100.3", USER_NAME);
+            assertThat(lockList.size()).isEqualTo(2);
+            assertThat(lockList.containsKey("198.51.100.3")).isTrue();
+
+            // Clear and verify in-flight pending entries are never evicted.
+            lockList.clear();
+            LoginCheckLogin reserved1 = new LoginCheckLogin();
+            LoginCheckLogin reserved2 = new LoginCheckLogin();
+            assertThat(reserved1.isBlockAndReserve("198.51.100.10", USER_NAME)).isFalse();
+            assertThat(reserved2.isBlockAndReserve("198.51.100.11", USER_NAME)).isFalse();
+            try {
+                // Both entries have pending > 0, so adding a third must not evict either active reservation.
+                new LoginCheckLogin().updateLoginList("198.51.100.12", USER_NAME);
+                assertThat(lockList.containsKey("198.51.100.10")).isTrue();
+                assertThat(lockList.containsKey("198.51.100.11")).isTrue();
+                assertThat(lockList.containsKey("198.51.100.12")).isTrue();
+            } finally {
+                reserved1.releaseReservedAttempt();
+                reserved2.releaseReservedAttempt();
+            }
+        } finally {
+            LoginCheckLogin.maxLockListEntries = previousMax;
+            lockList.clear();
+        }
+    }
 }

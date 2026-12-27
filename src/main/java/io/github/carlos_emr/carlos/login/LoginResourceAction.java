@@ -120,20 +120,25 @@ public class LoginResourceAction extends HttpServlet {
                 }
             }
 
-            // Send 404 if no valid image path was provided or file doesn't exist
+            // Send 404 if no valid image path was provided
             if (image == null) {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
                 return;
             }
+
+            // Validate raster MIME type BEFORE checking existence so non-raster filenames never
+            // distinguish missing (204) from invalid (404).
+            contentType = getServletContext().getMimeType(image.getName());
+            if (contentType == null || !RASTER_IMAGE_TYPES.contains(contentType.toLowerCase(Locale.ROOT))) {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND);
+                return;
+            }
+
             if (!image.exists()) {
                 response.setStatus(HttpServletResponse.SC_NO_CONTENT);
                 return;
             }
-
-            // Get content type by filename
-            contentType = getServletContext().getMimeType(image.getName());
-
-            if (contentType == null || !RASTER_IMAGE_TYPES.contains(contentType.toLowerCase(Locale.ROOT))) {
+            if (!image.isFile()) {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
                 return;
             }
@@ -154,10 +159,6 @@ public class LoginResourceAction extends HttpServlet {
                     "An internal error occurred. Please try again or contact your system administrator.");
             }
         }
-    }
-
-    protected final void doPost(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
-        return;
     }
 
 }

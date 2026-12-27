@@ -232,6 +232,7 @@ public class AccountAccessRevocationService {
         markRevoked(securityNo, providerNo);
         if (securityNo != null) {
             PendingMfaChallengeCache.getInstance().evictBySecurityNo(securityNo);
+            io.github.carlos_emr.carlos.login.LoginCredentialCache.getInstance().evictBySecurityNo(securityNo);
         }
         Revoked grants;
         int revokedSessions;
@@ -257,6 +258,9 @@ public class AccountAccessRevocationService {
     /** Saves a forced password reset, archives the replaced login row and removes its persisted grants atomically. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public boolean resetPasswordAndRevoke(Integer securityNo, String version, String passwordHash) {
+        if (securityNo == null || passwordHash == null) {
+            return false;
+        }
         Security stored = securityDao.findForUpdate(securityNo);
         if (stored == null) {
             return false;
@@ -405,6 +409,7 @@ public class AccountAccessRevocationService {
                 try {
                     markRevoked(securityNo, oldProviderNo);
                     PendingMfaChallengeCache.getInstance().evictBySecurityNo(securityNo);
+                    io.github.carlos_emr.carlos.login.LoginCredentialCache.getInstance().evictBySecurityNo(securityNo);
                     int revokedSessions = sessions.invalidateUserSessions(securityNo, keep);
                     // Only the signed-in user's own credential change rotates the kept session;
                     // an administrator's kept session belongs to another login and stays as it is.

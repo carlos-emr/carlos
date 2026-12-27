@@ -159,7 +159,7 @@ public class LoginResourceBean {
         }
 
         if (loginProperties.containsKey("clinicLink")) {
-            this.clinicLink = loginProperties.getProperty("clinicLink");
+            this.clinicLink = sanitizeHttpUrl(loginProperties.getProperty("clinicLink"));
         }
 
         if (loginProperties.containsKey("clinicName")) {
@@ -175,7 +175,7 @@ public class LoginResourceBean {
         }
 
         if (loginProperties.containsKey("supportLink")) {
-            this.supportLink = loginProperties.getProperty("supportLink");
+            this.supportLink = sanitizeHttpUrl(loginProperties.getProperty("supportLink"));
         }
 
         if (loginProperties.containsKey("tabName")) {
@@ -184,10 +184,38 @@ public class LoginResourceBean {
 
         // Load eConsult URL (legacy Ontario eConsult integration)
         // NOTE: Ontario eConsult service status is uncertain, verify before use
-        this.econsultURL = oscarProperties.getProperty("backendEconsultUrl");
+        this.econsultURL = sanitizeHttpUrl(oscarProperties.getProperty("backendEconsultUrl"));
 
         // Initialize acceptable use agreement manager
         this.acceptableUseAgreementManager = new AcceptableUseAgreementManager();
+    }
+
+    /**
+     * Validates that a configured link uses an explicit {@code http} or {@code https} URI scheme
+     * with a non-blank host and no control characters, returning {@code null} otherwise.
+     *
+     * @param raw String configured URL candidate
+     * @return String trimmed http(s) URL, or {@code null} if blank or disallowed
+     */
+    static String sanitizeHttpUrl(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        try {
+            java.net.URI uri = java.net.URI.create(trimmed);
+            String scheme = uri.getScheme();
+            if (scheme == null || (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme))
+                    || uri.getHost() == null || uri.getHost().isBlank()) {
+                return null;
+            }
+            return trimmed;
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     /**

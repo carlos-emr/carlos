@@ -121,6 +121,10 @@ public class PasswordHashHelper {
         if (encodedPassword == null) {
             throw new IllegalArgumentException("encodedPassword must not be null");
         }
+        if (encodedPassword.startsWith("{bcrypt}")
+                && rawPassword.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            return false;
+        }
         return PASSWORD_ENCODER.matches(rawPassword, encodedPassword);
     }
 

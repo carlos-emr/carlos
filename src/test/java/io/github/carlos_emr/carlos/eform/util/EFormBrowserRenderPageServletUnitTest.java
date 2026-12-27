@@ -39,7 +39,6 @@ import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Date;
 import java.util.List;
@@ -101,11 +100,35 @@ class EFormBrowserRenderPageServletUnitTest extends CarlosUnitTestBase {
             servlet.doGet(badReq, badResp);
 
             assertThat(badResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-            assertThat(badReq.getAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
+            assertThat(badReq.getAttribute(EFormRendererRequestAuthorization.SKIP_HTML_INJECTION_ATTRIBUTE))
                     .isEqualTo(Boolean.TRUE);
             // Bootstrap token must still be unredeemed so a valid subsequent call succeeds.
             assertThat(tokenService.exchange(lease.token(), null)).isNotNull();
         }
+    }
+
+    @Test
+    void shouldRejectForwardedBrowserRenderRequest_beforeValidatingFdid() throws Exception {
+        MockHttpServletRequest forwardedReq = new MockHttpServletRequest("GET", "/EFormViewForPdfGenerationServlet");
+        forwardedReq.setRemoteAddr("127.0.0.1");
+        forwardedReq.addHeader("X-Forwarded-For", "203.0.113.10");
+        forwardedReq.setParameter("browserRender", "true");
+        forwardedReq.setParameter("fdid", "invalid");
+        MockHttpServletResponse forwardedResp = new MockHttpServletResponse();
+
+        servlet.doGet(forwardedReq, forwardedResp);
+
+        assertThat(forwardedResp.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+
+        MockHttpServletRequest nonLoopbackReq = new MockHttpServletRequest("GET", "/EFormViewForPdfGenerationServlet");
+        nonLoopbackReq.setRemoteAddr("203.0.113.10");
+        nonLoopbackReq.setParameter("browserRender", "true");
+        nonLoopbackReq.setParameter("fdid", "invalid");
+        MockHttpServletResponse nonLoopbackResp = new MockHttpServletResponse();
+
+        servlet.doGet(nonLoopbackReq, nonLoopbackResp);
+
+        assertThat(nonLoopbackResp.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
     }
 
     @Test

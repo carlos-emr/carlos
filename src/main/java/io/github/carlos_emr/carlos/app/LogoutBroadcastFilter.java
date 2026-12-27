@@ -21,7 +21,7 @@
  */
 package io.github.carlos_emr.carlos.app;
 
-import io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet;
+import io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorization;
 
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -205,7 +205,7 @@ public class LogoutBroadcastFilter implements Filter {
         chain.doFilter(request, delegatingResponse);
         delegatingResponse.markChainComplete();
 
-        if (Boolean.TRUE.equals(httpRequest.getAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))) {
+        if (Boolean.TRUE.equals(httpRequest.getAttribute(EFormRendererRequestAuthorization.SKIP_HTML_INJECTION_ATTRIBUTE))) {
             // Skip-injection responses are passed through unchanged, so an explicitly-supplied
             // Content-Length is still correct and must be replayed. Do NOT discard it here (only the
             // SCRIPT_INJECTED / append paths below, which lengthen the body, discard). Routing straight
@@ -307,7 +307,7 @@ public class LogoutBroadcastFilter implements Filter {
      * @return true when the response should be wrapped for possible script injection
      */
     private boolean isResponseWrappingCandidate(HttpServletRequest request) {
-        if (Boolean.TRUE.equals(request.getAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))) {
+        if (Boolean.TRUE.equals(request.getAttribute(EFormRendererRequestAuthorization.SKIP_HTML_INJECTION_ATTRIBUTE))) {
             return false;
         }
         if (isExcluded(request) || isStaticAssetPath(request) || RequestNegotiation.isAjax(request)) {

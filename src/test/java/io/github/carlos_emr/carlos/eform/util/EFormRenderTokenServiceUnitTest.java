@@ -219,4 +219,57 @@ class EFormRenderTokenServiceUnitTest {
         assertThat(service.size()).isEqualTo(2);
     }
 
+    @Test
+    @DisplayName("should reject bootstrap exchange after grant invalidation and mismatched cookies")
+    void shouldRejectExchange_whenGrantInvalidatedOrCookieDiffers() {
+        EFormRenderTokenService service = new EFormRenderTokenService(Ticker.systemTicker());
+        EFormRenderTokenService.RenderToken token = service.issue(187, "999998");
+        EFormRenderTokenService.RenderSession session = service.exchange(token, null);
+        assertThat(session).isNotNull();
+
+        // Same-length altered cookie must be rejected by constant-time comparison.
+        String cookie = session.cookieValue();
+        String altered = (cookie.charAt(0) == 'a' ? "b" : "a") + cookie.substring(1);
+        assertThat(service.exchange(token, altered)).isNull();
+        assertThat(service.exchange(token, "")).isNull();
+
+        service.invalidate(token);
+        assertThat(service.exchange(token, cookie)).isNull();
+        assertThat(service.exchange(token, null)).isNull();
+        assertThat(service.exchange(null, cookie)).isNull();
+    }
+
+    @Test
+    @DisplayName("should return null when a grant is invalidated concurrently before exchange acquires its lock")
+    void shouldReturnNull_whenGrantInvalidatedWhileExchangeAwaitsMonitor() throws Exception {
+        EFormRenderTokenService service = new EFormRenderTokenService(Ticker.systemTicker());
+        EFormRenderTokenService.RenderToken token = service.issue(187, "999998");
+        EFormRenderTokenService.RenderGrant grant = service.peek(token);
+        assertThat(grant).isNotNull();
+
+        java.util.concurrent.atomic.AtomicReference<EFormRenderTokenService.RenderSession> exchanged =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
+        Thread worker = new Thread(() -> {
+            started.countDown();
+            exchanged.set(service.exchange(token, null));
+        });
+
+        synchronized (grant) {
+            worker.start();
+            assertThat(started.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+            while (worker.getState() != Thread.State.BLOCKED && System.nanoTime() < deadline) {
+                Thread.yield();
+            }
+            assertThat(worker.getState()).isEqualTo(Thread.State.BLOCKED);
+            // Reentrant invalidate while holding grant monitor sets grant.invalidated before worker enters.
+            service.invalidate(token);
+        }
+
+        worker.join(5000);
+        assertThat(worker.isAlive()).isFalse();
+        assertThat(exchanged.get()).isNull();
+    }
+
 }

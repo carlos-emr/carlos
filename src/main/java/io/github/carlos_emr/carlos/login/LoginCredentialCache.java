@@ -168,6 +168,34 @@ public final class LoginCredentialCache {
     }
 
     /**
+     * Evicts all pending credential entries bound to {@code securityNo} (e.g. on account
+     * revocation, administrative lock, or password change).
+     *
+     * @param securityNo Integer security account identifier; ignored when {@code null}
+     */
+    public void evictBySecurityNo(Integer securityNo) {
+        if (securityNo == null) {
+            return;
+        }
+        cache.asMap().values().removeIf(creds -> securityNo.equals(creds.getSecurityNo()));
+    }
+
+    /**
+     * Invalidates any pending credential-cache token referenced by {@code session}.
+     *
+     * @param session HttpSession being logged out or destroyed; ignored when {@code null}
+     */
+    public void invalidateFromSession(jakarta.servlet.http.HttpSession session) {
+        if (session == null) {
+            return;
+        }
+        Object tokenAttr = session.getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR);
+        if (tokenAttr instanceof String token) {
+            invalidate(token);
+        }
+    }
+
+    /**
      * Package-private accessor for current cache size; intended for tests.
      *
      * @return the approximate number of entries currently in the cache

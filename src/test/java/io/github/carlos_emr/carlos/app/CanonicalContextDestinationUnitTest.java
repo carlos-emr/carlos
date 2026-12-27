@@ -220,8 +220,10 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = new MockHttpServletRequest(sc, "POST", "/carlos/login");
         request.setContextPath("//evil.example");
 
+        assertThat(Login2Action.loginFailedRedirectUrl(request, "login.errorAccountLocked"))
+                .isEqualTo("/carlos/loginfailed?errorCode=login.errorAccountLocked");
         assertThat(Login2Action.loginFailedRedirectUrl(request, "Invalid"))
-                .isEqualTo("/carlos/loginfailed?errormsg=Invalid");
+                .isEqualTo("/carlos/loginfailed?errorCode=login.errorUnableToProcess");
     }
 
     @Test

@@ -148,16 +148,23 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRevokeOnlyAfterCommit_whenAForcedResetSucceeds() {
         Security updated = actor.getLoggedInSecurity();
+        updated.setPassword("FAKE-old-hash");
         when(securityDao.findForUpdate(99)).thenReturn(updated);
         when(securityDao.resetPasswordIfCurrent(99, "current", "FAKE-hash")).thenReturn(updated);
+        String cacheToken = io.github.carlos_emr.carlos.login.LoginCredentialCache.getInstance().store(
+                new io.github.carlos_emr.carlos.login.LoginCredentialCache.LoginCredentials(
+                        "user", "FAKE-old-hash", "", null, 99, "999998", "current"));
         TransactionSynchronizationManager.initSynchronization();
         try {
             assertThat(service.resetPasswordAndRevoke(99, "current", "FAKE-hash")).isTrue();
+            verify(securityArchives).persist(any());
             verify(accessTokens).deleteByProviderNo("999998");
             verify(sessions, never()).invalidateUserSessions(99, null);
             TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
             verify(sessions).invalidateUserSessions(99, null);
+            assertThat(io.github.carlos_emr.carlos.login.LoginCredentialCache.getInstance().peek(cacheToken)).isNull();
         } finally {
+            io.github.carlos_emr.carlos.login.LoginCredentialCache.getInstance().invalidate(cacheToken);
             TransactionSynchronizationManager.clearSynchronization();
         }
     }
@@ -178,6 +185,8 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldSkipAllGrantDeletion_whenForcedResetHasBecomeStale() {
+        assertThat(service.resetPasswordAndRevoke(null, "stale", "FAKE-hash")).isFalse();
+        assertThat(service.resetPasswordAndRevoke(99, "stale", null)).isFalse();
         assertThat(service.resetPasswordAndRevoke(99, "stale", "FAKE-hash")).isFalse();
         when(securityDao.findForUpdate(99)).thenReturn(actor.getLoggedInSecurity());
         assertThat(service.resetPasswordAndRevoke(99, "stale", "FAKE-hash")).isFalse();

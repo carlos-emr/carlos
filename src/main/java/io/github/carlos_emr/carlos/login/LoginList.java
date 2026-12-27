@@ -42,6 +42,7 @@ import java.util.Hashtable;
 public final class LoginList extends Hashtable {
     // Preserve compatibility with previously serialized login lists.
     private static final long serialVersionUID = -1220126847940764003L;
+    static final int MAX_ENTRIES = 10_000;
     private static final LoginList INSTANCE = new LoginList();
 
     private LoginList() {

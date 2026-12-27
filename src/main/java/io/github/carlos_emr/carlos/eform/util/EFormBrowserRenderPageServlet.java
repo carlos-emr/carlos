@@ -30,7 +30,6 @@ import io.github.carlos_emr.carlos.utility.HtmlResponse;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
@@ -86,7 +85,8 @@ public final class EFormBrowserRenderPageServlet extends HttpServlet {
     @Override
     public final void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        if (!EFormRenderLoopbackSupport.isStrictLoopbackLiteral(request.getRemoteAddr())) {
+        if (!EFormRenderLoopbackSupport.isStrictLoopbackLiteral(request.getRemoteAddr())
+                || EFormRendererRequestAuthorization.wasForwarded(request)) {
             EFormRenderLoopbackSupport.sendErrorQuietly(
                     response, HttpServletResponse.SC_FORBIDDEN, "Access denied");
             return;
@@ -95,7 +95,7 @@ public final class EFormBrowserRenderPageServlet extends HttpServlet {
         boolean browserRender = "true".equals(request.getParameter("browserRender"));
         if (browserRender) {
             request.setAttribute(
-                    EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
+                    EFormRendererRequestAuthorization.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
         }
 
         Integer formDataId = parseFormDataId(request.getParameter("fdid"));

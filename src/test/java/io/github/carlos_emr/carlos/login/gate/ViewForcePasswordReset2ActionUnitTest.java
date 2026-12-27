@@ -81,7 +81,7 @@ class ViewForcePasswordReset2ActionUnitTest {
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
-        assertThat(response.getRedirectedUrl()).contains("errormsg=");
+        assertThat(response.getRedirectedUrl()).contains("errorCode=provider.providerchangepassword.errorSessionExpired");
     }
 
     @Test

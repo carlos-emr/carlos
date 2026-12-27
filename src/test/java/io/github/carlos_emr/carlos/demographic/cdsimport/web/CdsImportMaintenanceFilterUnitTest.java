@@ -200,7 +200,7 @@ class CdsImportMaintenanceFilterUnitTest {
                         "/demographic/demographiccontrol",
                         "/ws/PreventionService",
                         "/Download",
-                        "/eformViewForPdfGenerationServlet",
+                        "/EFormViewForPdfGenerationServlet",
                         "/provider/providercontrol"
                     }) {
                 var request = new MockHttpServletRequest("GET", context + path);

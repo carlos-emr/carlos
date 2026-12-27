@@ -51,9 +51,9 @@ boundary, including how to handle existing database values.
 - TAB and LF in attributes and CR in either context use uppercase hexadecimal
   references. Other C0 controls except NUL, C1 controls including DEL and U+2028
   use lowercase hexadecimal references. U+FFFE and U+FFFF pass through.
-- A NUL is absent from output. It also toggles literal output for the remainder
-  of that text node or attribute until another NUL. That can leave even markup
-  characters unescaped. Do not treat this format as a sanitizer.
+- A NUL is stripped from output and never toggles literal output; subsequent
+  characters remain subject to normal XML escaping. Comments reject `--` or a
+  trailing `-`, and processing instructions reject `?>`.
 - Surrogate handling is local to each text node, CDATA section or attribute.
   With no high surrogate, a stray low surrogate survives in a Java string.
   With a high surrogate anywhere in the value, the legacy serializer groups
@@ -88,7 +88,7 @@ usual text rules to the next character. For example, the ampersand in
 | `&`, `<`, `>` | `&amp;`, `&lt;`, `&gt;` |
 | CR | `&#xD;` |
 | Other C0 controls except NUL, TAB and LF, C1 controls including DEL, and U+2028 | Lowercase hexadecimal reference |
-| NUL | Omitted and toggles literal output as described above |
+| NUL | Omitted; normal escaping continues for following characters |
 
 The string still contains invalid UTF-16. In these cases both implementations
 reject UTF-8 output and indented text. Attribute handling is unchanged.

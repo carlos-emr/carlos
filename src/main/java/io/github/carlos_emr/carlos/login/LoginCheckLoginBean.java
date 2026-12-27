@@ -270,7 +270,11 @@ public final class LoginCheckLoginBean {
         boolean wan = isWAN();
         boolean requiresPin = isPinRequired(security, wan);
         if (requiresPin && !PinCredentials.matches(securityManager, pin, security.getPin())) {
-            validateDummyPassword();
+            if (PinCredentials.usesBcrypt(pin, security.getPin())) {
+                validateSpaceCompatibilityDummyPassword();
+            } else {
+                validateDummyPassword();
+            }
             return cleanNullObj(LOG_PRE + (wan ? "Pin-remote needed: " : "Pin-local needed: ") + username);
         }
 
@@ -442,9 +446,16 @@ public final class LoginCheckLoginBean {
                     + "neither result can authorize a login")
     private void validateDummyPassword() {
         validateDummyPassword(securityManager, password);
+        validateSpaceCompatibilityDummyPassword();
+    }
+
+    @SuppressFBWarnings(value = "HARD_CODE_PASSWORD",
+            justification = "Timing-only verification against the precomputed dummy BCrypt hash; "
+                    + "the result can never authorize a login")
+    private void validateSpaceCompatibilityDummyPassword() {
         if (password != null && password.indexOf(' ') >= 0) {
             // A failed real BCrypt login with spaces performs the same compatibility check.
-            // Keep missing-user and legacy-plaintext failures at the same BCrypt work factor.
+            // Keep missing-user, PIN-failure, and legacy-plaintext failures at the same BCrypt work factor.
             securityManager.matchesPassword(password.replace(' ', '\b'), MISSING_USER_DUMMY_PASSWORD_HASH);
         }
     }

@@ -70,6 +70,7 @@ public class OscarSessionListener implements HttpSessionListener {
 
         try {
             PendingMfaChallenges.clearFromSession(session);
+            io.github.carlos_emr.carlos.login.LoginCredentialCache.getInstance().invalidateFromSession(session);
         } catch (RuntimeException e) {
             MiscUtils.getLogger().error("Failed to clear pending MFA challenge state for destroyed session {}",
                     sessionRef, e);

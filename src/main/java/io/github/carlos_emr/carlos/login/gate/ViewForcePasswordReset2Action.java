@@ -98,7 +98,7 @@ public final class ViewForcePasswordReset2Action extends BaseLoginPageView2Actio
     private String redirectToExpiredSession(HttpServletRequest request) throws IOException {
         HttpServletResponse response = ServletActionContext.getResponse();
         String redirectUrl = Login2Action.loginFailedRedirectUrl(request,
-                Login2Action.message(request, "provider.providerchangepassword.errorSessionExpired"));
+                "provider.providerchangepassword.errorSessionExpired");
         try {
             response.sendRedirect(redirectUrl);
         } catch (IOException e) {

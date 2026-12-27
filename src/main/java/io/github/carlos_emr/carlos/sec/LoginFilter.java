@@ -241,7 +241,6 @@ public class LoginFilter implements Filter {
             "/forcepasswordreset",
             "/forcepasswordresetSubmit",
             "/loginfailed",
-            "/eformViewForPdfGenerationServlet",
             "/ws/",
             // Session-less renderer surface (loopback-only). These routes are exempt from the login
             // redirect because each servlet performs its OWN authorization: the render page accepts a
@@ -311,7 +310,6 @@ public class LoginFilter implements Filter {
             LOGOUT_PATH,
             "/index",
             "/loginfailed",
-            "/eformViewForPdfGenerationServlet",
             "/ws/",
             // Session-less renderer surface (loopback-only). These routes must not refresh the
             // authenticated session's inactivity timer (this list controls the timer only, not the

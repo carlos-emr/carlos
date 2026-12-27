@@ -666,9 +666,9 @@
 
             <!-- Clinic logo  -->
             <div id="clinic_logo">
-                <a target="_blank" href="${ LoginResourceBean.clinicLink }">
+                <a target="_blank" rel="noopener noreferrer" href="${carlos:forHtmlAttribute(LoginResourceBean.clinicLink)}">
                     <img src="${ pageContext.request.contextPath }/loginResource/clinicLogo.png"
-                         alt="${ LoginResourceBean.clinicLink }"
+                         alt="${carlos:forHtmlAttribute(LoginResourceBean.clinicLink)}"
                          onerror="this.style.display='none'"/>
                 </a>
             </div>
@@ -676,12 +676,12 @@
             <!-- Clinic info -->
             <div id="clinic_text">
                 <h2 id="clinic_name">
-                    <a target="_blank" href="${ LoginResourceBean.clinicLink }">
+                    <a target="_blank" rel="noopener noreferrer" href="${carlos:forHtmlAttribute(LoginResourceBean.clinicLink)}">
                         ${carlos:forHtml(LoginResourceBean.clinicName)}
                     </a>
                 </h2>
                 <div id="clinic_address">
-                    ${ LoginResourceBean.clinicText }
+                    ${carlos:forHtml(LoginResourceBean.clinicText)}
                 </div>
             </div>
 
@@ -846,20 +846,20 @@
                 </div>
             </c:if>
             <div class="support_details">
-                <a target="_blank" href="${ LoginResourceBean.supportLink }" id="supportImageLink">
+                <a target="_blank" rel="noopener noreferrer" href="${carlos:forHtmlAttribute(LoginResourceBean.supportLink)}" id="supportImageLink">
                     <img src="${ pageContext.request.contextPath }/loginResource/supportLogo.png"
                          alt="Support Image"
                          onerror="this.style.display='none'; document.getElementById('supportImageLink').style.display='none';">
                 </a>
                 <c:if test="${ not empty LoginResourceBean.supportName }">
                     <div id="support_name">
-                        <a target="_blank" href="${ LoginResourceBean.supportLink }">
+                        <a target="_blank" rel="noopener noreferrer" href="${carlos:forHtmlAttribute(LoginResourceBean.supportLink)}">
                             ${carlos:forHtml(LoginResourceBean.supportName)}
                         </a>
                     </div>
                 </c:if>
                 <div id="support_text">
-                    ${ LoginResourceBean.supportText }
+                    ${carlos:forHtml(LoginResourceBean.supportText)}
                 </div>
             </div>
         </div>

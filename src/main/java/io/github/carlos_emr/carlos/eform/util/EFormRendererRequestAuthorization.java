@@ -7,10 +7,8 @@ package io.github.carlos_emr.carlos.eform.util;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -38,6 +36,13 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * servlets can recognize the browser lease without creating a CARLOS/CSRF logical session.</p>
  */
 public final class EFormRendererRequestAuthorization {
+
+    /**
+     * Request attribute flagging internal PDF-renderer and non-HTML responses that must skip
+     * HTML script injection filters (CSRFGuard script injection and logout broadcast injection).
+     */
+    public static final String SKIP_HTML_INJECTION_ATTRIBUTE =
+            EFormRendererRequestAuthorization.class.getName() + ".skipHtmlInjection";
 
     public static final String COOKIE_NAME = "CARLOS_EFORM_RENDER";
     private static final int MAX_AGE_SECONDS = 120;
@@ -236,14 +241,7 @@ public final class EFormRendererRequestAuthorization {
     }
 
     static boolean isLoopback(String remoteAddress) {
-        if (remoteAddress == null || remoteAddress.isBlank()) {
-            return false;
-        }
-        try {
-            return InetAddress.getByName(remoteAddress).isLoopbackAddress();
-        } catch (UnknownHostException _) {
-            return false;
-        }
+        return EFormRenderLoopbackSupport.isStrictLoopbackLiteral(remoteAddress);
     }
 
     /**

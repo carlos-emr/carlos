@@ -424,9 +424,10 @@ class LoginJspMigrationRegressionTest {
 
         assertThat(loginFailedJsp)
                 .contains("request.getAttribute(\"errormsg\")")
-                .contains("request.getParameter(\"errormsg\")");
+                .contains("Login2Action.resolveLoginFailedErrorCode(request, request.getParameter(\"errorCode\"))")
+                .doesNotContain("request.getParameter(\"errormsg\")");
         assertThat(loginFailedJsp.indexOf("request.getAttribute(\"errormsg\")"))
-                .isLessThan(loginFailedJsp.indexOf("request.getParameter(\"errormsg\")"));
+                .isLessThan(loginFailedJsp.indexOf("request.getParameter(\"errorCode\")"));
         assertThat(loginFailedJsp)
                 .contains("request.setAttribute(\"errormsg\", errormsg)")
                 .contains("${pageContext.request.contextPath}/images/favicon.ico")
@@ -540,7 +541,7 @@ class LoginJspMigrationRegressionTest {
                 .contains("if (session == null)")
                 .contains("Login2Action.hasValidLoginCredentialsToken(request)")
                 .contains("Login2Action.loginFailedRedirectUrl(request,")
-                .contains("Login2Action.message(request, \"provider.providerchangepassword.errorSessionExpired\")")
+                .contains("\"provider.providerchangepassword.errorSessionExpired\"")
                 .doesNotContain("getAttribute(\"userName\")")
                 .doesNotContain("setAttribute(\"userName\"")
                 .doesNotContain("Session expired. Please log in again.")
@@ -561,7 +562,7 @@ class LoginJspMigrationRegressionTest {
                 .contains("response.sendRedirect(ContainerRequestPath.localPath(request, \"/forcepasswordreset\"))")
                 .contains("hasValidLoginCredentialsToken")
                 .contains("loginFailedRedirectUrl")
-                .contains("URLEncoder.encode(errorMessage, StandardCharsets.UTF_8)")
+                .contains("URLEncoder.encode(safeCode, StandardCharsets.UTF_8)")
                 .contains("removeAttributesFromSession(request);")
                 .doesNotContain("FORCE_PASSWORD_RESET_PENDING_ATTR")
                 .doesNotContain("session.setAttribute(\"userName\"")

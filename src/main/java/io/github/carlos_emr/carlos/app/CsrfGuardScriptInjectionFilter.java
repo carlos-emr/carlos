@@ -21,7 +21,7 @@
  */
 package io.github.carlos_emr.carlos.app;
 
-import io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet;
+import io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorization;
 
 import io.github.carlos_emr.carlos.utility.DeferredContentLength;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -152,7 +152,7 @@ public class CsrfGuardScriptInjectionFilter implements Filter {
         HttpServletResponse httpResponse = (HttpServletResponse) response;
         String safeRequestUri = LogSafe.sanitizeUri(httpRequest.getRequestURI());
 
-        if (Boolean.TRUE.equals(httpRequest.getAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))) {
+        if (Boolean.TRUE.equals(httpRequest.getAttribute(EFormRendererRequestAuthorization.SKIP_HTML_INJECTION_ATTRIBUTE))) {
             chain.doFilter(request, response);
             return;
         }
