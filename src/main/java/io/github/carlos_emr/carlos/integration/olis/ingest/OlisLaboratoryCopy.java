@@ -185,9 +185,10 @@ public final class OlisLaboratoryCopy {
                 }
                 correctedResult |= isCorrection;
                 hasResult = true;
-                // Unit prefixes are case-sensitive. For example, mIU/mL and MIU/mL differ in scale.
+                // mIU/mL and MIU/mL differ in scale. Some senders put units in the result or reference range.
                 Result result = new Result(value(report.getOBXResult(i, j)), withoutSpacing(report.getOBXUnits(i, j)),
-                        plain(report.getOBXReferenceRange(i, j)), flag(report, i, j), isCorrection, orderNotes, resultNotes);
+                        withoutSpacing(report.getOBXReferenceRange(i, j)), flag(report, i, j), isCorrection,
+                        orderNotes, resultNotes);
                 results.computeIfAbsent(name, key -> new ArrayList<>())
                         .add(new Reading(observed.toInstant(), time.length() == 10, result));
             }
@@ -202,8 +203,9 @@ public final class OlisLaboratoryCopy {
     }
 
     /** The flag as the laboratory wrote it, so that a critical result never passes for a high one. Normal can be unsaid. */
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Case-insensitive comparison of abnormal flags")
     private static String flag(MessageHandler report, int obr, int obx) {
-        String flag = plain(report.getOBXAbnormalFlag(obr, obx));
+        String flag = withoutSpacing(report.getOBXAbnormalFlag(obr, obx)).toLowerCase(Locale.ROOT);
         if (!Set.of("", "n", "normal").contains(flag)) {
             return flag;
         }
@@ -228,19 +230,12 @@ public final class OlisLaboratoryCopy {
 
     /** The number, whichever way it is written, or the text. */
     private static Object value(String result) {
-        String text = plain(result);
+        String text = withoutSpacing(result);
         try {
             return new BigDecimal(text).stripTrailingZeros();
         } catch (NumberFormatException notANumber) {
             return text;
         }
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of result text; not a security decision.
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE",
-            justification = "case-insensitive comparison of result text; not a security decision")
-    private static String plain(String text) {
-        return withoutSpacing(text).toLowerCase(Locale.ROOT);
     }
 
     private static String withoutSpacing(String text) {

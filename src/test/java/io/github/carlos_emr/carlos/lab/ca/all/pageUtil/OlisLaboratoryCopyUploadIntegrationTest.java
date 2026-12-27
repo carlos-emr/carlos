@@ -170,10 +170,13 @@ class OlisLaboratoryCopyUploadIntegrationTest extends LabUploadPageTestBase {
         assertThat(storedMessages()).hasSize(newReports);
     }
 
-    @Test
-    void shouldKeepTheDirectReport_whenOnlyTheUnitPrefixDiffersInCase() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "OBX|1|NM|2118-8^FAKE hCG|1|5.4|mIU/mL||N|||F",
+            "OBX|1|ST|2118-8^FAKE hCG|1|5.4 mIU/mL|||N|||F",
+            "OBX|1|ST|2118-8^FAKE hCG|1|5.4||0-6 mIU/mL|N|||F"})
+    void shouldKeepTheDirectReport_whenOnlyTheUnitPrefixDiffersInCase(String result) throws Exception {
         remove(olisCopy);
-        String result = "OBX|1|NM|2118-8^FAKE hCG|1|5.4|mIU/mL||N|||F";
         olisCopy = fromOlis(result);
         String lab = REPORT.substring(0, REPORT.indexOf("OBX|")) + result.replace("mIU/mL", "MIU/mL");
 

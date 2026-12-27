@@ -52,6 +52,23 @@ class OlisLaboratoryCopyUnitTest {
     }
 
     @Test
+    void shouldPreserveInlineUnitsInEitherDeliveryOrder() {
+        var lab = glucose(FIRST, "5.4 mIU/mL", SECOND, "9");
+        var olis = glucose(FIRST, "5.4 MIU/mL", SECOND, "9");
+        when(lab.getOBXUnits(0, 0)).thenReturn("");
+        when(olis.getOBXUnits(0, 0)).thenReturn("");
+
+        assertThat(OlisLaboratoryCopy.saysNothingNew(olis, lab)).isFalse();
+        assertThat(OlisLaboratoryCopy.saysNothingNew(lab, olis)).isFalse();
+        when(olis.getOBXResult(0, 0)).thenReturn("5.4<br>mIU/mL");
+        assertThat(OlisLaboratoryCopy.saysNothingNew(olis, lab)).isTrue();
+        when(olis.getOBXReferenceRange(0, 0)).thenReturn("0-6 mIU/mL");
+        when(lab.getOBXReferenceRange(0, 0)).thenReturn("0-6 MIU/mL");
+        assertThat(OlisLaboratoryCopy.saysNothingNew(olis, lab)).isFalse();
+        assertThat(OlisLaboratoryCopy.saysNothingNew(lab, olis)).isFalse();
+    }
+
+    @Test
     void shouldKeepUnitCaseForTextResults_whenTheFeedGivesOnlyTheOrderStatus() {
         var lab = glucose(FIRST, "<5", SECOND, ">9");
         var olis = glucose(FIRST, "<5", SECOND, ">9");
