@@ -683,12 +683,9 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         activeSecurity.setForcePasswordReset(Boolean.FALSE);
         when(accountSecurityDao.find(Integer.valueOf(42))).thenReturn(activeSecurity);
 
-        AuthorizeResource resource = new AuthorizeResource();
+        AuthorizeResource resource = new AuthorizeResource(provider, accountProviderDao, accountSecurityDao);
         ReflectionTestUtils.setField(resource, "request", req);
         ReflectionTestUtils.setField(resource, "response", new MockHttpServletResponse());
-        ReflectionTestUtils.setField(resource, "provider", provider);
-        ReflectionTestUtils.setField(resource, "providerDao", accountProviderDao);
-        ReflectionTestUtils.setField(resource, "securityDao", accountSecurityDao);
 
         Response blocked = resource.approve("rt-1", nonce, "allow");
         assertThat(blocked.getStatus()).isEqualTo(403);

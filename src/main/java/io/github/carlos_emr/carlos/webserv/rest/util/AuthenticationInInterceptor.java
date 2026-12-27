@@ -28,17 +28,15 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestFilter;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.ResponseBuilder;
 import jakarta.ws.rs.core.Response.Status;
 
-import org.apache.cxf.interceptor.Fault;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.phase.AbstractPhaseInterceptor;
-import org.apache.cxf.phase.Phase;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 import org.apache.logging.log4j.Logger;
 
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
@@ -51,8 +49,7 @@ import io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptor.FailureAu
  * Admits a call to the session REST surface ({@code /ws/rs}) only when the caller's existing HTTP session
  * holds a signed-in user; anyone else gets a 401.
  *
- * <p>Runs in {@link Phase#READ}, ahead of CXF's {@code JAXRSInInterceptor} ({@link Phase#UNMARSHAL}),
- * matching {@code OAuthInterceptor}. Unauthenticated requests (valid routes, nonexistent routes,
+ * <p>Runs before Jersey matches resources. Unauthenticated requests (valid routes, nonexistent routes,
  * unsupported HTTP methods, {@code OPTIONS}, unsupported {@code Content-Type}, or malformed JSON/XML
  * bodies) therefore fail with a uniform 401 before route dispatch, content negotiation, or
  * Jackson/JAXB body unmarshalling can execute.</p>
@@ -63,7 +60,7 @@ import io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptor.FailureAu
  * {@code /ws/services}. When the budget closes, one {@code REST WS: NOT AUTHORIZED SUPPRESSED} row records
  * it, so the audit trail still shows a flood without one database write per request.</p>
  */
-public class AuthenticationInInterceptor extends AbstractPhaseInterceptor<Message> {
+public class AuthenticationInInterceptor implements RestRequestFilter {
 
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -79,24 +76,15 @@ public class AuthenticationInInterceptor extends AbstractPhaseInterceptor<Messag
     }
 
     AuthenticationInInterceptor(FailureAuditBudget failureAuditBudget) {
-        super(Phase.READ);
         this.failureAuditBudget = failureAuditBudget;
     }
 
-    private static HttpServletRequest servletRequest(Message message) {
-        return (HttpServletRequest) message.get(AbstractHTTPDestination.HTTP_REQUEST);
-    }
-
     @Override
-    public void handleMessage(Message message) throws Fault {
-        // WADL / service metadata is NOT exempt from authentication. Serving it
-        // to anonymous callers enumerates every REST resource and its paths;
-        // an authenticated client still receives it through the check below.
-        HttpServletRequest request = servletRequest(message);
+    public HttpServletRequest filter(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo info = request == null ? null : LoggedInInfo.getLoggedInInfoFromSession(request);
         boolean isAuthenticated = info != null && (info.getLoggedInProvider() != null || info.getLoggedInSecurity() != null);
         if (isAuthenticated) {
-            return;
+            return request;
         }
 
         logAccessError(request);
@@ -104,7 +92,7 @@ public class AuthenticationInInterceptor extends AbstractPhaseInterceptor<Messag
         ResponseBuilder builder = Response.status(Status.UNAUTHORIZED);
         builder.type(MediaType.TEXT_XML);
         builder.entity("<error>Not authorized</error>");
-        message.getExchange().put(Response.class, builder.build());
+        throw new WebApplicationException(builder.build());
     }
 
     private void logAccessError(HttpServletRequest request) {

@@ -36,6 +36,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import java.util.Map;
+import java.util.Locale;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 /**
@@ -80,6 +82,19 @@ class AbstractServiceImplLoggedInInfoEndpointTest extends CarlosRestTestBase {
         // The base class puts the same mock in both places; each test sets its own shape.
         mockServletRequest.removeAttribute(LOGGED_IN_INFO_KEY);
         mockServletRequest.setSession(null);
+    }
+
+    @Test
+    void shouldRejectRequestDependentLookupsOutsideDispatch() {
+        var service = new WhoAmIService();
+        assertThatThrownBy(service::getLocale).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(service::getLoggedInInfo).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.getRequestHeader("Accept")).isInstanceOf(IllegalStateException.class);
+        mockServletRequest.addPreferredLocale(Locale.CANADA_FRENCH);
+        RestRequestContext.bind(mockServletRequest, new MockHttpServletResponse()).run(() -> {
+            assertThat(service.getLocale()).isEqualTo(Locale.CANADA_FRENCH);
+            assertThat(service.getRequestHeader("X-Absent")).isNull();
+        });
     }
 
     @Test

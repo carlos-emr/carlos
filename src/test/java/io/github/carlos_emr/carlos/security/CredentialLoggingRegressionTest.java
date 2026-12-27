@@ -72,16 +72,19 @@ class CredentialLoggingRegressionTest {
     }
 
     @Test
-    @DisplayName("OAuth REST endpoint should not enable CXF body logging")
-    void shouldNotEnableCxfBodyLogging_forOauthEndpoints() throws IOException {
+    @DisplayName("OAuth REST endpoint should not enable Jersey body logging")
+    void shouldNotEnableJerseyBodyLogging_forOauthEndpoints() throws IOException {
         String restConfig = readResource("applicationContextREST.xml");
-        int oauthEndpointsStart = restConfig.indexOf("<jaxrs:server id=\"oauthEndpoints\"");
-        int oauthEndpointsEnd = restConfig.indexOf("</jaxrs:server>", oauthEndpointsStart);
+        int oauthEndpointsStart = restConfig.indexOf("<bean id=\"oauthEndpoints\"");
+        int oauthEndpointsEnd = restConfig.indexOf("<bean id=\"restServices\"", oauthEndpointsStart);
 
         assertThat(oauthEndpointsStart).isNotNegative();
         assertThat(oauthEndpointsEnd).isGreaterThan(oauthEndpointsStart);
         assertThat(restConfig.substring(oauthEndpointsStart, oauthEndpointsEnd))
-                .doesNotContain("<cxf:logging");
+                .contains("RestApplication", "oauthRequestGuardInInterceptor")
+                .doesNotContain("LoggingFeature", "LoggingFilter", "PAYLOAD_ANY", "PAYLOAD_TEXT");
+        assertThat(readSource("webserv/rest/RestApplication.java"))
+                .doesNotContain("LoggingFeature", "LoggingFilter", "PAYLOAD_ANY", "PAYLOAD_TEXT");
     }
 
     @Test

@@ -33,9 +33,9 @@ import org.junit.jupiter.api.Test;
 import io.github.carlos_emr.carlos.test.base.CarlosSoapTestBase;
 
 /**
- * SOAP-level endpoint tests for {@link SystemInfoWs} using CXF local transport.
+ * SOAP-level endpoint tests for {@link SystemInfoWs} using Metro.
  *
- * <p>These tests verify the full CXF JAX-WS pipeline: SOAP envelope
+ * <p>These tests verify the full Metro JAX-WS pipeline: SOAP envelope
  * marshalling/unmarshalling, WSDL processing, and response serialization.
  * {@code SystemInfoWs} is the simplest SOAP service (no authentication
  * required in production) making it ideal as the first SOAP endpoint test.</p>

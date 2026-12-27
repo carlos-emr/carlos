@@ -3,43 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/RourkeExport2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 152,
     "lines": 89.23076923076923,
     "instructions": 91.66666666666667,
     "branches": 85.48387096774194,
-    "missedLines": [
-      305,
-      306,
-      307,
-      308,
-      309,
-      310,
-      311,
-      312,
-      325,
-      326,
-      353,
-      354,
-      364,
-      365,
-      4009,
-      4010,
-      4011,
-      4028,
-      4031,
-      4032,
-      4072
-    ],
-    "missedBranchLines": [
-      143,
-      232,
-      241,
-      379,
-      4022,
-      4027,
-      4030
-    ],
-    "executableLines": 147,
-    "sourceBlob": "2be8050b09f7ef92faac8a805aeb79a7377843bf"
+    "sourceBlob": "d2c19f95daed143a4b52c3fd789bc4843d1a6b2c"
   },
-  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+  "evidenceSha256": "8ebd2ab48861e6e56efc505efcf94ff38cb29a4e9a0fe7e9e4345ac8ddb38960"
 }

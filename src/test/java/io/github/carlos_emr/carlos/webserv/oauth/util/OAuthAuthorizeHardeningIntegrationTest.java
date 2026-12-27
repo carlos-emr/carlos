@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.webserv.oauth.OAuth1ExceptionMapper;
 import io.github.carlos_emr.carlos.webserv.oauth.RequestToken;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
-import jakarta.servlet.ServletConfig;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
@@ -55,11 +54,8 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import org.apache.catalina.startup.Tomcat;
-import org.apache.cxf.Bus;
-import org.apache.cxf.endpoint.Server;
-import org.apache.cxf.jaxrs.JAXRSServerFactoryBean;
-import org.apache.cxf.jaxrs.provider.FormEncodingProvider;
-import org.apache.cxf.transport.servlet.CXFNonSpringServlet;
+import io.github.carlos_emr.carlos.webserv.rest.RestApplication;
+import io.github.carlos_emr.carlos.webserv.rest.RestServlet;
 import org.apache.tomcat.util.descriptor.web.FilterDef;
 import org.apache.tomcat.util.descriptor.web.FilterMap;
 import org.junit.jupiter.api.AfterAll;
@@ -102,12 +98,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Live Tomcat 11 + CXF JAX-RS tests with {@link LoginFilter}, a configured token manager, and
+ * Live Tomcat 11 + Jersey JAX-RS tests with {@link LoginFilter}, a configured token manager, and
  * {@link ChartProgramContextFilter} for the
  * hardened {@code /ws/oauth/*} and {@code /ws/services/*} endpoints (issues #6677 / #6854).
  *
- * <p>Exercises the real CXF JAX-RS pipeline with {@link OAuthRequestGuardInInterceptor},
- * {@link OAuthInterceptor}, {@link FormEncodingProvider} ({@code formParamsMaxSize=8192}),
+ * <p>Exercises the real Jersey JAX-RS pipeline with {@link OAuthRequestGuardInInterceptor},
+ * {@link OAuthInterceptor}, the bounded form reader,
  * {@code maxFormParameterSize=8192}, {@code maxFormParameterCount=16}, and
  * {@link OAuth1ExceptionMapper} for:</p>
  * <ul>
@@ -117,7 +113,7 @@ import static org.mockito.Mockito.when;
  *   <li>Normal authenticated consent approval (200 with {@code oauth_verifier});</li>
  *   <li>Form-encoded {@code POST /ws/oauth/initiate}, {@code POST /ws/oauth/token}, and
  *       {@code POST /ws/services/*} (fixed-length and chunked) preserving body OAuth and form
- *       parameters end-to-end when {@link ChartProgramContextFilter} skips pre-CXF parsing.</li>
+ *       parameters end-to-end when {@link ChartProgramContextFilter} skips pre-Jersey parsing.</li>
  * </ul>
  *
  * @since 2026-12-06
@@ -136,9 +132,6 @@ class OAuthAuthorizeHardeningIntegrationTest {
     private static java.nio.file.Path baseDir;
     private static Tomcat tomcat;
     private static int port;
-    private static Bus serverBus;
-    private static Server oauthServer;
-    private static Server restServer;
     private static OscarOAuthDataProvider provider;
     private static ProviderDao providerDao;
     private static SecurityDao securityDao;
@@ -157,7 +150,7 @@ class OAuthAuthorizeHardeningIntegrationTest {
          * {@link HttpServletRequest#getParameter(String)}.
          *
          * @param note String form parameter bound by JAX-RS
-         * @param request HttpServletRequest the CXF-injected servlet request
+         * @param request HttpServletRequest the Jersey-injected servlet request
          * @return String combined echo of both views
          */
         @POST
@@ -216,58 +209,32 @@ class OAuthAuthorizeHardeningIntegrationTest {
         addFilter(context, "LoginFilter", loginFilter);
         addFilter(context, "ChartProgramContextFilter", new ChartProgramContextFilter());
 
-        CXFNonSpringServlet cxfServlet = new CXFNonSpringServlet() {
-            @Override
-            protected void loadBus(ServletConfig servletConfig) {
-                super.loadBus(servletConfig);
-                serverBus = getBus();
+        OAuth1ParamParser paramParser = new OAuth1ParamParser();
+        OAuth1SignatureVerifierImplementation verifier =
+                new OAuth1SignatureVerifierImplementation(provider);
 
-                OAuth1ParamParser paramParser = new OAuth1ParamParser();
-                OAuth1SignatureVerifierImplementation verifier =
-                        new OAuth1SignatureVerifierImplementation(provider);
+        OscarRequestTokenService initiateResource = new OscarRequestTokenService(provider, paramParser);
+        ReflectionTestUtils.setField(initiateResource, "verifier", verifier);
 
-                OscarRequestTokenService initiateResource = new OscarRequestTokenService(provider, paramParser);
-                ReflectionTestUtils.setField(initiateResource, "verifier", verifier);
+        AuthorizeResource authorizeResource = new AuthorizeResource(provider, providerDao, securityDao);
 
-                AuthorizeResource authorizeResource = new AuthorizeResource();
-                ReflectionTestUtils.setField(authorizeResource, "provider", provider);
-                ReflectionTestUtils.setField(authorizeResource, "providerDao", providerDao);
-                ReflectionTestUtils.setField(authorizeResource, "securityDao", securityDao);
+        AccessTokenResource tokenResource = new AccessTokenResource(provider, paramParser, verifier);
 
-                AccessTokenResource tokenResource = new AccessTokenResource(provider, paramParser, verifier);
+        var oauth = new RestApplication(List.of(initiateResource, authorizeResource, tokenResource),
+                List.of(new OAuth1ExceptionMapper()), List.of(new OAuthRequestGuardInInterceptor()));
+        Tomcat.addServlet(context, "oauth", new RestServlet(oauth)).setLoadOnStartup(1);
+        context.addServletMappingDecoded("/ws/oauth/*", "oauth");
 
-                FormEncodingProvider<Object> formProvider = new FormEncodingProvider<>();
-                formProvider.setFormParamsMaxSize(OAuthRequestGuardInInterceptor.MAX_BODY_BYTES);
+        OAuthInterceptor oauthInterceptor = new OAuthInterceptor();
+        ReflectionTestUtils.setField(oauthInterceptor, "oauthDataProvider", provider);
+        ReflectionTestUtils.setField(oauthInterceptor, "providerDao", providerDao);
+        ReflectionTestUtils.setField(oauthInterceptor, "accountLivenessResolver", accountLivenessResolver);
+        ReflectionTestUtils.setField(oauthInterceptor, "verifier", verifier);
 
-                JAXRSServerFactoryBean oauthFactory = new JAXRSServerFactoryBean();
-                oauthFactory.setBus(serverBus);
-                oauthFactory.setAddress("/oauth");
-                oauthFactory.setServiceBeans(List.of(initiateResource, authorizeResource, tokenResource));
-                oauthFactory.setInInterceptors(List.of(new OAuthRequestGuardInInterceptor()));
-                oauthFactory.setProviders(List.of(formProvider, new OAuth1ExceptionMapper()));
-                oauthFactory.setExtensionMappings(new java.util.LinkedHashMap<>(OAuthRequestGuardInInterceptor.MEDIA_TYPE_EXTENSIONS));
-                oauthFactory.setProperties(Map.of(
-                        "maxFormParameterSize", "8192",
-                        "maxFormParameterCount", "16"));
-                oauthServer = oauthFactory.create();
-
-                OAuthInterceptor oauthInterceptor = new OAuthInterceptor();
-                ReflectionTestUtils.setField(oauthInterceptor, "oauthDataProvider", provider);
-                ReflectionTestUtils.setField(oauthInterceptor, "providerDao", providerDao);
-                ReflectionTestUtils.setField(oauthInterceptor, "accountLivenessResolver", accountLivenessResolver);
-                ReflectionTestUtils.setField(oauthInterceptor, "verifier", verifier);
-
-                JAXRSServerFactoryBean restFactory = new JAXRSServerFactoryBean();
-                restFactory.setBus(serverBus);
-                restFactory.setAddress("/services");
-                restFactory.setServiceBean(new FormEchoService());
-                restFactory.setInInterceptors(List.of(oauthInterceptor));
-                restFactory.setProviders(List.of(new OAuth1ExceptionMapper()));
-                restServer = restFactory.create();
-            }
-        };
-        Tomcat.addServlet(context, "cxf", cxfServlet).setLoadOnStartup(1);
-        context.addServletMappingDecoded("/ws/*", "cxf");
+        var rest = new RestApplication(List.of(new FormEchoService()),
+                List.of(new OAuth1ExceptionMapper()), List.of(oauthInterceptor));
+        Tomcat.addServlet(context, "services", new RestServlet(rest)).setLoadOnStartup(1);
+        context.addServletMappingDecoded("/ws/services/*", "services");
 
         tomcat.start();
         port = tomcat.getConnector().getLocalPort();
@@ -286,15 +253,6 @@ class OAuthAuthorizeHardeningIntegrationTest {
 
     @AfterAll
     static void stopServer() throws Exception {
-        if (restServer != null) {
-            restServer.destroy();
-        }
-        if (oauthServer != null) {
-            oauthServer.destroy();
-        }
-        if (serverBus != null) {
-            serverBus.shutdown(true);
-        }
         if (tomcat != null) {
             try {
                 tomcat.stop();

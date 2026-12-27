@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestContext;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -37,9 +38,6 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriInfo;
 import jakarta.ws.rs.ext.Provider;
 
-import org.apache.cxf.message.Message;
-import org.apache.cxf.phase.PhaseInterceptorChain;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 import org.apache.logging.log4j.Logger;
 import org.owasp.csrfguard.CsrfGuard;
 import org.owasp.csrfguard.session.LogicalSession;
@@ -255,12 +253,7 @@ public final class RestCsrfRequestFilter implements ContainerRequestFilter {
         if (injectedRequest != null) {
             return injectedRequest;
         }
-        Message message = PhaseInterceptorChain.getCurrentMessage();
-        if (message == null) {
-            return null;
-        }
-        Object req = message.get(AbstractHTTPDestination.HTTP_REQUEST);
-        return req instanceof HttpServletRequest servletRequest ? servletRequest : null;
+        return RestRequestContext.current();
     }
 
     // FindSecBugs SERVLET_HEADER: CSRF defense reads Sec-Fetch-Site, Origin, Referer, and CSRF-TOKEN solely to reject cross-origin/unverified writes or compare against the session CsrfGuard token.

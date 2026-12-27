@@ -6,7 +6,7 @@ Each SOAP data service (ScheduleService, DemographicService, ...) checks a
 WS-Security UsernameToken on every call, and that token may carry the account's
 password, so every call is a password guess. Only /ws/LoginService used to be
 throttled, which left the same guess one URL away and unthrottled. These checks
-read the endpoints from spring_ws.xml, so a new SOAP endpoint that the nginx
+read the endpoints from web.xml, so a new SOAP endpoint that the nginx
 location does not name fails here.
 
 The data services are an integration's ordinary workload, so they get a zone
@@ -32,15 +32,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 SITE = ROOT / "debian" / "assets" / "nginx" / "carlos-emr.conf"
-SPRING_WS = ROOT / "src" / "main" / "resources" / "spring_ws.xml"
-
-JAXWS = "{http://cxf.apache.org/jaxws}"
+WEB_XML = ROOT / "src" / "main" / "webapp" / "WEB-INF" / "web.xml"
+WSDL_DIR = ROOT / "src" / "main" / "resources" / "wsdl" / "published"
 LIMITS = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-limits.conf"
 SITE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-site-http.conf"
 ONEID_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-oneid-http.conf"
 SMART_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-smart-http.conf"
 
-SOAP_AUTH_INTERCEPTOR = "authenticationInWSS4JInterceptor"
+SOAP_SERVLET = "io.github.carlos_emr.carlos.webserv.MetroSoapServlet"
 CREDENTIAL_ZONE = "zone=carlos_wsauth "
 SOAP_DATA_ZONE = "zone=carlos_wssoap "
 CREDENTIAL_PATHS = ("/carlos/ws/LoginService", "/carlos/ws/oauth/initiate",
@@ -77,20 +76,24 @@ def zone_keys():
 
 
 def soap_endpoints():
-    """(address, authenticated) for every jaxws:endpoint in spring_ws.xml."""
-    tree = ET.parse(SPRING_WS)
-    out = []
-    for endpoint in tree.getroot().iter(JAXWS + "endpoint"):
-        refs = [ref.get("bean") for ref in endpoint.iter() if ref.tag.endswith("ref")]
-        out.append((endpoint.get("address"), SOAP_AUTH_INTERCEPTOR in refs))
-    return out
+    """The data services require UsernameToken. Login issues it and SystemInfo is local only."""
+    root = ET.parse(WEB_XML).getroot()
+    names = {servlet.findtext("{*}servlet-name") for servlet in root.findall("{*}servlet")
+             if servlet.findtext("{*}servlet-class") == SOAP_SERVLET}
+    for mapping in root.findall("{*}servlet-mapping"):
+        if mapping.findtext("{*}servlet-name") in names:
+            for pattern in mapping.findall("{*}url-pattern"):
+                address = pattern.text.removeprefix("/ws")
+                yield address, address.rstrip("/") not in {"/LoginService", "/SystemInfoService"}
 
 
 class TestSoapAuthRateLimit(unittest.TestCase):
 
-    def test_spring_ws_declares_the_expected_soap_surface(self):
+    def test_web_xml_maps_both_paths_for_every_published_service(self):
         # Guards the parser: if it found nothing, every check below would pass vacuously.
         endpoints = dict(soap_endpoints())
+        expected = {"/" + wsdl.stem + suffix for wsdl in WSDL_DIR.glob("*.wsdl") for suffix in ("", "/")}
+        self.assertEqual(set(endpoints), expected)
         self.assertTrue(endpoints.get("/ScheduleService"))
         self.assertTrue(endpoints.get("/LabUploadService"))
         self.assertIn("/LoginService", endpoints)
