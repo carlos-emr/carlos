@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsStatementTimeouts;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import java.lang.reflect.InvocationTargetException;
@@ -84,9 +85,6 @@ public final class CdsExportStatementWaitReadSupport {
 
     /** MariaDB's own maximum for {@code max_statement_time}, in seconds. */
     static final int SERVER_MAXIMUM_SECONDS = 31_536_000;
-
-    /** MariaDB: the statement was ended by its own {@code max_statement_time}. */
-    private static final int ER_STATEMENT_TIMEOUT = 1969;
 
     /**
      * InnoDB, or the metadata lock: the statement waited its lock wait timeout for a lock and was
@@ -565,15 +563,7 @@ public final class CdsExportStatementWaitReadSupport {
 
     /** Whether the server ended the statement at its own deadline; the connection is intact. */
     static boolean expired(Throwable failure) {
-        var seen = new java.util.HashSet<Throwable>();
-        for (Throwable cause = failure; cause != null && seen.add(cause); cause = cause.getCause()) {
-            if (cause instanceof org.springframework.transaction.TransactionTimedOutException)
-                return false;
-            if (cause instanceof java.sql.SQLTimeoutException) return true;
-            if (cause instanceof SQLException sql && sql.getErrorCode() == ER_STATEMENT_TIMEOUT)
-                return true;
-        }
-        return false;
+        return CdsStatementTimeouts.expired(failure);
     }
 
     /**
