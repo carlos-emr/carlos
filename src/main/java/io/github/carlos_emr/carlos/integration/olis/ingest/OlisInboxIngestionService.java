@@ -806,7 +806,15 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
                 return null;
             }
             OlisNormalizedReport copy = reports.getFirst();
-            return bothFiled || OlisPatientIdentity.sameReportedPatient(copy.patient(), incoming.patient()) ? copy : null;
+            if (bothFiled) return copy;
+            if (!OlisPatientIdentity.sameReportedPatient(copy.patient(), incoming.patient())) return null;
+            // Before joining a version chain, check the unmatched copy against the other copy's
+            // chart. Duplicate delivery can link every unmatched version and file its measurements.
+            if (incomingDemo != null && incomingDemo > 0
+                    && patientResolver.namesAnotherPatient(incomingDemo, copy.patient())) return null;
+            if (existingDemo != null && existingDemo > 0
+                    && patientResolver.namesAnotherPatient(existingDemo, incoming.patient())) return null;
+            return copy;
         } catch (IllegalArgumentException | OlisParseException unreadable) {
             return null;
         }

@@ -1346,6 +1346,46 @@ class OlisInboxIngestionServiceUnitTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"BC, ON, false", "ON, ON, true"})
+    void shouldCheckStoredIssuerBeforeLinking_whenAnImportOmitsIt(String storedIssuer, String cardType, boolean same) {
+        String original = namedReport("", "").rawHl7Message();
+        var parser = new OlisHl7v251ResponseParser();
+        var stored = parser.parseSingleReport(original.replace("^^^ON^JHN", "^^^" + storedIssuer + "^JHN"));
+        int oldLab = service.ingestNormalizedReport(stored, null, "999998", "SYSTEM").labNumber();
+
+        var chart = new Demographic();
+        chart.setDemographicNo(420);
+        chart.setHin("9999999996");
+        chart.setHcType(cardType);
+        when(demographicDao.getDemographicById(420)).thenReturn(chart);
+        var imported = parser.parseSingleReport(original.replace("9999999996^^^ON^JHN", "9999-999-996^^^^JHN"));
+        var result = service.ingestNormalizedReport(imported, 420, "999997", "999997");
+
+        assertThat(result.priorVersionLabNumbers()).isEqualTo(same ? List.of(oldLab) : List.of());
+        assertThat(storedPatientRoutings).filteredOn(r -> r.getLabNo() == oldLab && r.getDemographicNo() > 0)
+                .hasSize(same ? 1 : 0);
+    }
+
+    @Test
+    void shouldKeepTheUnmatchedCopySeparate_whenTheFiledReportOmittedItsIssuer() {
+        String original = namedReport("", "").rawHl7Message();
+        var parser = new OlisHl7v251ResponseParser();
+        var chart = new Demographic();
+        chart.setDemographicNo(420);
+        chart.setHin("9999999996");
+        chart.setHcType("ON");
+        when(demographicDao.getDemographicById(420)).thenReturn(chart);
+        var filed = parser.parseSingleReport(original.replace("^^^ON^JHN", "^^^^JHN"));
+        service.ingestNormalizedReport(filed, 420, "999997", "999997");
+        var other = parser.parseSingleReport(original.replace("^^^ON^JHN", "^^^BC^JHN"));
+        var result = service.ingestNormalizedReport(other, null, "999998", "SYSTEM");
+
+        assertThat(result.priorVersionLabNumbers()).isEmpty();
+        assertThat(result.matchedDemographicNo()).isNull();
+        assertThat(other.searchResultKey()).isNotEqualTo(namedReport("", "").searchResultKey());
+    }
+
+    @ParameterizedTest
     @CsvSource({
             "PGN-NAMED-1, PGN-OTHER-1",
             "19800202, 19930503",

@@ -282,7 +282,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
                 OlisNormalizedReport effective = requestedOverride
                         ? parsed.withOverrideApplied(true)
                         : parsed.withOverrideApplied(false);
-                if (seenFingerprints.add(effective.contentFingerprint())) {
+                if (seenFingerprints.add(effective.searchResultKey())) {
                     reports.add(effective);
                 }
             }

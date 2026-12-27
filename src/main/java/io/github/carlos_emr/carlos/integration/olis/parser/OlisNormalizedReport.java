@@ -1014,6 +1014,11 @@ public record OlisNormalizedReport(
                 .map(Map.Entry::getKey).toList();
     }
 
+    /** Keep the issuer distinct while collecting search results, before any chart has been checked. */
+    public String searchResultKey() {
+        return patient.hinProvince() + "|" + contentFingerprint();
+    }
+
     /**
      * Computes a deterministic SHA-256 content fingerprint over the canonical clinical report
      * identity, status, requests, observations, and notes to guarantee idempotent deduplication

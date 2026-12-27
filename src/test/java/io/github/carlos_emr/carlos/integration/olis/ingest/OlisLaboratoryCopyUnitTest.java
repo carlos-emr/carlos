@@ -52,6 +52,31 @@ class OlisLaboratoryCopyUnitTest {
     }
 
     @Test
+    void shouldKeepUnitCaseForTextResults_whenTheFeedGivesOnlyTheOrderStatus() {
+        var lab = glucose(FIRST, "<5", SECOND, ">9");
+        var olis = glucose(FIRST, "<5", SECOND, ">9");
+        when(lab.getOBXResultStatus(0, 0)).thenReturn("");
+        when(lab.getOrderStatus()).thenReturn("F");
+        when(lab.getOBXUnits(0, 0)).thenReturn("mIU/mL");
+        when(olis.getOBXUnits(0, 0)).thenReturn("MIU/mL");
+
+        assertThat(OlisLaboratoryCopy.saysNothingNew(olis, lab)).isFalse();
+        when(olis.getOBXUnits(0, 0)).thenReturn("mIU/mL");
+        assertThat(OlisLaboratoryCopy.saysNothingNew(olis, lab)).isTrue();
+    }
+
+    @Test
+    void shouldKeepBothReports_whenOneHasAnExtraReadingInAnotherUnit() {
+        var lab = glucose(FIRST, "5", SECOND, "5");
+        var olis = glucose(FIRST, "5", SECOND, "5");
+        when(lab.getOBXCount(0)).thenReturn(1);
+        when(olis.getOBXUnits(0, 1)).thenReturn("Mmol/L");
+
+        assertThat(OlisLaboratoryCopy.saysNothingNew(olis, lab)).isFalse();
+        assertThat(OlisLaboratoryCopy.saysNothingNew(lab, olis)).isFalse();
+    }
+
+    @Test
     void shouldCompareSingleReadingTimes_whenBothAreKnown() {
         MessageHandler lab = glucose(FIRST, "5", SECOND, "9");
         MessageHandler olis = glucose(SECOND, "5", FIRST, "9");

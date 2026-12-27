@@ -257,7 +257,7 @@ public class OlisQueryGateway {
                         List.copyOf(warnings.values()), overrideAccepted, part.answer().errorCategory(),
                         reply == null ? List.of() : OlisHl7Answer.errorsOf(reply), transactionLogId);
             }
-            reply.reports().forEach(report -> reports.putIfAbsent(report.contentFingerprint(), report));
+            reply.reports().forEach(report -> reports.putIfAbsent(report.searchResultKey(), report));
             reply.consentWarnings().forEach(warning -> warnings.putIfAbsent(warning.code(), warning));
             String pointer = reply.continuationPointer();
             boolean complete = pointer == null || pointer.isBlank();

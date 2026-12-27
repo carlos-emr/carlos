@@ -93,6 +93,11 @@ public class OlisPatientResolver {
         return merges.chartsOf(chart);
     }
 
+    /** A second copy can omit a detail that contradicts the chart, such as the first copy's card issuer. */
+    boolean namesAnotherPatient(int chart, PatientSnapshot patient) {
+        return OlisPatientIdentity.compare(demographics.getDemographicById(chart), patient).namesAnotherPatient();
+    }
+
     /**
      * Tells why a report was not filed in the chart that holds its health number.
      *
