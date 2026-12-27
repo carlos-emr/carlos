@@ -9,10 +9,10 @@ import os
 import pwd
 import re
 import resource
+import shlex
 import signal
 import stat
 import subprocess
-import shlex
 import sys
 import tempfile
 import unittest
