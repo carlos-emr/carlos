@@ -141,6 +141,9 @@ public class SmartAdminService {
         boolean wasEnabled = config.isSmartEnabled();
         String previousBase = config.getFhirBaseUrl();
         boolean issuerChanged = !Objects.equals(previousBase, base);
+        if (wasEnabled == enabled && !issuerChanged) {
+            return;
+        }
 
         String actor = admin.getLoggedInProviderNo();
         config.setSmartEnabled(enabled);
@@ -156,17 +159,12 @@ public class SmartAdminService {
             }
         }
 
-        String auditEvent;
-        if (!wasEnabled && enabled) {
-            auditEvent = "SMART_PLATFORM_ENABLED";
-        } else if (wasEnabled && !enabled) {
-            auditEvent = "SMART_PLATFORM_DISABLED";
-        } else if (issuerChanged) {
-            auditEvent = "SMART_PLATFORM_ISSUER_UPDATED";
-        } else {
-            auditEvent = enabled ? "SMART_PLATFORM_ENABLED" : "SMART_PLATFORM_DISABLED";
+        if (wasEnabled != enabled) {
+            recordAuditAfterCommit(actor, enabled ? "SMART_PLATFORM_ENABLED" : "SMART_PLATFORM_DISABLED", null);
         }
-        recordAuditAfterCommit(actor, auditEvent, null);
+        if (issuerChanged) {
+            recordAuditAfterCommit(actor, "SMART_PLATFORM_ISSUER_UPDATED", null);
+        }
     }
 
     /**

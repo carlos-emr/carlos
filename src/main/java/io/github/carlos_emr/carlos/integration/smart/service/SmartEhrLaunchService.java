@@ -189,6 +189,10 @@ public class SmartEhrLaunchService {
             throw new SmartProtocolException(403, "access_denied", "Clinician lacks chart authorization for patient");
         }
 
+        // A client identifier is an exact binding. Truncation could select a different registration.
+        if (clientId != null && clientId.trim().length() > 128) {
+            throw new SmartProtocolException(400, "invalid_request", "Invalid SMART client identifier");
+        }
         String boundClientId = trimToNull(clientId, 128);
         if (boundClientId != null && clientDao != null) {
             boolean enabledClient = clientDao.findByClientId(boundClientId)

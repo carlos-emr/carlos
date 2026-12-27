@@ -1059,6 +1059,58 @@ class SmartSecurityAuditRemediationUnitTest {
     }
 
     @Test
+    void shouldPageOnlyPermittedProviders_whenSearchingPractitionersAndRoles() {
+        ProviderDao providers = mock(ProviderDao.class);
+        Provider self = buildProvider("999998", "1", "FAKE-Self");
+        Provider primary = buildProvider("999997", "1", "FAKE-Primary");
+        Provider other = buildProvider("999996", "1", "FAKE-Other");
+        when(providers.getProvider("999998")).thenReturn(self);
+        when(providers.getProvider("999997")).thenReturn(primary);
+        when(providers.getProvider("999996")).thenReturn(other);
+        DemographicDao patients = mock(DemographicDao.class);
+        Demographic patient = buildDemo(1001, "FAKE-Pat", "9991112222", "BC", "AC");
+        patient.setProviderNo("999997");
+        when(patients.getDemographicById(1001)).thenReturn(patient);
+        SecurityInfoManager sec = mock(SecurityInfoManager.class);
+        when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
+        FhirR4RestService rest = new FhirR4RestService(
+                new FhirR4ResourcePolicy(new SmartFeatureAvailability(() -> "BC")),
+                patients, providers, mock(DocumentDao.class), mock(CtlDocumentDao.class), mock(ClinicDAO.class), sec, null);
+        var chart = new SmartAuthorizationService.SmartPrincipal(
+                "g-chart", CLIENT_ID, "999998", 42, 1001, null, null,
+                "patient/Practitioner.rs patient/PractitionerRole.rs", null, SmartLaunchContext.AUTH_METHOD_NATIVE_MFA);
+        Bundle page = rest.searchResources(chart, "Practitioner", Map.of("_count", "1"), BASE_FHIR_URL, "chart");
+        assertThat(page.getTotal()).isEqualTo(2);
+        assertThat(page.getEntry()).extracting(e -> e.getResource().getIdElement().getIdPart()).containsExactly("999998");
+        assertThat(page.getLink("next").getUrl()).contains("_offset=1");
+        assertThat(rest.searchResources(chart, "PractitionerRole", Map.of("_offset", "1"), BASE_FHIR_URL, "roles", true)
+                .getEntry()).extracting(e -> e.getResource().getIdElement().getIdPart()).containsExactly("pr-999997");
+        assertThat(rest.searchResources(chart, "Practitioner", Map.of("_id", "999996"), BASE_FHIR_URL, "other")
+                .getEntry()).isEmpty();
+        assertThat(rest.searchResources(chart, "PractitionerRole", Map.of("practitioner", "Practitioner/999998"),
+                BASE_FHIR_URL, "self").getTotal()).isEqualTo(1);
+        primary.setStatus("0");
+        assertThat(rest.searchResources(chart, "Practitioner", Map.of(), BASE_FHIR_URL, "inactive").getTotal()).isOne();
+        when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(false);
+        assertThat(rest.searchResources(chart, "Practitioner", Map.of(), BASE_FHIR_URL, "locked").getEntry()).isEmpty();
+
+        var user = new SmartAuthorizationService.SmartPrincipal(
+                "g-user", CLIENT_ID, "999998", 42, 1001, null, null,
+                "user/Practitioner.rs", null, SmartLaunchContext.AUTH_METHOD_NATIVE_MFA);
+        assertThat(rest.searchResources(user, "Practitioner", Map.of(), BASE_FHIR_URL, "denied").getEntry()).isEmpty();
+        verify(providers, never()).getActiveProviders(true);
+        when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
+        when(providers.getActiveProviders(true)).thenReturn(List.of(self, other, buildProvider("-1", "1", "FAKE-System")));
+        assertThat(rest.searchResources(user, "Practitioner", Map.of(), BASE_FHIR_URL, "directory").getEntry())
+                .extracting(e -> e.getResource().getIdElement().getIdPart()).containsExactly("999996", "999998");
+        assertThat(rest.searchResources(user, "Practitioner", Map.of("_id", ""), BASE_FHIR_URL, "blank")
+                .getEntry()).isEmpty();
+        assertThatThrownBy(() -> rest.searchResources(user, "Practitioner", Map.of("unsupported", "x"),
+                BASE_FHIR_URL, "unknown")).isInstanceOf(SmartProtocolException.class);
+    }
+
+    @Test
     void shouldRejectLikeWildcardsFilterMergedPatientsAndEnforceProgramDomain_onPatientSearch() {
         SmartFeatureAvailability bcAvail = new SmartFeatureAvailability(() -> "BC");
         FhirR4ResourcePolicy policy = new FhirR4ResourcePolicy(bcAvail);
@@ -1209,6 +1261,10 @@ class SmartSecurityAuditRemediationUnitTest {
                 mock(SmartDirectOneIdVerifier.class), new SmartOriginValidator(), sec, null, FIXED_CLOCK);
 
         LoggedInInfo staff = fakeClinician(42, "999998");
+        assertThatThrownBy(() -> launchSvc.createEhrLaunch(
+                staff, 1001, null, null, null, "corr-long-id", "a".repeat(129)))
+                .isInstanceOf(SmartProtocolException.class)
+                .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(400));
         var boundLaunch = launchSvc.createEhrLaunch(staff, 1001, null, null, null, "corr-m7", CLIENT_ID);
         String challenge = s256("FAKE-m7-pkce-verifier-012345678901234567890123456789");
 
@@ -1371,6 +1427,40 @@ class SmartSecurityAuditRemediationUnitTest {
         // M-9: RuntimeException inside cleanup is contained (never propagates to scheduler thread).
         when(jtiDao.deleteExpiredBeforeBatch(NOW, 500)).thenThrow(new IllegalStateException("simulated DB blip"));
         expiry.removeExpired();
+    }
+
+    @Test
+    void shouldAuditOnlyCommittedChanges_whenSavingPlatformSettings() {
+        SmartPlatformConfigDao configs = mock(SmartPlatformConfigDao.class);
+        SmartPlatformConfig config = new SmartPlatformConfig();
+        config.setSmartEnabled(true);
+        config.setFhirBaseUrl(BASE_FHIR_URL);
+        when(configs.findSingletonForUpdate()).thenReturn(Optional.of(config));
+        SmartAuditService audit = mock(SmartAuditService.class);
+        SecurityInfoManager sec = mock(SecurityInfoManager.class);
+        LoggedInInfo admin = fakeClinician(42, "999998");
+        when(sec.hasPrivilege(admin, SmartPrivileges.SMART_ADMIN, "w", null)).thenReturn(true);
+        SmartAdminService service = new SmartAdminService(configs, mock(SmartClientDao.class),
+                mock(SmartSigningKeyDao.class), mock(SmartKeyEnvelopeService.class),
+                new SmartOriginValidator(), sec, audit, FIXED_CLOCK);
+        service.savePlatformConfig(admin, true, BASE_FHIR_URL + "/");
+        verifyNoInteractions(audit);
+        assertThat(config.getLastUpdateDate()).isNull();
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.savePlatformConfig(admin, false, null);
+            for (TransactionSynchronization sync : TransactionSynchronizationManager.getSynchronizations()) {
+                sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
+            }
+            verifyNoInteractions(audit);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        service.savePlatformConfig(admin, true, BASE_FHIR_URL);
+        verify(audit).record("999998", null, "SMART_PLATFORM_ENABLED", "ADMIN", null, "SUCCESS", null, null);
+        verify(audit).record("999998", null, "SMART_PLATFORM_ISSUER_UPDATED", "ADMIN", null, "SUCCESS", null, null);
     }
 
     @Test

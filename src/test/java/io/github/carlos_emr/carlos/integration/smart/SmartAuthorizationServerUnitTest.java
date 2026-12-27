@@ -445,6 +445,7 @@ class SmartAuthorizationServerUnitTest {
             org.apache.struts2.ServletActionContext.setResponse(denied);
             action.execute();
             assertThat(denied.getStatus()).isEqualTo(403);
+            verify(securityInfoManager).hasPrivilege(staff, SmartPrivileges.DEMOGRAPHIC, "r", (String) null);
             assertThat(launchesByHash).isEmpty();
             request.getSession().setAttribute(
                     io.github.carlos_emr.carlos.mobile.MobileBrowser.class.getName() + ".verifiedLogin", 42);

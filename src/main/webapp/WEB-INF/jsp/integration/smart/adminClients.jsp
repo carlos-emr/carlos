@@ -25,6 +25,9 @@
   Rendered by ViewSmartClients2Action with request attributes smartAdminLocale, smartClients,
   smartSigningKeys, smartConfig, and canWriteSmart. All mutations POST to CSRF-protected
   /admin/smart/* endpoints requiring _admin.smart w.
+  The settings form posts smartEnabled (unchecked means disabled) and fhirBaseUrl
+  (canonical HTTPS issuer, required when enabled). Disabling SMART or changing the
+  active issuer invalidates pending launches and revokes existing grants.
   @since 2026-12-21
 --%>
 <%@ page contentType="text/html; charset=UTF-8" session="false" %>

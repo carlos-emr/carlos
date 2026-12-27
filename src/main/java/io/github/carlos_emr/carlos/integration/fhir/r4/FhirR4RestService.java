@@ -60,6 +60,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -428,10 +429,16 @@ public class FhirR4RestService {
                             principal, scopeCtx, safeParams, offset, count, op, correlationId, pendingAudits);
                     case "DocumentReference" -> searchDocumentReferencesPage(
                             principal, scopeCtx, safeParams, offset, count, op, correlationId, pendingAudits);
-                    case "Practitioner" -> searchPractitionersPage(
-                            principal, scopeCtx, safeParams, offset, count, op, correlationId, pendingAudits);
-                    case "PractitionerRole" -> searchPractitionerRolesPage(
-                            principal, scopeCtx, safeParams, offset, count, op, correlationId, pendingAudits);
+                    case "Practitioner", "PractitionerRole" -> {
+                        boolean roles = "PractitionerRole".equals(resourceType);
+                        int before = pendingAudits.size();
+                        List<Provider> providers = searchProviders(
+                                principal, scopeCtx, safeParams, op, correlationId, roles, pendingAudits);
+                        if (providers.isEmpty() && pendingAudits.size() > before) {
+                            yield emptyDeniedPage();
+                        }
+                        yield providerPage(providers, roles, offset, count);
+                    }
                     case "Organization" -> slicePage(searchOrganizations(safeParams), offset, count);
                     case "Location" -> slicePage(searchLocations(safeParams), offset, count);
                     case "HealthcareService" -> slicePage(searchHealthcareServices(safeParams), offset, count);
@@ -1481,69 +1488,90 @@ public class FhirR4RestService {
         return List.of(FhirR4RestResourceMapper.toFhirHealthcareService(clinic));
     }
 
-    private SearchPage searchPractitionersPage(
+    private List<Provider> searchProviders(
             SmartAuthorizationService.SmartPrincipal principal,
             ScopeContext scopeCtx,
             Map<String, String> params,
-            int offset,
-            int count,
             String op,
             String correlationId,
+            boolean roles,
             List<SmartAuditService.AuditEntry> pendingAudits) {
         if (providerDao == null) {
-            return new SearchPage(List.of(), 0, Set.of(), false);
+            return List.of();
         }
-        String id = params.get(PARAM_ID);
-        if (id != null && !id.isBlank()) {
-            String trimmed = id.trim();
-            if (!trimmed.matches(ID_REGEX) || trimmed.startsWith("-")) {
-                return new SearchPage(List.of(), 0, Set.of(), false);
-            }
-            Provider p = providerDao.getProvider(trimmed);
-            if (p != null) {
-                int beforeAudits = pendingAudits.size();
-                if (isPractitionerAllowed(principal, scopeCtx, p, op, correlationId, pendingAudits)) {
-                    return slicePage(List.of(ClinicalResourceMapper.toFhirPractitioner(p, policy.isOntario())),
-                            offset, count);
-                }
-                if (pendingAudits.size() > beforeAudits) {
-                    return emptyDeniedPage();
-                }
-            }
+        String selector = roles ? "practitioner" : PARAM_ID;
+        Set<String> supported = Set.of(selector, "_count", "_offset", "_format", "_pretty");
+        if (!supported.containsAll(params.keySet())) {
+            throw new SmartProtocolException(400, "invalid_request", "Unsupported practitioner search parameter");
         }
-        return new SearchPage(List.of(), 0, Set.of(), false);
+        if (!params.containsKey(selector)) {
+            return activeDirectory(principal, scopeCtx, op, correlationId, pendingAudits);
+        }
+        String id = Objects.toString(params.get(selector), "").trim();
+        if (roles && id.contains("/")) {
+            int slash = id.lastIndexOf('/');
+            String prefix = id.substring(0, slash);
+            if (!"Practitioner".equals(prefix) && !prefix.endsWith("/Practitioner")) {
+                return List.of();
+            }
+            id = id.substring(slash + 1);
+        }
+        if (!isClinicalProviderId(id)) {
+            return List.of();
+        }
+        Provider provider = providerDao.getProvider(id);
+        return provider != null && isPractitionerAllowed(principal, scopeCtx, provider, op, correlationId, pendingAudits)
+                ? List.of(provider) : List.of();
     }
 
-    private SearchPage searchPractitionerRolesPage(
+    private SearchPage providerPage(List<Provider> providers, boolean roles, int offset, int count) {
+        int start = Math.min(offset, providers.size());
+        List<Resource> entries = new ArrayList<>();
+        for (Provider provider : providers.subList(start, Math.min(start + count, providers.size()))) {
+            entries.add(roles ? ClinicalResourceMapper.toFhirPractitionerRole(provider)
+                    : ClinicalResourceMapper.toFhirPractitioner(provider, policy.isOntario()));
+        }
+        return new SearchPage(entries, providers.size(), Set.of(), false);
+    }
+
+    private static boolean isClinicalProviderId(String id) {
+        return id != null && !id.startsWith("-") && id.matches(ID_REGEX);
+    }
+
+    // Restrict candidates before computing the total or applying page offsets.
+    private List<Provider> activeDirectory(
             SmartAuthorizationService.SmartPrincipal principal,
             ScopeContext scopeCtx,
-            Map<String, String> params,
-            int offset,
-            int count,
             String op,
             String correlationId,
             List<SmartAuditService.AuditEntry> pendingAudits) {
-        if (providerDao == null) {
-            return new SearchPage(List.of(), 0, Set.of(), false);
-        }
-        String prac = params.get("practitioner");
-        if (prac != null && !prac.isBlank()) {
-            String provNo = prac.contains("/") ? prac.substring(prac.lastIndexOf('/') + 1).trim() : prac.trim();
-            if (!provNo.matches(ID_REGEX) || provNo.startsWith("-")) {
-                return new SearchPage(List.of(), 0, Set.of(), false);
+        if (scopeCtx.patientScopedOnly()) {
+            int patientId = requireBoundPatient(principal, op, correlationId, pendingAudits);
+            if (!isUserChartAuthorized(principal, patientId)) {
+                queueAudit(pendingAudits, principal, patientId, op, OUTCOME_DENIED, correlationId, "CHART_ACCESS_DENIED");
+                return List.of();
             }
-            Provider p = providerDao.getProvider(provNo);
-            if (p != null) {
-                int beforeAudits = pendingAudits.size();
-                if (isPractitionerAllowed(principal, scopeCtx, p, op, correlationId, pendingAudits)) {
-                    return slicePage(List.of(ClinicalResourceMapper.toFhirPractitionerRole(p)), offset, count);
-                }
-                if (pendingAudits.size() > beforeAudits) {
-                    return emptyDeniedPage();
-                }
+            Set<String> ids = new LinkedHashSet<>();
+            ids.add(principal.providerNo());
+            Demographic patient = demographicDao != null ? demographicDao.getDemographicById(patientId) : null;
+            if (patient != null && !isMergedDemographic(patient)) {
+                ids.add(patient.getProviderNo());
             }
+            return ids.stream().filter(FhirR4RestService::isClinicalProviderId)
+                    .map(providerDao::getProvider)
+                    .filter(ClinicalResourceMapper::isProviderActive)
+                    .toList();
         }
-        return new SearchPage(List.of(), 0, Set.of(), false);
+        LoggedInInfo staff = buildSyntheticLoggedInInfo(principal);
+        if (staff == null || securityInfoManager == null
+                || !securityInfoManager.hasPrivilege(staff, SmartPrivileges.DEMOGRAPHIC, "r", (String) null)) {
+            queueAudit(pendingAudits, principal, null, op, OUTCOME_DENIED, correlationId, "PRACTITIONER_ACCESS_DENIED");
+            return List.of();
+        }
+        return providerDao.getActiveProviders(true).stream()
+                .filter(provider -> isClinicalProviderId(provider.getProviderNo()))
+                .sorted(Comparator.comparing(Provider::getProviderNo))
+                .toList();
     }
 
     private record ScopeContext(boolean patientAllowed, boolean userAllowed) {
