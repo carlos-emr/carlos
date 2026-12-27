@@ -138,8 +138,10 @@
             <%@ include file="SideLinksNoEditFavorites2.jsp"%><!-- <td></td>Side Bar File --->
             <%
                 // The merged list governs NKDA. Only this chart's own rows can be amended here.
-                CarlosRxAllergyStatus allergyStatus = CarlosRxAllergyStatus.from(allergies);
                 int ownerNo = patient.getDemographicNo();
+                Allergy[] reviewEntries = io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.forReview(
+                        LoggedInInfo.getLoggedInInfoFromSession(request), ownerNo, allergies);
+                CarlosRxAllergyStatus allergyStatus = CarlosRxAllergyStatus.from(reviewEntries);
                 CarlosRxAllergyStatus localStatus = CarlosRxAllergyStatus.from(java.util.Arrays.stream(allergies)
                         .filter(entry -> entry.getDemographicNo() == ownerNo).toArray(Allergy[]::new));
             %>
@@ -172,7 +174,7 @@
                                                                data-nkda-id="<carlos:encode value='<%= String.valueOf(localStatus.nkdaId()) %>' context="htmlAttribute"/>"
                                                                data-nkda-count="<carlos:encode value='<%= String.valueOf(localStatus.nkdaCount()) %>' context="htmlAttribute"/>"
                                                                data-nkda-conflict="<carlos:encode value='<%= String.valueOf(isNKDA && !allergyStatus.canRecordNkda(editing ? Integer.valueOf(allergyToArchive) : null)) %>' context="htmlAttribute"/>">
-                            <% for (Allergy linked : allergies) {
+                            <% for (Allergy linked : reviewEntries) {
                                 if (linked.getDemographicNo() != ownerNo && CarlosRxAllergyStatus.isNkda(linked)) { %>
                                 <p class="caution"><fmt:message key="carlosrx.linkedNkda"/>
                                     <a target="_blank" rel="noopener" href="${pageContext.request.contextPath}/rx/showAllergy?demographicNo=<carlos:encode value='<%= String.valueOf(linked.getDemographicNo()) %>' context="uriComponent"/>&amp;view=All"><fmt:message key="carlosrx.reviewOwner"/></a>

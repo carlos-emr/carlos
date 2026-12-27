@@ -13,6 +13,7 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -207,6 +208,35 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         verify(mockRxPatient).addAllergy(any(), any());
         verify(mockRxPatient, never()).amendActiveAllergy(any(), any(), anyInt());
         assertThat(linked.getArchived()).isFalse();
+    }
+
+    @Test
+    void shouldIncludeNestedChartInReviewAndRefuseConflictingNkdaUnderPrimaryLock() throws Exception {
+        var patients = openCarlosRx();
+        when(patients.findForUpdate(123)).thenReturn(new Demographic());
+        when(patients.getMergedDemographics(123)).thenReturn(java.util.List.of(456));
+        var merges = mock(DemographicMergeResolver.class);
+        when(merges.findHead(123)).thenReturn(123);
+        when(merges.getTail(123)).thenReturn(new java.util.ArrayList<>(java.util.List.of("456", "789")));
+        registerMock(DemographicMergeResolver.class, merges);
+        var allergies = mock(AllergyDao.class);
+        registerMock(AllergyDao.class, allergies);
+        var drug = new Allergy();
+        drug.setDemographicNo(789);
+        drug.setTypeCode(14);
+        when(allergies.findActiveAllergies(789)).thenReturn(java.util.List.of(drug));
+        mockRequest.setParameter("type", "0");
+        mockRequest.setParameter("name", "No Known Drug Allergies");
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(409);
+        var order = org.mockito.Mockito.inOrder(patients, allergies);
+        order.verify(patients).findForUpdate(123);
+        order.verify(allergies).findActiveAllergies(789);
+        verify(mockRxPatient, never()).addAllergy(any(), any());
+        verify(allergies, never()).findActiveAllergies(456);
+        assertThat(CarlosRxAllergyWrite.forReview(mockLoggedInInfo, 123, new Allergy[0])).containsExactly(drug);
+        when(merges.findHead(123)).thenReturn(null);
+        assertThat(CarlosRxAllergyWrite.forReview(mockLoggedInInfo, 123, new Allergy[0])).isEmpty();
     }
 
     @Test

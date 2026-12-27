@@ -24,19 +24,20 @@ package io.github.carlos_emr.carlos.carlosrx;
 
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.commn.model.Allergy;
-import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.function.BooleanSupplier;
-import java.util.stream.Stream;
 
 /** Both Rx interfaces share the patient record and must check NKDA under the same lock. */
 public final class CarlosRxAllergyWrite {
@@ -61,19 +62,38 @@ public final class CarlosRxAllergyWrite {
                     || !primary.equals(merges.findHead(owner))) {
                 return false;
             }
-            Stream<Allergy> active = Arrays.stream(patient.getActiveAllergies());
-            if (primary != owner) {
-                // A child's list omits the primary and siblings. Check their merged view
-                // without changing the write target or permitting cross-chart amendments.
-                RxRequestedPatientAccess.requirePatient(SpringUtils.getBean(SecurityInfoManager.class),
-                        caller, primary, "_allergy", "r");
-                active = Stream.concat(active, SpringUtils.getBean(AllergyDao.class)
-                        .findActiveAllergies(primary).stream().filter(entry -> entry.getDemographicNo() != owner));
-            }
-            Allergy[] remaining = active
+            Allergy[] active = includeLinkedCharts(caller, owner, primary, merges, patient.getActiveAllergies());
+            Allergy[] remaining = Arrays.stream(active)
                     .filter(entry -> replacing == null || !replacing.equals(entry.getId()))
                     .toArray(Allergy[]::new);
             return CarlosRxAllergyStatus.from(remaining).canReactivate(incoming) && write.getAsBoolean();
         }));
+    }
+
+    /** Expand the authorized owner's list for the reaction form, including legacy nested merges. */
+    public static Allergy[] forReview(LoggedInInfo caller, int owner, Allergy[] visible) {
+        var merges = SpringUtils.getBean(DemographicMergeResolver.class);
+        Integer primary = merges.findHead(owner);
+        // An invalid merge cannot supply review links. The write check refuses such a graph.
+        return primary == null ? visible : includeLinkedCharts(caller, owner, primary, merges, visible);
+    }
+
+    private static Allergy[] includeLinkedCharts(LoggedInInfo caller, int owner, int primary,
+                                                  DemographicMergeResolver merges, Allergy[] visible) {
+        // The normal allergy query already includes the owner's immediate children, but
+        // does not recurse. Read each remaining chart's own rows once, never its duplicates.
+        var additional = new LinkedHashSet<Integer>();
+        additional.add(primary);
+        for (String child : merges.getTail(primary)) additional.add(Integer.valueOf(child));
+        additional.remove(owner);
+        additional.removeAll(SpringUtils.getBean(DemographicDao.class).getMergedDemographics(owner));
+        var entries = new ArrayList<>(Arrays.asList(visible));
+        for (int chart : additional) {
+            RxRequestedPatientAccess.requirePatient(SpringUtils.getBean(SecurityInfoManager.class),
+                    caller, chart, "_allergy", "r");
+            SpringUtils.getBean(AllergyDao.class).findActiveAllergies(chart).stream()
+                    .filter(entry -> entry.getDemographicNo() == chart).forEach(entries::add);
+        }
+        return entries.toArray(Allergy[]::new);
     }
 }
