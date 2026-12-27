@@ -601,3 +601,32 @@ test('Reset preserves renewals selected while its request was pending', () => {
     assert.equal(state.selectedReRxIDs.size, 0);
     assert.deepEqual(boxes.map(box => box.checked), [false, false]);
 });
+
+test('profile print drops archived renewal sources on save and receipt recovery', () => {
+    for (const result of ['success', 'RX_ALREADY_SAVED', 'RX_SAVED_EARLIER_VERSION']) {
+        const card = {dataset: {drugRefId: '31'}};
+        const saved = {scriptId: 99, draftRevisions: {42: 'saved'}, error: result};
+        let url;
+        const state = {
+            selectedReRxIDs: new Set(), ctx: '', jsMsg: {}, alert() {},
+            document: {
+                querySelectorAll: () => [card],
+                getElementById: id => id === 'set_42' ? card : {elements: {namedItem: () => ({})}}
+            },
+            refreshDrugProfile() {}, popForm2() {}, popupWindow(h, w, target) { url = target; }
+        };
+        vm.runInNewContext(printProfile
+            + page.slice(page.indexOf('function openSavedPrescriptionPreview('), page.indexOf('function popForm2('))
+            + page.slice(page.indexOf('var RX_SAVE_PRE_WRITE_ERRORS'), page.indexOf('function reportRefusedSave('))
+            + page.slice(page.indexOf('function reportRefusedSave('), page.indexOf('\n    }', page.indexOf('function reportRefusedSave(')) + 6), state);
+        state.printDrugProfile();
+        assert.match(url, /ids=31$/);
+        state.showRxRecoveryNotice = () => {};
+        if (result === 'success') state.openSavedPrescriptionPreview({responseText: JSON.stringify(saved)});
+        else state.reportRefusedSave({status: 409, responseJSON: saved});
+        state.printDrugProfile();
+        assert.equal(url, '/carlosrx/ViewPrintDrugProfile2', result);
+    }
+    assert.match(fs.readFileSync(path.join(web, 'WEB-INF/jsp/carlosrx/prescribe.jsp'), 'utf8'),
+        /rx\.getDrugId\(\) > 0 \? 0 : rx\.getDrugReferenceId\(\)/);
+});

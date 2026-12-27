@@ -163,8 +163,8 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
          String priorRxProtocol	= rx.getPriorRxProtocol()!=null ? rx.getPriorRxProtocol() : "";
          */
          String drugForm		= rx.getDrugForm();
-         //remove from the rerx list
-         int DrugReferenceId = rx.getDrugReferenceId();
+         // A correction card has already replaced its renewal source.
+         int DrugReferenceId = rx.getDrugId() > 0 ? 0 : rx.getDrugReferenceId();
 
          if( ATCcode == null || ATCcode.trim().length() == 0 ) {
              ATCcode = "";

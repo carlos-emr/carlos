@@ -695,6 +695,14 @@ function renderRxStage() {
         return ids;
     }
 
+    function retireSavedRenewals() {
+        // The saved rows replace these sources. Cards retained for corrections must
+        // not select the archived doses when printing or refreshing the profile.
+        for (const card of document.querySelectorAll('#rxText fieldset[data-drug-ref-id]')) {
+            card.dataset.drugRefId = '0';
+        }
+    }
+
     function printDrugProfile() {
         const ids = new Set([...selectedReRxIDs, ...stagedRenewals()]);
         const query = ids.size ? '?ids=' + Array.from(ids).join(',') : '';
@@ -2099,6 +2107,7 @@ function openSavedPrescriptionPreview(transport) {
         reportRefusedSave(transport);
         return;
     }
+    retireSavedRenewals();
     refreshDrugProfile();
     // Only the window whose save succeeded receives the new card versions. Another window's
     // stale form remains invalid; Edit Rx in this window can submit its acknowledged version.
@@ -3515,6 +3524,7 @@ function retryRxCalculation(button) {
             var editedSinceSaved = transport.responseJSON.error === 'RX_SAVED_EARLIER_VERSION';
             alert(editedSinceSaved ? jsMsg.earlierVersionSaved : jsMsg.alreadySaved);
             rxSaveNeedsReconciliation = false;
+            retireSavedRenewals();
             refreshDrugProfile();
             if (editedSinceSaved) {
                 // The edited cards stay on screen to read from; they cannot be saved from here.
