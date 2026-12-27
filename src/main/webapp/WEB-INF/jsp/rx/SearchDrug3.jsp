@@ -2409,6 +2409,7 @@ function popForm2(scriptId, saveAndPrint){
     });
 
     function updateCurrentInteractions() {
+        if (afterRxChecks && countStagedMedications() === 0) afterRxChecks.clearNotice();
         rxInteractionCheck.schedule();
     }
 

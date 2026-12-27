@@ -35,7 +35,11 @@
             for (const button of saveButtons) button.disabled = value;
         }
 
+        afterChecks.clearNotice = () => message('');
         function message(state) {
+            // A reset can empty the pad before the last asynchronous callback arrives.
+            const stage = form.ownerDocument.getElementById('rxText');
+            if (stage && !stage.querySelector('input[name^="drugName_"]')) state = '';
             notice.dataset.state = state;
             notice.textContent = notice.dataset[state] || '';
             notice.hidden = !state;
