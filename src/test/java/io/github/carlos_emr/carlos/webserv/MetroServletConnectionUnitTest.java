@@ -29,7 +29,6 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -37,9 +36,7 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 class MetroServletConnectionUnitTest {
 
-    @Test
-    void shouldExposeServletPropertiesHeadersAndMetadata_whenCreatedFromHttpRequest() throws Exception {
-        var context = new MockServletContext();
+    private static MockHttpServletRequest sampleRequest(Principal principal) {
         var request = new MockHttpServletRequest("POST", "/carlos/ws/LoginService");
         request.setContextPath("/carlos");
         request.setServletPath("/ws/LoginService");
@@ -53,15 +50,21 @@ class MetroServletConnectionUnitTest {
         request.addHeader("X-Custom", "first");
         request.addHeader("x-custom", "second");
         request.setAttribute("carlos.attr", "present");
-        Principal principal = () -> "doctor-1";
         request.setUserPrincipal(principal);
         request.addUserRole("clinician");
         request.setContent("payload".getBytes(StandardCharsets.UTF_8));
+        return request;
+    }
+
+    @Test
+    void shouldExposeServletRequestMetadataAndInputStream_whenCreatedFromHttpRequest() throws Exception {
+        var context = new MockServletContext();
+        Principal principal = () -> "doctor-1";
+        var request = sampleRequest(principal);
         var response = new MockHttpServletResponse();
 
         var connection = new MetroServletConnection(null, context, request, response);
 
-        assertThat(connection.getWebServiceContextDelegate()).isSameAs(connection);
         assertThat(connection.getRequestHeaders().get("X-Custom")).containsExactly("first", "second");
         assertThat(connection.getRequestHeaderNames()).contains("X-Custom");
         assertThat(connection.getRequestHeaderValues("x-custom")).containsExactly("first", "second");
@@ -78,6 +81,23 @@ class MetroServletConnectionUnitTest {
         assertThat(connection.isSecure()).isTrue();
         assertThat(connection.getProtocol()).isEqualTo("HTTP/1.1");
         assertThat(connection.getRequestAttribute("carlos.attr")).isEqualTo("present");
+        assertThat(connection.getRequestURL()).isEqualTo("https://clinic.example:8443/carlos/ws/LoginService");
+
+        var input = connection.getInput();
+        assertThat(connection.getInput()).isSameAs(input);
+        assertThat(new String(input.readAllBytes(), StandardCharsets.UTF_8)).isEqualTo("payload");
+    }
+
+    @Test
+    void shouldExposePropertySetMappingsAndSecurityContext_whenCreatedFromHttpRequest() {
+        var context = new MockServletContext();
+        Principal principal = () -> "doctor-1";
+        var request = sampleRequest(principal);
+        var response = new MockHttpServletResponse();
+
+        var connection = new MetroServletConnection(null, context, request, response);
+
+        assertThat(connection.getWebServiceContextDelegate()).isSameAs(connection);
         assertThat(connection.getUserPrincipal()).isSameAs(principal);
         assertThat(connection.getUserPrincipal(new Packet())).isSameAs(principal);
         assertThat(connection.isUserInRole("clinician")).isTrue();
@@ -85,7 +105,6 @@ class MetroServletConnectionUnitTest {
         assertThat(connection.getContext()).isSameAs(context);
         assertThat(connection.getRequest()).isSameAs(request);
         assertThat(connection.getResponse()).isSameAs(response);
-        assertThat(connection.getRequestURL()).isEqualTo("https://clinic.example:8443/carlos/ws/LoginService");
 
         // PropertySet mappings read by Metro handlers and WebServiceContext.
         assertThat(connection.get(MessageContext.SERVLET_CONTEXT)).isSameAs(context);
@@ -95,10 +114,8 @@ class MetroServletConnectionUnitTest {
         assertThat(connection.get(MessageContext.QUERY_STRING)).isEqualTo("wsdl");
         assertThat(connection.get(MessageContext.PATH_INFO)).isEqualTo("/extra");
         assertThat(connection.get(MessageContext.HTTP_REQUEST_HEADERS)).isSameAs(connection.getRequestHeaders());
-
-        var input = connection.getInput();
-        assertThat(connection.getInput()).isSameAs(input);
-        assertThat(new String(input.readAllBytes(), StandardCharsets.UTF_8)).isEqualTo("payload");
+        assertThat(connection.get("com.sun.xml.ws.transport.http.servlet.requestURL"))
+                .isEqualTo("https://clinic.example:8443/carlos/ws/LoginService");
     }
 
     @Test
@@ -128,6 +145,7 @@ class MetroServletConnectionUnitTest {
         headers.put("Content-Length", List.of("999"));
         headers.put("X-Trace", List.of("alpha", "beta"));
         connection.setResponseHeaders(headers);
+        connection.setResponseHeader("X-Null", (List<String>) null);
         assertThat(connection.getResponseHeaders()).containsKey("X-Trace");
 
         var out = connection.getOutput();
@@ -139,12 +157,27 @@ class MetroServletConnectionUnitTest {
         assertThat(response.getContentType()).isEqualTo("text/xml;charset=UTF-8");
         assertThat(response.getContentLength()).isEqualTo(5);
         assertThat(response.getHeaders("X-Trace")).containsExactly("alpha", "beta");
+        assertThat(response.getHeaders("X-Null")).isEmpty();
         assertThat(response.getContentAsString()).isEqualTo("hello");
 
         connection.setResponseHeaders(null);
         assertThat(connection.getResponseHeaders()).isNull();
         connection.setResponseHeaders(Map.of("X-Reset", List.of("one")));
         assertThat(connection.getResponseHeaders()).containsOnlyKeys("X-Reset");
+    }
+
+    @Test
+    void shouldPreserveDefaultStatus_whenOutputOpenedBeforeSetStatus() throws Exception {
+        var request = new MockHttpServletRequest("POST", "/carlos/ws/LoginService");
+        var response = new MockHttpServletResponse();
+        var connection = new MetroServletConnection(null, new MockServletContext(), request, response);
+
+        var out = connection.getOutput();
+        out.write("ok".getBytes(StandardCharsets.UTF_8));
+        out.close();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).isEqualTo("ok");
     }
 
     @Test
@@ -160,12 +193,13 @@ class MetroServletConnectionUnitTest {
         PortAddressResolver resolver = mock(PortAddressResolver.class);
         @SuppressWarnings("unchecked")
         WSEndpoint<LoginWs> endpoint = mock(WSEndpoint.class);
+        WSDLPort wsdlPort = mock(WSDLPort.class);
         var serviceName = new QName("http://ws.oscarehr.org/", "LoginWsService");
         var portName = new QName("http://ws.oscarehr.org/", "LoginWsPort");
         when(endpoint.getImplementationClass()).thenReturn(LoginWs.class);
         when(endpoint.getServiceName()).thenReturn(serviceName);
         when(endpoint.getPortName()).thenReturn(portName);
-        when(endpoint.getPort()).thenReturn(mock(WSDLPort.class));
+        when(endpoint.getPort()).thenReturn(wsdlPort);
         when(owner.createPortAddressResolver("http://localhost/carlos", LoginWs.class)).thenReturn(resolver);
         when(resolver.getAddressFor(serviceName, "LoginWsPort")).thenReturn("http://localhost/carlos/ws/LoginService");
 
@@ -179,8 +213,9 @@ class MetroServletConnectionUnitTest {
         when(endpoint.getPort()).thenReturn(null);
         assertThat(connection.getWSDLAddress(new Packet(), endpoint)).isNull();
 
-        when(resolver.getAddressFor(eq(serviceName), eq("LoginWsPort"))).thenReturn(null);
-        assertThatThrownBy(() -> connection.getEPRAddress(new Packet(), endpoint))
+        when(resolver.getAddressFor(serviceName, "LoginWsPort")).thenReturn(null);
+        var packet = new Packet();
+        assertThatThrownBy(() -> connection.getEPRAddress(packet, endpoint))
                 .isInstanceOf(WebServiceException.class)
                 .hasMessageContaining("LoginWsPort");
 
@@ -192,5 +227,14 @@ class MetroServletConnectionUnitTest {
         request.setServerName("[::1]");
         request.setServerPort(8443);
         assertThat(connection.getBaseAddress()).isEqualTo("https://[::1]:8443/carlos");
+
+        HttpServletRequest nullContextRequest = mock(HttpServletRequest.class);
+        when(nullContextRequest.getScheme()).thenReturn("https");
+        when(nullContextRequest.getServerName()).thenReturn("clinic.example");
+        when(nullContextRequest.getServerPort()).thenReturn(443);
+        when(nullContextRequest.getContextPath()).thenReturn(null);
+        var nullContextConnection = new MetroServletConnection(
+                adapter, new MockServletContext(), nullContextRequest, new MockHttpServletResponse());
+        assertThat(nullContextConnection.getBaseAddress()).isEqualTo("https://clinic.example");
     }
 }

@@ -41,9 +41,9 @@ public final class MetroSoapServlet extends HttpServlet {
         void dispatch(HttpServletRequest request, HttpServletResponse response) throws IOException;
     }
 
-    private final SoapEndpointSwitchInInterceptor endpoints = new SoapEndpointSwitchInInterceptor();
-    private final LoopbackOnlyInInterceptor loopback = new LoopbackOnlyInInterceptor();
-    private final SoapRequestGuardInInterceptor guard;
+    private final transient SoapEndpointSwitchInInterceptor endpoints = new SoapEndpointSwitchInInterceptor();
+    private final transient LoopbackOnlyInInterceptor loopback = new LoopbackOnlyInInterceptor();
+    private final transient SoapRequestGuardInInterceptor guard;
     private final transient BeanFactory services;
     private final transient OscarUsernameTokenValidator validator;
     private final transient EndpointDispatcher customDispatcher;
@@ -82,16 +82,19 @@ public final class MetroSoapServlet extends HttpServlet {
         var tokens = validator == null ? beans.getBean("oscarUsernameTokenValidator", OscarUsernameTokenValidator.class) : validator;
         spillDirectory = SoapAttachmentSpillDirectory.resolveOrCreate().toPath();
         var candidate = new MetroEndpoints(beans, tokens);
+        boolean initialized = false;
         try {
             adapters = candidate.publish();
             publisher = candidate;
-        } catch (ServletException | RuntimeException | Error failure) {
-            try {
-                candidate.close();
-            } catch (Exception disposal) {
-                failure.addSuppressed(disposal);
+            initialized = true;
+        } finally {
+            if (!initialized) {
+                try {
+                    candidate.close();
+                } catch (IOException | RuntimeException disposal) {
+                    log("Could not dispose CARLOS SOAP endpoints after startup failure", disposal);
+                }
             }
-            throw failure;
         }
     }
 
@@ -140,7 +143,7 @@ public final class MetroSoapServlet extends HttpServlet {
         } catch (SoapRequestRejection rejected) {
             responseHeaders(input);
             fault(response, rejected.getStatusCode(), rejected.getFaultCode(), rejected.getMessage());
-        } catch (XMLStreamException malformed) {
+        } catch (XMLStreamException _) {
             responseHeaders(input);
             fault(response, 500, "Client", "Problems creating SAAJ object model");
         }
@@ -179,9 +182,10 @@ public final class MetroSoapServlet extends HttpServlet {
             response.setHeader(ScheduleSyncHeaders.PROFILE, selection.wireName());
             response.setHeader("Cache-Control", "no-store");
             response.setHeader("X-Carlos-Schedule-Reconciliation", "required");
-            if (input.attributes().get(ScheduleSyncHeaders.RESULT) instanceof ScheduleSyncHeaders.Result page) {
-                response.setHeader(ScheduleSyncHeaders.MORE, Boolean.toString(page.more()));
-                if (page.next() != null) response.setHeader(ScheduleSyncHeaders.NEXT, page.next());
+            if (input.attributes().get(ScheduleSyncHeaders.RESULT)
+                    instanceof ScheduleSyncHeaders.Result(boolean more, String next)) {
+                response.setHeader(ScheduleSyncHeaders.MORE, Boolean.toString(more));
+                if (next != null) response.setHeader(ScheduleSyncHeaders.NEXT, next);
             }
         }
     }
@@ -238,7 +242,7 @@ public final class MetroSoapServlet extends HttpServlet {
     // name so it escapes unrepresentable characters and declares a valid encoding.
     static String soapContentType(String value) {
         String normalized = SoapMediaType.normalize(value);
-        if (!normalized.startsWith("text/xml;")) return normalized;
+        if (normalized == null || !normalized.startsWith("text/xml;")) return normalized;
         try {
             var mime = MediaType.parse(normalized);
             var charsets = mime.parameters().get("charset");
@@ -247,7 +251,7 @@ public final class MetroSoapServlet extends HttpServlet {
                 Charset charset = Charset.forName(name);
                 if (!AsciiStrings.equalsIgnoreCase(name, charset.name())) return mime.withCharset(charset).toString();
             }
-        } catch (IllegalArgumentException unsupported) {
+        } catch (IllegalArgumentException _) {
             // Leave malformed parameters and unknown charsets to Metro.
         }
         return normalized;

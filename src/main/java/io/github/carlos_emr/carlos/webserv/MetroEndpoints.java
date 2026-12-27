@@ -24,7 +24,10 @@ import jakarta.servlet.ServletException;
 import org.springframework.aop.framework.AopProxyUtils;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.core.io.ClassPathResource;
+import org.xml.sax.SAXException;
 
+import javax.xml.parsers.ParserConfigurationException;
+import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -108,7 +111,8 @@ public final class MetroEndpoints implements AutoCloseable {
         return Map.copyOf(mappings);
     }
 
-    private WSEndpoint<?> publish(String bean, Class<?> type) throws Exception {
+    private WSEndpoint<?> publish(String bean, Class<?> type)
+            throws IOException, ParserConfigurationException, SAXException {
         var resource = new ClassPathResource("wsdl/published/" + serviceName(type) + ".wsdl");
         var parser = XmlUtils.createSecureDocumentBuilderFactory();
         parser.setNamespaceAware(true);
@@ -152,20 +156,28 @@ public final class MetroEndpoints implements AutoCloseable {
         var adapter = new CharacterXmlAdapter();
         try {
             if (result instanceof ScheduleTemplateCodeTransfer[] codes) {
-                for (var code : codes) {
-                    if (code != null) adapter.marshal(code.getCode());
-                }
+                checkScheduleCodes(codes, adapter);
             } else if (result instanceof DayWorkScheduleTransfer day) {
                 checkScheduleSlots(day, adapter);
             } else if (result instanceof DocumentTransfer document) {
                 adapter.marshal(document.getStatus());
             } else if (result instanceof DocumentTransfer[] documents) {
-                for (var document : documents) {
-                    if (document != null) adapter.marshal(document.getStatus());
-                }
+                checkDocuments(documents, adapter);
             }
         } catch (XmlCompatibilityValueException invalid) {
             throw SoapServiceFaults.server(invalid.getMessage());
+        }
+    }
+
+    private static void checkScheduleCodes(ScheduleTemplateCodeTransfer[] codes, CharacterXmlAdapter adapter) {
+        for (var code : codes) {
+            if (code != null) adapter.marshal(code.getCode());
+        }
+    }
+
+    private static void checkDocuments(DocumentTransfer[] documents, CharacterXmlAdapter adapter) {
+        for (var document : documents) {
+            if (document != null) adapter.marshal(document.getStatus());
         }
     }
 

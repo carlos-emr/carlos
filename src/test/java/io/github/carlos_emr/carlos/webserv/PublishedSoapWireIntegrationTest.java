@@ -130,6 +130,7 @@ class PublishedSoapWireIntegrationTest {
                 "application/xml; charset=819")) {
             assertThat(MetroSoapServlet.soapContentType(value)).isEqualTo(value);
         }
+        assertThat(MetroSoapServlet.soapContentType(null)).isNull();
     }
 
     @Test
@@ -195,6 +196,19 @@ class PublishedSoapWireIntegrationTest {
     @Test
     void shouldPreserveProfileConversionsAndPagingHeaders() throws Exception {
         MetroProfileChecks.verify();
+    }
+
+    @Test
+    void shouldNotDuplicateVaryHeader_whenResponseAlreadyVariesOnProfileOrWildcard() {
+        var existingProfileResponse = new MockHttpServletResponse();
+        existingProfileResponse.addHeader("Vary", "Accept-Encoding, " + XmlWireProfile.HEADER);
+        MetroSoapServlet.responseHeaders(new SoapRequestContext(new MockHttpServletRequest(), existingProfileResponse));
+        assertThat(existingProfileResponse.getHeaders("Vary")).containsExactly("Accept-Encoding, " + XmlWireProfile.HEADER);
+
+        var wildcardResponse = new MockHttpServletResponse();
+        wildcardResponse.addHeader("Vary", "*");
+        MetroSoapServlet.responseHeaders(new SoapRequestContext(new MockHttpServletRequest(), wildcardResponse));
+        assertThat(wildcardResponse.getHeaders("Vary")).containsExactly("*");
     }
 
     @Test

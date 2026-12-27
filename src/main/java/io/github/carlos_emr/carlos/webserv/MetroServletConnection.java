@@ -12,6 +12,7 @@ import com.sun.xml.ws.api.server.WebServiceContextDelegate;
 import com.sun.xml.ws.transport.Headers;
 import com.sun.xml.ws.transport.http.HttpAdapter;
 import com.sun.xml.ws.transport.http.WSHTTPConnection;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
@@ -27,6 +28,7 @@ import java.security.Principal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -92,6 +94,9 @@ final class MetroServletConnection extends WSHTTPConnection implements WebServic
     }
 
     @Override
+    @SuppressFBWarnings(
+            value = "SERVLET_HEADER",
+            justification = "Metro WSHTTPConnection transport SPI exposes request headers after MetroSoapServlet ingress guards and Content-Type normalization; authentication relies on WS-Security SOAP headers, not HTTP headers")
     public String getRequestHeader(String headerName) {
         return request.getHeader(headerName);
     }
@@ -156,16 +161,20 @@ final class MetroServletConnection extends WSHTTPConnection implements WebServic
     @Override
     public OutputStream getOutput() throws IOException {
         if (output == null) {
-            response.setStatus(status);
+            if (status > 0) {
+                response.setStatus(status);
+            }
             if (responseHeaders != null) {
                 for (var entry : responseHeaders.entrySet()) {
                     String name = entry.getKey();
+                    List<String> values = entry.getValue();
                     if (name == null
+                            || values == null
                             || AsciiStrings.equalsIgnoreCase("Content-Type", name)
                             || AsciiStrings.equalsIgnoreCase("Content-Length", name)) {
                         continue;
                     }
-                    for (String value : entry.getValue()) {
+                    for (String value : values) {
                         response.addHeader(name, value);
                     }
                 }
@@ -214,6 +223,9 @@ final class MetroServletConnection extends WSHTTPConnection implements WebServic
 
     @Override
     @PropertySet.Property(MessageContext.QUERY_STRING)
+    @SuppressFBWarnings(
+            value = "SERVLET_QUERY_STRING",
+            justification = "Metro WSHTTPConnection transport SPI exposes the query string normalized by MetroSoapServlet.metadataRequest strictly for Metro WSDL/XSD metadata matching, never as an output or authorization sink")
     public String getQueryString() {
         return request.getQueryString();
     }
@@ -235,6 +247,9 @@ final class MetroServletConnection extends WSHTTPConnection implements WebServic
     }
 
     @Override
+    @SuppressFBWarnings(
+            value = "SERVLET_SERVER_NAME",
+            justification = "Metro WSHTTPConnection transport SPI exposes the servlet container's resolved server name (normalized by Tomcat RemoteIpValve when proxied) rather than raw forwarded headers")
     public String getServerName() {
         return request.getServerName();
     }
@@ -254,6 +269,9 @@ final class MetroServletConnection extends WSHTTPConnection implements WebServic
      * raw forwarded headers, matching Tomcat's {@code RemoteIpValve}.
      */
     @Override
+    @SuppressFBWarnings(
+            value = "SERVLET_SERVER_NAME",
+            justification = "Builds the WSDL soap:address base origin from the container-resolved request attributes (matching Tomcat RemoteIpValve) while deliberately ignoring raw X-Forwarded-* headers")
     public String getBaseAddress() {
         String host = request.getServerName();
         if (host.indexOf(':') >= 0 && !host.startsWith("[")) {
@@ -264,7 +282,7 @@ final class MetroServletConnection extends WSHTTPConnection implements WebServic
         boolean defaultPort = (port == 80 && AsciiStrings.equalsIgnoreCase("http", scheme))
                 || (port == 443 && AsciiStrings.equalsIgnoreCase("https", scheme));
         String authority = defaultPort ? host : host + ":" + port;
-        return scheme + "://" + authority + request.getContextPath();
+        return scheme + "://" + authority + Objects.requireNonNullElse(request.getContextPath(), "");
     }
 
     @Override
