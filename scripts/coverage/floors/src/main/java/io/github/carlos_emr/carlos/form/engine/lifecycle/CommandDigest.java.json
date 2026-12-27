@@ -3,16 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/CommandDigest.java",
   "kind": "floor",
   "floor": {
-    "lines": 94.11764705882354,
-    "instructions": 97.76119402985074,
+    "executableLines": 36,
+    "lines": 94.44444444444444,
+    "instructions": 97.95918367346938,
     "branches": 100.0,
-    "missedLines": [
-      96,
-      97
-    ],
-    "missedBranchLines": [],
-    "executableLines": 34,
-    "sourceBlob": "efd56e62d99ac01aa0e21378e35414fb37b17cab"
+    "sourceBlob": "aa1f6748ec3c1134315e6997c417b8d431e35a98"
   },
-  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+  "evidenceSha256": "f003ea590b54cf9667bd04beb2ae24e0c189f526a6aa6e3e470e85bd1e971ea1"
 }
