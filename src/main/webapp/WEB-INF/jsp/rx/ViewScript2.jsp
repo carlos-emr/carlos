@@ -355,6 +355,7 @@
         <fmt:message key="ViewScript.js.signatureSent"     var="msg_signatureSent"/>
         <fmt:message key="ViewScript.js.signatureDirty"    var="msg_signatureDirty"/>
         <fmt:message key="ViewScript.msgRemovePharmacyInfo" var="msg_removePharmacyInfo"/>
+        <fmt:message key="carlosrx.print.noteRefused" var="msg_noteRefused"/>
         <fmt:message key="tickler.ticklerMain.errorNoteSaveFailed" var="msg_noteSaveFailed"/>
         <fmt:message key="SearchDrug.js.removeRefused" var="msg_removeRefused"/>
 
@@ -836,11 +837,16 @@
                     noteEditor = "noteEditor" + demographicNo;
                     var pasteResult = Promise.resolve(true);
                     if (window.parent.opener) {
-                        if (matchesRxChart(window.parent.opener.document.forms["caseManagementEntryForm"])) {
-                            //oscarLog("3");
+                        var opener = window.parent.opener;
+                        var chartSpace = opener.ChartSpace;
+                        if (chartSpace || matchesRxChart(opener.document.forms["caseManagementEntryForm"])) {
                             faxPasteCanRetry = false;
-                            if (window.parent.opener.pasteToEncounterNote(text) === false) {
+                            var inserted = chartSpace
+                                ? typeof chartSpace.pasteRxToEncounter === 'function' && chartSpace.pasteRxToEncounter(text, matchesRxChart)
+                                : opener.pasteToEncounterNote(text);
+                            if (inserted === false) {
                                 faxPasteCanRetry = true; // editor explicitly reported no insertion
+                                if (print) alert('${carlos:forJavaScript(msg_noteRefused)}');
                                 return Promise.resolve(false);
                             }
                             if (print) {

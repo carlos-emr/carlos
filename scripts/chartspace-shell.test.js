@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const vm = require('node:vm');
 
 const { FakeDocument, byClass, descendants, make } = require('./chartspace-fake-dom.js');
 
@@ -135,7 +136,7 @@ test('CARLOS Rx launches from an empty medication box for the patient whose char
   assert.equal(card.parentNode, $('cs-right'));
   const link = byClass(card, 'cs-rx-link')[0];
   assert.equal(link.getAttribute('href'), '/clinic/carlosrx/prescribe?demographicNo=47&chartContext=chart.123');
-  assert.equal(link.getAttribute('rel'), 'noopener');
+  assert.equal(link.getAttribute('rel'), 'opener');
   assert.equal(link.getAttribute('target'), '_blank');
 });
 
@@ -149,7 +150,48 @@ test('a provider who leaves CARLOS Rx off can open legacy Rx from either block',
     assert.equal(card.parentNode, $('cs-right'));
     const link = byClass(card, 'cs-rx-link')[0];
     assert.equal(link.getAttribute('href'), '/carlos/rx/' + action + '?demographicNo=2&chartContext=ctx');
+    assert.equal(link.getAttribute('rel'), 'opener');
     assert.equal(link.textContent, 'Rx');
+  }
+});
+
+test('both Rx modules paste into the matching ChartSpace editor without advancing its saved note', async () => {
+  for (const route of ['rx', 'carlosrx']) {
+    const { doc, window } = await startShell(OK_JSON, undefined, { carlosRx: route === 'carlosrx', chartContext: 'ctx' });
+    const frame = make(doc, doc.body, 'iframe', { id: 'cs-notes-frame' });
+    const elements = { demographicNo: { value: '2' }, chartContext: { value: 'ctx' } };
+    const calls = [];
+    frame.contentDocument = { forms: { caseManagementEntryForm: { elements } } };
+    frame.contentWindow = { document: frame.contentDocument, pasteToEncounterNote(text) { calls.push(text); return true; } };
+    const jsp = fs.readFileSync(path.join(JS_DIR, '../../WEB-INF/jsp', route, 'ViewScript2.jsp'), 'utf8');
+    const source = jsp.slice(jsp.indexOf('function printPaste2Parent('), jsp.indexOf('function writeToEncounter('))
+      .replace(/<%--[\s\S]*?--%>/g, '')
+      .replace(/<%= SafeEncode.forJavaScript\(viewScriptChartContext\) %>/g, 'ctx')
+      .replace(/<%[\s\S]*?%>/g, '2').replace(/<carlos:encode\b[^>]*\/>/g, 'provider');
+    const state = {
+      window: { parent: { opener: window } }, notesConflict: false, hasPreview: true, isReprint: false,
+      faxQueued: false, faxSubmissionPending: false, faxSubmissionUncertain: false, faxPreviewReloading: false,
+      frames: { preview: { document: { getElementById: () => ({}) } } }, matchesFaxPreview: () => true,
+      printIframe: () => calls.push('print'), writeToEncounter: () => calls.push('server append'),
+      alert: () => calls.push('refused')
+    };
+    vm.runInNewContext(source, state);
+    const print = () => state.printPaste2Parent(true, false, true, 'prescription');
+    assert.equal(await print(), true);
+    assert.match(calls.shift(), /prescription/);
+    assert.deepEqual(calls.splice(0), ['print']);
+    elements.chartContext.value = 'different';
+    assert.equal(await print(), false);
+    elements.chartContext.value = 'ctx';
+    elements.demographicNo.value = '3';
+    assert.equal(await print(), false);
+    elements.demographicNo.value = '2';
+    frame.contentWindow.pasteToEncounterNote = () => false;
+    assert.equal(await print(), false);
+    frame.contentDocument = null;
+    assert.equal(await print(), false);
+    assert.deepEqual(calls, ['refused', 'refused', 'refused', 'refused']);
+    assert.equal(state.faxPasteCanRetry, true);
   }
 });
 

@@ -521,7 +521,8 @@
         link.setAttribute('href', options.contextPath + path + '?demographicNo=' + encodeURIComponent(options.demographicNo)
             + (options.chartContext ? '&chartContext=' + encodeURIComponent(options.chartContext) : ''));
         link.setAttribute('target', '_blank');
-        link.setAttribute('rel', 'noopener');
+        // Only these fixed same-origin Rx routes need the opener to paste into the active note.
+        link.setAttribute('rel', 'opener');
         link.setAttribute('aria-label', (titles[id] || '') + ' — ' + label);
         rxLinks.set(id, {head: head, link: link});
       }
@@ -1566,6 +1567,20 @@
       var frame = doc.getElementById('cs-notes-frame');
       var notes = frame && frame.contentDocument && frame.contentWindow;
       return !notes || typeof notes.prepareToLeaveEncounter !== 'function' || notes.prepareToLeaveEncounter();
+    }
+
+    // A separate server append would advance the session's note ID behind the live editor.
+    // Check the current frame at paste time, including after a save or a fax retry.
+    if (showRxLinks) {
+      cs.pasteRxToEncounter = function (text, matchesChart) {
+        var frame = doc.getElementById('cs-notes-frame');
+        var notes = frame && frame.contentDocument && frame.contentWindow;
+        if (!notes || typeof notes.pasteToEncounterNote !== 'function' ||
+            !matchesChart(notes.document.forms.caseManagementEntryForm)) {
+          return false;
+        }
+        return notes.pasteToEncounterNote(text);
+      };
     }
 
     var legacyLink = doc.getElementById('cs-legacy-link');

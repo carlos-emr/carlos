@@ -877,10 +877,14 @@
                     noteEditor = "noteEditor" + demographicNo;
                     var pasteResult = Promise.resolve(true);
                     if (window.parent.opener) {
-                        if (matchesRxChart(window.parent.opener.document.forms["caseManagementEntryForm"])) {
-                            //oscarLog("3");
+                        var opener = window.parent.opener;
+                        var chartSpace = opener.ChartSpace;
+                        if (chartSpace || matchesRxChart(opener.document.forms["caseManagementEntryForm"])) {
                             faxPasteCanRetry = false;
-                            if (window.parent.opener.pasteToEncounterNote(text) === false) {
+                            var inserted = chartSpace
+                                ? typeof chartSpace.pasteRxToEncounter === 'function' && chartSpace.pasteRxToEncounter(text, matchesRxChart)
+                                : opener.pasteToEncounterNote(text);
+                            if (inserted === false) {
                                 faxPasteCanRetry = true; // editor explicitly reported no insertion
                                 if (print) alert('${carlos:forJavaScript(msg_noteRefused)}');
                                 return Promise.resolve(false);
