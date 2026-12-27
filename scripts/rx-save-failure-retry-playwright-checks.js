@@ -7,7 +7,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),cryp
 const h=require('./lib/playwright-harness');
 const {runWorkflow,expectValue}=require('./lib/workflow-session');
 const {prepareRx,stageExisting}=require('./lib/rx-ui-workflow');
-const {stageCustomDrugSettled}=require('./rx-stash-patient-isolation-playwright-checks');
+const {stageCustomDrugSettled,retryCommittedSave}=require('./rx-stash-patient-isolation-playwright-checks');
 const {failureMark,consumeExpectedFailure,waitUntil}=require('./lib/concurrency-support');
 const {requiredRxServerLog,verifyActiveRxServerLog}=require('./lib/rx-server-log-prerequisite');
 const q=h.sqlString,normalize=value=>value.replace(/\s+/g,' ').trim();
@@ -149,7 +149,8 @@ async function workflow(s) {
       const persisted=snapshot(),retryMark=failureMark(s.recorder);let retry;
       const retryDialogs=await h.withExpectedDialogs(rx,async()=>{
         const alert=rx.waitForEvent('dialog',{predicate:dialog=>dialog.type()==='alert',timeout:30000});alert.catch(()=>{});
-        [retry]=await Promise.all([rx.waitForResponse(saveMatch),button.click()]);await retry.finished();await alert;
+        retry=await retryCommittedSave(rx,button,rx.waitForResponse(saveMatch),cards.map(card=>card.name));
+        await retry.finished();await alert;
       });
       // Durable receipts precede stale/empty-stash validation for either Save mode.
       h.assert(retry.status()===409 && (await retry.json()).error==='RX_ALREADY_SAVED',

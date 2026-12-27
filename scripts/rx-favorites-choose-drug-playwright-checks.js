@@ -335,7 +335,14 @@ async function workflow(session) {
     }, { accept: true });
     h.assert(response.request().method() === 'POST', `rx/chooseDrug was requested with ${response.request().method()}`);
     h.assert(response.status() < 400, `rx/chooseDrug answered HTTP ${response.status()}`);
-    await page.locator('#drugForm [id^="drugName_"][data-custom-note="false"]').first().waitFor({state: 'visible'});
+    const chosenCard = page.locator('#drugForm fieldset[id^="set_"]').filter({
+      has: page.locator('[id^="drugName_"][data-custom-note="false"]'),
+    }).last();
+    await chosenCard.waitFor({state: 'visible'});
+    const start = await chosenCard.locator('[name^="rxDate_"]').inputValue();
+    h.assert(/^\d{4}-\d{2}-\d{2}$/.test(start)
+      && await chosenCard.locator('[name^="writtenDate_"]').inputValue() === start,
+      'The chooser must stage both a start date and a written date');
     h.assert(await page.locator('form#frm').count() === 0, 'Choosing a drug opened the retired editor');
     h.assert(await page.evaluate(() => RxPatientContext.demographicNo) === patient,
       'The prescribing page changed patients');

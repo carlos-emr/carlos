@@ -120,6 +120,7 @@ class RxChooseDrug2ActionUnitTest extends CarlosUnitTestBase {
         RxPrescriptionData.Prescription staged = bean.getStashItem(0);
         // A custom card has no brand and GCN "0" (prescribe.jsp keys the editable name on that);
         // Prescription normalises the empty custom name to null until the prescriber types one.
+        assertThat(staged.getWrittenDate()).isNotNull().isEqualTo(staged.getRxDate());
         assertThat(staged.getBrandName()).isNull();
         assertThat(staged.getGCN_SEQNO()).isEqualTo("0");
         assertThat(staged.getDemographicNo()).isEqualTo(DEMOGRAPHIC_NO);
