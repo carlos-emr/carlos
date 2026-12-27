@@ -553,15 +553,17 @@
       "priority": "P0",
       "area": "EBS transport and WS-Security qualification",
       "sources": [
-        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilderTransportUnitTest.java",
         "src/main/java/io/github/carlos_emr/carlos/integration/MetroHttpsTransport.java",
+        "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilder.java",
         "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/MetroEbsClientBuilder.java",
+        "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsDiagnostics.java",
         "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsEnvelope.java",
+        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilderTransportUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsTransportPolicyUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsEnvelopeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/OntarioEbsContractUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtWsSecurityWithoutJasyptUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/MetroHttpTransportUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsTransportPolicyUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/OntarioEbsContractUnitTest.java",
         "scripts/ci/EbsPayloadPrivacyProbe.java",
         "scripts/ci/run-ebs-payload-privacy.py",
         "scripts/ci/test_ebs_payload_privacy.py",
@@ -14731,6 +14733,71 @@
         "T08"
       ]
     },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/AttachmentCleanupInterceptor.java": {
+      "reason": "The Metro client releases response streams and owned spill files on success and on faults while preserving unrelated files.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsTransportPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilderTransportUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T19"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/DynamicWSS4JInInterceptor.java": {
+      "reason": "The synthetic HTTPS peer verifies signed and encrypted downloads and faults, including complete MIME attachment signatures.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilderTransportUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T19"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/AttachmentResolverSpi.java": {
+      "reason": "The per-message EBS resolver delivers the original bytes for multiple MIME parts and checks duplicate attachment identifiers.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsEnvelopeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilderTransportUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T19"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/CidPrefixResourceResolver.java": {
+      "reason": "Metro resolves MCEDT attachment references per response without the retired global resolver.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsEnvelopeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilderTransportUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T19"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/DownloadInInterceptor.java": {
+      "reason": "Synthetic EBS diagnostics use fixed events and HTTP status only. The privacy probe checks logging and confirms that the message and attachment streams are preserved.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsTransportPolicyUnitTest.java",
+        "scripts/ci/EbsPayloadPrivacyProbe.java"
+      ],
+      "checks": [
+        "java-all",
+        "ebs-local-payload-privacy"
+      ],
+      "workstreams": [
+        "T19"
+      ]
+    },
     "src/main/java/io/github/carlos_emr/carlos/integration/MetroHttpsTransport.java": {
       "reason": "The Metro transport bounds responses and deletes spill files on close, truncation, timeout and oversize failures without affecting unrelated files.",
       "tests": [
@@ -16168,6 +16235,24 @@
         "src/test/java/io/github/carlos_emr/carlos/webserv/ScheduleSyncEndpointTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/PublishedWsdlContractUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/ScheduleSyncSelectionUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-generated",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T09"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/ScheduleSyncOutInterceptor.java": {
+      "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin timestamp ties, pagination across restricted charts, transaction isolation, failure propagation and late-write reconciliation.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/managers/AppointmentUpdatePagesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/ScheduleSyncMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/ScheduleSyncEndpointTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/PublishedWsdlContractUnitTest.java"
       ],
       "checks": [
         "java-all",

@@ -4,14 +4,36 @@
  */
 package io.github.carlos_emr.carlos.integration.ebs.client.ng;
 
+import ca.ontario.health.edt.EDTDelegate;
+import ca.ontario.health.hcv.HCValidation;
+import com.sun.xml.ws.api.message.Packet;
+import com.sun.xml.ws.client.ClientTransportException;
+import io.github.carlos_emr.carlos.integration.MetroHttpsTransport;
+import io.github.carlos_emr.carlos.integration.MetroHttpsTransport.ResponseCache;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import jakarta.xml.soap.MessageFactory;
+import jakarta.xml.soap.SOAPMessage;
+import jakarta.xml.ws.Dispatch;
+import jakarta.xml.ws.Service;
+import jakarta.xml.ws.WebServiceException;
 import jakarta.xml.ws.handler.MessageContext;
+import jakarta.xml.ws.soap.SOAPBinding;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.URI;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.NoSuchAlgorithmException;
+import java.util.List;
 import java.util.Map;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
+import javax.xml.namespace.QName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -21,7 +43,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @Tag("unit")
 @Tag("mcedt")
@@ -29,39 +54,41 @@ class EbsTransportPolicyUnitTest {
     @TempDir Path directory;
 
     @Test
-    void shouldReplayFromThePrivateSpillDirectory_whenNoDirectoryIsConfigured() throws Exception {
-        var cache = MetroEbsClientBuilder.responseCache(Map.of("attachment-memory-threshold", 1));
-        byte[] bytes = {1, 2, 3};
-        try (var replay = cache.read(new ByteArrayInputStream(bytes), bytes.length)) {
-            assertThat(replay.readAllBytes()).isEqualTo(bytes);
-        }
+    void shouldKeepServiceIdentity_whenUsingBeanConfiguration() {
+        var config = new EdtClientBuilderConfig();
+        config.setServiceId("TEST0001");
+        var builder = new EdtClientBuilder();
+        builder.setConfig(config);
+        assertThat(EdtClientBuilder.createIdpHeader(builder.getConfig().getServiceId()).getServiceUserMUID())
+                .isEqualTo("TEST0001");
     }
 
     @Test
-    void shouldRefuseUnknownContracts_beforeLoadingClientSettings() {
+    void shouldRejectUnknownContract_beforeOpeningTheTransport() {
         var builder = new EdtClientBuilder();
         assertThatThrownBy(() -> builder.build(Runnable.class))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Unknown Ontario service");
     }
 
-    @Test
-    void shouldReportMissingPackagedWsdl_beforeOpeningTransport() throws Exception {
-        // Simulate a WAR missing its contracts without moving resources shared by other tests.
+    @ParameterizedTest
+    @ValueSource(classes = {HCValidation.class, EDTDelegate.class})
+    void shouldReportMissingWsdl_whenTheInstallationIsIncomplete(Class<?> contract) throws Exception {
+        // Hide just the selected contract without modifying the shared test classpath.
+        var resource = contract == HCValidation.class ? "hcv/" : "edt/";
         var classes = EdtClientBuilder.class.getProtectionDomain().getCodeSource().getLocation();
-        try (var loader = new java.net.URLClassLoader(new java.net.URL[]{classes}, getClass().getClassLoader()) {
+        try (var loader = new URLClassLoader(new URL[]{classes}, EdtClientBuilder.class.getClassLoader()) {
             Class<?> loadBuilder() throws ClassNotFoundException {
                 return findClass(EdtClientBuilder.class.getName());
             }
-            @Override public java.net.URL getResource(String name) {
-                return name.startsWith("META-INF/ontario/") ? null : super.getResource(name);
+            @Override public URL getResource(String name) {
+                return name.startsWith("META-INF/ontario/" + resource) ? null : super.getResource(name);
             }
         }) {
             var type = loader.loadBuilder();
             var builder = type.getConstructor().newInstance();
             var build = type.getMethod("build", Class.class);
-            assertThatThrownBy(() -> build.invoke(builder, ca.ontario.health.edt.EDTDelegate.class))
-                    .hasCauseInstanceOf(jakarta.xml.ws.WebServiceException.class)
-                    .cause().hasMessageContaining("Missing packaged Ontario WSDL");
+            assertThatThrownBy(() -> build.invoke(builder, contract))
+                    .cause().isInstanceOf(WebServiceException.class).hasMessageContaining("Missing packaged Ontario WSDL: " + resource);
         }
     }
 
@@ -69,7 +96,7 @@ class EbsTransportPolicyUnitTest {
     void shouldOfferBothOntarioProtocols_fromTheProductionSocketFactory() throws Exception {
         var config = new EdtClientBuilderConfig();
         config.setServiceUrl("https://localhost/ebs");
-        var port = new EdtClientBuilder(config).build(ca.ontario.health.hcv.HCValidation.class);
+        var port = new EdtClientBuilder(config).build(HCValidation.class);
         try (var client = (java.io.Closeable) port) {
             var settings = ((jakarta.xml.ws.BindingProvider) port).getRequestContext();
             var factory = (javax.net.ssl.SSLSocketFactory) settings.get(com.sun.xml.ws.developer.JAXWSProperties.SSL_SOCKET_FACTORY);
@@ -80,23 +107,33 @@ class EbsTransportPolicyUnitTest {
     }
 
     @Test
-    void shouldReportUnavailableTls_whenBuildingPort() throws Exception {
-        try (var tls = org.mockito.Mockito.mockStatic(javax.net.ssl.SSLContext.class)) {
-            tls.when(() -> javax.net.ssl.SSLContext.getInstance("TLSv1.3"))
-                    .thenThrow(new java.security.NoSuchAlgorithmException());
-            assertThatThrownBy(() -> new EdtClientBuilder().build(ca.ontario.health.hcv.HCValidation.class))
-                    .isInstanceOf(jakarta.xml.ws.WebServiceException.class)
-                    .hasCauseInstanceOf(java.security.NoSuchAlgorithmException.class);
+    void shouldPreserveTlsFailure_whenTheProviderIsUnavailable() {
+        var missing = new NoSuchAlgorithmException("synthetic provider failure");
+        try (var tls = mockStatic(SSLContext.class)) {
+            tls.when(() -> SSLContext.getInstance("TLSv1.3")).thenThrow(missing);
+            assertThatThrownBy(() -> new EdtClientBuilder().build(HCValidation.class))
+                    .isInstanceOf(WebServiceException.class).hasCause(missing);
         }
     }
 
     @Test
-    void shouldLoadClasspathProperties_andReportMissingFiles() {
+    void shouldLoadClasspathProperties_andReportMissingFileOnFirstUse() throws Exception {
+        var builder = new EdtClientBuilder();
+        builder.setClientKeystoreFilename("ebs/synthetic-crypto.properties");
+        var fromClasspath = builder.crypto();
+        builder.setClientKeystoreFilename(directory.resolve("missing.properties").toString());
+        var fromFile = builder.crypto();
+        assertThat(fromClasspath.get().getDefaultX509Identifier()).isEqualTo("synthetic-classpath");
+        assertThatThrownBy(fromFile::get).isInstanceOf(WebServiceException.class).hasCauseInstanceOf(IOException.class);
+    }
+
+    @Test
+    void shouldLoadClasspathProvider_andReportMissingFileUri() {
         var builder = new EdtClientBuilder();
         builder.setClientKeystoreFilename("ebs/fixture-client.properties");
         assertThat(builder.crypto().get()).isInstanceOf(org.apache.wss4j.common.crypto.Merlin.class);
         builder.setClientKeystoreFilename(directory.resolve("missing.properties").toUri().toString());
-        assertThatThrownBy(() -> builder.crypto().get()).isInstanceOf(jakarta.xml.ws.WebServiceException.class)
+        assertThatThrownBy(() -> builder.crypto().get()).isInstanceOf(WebServiceException.class)
                 .hasMessageContaining("Failed to load EBS keystore properties");
     }
 
@@ -141,6 +178,17 @@ class EbsTransportPolicyUnitTest {
     }
 
     @Test
+    void shouldReplayAndCloseLargeReplies_withoutAnAttachmentDirectory() throws Exception {
+        var cache = MetroEbsClientBuilder.responseCache(Map.of("attachment-memory-threshold", 1));
+        byte[] bytes = "synthetic".getBytes(StandardCharsets.UTF_8);
+        var replay = cache.read(new ByteArrayInputStream(bytes), -1);
+        try (replay) {
+            assertThat(replay.readAllBytes()).containsExactly(bytes);
+        }
+        assertThatThrownBy(replay::read).isInstanceOf(IOException.class);
+    }
+
+    @Test
     void shouldCloseSpilledReplay_andLeaveConcurrentFilesUntouched() throws Exception {
         var cache = MetroEbsClientBuilder.responseCache(Map.of("attachment-directory", directory.toFile(),
                 "attachment-memory-threshold", "128", EbsEnvelope.RESPONSE_MAX_SIZE, 1024));
@@ -154,6 +202,70 @@ class EbsTransportPolicyUnitTest {
         assertThatThrownBy(replay::read).isInstanceOf(IOException.class);
         try (var files = Files.list(directory)) {
             assertThat(files).containsExactly(unrelated);
+        }
+    }
+
+    private static Dispatch<SOAPMessage> dispatch(MetroHttpsTransport transport, URI endpoint) {
+        var service = transport.create(null, new QName("urn:fixture", "Service"));
+        var port = new QName("urn:fixture", "Port");
+        service.addPort(port, SOAPBinding.SOAP11HTTP_BINDING, endpoint.toString());
+        return service.createDispatch(port, SOAPMessage.class, Service.Mode.MESSAGE);
+    }
+
+    @Test
+    void shouldRequireHttpsAndPositiveResponseLimit_beforeCreatingTheService() {
+        assertThatThrownBy(() -> new MetroHttpsTransport(URI.create("http://example.invalid/ebs"), 1024))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new MetroHttpsTransport(URI.create("https://example.invalid/ebs"), 0))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldKeepConnectionFailure_whenNoResponseResourcesWereOpened() throws Exception {
+        var endpoint = URI.create("https://example.invalid/ebs");
+        var failure = new IOException("synthetic connection failure");
+        var transport = new MetroHttpsTransport(endpoint, 1024) {
+            @Override protected HttpsURLConnection openHttpsConnection(URL url) throws IOException { throw failure; }
+        };
+        var client = dispatch(transport, endpoint);
+        try (var ignored = (java.io.Closeable) client) {
+            var request = MessageFactory.newInstance().createMessage();
+            assertThatThrownBy(() -> client.invoke(request)).isInstanceOf(WebServiceException.class).hasRootCause(failure);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {200, 500})
+    void shouldCloseSpilledReplay_whenMetroRejectsHtmlBeforeDecoding(int status) throws Exception {
+        var endpoint = URI.create("https://example.invalid/ebs");
+        byte[] page = "<html>Gateway error</html>".getBytes(StandardCharsets.UTF_8);
+        var body = new ByteArrayInputStream(page);
+        var connection = mock(HttpsURLConnection.class);
+        when(connection.getRequestMethod()).thenReturn("POST");
+        when(connection.getOutputStream()).thenReturn(OutputStream.nullOutputStream());
+        when(connection.getResponseCode()).thenReturn(status);
+        when(connection.getContentType()).thenReturn("text/html; charset=UTF-8");
+        when(connection.getContentLength()).thenReturn(page.length);
+        when(connection.getContentLengthLong()).thenReturn((long) page.length);
+        when(connection.getInputStream()).thenReturn(body);
+        when(connection.getErrorStream()).thenReturn(body);
+
+        var cache = mock(ResponseCache.class);
+        when(cache.limit()).thenReturn(1024L);
+        var transport = new MetroHttpsTransport(endpoint, 1024) {
+            @Override protected HttpsURLConnection openHttpsConnection(URL url) { return connection; }
+            @Override protected ResponseCache cache(Packet request) { return cache; }
+        };
+        var dispatch = dispatch(transport, endpoint);
+        // DELETE_ON_CLOSE can unlink a spill immediately. Check the actual file handle.
+        try (var ignored = (java.io.Closeable) dispatch;
+             var replay = new ResponseCache(1024, 1, directory).read(new ByteArrayInputStream(page), page.length)) {
+            when(cache.read(body, page.length)).thenReturn(replay);
+            var request = MessageFactory.newInstance().createMessage();
+            assertThatThrownBy(() -> dispatch.invoke(request)).isInstanceOf(ClientTransportException.class);
+            verify(cache).read(body, page.length);
+            verify(connection).disconnect();
+            assertThatThrownBy(replay::read).isInstanceOf(IOException.class);
         }
     }
 
@@ -192,6 +304,23 @@ class EbsTransportPolicyUnitTest {
         }
         assertThatThrownBy(() -> MetroEbsClientBuilder.responseCache(Map.of("attachment-memory-threshold", "bad")))
                 .isInstanceOf(IOException.class);
+    }
+
+    @Test
+    void shouldDefaultOnlyMissingSoap11XopStartInfo() throws Exception {
+        String xop = "multipart/related; boundary=fixture; type=\"application/xop+xml\"";
+        var inferred = new jakarta.activation.MimeType(MetroEbsClientBuilder.multipartContentType(xop));
+        assertThat(inferred.getParameter("start-info")).isEqualTo("text/xml");
+        assertThat(inferred.getParameter("boundary")).isEqualTo("fixture");
+
+        String explicit = xop + "; start-info=\"application/soap+xml\"";
+        assertThat(new jakarta.activation.MimeType(MetroEbsClientBuilder.multipartContentType(explicit))
+                .getParameter("start-info")).isEqualTo("application/soap+xml");
+        for (String other : List.of("multipart/related; boundary=fixture; type=\"text/xml\"",
+                "multipart/mixed; boundary=fixture; type=\"application/xop+xml\"")) {
+            assertThat(new jakarta.activation.MimeType(MetroEbsClientBuilder.multipartContentType(other))
+                    .getParameter("start-info")).isNull();
+        }
     }
 
     @Test

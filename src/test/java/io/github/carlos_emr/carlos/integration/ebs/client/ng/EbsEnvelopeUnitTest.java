@@ -65,7 +65,7 @@ class EbsEnvelopeUnitTest {
     }
 
     private int inspect() throws IOException, XMLStreamException {
-        return EbsEnvelope.inspect(replay, contentType, limit);
+        return EbsEnvelope.inspect(replay, contentType, limit).encryptions();
     }
 
     // ---------------------------------------------------------------- action list
@@ -741,6 +741,30 @@ class EbsEnvelopeUnitTest {
                 .hasMessageContaining("scan size limit")
                 .hasMessageNotContaining("Envelope")
                 .hasMessageNotContaining("EK-");
+    }
+
+    @Test
+    void shouldCountUtf8BomTowardScanLimit_whenReadingPlainXml() throws Exception {
+        String xml = "\uFEFF" + envelope(1, true);
+        limit = xml.getBytes(StandardCharsets.UTF_8).length - 1;
+        givenContent(xml);
+
+        assertThatThrownBy(this::inspect).isInstanceOf(IOException.class).hasMessageContaining("scan size limit");
+    }
+
+    @Test
+    void shouldSkipOnlyTheXmlBom_whenAttachmentStartsWithTheSameBytes() throws Exception {
+        String header = "--b1\r\nContent-Type: application/xop+xml\r\n\r\n";
+        String xml = envelope(2, true);
+        String tail = "\r\n--b1\r\nContent-Type: application/octet-stream\r\n\r\n\uFEFFdata\r\n--b1--\r\n";
+        givenContent(header + "\uFEFF" + xml + tail);
+
+        var inspection = EbsEnvelope.inspect(replay, "multipart/related; boundary=b1", limit);
+
+        assertThat(inspection.encryptions()).isEqualTo(2);
+        try (var stream = inspection.replay()) {
+            assertThat(stream.readAllBytes()).containsExactly((header + xml + tail).getBytes(StandardCharsets.UTF_8));
+        }
     }
 
     @Test

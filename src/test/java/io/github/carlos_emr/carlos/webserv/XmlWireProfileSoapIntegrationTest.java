@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.webserv;
 
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
+import io.github.carlos_emr.carlos.utility.xml.MoxyAppointmentOrderWriter;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.ScheduleTemplateCodeTransfer;
 import jakarta.jws.WebMethod;
 import jakarta.jws.WebService;
@@ -52,8 +53,10 @@ class XmlWireProfileSoapIntegrationTest {
 
     @BeforeAll
     static void start() {
+        var binding = BindingID.SOAP11_HTTP.createBinding();
+        binding.setHandlerChain(List.of(new MetroSoapHandler.PrescriptionOrder()));
         endpoint = WSEndpoint.create(EchoService.class, false, null, null, null, Container.NONE,
-                BindingID.SOAP11_HTTP.createBinding(), null, List.of(), null, true);
+                binding, null, List.of(), null, true);
     }
 
     @AfterAll
@@ -81,16 +84,14 @@ class XmlWireProfileSoapIntegrationTest {
                     new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)));
             var packet = new Packet(Messages.create(soap));
             var reply = endpoint.createPipeHead().process(packet, null, null).getMessage();
-            var result = reply.readAsSOAPMessage();
-            if (!reply.isFault() && (context.profile() == XmlWireProfile.GLASSFISH_LEGACY
-                    || context.profile() == XmlWireProfile.MOXY_LEGACY)) {
-                MetroSoapHandler.reorder((org.w3c.dom.Element) result.getSOAPBody().getFirstChild(), context.profile());
-                result.saveChanges();
-            }
             MetroSoapServlet.responseHeaders(context);
             var output = new ByteArrayOutputStream();
-            result.writeTo(output);
-            return new Result(result.getSOAPBody().hasFault() ? 500 : 200, output.toString(StandardCharsets.UTF_8),
+            var writer = javax.xml.stream.XMLOutputFactory.newFactory().createXMLStreamWriter(output, "UTF-8");
+            // Only this synthetic endpoint returns the REST AppointmentExtTo type over SOAP.
+            if (context.profile() == XmlWireProfile.MOXY_LEGACY) writer = MoxyAppointmentOrderWriter.wrap(writer);
+            reply.writeTo(writer);
+            writer.flush();
+            return new Result(reply.isFault() ? 500 : 200, output.toString(StandardCharsets.UTF_8),
                     response.getHeader(XmlWireProfile.HEADER));
         });
     }

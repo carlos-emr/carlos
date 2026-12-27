@@ -10,14 +10,20 @@ import com.sun.xml.stream.buffer.stax.StreamWriterBufferCreator;
 import com.sun.xml.ws.api.message.Message;
 import com.sun.xml.ws.api.message.Messages;
 import com.sun.xml.ws.api.message.Packet;
+import com.sun.xml.ws.api.model.wsdl.WSDLService;
 import com.sun.xml.ws.api.pipe.Codec;
 import com.sun.xml.ws.api.pipe.ContentType;
+import com.sun.xml.ws.api.server.ContainerResolver;
+import com.sun.xml.ws.client.WSServiceDelegate;
 import com.sun.xml.ws.developer.JAXWSProperties;
 import com.sun.xml.ws.message.saaj.SAAJMessage;
 import io.github.carlos_emr.carlos.integration.MetroHttpsTransport;
+import io.github.carlos_emr.carlos.utility.xml.SoapMediaType;
 import io.github.carlos_emr.carlos.utility.xml.XmlWriterSupport;
 import jakarta.xml.soap.MessageFactory;
 import jakarta.xml.soap.MimeHeaders;
+import jakarta.xml.soap.SOAPException;
+import jakarta.xml.soap.SOAPFactory;
 import jakarta.xml.soap.SOAPMessage;
 import jakarta.xml.ws.BindingProvider;
 import jakarta.xml.ws.Service;
@@ -26,11 +32,13 @@ import jakarta.xml.ws.handler.MessageContext;
 import jakarta.xml.ws.handler.soap.SOAPHandler;
 import jakarta.xml.ws.handler.soap.SOAPMessageContext;
 import jakarta.xml.ws.soap.MTOMFeature;
+import jakarta.xml.ws.soap.SOAPFaultException;
 import org.apache.wss4j.common.WSEncryptionPart;
 import org.apache.wss4j.common.crypto.Crypto;
 import org.apache.wss4j.common.ext.Attachment;
 import org.apache.wss4j.common.ext.AttachmentRequestCallback;
 import org.apache.wss4j.common.ext.AttachmentResultCallback;
+import org.apache.wss4j.common.ext.WSSecurityException;
 import org.apache.wss4j.dom.WSConstants;
 import org.apache.wss4j.dom.WSDataRef;
 import org.apache.wss4j.dom.engine.WSSecurityEngine;
@@ -75,6 +83,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 /** The generated Ontario ports share an endpoint-scoped transport and WSS4J policy. */
@@ -85,19 +94,21 @@ final class MetroEbsClientBuilder {
     private static final String XOP = "http://www.w3.org/2004/08/xop/include";
     private static final String VERIFIED = MetroEbsClientBuilder.class.getName() + ".verified";
     private static final int MAX_ATTACHMENTS = 20;
+    // Only the two packaged WSDLs are shared. Metro evaluates their policies when parsing them.
+    private static final Map<QName, WSDLService> CONTRACTS = new ConcurrentHashMap<>();
     private final Security security;
     private final SSLSocketFactory tls;
 
     MetroEbsClientBuilder(EdtClientBuilderConfig config, Supplier<Crypto> crypto, SSLSocketFactory tls) {
-        this.security = new Security(crypto, config);
+        this.security = new Security(crypto, new EdtClientBuilderConfig(config));
         this.tls = tls;
     }
 
-    <T> T build(URL wsdl, QName serviceName, QName name, Class<T> type, boolean mtom) {
+    <T> T build(URL wsdl, QName serviceName, QName name, Class<T> type) {
         URI endpoint = URI.create(security.config().getServiceUrl());
         var transport = new MetroHttpsTransport(endpoint, EbsEnvelope.DEFAULT_MAX_RESPONSE_BYTES) {
-            @Override protected HttpsURLConnection connect(URL url) throws IOException {
-                // HCV and MCEDT use the JVM proxy selector, including clinic HTTPS proxies.
+            @Override protected HttpsURLConnection openHttpsConnection(URL url) throws IOException {
+                // HCV and MCEDT deployments can require the JVM-selected HTTPS proxy.
                 return (HttpsURLConnection) url.openConnection();
             }
 
@@ -109,16 +120,36 @@ final class MetroEbsClientBuilder {
                 return responseCache(request.invocationProperties);
             }
         };
-        Service service = transport.create(wsdl, serviceName);
-        T client = service.getPort(name, type, new MTOMFeature(mtom, 0));
+        var mtom = new MTOMFeature(security.config().isMtomEnabled(), 0);
+        // Custom resolvers need not use Metro's thread-local container. Pass it explicitly in that case.
+        T client = ContainerResolver.getInstance() == ContainerResolver.getDefault()
+                ? service(wsdl, serviceName, transport).getPort(name, type, mtom)
+                : transport.create(wsdl, serviceName).getPort(name, type, mtom);
         var port = (BindingProvider) client;
         var context = port.getRequestContext();
         context.put(BindingProvider.ENDPOINT_ADDRESS_PROPERTY, endpoint.toString());
         context.put(JAXWSProperties.CONNECT_TIMEOUT, 100_000);
         context.put(JAXWSProperties.REQUEST_TIMEOUT, 240_000);
+        // Streaming prevents HttpURLConnection from replaying a buffered POST if the reply is lost.
+        context.put(JAXWSProperties.HTTP_CLIENT_STREAMING_CHUNK_SIZE, 8192);
         context.put(JAXWSProperties.SSL_SOCKET_FACTORY, tls);
         port.getBinding().setHandlerChain(List.of(security));
         return client;
+    }
+
+    /** Metro's model constructor takes its container from the calling thread. Keep it local to this delegate. */
+    private static WSServiceDelegate service(URL wsdl, QName name, MetroHttpsTransport transport) {
+        var resolver = ContainerResolver.getDefault();
+        var model = CONTRACTS.computeIfAbsent(name,
+                key -> new WSServiceDelegate(wsdl, key, Service.class).getWsdlService());
+        var previous = resolver.enterContainer(transport);
+        try {
+            var service = new WSServiceDelegate(null, model, name, Service.class);
+            if (service.getContainer() != transport) throw new WebServiceException("Missing EBS HTTPS transport");
+            return service;
+        } finally {
+            resolver.exitContainer(previous);
+        }
     }
 
     static MetroHttpsTransport.ResponseCache responseCache(Map<String, Object> options) throws IOException {
@@ -150,6 +181,31 @@ final class MetroEbsClientBuilder {
         return URLDecoder.decode(value, StandardCharsets.UTF_8);
     }
 
+    /** Ontario uses the first MIME part, even when the gateway sends a stale or unquoted start ID. */
+    static String multipartContentType(String value) throws IOException, jakarta.activation.MimeTypeParseException {
+        var mime = new jakarta.activation.MimeType(EbsEnvelope.parseContentType(value).withoutStart());
+        // Older SOAP 1.1 replies can declare text/xml only on the XOP root. SAAJ also needs it here.
+        if ("multipart/related".equalsIgnoreCase(mime.getBaseType())
+                && "application/xop+xml".equalsIgnoreCase(mime.getParameter("type"))
+                && mime.getParameter("start-info") == null) {
+            mime.setParameter("start-info", "text/xml");
+        }
+        return mime.toString();
+    }
+
+    /** OnlineHCValidator maps SOAP faults to validation results. Keep provider diagnostics out of those results. */
+    private static SOAPFaultException securityFault(String code) {
+        return securityFault(code, "EBS security processing failed");
+    }
+
+    private static SOAPFaultException securityFault(String code, String message) {
+        try {
+            return new SOAPFaultException(SOAPFactory.newInstance().createFault(message, new QName(SOAP, code, "s")));
+        } catch (SOAPException failure) {
+            throw new WebServiceException(message, failure);
+        }
+    }
+
     /** Verify the original XOP elements before Metro expands them, including on SOAP faults. */
     private record VerifiedCodec(Codec delegate, Security security) implements Codec {
         @Override public Codec copy() { return new VerifiedCodec(delegate.copy(), security); }
@@ -166,27 +222,18 @@ final class MetroEbsClientBuilder {
         }
         @Override public void decode(InputStream input, String type, Packet packet) {
             try (var replay = new BufferedInputStream(input); var streams = Closer.create()) {
-                int expected = EbsEnvelope.inspect(replay, type, EbsEnvelope.DEFAULT_MAX_SCAN_BYTES);
+                type = SoapMediaType.normalize(type);
+                var inspection = EbsEnvelope.inspect(replay, type, EbsEnvelope.DEFAULT_MAX_SCAN_BYTES);
                 MimeHeaders headers = new MimeHeaders();
-                // The Ontario root is always the first MIME part, even with a stale start parameter.
                 if (type.regionMatches(true, 0, "multipart/", 0, 10)) {
-                    // Discard start before Jakarta rejects an unquoted gateway ID such as root@example.
-                    String firstPartType = EbsEnvelope.parseContentType(type).withoutStart();
-                    type = new jakarta.activation.MimeType(firstPartType).toString();
+                    type = multipartContentType(type);
                 }
                 headers.addHeader("Content-Type", type);
-                var raw = MessageFactory.newInstance().createMessage(headers, replay);
-                packet.setMessage(security.verify(raw, streams, expected));
+                var raw = MessageFactory.newInstance().createMessage(headers, inspection.replay());
+                packet.setMessage(security.verify(raw, streams, inspection.encryptions()));
                 packet.invocationProperties.put(VERIFIED, true);
             } catch (Exception e) {
-                // OnlineHCValidator translates an inbound security rejection like other SOAP faults.
-                try {
-                    var fault = jakarta.xml.soap.SOAPFactory.newInstance().createFault(
-                            "EBS security processing failed", new QName(SOAP, "Server", "s"));
-                    throw new jakarta.xml.ws.soap.SOAPFaultException(fault);
-                } catch (jakarta.xml.soap.SOAPException failure) {
-                    throw new WebServiceException("EBS security processing failed", failure);
-                }
+                throw securityFault("Server");
             }
         }
     }
@@ -204,7 +251,8 @@ final class MetroEbsClientBuilder {
         return buffer;
     }
 
-    private record Security(Supplier<Crypto> crypto, EdtClientBuilderConfig config) implements SOAPHandler<SOAPMessageContext> {
+    private record Security(Supplier<Crypto> crypto, EdtClientBuilderConfig config)
+            implements SOAPHandler<SOAPMessageContext> {
         @Override public Set<QName> getHeaders() {
             return Set.of(new QName(WSConstants.WSSE_NS, "Security"));
         }
@@ -220,24 +268,15 @@ final class MetroEbsClientBuilder {
                 }
                 if (config.isLoggingRequired()) EbsDiagnostics.record(outbound, context);
                 return true;
-            } catch (WebServiceException failure) {
-                throw failure;
-            } catch (Exception e) {
-                throw new WebServiceException("EBS security processing failed", e);
+            } catch (WSSecurityException | SOAPException failure) {
+                throw securityFault("Client");
             }
         }
 
         @Override public boolean handleFault(SOAPMessageContext context) { return handleMessage(context); }
         @Override public void close(MessageContext context) { }
 
-        private void sign(SOAPMessage message) throws Exception {
-            var envelope = message.getSOAPPart().getEnvelope();
-            var header = envelope.getHeader() == null ? envelope.addHeader() : envelope.getHeader();
-            var ebs = header.addHeaderElement(new QName(EBS, "EBS", "ebs"));
-            ebs.addChildElement("SoftwareConformanceKey").addTextNode(config.getConformanceKey());
-            ebs.addChildElement("AuditId").addTextNode(config.getAuditId());
-            var idp = header.addHeaderElement(new QName(IDP, "IDP", "idp"));
-            idp.addChildElement("ServiceUserMUID").addTextNode(config.getServiceId());
+        private static void attachContents(SOAPMessage message) throws SOAPException {
             // SOAPHandler conversion materializes binary JAXB fields as base64 in SAAJ.
             var contents = message.getSOAPBody().getElementsByTagName("content");
             for (int i = 0; i < contents.getLength(); i++) {
@@ -255,6 +294,22 @@ final class MetroEbsClientBuilder {
                 content.setTextContent("");
                 content.appendChild(include);
             }
+        }
+
+        private void sign(SOAPMessage message) throws WSSecurityException, SOAPException {
+            // HCV distinguishes missing local settings (Server) from a configured but unknown alias (Client).
+            String alias = config.getKeystoreUser();
+            if (alias == null || alias.isEmpty() || config.getUserNameTokenPassword() == null) {
+                throw securityFault("Server");
+            }
+            var envelope = message.getSOAPPart().getEnvelope();
+            var header = envelope.getHeader() == null ? envelope.addHeader() : envelope.getHeader();
+            var ebs = header.addHeaderElement(new QName(EBS, "EBS", "ebs"));
+            ebs.addChildElement("SoftwareConformanceKey").addTextNode(config.getConformanceKey());
+            ebs.addChildElement("AuditId").addTextNode(config.getAuditId());
+            var idp = header.addHeaderElement(new QName(IDP, "IDP", "idp"));
+            idp.addChildElement("ServiceUserMUID").addTextNode(config.getServiceId());
+            if (config.isMtomEnabled()) attachContents(message);
             var security = new WSSecHeader(message.getSOAPPart());
             security.insertSecurityHeader();
             var token = new WSSecUsernameToken(security);
@@ -266,15 +321,30 @@ final class MetroEbsClientBuilder {
             timestamp.setTimeToLive(600);
             timestamp.build();
             var signature = new WSSecSignature(security);
-            signature.setUserInfo(config.getKeystoreUser(), config.getKeystorePassword());
+            signature.setUserInfo(alias, config.getKeystorePassword());
             signature.setKeyIdentifierType(WSConstants.BST_DIRECT_REFERENCE);
             signature.getParts().addAll(List.of(new WSEncryptionPart("EBS", EBS, "Element"),
                     new WSEncryptionPart("IDP", IDP, "Element"),
                     new WSEncryptionPart("UsernameToken", WSConstants.WSSE_NS, "Element"),
                     new WSEncryptionPart("Timestamp", WSConstants.WSU_NS, "Element"),
                     new WSEncryptionPart("Body", SOAP, "Element")));
-            signature.build(crypto.get());
+            signature.build(signingCrypto());
             message.saveChanges();
+        }
+
+        // The signing store is loaded lazily. Report configuration failures to HCV just like
+        // signing failures, without disclosing file paths or changing transport exceptions.
+        private Crypto signingCrypto() {
+            try {
+                return crypto.get();
+            } catch (WebServiceException failure) {
+                if (failure.getCause() instanceof PlaintextCryptoPasswordEncryptor.EncryptedPasswordException refusal) {
+                    throw securityFault("Client", refusal.getMessage());
+                }
+                throw securityFault("Client");
+            } catch (IllegalArgumentException malformedProperties) {
+                throw securityFault("Server");
+            }
         }
 
         private Message verify(SOAPMessage message, Closer streams, int expected) throws Exception {
@@ -310,7 +380,8 @@ final class MetroEbsClientBuilder {
                         if (id == null || "Attachments".equals(id)) {
                             request.setAttachments(new ArrayList<>(parts.values()));
                         } else {
-                            var part = parts.get(contentId(id));
+                            // WSS4J already decoded the cid URI. Decoding again turns an escaped plus into a space.
+                            var part = parts.get(id);
                             request.setAttachments(part == null ? List.of() : List.of(part));
                         }
                     } else if (cb instanceof AttachmentResultCallback result) {

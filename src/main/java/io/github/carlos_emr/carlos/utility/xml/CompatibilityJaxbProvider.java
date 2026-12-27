@@ -26,10 +26,14 @@ import jakarta.ws.rs.ext.Providers;
 import jakarta.xml.bind.JAXBContext;
 import jakarta.xml.bind.Marshaller;
 import jakarta.xml.bind.annotation.XmlRootElement;
+import java.io.BufferedInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.ParameterizedType;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -40,15 +44,17 @@ import javax.xml.XMLConstants;
 import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamReader;
+import javax.xml.stream.XMLStreamWriter;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.Logger;
+import org.codehaus.stax2.util.StreamWriterDelegate;
 
 /**
  * Rejects explicit compatibility-value failures while retaining legacy REST XML reader behavior
  * and redacting XML/JAXB parser diagnostics from client error responses.
  */
-@Consumes({MediaType.APPLICATION_XML, MediaType.TEXT_XML, "application/*+xml"})
-@Produces({MediaType.APPLICATION_XML, MediaType.TEXT_XML, "application/*+xml"})
+@Consumes({MediaType.APPLICATION_XML, MediaType.TEXT_XML, "application/*"})
+@Produces({MediaType.APPLICATION_XML, MediaType.TEXT_XML, "application/*"})
 public final class CompatibilityJaxbProvider implements MessageBodyReader<Object>, MessageBodyWriter<Object> {
 
     private static final Logger logger = MiscUtils.getLogger();
@@ -115,9 +121,18 @@ public final class CompatibilityJaxbProvider implements MessageBodyReader<Object
         return contexts.computeIfAbsent(type, this::createContext);
     }
 
+    // Jersey matches only a whole subtype wildcard. Check the structured suffix here so
+    // vendor XML reaches JAXB and other application media types remain with their own providers.
+    private static boolean supportsXml(MediaType mediaType) {
+        return mediaType.isCompatible(MediaType.APPLICATION_XML_TYPE)
+                || mediaType.isCompatible(MediaType.TEXT_XML_TYPE)
+                || ("application".equalsIgnoreCase(mediaType.getType())
+                    && mediaType.getSubtype().toLowerCase(java.util.Locale.ROOT).endsWith("+xml"));
+    }
+
     @Override
     public boolean isReadable(Class<?> type, Type genericType, Annotation[] annotations, MediaType mediaType) {
-        return readType(type, genericType).isAnnotationPresent(XmlRootElement.class);
+        return supportsXml(mediaType) && readType(type, genericType).isAnnotationPresent(XmlRootElement.class);
     }
 
     private static Class<?> readType(Class<?> type, Type genericType) {
@@ -132,9 +147,7 @@ public final class CompatibilityJaxbProvider implements MessageBodyReader<Object
             Unmarshaller reader = getJAXBContext(elementType).createUnmarshaller();
             var original = reader.getEventHandler();
             reader.setEventHandler(event -> !isCompatibilityFailure(event.getLinkedException()) && original.handleEvent(event));
-            var factory = BoundedXmlInputFactory.create();
-            String charset = mediaType.getParameters().get(MediaType.CHARSET_PARAMETER);
-            var xml = charset == null ? factory.createXMLStreamReader(stream) : factory.createXMLStreamReader(stream, charset);
+            var xml = openXml(stream, mediaType.getParameters().get(MediaType.CHARSET_PARAMETER));
             try {
                 while (xml.hasNext() && !xml.isStartElement()) {
                     if (xml.next() == XMLStreamConstants.DTD) throw new XMLStreamException("DTD disabled");
@@ -149,6 +162,26 @@ public final class CompatibilityJaxbProvider implements MessageBodyReader<Object
         } catch (JAXBException | XMLStreamException failure) {
             throw buildXmlFailure(failure, true);
         }
+    }
+
+    private static XMLStreamReader openXml(InputStream stream, String charset) throws XMLStreamException {
+        var factory = BoundedXmlInputFactory.create();
+        if (charset == null) return factory.createXMLStreamReader(stream);
+        // Woodstox assumes little-endian for an explicit generic UTF-32 charset.
+        // XML starts with a BOM, '<' or XML whitespace. In UTF-32 the first byte
+        // of each is zero only in big-endian order, even without a BOM.
+        if (StandardCharsets.UTF_32.equals(Charset.forName(charset, null))) {
+            var input = new BufferedInputStream(stream);
+            try {
+                input.mark(1);
+                String order = input.read() == 0 ? "UTF-32BE" : "UTF-32LE";
+                input.reset();
+                return factory.createXMLStreamReader(input, order);
+            } catch (IOException failure) {
+                throw new XMLStreamException(failure);
+            }
+        }
+        return factory.createXMLStreamReader(stream, charset);
     }
 
     private static Object readElement(Unmarshaller reader, XMLStreamReader xml, Class<?> type) throws JAXBException {
@@ -183,6 +216,7 @@ public final class CompatibilityJaxbProvider implements MessageBodyReader<Object
 
     @Override
     public boolean isWriteable(Class<?> type, Type genericType, Annotation[] annotations, MediaType mediaType) {
+        if (!supportsXml(mediaType)) return false;
         return JAXBElement.class.isAssignableFrom(type)
                 || itemType(type, genericType).isAnnotationPresent(XmlRootElement.class);
     }
@@ -204,27 +238,59 @@ public final class CompatibilityJaxbProvider implements MessageBodyReader<Object
             for (var p : marshallerProperties.entrySet()) marshaller.setProperty(p.getKey(), p.getValue());
             String encoding = mediaType.getParameters().getOrDefault(MediaType.CHARSET_PARAMETER, "UTF-8");
             marshaller.setProperty(Marshaller.JAXB_ENCODING, encoding);
+            boolean utf8 = StandardCharsets.UTF_8.equals(Charset.forName(encoding, null));
+            if (utf8 && elementType == type && XmlWireProfile.current() != XmlWireProfile.GLASSFISH_LEGACY
+                    && XmlWireProfile.current() != XmlWireProfile.MOXY_LEGACY) {
+                marshaller.marshal(value, stream);
+                return;
+            }
+
+            var xml = compatibilityWriter(utf8 ? XMLOutputFactory.newFactory().createXMLStreamWriter(stream, encoding)
+                    : encodedWriter(stream, encoding));
             if (elementType != type) {
                 var items = type.isArray() ? java.util.Arrays.asList((Object[]) value) : (Collection<?>) value;
                 String name = elementType.getAnnotation(XmlRootElement.class).name();
                 if ("##default".equals(name)) name = java.beans.Introspector.decapitalize(elementType.getSimpleName());
-                var xml = compatibilityWriter(XMLOutputFactory.newFactory().createXMLStreamWriter(stream, encoding));
                 xml.writeStartElement(name + "s");
                 marshaller.setProperty(Marshaller.JAXB_FRAGMENT, true);
                 for (Object item : items) marshaller.marshal(item, xml);
                 xml.writeEndElement();
-                xml.flush();
-            } else if (XmlWireProfile.current() == XmlWireProfile.GLASSFISH_LEGACY
-                    || XmlWireProfile.current() == XmlWireProfile.MOXY_LEGACY) {
-                var xml = compatibilityWriter(XMLOutputFactory.newFactory().createXMLStreamWriter(stream, encoding));
-                marshaller.marshal(value, xml);
-                xml.flush();
             } else {
-                marshaller.marshal(value, stream);
+                marshaller.marshal(value, xml);
             }
+            xml.flush();
         } catch (JAXBException | XMLStreamException failure) {
             throw buildXmlFailure(failure, false);
         }
+    }
+
+    /**
+     * JAXB and some Woodstox writers escape each surrogate separately for legacy charsets.
+     * JDK StAX emits one legal reference per code point. Supply the encoding in the XML
+     * declaration and escape CR explicitly so XML line-end normalization preserves it.
+     */
+    private static XMLStreamWriter encodedWriter(OutputStream stream, String encoding) throws XMLStreamException {
+        var charset = Charset.forName(encoding, null);
+        String name = charset == null ? encoding : charset.name();
+        return new StreamWriterDelegate(XMLOutputFactory.newDefaultFactory().createXMLStreamWriter(stream, name)) {
+            @Override public void writeStartDocument() throws XMLStreamException {
+                super.writeStartDocument(name, "1.0");
+            }
+
+            @Override public void writeCharacters(String text) throws XMLStreamException {
+                int start = 0;
+                for (int cr = text.indexOf('\r'); cr >= 0; cr = text.indexOf('\r', start)) {
+                    super.writeCharacters(text.substring(start, cr));
+                    super.writeEntityRef("#13");
+                    start = cr + 1;
+                }
+                super.writeCharacters(text.substring(start));
+            }
+
+            @Override public void writeCharacters(char[] text, int offset, int length) throws XMLStreamException {
+                writeCharacters(new String(text, offset, length));
+            }
+        };
     }
 
     WebApplicationException buildXmlFailure(Exception e, boolean read) {

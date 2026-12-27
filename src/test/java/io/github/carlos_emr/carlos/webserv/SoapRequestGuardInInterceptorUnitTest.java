@@ -165,22 +165,32 @@ class SoapRequestGuardInInterceptorUnitTest {
     }
 
     @Test
-    void shouldDiscardPartialResponse_whenReadingTheRequestFails() throws Exception {
-        request.setServletPath("/ws/LoginService");
-        org.mockito.Mockito.doThrow(new IOException("sensitive transport detail")).when(request).getInputStream();
-        response.getOutputStream().write(42);
-        new MetroSoapServlet().doPost(request, response);
-        assertThat(response.getStatus()).isEqualTo(500);
-        assertThat(response.getContentAsByteArray()).isEmpty();
+    void shouldPreserveEndOfStreamAtLimit_afterEmptyReadsAndSkips() throws Exception {
+        var input = chunked(4);
+        var bytes = new byte[4];
+        assertThat(input.read(bytes)).isEqualTo(4);
+        assertThat(input.read(bytes, 0, 0)).isZero();
+        assertThat(input.skip(0)).isZero();
+        assertThat(input.skip(1)).isZero();
+        assertThat(input.read()).isEqualTo(-1);
+        assertThat(input.read(bytes)).isEqualTo(-1);
     }
 
     @Test
-    void shouldLeaveCommittedResponseIntact_whenReadingTheRequestFails() throws Exception {
-        request.setServletPath("/ws/LoginService");
-        org.mockito.Mockito.doThrow(new IOException("disconnected")).when(request).getInputStream();
-        response.setCommitted(true);
-        new MetroSoapServlet().doPost(request, response);
-        assertThat(response.getStatus()).isEqualTo(200);
+    void shouldCheckLabDeadlineWhenReadingEndOfStreamAtByteLimit() throws Exception {
+        var clock = new AtomicLong();
+        var timed = new SoapRequestGuardInInterceptor(4, clock::get);
+        var chunked = new MockHttpServletRequest() {
+            @Override public long getContentLengthLong() { return -1; }
+        };
+        chunked.setServletPath("/ws/LabUploadService");
+        chunked.setContent(new byte[4]);
+        var stream = timed.open(new SoapRequestContext(chunked, response));
+        var buffer = new byte[8];
+        assertThat(stream.read(buffer)).isEqualTo(4);
+        clock.set(SoapRequestGuardInInterceptor.LAB_RECEIVE_TIMEOUT.toNanos());
+        assertThatThrownBy(() -> stream.read(buffer)).isInstanceOfSatisfying(SoapRequestRejection.class,
+                rejection -> assertThat(rejection.getStatusCode()).isEqualTo(408));
     }
 
     @ParameterizedTest

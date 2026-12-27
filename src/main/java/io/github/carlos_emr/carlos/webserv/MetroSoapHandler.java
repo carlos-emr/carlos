@@ -4,9 +4,12 @@
  */
 package io.github.carlos_emr.carlos.webserv;
 
+import com.sun.xml.ws.api.handler.MessageHandler;
+import com.sun.xml.ws.api.handler.MessageHandlerContext;
+import com.sun.xml.ws.api.message.FilterMessageImpl;
+import com.sun.xml.ws.api.message.Message;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.utility.xml.LegacyDrugOrderWriter;
-import io.github.carlos_emr.carlos.utility.xml.MoxyAppointmentOrderWriter;
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
 import io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptor.FailureAuditBudget;
 import jakarta.servlet.http.HttpServletRequest;
@@ -17,19 +20,20 @@ import jakarta.xml.ws.handler.MessageContext;
 import jakarta.xml.ws.handler.soap.SOAPHandler;
 import jakarta.xml.ws.handler.soap.SOAPMessageContext;
 import jakarta.xml.ws.soap.SOAPFaultException;
-import io.github.carlos_emr.carlos.utility.xml.XmlWriterSupport;
 import org.apache.wss4j.common.cache.MemoryReplayCache;
 import org.apache.wss4j.common.ext.WSSecurityException;
 import org.apache.wss4j.dom.WSConstants;
 import org.apache.wss4j.dom.engine.WSSConfig;
 import org.apache.wss4j.dom.engine.WSSecurityEngine;
 import org.apache.wss4j.dom.handler.RequestData;
+import org.codehaus.stax2.util.StreamWriterDelegate;
 import org.w3c.dom.Element;
 import org.xml.sax.SAXException;
 
 import javax.xml.XMLConstants;
 import javax.xml.namespace.QName;
 import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamWriter;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.validation.Schema;
 import javax.xml.validation.SchemaFactory;
@@ -116,17 +120,7 @@ final class MetroSoapHandler implements SOAPHandler<SOAPMessageContext> {
 
     @Override public boolean handleMessage(SOAPMessageContext context) {
         try {
-            if (Boolean.TRUE.equals(context.get(MessageContext.MESSAGE_OUTBOUND_PROPERTY))) {
-                var profile = XmlWireProfile.current();
-                // Only PrescriptionWs publishes DrugTransfer. AppointmentExtTo is REST-only.
-                // Avoid copying unrelated payloads (including inline documents) through SAAJ.
-                if (profile == XmlWireProfile.GLASSFISH_LEGACY && "PrescriptionWs".equals(portName)) {
-                    var body = context.getMessage().getSOAPBody();
-                    var payload = firstElement(body);
-                    if (payload != null) reorder(payload, profile);
-                    removeEmptyHeader(context);
-                }
-            } else {
+            if (!Boolean.TRUE.equals(context.get(MessageContext.MESSAGE_OUTBOUND_PROPERTY))) {
                 if (authentication != null) authentication.check(context);
                 var body = context.getMessage().getSOAPBody();
                 var payload = firstElement(body);
@@ -134,7 +128,7 @@ final class MetroSoapHandler implements SOAPHandler<SOAPMessageContext> {
                 validate(context, payload);
             }
             return true;
-        } catch (SOAPException | XMLStreamException | IOException failure) {
+        } catch (SOAPException | IOException failure) {
             throw new ProtocolException(failure);
         }
     }
@@ -193,22 +187,36 @@ final class MetroSoapHandler implements SOAPHandler<SOAPMessageContext> {
         return SoapServiceFaults.client("Invalid SOAP request");
     }
 
-    static void reorder(Element payload, XmlWireProfile profile) throws XMLStreamException {
-        // SAAJ's DOM fragments do not preserve the nesting of StAX writes.
-        // Build a standard DOM document, then import its finished payload into the SOAP body.
-        org.w3c.dom.Document document;
-        try {
-            document = javax.xml.parsers.DocumentBuilderFactory.newDefaultNSInstance().newDocumentBuilder().newDocument();
-        } catch (javax.xml.parsers.ParserConfigurationException failure) {
-            throw new XMLStreamException(failure);
+    /** Metro's message handler can decorate lazy JAXB output without converting a page to SAAJ. */
+    static final class PrescriptionOrder implements MessageHandler<MessageHandlerContext> {
+        @Override public boolean handleMessage(MessageHandlerContext context) {
+            if (Boolean.TRUE.equals(context.get(MessageContext.MESSAGE_OUTBOUND_PROPERTY))
+                    && XmlWireProfile.current() == XmlWireProfile.GLASSFISH_LEGACY) {
+                context.setMessage(new PrescriptionMessage(context.getMessage()));
+            }
+            return true;
         }
-        var target = XmlWriterSupport.domWriter(document);
-        var ordered = profile == XmlWireProfile.MOXY_LEGACY
-                ? MoxyAppointmentOrderWriter.wrap(target) : LegacyDrugOrderWriter.wrap(target);
-        XmlWriterSupport.copy(payload, ordered);
-        ordered.flush();
-        var result = payload.getOwnerDocument().importNode(document.getDocumentElement(), true);
-        payload.getParentNode().replaceChild(result, payload);
+
+        @Override public Set<QName> getHeaders() { return Set.of(); }
+        @Override public boolean handleFault(MessageHandlerContext context) { return true; }
+        @Override public void close(MessageContext context) { }
+    }
+
+    static final class PrescriptionMessage extends FilterMessageImpl {
+        PrescriptionMessage(Message message) { super(message); }
+
+        @Override public Message copy() { return new PrescriptionMessage(super.copy()); }
+
+        @Override public void writeTo(XMLStreamWriter target) throws XMLStreamException {
+            super.writeTo(new StreamWriterDelegate(LegacyDrugOrderWriter.wrap(target)) {
+                @Override public Object getProperty(String name) {
+                    // Keep Metro's direct OutputStream optimization from bypassing the StAX writer.
+                    if ("com.ctc.wstx.outputUnderlyingStream".equals(name)
+                            || "http://java.sun.com/xml/stream/properties/outputstream".equals(name)) return null;
+                    return super.getProperty(name);
+                }
+            });
+        }
     }
 
     private static Element firstElement(Element parent) {

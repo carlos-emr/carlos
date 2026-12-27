@@ -22,12 +22,10 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
-import io.github.carlos_emr.carlos.webserv.rest.RestRequestContext;
-import io.github.carlos_emr.carlos.webserv.rest.RestConfiguration;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.webserv.rest.AuditProbe;
-import java.util.ArrayList;
-import java.util.List;
+import io.github.carlos_emr.carlos.webserv.rest.RestApplication;
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -35,6 +33,9 @@ import org.springframework.aop.config.AopConfigUtils;
 import org.springframework.aop.framework.Advised;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.beans.factory.support.ManagedList;
+import org.springframework.beans.factory.support.RootBeanDefinition;
+import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,35 +43,38 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mockStatic;
 
 /**
- * The CARLOS JAX-RS providers registered on the deployed REST servers must start under the
- * production auto-proxy setup: {@code <tx:annotation-driven proxy-target-class="true"/>} with
- * {@link WebServiceLoggingAdvice}, whose pointcut covers every public method of a class directly
- * in {@code io.github.carlos_emr.carlos.webserv.rest}. A provider in that package is proxied with
- * CGLIB: a {@code final} one stops the whole web application context from starting, and any other
- * would have its fault-path calls audited as REST service calls.
+ * Load each application's deployed providers and filters under the production auto-proxy
+ * setup. Advising a final filter prevents startup. Other filters would run the audit advice
+ * before the servlet has bound the current request.
  */
 @Tag("unit")
 @Tag("rest")
 class RestProviderLoggingAdviceScopeUnitTest {
 
-
     @ParameterizedTest
     @ValueSource(strings = {"jaxrServer", "restServices", "oauthEndpoints"})
-    void shouldStartProvidersUnproxied_withRestLoggingAdviceActive(String resourceName) throws Exception {
-        List<Class<?>> providers = carlosProviders(resourceName);
-        assertThat(providers).as(resourceName + " registers CARLOS JAX-RS providers").isNotEmpty();
+    void shouldAdviseOnlyResources_whenStartingRestApplication(String applicationName) throws Exception {
         try (var context = new GenericApplicationContext()) {
+            // Keep the real inner beans and references. Load only this application and replace
+            // its database-backed resources with one auditable resource.
+            new XmlBeanDefinitionReader(context).loadBeanDefinitions("classpath:applicationContextREST.xml");
+            for (String name : context.getBeanDefinitionNames()) context.getBeanDefinition(name).setLazyInit(true);
+            var resources = new ManagedList<BeanDefinition>();
+            resources.add(new RootBeanDefinition(AuditProbe.class));
+            context.getBeanDefinition(applicationName).getConstructorArgumentValues()
+                    .getIndexedArgumentValues().get(0).setValue(resources);
+
             // What <tx:annotation-driven proxy-target-class="true"/> registers in applicationContext.xml.
             AopConfigUtils.registerAutoProxyCreatorIfNecessary(context);
             AopConfigUtils.forceAutoProxyCreatorToUseClassProxying(context);
             context.registerBean(WebServiceLoggingAdvice.class,
                     definition -> definition.setRole(BeanDefinition.ROLE_INFRASTRUCTURE));
-            context.registerBean(AuditProbe.class);
-            providers.forEach(provider -> context.registerBean(provider.getName(), provider));
-
             context.refresh();
 
-            AuditProbe probe = context.getBean(AuditProbe.class);
+            var application = context.getBean(applicationName, RestApplication.class);
+            assertThat(application.providers()).isNotEmpty().noneMatch(AopUtils::isAopProxy);
+            assertThat(application.filters()).isNotEmpty().noneMatch(AopUtils::isAopProxy);
+            var probe = (AuditProbe) application.resources().getFirst();
             assertThat(AopUtils.isCglibProxy(probe)).isTrue();
             assertThat(AopUtils.isAopProxy(((Advised) probe).getTargetSource().getTarget())).isFalse();
             try (var log = mockStatic(LogAction.class)) {
@@ -80,20 +84,6 @@ class RestProviderLoggingAdviceScopeUnitTest {
                         argThat(row -> "REST WS: AuditProbe.read".equals(row.getAction()))));
                 log.verifyNoMoreInteractions();
             }
-
-            for (Class<?> provider : providers) {
-                assertThat(AopUtils.isAopProxy(context.getBean(provider.getName())))
-                        .as(provider.getName() + " must not be advised by WebServiceLoggingAdvice")
-                        .isFalse();
-            }
         }
-    }
-
-    private static List<Class<?>> carlosProviders(String id) throws Exception {
-        List<Class<?>> providers = new ArrayList<>();
-        for (var name : RestConfiguration.classes(id, "providers")) {
-            if (name.startsWith("io.github.carlos_emr.")) providers.add(Class.forName(name));
-        }
-        return providers;
     }
 }

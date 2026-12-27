@@ -93,8 +93,7 @@ public abstract class AbstractServiceImpl {
     protected LoggedInInfo getLoggedInInfo() {
 
         /* The OAuthInterceptor already put its loggedInInfo into the request. */
-        HttpServletRequest request = requireRequest();
-        LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromRequest(request);
+        LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromRequest(requireRequest());
         if (info == null) {
             throw new IllegalStateException("Authentication info is not available.");
 

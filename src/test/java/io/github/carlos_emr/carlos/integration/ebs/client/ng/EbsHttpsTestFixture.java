@@ -118,12 +118,14 @@ final class EbsHttpsTestFixture implements AutoCloseable {
     }
 
     enum Mode { NORMAL, COMPLETE_SIGNATURE, SIGNED_ONLY, MULTIPLE_DOWNLOAD_FILES, UNSIGNED, TAMPERED_SIGNATURE, UNTRUSTED_SIGNER, EXPIRED,
-        STALLED_HEADERS, STALLED_BODY, PROGRESSING_BODY, TRUNCATED, TAMPERED_ATTACHMENT, UNQUOTED_START, DUPLICATE_ATTACHMENT,
-        SOAP_FAULT, ENCRYPTED_SOAP_FAULT, DECLARED_FAULT }
+        STALLED_HEADERS, STALLED_BODY, PROGRESSING_BODY, TRUNCATED, TAMPERED_ATTACHMENT, UNQUOTED_START, MISSING_START_INFO,
+        EMPTY_HTTP_PARAMETER, DUPLICATE_ATTACHMENT,
+        SOAP_FAULT, ENCRYPTED_SOAP_FAULT, DECLARED_FAULT, DROP_REPLY }
 
     record Keys(Path clientProperties, KeyManager[] clientIdentity, TrustManager[] trust,
                 SSLContext tlsServer, Merlin serverCrypto, Merlin rogueCrypto) { }
-    record Request(String operation, boolean multipart, List<byte[]> attachments, Set<QName> signedParts) { }
+    record Request(String operation, boolean multipart, List<byte[]> attachments, Set<QName> signedParts,
+                   String inlineContent) { }
     private record Wire(byte[] bytes, String contentType, boolean encryptedAttachment) { }
     private record Identity(KeyPair pair, X509Certificate certificate) { }
 
@@ -135,6 +137,9 @@ final class EbsHttpsTestFixture implements AutoCloseable {
     final ConcurrentLinkedQueue<Request> requests = new ConcurrentLinkedQueue<>();
     final AtomicInteger activeRequests = new AtomicInteger();
     volatile Mode mode = Mode.NORMAL;
+    volatile String firstAttachmentId = ATTACHMENT_ID;
+    volatile boolean prependUtf8Bom;
+    volatile boolean signAttachmentWithDisposition;
     volatile boolean sentEncryptedAttachment;
     volatile String negotiatedProtocol;
 
@@ -189,13 +194,20 @@ final class EbsHttpsTestFixture implements AutoCloseable {
             }
             Request request = verifyRequest(input, contentType);
             requests.add(request);
+            // The peer accepted the complete request but disconnected before sending any headers.
+            if (responseMode == Mode.DROP_REPLY) return;
             Wire reply = response(request.operation(), responseMode);
             sentEncryptedAttachment = reply.encryptedAttachment();
             writing = true;
             if (responseMode == Mode.STALLED_HEADERS) {
                 pause(1500);
             }
-            exchange.getResponseHeaders().set("Content-Type", reply.contentType());
+            String responseType = reply.contentType();
+            if (responseMode == Mode.EMPTY_HTTP_PARAMETER) {
+                // RFC 9110 section 5.6.6 permits empty parameter slots in the HTTP field.
+                responseType = responseType.replaceFirst(";", ";;");
+            }
+            exchange.getResponseHeaders().set("Content-Type", responseType);
             exchange.sendResponseHeaders(isSoapFault(responseMode) ? 500 : 200, reply.bytes().length);
             if (responseMode == Mode.TRUNCATED) {
                 exchange.getResponseBody().write(reply.bytes(), 0, reply.bytes().length / 2);
@@ -291,7 +303,8 @@ final class EbsHttpsTestFixture implements AutoCloseable {
         }
         if (operation == null) throw new IOException("Synthetic EBS request has no operation");
         EbsFixtureContracts.validateRequest(operation, new LinkedHashMap<>(binaries));
-        return new Request(operation.getLocalName(), multipart, List.copyOf(binaries.values()), Set.copyOf(signed));
+        return new Request(operation.getLocalName(), multipart, List.copyOf(binaries.values()), Set.copyOf(signed),
+                text(document, "", "content"));
     }
 
     private Wire response(String operation, Mode responseMode) throws Exception {
@@ -299,6 +312,9 @@ final class EbsHttpsTestFixture implements AutoCloseable {
                 .getBytes(StandardCharsets.UTF_8));
         Element body = (Element) doc.getElementsByTagNameNS(SOAP, "Body").item(0);
         Map<String, Attachment> attachments = new LinkedHashMap<>();
+        boolean includeDisposition = signAttachmentWithDisposition;
+        boolean completeSignature = responseMode == Mode.COMPLETE_SIGNATURE || includeDisposition;
+        String disposition = "attachment; filename=synthetic.bin";
         List<byte[]> payloads = responseMode == Mode.MULTIPLE_DOWNLOAD_FILES
                 ? List.of(PAYLOAD, SECOND_PAYLOAD) : List.of(PAYLOAD);
         if (isSoapFault(responseMode)) {
@@ -324,7 +340,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
                 } else {
                     content = (Element) doc.getElementsByTagName("content").item(i);
                 }
-                String attachmentId = i == 0 ? ATTACHMENT_ID : ATTACHMENT_ID + "-" + (i + 1);
+                String attachmentId = i == 0 ? firstAttachmentId : ATTACHMENT_ID + "-" + (i + 1);
                 content.setTextContent("");
                 Element xop = doc.createElementNS("http://www.w3.org/2004/08/xop/include", "xop:Include");
                 xop.setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:xop",
@@ -334,6 +350,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
                 attachment.setMimeType("application/octet-stream");
                 attachment.addHeaders(Map.of("Content-ID", "<" + attachmentId + ">",
                         "Content-Type", attachment.getMimeType()));
+                if (includeDisposition) attachment.addHeader("Content-Disposition", disposition);
                 attachment.setSourceStream(new ByteArrayInputStream(payloads.get(i)));
                 attachments.put(attachmentId, attachment);
             }
@@ -350,8 +367,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
             signature.getParts().add(new WSEncryptionPart("Body", SOAP, "Element"));
             signature.getParts().add(new WSEncryptionPart("Timestamp", WSConstants.WSU_NS, "Element"));
             if (!attachments.isEmpty()) {
-                signature.getParts().add(new WSEncryptionPart("cid:Attachments",
-                        responseMode == Mode.COMPLETE_SIGNATURE ? "Element" : "Content"));
+                signature.getParts().add(new WSEncryptionPart("cid:Attachments", completeSignature ? "Element" : "Content"));
                 signature.setAttachmentCallbackHandler(callback);
             }
             signature.build(responseMode == Mode.UNTRUSTED_SIGNER ? keys.rogueCrypto() : keys.serverCrypto());
@@ -374,7 +390,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
                 digest.setTextContent((original.startsWith("A") ? "B" : "A") + original.substring(1));
             }
         }
-        byte[] envelope = serialize(doc);
+        byte[] envelope = serialize(doc, prependUtf8Bom);
         if (attachments.isEmpty()) return new Wire(envelope, "text/xml; charset=UTF-8", false);
         ByteArrayOutputStream wire = new ByteArrayOutputStream();
         String boundary = "carlos-synthetic-ebs";
@@ -388,6 +404,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
             encrypted |= !Arrays.equals(bytes, payloads.get(ordinal++));
             if (responseMode == Mode.TAMPERED_ATTACHMENT) bytes[bytes.length / 2] ^= 1;
             String part = "\r\n--" + boundary + "\r\nContent-Type: " + attachment.getMimeType()
+                    + (includeDisposition ? "\r\nContent-Disposition: " + disposition : "")
                     + "\r\nContent-ID: <" + attachment.getId() + ">\r\nContent-Transfer-Encoding: binary\r\n\r\n";
             write(wire, part);
             wire.write(bytes);
@@ -399,8 +416,9 @@ final class EbsHttpsTestFixture implements AutoCloseable {
         write(wire, "\r\n--" + boundary + "--\r\n");
         String start = responseMode == Mode.UNQUOTED_START || responseMode == Mode.DUPLICATE_ATTACHMENT
                 ? "soap-root@carlos" : "\"<root>\"";
+        String startInfo = responseMode == Mode.MISSING_START_INFO ? "" : "; start-info=\"text/xml\"";
         return new Wire(wire.toByteArray(), "multipart/related; boundary=\"" + boundary
-                + "\"; type=\"application/xop+xml\"; start=" + start + "; start-info=\"text/xml\"", encrypted);
+                + "\"; type=\"application/xop+xml\"; start=" + start + startInfo, encrypted);
     }
 
     private static boolean isSoapFault(Mode mode) {
@@ -490,11 +508,12 @@ final class EbsHttpsTestFixture implements AutoCloseable {
         return factory.newDocumentBuilder().parse(new ByteArrayInputStream(bytes));
     }
 
-    private static byte[] serialize(Document doc) throws Exception {
+    private static byte[] serialize(Document doc, boolean prependUtf8Bom) throws Exception {
         TransformerFactory factory = TransformerFactory.newDefaultInstance();
         factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
         factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
         ByteArrayOutputStream output = new ByteArrayOutputStream();
+        if (prependUtf8Bom) write(output, "\uFEFF");
         factory.newTransformer().transform(new DOMSource(doc), new StreamResult(output)); return output.toByteArray();
     }
 

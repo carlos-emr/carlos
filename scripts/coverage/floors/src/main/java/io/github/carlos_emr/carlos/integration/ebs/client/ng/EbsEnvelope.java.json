@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsEnvelope.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 273,
-    "lines": 93.04029304029304,
-    "instructions": 92.45014245014245,
-    "branches": 79.67213114754098,
-    "sourceBlob": "f110379bcc7ca3f192268987d05a03e49ce7b212"
+    "executableLines": 280,
+    "lines": 93.21428571428571,
+    "instructions": 94.11764705882354,
+    "branches": 81.10749185667753,
+    "sourceBlob": "4dc6971013ae7f3d296e78f0b240b75df6765734"
   },
-  "evidenceSha256": "3955e932adda5c7cc83926640bb975a29cbfd5c43f8fcaa9e6af7afe42a33fee"
+  "evidenceSha256": "3b2de2cff70de8fde13c04a252ae24f7828f0eed9c7911edaffe97a424e9f2f3"
 }

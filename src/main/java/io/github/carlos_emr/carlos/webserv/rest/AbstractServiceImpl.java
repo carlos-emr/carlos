@@ -52,8 +52,7 @@ public abstract class AbstractServiceImpl {
         return RestRequestContext.current();
     }
 
-    private HttpServletRequest requireRequest() {
-        HttpServletRequest request = getHttpServletRequest();
+    private static HttpServletRequest requireRequest(HttpServletRequest request) {
         if (request == null) throw new IllegalStateException("No REST request is being processed.");
         return request;
     }
@@ -74,7 +73,8 @@ public abstract class AbstractServiceImpl {
      * @throws IllegalStateException when called outside the handling of a REST request
      */
     protected List<String> getRequestHeader(String name) {
-        return RestRequestContext.headers(requireRequest(), name);
+        // A missing request must remain distinct from an absent header.
+        return RestRequestContext.headers(requireRequest(RestRequestContext.current()), name);
     }
 
     /**
@@ -83,7 +83,7 @@ public abstract class AbstractServiceImpl {
      * @return
      */
     protected Locale getLocale() {
-        return requireRequest().getLocale();
+        return requireRequest(getHttpServletRequest()).getLocale();
     }
 
     /**
@@ -113,7 +113,7 @@ public abstract class AbstractServiceImpl {
      */
     protected LoggedInInfo getLoggedInInfo() {
 
-        HttpServletRequest request = requireRequest();
+        HttpServletRequest request = requireRequest(RestRequestContext.current());
 
         // The request first: only server code puts a principal there, and on /ws/services it is the
         // provider OAuthInterceptor just authenticated from the signed access token. That caller has

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/MetroHttpsTransport.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 75,
-    "lines": 90.66666666666667,
-    "instructions": 87.38532110091744,
-    "branches": 72.5,
-    "sourceBlob": "4fcaaf971d011d6ed0dc877a4a4d6f38586e3b37"
+    "executableLines": 77,
+    "lines": 92.20779220779221,
+    "instructions": 90.65817409766454,
+    "branches": 83.33333333333333,
+    "sourceBlob": "a54319f796177f523338f915b0ea18b5bda78772"
   },
-  "evidenceSha256": "d4759a663cc96e4cf52e74de8e5decfe094890660c0e4f18cbef688ae7366cfb"
+  "evidenceSha256": "6050684aed4900493fa57f9970a64be33e04ed0136abae4cda1940f06a5d3fbf"
 }

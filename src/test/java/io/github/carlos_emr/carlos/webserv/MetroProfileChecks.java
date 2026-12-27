@@ -4,7 +4,11 @@
  */
 package io.github.carlos_emr.carlos.webserv;
 
+import com.sun.xml.ws.api.SOAPVersion;
+import com.sun.xml.ws.api.message.Messages;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdatePage;
+import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.xml.MoxyAppointmentOrderWriter;
 import io.github.carlos_emr.carlos.utility.xml.StrictXmlValidationHandler;
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.AppointmentExtTo;
@@ -80,10 +84,19 @@ final class MetroProfileChecks {
     }
 
     private static void checkOrder(Element payload, String first, String second) throws Exception {
-        var body = payload.getParentNode();
         assertBefore(payload, first, second);
-        MetroSoapHandler.reorder(payload, XmlWireProfile.current());
-        var ordered = (Element) body.getFirstChild();
+        var output = new java.io.ByteArrayOutputStream();
+        var target = javax.xml.stream.XMLOutputFactory.newFactory().createXMLStreamWriter(output, "UTF-8");
+        var message = Messages.createUsingPayload(payload, SOAPVersion.SOAP_11);
+        if (XmlWireProfile.current() == XmlWireProfile.GLASSFISH_LEGACY) {
+            new MetroSoapHandler.PrescriptionMessage(message).copy().writeTo(target);
+        } else {
+            message.writeTo(MoxyAppointmentOrderWriter.wrap(target));
+        }
+        target.flush();
+        var parser = XmlUtils.createSecureDocumentBuilderFactory();
+        parser.setNamespaceAware(true);
+        var ordered = parser.newDocumentBuilder().parse(new java.io.ByteArrayInputStream(output.toByteArray())).getDocumentElement();
         assertBefore(ordered, second, first);
         assertThat(ordered.getTextContent()).contains("é<&");
     }

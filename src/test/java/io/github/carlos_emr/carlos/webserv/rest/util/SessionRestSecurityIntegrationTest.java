@@ -49,6 +49,7 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.client.Entity;
 import jakarta.ws.rs.core.Form;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
 import jakarta.xml.bind.annotation.XmlRootElement;
 
@@ -71,7 +72,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -180,6 +184,15 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
             RESOURCE_CALLS.incrementAndGet();
             return "{\"jobId\":\"" + jobId + "\"}";
         }
+
+        /** Same entity binding as OscarJobService's job and schedule forms. */
+        @POST
+        @Path("/form-map")
+        @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+        @Produces(MediaType.APPLICATION_JSON)
+        public MultivaluedMap<String, String> postFormMap(MultivaluedMap<String, String> fields) {
+            return fields;
+        }
     }
 
     @BeforeAll
@@ -190,6 +203,7 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
                 new CompatibilityJaxbProvider(),
                 jsonProvider,
                 new RestCsrfRequestFilter(),
+                new SessionFormMapReader(),
                 new SecurityExceptionMapper(),
                 new AccessDeniedExceptionMapper(),
                 new GeneralExceptionMapper()), List.of(new AuthenticationInInterceptor())));
@@ -368,6 +382,32 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
         }
         assertThat(JSON_CREATOR_CALLS.get()).isEqualTo(1);
         assertThat(RESOURCE_CALLS.get()).isEqualTo(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepRepeatedJobFormFields_withAndWithoutPriorServletParsing(boolean parsed) throws Exception {
+        var request = authenticatedRequest("POST", "/probe/form-map");
+        request.setContextPath("/carlos");
+        request.setServletPath("/ws/rs");
+        request.setPathInfo("/probe/form-map");
+        request.addHeader("X-Requested-With", "XMLHttpRequest");
+        request.setQueryString("minute=59");
+        request.setParameter("minute", "59");
+        request.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+        request.setContent("minute=15&minute=45&job.name=A%2BB+report".getBytes(StandardCharsets.UTF_8));
+        if (parsed) {
+            // A configured token manager makes LoginFilter read parameters, consuming Tomcat's form stream.
+            request.getInputStream().readAllBytes();
+            request.addParameter("minute", "15", "45");
+            request.setParameter("job.name", "A+B report");
+        }
+        var response = new MockHttpServletResponse();
+        server.service(request, response);
+        assertThat(response.getStatus()).isEqualTo(200);
+        var mapper = new ObjectMapper();
+        assertThat(mapper.readTree(response.getContentAsByteArray()))
+                .isEqualTo(mapper.readTree("{\"minute\":[\"15\",\"45\"],\"job.name\":[\"A+B report\"]}"));
     }
 
     @Test

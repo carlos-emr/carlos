@@ -26,6 +26,10 @@ import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportExceptio
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultService;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisDecryptedSoapCredentials;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.xml.SoapMediaType;
+import com.sun.xml.ws.api.message.Packet;
+import com.sun.xml.ws.api.pipe.Codec;
+import com.sun.xml.ws.api.pipe.ContentType;
 import com.sun.xml.ws.developer.JAXWSProperties;
 import io.github.carlos_emr.carlos.integration.MetroHttpsTransport;
 import jakarta.xml.soap.MessageFactory;
@@ -40,12 +44,15 @@ import jakarta.xml.ws.Service;
 import jakarta.xml.ws.soap.SOAPBinding;
 import jakarta.xml.ws.soap.SOAPFaultException;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URI;
+import java.nio.channels.ReadableByteChannel;
+import java.nio.channels.WritableByteChannel;
 import java.security.KeyStore;
 import java.security.cert.X509Certificate;
 import java.time.Clock;
@@ -130,11 +137,10 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
             SOAPMessage soapRequest = messageFactory.createMessage(null, new ByteArrayInputStream(signedXml));
 
             SOAPMessage soapResponse = invoke(soapRequest, endpointUri, pinnedAddrs, credentials, effectiveCap);
-            ByteArrayOutputStream respOut = new ByteArrayOutputStream();
-            soapResponse.writeTo(respOut);
             long durationMs = Math.max(0L, Duration.between(startedAt, clock.instant()).toMillis());
-            return OlisSoapEnvelopeCodec.parseSoap11Response(
-                    respOut.toByteArray(), effectiveCap, 200, durationMs);
+            // MetroHttpsTransport caps the actual HTTP body. Serializing the parsed
+            // envelope again can add namespaces and push a valid reply over that limit.
+            return OlisSoapEnvelopeCodec.readBoundedResponse(soapResponse.getSOAPPart(), 200, durationMs);
         } catch (SOAPFaultException faultEx) {
             long durationMs = Math.max(0L, Duration.between(startedAt, clock.instant()).toMillis());
             String faultCode = extractSanitizedFaultCode(faultEx);
@@ -157,7 +163,9 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
         if ((addresses == null || addresses.length == 0) && !"127.0.0.1".equals(endpoint.getHost())) {
             throw new IllegalArgumentException("Expected the loopback OLIS test peer");
         }
-        var container = new MetroHttpsTransport(endpoint, cap);
+        var container = new MetroHttpsTransport(endpoint, cap) {
+            @Override protected Codec codec(Codec original) { return new OlisCodec(original); }
+        };
         var service = container.create(null, SERVICE_QNAME);
         service.addPort(PORT_QNAME, SOAPBinding.SOAP11HTTP_BINDING, endpoint.toString());
         var dispatch = service.createDispatch(PORT_QNAME, SOAPMessage.class, Service.Mode.MESSAGE);
@@ -181,6 +189,24 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
             } catch (SOAPException e) {
                 throw new WebServiceException(e);
             }
+        }
+    }
+
+    private record OlisCodec(Codec delegate) implements Codec {
+        @Override public Codec copy() { return new OlisCodec(delegate.copy()); }
+        @Override public String getMimeType() { return delegate.getMimeType(); }
+        @Override public ContentType getStaticContentType(Packet packet) { return delegate.getStaticContentType(packet); }
+        @Override public ContentType encode(Packet packet, OutputStream output) throws IOException {
+            return delegate.encode(packet, output);
+        }
+        @Override public ContentType encode(Packet packet, WritableByteChannel output) {
+            return delegate.encode(packet, output);
+        }
+        @Override public void decode(InputStream input, String type, Packet packet) throws IOException {
+            delegate.decode(input, SoapMediaType.normalize(type), packet);
+        }
+        @Override public void decode(ReadableByteChannel input, String type, Packet packet) {
+            delegate.decode(input, SoapMediaType.normalize(type), packet);
         }
     }
 

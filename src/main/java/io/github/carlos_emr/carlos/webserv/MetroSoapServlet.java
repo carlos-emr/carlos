@@ -4,8 +4,12 @@
  */
 package io.github.carlos_emr.carlos.webserv;
 
-import io.github.carlos_emr.carlos.utility.xml.BoundedXmlInputFactory;
+import com.google.common.net.MediaType;
 import com.sun.xml.ws.transport.http.servlet.WSServletDelegate;
+import io.github.carlos_emr.carlos.utility.AsciiStrings;
+import io.github.carlos_emr.carlos.utility.xml.BoundedXmlInputFactory;
+import io.github.carlos_emr.carlos.utility.xml.SoapMediaType;
+import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletInputStream;
@@ -15,9 +19,6 @@ import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.xml.soap.MessageFactory;
 import jakarta.xml.soap.SOAPException;
-import io.github.carlos_emr.carlos.utility.AsciiStrings;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 
@@ -26,6 +27,7 @@ import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Objects;
@@ -82,28 +84,22 @@ public final class MetroSoapServlet extends HttpServlet {
     /** The operations reported by Metro after publishing the actual service endpoint interfaces. */
     public Set<String> operations() { return publisher.operations(); }
 
-    @Override protected void doGet(HttpServletRequest request, HttpServletResponse response) {
+    // The outer ResponseSanitizationFilter handles servlet failures, including client aborts.
+    // Propagate to it so it can discard a partial response and issue one correlation ID.
+    @SuppressWarnings("java:S1989")
+    @Override protected void doGet(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
         dispatch(request, response, true);
     }
 
-    @Override protected void doPost(HttpServletRequest request, HttpServletResponse response) {
+    // PublishedSoapWireIntegrationTest verifies failed reads reach ResponseSanitizationFilter.
+    @SuppressWarnings("java:S1989")
+    @Override protected void doPost(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
         dispatch(request, response, false);
     }
 
-    private void dispatch(HttpServletRequest request, HttpServletResponse response, boolean metadata) {
-        try {
-            processRequest(request, response, metadata);
-        } catch (ServletException | IOException failure) {
-            // Keep transport details and request data out of container error pages and logs.
-            MiscUtils.getLogger().error("SOAP transport failure ({})", failure.getClass().getSimpleName());
-            if (!response.isCommitted()) {
-                response.resetBuffer();
-                response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            }
-        }
-    }
-
-    private void processRequest(HttpServletRequest request, HttpServletResponse response, boolean metadata)
+    private void dispatch(HttpServletRequest request, HttpServletResponse response, boolean metadata)
             throws ServletException, IOException {
         var input = new SoapRequestContext(request, response);
         try {
@@ -174,20 +170,38 @@ public final class MetroSoapServlet extends HttpServlet {
         }
     }
 
+    // Metro prefers forwarded headers and ignores the separate port sent by nginx.
+    // Use the public origin already resolved by Tomcat's RemoteIpValve for WSDL addresses.
+    private static HttpServletRequest metadataRequest(HttpServletRequest request) {
+        String query = metadataQuery(request.getQueryString());
+        String host = request.getServerName();
+        if (host.indexOf(':') >= 0 && !host.startsWith("[")) host = "[" + host + "]";
+        int port = request.getServerPort();
+        boolean defaultPort = (port == 80 && "http".equalsIgnoreCase(request.getScheme()))
+                || (port == 443 && "https".equalsIgnoreCase(request.getScheme()));
+        String authority = defaultPort ? host : host + ":" + port;
+        return new HttpServletRequestWrapper(request) {
+            @Override public String getQueryString() { return query; }
+            @Override public String getHeader(String name) {
+                if (AsciiStrings.equalsIgnoreCase(name, "X-Forwarded-Host")
+                        || AsciiStrings.equalsIgnoreCase(name, "X-Forwarded-Proto")) return null;
+                if (AsciiStrings.equalsIgnoreCase(name, "Host")) return authority;
+                return super.getHeader(name);
+            }
+        };
+    }
+
     // Metro recognizes only the literal query "wsdl" or "WSDL". Existing clients also send an empty
     // case-insensitive wsdl parameter alongside unrelated query parameters.
-    private static HttpServletRequest metadataRequest(HttpServletRequest request) {
-        String query = request.getQueryString();
+    private static String metadataQuery(String query) {
         if (query != null && !query.equals("wsdl")) {
             for (String parameter : query.split("&")) {
                 if (AsciiStrings.equalsIgnoreCase("wsdl", parameter) || AsciiStrings.equalsIgnoreCase("wsdl=", parameter)) {
-                    return new HttpServletRequestWrapper(request) {
-                        @Override public String getQueryString() { return "wsdl"; }
-                    };
+                    return "wsdl";
                 }
             }
         }
-        return request;
+        return query;
     }
 
     static void checkEnvelope(InputStream input, String charset) throws XMLStreamException {
@@ -202,6 +216,25 @@ public final class MetroSoapServlet extends HttpServlet {
         } finally {
             reader.close();
         }
+    }
+
+    // Metro reuses the request charset for its XML writer. Use the canonical
+    // name so it escapes unrepresentable characters and declares a valid encoding.
+    static String soapContentType(String value) {
+        String normalized = SoapMediaType.normalize(value);
+        if (!normalized.startsWith("text/xml;")) return normalized;
+        try {
+            var mime = MediaType.parse(normalized);
+            var charsets = mime.parameters().get("charset");
+            if (charsets.size() == 1) {
+                String name = charsets.getFirst();
+                Charset charset = Charset.forName(name);
+                if (!AsciiStrings.equalsIgnoreCase(name, charset.name())) return mime.withCharset(charset).toString();
+            }
+        } catch (IllegalArgumentException unsupported) {
+            // Leave malformed parameters and unknown charsets to Metro.
+        }
+        return normalized;
     }
 
     private static HttpServletRequest replay(HttpServletRequest request, InputStream body) {
@@ -225,6 +258,12 @@ public final class MetroSoapServlet extends HttpServlet {
                 }
             };
             @Override public ServletInputStream getInputStream() { return stream; }
+
+            @Override public String getHeader(String name) {
+                String value = super.getHeader(name);
+                if (value == null || !AsciiStrings.equalsIgnoreCase(name, "Content-Type")) return value;
+                return soapContentType(value);
+            }
         };
     }
 

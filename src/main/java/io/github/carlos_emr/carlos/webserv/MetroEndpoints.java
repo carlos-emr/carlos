@@ -110,7 +110,9 @@ public final class MetroEndpoints implements AutoCloseable {
         var binding = BindingID.SOAP11_HTTP.createBinding();
         try (var stream = resource.getInputStream()) {
             var contract = parser.newDocumentBuilder().parse(stream).getDocumentElement();
-            binding.setHandlerChain(List.of(new MetroSoapHandler(contract, requiresAuthentication(type) ? authentication : null)));
+            var handler = new MetroSoapHandler(contract, requiresAuthentication(type) ? authentication : null);
+            binding.setHandlerChain(type == PrescriptionWs.class
+                    ? List.of(handler, new MetroSoapHandler.PrescriptionOrder()) : List.of(handler));
         }
         var invoker = new Invoker() {
             @Override public void start(WSWebServiceContext context, WSEndpoint owner) {
@@ -125,10 +127,8 @@ public final class MetroEndpoints implements AutoCloseable {
                     throws InvocationTargetException, IllegalAccessException {
                 try {
                     Object result = method.invoke(beans.getBean(bean, type), args);
-                    checkCharacterOutput(result);
+                    checkResponseCharacters(result);
                     return result;
-                } catch (XmlCompatibilityValueException invalid) {
-                    throw new InvocationTargetException(SoapServiceFaults.server("Invalid character in SOAP response"));
                 } finally {
                     MetroSoapServlet.responseHeaders(SoapRequestContext.current());
                 }
@@ -140,23 +140,35 @@ public final class MetroEndpoints implements AutoCloseable {
         return publishedEndpoint;
     }
 
-    // Metro writes JAXB values after committing the HTTP status. Check only the published
-    // character fields here so a conversion failure can still become a SOAP Server fault.
-    private static void checkCharacterOutput(Object value) {
+    // Metro writes HTTP 200 before streaming the JAXB body. Check schedule codes and
+    // document status here without buffering inline document data.
+    private static void checkResponseCharacters(Object result) {
         if (XmlWireProfile.current().numericCharacters()) return;
         var adapter = new CharacterXmlAdapter();
-        switch (value) {
-            case ScheduleTemplateCodeTransfer[] codes -> {
-                for (var code : codes) if (code != null) adapter.marshal(code.getCode());
+        try {
+            if (result instanceof ScheduleTemplateCodeTransfer[] codes) {
+                for (var code : codes) {
+                    if (code != null) adapter.marshal(code.getCode());
+                }
+            } else if (result instanceof DayWorkScheduleTransfer day) {
+                checkScheduleSlots(day, adapter);
+            } else if (result instanceof DocumentTransfer document) {
+                adapter.marshal(document.getStatus());
+            } else if (result instanceof DocumentTransfer[] documents) {
+                for (var document : documents) {
+                    if (document != null) adapter.marshal(document.getStatus());
+                }
             }
-            case DayWorkScheduleTransfer day when day.getTimeSlots() != null -> {
-                for (var slot : day.getTimeSlots()) if (slot != null) adapter.marshal(slot.getScheduleCode());
-            }
-            case DocumentTransfer document -> adapter.marshal(document.getStatus());
-            case DocumentTransfer[] documents -> {
-                for (var document : documents) if (document != null) adapter.marshal(document.getStatus());
-            }
-            case null, default -> { }
+        } catch (XmlCompatibilityValueException invalid) {
+            throw SoapServiceFaults.server(invalid.getMessage());
+        }
+    }
+
+    private static void checkScheduleSlots(DayWorkScheduleTransfer day, CharacterXmlAdapter adapter) {
+        var slots = day.getTimeSlots();
+        if (slots == null) return;
+        for (var slot : slots) {
+            if (slot != null) adapter.marshal(slot.getScheduleCode());
         }
     }
 

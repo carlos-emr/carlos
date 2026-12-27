@@ -63,6 +63,9 @@ final class MetroLegacyInputs {
         };
     }
 
+    // CXF bound date-only Date and Calendar arguments as midnight in the given zone.
+    // Unlike optional DTO fields, these arguments reject blank values. The WSDL
+    // validator still checks the calendar date, offset and all other arguments.
     private Element directArguments(Element copy) {
         for (var argument : arguments.getOrDefault(copy.getLocalName(), List.of())) {
             if (!argument.date()) {

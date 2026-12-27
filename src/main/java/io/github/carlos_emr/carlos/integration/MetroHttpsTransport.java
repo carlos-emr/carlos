@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.integration;
 
+import com.google.common.io.Closer;
 import com.sun.xml.ws.api.WSService;
 import com.sun.xml.ws.api.message.Packet;
 import com.sun.xml.ws.api.pipe.ClientTubeAssemblerContext;
@@ -15,7 +16,7 @@ import com.sun.xml.ws.api.server.Container;
 import com.sun.xml.ws.transport.http.client.HttpClientTransport;
 import com.sun.xml.ws.transport.http.client.HttpTransportPipe;
 import io.github.carlos_emr.carlos.utility.AsciiStrings;
-import io.github.carlos_emr.carlos.webserv.SoapAttachmentSpillDirectory;
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import jakarta.xml.ws.Service;
 import jakarta.xml.ws.WebServiceException;
 
@@ -58,13 +59,13 @@ public class MetroHttpsTransport extends Container {
         return overLimit;
     }
 
-    /** Direct by default for OLIS, whose socket factory pins the resolved endpoint. */
-    protected HttpsURLConnection connect(URL url) throws IOException {
-        return (HttpsURLConnection) url.openConnection(Proxy.NO_PROXY);
-    }
-
     protected Codec codec(Codec original) {
         return original;
+    }
+
+    /** OLIS connects directly to its previously validated destination addresses. */
+    protected HttpsURLConnection openHttpsConnection(URL url) throws IOException {
+        return (HttpsURLConnection) url.openConnection(Proxy.NO_PROXY);
     }
 
     @Override public <S> S getSPI(Class<S> type) {
@@ -78,6 +79,21 @@ public class MetroHttpsTransport extends Container {
 
     private HttpTransportPipe pipe(ClientTubeAssemblerContext context, Codec codec) {
         return new HttpTransportPipe(codec, context.getBinding()) {
+            // Metro gives each concurrent call a separate pipe. Own the replay here because
+            // HttpTransportPipe can reject a response (e.g. HTML) before calling the codec.
+            private Closer resources;
+
+            @Override public Packet process(Packet request) {
+                try (var scope = Closer.create()) {
+                    resources = scope;
+                    return super.process(request);
+                } catch (IOException e) {
+                    throw new WebServiceException(e);
+                } finally {
+                    resources = null;
+                }
+            }
+
             @Override public HttpTransportPipe copy(TubeCloner cloner) {
                 var copy = pipe(context, codec.copy());
                 cloner.add(this, copy);
@@ -88,8 +104,12 @@ public class MetroHttpsTransport extends Container {
                     private HttpsURLConnection connection;
 
                     @Override protected HttpsURLConnection openConnection(Packet request) {
+                        if (!endpoint.equals(request.endpointAddress.getURI())) {
+                            throw new WebServiceException("Cannot override the configured HTTPS service URL");
+                        }
                         try {
-                            connection = MetroHttpsTransport.this.connect(endpoint.toURL());
+                            connection = openHttpsConnection(endpoint.toURL());
+                            resources.register(connection::disconnect);
                             connection.setInstanceFollowRedirects(false);
                             return connection;
                         } catch (IOException e) {
@@ -97,17 +117,8 @@ public class MetroHttpsTransport extends Container {
                         }
                     }
 
-                    @Override protected void readResponseCodeAndMessage() {
-                        try {
-                            super.readResponseCodeAndMessage();
-                        } catch (RuntimeException failure) {
-                            connection.disconnect();
-                            throw failure;
-                        }
-                    }
-
                     @Override protected InputStream readResponse() {
-                        return boundedResponse(packet, connection);
+                        return resources.register(boundedResponse(packet, connection));
                     }
                 };
             }
@@ -138,8 +149,6 @@ public class MetroHttpsTransport extends Container {
             throw new WebServiceException("SOAP response exceeds configured limit");
         } catch (IOException e) {
             throw new WebServiceException(e);
-        } finally {
-            connection.disconnect();
         }
     }
 
@@ -167,8 +176,8 @@ public class MetroHttpsTransport extends Container {
                     long size = prefix.length;
                     if (size > limit) throw new LimitExceeded();
                     if (size > bufferSize) {
-                        Path parent = directory == null ? SoapAttachmentSpillDirectory.resolveOrCreate().toPath() : directory;
-                        spill = Files.createTempFile(parent, "ebs-", ".tmp");
+                        spill = directory == null ? PathValidationUtils.createSecureTempFile("ebs-", ".tmp").toPath()
+                                : Files.createTempFile(directory, "ebs-", ".tmp");
                         try (var file = Files.newOutputStream(spill)) {
                             file.write(prefix);
                             byte[] buffer = new byte[16384];

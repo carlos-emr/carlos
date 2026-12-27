@@ -9,10 +9,8 @@ import org.w3c.dom.Node;
 
 import javax.xml.XMLConstants;
 import javax.xml.stream.XMLInputFactory;
-import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamWriter;
-import javax.xml.transform.dom.DOMResult;
 import java.io.StringReader;
 import java.util.Objects;
 
@@ -28,15 +26,6 @@ public abstract class XmlWriterSupport implements XMLStreamWriter {
     @Override public void writeStartDocument(String version) throws XMLStreamException { delegate.writeStartDocument(version); }
     @Override public void writeStartDocument(String encoding, String version) throws XMLStreamException {
         delegate.writeStartDocument(encoding, version);
-    }
-
-    public static XMLStreamWriter domWriter(Node target) throws XMLStreamException {
-        return XMLOutputFactory.newDefaultFactory().createXMLStreamWriter(new DOMResult(target));
-    }
-
-    /** Copy one subtree without adding a document declaration or closing the destination. */
-    public static void copy(Element element, XMLStreamWriter out) throws XMLStreamException {
-        copy(element, out, ignored -> false);
     }
 
     @FunctionalInterface
@@ -75,7 +64,6 @@ public abstract class XmlWriterSupport implements XMLStreamWriter {
     }
 
     private static void start(XMLStreamWriter out, String prefix, String local, String namespace) throws XMLStreamException {
-        // A namespace-aware DOM writer must populate localName even for unqualified SAAJ elements.
         if (namespace == null || namespace.isEmpty()) out.writeStartElement("", local, "");
         else out.writeStartElement(Objects.requireNonNullElse(prefix, ""), local, namespace);
     }

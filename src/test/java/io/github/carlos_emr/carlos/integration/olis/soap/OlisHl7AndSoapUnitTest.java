@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryBuilder;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryProfile;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
+import io.github.carlos_emr.carlos.utility.xml.SoapMediaType;
 import java.io.ByteArrayOutputStream;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
@@ -230,6 +231,19 @@ public class OlisHl7AndSoapUnitTest {
         assertThat(fault.faultCategory()).isEqualTo("SOAP_FAULT");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"Content", "HL7Message"})
+    void shouldPreserveHl7SegmentsAndTransactionId_whenResponseUsesFallbackElements(String field) {
+        String xml = "<s:Envelope xmlns:s=\"" + OlisSoapEnvelopeCodec.SOAP_11_NS + "\" xmlns:h=\""
+                + OlisSoapEnvelopeCodec.HIAL_NS + "\"><s:Body><h:HIALResponse>"
+                + "<h:TransactionID>fixture-2</h:TransactionID><h:" + field + ">"
+                + "MSH|&amp;&#13;PID|Québec&#13;</h:" + field + "></h:HIALResponse></s:Body></s:Envelope>";
+        byte[] bytes = xml.getBytes(StandardCharsets.UTF_8);
+        var reply = OlisSoapEnvelopeCodec.parseSoap11Response(bytes, bytes.length, 200, 10L);
+        assertThat(reply.serverTransactionId()).isEqualTo("fixture-2");
+        assertThat(reply.hl7ResponsePayload()).isEqualTo("MSH|&\rPID|Québec\r");
+    }
+
     @Test
     void shouldSignSoapEnvelopeWithWss4jAndBuildHardenedMetroMtlsParameters_inMemory() throws Exception {
         TestKeyMaterial km = generateEphemeralTestMaterial();
@@ -283,6 +297,18 @@ public class OlisHl7AndSoapUnitTest {
             assertThatThrownBy(() -> OlisSoapEndpointValidator.validateEndpointUrl(url))
                     .as("Expected SSRF validator to reject %s", url)
                     .isInstanceOf(io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException.class);
+        }
+    }
+
+    @Test
+    void shouldNormalizeOnlySoap11MediaType_whenDecodingOlisReplies() {
+        String parameters = "; charset=\"ISO-8859-1\"; profile=\"Case;Sensitive\"";
+        assertThat(SoapMediaType.normalize("Text/Xml" + parameters))
+                .isEqualTo("text/xml" + parameters);
+        assertThat(SoapMediaType.normalize("TEXT/XML")).isEqualTo("text/xml");
+        assertThat(SoapMediaType.normalize(null)).isNull();
+        for (String type : List.of("TEXT/XML-OTHER", "text/html", "application/soap+xml", "multipart/related")) {
+            assertThat(SoapMediaType.normalize(type + parameters)).isEqualTo(type + parameters);
         }
     }
 

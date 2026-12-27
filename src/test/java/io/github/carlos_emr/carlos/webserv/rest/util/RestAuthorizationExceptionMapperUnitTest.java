@@ -96,9 +96,9 @@ class RestAuthorizationExceptionMapperUnitTest {
                         io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.ConversionExceptionMapper.class.getName(),
                         io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.GeneralExceptionMapper.class.getName());
         if ("jaxrServer".equals(address)) {
-            assertThat(providers).contains(RestCsrfRequestFilter.class.getName());
+            assertThat(providers).contains(RestCsrfRequestFilter.class.getName(), SessionFormMapReader.class.getName());
         } else {
-            assertThat(providers).doesNotContain(RestCsrfRequestFilter.class.getName());
+            assertThat(providers).doesNotContain(RestCsrfRequestFilter.class.getName(), SessionFormMapReader.class.getName());
         }
     }
 

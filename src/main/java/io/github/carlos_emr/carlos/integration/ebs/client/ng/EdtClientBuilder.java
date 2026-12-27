@@ -33,15 +33,22 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.xml.ws.WebServiceException;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
+import java.util.Arrays;
 import java.util.Properties;
 import java.util.function.Supplier;
+import javax.net.ssl.KeyManager;
+import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.xml.namespace.QName;
 import org.apache.wss4j.common.crypto.Crypto;
 import org.apache.wss4j.common.crypto.CryptoFactory;
 import org.apache.wss4j.common.ext.WSSecurityException;
+import org.springframework.core.io.ClassPathResource;
 
 /**
  * Creates Metro clients for the two Ontario services. WSDL addresses are reference metadata
@@ -82,13 +89,50 @@ public class EdtClientBuilder {
         if (wsdl == null) throw new WebServiceException("Missing packaged Ontario WSDL: " + resource);
         try {
             SSLContext tls = SSLContext.getInstance("TLSv1.3");
-            tls.init(null, null, null);
-            var settings = new EdtClientBuilderConfig(config);
-            var builder = new MetroEbsClientBuilder(settings, crypto(), tls.getSocketFactory());
+            tls.init(clientKeyManagers(), null, null);
+            var builder = new MetroEbsClientBuilder(config, crypto(), tls.getSocketFactory());
             return builder.build(wsdl, edt ? EDTService.SERVICE : HCValidationService.SERVICE,
-                    port, contract, settings.isMtomEnabled());
-        } catch (java.security.GeneralSecurityException failure) {
+                    port, contract);
+        } catch (GeneralSecurityException failure) {
             throw new WebServiceException("Unable to initialize EBS TLS", failure);
+        }
+    }
+
+    /** A fresh TLS context needs the deployment's client identity separately from SOAP signing keys. */
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "Administrator-provisioned JVM key store")
+    private static KeyManager[] clientKeyManagers() {
+        String location = System.getProperty("javax.net.ssl.keyStore");
+        boolean optional = location == null;
+        if (optional) {
+            // CXF also searched the runtime account's default keystore when no path was set.
+            String home = System.getProperty("user.home", "");
+            if (home.isBlank()) return null;
+            File fallback = new File(home, ".keystore");
+            if (!fallback.isFile()) return null;
+            location = fallback.getPath();
+        } else if (location.isBlank()) {
+            return null;
+        }
+        String password = System.getProperty("javax.net.ssl.keyStorePassword");
+        String privateKeyPassword = System.getProperty("javax.net.ssl.keyPassword", password);
+        char[] storePassword = password == null ? null : password.toCharArray();
+        char[] keyPassword = privateKeyPassword == null ? null : privateKeyPassword.toCharArray();
+        File file = PathValidationUtils.resolveTrustedPath(new File(location));
+        // An external Tomcat classpath may supply a configured store by resource name.
+        try (InputStream input = file.exists() ? new FileInputStream(file)
+                : new ClassPathResource(location).getInputStream()) {
+            var keys = KeyStore.getInstance(System.getProperty("javax.net.ssl.keyStoreType", "JKS"));
+            keys.load(input, storePassword);
+            var factory = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+            factory.init(keys, keyPassword);
+            return factory.getKeyManagers();
+        } catch (GeneralSecurityException | IOException failure) {
+            if (optional) return null;
+            // Keep provider diagnostics and the deployment path out of service errors.
+            throw new WebServiceException("Unable to initialize EBS client identity");
+        } finally {
+            if (storePassword != null) Arrays.fill(storePassword, '\0');
+            if (keyPassword != null) Arrays.fill(keyPassword, '\0');
         }
     }
 

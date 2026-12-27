@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.webserv;
 
+import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.AppointmentTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.CalendarScheduleCodePairTransfer;
@@ -15,7 +16,10 @@ import io.github.carlos_emr.carlos.webserv.transfer_objects.LoginResultTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.MeasurementTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.PrescriptionTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.ScheduleTemplateCodeTransfer;
+import jakarta.jws.WebParam;
+import jakarta.xml.soap.MessageFactory;
 
+import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -27,10 +31,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Base64;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.List;
+import java.util.Properties;
 import java.util.Queue;
 import java.util.TimeZone;
 
@@ -55,12 +61,12 @@ final class CompatibilityProbe {
     private Path output;
     private String base;
     private volatile boolean populate;
-    private volatile Object characterResult;
+    private volatile Object responseOverride;
     private volatile List<?> received;
 
     Object reply(String name, List<?> args) {
         received = args;
-        if (characterResult != null) return characterResult;
+        if (responseOverride != null) return responseOverride;
         return populate ? populated(name) : null;
     }
 
@@ -85,9 +91,12 @@ final class CompatibilityProbe {
         login("no-action", "LoginService", UTF_8, null, 200);
         login("ws-action", "LoginService", UTF_8, ACTION, 200);
         login("wrong-action", "LoginService", UTF_8, "\"login\"", 500);
-        checkCharacterFault();
+        soapMediaTypes();
         legacyArguments();
         labUploadArguments();
+        characterResponses();
+        inlineDocumentResponses();
+        bulkPrescriptionResponses();
         for (var profile : XmlWireProfile.values()) {
             dates(profile.wireName());
         }
@@ -107,6 +116,164 @@ final class CompatibilityProbe {
         Files.writeString(output.resolve("compatibility.tsv"), report);
     }
 
+    // With deferred JAXB output, the server can commit a truncated 200 before a
+    // character adapter fails. Check the actual HTTP status and parse the whole body.
+    private void characterResponses() throws Exception {
+        var code = new ScheduleTemplateCodeTransfer();
+        code.setCode((char) 1);
+        var document = new DocumentTransfer();
+        document.setStatus((char) 1);
+        characterResponse("ScheduleService.getScheduleTemplateCodes", "",
+                new ScheduleTemplateCodeTransfer[] {null, new ScheduleTemplateCodeTransfer(), code}, "code");
+        dayWorkScheduleResponses();
+        characterResponse("DocumentService.getDocument", "", document, "status");
+        var documents = new DocumentTransfer[] {null, new DocumentTransfer(), document};
+        characterResponse("DocumentService.getDocumentsByDemographicIdAfter", "", documents, "status");
+        String updates = "DocumentService.getDocumentsUpdateAfterDate";
+        characterResponse(updates, "<arg1>1</arg1>", documents, "status");
+        document.setStatus('A');
+        responseOverride = documents;
+        try {
+            post("valid-documents", "uncaptured", updates, "<arg1>1</arg1>", "published", 200);
+        } finally {
+            responseOverride = null;
+        }
+    }
+
+    private void dayWorkScheduleResponses() throws Exception {
+        String operation = "ScheduleService.getDayWorkSchedule";
+        var day = new DayWorkScheduleTransfer();
+        var slot = new CalendarScheduleCodePairTransfer();
+        responseOverride = day;
+        try {
+            post("schedule-no-slots", "uncaptured", operation, "", "published", 200);
+            slot.setScheduleCode('A');
+            day.setTimeSlots(new CalendarScheduleCodePairTransfer[] {null, new CalendarScheduleCodePairTransfer(), slot});
+            var bytes = exchange("schedule-slots", "uncaptured", request(operation, "", "published"), 200, operation);
+            var body = MessageFactory.newInstance().createMessage(null, new ByteArrayInputStream(bytes)).getSOAPBody();
+            assertThat(body.getElementsByTagName("timeSlots").getLength()).isEqualTo(3);
+            var codes = body.getElementsByTagName("scheduleCode");
+            assertThat(codes.getLength()).isEqualTo(1);
+            assertThat(codes.item(0).getTextContent()).isEqualTo("A");
+        } finally {
+            responseOverride = null;
+        }
+        slot.setScheduleCode((char) 1);
+        characterResponse(operation, "", day, "scheduleCode");
+    }
+
+    private void characterResponse(String operation, String args, Object result, String field) throws Exception {
+        responseOverride = result;
+        try {
+            var factory = MessageFactory.newInstance();
+            for (var profile : XmlWireProfile.values()) {
+                boolean numeric = profile.numericCharacters();
+                String key = "character-" + operation + "-" + profile.wireName();
+                var bytes = exchange(key, "uncaptured", request(operation, args, profile.wireName()),
+                        numeric ? 200 : 500, operation);
+                var body = factory.createMessage(null, new ByteArrayInputStream(bytes)).getSOAPBody();
+                if (numeric) {
+                    var fields = body.getElementsByTagName(field);
+                    assertThat(fields.item(fields.getLength() - 1).getTextContent()).as(key).isEqualTo("1");
+                } else {
+                    assertThat(body.getFault().getFaultCodeAsQName().getLocalPart()).as(key).isEqualTo("Server");
+                    assertThat(body.getFault().getFaultString()).as(key).contains("Character cannot be represented");
+                }
+            }
+        } finally {
+            responseOverride = null;
+        }
+    }
+
+    // Verify the HTTP codec writes the deferred field for each drug, without leaking order between rows.
+    private void bulkPrescriptionResponses() throws Exception {
+        String operation = "PrescriptionService.getPrescriptionUpdatedAfterDate";
+        var row = (PrescriptionTransfer) populated("getPrescription");
+        responseOverride = new PrescriptionTransfer[] {row, row};
+        try {
+            for (var profile : List.of(XmlWireProfile.PUBLISHED, XmlWireProfile.GLASSFISH_LEGACY)) {
+                var request = request(operation, "<arg0>2026-01-01T00:00:00Z</arg0><arg1>2</arg1>", profile.wireName());
+                var bytes = exchange("bulk-rx-" + profile.wireName(), "uncaptured", request, 200, operation);
+                var body = MessageFactory.newInstance().createMessage(null, new ByteArrayInputStream(bytes)).getSOAPBody();
+                var drugs = body.getElementsByTagName("drugs");
+                assertThat(drugs.getLength()).isEqualTo(4);
+                for (int i = 0; i < drugs.getLength(); i++) {
+                    var drug = (org.w3c.dom.Element) drugs.item(i);
+                    var treatment = drug.getElementsByTagName("eTreatmentType");
+                    assertThat(treatment.getLength()).isEqualTo(1);
+                    assertThat(treatment.item(0).getTextContent()).isEqualTo(TEXT);
+                    assertThat(drug.getLastChild().getLocalName()).isEqualTo(
+                            profile == XmlWireProfile.GLASSFISH_LEGACY ? "eTreatmentType" : "unitName");
+                }
+            }
+        } finally {
+            responseOverride = null;
+        }
+        post("bulk-rx-invalid", "uncaptured", operation, "<arg1>invalid</arg1>", "glassfish-legacy", 500);
+    }
+
+    private void inlineDocumentResponses() throws Exception {
+        var document = new DocumentTransfer();
+        document.setStatus('A');
+        document.setFileContents(new byte[] {0, 1, 2, -1});
+        String operation = "DocumentService.getDocumentsByDemographicIdAfter";
+        responseOverride = new DocumentTransfer[] {document};
+        try {
+            var factory = MessageFactory.newInstance();
+            for (var profile : List.of(XmlWireProfile.GLASSFISH_LEGACY, XmlWireProfile.MOXY_LEGACY)) {
+                var bytes = exchange("inline-" + profile.wireName(), "uncaptured",
+                        request(operation, "", profile.wireName()), 200, operation);
+                var body = factory.createMessage(null, new ByteArrayInputStream(bytes)).getSOAPBody();
+                var encoded = body.getElementsByTagName("fileContents").item(0).getTextContent();
+                assertThat(Base64.getMimeDecoder().decode(encoded)).isEqualTo(document.getFileContents());
+                assertThat(body.getElementsByTagName("status").item(0).getTextContent())
+                        .isEqualTo(profile.numericCharacters() ? "65" : "A");
+            }
+        } finally {
+            responseOverride = null;
+        }
+    }
+
+    // The synthetic fixture provides all required fields after each optional
+    // date argument. Derive the positions and wire names independently of the retry list.
+    void dateArguments(Properties requests) throws Exception {
+        int count = 0;
+        for (var type : MetroEndpoints.services().values()) {
+            for (var method : type.getDeclaredMethods()) {
+                String operation = MetroEndpoints.serviceName(type) + "." + method.getName();
+                if (!requests.containsKey(operation)) continue;
+                var parameters = method.getParameters();
+                for (int i = 0; i < parameters.length; i++) {
+                    var parameter = parameters[i];
+                    if (parameter.getType() != Date.class && parameter.getType() != Calendar.class) continue;
+                    var annotation = parameter.getAnnotation(WebParam.class);
+                    String name = annotation == null ? "arg" + i : annotation.name();
+                    String args = "<" + name + ">2026-01-02-03:30</" + name + ">" + requests.getProperty(operation);
+                    String key = "date-only-" + operation + "-" + name;
+                    post(key, "uncaptured", operation, args, "published", 200);
+                    Object value = received.get(i);
+                    var instant = value instanceof Calendar cal ? cal.toInstant() : ((Date) value).toInstant();
+                    assertThat(instant).as(key).isEqualTo(Instant.parse("2026-01-02T03:30:00Z"));
+                    count++;
+                }
+            }
+        }
+        assertThat(count).isEqualTo(31);
+        String range = "ScheduleService.getAppointmentsForDateRangeAndProvider";
+        post("date-range", "uncaptured", range, "<arg0>2026-01-02</arg0><arg1>2026-01-03Z</arg1>", "published", 200);
+        assertThat(received.get(0)).isEqualTo(Date.from(LocalDate.of(2026, 1, 2).atStartOfDay(ZoneId.systemDefault()).toInstant()));
+        assertThat(received.get(1)).isEqualTo(Date.from(Instant.parse("2026-01-03T00:00:00Z")));
+        int index = 0;
+        for (String invalid : List.of("", "2026-02-30", "2026-01-03+15:00", "<date>2026-01-03</date>")) {
+            post("date-range-invalid-" + ++index, "uncaptured", range,
+                    "<arg0>2026-01-02</arg0><arg1>" + invalid + "</arg1>", "published", 500);
+        }
+        post("date-range-duplicate", "uncaptured", range,
+                "<arg0>2026-01-02</arg0><arg0>2026-01-03</arg0>", "published", 500);
+        post("date-missing-size", "uncaptured", "ScheduleService.getAppointmentsUpdatedAfterDate",
+                "<arg0>2026-01-02</arg0><arg2>false</arg2>", "published", 500);
+    }
+
     private void login(String key, String path, Charset charset, String action, int status) throws Exception {
         var request = HttpRequest.newBuilder(URI.create(base + path))
                 .header("Content-Type", "text/xml; charset=" + charset.name());
@@ -117,52 +284,52 @@ final class CompatibilityProbe {
         if (status == 200) assertThat(received).as(key).isEqualTo(List.of("42", "école"));
     }
 
-    private void checkCharacterFault() throws Exception {
-        var code = new ScheduleTemplateCodeTransfer();
-        code.setCode((char) 1);
-        var slot = new CalendarScheduleCodePairTransfer();
-        slot.setScheduleCode((char) 1);
-        var day = new DayWorkScheduleTransfer();
-        day.setTimeSlots(new CalendarScheduleCodePairTransfer[]{null, slot});
-        var document = new DocumentTransfer();
-        document.setStatus((char) 1);
-        checkCharacterOutput("ScheduleService", "getScheduleTemplateCodes", "", new ScheduleTemplateCodeTransfer[]{null, code}, "code");
-        checkCharacterOutput("ScheduleService", "getDayWorkSchedule", "", day, "scheduleCode");
-        checkCharacterOutput("DocumentService", "getDocument", "", document, "status");
-        checkCharacterOutput("DocumentService", "getDocumentsUpdateAfterDate", "<arg1>1</arg1>",
-                new DocumentTransfer[]{null, document}, "status");
+    private void soapMediaTypes() throws Exception {
+        var plain = request(LOGIN, LOGIN_ARGS, "published").setHeader("Content-Type", "TEXT/XML");
+        exchange("uppercase-media-type", "uncaptured", plain, 200, LOGIN);
+        assertThat(received).isEqualTo(List.of("42", "école"));
 
-        // A null slot list and sparse results are valid. Check the successful literal path too.
+        String xml = WireProbe.envelope(WireProbe.operation("login", LOGIN_ARGS), null);
+        var latin = request(LOGIN, LOGIN_ARGS, "published").setHeader("Content-Type", "Text/Xml; charset=\"ISO-8859-1\"")
+                .POST(HttpRequest.BodyPublishers.ofString(xml, ISO_8859_1));
+        exchange("mixed-case-media-type", "uncaptured", latin, 200, LOGIN);
+        assertThat(received).isEqualTo(List.of("42", "école"));
+        soapCharsetAliases(xml);
+
+        var unsupported = request(LOGIN, LOGIN_ARGS, "published").setHeader("Content-Type", "TEXT/XML-OTHER");
+        exchange("unsupported-media-type", "uncaptured", unsupported, 415, null);
+    }
+
+    // Parse the reply bytes. An alias can cause an invalid XML declaration or
+    // silently replace an unencodable character instead of escaping it.
+    private void soapCharsetAliases(String xml) throws Exception {
+        var result = new LoginResultTransfer();
+        result.setSecurityTokenKey("écho");
+        responseOverride = result;
         try {
-            characterResult = new DayWorkScheduleTransfer();
-            post("empty-day", "uncaptured", "ScheduleService.getDayWorkSchedule", "", "published", 200);
-            slot.setScheduleCode('A');
-            characterResult = day;
-            post("valid-day", "uncaptured", "ScheduleService.getDayWorkSchedule", "", "published", 200);
-            document.setStatus('A');
-            characterResult = new DocumentTransfer[]{null, document};
-            post("valid-documents", "uncaptured", "DocumentService.getDocumentsUpdateAfterDate",
-                    "<arg1>1</arg1>", "published", 200);
+            int index = 0;
+            for (String alias : List.of("\"ISO_8859-1:1987\"", "8859_1", "819",
+                    "819;", "\"ISO_8859-1:1987\";", "819; ; note=a", "ISO-8859-1;;note=a")) {
+                checkAlias(++index, alias, xml, ISO_8859_1, "écho");
+            }
+            for (String alias : List.of("ANSI_X3.4-1968", "ISO646-US", "IBM367", "cp5348", "ISO-10646-UCS-2")) {
+                checkAlias(++index, alias, xml.replace("é", "&#233;"), Charset.forName(alias), "écho");
+            }
+            result.setSecurityTokenKey("эхо");
+            checkAlias(++index, "cp1251", xml.replace("é", "&#233;"), Charset.forName("windows-1251"), "эхо");
         } finally {
-            characterResult = null;
+            responseOverride = null;
         }
     }
 
-    private void checkCharacterOutput(String service, String method, String args, Object result, String field) throws Exception {
-        String operation = service + "." + method;
-        var request = HttpRequest.newBuilder(URI.create(base + service))
-                .header("Content-Type", "text/xml; charset=UTF-8").header("SOAPAction", EMPTY_ACTION)
-                .POST(HttpRequest.BodyPublishers.ofString(WireProbe.envelope(WireProbe.operation(method, args), "fixture-only")));
-        characterResult = result;
-        try {
-            var fault = exchange("illegal-" + method, "uncaptured", request, 500, operation);
-            assertThat(new String(fault, UTF_8)).contains("Fault", "Server");
-            request.header(XmlWireProfile.HEADER, "glassfish-numeric-characters");
-            var numeric = exchange("numeric-" + method, "uncaptured", request, 200, operation);
-            assertThat(new String(numeric, UTF_8)).contains("<" + field + ">1</" + field + ">");
-        } finally {
-            characterResult = null;
-        }
+    private void checkAlias(int index, String alias, String xml, Charset charset, String expected) throws Exception {
+        var request = request(LOGIN, LOGIN_ARGS, "published").setHeader("Content-Type", "Text/Xml; charset=" + alias)
+                .POST(HttpRequest.BodyPublishers.ofString(xml, charset));
+        byte[] bytes = exchange("charset-alias-" + index, "uncaptured", request, 200, LOGIN);
+        assertThat(received).as(alias).isEqualTo(List.of("42", "école"));
+        var reply = XmlUtils.createSecureDocumentBuilderFactory().newDocumentBuilder()
+                .parse(new ByteArrayInputStream(bytes));
+        assertThat(reply.getElementsByTagName("securityTokenKey").item(0).getTextContent()).as(alias).isEqualTo(expected);
     }
 
     private void legacyArguments() throws Exception {
@@ -308,14 +475,17 @@ final class CompatibilityProbe {
     }
 
     private void post(String key, String group, String operation, String args, String profile, int status) throws Exception {
+        exchange(key, group, request(operation, args, profile), status, status == 200 ? operation : null);
+    }
+
+    private HttpRequest.Builder request(String operation, String args, String profile) {
         int dot = operation.indexOf('.');
         var request = HttpRequest.newBuilder(URI.create(base + operation.substring(0, dot)))
                 .header("Content-Type", "text/xml; charset=UTF-8").header("SOAPAction", EMPTY_ACTION)
                 .header(XmlWireProfile.HEADER, profile);
         String xml = WireProbe.envelope(WireProbe.operation(operation.substring(dot + 1), args),
                 operation.startsWith("LoginService.") ? null : "fixture-only");
-        request.POST(HttpRequest.BodyPublishers.ofString(xml));
-        exchange(key, group, request, status, status == 200 ? operation : null);
+        return request.POST(HttpRequest.BodyPublishers.ofString(xml));
     }
 
     private byte[] exchange(String key, String group, HttpRequest.Builder request, int status, String operation) throws Exception {

@@ -27,7 +27,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.lang.annotation.Annotation;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import javax.xml.stream.XMLStreamException;
@@ -47,8 +49,11 @@ import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DrugTo1;
 
 /**
@@ -73,10 +78,40 @@ class CompatibilityJaxbProviderUnitTest {
         public String value;
     }
 
-    @SuppressWarnings("unchecked")
     private Object readList(GenericType<?> list, MediaType media, byte[] xml) {
+        return readList(list, media, new ByteArrayInputStream(xml));
+    }
+
+    @SuppressWarnings("unchecked")
+    private Object readList(GenericType<?> list, MediaType media, InputStream xml) {
         return provider.readFrom((Class<Object>) list.getRawType(), list.getType(), NO_ANNOTATIONS,
-                media, new MultivaluedHashMap<>(), new ByteArrayInputStream(xml));
+                media, new MultivaluedHashMap<>(), xml);
+    }
+
+    @Test
+    void shouldLimitApplicationWildcardToXmlReadersAndWriters() {
+        var vendorXml = MediaType.valueOf("application/vnd.carlos.rx+XML;charset=UTF-8");
+        assertThat(provider.isReadable(Item.class, Item.class, NO_ANNOTATIONS, vendorXml)).isTrue();
+        assertThat(provider.isWriteable(Item.class, Item.class, NO_ANNOTATIONS, vendorXml)).isTrue();
+        for (String type : List.of("application/json", "application/vnd.carlos.rx+json",
+                "application/octet-stream", "application/pdf", "application/nonxml", "text/example+xml")) {
+            var media = MediaType.valueOf(type);
+            assertThat(provider.isReadable(Item.class, Item.class, NO_ANNOTATIONS, media)).as(type).isFalse();
+            assertThat(provider.isWriteable(Item.class, Item.class, NO_ANNOTATIONS, media)).as(type).isFalse();
+        }
+    }
+
+    @Test
+    void shouldWriteExplicitJaxbRootsForVendorXmlOnly() {
+        var xml = MediaType.valueOf("application/vnd.carlos+XML");
+        var type = jakarta.xml.bind.JAXBElement.class;
+        assertThat(provider.isWriteable(type, type, NO_ANNOTATIONS, xml)).isTrue();
+        assertThat(provider.isWriteable(type, type, NO_ANNOTATIONS, MediaType.APPLICATION_JSON_TYPE)).isFalse();
+        assertThat(provider.isWriteable(Object.class, Object.class, NO_ANNOTATIONS, xml)).isFalse();
+        var root = new jakarta.xml.bind.JAXBElement<>(new javax.xml.namespace.QName("result"), String.class, "a & b");
+        var bytes = new ByteArrayOutputStream();
+        provider.writeTo(root, type, type, NO_ANNOTATIONS, xml, new MultivaluedHashMap<>(), bytes);
+        assertThat(bytes.toString(java.nio.charset.StandardCharsets.UTF_8)).contains("<result>a &amp; b</result>");
     }
 
     @Test
@@ -101,6 +136,78 @@ class CompatibilityJaxbProviderUnitTest {
         var drugs = (List<?>) readList(DRUGS, media, bytes.toByteArray());
         assertThat(drugs).singleElement().isInstanceOfSatisfying(DrugTo1.class,
                 item -> assertThat(item.getBrandName()).isEqualTo("Synthétique"));
+    }
+
+    @Test
+    void shouldFailBeforeWritingXmlWhenResponseCharsetIsUnsupported() {
+        var media = MediaType.valueOf("application/xml;charset=unknown-charset");
+        var output = new ByteArrayOutputStream();
+        assertThatThrownBy(() -> provider.writeTo(new Item(), Item.class, Item.class, NO_ANNOTATIONS, media,
+                new MultivaluedHashMap<>(), output))
+                .isInstanceOf(InternalServerErrorException.class);
+        assertThat(output.size()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ISO-8859-1", "ISO8859_1", "windows-1252", "US-ASCII", "UTF-16", "UTF-8"})
+    void shouldRoundTripSupplementaryCharactersInDemographicResponses(String charset) throws Exception {
+        var media = MediaType.valueOf("application/xml;charset=" + charset);
+        var patient = new DemographicTo1();
+        patient.setLastName("𠮷田 & García");
+        var bytes = new ByteArrayOutputStream();
+        provider.writeTo(patient, DemographicTo1.class, DemographicTo1.class, NO_ANNOTATIONS, media,
+                new MultivaluedHashMap<>(), bytes);
+        var reader = provider.getJAXBContext(DemographicTo1.class).createUnmarshaller();
+        var decoded = (DemographicTo1) reader.unmarshal(new ByteArrayInputStream(bytes.toByteArray()));
+        assertThat(decoded.getLastName()).isEqualTo(patient.getLastName());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"windows-1252", "ISO-8859-15"})
+    void shouldPreserveSupplementaryCharactersInXmlListsAndLegacyProfiles(String charset) {
+        var media = MediaType.valueOf("application/xml;charset=" + charset);
+        var drug = new DrugTo1();
+        drug.setBrandName("Synthétique 𠮷");
+        drug.setInstructions("First\rSecond\r\nThird\n");
+        var bytes = new ByteArrayOutputStream();
+        XmlWireProfile.bind(XmlWireProfile.MOXY_LEGACY).run(() -> provider.writeTo(
+                List.of(drug), List.class, DRUGS.getType(), NO_ANNOTATIONS, media,
+                new MultivaluedHashMap<>(), bytes));
+        var drugs = (List<?>) readList(DRUGS, media, bytes.toByteArray());
+        assertThat(drugs).singleElement().isInstanceOfSatisfying(DrugTo1.class, item -> {
+            assertThat(item.getBrandName()).isEqualTo(drug.getBrandName());
+            assertThat(item.getInstructions()).isEqualTo(drug.getInstructions());
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"UTF-32", "utf32", "UTF_32"})
+    void shouldReadBothByteOrdersWithOrWithoutBomForGenericUtf32(String charset) {
+        var media = MediaType.valueOf("application/xml;charset=" + charset);
+        String xml = "<?xml version='1.0' encoding='UTF-32'?>"
+                + "<drugs><drug><brandName>Hôpital</brandName></drug></drugs>";
+        for (var order : List.of(StandardCharsets.UTF_32BE, StandardCharsets.UTF_32LE)) {
+            for (String body : List.of("\uFEFF" + xml, xml)) {
+                var drugs = (List<?>) readList(DRUGS, media, body.getBytes(order));
+                assertThat(drugs).as(order.name()).singleElement().isInstanceOfSatisfying(DrugTo1.class,
+                        item -> assertThat(item.getBrandName()).isEqualTo("Hôpital"));
+            }
+        }
+    }
+
+    @Test
+    void shouldReportARequestErrorWhenTheUtf32StreamFailsBeforeItsFirstByte() throws Exception {
+        var media = MediaType.valueOf("application/xml;charset=UTF-32");
+        var closed = InputStream.nullInputStream();
+        closed.close();
+        assertThatThrownBy(() -> readList(DRUGS, media, closed)).isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void shouldRejectUtf8WhenTheHeaderDeclaresUtf32() {
+        var media = MediaType.valueOf("application/xml;charset=UTF-32");
+        byte[] xml = "<drugs><drug/></drugs>".getBytes(StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> readList(DRUGS, media, xml)).isInstanceOf(BadRequestException.class);
     }
 
     @Test

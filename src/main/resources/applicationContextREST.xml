@@ -172,6 +172,7 @@
                 <ref bean="jaxb"/>
                 <ref bean="jsonProvider"/>
                 <bean class="io.github.carlos_emr.carlos.webserv.rest.util.RestCsrfRequestFilter"/>
+                <bean class="io.github.carlos_emr.carlos.webserv.rest.util.SessionFormMapReader"/>
                 <bean class="io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapper"/>
                 <bean class="io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.PatientDirectiveExceptionMapper"/>
                 <bean class="io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.IllegalArgumentExceptionMapper"/>
