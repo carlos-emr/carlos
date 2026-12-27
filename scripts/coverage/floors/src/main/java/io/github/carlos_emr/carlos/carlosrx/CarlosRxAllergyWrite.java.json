@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/carlosrx/CarlosRxAllergyWrite.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 38,
+    "executableLines": 42,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "e8bebbc89aa03cbcdf7eaa8af0b971ab98254e62"
+    "sourceBlob": "ddfbdfc24e4111f80a48192298548318b2c2e9ff"
   },
-  "evidenceSha256": "c9ee93142bf40c029681462887997157613412c4d939b155f9ca1363a79928f2"
+  "evidenceSha256": "2ec08085447f2f1f78b1a809185243e53f3a09d125aac8843b2bcaa9e5689337"
 }

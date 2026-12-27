@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/web/RxReorder2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 53,
-    "lines": 94.33962264150944,
-    "instructions": 95.28301886792453,
-    "branches": 85.71428571428571,
-    "sourceBlob": "b0afc367143d49a1d41d120e90aa957405883a0e"
+    "executableLines": 61,
+    "lines": 95.08196721311475,
+    "instructions": 96.1977186311787,
+    "branches": 86.11111111111111,
+    "sourceBlob": "7dfb158c5402f6f3961afad568e1af5f5ae2150d"
   },
-  "evidenceSha256": "7430efbf2e127f7a67163e6efae718d8b5ac5a97b51ceb60bff1d600b59c01ad"
+  "evidenceSha256": "2ec08085447f2f1f78b1a809185243e53f3a09d125aac8843b2bcaa9e5689337"
 }
