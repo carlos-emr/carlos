@@ -148,6 +148,7 @@ class CdsPathInventoryTest(unittest.TestCase):
             'src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java',
             'src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationActivity.java',
             'src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationDisplay.java',
+            'src/test/java/io/github/carlos_emr/carlos/prescript/data/RxUniquePrescriptionsUnitTest.java',
             'src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java',
             'src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java',
             'src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java',
