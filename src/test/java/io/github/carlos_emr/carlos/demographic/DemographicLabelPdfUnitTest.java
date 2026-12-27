@@ -140,6 +140,36 @@ class DemographicLabelPdfUnitTest {
         assertThat(response.getErrorMessage()).isEqualTo("Unable to generate patient label");
     }
 
+    @Test
+    void shouldPreserveExplicitQueryTimeout_whenConfiguredInLabelTemplate() throws Exception {
+        Connection connection = DriverManager.getConnection("jdbc:h2:mem:explicitTimeoutLabelPdf");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        String jrxml = """
+                <jasperReport name="testLabel" pageWidth="300" pageHeight="75" columnWidth="300" leftMargin="0" rightMargin="0" topMargin="0" bottomMargin="0">
+                  <property name="net.sf.jasperreports.jdbc.time.out" value="15"/>
+                  <query><![CDATA[SELECT 'name' AS NAME]]></query>
+                  <field name="NAME" class="java.lang.String"/>
+                  <title height="20"><element kind="textField" x="0" y="0" width="280" height="20"><expression>$F{NAME}</expression></element></title>
+                </jasperReport>
+                """;
+        var seenTimeout = new java.util.concurrent.atomic.AtomicReference<String>();
+        try (MockedStatic<LegacyJdbcQuery> jdbc = mockStatic(LegacyJdbcQuery.class);
+             MockedStatic<JasperFillManager> fill = mockStatic(JasperFillManager.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            jdbc.when(LegacyJdbcQuery::getConnection).thenReturn(connection);
+            fill.when(() -> JasperFillManager.fillReport(any(net.sf.jasperreports.engine.JasperReport.class), anyMap(), eq(connection)))
+                    .thenAnswer(call -> {
+                        var report = call.getArgument(0, net.sf.jasperreports.engine.JasperReport.class);
+                        seenTimeout.set(report.getProperty("net.sf.jasperreports.jdbc.time.out"));
+                        return call.callRealMethod();
+                    });
+            DemographicLabelPdf.write(response, Map.of(),
+                    new java.io.ByteArrayInputStream(jrxml.getBytes(java.nio.charset.StandardCharsets.UTF_8)), null);
+        }
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(seenTimeout.get()).isEqualTo("15");
+        assertThat(connection.isClosed()).isTrue();
+    }
+
     private static void assertDiagnostic(LogCapture logs, String context, String exceptionType) {
         assertThat(logs.events()).hasSize(1);
         var event = logs.events().getFirst();

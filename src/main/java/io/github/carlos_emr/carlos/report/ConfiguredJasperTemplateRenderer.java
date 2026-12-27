@@ -14,8 +14,14 @@ import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
  * Fixed bundled reports must use typed data sources; configurable SQL is never sent to JPA.
  */
 final class ConfiguredJasperTemplateRenderer {
+    private static final String JDBC_QUERY_TIMEOUT_PROPERTY = "net.sf.jasperreports.jdbc.time.out";
+    private static final String DEFAULT_QUERY_TIMEOUT_SECONDS = "60";
+
     private ConfiguredJasperTemplateRenderer() { }
     static JasperPrint fill(JasperReport report, Map<String, Object> parameters) throws JRException, SQLException {
+        if (report.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY) == null) {
+            report.setProperty(JDBC_QUERY_TIMEOUT_PROPERTY, DEFAULT_QUERY_TIMEOUT_SECONDS);
+        }
         try (Connection connection = LegacyJdbcQuery.getConnection()) {
             return JasperFillManager.fillReport(report, parameters, connection);
         }

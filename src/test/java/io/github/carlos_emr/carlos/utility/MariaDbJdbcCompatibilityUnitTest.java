@@ -399,4 +399,42 @@ class MariaDbJdbcCompatibilityUnitTest {
         }
     }
 
+    @Test
+    void shouldRejectNegativeSocketTimeout_whenOpeningPooledConnection() {
+        var driver = new MariaDbCompatibilityDriver();
+        var props = new Properties();
+        props.setProperty("connectTimeout", "0");
+        props.setProperty("socketTimeout", "-500");
+        assertThatThrownBy(() -> driver.connectPooled("jdbc:mariadb://localhost/carlos", props, 5000))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("Invalid JDBC transport timeout")
+                .extracting(e -> ((SQLException) e).getSQLState())
+                .isEqualTo("08001");
+
+        var nonNumeric = new Properties();
+        nonNumeric.setProperty("connectTimeout", "not-a-number-secret");
+        assertThatThrownBy(() -> driver.connectPooled("jdbc:mariadb://localhost/carlos", nonNumeric, 5000))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("Invalid JDBC transport timeout")
+                .hasNoCause();
+
+        assertThatThrownBy(() -> driver.connectPooled("jdbc:mariadb://localhost/carlos", new Properties(), 0))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldRejectCallerSuppliedCarlosLegacyPreferredTlsOption_whenParsingUrl() {
+        assertThatThrownBy(() -> MariaDbJdbcCompatibility.settings(
+                "jdbc:mariadb://localhost/carlos?sslMode=allow&carlosLegacyPreferredTls=true", new Properties()))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("Invalid database connection configuration");
+
+        var props = new Properties();
+        props.setProperty("sslMode", "allow");
+        props.setProperty("carlosLegacyPreferredTls", "true");
+        assertThatThrownBy(() -> MariaDbJdbcCompatibility.settings("jdbc:mariadb://localhost/carlos", props))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("Invalid database connection configuration");
+    }
+
 }

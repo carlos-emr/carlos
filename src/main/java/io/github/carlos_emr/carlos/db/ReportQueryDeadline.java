@@ -76,7 +76,7 @@ final class ReportQueryDeadline implements AutoCloseable {
 
     /** Aborts failed execution before releasing its JDBC resources, without blocking the request. */
     void discard(Runnable cleanup) {
-        stop(true).thenRunAsync(cleanup, Thread::startVirtualThread);
+        stop(true).whenCompleteAsync((ignored, failure) -> cleanup.run(), Thread::startVirtualThread);
     }
 
     /** Transfers ownership of the cursor and its cancellation timer to the returned cursor. */
@@ -115,7 +115,9 @@ final class ReportQueryDeadline implements AutoCloseable {
         } else {
             // Never drain unread rows or return the connection to its pool before abort
             // finishes. Slow driver cleanup cannot stall the report refusal response.
-            abort.thenAcceptAsync(abortSucceeded -> closeAborted(owned, abortSucceeded), Thread::startVirtualThread);
+            abort.whenCompleteAsync(
+                    (abortSucceeded, failure) -> closeAborted(owned, Boolean.TRUE.equals(abortSucceeded) && failure == null),
+                    Thread::startVirtualThread);
         }
     }
 

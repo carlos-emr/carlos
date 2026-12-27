@@ -120,7 +120,7 @@ public final class PackagedConfigurationPreflight {
                 requireRootControlled(configured, path);
             }
             // Already compatible files need only read access, including on read-only mounts.
-            try (FileChannel channel = FileChannel.open(path, StandardOpenOption.READ);
+            try (FileChannel channel = FileChannel.open(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS);
                  FileLock lock = acquire(channel, true, deadline)) {
                 Properties stored = read(channel);
                 if (Boolean.parseBoolean(stored.getProperty(MODERN)) && sameFile(configured, identity)) {
@@ -131,7 +131,7 @@ public final class PackagedConfigurationPreflight {
                 retry(deadline);
                 continue;
             }
-            try (FileChannel channel = FileChannel.open(path, StandardOpenOption.READ, StandardOpenOption.WRITE);
+            try (FileChannel channel = FileChannel.open(path, StandardOpenOption.READ, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
                  FileLock lock = acquire(channel, false, deadline)) {
                 if (!sameFile(configured, identity)) {
                     retry(deadline);
@@ -240,19 +240,68 @@ public final class PackagedConfigurationPreflight {
         return Objects.equals(before.fileKey(), identity(path).fileKey());
     }
 
+    private static final int MAX_SYMLINK_HOPS = 40;
+
     private static void requireRootControlled(Path configured, Path resolved) throws IOException {
-        // The production wrapper selects a fixed /etc path. Check its link's
-        // parents as well as the resolved target, without trusting an environment
-        // variable or following a service-user-controlled directory as root.
-        for (Path initial : new Path[] {configured.toAbsolutePath(), resolved}) {
-            for (Path path = initial; path != null; path = path.getParent()) {
-                int uid = ((Number) Files.getAttribute(path, "unix:uid", LinkOption.NOFOLLOW_LINKS)).intValue();
-                int mode = ((Number) Files.getAttribute(path, "unix:mode", LinkOption.NOFOLLOW_LINKS)).intValue();
-                if (uid != 0 || (!Files.isSymbolicLink(path) && (mode & 0022) != 0)) {
-                    throw new IOException("Packaged configuration path is not root-controlled: " + safe(path.toString()));
+        // Walk every component and every intermediate symlink hop from root so a
+        // non-root-controlled intermediate link in a multi-hop chain cannot redirect
+        // root onto another root-owned file.
+        Path absolute = configured.toAbsolutePath();
+        Path current = absolute.getRoot();
+        if (current == null) {
+            throw new IOException("Packaged configuration path is not absolute: " + safe(configured.toString()));
+        }
+        verifyRootEntry(current);
+        var remaining = new java.util.ArrayDeque<String>();
+        for (int i = 0; i < absolute.getNameCount(); i++) {
+            remaining.addLast(absolute.getName(i).toString());
+        }
+        int hops = 0;
+        while (!remaining.isEmpty()) {
+            String component = remaining.removeFirst();
+            if (component.isEmpty() || ".".equals(component)) {
+                continue;
+            }
+            if ("..".equals(component)) {
+                Path parent = current.getParent();
+                if (parent != null) {
+                    current = parent;
                 }
+                continue;
+            }
+            Path next = current.resolve(component);
+            boolean symlink = verifyRootEntry(next);
+            if (symlink) {
+                if (++hops > MAX_SYMLINK_HOPS) {
+                    throw new IOException("Too many symbolic links in packaged configuration path: "
+                            + safe(configured.toString()));
+                }
+                Path target = Files.readSymbolicLink(next);
+                if (target.isAbsolute()) {
+                    current = target.getRoot();
+                    verifyRootEntry(current);
+                }
+                for (int i = target.getNameCount() - 1; i >= 0; i--) {
+                    remaining.addFirst(target.getName(i).toString());
+                }
+            } else {
+                current = next;
             }
         }
+        if (!current.equals(resolved)) {
+            throw new IOException("Packaged configuration path changed during verification: "
+                    + safe(configured.toString()));
+        }
+    }
+
+    private static boolean verifyRootEntry(Path path) throws IOException {
+        int uid = ((Number) Files.getAttribute(path, "unix:uid", LinkOption.NOFOLLOW_LINKS)).intValue();
+        int mode = ((Number) Files.getAttribute(path, "unix:mode", LinkOption.NOFOLLOW_LINKS)).intValue();
+        boolean symlink = Files.isSymbolicLink(path);
+        if (uid != 0 || (!symlink && (mode & 0022) != 0)) {
+            throw new IOException("Packaged configuration path is not root-controlled: " + safe(path.toString()));
+        }
+        return symlink;
     }
 
     private static FileLock acquire(FileChannel channel, boolean shared, long deadline) throws IOException {

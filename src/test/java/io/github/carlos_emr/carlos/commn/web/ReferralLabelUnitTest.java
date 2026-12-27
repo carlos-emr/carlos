@@ -231,4 +231,34 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
         }
     }
 
+    @Test
+    void shouldCloseConnectionBeforePdfExportAndBoundQueryTimeout_whenRenderingLabel() throws Exception {
+        PrintReferralLabel2Action action = action();
+        var template = mock(net.sf.jasperreports.engine.JasperReport.class);
+        var connection = mock(java.sql.Connection.class);
+        var print = new net.sf.jasperreports.engine.JasperPrint();
+        print.addPage(new net.sf.jasperreports.engine.base.JRBasePrintPage());
+        when(template.getProperty("net.sf.jasperreports.jdbc.time.out")).thenReturn(null, "15");
+        try (var jdbc = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.db.LegacyJdbcQuery.class);
+             var fill = org.mockito.Mockito.mockStatic(net.sf.jasperreports.engine.JasperFillManager.class);
+             var export = org.mockito.Mockito.mockStatic(net.sf.jasperreports.engine.JasperExportManager.class)) {
+            jdbc.when(io.github.carlos_emr.carlos.db.LegacyJdbcQuery::getConnection).thenReturn(connection);
+            fill.when(() -> net.sf.jasperreports.engine.JasperFillManager.fillReport(eq(template), any(), eq(connection)))
+                    .thenReturn(print);
+            export.when(() -> net.sf.jasperreports.engine.JasperExportManager.exportReportToPdf(print))
+                    .thenAnswer(call -> {
+                        verify(connection, org.mockito.Mockito.atLeastOnce()).close();
+                        return pdf("Bounded label");
+                    });
+
+            byte[] first = action.renderLabel(template, "1");
+            assertThat(first).isNotEmpty();
+            verify(template).setProperty("net.sf.jasperreports.jdbc.time.out", "30");
+
+            byte[] second = action.renderLabel(template, "2");
+            assertThat(second).isNotEmpty();
+            verify(template, org.mockito.Mockito.times(1)).setProperty("net.sf.jasperreports.jdbc.time.out", "30");
+        }
+    }
+
 }

@@ -218,6 +218,7 @@ public final class MariaDbJdbcCompatibility {
         // Connector/J does not follow MariaDB's server redirection extension.
         properties.putIfAbsent("permitRedirect", FALSE);
         resolveTlsMode(properties);
+        properties.remove("carlosLegacyPreferredTls");
         if (SSL_PREFERRED.equals(properties.getProperty(SSL_MODE))) {
             // MariaDB ALLOW verifies TLS identities. MySQL PREFERRED negotiates
             // TLS without identity verification, and allows servers without TLS.
@@ -482,7 +483,9 @@ public final class MariaDbJdbcCompatibility {
     }
 
     private static void rejectReservedOption(String name) throws SQLException {
-        if (asciiEquals(name, LEGACY_MYSQL_SCHEME) || asciiEquals(name, HOST_SSL_MODE)) throw invalid();
+        if (asciiEquals(name, LEGACY_MYSQL_SCHEME)
+                || asciiEquals(name, HOST_SSL_MODE)
+                || asciiEquals(name, "carlosLegacyPreferredTls")) throw invalid();
     }
 
     private static String normalizedBoolean(Properties properties, String key, String value) throws SQLException {

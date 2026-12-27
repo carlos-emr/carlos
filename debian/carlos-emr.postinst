@@ -860,22 +860,104 @@ case "$1" in
         # recursive fix would walk the WHOLE document store — which on a
         # established clinic is hundreds of thousands of patient files — on
         # every package upgrade, for no benefit.
-        ( cd "${SHARE}/document-skeleton/carlos" && find . -type d -printf '%P\n' ) | \
-        while IFS= read -r d; do
-            [ -n "${d}" ] || continue
-            if [ ! -d "${STATE}/CarlosDocument/carlos/${d}" ]; then
-                install -d -m 2750 -o carlos -g carlos "${STATE}/CarlosDocument/carlos/${d}"
-            fi
-        done
-        ( cd "${SHARE}/document-skeleton/carlos" && find . -type f -printf '%P\n' ) | \
-        while IFS= read -r f; do
-            [ -n "${f}" ] || continue
-            if [ ! -e "${STATE}/CarlosDocument/carlos/${f}" ]; then
-                install -m 0640 -o carlos -g carlos \
-                    "${SHARE}/document-skeleton/carlos/${f}" \
-                    "${STATE}/CarlosDocument/carlos/${f}"
-            fi
-        done
+        # Populate the document skeleton without root symlink-following: drop to
+        # carlos:carlos and walk each relative path with dir_fd + O_NOFOLLOW so
+        # a planted symlink under CarlosDocument/carlos can neither cross a root
+        # privilege boundary nor redirect directory/file creation.
+        python3 - "${SHARE}/document-skeleton/carlos" "${STATE}/CarlosDocument" <<'PY'
+import grp
+import os
+import pwd
+import shutil
+import stat
+import sys
+
+skeleton_root, doc_parent = sys.argv[1], sys.argv[2]
+
+if os.geteuid() == 0:
+    pw = pwd.getpwnam("carlos")
+    gr = grp.getgrnam("carlos")
+    os.setgroups([gr.gr_gid])
+    os.setgid(gr.gr_gid)
+    os.setuid(pw.pw_uid)
+
+os.umask(0)
+dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+
+parent_fd = os.open(doc_parent, os.O_RDONLY | os.O_DIRECTORY)
+try:
+    try:
+        root_fd = os.open("carlos", dir_flags, dir_fd=parent_fd)
+    except FileNotFoundError:
+        os.mkdir("carlos", 0o2750, dir_fd=parent_fd)
+        root_fd = os.open("carlos", dir_flags, dir_fd=parent_fd)
+        os.fchmod(root_fd, 0o2750)
+finally:
+    os.close(parent_fd)
+
+
+def ensure_subdir(base_fd, rel_parts):
+    cur_fd = os.dup(base_fd)
+    try:
+        for part in rel_parts:
+            if not part or part == "." or part == ".." or "/" in part:
+                raise RuntimeError(f"unsafe document-skeleton component: {part!r}")
+            try:
+                next_fd = os.open(part, dir_flags, dir_fd=cur_fd)
+            except FileNotFoundError:
+                os.mkdir(part, 0o2750, dir_fd=cur_fd)
+                next_fd = os.open(part, dir_flags, dir_fd=cur_fd)
+                os.fchmod(next_fd, 0o2750)
+            os.close(cur_fd)
+            cur_fd = next_fd
+        return cur_fd
+    except BaseException:
+        os.close(cur_fd)
+        raise
+
+
+try:
+    for dirpath, dirnames, filenames in os.walk(skeleton_root, followlinks=False):
+        dirnames.sort()
+        filenames.sort()
+        rel = os.path.relpath(dirpath, skeleton_root)
+        parts = [] if rel == "." else rel.split(os.sep)
+        cur_fd = ensure_subdir(root_fd, parts)
+        try:
+            for d in dirnames:
+                child_fd = ensure_subdir(cur_fd, [d])
+                os.close(child_fd)
+            for f in filenames:
+                src_path = os.path.join(dirpath, f)
+                st = os.lstat(src_path)
+                if not stat.S_ISREG(st.st_mode):
+                    continue
+                try:
+                    os.lstat(f, dir_fd=cur_fd)
+                    continue
+                except FileNotFoundError:
+                    pass
+                dst_fd = os.open(
+                    f,
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                    0o640,
+                    dir_fd=cur_fd,
+                )
+                try:
+                    with open(src_path, "rb") as src, os.fdopen(dst_fd, "wb") as dst:
+                        shutil.copyfileobj(src, dst)
+                        os.fchmod(dst.fileno(), 0o640)
+                except BaseException:
+                    try:
+                        os.unlink(f, dir_fd=cur_fd)
+                    except OSError:
+                        pass
+                    raise
+        finally:
+            os.close(cur_fd)
+finally:
+    os.close(root_fd)
+PY
 
         # --- CATALINA_BASE --------------------------------------------------
         # Enforce root ownership on CATALINA_BASE and sanitize/create all of

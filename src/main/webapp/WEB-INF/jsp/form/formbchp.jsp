@@ -62,6 +62,7 @@
         } else {
             FrmRecord rec = (new FrmRecordFactory()).factory("BCHP");
             java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
+            request.setAttribute("formbchp.props", props);
 
             // The page the record was last saved from, as the form posts it back in c_lastVisited. Only this
             // form's own pages are taken: an empty value made this page include itself until the stack

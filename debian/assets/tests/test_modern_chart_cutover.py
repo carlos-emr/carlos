@@ -396,6 +396,41 @@ class TestModernChartCutover(unittest.TestCase):
         settings = re.findall(r"^AbandonOldChart=(.*)$", SHIPPED.read_text(), re.M)
         self.assertEqual(settings, ["true"])
 
+    def test_postinst_document_skeleton_refuses_planted_symlink_and_preserves_modes(self):
+        postinst = POSTINST.read_text(encoding="utf-8")
+        marker = 'python3 - "${SHARE}/document-skeleton/carlos" "${STATE}/CarlosDocument" <<\'PY\'\n'
+        start = postinst.index(marker) + len(marker)
+        end = postinst.index("\nPY\n", start)
+        helper = postinst[start:end]
+
+        skeleton = self.root / "skeleton-src"
+        (skeleton / "billing" / "invoices").mkdir(parents=True)
+        (skeleton / "incomingdocs" / "1" / "Fax").mkdir(parents=True)
+        (skeleton / "billing" / "readme.txt").write_bytes(b"skeleton-file\n")
+
+        normal_doc = self.root / "normal-doc"
+        normal_doc.mkdir()
+        ok = subprocess.run([sys.executable, "-c", helper, str(skeleton), str(normal_doc)],
+                            capture_output=True, text=True)
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        invoices = normal_doc / "carlos" / "billing" / "invoices"
+        self.assertTrue(invoices.is_dir())
+        self.assertEqual(invoices.stat().st_mode & 0o7777, 0o2750)
+        copied = normal_doc / "carlos" / "billing" / "readme.txt"
+        self.assertEqual(copied.read_bytes(), b"skeleton-file\n")
+        self.assertEqual(copied.stat().st_mode & 0o7777, 0o640)
+
+        outside = self.root / "outside-root-target"
+        outside.mkdir()
+        attack_doc = self.root / "attack-doc"
+        (attack_doc / "carlos").mkdir(parents=True)
+        (attack_doc / "carlos" / "billing").symlink_to(outside, target_is_directory=True)
+        blocked = subprocess.run([sys.executable, "-c", helper, str(skeleton), str(attack_doc)],
+                                 capture_output=True, text=True)
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertFalse((outside / "invoices").exists())
+        self.assertFalse((outside / "readme.txt").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

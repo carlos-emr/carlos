@@ -167,4 +167,47 @@ class CdsImportMaintenanceServiceUnitTest {
         when(rows.getLong(1)).thenReturn(value);
         return rows;
     }
+
+    @Test
+    void shouldReleaseLockAndCloseConnection_whenAcquireThrowsError() throws Exception {
+        var released = new java.util.concurrent.atomic.AtomicBoolean();
+        var dataSource = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
+        var state = new io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState("FAKE-lock");
+        when(dataSource.getCdsAdmissionState()).thenReturn(state);
+        var connection = mock(java.sql.Connection.class);
+        when(connection.prepareStatement(org.mockito.ArgumentMatchers.anyString()))
+                .thenAnswer(call -> {
+                    String sql = call.getArgument(0);
+                    var statement = mock(java.sql.PreparedStatement.class);
+                    if (sql.contains("FOR UPDATE")) {
+                        when(statement.executeQuery()).thenThrow(new AssertionError("synthetic maintenance error"));
+                    } else if (sql.contains("RELEASE_LOCK")) {
+                        when(statement.executeQuery()).thenAnswer(r -> {
+                            released.set(true);
+                            return rows(1L);
+                        });
+                    } else if (sql.contains("wait_timeout")) {
+                        when(statement.executeQuery()).thenAnswer(r -> rows(31_536_000L));
+                    } else if (sql.contains("GET_LOCK")) {
+                        when(statement.executeQuery()).thenAnswer(r -> rows(1L));
+                    } else {
+                        when(statement.executeQuery()).thenAnswer(r -> rows(42L));
+                    }
+                    return statement;
+                });
+        when(dataSource.openUnpooledCdsMaintenanceConnection()).thenReturn(connection);
+        var properties = new Properties();
+        properties.setProperty("cds.import.enabled", "true");
+        properties.setProperty("cds.import.clinicalZone", java.time.ZoneId.systemDefault().getId());
+        properties.setProperty("cds.import.maintenanceMode", "true");
+        var configuration = new CdsImportConfigurationService(properties);
+        var service = new CdsImportMaintenanceService(dataSource, configuration);
+
+        assertThatThrownBy(service::acquire)
+                .isInstanceOf(AssertionError.class)
+                .hasMessage("synthetic maintenance error");
+        assertThat(released).isTrue();
+        verify(connection).rollback();
+        verify(connection).close();
+    }
 }

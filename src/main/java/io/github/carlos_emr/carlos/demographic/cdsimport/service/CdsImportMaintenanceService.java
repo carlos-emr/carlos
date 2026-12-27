@@ -160,26 +160,27 @@ public class CdsImportMaintenanceService {
             Lease lease = new Lease(token, generation, id);
             if (!state.install(lease)) throw new CdsImportException("LOCAL_MAINTENANCE_OWNER_BUSY");
             return new Owner(connection, state, lease);
-        } catch (SQLException | RuntimeException failure) {
+        } catch (SQLException | RuntimeException | Error failure) {
             if (connection != null) {
                 try {
                     connection.rollback();
-                } catch (SQLException cleanup) {
-                    failure.addSuppressed(cleanup);
+                } catch (SQLException | RuntimeException | Error cleanup) {
+                    if (failure != cleanup) failure.addSuppressed(cleanup);
                 }
                 if (locked) {
                     try {
                         scalar(connection, "SELECT RELEASE_LOCK(?)", state.lockName());
-                    } catch (SQLException cleanup) {
-                        failure.addSuppressed(cleanup);
+                    } catch (SQLException | RuntimeException | Error cleanup) {
+                        if (failure != cleanup) failure.addSuppressed(cleanup);
                     }
                 }
                 try {
                     connection.close();
-                } catch (SQLException cleanup) {
-                    failure.addSuppressed(cleanup);
+                } catch (SQLException | RuntimeException | Error cleanup) {
+                    if (failure != cleanup) failure.addSuppressed(cleanup);
                 }
             }
+            if (failure instanceof Error fatal) throw fatal;
             if (failure instanceof CdsImportException domain) throw domain;
             throw new CdsImportException("MAINTENANCE_ACQUISITION_FAILED", false, failure);
         }

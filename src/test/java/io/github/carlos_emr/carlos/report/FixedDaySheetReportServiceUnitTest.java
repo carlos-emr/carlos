@@ -111,4 +111,22 @@ class FixedDaySheetReportServiceUnitTest {
             assertThat(response.getContentType()).isNull();
         } finally { System.setProperty("user.home", previous); }
     }
+
+    @Test
+    void shouldPreserveExplicitQueryTimeout_whenFillingConfiguredTemplate() throws Exception {
+        var report = mock(net.sf.jasperreports.engine.JasperReport.class);
+        when(report.getProperty("net.sf.jasperreports.jdbc.time.out")).thenReturn("45");
+        var connection = mock(java.sql.Connection.class);
+        var expected = new net.sf.jasperreports.engine.JasperPrint();
+        try (var jdbc = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.db.LegacyJdbcQuery.class);
+             var fill = org.mockito.Mockito.mockStatic(net.sf.jasperreports.engine.JasperFillManager.class)) {
+            jdbc.when(io.github.carlos_emr.carlos.db.LegacyJdbcQuery::getConnection).thenReturn(connection);
+            fill.when(() -> net.sf.jasperreports.engine.JasperFillManager.fillReport(report, java.util.Map.of(), connection))
+                    .thenReturn(expected);
+            assertThat(ConfiguredJasperTemplateRenderer.fill(report, java.util.Map.of())).isSameAs(expected);
+            org.mockito.Mockito.verify(report, org.mockito.Mockito.never())
+                    .setProperty(org.mockito.ArgumentMatchers.eq("net.sf.jasperreports.jdbc.time.out"), org.mockito.ArgumentMatchers.anyString());
+            org.mockito.Mockito.verify(connection).close();
+        }
+    }
 }

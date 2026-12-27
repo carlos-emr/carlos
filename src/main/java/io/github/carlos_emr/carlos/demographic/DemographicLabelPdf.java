@@ -32,6 +32,9 @@ final class DemographicLabelPdf {
             if (printJavascript != null) {
                 report.setProperty("net.sf.jasperreports.export.pdf.javascript", printJavascript);
             }
+            if (report.getProperty("net.sf.jasperreports.jdbc.time.out") == null) {
+                report.setProperty("net.sf.jasperreports.jdbc.time.out", "30");
+            }
             JasperPrint print;
             failureContext = "opening label database connection";
             try (Connection connection = LegacyJdbcQuery.getConnection()) {
