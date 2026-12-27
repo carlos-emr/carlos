@@ -2466,13 +2466,12 @@ OAUTH_ACCESS_DEFAULTS
         fi
 
         # BEGIN MODERN_CHART_CUTOVER
-        # A deferred configure still needs a durable flag (#5761) and any
-        # required corrections to legacy database pool limits. The helper
+        # A deferred configure still needs a durable flag (#5761). The helper
         # holds a POSIX record lock on the file, not the provisioning flock,
         # and rechecks atomic replacements made by the unchanged CLI. The
         # service runs it again after finish-install/restore (#5764).
         if ! /usr/lib/carlos-emr/carlos-emr-config-preflight reconcile; then
-            echo "carlos-emr: ERROR: could not reconcile AbandonOldChart=true and database pool limits. The application will not be started." >&2
+            echo "carlos-emr: ERROR: could not persist AbandonOldChart=true. The application will not be started." >&2
             echo "carlos-emr: ERROR: fix ${PROPERTIES}, then run: sudo dpkg --configure -a" >&2
             exit 1
         fi

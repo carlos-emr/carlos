@@ -1055,13 +1055,19 @@ Configure leaves these settings in existing carlos.properties files, including
 the former 15-second and 360-second defaults. You can remove them after your
 rollback window. The same applies to db_max_idle and db_validationQuery.
 
-During configure and before service start, the package checks the effective
-limits in /etc/carlos-emr/carlos.properties. It appends db_max_active=32 for
-a zero or negative pool size and db_max_wait=20000 for a zero or negative
-wait. It raises waits of 1 to 249 ms to 250 ms, the HikariCP minimum.
-Other pool sizes and waits are left alone. The original lines stay in the
-file. To change a limit later, edit its last definition. The application
-applies the same limits to overrides without writing them back.
+The web pool applies compatibility limits in memory and logs a warning when
+it adjusts a setting. A zero or negative db_max_active means 32 connections.
+A zero or negative db_max_wait means 20,000 ms. A zero wait used to fail
+immediately when the pool was full. Waits of 1 to 249 ms become 250 ms.
+The wait includes opening the first connection after a restart. A very
+short wait can expire during pool startup. Check the combined capacity of
+all application instances and restart the service after changing limits.
+
+The package leaves pool definitions in the managed file and any legacy home
+override intact. A read-only file needs no write for these settings. Keep
+AbandonOldChart=true and the original encryption key in place on rollback.
+Check for active or retained CDS jobs and verify compatibility before changing
+versions. A previous DBCP version will read the original pool settings.
 
 A borrowed connection can hold a transaction or a database lock while the
 application works between SQL calls. The pool leaves it with its owner even

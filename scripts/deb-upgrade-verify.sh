@@ -157,9 +157,8 @@ for k in cfg.carlos-emr.env.sha cfg.backup.env.sha cfg.tls.cert.sha cfg.province
 # postinst is allowed to make on the upgrade that first writes each sentinel:
 # the old stock health_tracker=false becomes true (.health-tracker-default-migrated),
 # and each OSCAR_DEFAULT_MIGRATIONS key's old stock line becomes the OSCAR
-# installer value (.oscar-feature-defaults-migrated). Layout changes can move
-# unchanged settings. The active digest comparison also accounts for the
-# predicted HikariCP overrides, retaining every prior definition in order.
+# installer value (.oscar-feature-defaults-migrated). Layout changes may move
+# unchanged settings. Compare all definitions of each other key in order.
 # Any other changed, added or removed active setting is still
 # a failure. The exact mandatory-modern-chart suffix is also excluded from
 # preservation hashes, with its presence checked above. Prior chart values and
@@ -289,14 +288,8 @@ if [ -r "$CARLOS_SHARE_DIR/disable-legacy-chart-filters.py" ]; then
 fi
 cutover_normalized_pre=$(g "$PRE" cfg.carlos.properties.withoutCutover.sha 2>/dev/null || true)
 cutover_normalized_post=$(g "$POST" cfg.carlos.properties.withoutCutover.sha 2>/dev/null || true)
-# The actual post-upgrade settings must need no further pool corrections,
-# even when the file was otherwise byte-identical. Older PRE receipts lack
-# the prediction, so they can authorize only an unchanged active digest.
-active_post=$(g "$POST" cfg.carlos.properties.active.sha)
-expected_active=$(g "$PRE" cfg.carlos.properties.afterPoolMigration.sha || g "$PRE" cfg.carlos.properties.active.sha)
-if [ -z "$active_post" ] || [ "$active_post" != "$(g "$POST" cfg.carlos.properties.afterPoolMigration.sha)" ]; then
-  bad "legacy database pool limits were not migrated to HikariCP"
-fi
+active_pre=$(g "$PRE" cfg.carlos.properties.active.sha 2>/dev/null || true)
+active_post=$(g "$POST" cfg.carlos.properties.active.sha 2>/dev/null || true)
 if [ "$(g "$PRE" cfg.carlos.properties.sha)" = "$(g "$POST" cfg.carlos.properties.sha)" ]; then
   ok "cfg.carlos.properties.sha preserved"
 elif [ -n "$cutover_normalized_post" ] && {
@@ -310,13 +303,9 @@ elif [ "$ht_ok" = 1 ] && [ "$od_ok" = 1 ] && [ "$oa_ok" = 1 ] && [ "$lf_ok" = 1 
     && [ -n "$(g "$PRE" cfg.carlos.properties.otherKeys.sha 2>/dev/null || true)" ] \
     && [ "$(g "$PRE" cfg.carlos.properties.otherKeys.sha)" = "$(g "$POST" cfg.carlos.properties.otherKeys.sha)" ]; then
   ok "cfg.carlos.properties.sha changed only by the one-time stock-default migrations (health_tracker: '$ht_pre' -> '$ht_post'; OSCAR defaults:${od_changed:- none}; OAuth access:${oa_changed:- none}; lab filter: $lf_changed; Help link: $hu_changed; reporting account: $rp_changed)"
-elif [ -n "$expected_active" ] && [ "$expected_active" = "$active_post" ] \
+elif [ -n "$active_pre" ] && [ "$active_pre" = "$active_post" ] \
     && [ "$ht_ok" = 1 ] && [ "$od_ok" = 1 ] && [ "$oa_ok" = 1 ] && [ "$lf_ok" = 1 ] && [ "$hu_ok" = 1 ] && [ "$rp_ok" = 1 ]; then
-  if [ "$expected_active" != "$(g "$PRE" cfg.carlos.properties.active.sha)" ]; then
-    ok "cfg.carlos.properties matches the expected HikariCP migration and preserves other active settings"
-  else
-    ok "cfg.carlos.properties layout changed but every active setting is preserved (health_tracker: '$ht_pre' -> '$ht_post'; OSCAR defaults:${od_changed:- none}; lab filter: $lf_changed; Help link: $hu_changed; reporting account: $rp_changed)"
-  fi
+  ok "cfg.carlos.properties layout changed but every active setting is preserved (health_tracker: '$ht_pre' -> '$ht_post'; OSCAR defaults:${od_changed:- none}; lab filter: $lf_changed; Help link: $hu_changed; reporting account: $rp_changed)"
 else
   bad "cfg.carlos.properties.sha changed: $(g "$PRE" cfg.carlos.properties.sha) -> $(g "$POST" cfg.carlos.properties.sha) (health_tracker: '$ht_pre' -> '$ht_post'; OSCAR defaults changed:${od_changed:- none}; OAuth access changed:${oa_changed:- none}; lab filter: '$lf_pre' -> '$lf_post', sanctioned=$lf_ok; Help link: '$hu_pre' -> '$hu_post', sanctioned=$hu_ok; reporting account: '$rp_user_pre' -> '$rp_user_post', password digest $([ "$rp_pw_pre" = "$rp_pw_post" ] && echo kept || echo changed), sanctioned=$rp_ok)"
 fi

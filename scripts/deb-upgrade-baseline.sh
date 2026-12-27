@@ -132,22 +132,8 @@ if mode in ("status", "active", "chart-defaults"):
         elif key == 'AbandonOldChart':
             effective = decoded
     if mode == "active":
-        def digest():
-            data = json.dumps(active, sort_keys=True, ensure_ascii=True) + "\n"
-            return hashlib.sha256(data.encode("ascii")).hexdigest()[:16]
-
-        print("cfg.carlos.properties.active.sha=" + digest())
-        # Predict only the overrides PackagedConfigurationPreflight must append.
-        # Keep every prior definition in the digest, including shadowed ones.
-        for key, minimum, default, bits in (("db_max_active", 1, 32, 32), ("db_max_wait", 250, 20000, 64)):
-            if key not in active:
-                continue
-            raw = active[key][-1].strip(''.join(chr(n) for n in range(33)))  # Java String.trim()
-            if re.fullmatch(r"[+-]?\d+", raw):
-                value = int(raw)
-                if -(1 << (bits - 1)) <= value < minimum:
-                    active[key].append(str(default if value <= 0 else minimum))
-        print("cfg.carlos.properties.afterPoolMigration.sha=" + digest())
+        data = json.dumps(active, sort_keys=True, ensure_ascii=True) + "\n"
+        print("cfg.carlos.properties.active.sha=" + hashlib.sha256(data.encode("ascii")).hexdigest()[:16])
     elif mode == "chart-defaults":
         effective_defaults = active == {"program": "off", "FILTER_ON_FACILITY": "false"}
         print(f"{content.count(chart_defaults)}:{'off' if effective_defaults else 'other'}")

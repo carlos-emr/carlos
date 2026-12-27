@@ -1427,9 +1427,9 @@ busy, a new request waits up to `db_max_wait` milliseconds for a slot.
 Request and worker cleanup still release legacy JDBC resources, and Report by
 Template still enforces `report_by_template.timeout_seconds`.
 
-**Pool limits on upgrade.** Debian upgrades normalize explicit legacy limits
-in the managed `carlos.properties`. The web pool applies the same rules to
-overrides and logs a warning when it adjusts a value.
+**Pool limits on upgrade.** The web pool applies these limits in memory when
+it initializes. It logs a warning when it adjusts a value. A zero wait used
+to fail immediately when the pool was full. It now allows up to 20 seconds.
 
 | Setting | Legacy value | New limit |
 | --- | --- | --- |
@@ -1437,9 +1437,18 @@ overrides and logs a warning when it adjusts a value.
 | `db_max_wait` | Zero (immediate) or negative (unlimited) | 20,000 ms |
 | `db_max_wait` | 1–249 ms | 250 ms |
 
-Positive pool sizes and waits of at least 250 ms are unchanged. Set explicit
-limits before upgrading if the defaults do not suit the database capacity
-or the request budget.
+Positive pool sizes and waits of at least 250 ms are unchanged. Check the
+combined capacity across application instances and dedicated connections.
+Set explicit limits if the defaults exceed database capacity or the request
+budget. Allow for cold startup and driver validation in that wait. A very
+short wait can expire before the first physical connection opens. Restart
+the service after changing settings.
+
+**Rollback.** The package preserves pool settings and their precedence in
+`carlos.properties` and legacy home overrides. Read-only deployments need no
+pool configuration writes. A previous DBCP version will use the original
+values. Keep `AbandonOldChart=true` and the existing encryption key. Check
+active and retained CDS jobs for compatibility before switching versions.
 
 **Site configuration.** The pool ignores `db_remove_abandoned`,
 `db_remove_abandoned_timeout`, `db_log_abandoned`, `db_max_idle` and
@@ -1448,6 +1457,17 @@ remove them after the rollback window. The new `db_min_idle` (default 0) sets
 the minimum number of idle connections. A busy pool can retain up to
 `db_max_active` idle connections. HikariCP validates connections using JDBC.
 Set `db_test_on_borrow=true` to request an extra check on every checkout.
+
+**Capacity and monitoring.** Budget one `db_max_active` per web instance,
+four slots per active CDS CLI process, and separate capacity for dedicated
+lock sessions, reporting connections, other clients and database administration.
+Compare that total with MariaDB's `max_connections` before rollout. Read
+`getNumActive()`, `getNumIdle()` and `getNumWaiters()` on the Spring
+`dataSource` bean for current demand. `getCheckoutTimeoutCount()` and
+`getDiscardFailureCount()` count events since bean creation. The latter
+includes failed attempts that recover on retry. Check changes in these
+counters alongside request latency and database load. No pool tuning MBean
+or new HTTP endpoint is exposed.
 
 **Leak warnings.** The web pool logs a possible leak after a checkout lasts
 `db_leak_detection_threshold_ms` milliseconds (default 60000, 0 disables

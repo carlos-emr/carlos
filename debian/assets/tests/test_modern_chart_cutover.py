@@ -19,7 +19,6 @@ POSTINST = ROOT / "debian" / "carlos-emr.postinst"
 SHIPPED = ROOT / "src" / "main" / "resources" / "carlos.properties"
 ENTRY = (b"\n\n# Mandatory modern-chart cutover; retain this on rollback (#4793).\n"
          b"AbandonOldChart=true\n")
-POOL = b"\n\n# HikariCP limits set by the CARLOS upgrade\n"
 
 
 def migration_block():
@@ -98,31 +97,108 @@ class TestModernChartCutover(unittest.TestCase):
                 self.assertEqual(again.returncode, 0, again.stderr)
                 self.assertEqual(self.properties.read_bytes(), original + ENTRY)
 
-    def test_pool_migration_only_appends_required_limits_once(self):
-        for settings, expected in (
-            (b"db_max_active=0\ndb_max_wait=-1\n", b"db_max_active=32\ndb_max_wait=20000\n"),
-            (b"db_max_active=-2\ndb_max_wait=250\n", b"db_max_active=32\n"),
-            (b"db_max_active=1\ndb_max_wait=1\n", b"db_max_wait=250\n"),
-            (b"db_max_wait=0\n", b"db_max_wait=20000\n"),
-            (b"db_max_active=-3000000000\ndb_max_wait=-9223372036854775809\n", b""),
-            (b"db_max_active=\\u001f-1\\u0001\n", b"db_max_active=32\n"),
-            (b"db_max_active=-1\ndb_max_active=45\ndb_max_wait=90000\n", b""),
-            (b"# db_max_active=-1\ndb_max_wait=invalid\n", b""),
+    def test_repeated_starts_preserve_read_only_site_pool_settings_for_rollback(self):
+        for settings in (
+            b"db_max_active=0\ndb_max_wait=-1\n",
+            b"db_max_active=-2\ndb_max_wait=250\n",
+            b"db_max_active=1\ndb_max_wait=1\n",
+            b"db_max_wait=0\n",
+            b"db_max_active=-3000000000\ndb_max_wait=-9223372036854775809\n",
+            b"db_max_active=\\u001f-1\\u0001\n",
+            b"db_max_active=-1\ndb_max_active=45\ndb_max_wait=90000\n",
+            b"db_max_active=4\ndb_max_\\u0061ctive : -1\ndb_max_wait=2\\\n 49\n",
+            b"# db_max_active=-1\ndb_max_wait=invalid\n",
         ):
             with self.subTest(settings=settings):
                 original = self.write_properties(b"AbandonOldChart=true\ndb_max_idle=8\n"
                                                  b"db_remove_abandoned_timeout=15\n" + settings)
                 inode = self.properties.stat().st_ino
-                for _ in range(2):
-                    result = self.run_block()
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertEqual(self.properties.read_bytes(), original + (POOL + expected if expected else b""))
-                    self.assertEqual(self.properties.stat().st_ino, inode)
+                self.properties.chmod(0o440)
+                try:
+                    for _ in range(2):
+                        result = self.run_block()
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(self.properties.read_bytes(), original)
+                        self.assertEqual(self.properties.stat().st_ino, inode)
+                finally:
+                    self.properties.chmod(0o640)
 
-    def test_partial_pool_append_restores_original_bytes_before_retry(self):
-        original = self.write_properties(b"AbandonOldChart=true\ndb_max_active=-1\n")
+    def test_legacy_pool_values_survive_chart_cutover_and_home_override(self):
+        key = b"encryption.util.secret.key=" + base64.b64encode(bytes(range(32))) + b"\n"
+        original = (key + b"AbandonOldChart=false\n# Preserve operator settings\n"
+                    b"db_max_active=4\ndb_max_\\u0061ctive : -1\ndb_max_wait=2\\\n 49\n"
+                    b"db_validationQuery=select 1\ndb_remove_abandoned_timeout=15\n")
+        self.properties.write_bytes(original)
+        home = self.root / "home.properties"
+        override = b"AbandonOldChart=true\ndb_max_wait=0\n"
+        home.write_bytes(override)
+        home.chmod(0o440)
+        command = [str(self.java), "-cp", str(self.classes),
+                   "io.github.carlos_emr.carlos.config.ConfigurationPreflightFixture"]
+        for _ in range(2):
+            result = self.run_block()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            subprocess.run([*command, "verify", str(self.properties), str(home)], capture_output=True, check=True)
+        self.assertEqual(self.properties.read_bytes(), original + ENTRY)
+        self.assertEqual(home.read_bytes(), override)
+        # A previous deployment loads these files with Java Properties, managed file first.
+        for paths, wait in [([self.properties], "249"), ([self.properties, home], "0")]:
+            loaded = subprocess.run([*command, "legacy-pool", *map(str, paths)],
+                                    capture_output=True, check=True, text=True)
+            self.assertEqual(loaded.stdout.splitlines(), ["-1", wait, "select 1", "15", "true"])
+
+    def test_preprovisioned_podman_properties_need_no_write(self):
+        # Rendered shape of the Podman template, including the retired validation setting.
+        original = (b"AbandonOldChart=true\ndb_type=mysql\ndb_driver=com.mysql.cj.jdbc.Driver\n"
+                    b"db_uri=jdbc:mysql://127.0.0.1:3306/\n"
+                    b"db_name=clinic?zeroDateTimeBehavior=round&useOldAliasMetadataBehavior=true"
+                    b"&jdbcCompliantTruncation=false&characterEncoding=UTF-8&connectionCollation=utf8mb4_general_ci\n"
+                    b"db_validationQuery=select 1\nencryption.util.secret.key="
+                    + base64.b64encode(bytes(range(32))) + b"\n")
+        self.properties.write_bytes(original)
+        self.properties.chmod(0o440)
+        command = [str(self.java), "-cp", str(self.classes),
+                   "io.github.carlos_emr.carlos.config.ConfigurationPreflightFixture"]
+        subprocess.run([*command, "verify", str(self.properties), str(self.root / "absent")],
+                       capture_output=True, check=True)
+        self.assertEqual(self.properties.read_bytes(), original)
+
+    def test_interrupted_lock_wait_preserves_the_writer_and_all_site_bytes(self):
+        original = self.write_properties(b"AbandonOldChart=false\ndb_max_wait=0\n")
+        subprocess.run([str(self.java), "-cp", str(self.classes),
+                        "io.github.carlos_emr.carlos.config.ConfigurationPreflightFixture",
+                        "interrupt-locked", str(self.properties)], check=True, capture_output=True)
+        self.assertEqual(self.properties.read_bytes(), original)
+        self.assertEqual(self.run_block().returncode, 0)
+        self.assertEqual(self.properties.read_bytes(), original + ENTRY)
+
+    def test_managed_and_home_paths_can_share_one_read_only_inode(self):
+        original = (b"AbandonOldChart=true\ndb_max_wait=249\nencryption.util.secret.key="
+                    + base64.b64encode(bytes(range(24))) + b"\n")
+        self.properties.write_bytes(original)
+        self.properties.chmod(0o440)
+        home = self.root / "home.properties"
+        home.hardlink_to(self.properties)
+        result = subprocess.run([str(self.java), "-cp", str(self.classes),
+                                 "io.github.carlos_emr.carlos.config.ConfigurationPreflightFixture",
+                                 "verify", str(self.properties), str(home)], check=True, capture_output=True)
+        self.assertNotIn(b"loads after", result.stderr)
+        self.assertEqual(self.properties.read_bytes(), original)
+
+    def test_missing_or_unknown_mode_cannot_rewrite_the_file(self):
+        original = self.write_properties(b"db_max_wait=0\n")
+        for args in ([], ["normalize-pool", str(self.properties)]):
+            result = subprocess.run([str(self.java), "-cp", str(self.classes),
+                                     "io.github.carlos_emr.carlos.config.PackagedConfigurationPreflight",
+                                     *args], capture_output=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(b"reconcile|verify", result.stderr)
+            self.assertEqual(self.properties.read_bytes(), original)
+
+    def test_partial_chart_append_restores_original_bytes_before_retry(self):
+        original = self.write_properties(b"AbandonOldChart=false\ndb_max_active=-1\n")
         command, env = self.command()
-        limit = len(original + POOL + b"db_max_active=3")
+        limit = len(original + ENTRY) - 3
 
         def limit_append():
             signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
@@ -133,9 +209,9 @@ class TestModernChartCutover(unittest.TestCase):
         self.assertFalse(self.started.exists())
         self.assertEqual(self.properties.read_bytes(), original)
         self.assertEqual(self.run_block().returncode, 0)
-        self.assertEqual(self.properties.read_bytes(), original + POOL + b"db_max_active=32\n")
+        self.assertEqual(self.properties.read_bytes(), original + ENTRY)
 
-    def test_public_preflight_refuses_untrusted_pool_changes_and_verifies_overrides_read_only(self):
+    def test_public_preflight_refuses_untrusted_paths_and_verifies_overrides_read_only(self):
         command = [str(self.java), f"-Duser.home={self.root / 'unused-home'}", "-cp", str(self.classes),
                    "io.github.carlos_emr.carlos.config.PackagedConfigurationPreflight"]
         original = (b"AbandonOldChart=true\ndb_max_wait=10\nencryption.util.secret.key="
@@ -297,7 +373,7 @@ class TestModernChartCutover(unittest.TestCase):
             for process in processes:
                 _, stderr = process.communicate(timeout=15)
                 self.assertEqual(process.returncode, 0, stderr)
-            self.assertEqual(self.properties.read_bytes(), original + ENTRY + POOL + b"db_max_wait=250\n")
+            self.assertEqual(self.properties.read_bytes(), original + ENTRY)
         finally:
             for process in processes:
                 if process.poll() is None:
