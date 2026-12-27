@@ -8,11 +8,9 @@ Before startup completes, CARLOS verifies that the **loaded external properties
 file** contains an effective `AbandonOldChart=true`. If the setting is absent or
 false, startup appends a final true entry under the configuration file lock and
 flushes it to disk. Existing keys, comments and historical values are preserved;
-Java properties readers use the final value for duplicate keys. When the setting
-is already true, the chart check only needs read access. Before mounting Debian's
-managed file read-only, also check the [pool limits on upgrade](release-notes-2026.08.md#jdbc-and-packaged-installation).
-The package needs write access to correct incompatible limits. The chart
-cutover preserves the encryption key under the same locking protocol.
+Java properties readers use the final value for duplicate keys. An already true
+setting requires read permission only. The encryption key uses the same locking
+protocol and is neither replaced nor rewritten by the cutover.
 The guard examines the final loaded external configuration, including any
 Tomcat-user home override loaded after singleton construction. If that loaded
 value disables the modern chart, it logs one sanitized warning before persisting
