@@ -11,6 +11,11 @@ import com.sun.xml.ws.api.server.WSWebServiceContext;
 import com.sun.xml.ws.transport.http.servlet.ServletAdapter;
 import com.sun.xml.ws.transport.http.servlet.ServletAdapterList;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.xml.CharacterXmlAdapter;
+import io.github.carlos_emr.carlos.utility.xml.XmlCompatibilityValueException;
+import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
+import io.github.carlos_emr.carlos.webserv.transfer_objects.DocumentTransfer;
+import io.github.carlos_emr.carlos.webserv.transfer_objects.ScheduleTemplateCodeTransfer;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletException;
 import org.springframework.aop.framework.AopProxyUtils;
@@ -115,7 +120,9 @@ public final class MetroEndpoints implements AutoCloseable {
             @Override public Object invoke(Packet packet, Method method, Object... args)
                     throws InvocationTargetException, IllegalAccessException {
                 try {
-                    return method.invoke(beans.getBean(bean, type), args);
+                    Object result = method.invoke(beans.getBean(bean, type), args);
+                    checkResponseCharacters(result);
+                    return result;
                 } finally {
                     MetroSoapServlet.responseHeaders(SoapRequestContext.current());
                 }
@@ -125,6 +132,28 @@ public final class MetroEndpoints implements AutoCloseable {
         var publishedEndpoint = WSEndpoint.create(type, false, invoker, null, null, Container.NONE, binding, source, List.of(source), null, true);
         published.add(publishedEndpoint);
         return publishedEndpoint;
+    }
+
+    // Metro writes HTTP 200 before streaming the JAXB body. Check the two character
+    // fields in the published contracts here, without buffering inline document data.
+    private static void checkResponseCharacters(Object result) {
+        if (XmlWireProfile.current().numericCharacters()) return;
+        var adapter = new CharacterXmlAdapter();
+        try {
+            if (result instanceof ScheduleTemplateCodeTransfer[] codes) {
+                for (var code : codes) {
+                    if (code != null) adapter.marshal(code.getCode());
+                }
+            } else if (result instanceof DocumentTransfer document) {
+                adapter.marshal(document.getStatus());
+            } else if (result instanceof DocumentTransfer[] documents) {
+                for (var document : documents) {
+                    if (document != null) adapter.marshal(document.getStatus());
+                }
+            }
+        } catch (XmlCompatibilityValueException invalid) {
+            throw SoapServiceFaults.server(invalid.getMessage());
+        }
     }
 
     @Override public void close() throws java.io.IOException {

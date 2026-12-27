@@ -27,6 +27,25 @@ final class MetroLegacyInputs {
             case "uploadGammaDynacare" -> gammaDynacare(input);
             case "getAppointment", "getAppointment2" -> appointment(validationCopy(input));
             case "addMeasurement", "addAppointment", "updateAppointment" -> dates(validationCopy(input));
+            case "getAppointmentsForDateRangeAndProvider", "getAppointmentsForDateRangeAndProvider2" ->
+                    dateArguments(input, "arg0", "arg1");
+            case "getAllergiesUpdatedAfterDate", "getAppointmentArchivesUpdatedAfterDate",
+                    "getAppointmentsUpdatedAfterDate", "getDocumentsUpdateAfterDate",
+                    "getMeasurementsCreatedAfterDate", "getPrescriptionUpdatedAfterDate",
+                    "getPreventionsUpdatedAfterDate" -> dateArguments(input, "arg0");
+            case "getAppointmentsForProvider", "getAppointmentsForProvider2", "getDayWorkSchedule" ->
+                    dateArguments(input, "arg1");
+            case "findAppointment" -> dateArguments(input, "arg2");
+            case "getAllergiesByProgramProviderDemographicDate", "getAppointmentsByProgramProviderDemographicDate",
+                    "getDocumentsByProgramProviderDemographicDate", "getMeasurementsByProgramProviderDemographicDate",
+                    "getPrescriptionsByProgramProviderDemographicDate", "getPreventionsByProgramProviderDemographicDate" ->
+                    dateArguments(input, "arg3");
+            case "searchDemographicsByAttributes" -> dateArguments(input, "arg4");
+            case "getActiveDemographicsAfter", "getActiveDemographicsAfter2", "getConsentedDemographicIdsAfter",
+                    "getAllergiesByDemographicIdAfter", "getAppointmentsByDemographicIdAfter",
+                    "getDocumentsByDemographicIdAfter", "getMeasurementsByDemographicIdAfter",
+                    "getPrescriptionsByDemographicIdAfter", "getPreventionsByDemographicIdAfter" ->
+                    dateArguments(input, "lastUpdate");
             default -> null;
         };
     }
@@ -102,6 +121,24 @@ final class MetroLegacyInputs {
 
     private static boolean hasElementChildren(Element field) {
         return field.getElementsByTagName("*").getLength() != 0;
+    }
+
+    // CXF bound date-only Date and Calendar arguments as midnight in the given zone.
+    // Unlike optional DTO fields, these arguments reject blank values. The WSDL
+    // validator still checks the calendar date, offset and all other arguments.
+    private static Element dateArguments(Element input, String... names) {
+        var copy = validationCopy(input);
+        boolean changed = false;
+        for (var name : names) {
+            var field = child(copy, name);
+            if (field == null || hasElementChildren(field)) continue;
+            var date = DATE_ONLY.matcher(field.getTextContent().trim());
+            if (date.matches()) {
+                field.setTextContent(date.replaceFirst("$1T00:00:00$2"));
+                changed = true;
+            }
+        }
+        return changed ? copy : null;
     }
 
     /**

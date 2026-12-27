@@ -84,6 +84,7 @@ final class WireProbe implements AutoCloseable {
         System.out.printf("Observed startup %d ms, 76 sequential calls %d ms, used heap after replay %d MiB%n",
                 (ready - started) / 1_000_000, (callsEnded - callsStarted) / 1_000_000, heap.getUsed() / 1_048_576);
         samples.run(authority, client, calls, output);
+        samples.dateArguments(requests);
 
     }
 

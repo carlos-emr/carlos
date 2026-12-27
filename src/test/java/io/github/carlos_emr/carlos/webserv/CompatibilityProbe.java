@@ -10,7 +10,10 @@ import io.github.carlos_emr.carlos.webserv.transfer_objects.LoginResultTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.MeasurementTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.PrescriptionTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.ScheduleTemplateCodeTransfer;
+import jakarta.jws.WebParam;
+import jakarta.xml.soap.MessageFactory;
 
+import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -26,6 +29,7 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.List;
+import java.util.Properties;
 import java.util.Queue;
 import java.util.TimeZone;
 
@@ -50,10 +54,12 @@ final class CompatibilityProbe {
     private Path output;
     private String base;
     private volatile boolean populate;
+    private volatile Object characterResult;
     private volatile List<?> received;
 
     Object reply(String name, List<?> args) {
         received = args;
+        if (characterResult != null) return characterResult;
         return populate ? populated(name) : null;
     }
 
@@ -80,6 +86,7 @@ final class CompatibilityProbe {
         login("wrong-action", "LoginService", UTF_8, "\"login\"", 500);
         legacyArguments();
         labUploadArguments();
+        characterResponses();
         for (var profile : XmlWireProfile.values()) {
             dates(profile.wireName());
         }
@@ -97,6 +104,83 @@ final class CompatibilityProbe {
             populate = false;
         }
         Files.writeString(output.resolve("compatibility.tsv"), report);
+    }
+
+    // With deferred JAXB output, the server can commit a truncated 200 before a
+    // character adapter fails. Check the actual HTTP status and parse the whole body.
+    private void characterResponses() throws Exception {
+        var code = new ScheduleTemplateCodeTransfer();
+        code.setCode((char) 1);
+        var document = new DocumentTransfer();
+        document.setStatus((char) 1);
+        characterResponse("ScheduleService.getScheduleTemplateCodes",
+                new ScheduleTemplateCodeTransfer[] {null, new ScheduleTemplateCodeTransfer(), code}, "code");
+        characterResponse("DocumentService.getDocument", document, "status");
+        characterResponse("DocumentService.getDocumentsByDemographicIdAfter",
+                new DocumentTransfer[] {null, new DocumentTransfer(), document}, "status");
+    }
+
+    private void characterResponse(String operation, Object result, String field) throws Exception {
+        characterResult = result;
+        try {
+            var factory = MessageFactory.newInstance();
+            for (var profile : XmlWireProfile.values()) {
+                boolean numeric = profile.numericCharacters();
+                String key = "character-" + operation + "-" + profile.wireName();
+                var bytes = exchange(key, "uncaptured", request(operation, "", profile.wireName()),
+                        numeric ? 200 : 500, operation);
+                var body = factory.createMessage(null, new ByteArrayInputStream(bytes)).getSOAPBody();
+                if (numeric) {
+                    var fields = body.getElementsByTagName(field);
+                    assertThat(fields.item(fields.getLength() - 1).getTextContent()).as(key).isEqualTo("1");
+                } else {
+                    assertThat(body.getFault().getFaultCodeAsQName().getLocalPart()).as(key).isEqualTo("Server");
+                    assertThat(body.getFault().getFaultString()).as(key).contains("Character cannot be represented");
+                }
+            }
+        } finally {
+            characterResult = null;
+        }
+    }
+
+    // The synthetic fixture provides all required fields after each optional
+    // date argument. Derive the positions and wire names independently of the retry list.
+    void dateArguments(Properties requests) throws Exception {
+        int count = 0;
+        for (var type : MetroEndpoints.services().values()) {
+            for (var method : type.getDeclaredMethods()) {
+                String operation = MetroEndpoints.serviceName(type) + "." + method.getName();
+                if (!requests.containsKey(operation)) continue;
+                var parameters = method.getParameters();
+                for (int i = 0; i < parameters.length; i++) {
+                    var parameter = parameters[i];
+                    if (parameter.getType() != Date.class && parameter.getType() != Calendar.class) continue;
+                    var annotation = parameter.getAnnotation(WebParam.class);
+                    String name = annotation == null ? "arg" + i : annotation.name();
+                    String args = "<" + name + ">2026-01-02-03:30</" + name + ">" + requests.getProperty(operation);
+                    String key = "date-only-" + operation + "-" + name;
+                    post(key, "uncaptured", operation, args, "published", 200);
+                    Object value = received.get(i);
+                    var instant = value instanceof Calendar cal ? cal.toInstant() : ((Date) value).toInstant();
+                    assertThat(instant).as(key).isEqualTo(Instant.parse("2026-01-02T03:30:00Z"));
+                    count++;
+                }
+            }
+        }
+        assertThat(count).isEqualTo(31);
+        String range = "ScheduleService.getAppointmentsForDateRangeAndProvider";
+        post("date-range", "uncaptured", range, "<arg0>2026-01-02</arg0><arg1>2026-01-03Z</arg1>", "published", 200);
+        assertThat(received.get(0)).isEqualTo(Date.from(LocalDate.of(2026, 1, 2).atStartOfDay(ZoneId.systemDefault()).toInstant()));
+        assertThat(received.get(1)).isEqualTo(Date.from(Instant.parse("2026-01-03T00:00:00Z")));
+        int index = 0;
+        for (String invalid : List.of("", "2026-02-30", "2026-01-03+15:00", "<date>2026-01-03</date>")) {
+            post("date-range-invalid-" + ++index, "uncaptured", range,
+                    "<arg0>2026-01-02</arg0><arg1>" + invalid + "</arg1>", "published", 500);
+        }
+        post("date-range-duplicate", "uncaptured", range,
+                "<arg0>2026-01-02</arg0><arg0>2026-01-03</arg0>", "published", 500);
+        post("date-missing-size", "uncaptured", "ScheduleService.getAppointmentsUpdatedAfterDate",
+                "<arg0>2026-01-02</arg0><arg2>false</arg2>", "published", 500);
     }
 
     private void login(String key, String path, Charset charset, String action, int status) throws Exception {
@@ -227,14 +311,17 @@ final class CompatibilityProbe {
     }
 
     private void post(String key, String group, String operation, String args, String profile, int status) throws Exception {
+        exchange(key, group, request(operation, args, profile), status, status == 200 ? operation : null);
+    }
+
+    private HttpRequest.Builder request(String operation, String args, String profile) {
         int dot = operation.indexOf('.');
         var request = HttpRequest.newBuilder(URI.create(base + operation.substring(0, dot)))
                 .header("Content-Type", "text/xml; charset=UTF-8").header("SOAPAction", EMPTY_ACTION)
                 .header(XmlWireProfile.HEADER, profile);
         String xml = WireProbe.envelope(WireProbe.operation(operation.substring(dot + 1), args),
                 operation.startsWith("LoginService.") ? null : "fixture-only");
-        request.POST(HttpRequest.BodyPublishers.ofString(xml));
-        exchange(key, group, request, status, status == 200 ? operation : null);
+        return request.POST(HttpRequest.BodyPublishers.ofString(xml));
     }
 
     private byte[] exchange(String key, String group, HttpRequest.Builder request, int status, String operation) throws Exception {
