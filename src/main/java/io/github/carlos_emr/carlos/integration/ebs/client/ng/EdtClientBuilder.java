@@ -48,6 +48,7 @@ import javax.xml.namespace.QName;
 import org.apache.wss4j.common.crypto.Crypto;
 import org.apache.wss4j.common.crypto.CryptoFactory;
 import org.apache.wss4j.common.ext.WSSecurityException;
+import org.springframework.core.io.ClassPathResource;
 
 /**
  * Creates Metro clients for the two Ontario services. WSDL addresses are reference metadata
@@ -116,7 +117,10 @@ public class EdtClientBuilder {
         String privateKeyPassword = System.getProperty("javax.net.ssl.keyPassword", password);
         char[] storePassword = password == null ? null : password.toCharArray();
         char[] keyPassword = privateKeyPassword == null ? null : privateKeyPassword.toCharArray();
-        try (var input = new FileInputStream(PathValidationUtils.resolveTrustedPath(new File(location)))) {
+        File file = PathValidationUtils.resolveTrustedPath(new File(location));
+        // An external Tomcat classpath may supply a configured store by resource name.
+        try (InputStream input = file.exists() ? new FileInputStream(file)
+                : new ClassPathResource(location).getInputStream()) {
             var keys = KeyStore.getInstance(System.getProperty("javax.net.ssl.keyStoreType", "JKS"));
             keys.load(input, storePassword);
             var factory = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());

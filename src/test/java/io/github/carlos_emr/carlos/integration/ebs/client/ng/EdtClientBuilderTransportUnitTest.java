@@ -27,6 +27,8 @@ import java.net.Proxy;
 import java.net.ProxySelector;
 import java.net.SocketTimeoutException;
 import java.net.URI;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -396,8 +398,8 @@ class EdtClientBuilderTransportUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldPresentJvmClientCertificate_withoutReplacingThePortSocketFactory(boolean useHomeStore) throws Exception {
+    @ValueSource(strings = {"file", "home", "classpath"})
+    void shouldPresentJvmClientCertificate_withoutReplacingThePortSocketFactory(String source) throws Exception {
         peer.close();
         peer = new EbsHttpsTestFixture(keys, true);
         var defaults = HttpsURLConnection.getDefaultSSLSocketFactory();
@@ -407,9 +409,16 @@ class EdtClientBuilderTransportUnitTest {
                 System.setProperty(store + "Type", "PKCS12");
                 System.setProperty(store + "Password", EbsHttpsTestFixture.PASSWORD);
             }
-            if (useHomeStore) {
+            if ("home".equals(source)) {
                 Files.copy(keyDirectory.resolve("client.p12"), temporaryDirectory.resolve(".keystore"));
                 System.clearProperty("javax.net.ssl.keyStore");
+            } else if ("classpath".equals(source)) {
+                var thread = Thread.currentThread();
+                var previous = thread.getContextClassLoader();
+                var loader = restore.register(new URLClassLoader(new URL[]{keyDirectory.toUri().toURL()}, previous));
+                restore.register(() -> thread.setContextClassLoader(previous));
+                thread.setContextClassLoader(loader);
+                System.setProperty("javax.net.ssl.keyStore", "client.p12");
             }
             var client = builder(peer.address(), false).build(HCValidation.class);
             try (var ignored = (Closeable) client) {

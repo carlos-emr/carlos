@@ -25,6 +25,8 @@ To repeat just the packaged replay after Maven has built a WAR and compiled test
 
 ### HTTP replay
 
+The replay exercises the service servlets on local Tomcat with synthetic service implementations. It omits the application-wide filters. In a full deployment, `ResponseSanitizationFilter` can replace an HTTP 500 SOAP fault with an HTML error page. The typed fault checks below apply at the servlet boundary.
+
 The [reference fixtures](../src/test/resources/wsdl/) contain synthetic responses captured with CXF before removal, including the additional HTTP cases from [b9733d3](https://github.com/carlos-emr/carlos/commit/b9733d38947c47576af76fd85384ce46e9ec577f). The replay reads WSDL content from the unchanged published files and verifies the original request digests. It never records the current server's output as the expected response. Fixture changes require independent contract evidence.
 
 | Cases | What the gate checks |
@@ -55,6 +57,8 @@ A [separate client process](../scripts/ci/wsdl/metro/clients/) generates ports w
 For MCEDT downloads the first MIME part is the SOAP envelope. The HTTPS transport tests cover quoted and unquoted `start` identifiers, including a stale identifier. The decoder ignores this parameter while preserving the boundary and `start-info`.
 
 HCV and MCEDT use the JVM’s HTTPS proxy selection for their configured service URL. Changing the endpoint on an existing port fails before either destination is contacted. MCEDT uploads with MTOM disabled carry the signed content inline. Download verification supports both content-only signatures and signatures that include the MIME headers.
+
+For mutual TLS, HCV and MCEDT look for `javax.net.ssl.keyStore` on disk first and then on the application classpath. If the property is unset, they use the runtime account’s `~/.keystore` when available. An unusable explicitly configured store prevents the port from opening. SOAP signing credentials are configured separately.
 
 [OntarioEbsContractUnitTest](../src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/OntarioEbsContractUnitTest.java) exercises 37 exchanges. [OlisSoapTransportIntegrationTest](../src/test/java/io/github/carlos_emr/carlos/integration/olis/soap/OlisSoapTransportIntegrationTest.java) exercises four. Metro can report unknown WS-Policy assertions for the Ontario WSDLs. The application configures WSS4J explicitly and tests what the independent peer actually receives.
 
