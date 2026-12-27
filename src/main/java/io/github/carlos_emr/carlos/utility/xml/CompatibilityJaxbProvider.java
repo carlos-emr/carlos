@@ -44,8 +44,10 @@ import javax.xml.XMLConstants;
 import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamReader;
+import javax.xml.stream.XMLStreamWriter;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.Logger;
+import org.codehaus.stax2.util.StreamWriterDelegate;
 
 /**
  * Rejects explicit compatibility-value failures while retaining legacy REST XML reader behavior
@@ -236,27 +238,59 @@ public final class CompatibilityJaxbProvider implements MessageBodyReader<Object
             for (var p : marshallerProperties.entrySet()) marshaller.setProperty(p.getKey(), p.getValue());
             String encoding = mediaType.getParameters().getOrDefault(MediaType.CHARSET_PARAMETER, "UTF-8");
             marshaller.setProperty(Marshaller.JAXB_ENCODING, encoding);
+            boolean utf8 = StandardCharsets.UTF_8.equals(Charset.forName(encoding, null));
+            if (utf8 && elementType == type && XmlWireProfile.current() != XmlWireProfile.GLASSFISH_LEGACY
+                    && XmlWireProfile.current() != XmlWireProfile.MOXY_LEGACY) {
+                marshaller.marshal(value, stream);
+                return;
+            }
+
+            var xml = compatibilityWriter(utf8 ? XMLOutputFactory.newFactory().createXMLStreamWriter(stream, encoding)
+                    : encodedWriter(stream, encoding));
             if (elementType != type) {
                 var items = type.isArray() ? java.util.Arrays.asList((Object[]) value) : (Collection<?>) value;
                 String name = elementType.getAnnotation(XmlRootElement.class).name();
                 if ("##default".equals(name)) name = java.beans.Introspector.decapitalize(elementType.getSimpleName());
-                var xml = compatibilityWriter(XMLOutputFactory.newFactory().createXMLStreamWriter(stream, encoding));
                 xml.writeStartElement(name + "s");
                 marshaller.setProperty(Marshaller.JAXB_FRAGMENT, true);
                 for (Object item : items) marshaller.marshal(item, xml);
                 xml.writeEndElement();
-                xml.flush();
-            } else if (XmlWireProfile.current() == XmlWireProfile.GLASSFISH_LEGACY
-                    || XmlWireProfile.current() == XmlWireProfile.MOXY_LEGACY) {
-                var xml = compatibilityWriter(XMLOutputFactory.newFactory().createXMLStreamWriter(stream, encoding));
-                marshaller.marshal(value, xml);
-                xml.flush();
             } else {
-                marshaller.marshal(value, stream);
+                marshaller.marshal(value, xml);
             }
+            xml.flush();
         } catch (JAXBException | XMLStreamException failure) {
             throw buildXmlFailure(failure, false);
         }
+    }
+
+    /**
+     * JAXB and some Woodstox writers escape each surrogate separately for legacy charsets.
+     * JDK StAX emits one legal reference per code point. Supply the encoding in the XML
+     * declaration and escape CR explicitly so XML line-end normalization preserves it.
+     */
+    private static XMLStreamWriter encodedWriter(OutputStream stream, String encoding) throws XMLStreamException {
+        var charset = Charset.forName(encoding, null);
+        String name = charset == null ? encoding : charset.name();
+        return new StreamWriterDelegate(XMLOutputFactory.newDefaultFactory().createXMLStreamWriter(stream, name)) {
+            @Override public void writeStartDocument() throws XMLStreamException {
+                super.writeStartDocument(name, "1.0");
+            }
+
+            @Override public void writeCharacters(String text) throws XMLStreamException {
+                int start = 0;
+                for (int cr = text.indexOf('\r'); cr >= 0; cr = text.indexOf('\r', start)) {
+                    super.writeCharacters(text.substring(start, cr));
+                    super.writeEntityRef("#13");
+                    start = cr + 1;
+                }
+                super.writeCharacters(text.substring(start));
+            }
+
+            @Override public void writeCharacters(char[] text, int offset, int length) throws XMLStreamException {
+                writeCharacters(new String(text, offset, length));
+            }
+        };
     }
 
     WebApplicationException buildXmlFailure(Exception e, boolean read) {

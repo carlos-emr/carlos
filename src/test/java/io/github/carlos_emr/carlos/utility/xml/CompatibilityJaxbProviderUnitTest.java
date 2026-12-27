@@ -53,6 +53,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DrugTo1;
 
 /**
@@ -135,6 +136,38 @@ class CompatibilityJaxbProviderUnitTest {
         var drugs = (List<?>) readList(DRUGS, media, bytes.toByteArray());
         assertThat(drugs).singleElement().isInstanceOfSatisfying(DrugTo1.class,
                 item -> assertThat(item.getBrandName()).isEqualTo("Synthétique"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ISO-8859-1", "ISO8859_1", "windows-1252", "US-ASCII", "UTF-16", "UTF-8"})
+    void shouldRoundTripSupplementaryCharactersInDemographicResponses(String charset) throws Exception {
+        var media = MediaType.valueOf("application/xml;charset=" + charset);
+        var patient = new DemographicTo1();
+        patient.setLastName("𠮷田 & García");
+        var bytes = new ByteArrayOutputStream();
+        provider.writeTo(patient, DemographicTo1.class, DemographicTo1.class, NO_ANNOTATIONS, media,
+                new MultivaluedHashMap<>(), bytes);
+        var reader = provider.getJAXBContext(DemographicTo1.class).createUnmarshaller();
+        var decoded = (DemographicTo1) reader.unmarshal(new ByteArrayInputStream(bytes.toByteArray()));
+        assertThat(decoded.getLastName()).isEqualTo(patient.getLastName());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"windows-1252", "ISO-8859-15"})
+    void shouldPreserveSupplementaryCharactersInXmlListsAndLegacyProfiles(String charset) {
+        var media = MediaType.valueOf("application/xml;charset=" + charset);
+        var drug = new DrugTo1();
+        drug.setBrandName("Synthétique 𠮷");
+        drug.setInstructions("First\rSecond\r\nThird\n");
+        var bytes = new ByteArrayOutputStream();
+        XmlWireProfile.bind(XmlWireProfile.MOXY_LEGACY).run(() -> provider.writeTo(
+                List.of(drug), List.class, DRUGS.getType(), NO_ANNOTATIONS, media,
+                new MultivaluedHashMap<>(), bytes));
+        var drugs = (List<?>) readList(DRUGS, media, bytes.toByteArray());
+        assertThat(drugs).singleElement().isInstanceOfSatisfying(DrugTo1.class, item -> {
+            assertThat(item.getBrandName()).isEqualTo(drug.getBrandName());
+            assertThat(item.getInstructions()).isEqualTo(drug.getInstructions());
+        });
     }
 
     @ParameterizedTest
