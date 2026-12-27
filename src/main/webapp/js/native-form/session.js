@@ -1101,7 +1101,10 @@ export class Session {
                     const isDone = state === 'ok';
                     if (state === 'signedOut') this.#tellEnded();
                     else view.notice('draft-discard', {severity: 'error', text: isDone ? undefined : [say('draft.notDiscarded'), error?.message].filter(Boolean).join(' ')});
-                    if (isDone) this.#isUndecided = false;
+                    if (isDone) {
+                        this.#isUndecided = false;
+                        view.notice('draft-restored');
+                    }
                     return isDone;
                 }}
             ]});
