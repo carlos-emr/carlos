@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/forms/ClinicalFormDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 33,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "534cccb396d38302929d658b550ad57df798f183"
+  },
+  "evidenceSha256": "cb747df30c2ed5b7ddbb483ce6b465cf93fb14e9ce54a2d33f2ca6cf01c590b0"
+}

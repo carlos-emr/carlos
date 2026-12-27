@@ -52,6 +52,9 @@ import java.util.List;
 import java.util.TimeZone;
 import org.apache.cxf.configuration.jsse.TLSClientParameters;
 import org.bouncycastle.asn1.x500.X500Name;
+import org.bouncycastle.asn1.x509.Extension;
+import org.bouncycastle.asn1.x509.GeneralName;
+import org.bouncycastle.asn1.x509.GeneralNames;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
 import org.bouncycastle.operator.ContentSigner;
@@ -254,15 +257,23 @@ public class OlisHl7AndSoapUnitTest {
     }
 
     public static TestKeyMaterial generateEphemeralTestMaterial() throws Exception {
+        return generateEphemeralTestMaterial(FIXED_NOW, false);
+    }
+
+    static TestKeyMaterial generateEphemeralTestMaterial(Instant validAt, boolean server) throws Exception {
         KeyPairGenerator kpg = KeyPairGenerator.getInstance("RSA");
         kpg.initialize(2048);
         KeyPair kp = kpg.generateKeyPair();
 
-        Date notBefore = Date.from(FIXED_NOW.minusSeconds(3600));
-        Date notAfter = Date.from(FIXED_NOW.plusSeconds(86400 * 365L));
-        X500Name dn = new X500Name("CN=FAKE-OLIS-TEST, O=FAKE-CLINIC, C=CA");
+        Date notBefore = Date.from(validAt.minusSeconds(3600));
+        Date notAfter = Date.from(validAt.plusSeconds(86400 * 365L));
+        X500Name dn = new X500Name(server ? "CN=FAKE-OLIS-SERVER" : "CN=FAKE-OLIS-TEST, O=FAKE-CLINIC, C=CA");
         JcaX509v3CertificateBuilder certBuilder = new JcaX509v3CertificateBuilder(
                 dn, BigInteger.ONE, notBefore, notAfter, dn, kp.getPublic());
+        if (server) {
+            certBuilder.addExtension(Extension.subjectAlternativeName, false,
+                    new GeneralNames(new GeneralName(GeneralName.iPAddress, "127.0.0.1")));
+        }
         ContentSigner signer = new JcaContentSignerBuilder("SHA256withRSA").build(kp.getPrivate());
         X509Certificate cert = new JcaX509CertificateConverter().getCertificate(certBuilder.build(signer));
 

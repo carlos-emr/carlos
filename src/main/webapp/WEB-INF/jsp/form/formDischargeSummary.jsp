@@ -46,7 +46,7 @@
 
 <%@ page
         import="io.github.carlos_emr.carlos.util.*, io.github.carlos_emr.carlos.form.*, io.github.carlos_emr.carlos.form.data.*, io.github.carlos_emr.carlos.utility.*" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
+<%@ page import="io.github.carlos_emr.carlos.form.FrmDischargeSummaryRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -75,9 +75,8 @@
     }
     int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
     int formId = Integer.parseInt(request.getParameter("formId"));
-    int provNo = Integer.parseInt((String) session.getAttribute("user"));
-    FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-    //java.util.Properties props = rec.getFormRecord(demoNo, formId);
+    String provNo = (String) session.getAttribute("user");
+    FrmDischargeSummaryRecord rec = (FrmDischargeSummaryRecord) new FrmRecordFactory().factory(formClass);
     java.util.Properties props = rec.getCaisiFormRecord(demoNo, formId, provNo, programNo);
     //FrmData fd = new FrmData();    String resource = fd.getResource(); resource = resource + "ob/riskinfo/";
 
@@ -365,7 +364,7 @@
                 %> <% if (formId > 0) { %> <input type="submit"
                                                   value="<fmt:message key="form.dischargeSummary.printPreview"/>" onclick="javascript:return onPrintPreview();"/>
                     <!--
-            <input type="button" value="<fmt:message key="form.dischargeSummary.printPreview"/>" onclick="location.href='<%= appPath %>/form/formDischargeSummaryPrint?demographic_no=<%=demoNo%>&formId=<%=formId%>&user=<%=provNo%>' " />
+            <input type="button" value="<fmt:message key="form.dischargeSummary.printPreview"/>" onclick="location.href='<%= appPath %>/form/formDischargeSummaryPrint?demographic_no=<%=demoNo%>&formId=<%=formId%>&user=<%= SafeEncode.forUriComponent(provNo) %>' " />
             
             <a href='<%=appPath %>/form/formDischargeSummaryPrint' onClick="window.open(this.href,'Discharge Summary Form <fmt:message key="form.dischargeSummary.printPreview"/>','width=800,height=600,toolbar=no,location=no,directories=no,status=no,menubar=yes,scrollbars=yes,copyhistory=no,resizable=yes');return false;"><fmt:message key="form.dischargeSummary.printPreview"/></a>
             --> <% } %>

@@ -58,7 +58,7 @@
 
 
 
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
+<%@ page import="io.github.carlos_emr.carlos.form.FrmDischargeSummaryRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
@@ -80,9 +80,8 @@
     }
     int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
     int formId = Integer.parseInt(request.getParameter("formId"));
-    int provNo = Integer.parseInt((String) session.getAttribute("user"));
-    FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-    //java.util.Properties props = rec.getFormRecord(demoNo, formId);
+    String provNo = (String) session.getAttribute("user");
+    FrmDischargeSummaryRecord rec = (FrmDischargeSummaryRecord) new FrmRecordFactory().factory(formClass);
     java.util.Properties props = rec.getCaisiFormRecord(demoNo, formId, provNo, programNo);
     //FrmData fd = new FrmData();    String resource = fd.getResource(); resource = resource + "ob/riskinfo/";
 
