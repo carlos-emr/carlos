@@ -29,5 +29,11 @@ import java.time.ZoneId;
  * @param plan presentation definition (primary or alternate) that owns the record
  * @param record stored record content
  * @param zone time zone of the site used for timestamps in the export
+ * @param amended a completed revision whose answers differ from the previous completed revision of this instance
  */
-public record ExportedForm(FormPlan plan, StoredRecord record, ZoneId zone) { }
+public record ExportedForm(FormPlan plan, StoredRecord record, ZoneId zone, boolean amended) {
+    /** A record with no known amendment. */
+    public ExportedForm(FormPlan plan, StoredRecord record, ZoneId zone) {
+        this(plan, record, zone, false);
+    }
+}

@@ -232,8 +232,9 @@ public class FormLifecycleService implements FormLifecycle {
     public ExportedForm export(LoggedInInfo user, String formId, int demographicNo, int recordId, String source) throws FormRefusal {
         return readable(user, () -> {
             records.requireAccess(user, demographicNo, records.right(formId), "r");
-            RecordLoader.Loaded loaded = records.load(user, demographicNo, formId, source, recordId);
-            return new ExportedForm(loaded.plan(), loaded.record(), opener.zone());
+            RecordLoader.Loaded loaded = records.asRecorded(user, demographicNo, formId, source, recordId);
+            boolean amended = records.backend(loaded.plan()).amended(loaded.plan(), loaded.record());
+            return new ExportedForm(loaded.plan(), loaded.record(), opener.zone(), amended);
         });
     }
 

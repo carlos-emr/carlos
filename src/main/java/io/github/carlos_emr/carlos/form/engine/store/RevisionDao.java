@@ -37,9 +37,12 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
 
@@ -97,6 +100,41 @@ class RevisionDao {
                 ? persistence.em.createQuery(REVISION + "r.sourceKey is null and r.revisionId = :id", Stored.class)
                 : persistence.em.createQuery(REVISION + "r.sourceRecordId = :id and r.sourceKey = :source", Stored.class).setParameter("source", source);
         return select(query.setParameter("id", id), formKey, demographicNo);
+    }
+
+    /** Compare only with the preceding completion of this instance, never a draft or another visit. */
+    boolean amended(String formKey, StoredRecord record, String source) {
+        Row current = find(formKey, record.demographicNo(), source, record.ref().id()).orElseThrow(() -> altered("revision"));
+        if (!current.fingerprint().equals(record.fingerprint())) throw altered("revision");
+        if (!current.complete() || current.number() == 1) return false;
+        var query = persistence.em.createQuery(REVISION + """
+                r.instanceId = :instance and r.revisionNo < :number and r.isComplete = true
+                order by r.revisionNo desc
+                """, Stored.class).setParameter("instance", current.instance()).setParameter("number", current.number()).setMaxResults(1);
+        return select(query, formKey, record.demographicNo())
+                .map(previous -> differentAnswers(Snapshot.parse(previous.snapshot()), Snapshot.parse(current.snapshot()))).orElse(false);
+    }
+
+    /** Match the exported answers. Metadata, unused keys and absent answers carry no new clinical information. */
+    static boolean differentAnswers(Snapshot previous, Snapshot current) {
+        if (!recorded(previous.values()).equals(recorded(current.values()))) return true;
+        var groups = new HashSet<>(previous.rows().keySet());
+        groups.addAll(current.rows().keySet());
+        for (String group : groups) {
+            var before = previous.rows().getOrDefault(group, List.of());
+            var after = current.rows().getOrDefault(group, List.of());
+            if (before.size() != after.size()) return true;
+            for (int i = 0; i < before.size(); i++) {
+                if (!recorded(before.get(i).values()).equals(recorded(after.get(i).values()))) return true;
+            }
+        }
+        return false;
+    }
+
+    private static Map<String, Answer> recorded(Map<String, Answer> values) {
+        var answers = new HashMap<>(values);
+        answers.values().removeIf(answer -> !answer.isRecorded());
+        return answers;
     }
 
     /** Rank revisions within a record by sequence, and records by save time. */

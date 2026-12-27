@@ -109,6 +109,20 @@ class ContinuedStoreIntegrationTest {
     }
 
     @Test
+    void shouldCompareCompletedContinuations_withoutInferringCompletionOfTheFrozenRow() {
+        var base = read(old);
+        var first = database.save(database.continued, plan, new Revision(PATIENT, base, base.answers(), AnswerPatch.NONE, Map.of(), PROVIDER, 128, null, NOW, "save", true, "en"));
+        var values = new LinkedHashMap<>(first.answers().values());
+        values.put("remark", Answer.of("FAKE corrected"));
+        var second = database.save(database.continued, plan, new Revision(PATIENT, first, new Answers(values, Map.of()), AnswerPatch.NONE,
+                Map.of(), PROVIDER, 128, null, NOW.plusDays(1), "save", true, "en"));
+
+        assertThat(database.continued.amended(plan, base)).isFalse();
+        assertThat(database.continued.amended(plan, read(first.ref().id()))).isFalse();
+        assertThat(database.continued.amended(plan, read(second.ref().id()))).isTrue();
+    }
+
+    @Test
     void shouldContinueRecord_withoutWritingItsSource() throws Exception {
         database.continued.verify(plan);
         var before = source();

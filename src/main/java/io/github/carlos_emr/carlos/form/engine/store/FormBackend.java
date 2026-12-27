@@ -64,6 +64,11 @@ public interface FormBackend {
     /** Empty when the record does not exist or belongs to another patient. */
     Optional<StoredRecord> read(FormPlan plan, int demographicNo, RecordRef ref);
 
+    /** For export only. Historical sources without verified completed revisions cannot establish an amendment. */
+    default boolean amended(FormPlan plan, StoredRecord record) {
+        return false;
+    }
+
     /**
      * Newest revision of the line this record belongs to: its instance in the engine tables; in a mapped source the
      * newest row of the patient for a longitudinal form, otherwise the newest successor by ledger source_id, or the

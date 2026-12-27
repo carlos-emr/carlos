@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import ca.uhn.fhir.context.FhirContext;
 import ca.uhn.fhir.validation.SchemaBaseValidator;
 import com.fasterxml.jackson.databind.JsonNode;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.ExportedForm;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
@@ -152,6 +153,22 @@ class QuestionnaireResponseComposerUnitTest {
         assertThat(response.get("questionnaire").textValue()).isEqualTo(BASE + "Questionnaire/fake-visit-2020|1.2.0");
         assertThat(response.get("identifier").get("system").textValue()).isEqualTo(BASE + "record/fakeSource");
         assertThat(response.has("item")).isFalse();
+    }
+
+    @Test
+    void shouldMarkOnlyChangedCompletionsAsAmended_andKeepTheRecordedQuestionnaire() throws Exception {
+        var record = full();
+        JsonNode amended = WebFixture.JSON.readTree(QuestionnaireResponseComposer.json(new ExportedForm(plan, record, WebFixture.ZONE, true)));
+        assertThat(amended.get("status").textValue()).isEqualTo("amended");
+        assertThat(amended.get("questionnaire")).isEqualTo(export(record).get("questionnaire"));
+        assertThat(amended.get("item")).isEqualTo(export(record).get("item"));
+
+        var open = WebFixture.record(record.ref(), Answers.EMPTY, List.of(), false);
+        var unknown = WebFixture.record(record.ref(), Answers.EMPTY, List.of(), null);
+        for (StoredRecord other : List.of(open, unknown)) {
+            String json = QuestionnaireResponseComposer.json(new ExportedForm(plan, other, WebFixture.ZONE, true));
+            assertThat(WebFixture.JSON.readTree(json)).isEqualTo(export(other));
+        }
     }
 
     @Test

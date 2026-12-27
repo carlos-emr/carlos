@@ -29,8 +29,10 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.model.nativeforms.NativeFormInstance;
 import io.github.carlos_emr.carlos.form.model.nativeforms.NativeFormRevision;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -43,6 +45,21 @@ class RevisionDaoUnitTest {
     private final FormPlan plan = mock(FormPlan.class);
     private final LocalDateTime now = LocalDateTime.of(2026, 1, 12, 10, 0);
     private final Revision revision = new Revision(7, null, Answers.EMPTY, AnswerPatch.NONE, Map.of(), "101", 12, null, now, "save", false, "en");
+
+    @Test
+    void shouldDetectChangedAnswers_andIgnoreCountersAndUnansweredItems() {
+        var row = new Answers.Row("r1", Map.of("detail", Answer.YES));
+        var before = new Snapshot(Map.of("note", Answer.of("FAKE")), Map.of("group", List.of(row)), Map.of("group", 2), List.of());
+        var noChange = new Snapshot(Map.of("note", Answer.of("FAKE"), "blank", Answer.BLANK, "absent", Answer.NULL),
+                before.rows(), Map.of("group", 3), List.of());
+        var changed = new Answers.Row("r1", Map.of("detail", Answer.NO));
+        var after = new Snapshot(before.values(), Map.of("group", List.of(changed)), before.nextKeys(), List.of());
+
+        assertThat(RevisionDao.differentAnswers(before, noChange)).isFalse();
+        assertThat(RevisionDao.differentAnswers(before, after)).isTrue();
+        assertThat(RevisionDao.differentAnswers(before, new Snapshot(before.values(), Map.of(), Map.of(), List.of()))).isTrue();
+        assertThat(RevisionDao.differentAnswers(before, new Snapshot(Map.of(), before.rows(), Map.of(), List.of()))).isTrue();
+    }
 
     @ParameterizedTest
     @NullSource

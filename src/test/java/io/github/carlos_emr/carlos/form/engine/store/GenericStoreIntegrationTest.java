@@ -97,6 +97,27 @@ class GenericStoreIntegrationTest {
         return database.generic.read(plan, PATIENT, record.ref()).orElseThrow();
     }
 
+    private StoredRecord complete(FormPlan form, StoredRecord base, Answers answers) {
+        return database.save(database.generic, form, new Revision(PATIENT, base, answers, AnswerPatch.NONE, Map.of(), PROVIDER, 128, null, NOW, "save", true, "en"));
+    }
+
+    @Test
+    void shouldCompareCompletedAnswers_onlyWithinTheExportedInstanceAndBeforeItsRevision(@TempDir Path directory) {
+        var next = FakePlans.release("visit-check", "9.9.0", directory);
+        var pending = save(plan, null, new Answers(Map.of("changeNote", Answer.of("draft")), Map.of()));
+        var first = complete(plan, pending, changed(pending, Map.of("changeNote", Answer.of("one"))));
+        var same = complete(next, first, first.answers());
+        var edit = save(next, same, changed(same, Map.of("changeNote", Answer.of("two"))));
+        var corrected = complete(next, edit, edit.answers());
+        var separate = complete(next, null, first.answers());
+
+        assertThat(database.generic.amended(plan, read(first))).isFalse();
+        assertThat(database.generic.amended(next, same)).isFalse();
+        assertThat(database.generic.amended(next, edit)).isFalse();
+        assertThat(database.generic.amended(next, corrected)).isTrue();
+        assertThat(database.generic.amended(next, separate)).isFalse();
+    }
+
     @Test
     void shouldNameFirstRelease_throughChainOfThree(@TempDir Path directory) {
         FormPlan next = FakePlans.release("visit-check", "9.9.0", directory);
@@ -300,13 +321,15 @@ class GenericStoreIntegrationTest {
     }
 
     @Test
-    void shouldRefuseDamagedSnapshot_onRead() {
-        var first = save(plan, null, new Answers(Map.of("comments", Answer.of("one")), Map.of()));
+    void shouldRefuseDamagedSnapshot_onReadAndWhenComparingAnAmendment() {
+        var first = complete(plan, null, new Answers(Map.of("comments", Answer.of("one")), Map.of()));
+        var second = complete(plan, first, changed(first, Map.of("comments", Answer.of("two"))));
         database.sql("SET SESSION check_constraint_checks=0");
         database.sql("UPDATE native_form_revision SET snapshot = REPLACE(snapshot, 'one', 'two') WHERE revision_id = ?", first.ref().id());
         database.sql("SET SESSION check_constraint_checks=1");
 
         assertThat(catchThrowableOfType(StoreRefusal.class, () -> read(first)).code()).isEqualTo(Code.ALTERED);
+        assertThat(catchThrowableOfType(StoreRefusal.class, () -> database.generic.amended(plan, second)).code()).isEqualTo(Code.ALTERED);
     }
 
     @Test

@@ -40,8 +40,7 @@ public class NativeFormExport2Action extends FormRouteAction {
         FormAddress address = call.address().requirePatientAndForm();
         if (!address.namesRecord()) throw new RequestRefused("The address does not name a saved record.");
         ExportedForm exported = forms.export(call.user(), address.form(), address.patient(), Integer.parseInt(address.record()), address.source());
-        byte[] document = QuestionnaireResponseComposer.json(exported.plan(), exported.plan().alternate(), exported.record(), exported.zone())
-                .getBytes(StandardCharsets.UTF_8);
+        byte[] document = QuestionnaireResponseComposer.json(exported).getBytes(StandardCharsets.UTF_8);
         audit.write(call.user(), FormAudit.Event.EXPORTED, address, null);
         JsonReply.noStore(response);
         response.setContentType("application/fhir+json;charset=UTF-8");

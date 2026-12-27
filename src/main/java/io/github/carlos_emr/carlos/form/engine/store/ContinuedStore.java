@@ -140,6 +140,13 @@ class ContinuedStore implements FormBackend {
     }
 
     @Override
+    public boolean amended(FormPlan plan, StoredRecord record) {
+        if (!Boolean.TRUE.equals(record.complete()) || !record.ref().source().equals(plan.storage().source())) return false;
+        return persistence.read(() -> isContinuation(readable(plan), record.ref().id())
+                && revisions.amended(plan.id(), record, record.ref().source()));
+    }
+
+    @Override
     public Optional<StoredRecord> lock(FormPlan plan, int demographicNo, RecordRef ref) {
         return persistence.write(() -> read(plan, readable(plan), demographicNo, ref, true));
     }

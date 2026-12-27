@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.web;
 
 import ca.uhn.fhir.context.FhirContext;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.ExportedForm;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
@@ -72,17 +73,23 @@ final class QuestionnaireResponseComposer {
 
     private QuestionnaireResponseComposer() { }
 
-    /** @param alternate id of the alternate that presents this record, null for the primary definition */
-    static String json(FormPlan plan, String alternate, StoredRecord record, ZoneId zone) {
-        return FhirJsonCompatibility.encode(FHIR, compose(plan, alternate, record, zone));
+    static String json(ExportedForm exported) {
+        return FhirJsonCompatibility.encode(FHIR, compose(exported.plan(), exported.plan().alternate(), exported.record(), exported.zone(), exported.amended()));
     }
 
-    static QuestionnaireResponse compose(FormPlan plan, String alternate, StoredRecord record, ZoneId zone) {
+    /** @param alternate id of the alternate that presents this record, null for the primary definition */
+    static String json(FormPlan plan, String alternate, StoredRecord record, ZoneId zone) {
+        return FhirJsonCompatibility.encode(FHIR, compose(plan, alternate, record, zone, false));
+    }
+
+    private static QuestionnaireResponse compose(FormPlan plan, String alternate, StoredRecord record, ZoneId zone, boolean amended) {
         var response = new QuestionnaireResponse();
         response.setQuestionnaire(BASE + "Questionnaire/" + plan.id() + (alternate == null ? "" : "-" + alternate) + "|" + plan.release());
         response.setIdentifier(new Identifier().setSystem(BASE + "record/" + record.ref().source()).setValue(Integer.toString(record.ref().id())));
         // R4 requires a status. A saved record of an older form is a finished chart entry even when nothing says so.
-        response.setStatus(Boolean.FALSE.equals(record.complete()) ? QuestionnaireResponseStatus.INPROGRESS : QuestionnaireResponseStatus.COMPLETED);
+        if (Boolean.FALSE.equals(record.complete())) response.setStatus(QuestionnaireResponseStatus.INPROGRESS);
+        else if (amended && Boolean.TRUE.equals(record.complete())) response.setStatus(QuestionnaireResponseStatus.AMENDED);
+        else response.setStatus(QuestionnaireResponseStatus.COMPLETED);
         if (record.complete() == null) response.addExtension(new Extension(COMPLETION_UNKNOWN, new BooleanType(true)));
         response.setSubject(new Reference("Patient/" + record.demographicNo()));
         LocalDateTime authored = record.edited() == null ? record.created() : record.edited();

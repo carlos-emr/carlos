@@ -98,6 +98,12 @@ class GenericStore implements FormBackend {
         return persistence.read(() -> revisions.find(plan.id(), demographicNo, null, ref.id()).map(row -> record(plan, demographicNo, row, isLatest(plan, demographicNo, row))));
     }
 
+    @Override
+    public boolean amended(FormPlan plan, StoredRecord record) {
+        return Boolean.TRUE.equals(record.complete()) && record.ref().source().equals(plan.id())
+                && persistence.read(() -> revisions.amended(plan.id(), record, null));
+    }
+
     private boolean isLatest(FormPlan plan, int demographicNo, RevisionDao.Row row) {
         return newest(plan, demographicNo, row.ref(plan.id())).id() == row.id();
     }
