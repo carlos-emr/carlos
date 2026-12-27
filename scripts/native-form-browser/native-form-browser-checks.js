@@ -4268,10 +4268,10 @@ describe('drafts and timed saves', () => {
         assert.deepEqual(body, {token: 'token-0', action: 'keep', page: 'walk', set: {guide: 'FAKE guide'}, rows: {}});
         await page.waitForTimeout(1200);
         assert.equal(backend.bodies('nativeDraft').length, 1, 'the same answers are kept once');
-        const draft = {saved: '2026-06-15T10:20:30', page: 'notes', isOlder: false, notice: null, set: {guide: 'FAKE kept', walkDate: '2026-06-01', wet: true, gone: 'x'}, rows: {birds: [{key: 'new-1', set: {birdName: 'FAKE wren'}}]}};
+        const draft = {saved: '2026-06-15T10:20:30', page: 'notes', isOlder: false, notice: null, set: {guide: 'FAKE kept', walkDate: '2026-06-01', wet: true}, rows: {birds: [{key: 'new-1', set: {birdName: 'FAKE wren'}}]}};
         const later = await openWalk({draft});
         await later.locator('.nf-notice', {hasText: 'unsaved answers from'}).getByRole('button', {name: 'Use them'}).click();
-        await later.locator('.nf-notice', {hasText: 'left out: gone'}).waitFor();
+        await later.locator('.nf-notice', {hasText: 'Your unsaved answers are in the form again.'}).waitFor();
         assert.equal(await field(later, 'homeTown').isVisible(), true, 'the page of the draft');
         assert.equal(await field(later, 'walkDate').inputValue(), '01/06/2026');
         await button(later, 'Save').click();
@@ -4608,6 +4608,21 @@ describe('drafts and timed saves', () => {
             await offer(used).waitFor({state: 'detached'});
             assert.equal(await field(used, 'guide').inputValue(), 'FAKE kept');
             assert.equal(await words(used).count(), 0);
+        });
+
+        it('leaves the form untouched and the draft pending when one answer no longer fits', async () => {
+            const page = await opened('river-walk', {draft: {...draft, page: 'notes', set: {...draft.set, gone: 'x'}}});
+            await offer(page).getByRole('button', {name: 'Use them'}).click();
+            await notice(page, 'left out: gone').waitFor();
+            assert.deepEqual(await visible(page), ['walk']);
+            assert.equal(await field(page, 'guide').inputValue(), '');
+            assert.equal(await field(page, 'distance').inputValue(), '');
+            await offer(page).getByRole('button', {name: 'Discard them'}).waitFor();
+            await fill(page, {guide: 'FAKE new'});
+            await button(page, 'Save').click();
+            await saved(page);
+            assert.equal(backend.bodies('nativeSave')[0].keepDraft, true);
+            assert.deepEqual(backend.bodies('nativeDraft'), []);
         });
 
         it('stay until they are discarded when nothing of them fits the record any more, and cannot be used', async () => {
