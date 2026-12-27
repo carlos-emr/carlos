@@ -11,9 +11,11 @@ import static org.junit.jupiter.api.Assumptions.abort;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
@@ -424,6 +426,22 @@ class AntenatalRiskConfigServiceUnitTest {
             assertThat(files.map(path -> path.getFileName().toString()))
                     .containsExactly(AntenatalRiskConfigService.FILE_NAME);
         }
+    }
+
+    @Test
+    void shouldKeepTheCompletedSave_whenTheDirectoryCannotBeFlushed() throws Exception {
+        Path target = originalTarget();
+        try (var channels = org.mockito.Mockito.mockStatic(FileChannel.class, call -> {
+            if ("open".equals(call.getMethod().getName()) && target.getParent().equals(call.getArgument(0))) {
+                throw new IOException("Directory channels unavailable");
+            }
+            return call.callRealMethod();
+        })) {
+            new AntenatalRiskConfigService(target).save(VALID_XML);
+            channels.verify(() -> FileChannel.open(target.getParent(), StandardOpenOption.READ));
+        }
+        Document saved = secureFactory().newDocumentBuilder().parse(target.toFile());
+        assertThat(saved.getElementsByTagName("risk").item(0).getTextContent()).isEqualTo("Stillbirth");
     }
 
     @Test

@@ -6,10 +6,15 @@ package io.github.carlos_emr.carlos.util;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapEnvelopeCodec;
 import io.github.carlos_emr.carlos.messenger.docxfer.send.MsgSendDocument;
 import io.github.carlos_emr.carlos.messenger.docxfer.util.MsgCommxml;
+import io.github.carlos_emr.carlos.messenger.util.Msgxml;
+import io.github.carlos_emr.carlos.prescript.util.xml;
+import javax.xml.transform.TransformerException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.w3c.dom.Document;
@@ -100,6 +105,17 @@ class XmlSerializationUnitTest {
     }
 
     @Test
+    void shouldKeepTheMessengerAndPrescriptionFormats_whenUsingLegacyEntryPoints() {
+        Document message = Msgxml.newDocument();
+        Msgxml.addNode(message, "message", VALUE);
+        assertThat(Msgxml.toXML(message)).isEqualTo(XML + "<message>" + TEXT + "</message>");
+
+        Document prescription = xml.newDocument();
+        xml.addNode(prescription, "drug").setAttribute("name", VALUE);
+        assertThat(xml.toXML(prescription)).isEqualTo(XML + "<drug name=\"" + ATTRIBUTE + "\"/>");
+    }
+
+    @Test
     void shouldPreserveOlisNamespaces_forUtf8Payload() {
         Document doc = UtilXML.newDocument();
         Element envelope = doc.createElementNS("urn:soap", "s:Envelope");
@@ -110,6 +126,19 @@ class XmlSerializationUnitTest {
         assertThat(OlisSoapEnvelopeCodec.serializeDocument(doc)).isEqualTo((XML
                 + "<s:Envelope xmlns:s=\"urn:soap\"><h:Payload xmlns:h=\"urn:hial\">" + TEXT
                 + "</h:Payload></s:Envelope>").getBytes(UTF_8));
+    }
+
+    @Test
+    void shouldReportAnOlisSerializationError_whenPayloadCannotBeEncoded() {
+        Document doc = UtilXML.newDocument();
+        UtilXML.addNode(doc, "Payload", "fake-value\ud800");
+        assertThatThrownBy(() -> OlisSoapEnvelopeCodec.serializeDocument(doc))
+                .isInstanceOfSatisfying(OlisTransportException.class, error -> {
+                    assertThat(error.getErrorCategory()).isEqualTo("SOAP_XML_SERIALIZE_ERROR");
+                    assertThat(error.getDiagnosticCode()).isEqualTo("XML_SERIALIZE_ERROR");
+                    assertThat(error).hasCauseInstanceOf(TransformerException.class)
+                            .hasMessageNotContaining("fake-value");
+                });
     }
 
     @Test
