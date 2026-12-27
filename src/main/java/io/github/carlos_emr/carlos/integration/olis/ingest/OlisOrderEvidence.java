@@ -14,14 +14,14 @@ import java.util.Map;
 import java.util.function.Consumer;
 import org.apache.commons.lang3.StringUtils;
 
-/** Resolves the assigning laboratory when an older OLIS copy omits it. */
+/** Collects evidence when an OLIS copy omits the assigning laboratory or health card issuer. */
 public final class OlisOrderEvidence {
     private OlisOrderEvidence() { }
 
     /**
-     * A copy without an assigner may share its filler with one laboratory and its accession
-     * with another. Follow identifiers on reports of this patient and placer group, querying
-     * each key once. Stop as soon as two issuing laboratories are known. Additional reports
+     * A copy may share its filler with one report and its accession with another.
+     * Follow identifiers on reports of this patient and placer group, querying each key once.
+     * Even a known laboratory can report on cards from different provinces. Additional reports
      * can rule out a match but never qualify for delivery or filing through this lookup.
      *
      * @param loadForPatient checks the source, patient and collection date before adding
@@ -32,13 +32,9 @@ public final class OlisOrderEvidence {
             Map<Integer, OlisNormalizedReport> patientReports, Consumer<Collection<Hl7TextInfo>> loadForPatient) {
         String group = selected.placerGroupNumber();
         if (group.isEmpty() || patientReports.isEmpty()) return;
-        var issuers = new HashSet<String>();
-        if (!selected.placerGroupAssigner().isEmpty()) {
-            // Named copies already require an exact issuer match. Only an unnamed peer needs evidence.
-            if (patientReports.values().stream().noneMatch(copy ->
-                    group.equals(copy.placerGroupNumber()) && copy.placerGroupAssigner().isEmpty())) return;
-            issuers.add(selected.placerGroupAssigner());
-        }
+        // Complete identifiers already permit an exact comparison among the direct candidates.
+        if (!missingIssuer(selected) && patientReports.values().stream().noneMatch(copy ->
+                group.equals(copy.placerGroupNumber()) && missingIssuer(copy))) return;
         var accessions = new HashSet<String>();
         var fillers = new HashSet<String>();
         accessions.add(accession);
@@ -51,10 +47,6 @@ public final class OlisOrderEvidence {
             for (Hl7TextInfo info : batch) {
                 var copy = patientReports.get(info.getLabNumber());
                 if (copy == null || !group.equals(copy.placerGroupNumber())) continue;
-                if (!copy.placerGroupAssigner().isEmpty()) {
-                    issuers.add(copy.placerGroupAssigner());
-                    if (issuers.size() > 1) return;
-                }
                 String number = info.getAccessionNumber();
                 if (StringUtils.isNotBlank(number) && accessions.add(number)) {
                     for (var row : dao.searchByAccessionNumber(number)) others.put(row.getLabNumber(), row);
@@ -68,5 +60,9 @@ public final class OlisOrderEvidence {
             batch = others.values();
             if (!batch.isEmpty()) loadForPatient.accept(batch);
         }
+    }
+
+    private static boolean missingIssuer(OlisNormalizedReport report) {
+        return report.placerGroupAssigner().isEmpty() || report.patient().hinProvince().isEmpty();
     }
 }

@@ -360,29 +360,37 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
                 + "\"system\": \"http://ehealthontario.ca/fhir/NamingSystem/ca-on-lab-license-" + licence + "\", ");
     }
 
-    private OlisIngestionResult importWithCardSystem(String system, String bundle) {
-        String identified = forPatient(fromLaboratory("4004", bundle))
-                .replace("1980-01-03", "1980-01-02")
-                .replace("\"value\": \"9999999997\"", "\"system\": \"https://fhir.infoway-inforoute.ca/NamingSystem/"
-                        + system + "\", \"value\": \"9999999997\"");
+    private OlisIngestionResult importWithCardSystem(String province, String bundle) {
+        String identified = forPatient(bundle).replace("1980-01-03", "1980-01-02");
+        if (!province.isEmpty()) {
+            String system = "ON".equals(province) ? "ca-on-patient-hcn" : "ca-bc-patient-healthcare-id";
+            identified = identified.replace("\"value\": \"9999999997\"",
+                    "\"system\": \"https://fhir.infoway-inforoute.ca/NamingSystem/"
+                            + system + "\", \"value\": \"9999999997\"");
+        }
         var report = new OlisFhirBundleParser().parseJson(identified).reports().getFirst();
+        assertThat(report.placerGroupAssigner()).isEqualTo("2.16.840.1.113883.3.59.1:4004");
+        assertThat(report.patient().hinProvince()).isEqualTo(province);
         var imported = ingestion.importIntoChart(report, patient, patient, "999998");
         reports.add(imported.labNumber());
         return imported;
     }
 
-    @Test
-    void shouldKeepCardIssuersSeparateInFilingAndReview_whenTheChartOmitsTheIssuer() {
+    private void setCardWithoutIssuer() {
         tx.executeWithoutResult(status -> {
             var chart = demographics.getDemographicById(patient);
             chart.setHin("9999999997");
             chart.setHcType("OT");
         });
-        String ontario = "ca-on-patient-hcn";
-        int first = importWithCardSystem(ontario,
-                copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final"))).labNumber();
-        var other = importWithCardSystem("ca-bc-patient-healthcare-id",
-                copy("final", "2025-03-06T08:00:00-05:00", result(A1C, "5.4", "final")));
+    }
+
+    @Test
+    void shouldKeepCardIssuersSeparateInFilingAndReview_whenTheChartOmitsTheIssuer() {
+        setCardWithoutIssuer();
+        int first = importWithCardSystem("ON", fromLaboratory("4004",
+                copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")))).labNumber();
+        var other = importWithCardSystem("BC", fromLaboratory("4004",
+                copy("final", "2025-03-06T08:00:00-05:00", result(A1C, "5.4", "final"))));
         String bc = String.valueOf(other.labNumber());
         assertAll(
                 () -> assertThat(other.priorVersionLabNumbers()).isEmpty(),
@@ -391,13 +399,41 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
                 () -> assertThat(Hl7textResultsData.getMatchingLabsForDisplay(bc).labIds()).isEqualTo(bc),
                 () -> assertThat(Hl7textResultsData.getMatchingLabsForReview(bc)).isEqualTo(bc));
 
-        var correction = importWithCardSystem(ontario,
-                copy("corrected", "2025-03-07T08:00:00-05:00", result(A1C, "6.8", "corrected")));
+        var correction = importWithCardSystem("ON", fromLaboratory("4004",
+                copy("corrected", "2025-03-07T08:00:00-05:00", result(A1C, "6.8", "corrected"))));
         assertAll(
                 () -> assertThat(correction.priorVersionLabNumbers()).containsExactly(first),
                 () -> assertDisplayOrder(first, correction.labNumber()),
                 () -> assertThat(olderWhenReviewed(correction.labNumber())).containsExactly(first),
                 () -> assertThat(onChart()).containsExactly("5.4", "6.8"),
+                () -> assertThat(archived()).isEqualTo(1));
+    }
+
+    @Test
+    void shouldKeepAnAmbiguousCardSeparate_whenOneLabUsesBothProvincesAcrossAccessionAndFiller() {
+        setCardWithoutIssuer();
+        // The older report omits the province. It shares a filler with ON and an accession with BC.
+        String original = fromLaboratory("4004", copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));
+        int on = importWithCardSystem("ON", withFiller(original, true)).labNumber();
+        int bc = importWithCardSystem("BC", original.replace("9.1", "5.4")).labNumber();
+        String earlier = fromLaboratory("4004", copy("final", "2025-03-04T11:00:00-05:00", result(A1C, "6.1", "final")));
+        var unknown = importWithCardSystem("", withFiller(earlier, false));
+
+        List<String> ids = List.of(String.valueOf(on), String.valueOf(bc), String.valueOf(unknown.labNumber()));
+        var displayed = ids.stream().map(id -> Hl7textResultsData.getMatchingLabsForDisplay(id).labIds()).toList();
+        var reviewed = ids.stream().map(Hl7textResultsData::getMatchingLabsForReview).toList();
+
+        String corrected = fromLaboratory("4004",
+                copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "6.8", "corrected")));
+        var replacement = importWithCardSystem("ON", withFiller(corrected, true));
+        assertAll(
+                () -> assertThat(unknown.priorVersionLabNumbers()).isEmpty(),
+                () -> assertThat(displayed).as("display histories").isEqualTo(ids),
+                () -> assertThat(reviewed).as("review histories").isEqualTo(ids),
+                () -> assertThat(replacement.priorVersionLabNumbers()).containsExactly(on),
+                () -> assertDisplayOrder(on, replacement.labNumber()),
+                () -> assertThat(olderWhenReviewed(replacement.labNumber())).containsExactly(on),
+                () -> assertThat(onChart()).containsExactly("5.4", "6.1", "6.8"),
                 () -> assertThat(archived()).isEqualTo(1));
     }
 
