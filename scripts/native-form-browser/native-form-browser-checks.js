@@ -4271,7 +4271,7 @@ describe('drafts and timed saves', () => {
         const draft = {saved: '2026-06-15T10:20:30', page: 'notes', isOlder: false, notice: null, set: {guide: 'FAKE kept', walkDate: '2026-06-01', wet: true}, rows: {birds: [{key: 'new-1', set: {birdName: 'FAKE wren'}}]}};
         const later = await openWalk({draft});
         await later.locator('.nf-notice', {hasText: 'unsaved answers from'}).getByRole('button', {name: 'Use them'}).click();
-        await later.locator('.nf-notice', {hasText: 'unsaved answers are in the form again'}).waitFor();
+        await later.locator('.nf-notice', {hasText: 'Your unsaved answers are in the form again.'}).waitFor();
         assert.equal(await field(later, 'homeTown').isVisible(), true, 'the page of the draft');
         assert.equal(await field(later, 'walkDate').inputValue(), '01/06/2026');
         await button(later, 'Save').click();
@@ -4283,23 +4283,17 @@ describe('drafts and timed saves', () => {
         assert.deepEqual(backend.bodies('nativeSave')[0].set, {guide: 'FAKE kept', walkDate: '2026-06-01', wet: true, rain: 'everywhere'});
     });
 
-    it('keeps the draft pending without applying any answers when a question is gone', async () => {
+    it('leaves the draft pending and the form unchanged when a question no longer exists', async () => {
         const draft = {saved: '2026-06-15T10:20:30', page: 'notes', isOlder: false, notice: null,
             set: {guide: 'FAKE kept', gone: 'x'}, rows: {}};
-        const page = await openWalk({draft});
-        const restore = page.locator('.nf-notice', {hasText: 'unsaved answers from'}).getByRole('button', {name: 'Use them'});
-        await restore.click();
+        const page = await openWalk({draft, answers: {values: {guide: ['VALUE', 'FAKE current']}, rows: {}}});
+        const offer = page.locator('.nf-notice', {hasText: 'unsaved answers from'});
+        await offer.getByRole('button', {name: 'Use them'}).click();
         await page.locator('.nf-notice', {hasText: 'left out: gone'}).waitFor();
-        assert.equal(await restore.isVisible(), true);
-        assert.equal(await field(page, 'guide').inputValue(), '');
-        assert.equal(await field(page, 'homeTown').isVisible(), false);
-        assert.equal(backend.requests.length, 0);
-        await fill(page, {guide: 'FAKE new'});
-        await button(page, 'Save').click();
-        await saved(page);
-        assert.equal(backend.bodies('nativeSave')[0].keepDraft, true);
-        assert.equal(backend.bodies('nativeDraft').length, 0);
-        assert.equal(await restore.isVisible(), true);
+        assert.deepEqual(await visible(page), ['walk']);
+        assert.equal(await field(page, 'guide').inputValue(), 'FAKE current');
+        assert.equal(await offer.getByRole('button', {name: 'Discard them'}).isVisible(), true);
+        assert.deepEqual(backend.bodies('nativeDraft'), []);
     });
 
     it('keeps a reverted answer again after a lost draft response', async () => {

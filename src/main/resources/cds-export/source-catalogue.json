@@ -2,10 +2,10 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "98849cd351ea6ac06902953bef382a972acf9dc3434de8f7f0f6efc064db60c0"
+      "physicalContractSha256": "bb0eecb28775ff3dcb504b3732cefb211e32af000eac0881332c0a33bce42c81"
     },
     "bc": {
-      "physicalContractSha256": "848761240e065aee6cc36a5ac40193abb529746172870be9be4dd2b169cd322b"
+      "physicalContractSha256": "8166005a131705387836403c503e26fc95b9302c03b3c0cd6270bda4979e8af0"
     }
   },
   "tables": {
@@ -232,8 +232,10 @@
     "fax_config": "OPERATIONAL",
     "FaxClientLog": "OPERATIONAL",
     "faxes": "DOCUMENT",
+    "fhir_smart_audit_log": "OPERATIONAL",
     "fhir_smart_authorization": "OPERATIONAL",
     "fhir_smart_client": "OPERATIONAL",
+    "fhir_smart_config": "OPERATIONAL",
     "fhir_smart_jti_replay": "OPERATIONAL",
     "fhir_smart_launch_context": "OPERATIONAL",
     "fhir_smart_signing_key": "OPERATIONAL",

@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2024. Magenta Health. All Rights Reserved.
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
@@ -592,6 +594,42 @@ public class DocumentDaoImpl extends AbstractDaoImpl<Document> implements Docume
         }
 
         return results;
+    }
+
+    @Override
+    public List<Document> findActiveByDemographicId(int demographicId) {
+        return findActiveByDemographicId(demographicId, null, 0);
+    }
+
+    @Override
+    public List<Document> findActiveByDemographicId(int demographicId, Integer beforeDocumentNo, int limit) {
+        if (demographicId <= 0 || (beforeDocumentNo != null && beforeDocumentNo <= 0)) {
+            return Collections.emptyList();
+        }
+        // Match the two live ownership sources used by DocumentReference reads. IN keeps a
+        // document with both links on a single page, without DISTINCT over the document body.
+        String jpql = """
+                SELECT d FROM Document d
+                WHERE d.status NOT IN ('D', 'd') AND d.documentNo IN (
+                    SELECT c.id.documentNo FROM CtlDocument c
+                    WHERE c.id.module = 'demographic' AND c.id.moduleId = :demographicId
+                      AND (c.status IS NULL OR c.status NOT IN ('D', 'd'))
+                    UNION ALL
+                    SELECT r.labNo FROM PatientLabRouting r
+                    WHERE r.labType = 'DOC' AND r.demographicNo = :demographicId
+                )
+                """
+                + (beforeDocumentNo != null ? "AND d.documentNo < :beforeDocumentNo " : "")
+                + "ORDER BY d.documentNo DESC";
+        jakarta.persistence.TypedQuery<Document> query = entityManager.createQuery(jpql, Document.class);
+        query.setParameter("demographicId", demographicId);
+        if (beforeDocumentNo != null) {
+            query.setParameter("beforeDocumentNo", beforeDocumentNo);
+        }
+        if (limit > 0) {
+            query.setMaxResults(limit);
+        }
+        return query.getResultList();
     }
 
     /** Raw legacy DAO lookup; callers remain responsible for clinical authorization. */

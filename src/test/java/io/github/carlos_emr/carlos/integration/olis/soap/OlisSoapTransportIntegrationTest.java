@@ -65,7 +65,11 @@ class OlisSoapTransportIntegrationTest {
 
     private static String sizedPayload(int bytes) {
         var template = new Reply(200, SUCCESS, false, "text/xml; charset=UTF-8", UTF_8);
-        return "MSH|fixture" + "x".repeat(bytes - template.body().length);
+        // Re-serializing supplementary characters as numeric references can push an
+        // otherwise valid response over the cap. Count their original UTF-8 bytes.
+        String supplementary = "😀".repeat(32);
+        return "MSH|fixture" + supplementary
+                + "x".repeat(bytes - template.body().length - supplementary.getBytes(UTF_8).length);
     }
 
     private static Reply sizedSuccess(int bytes, boolean chunked) {

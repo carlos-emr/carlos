@@ -163,7 +163,7 @@
     "bytes": 510392,
     "sha256": "4b4ebeafa886aed7f123b767edb1549e0325a8ee3df71ae58ced1b12d1063b5d",
     "sourceRepository": "https://github.com/carlos-emr/carlos-ctl",
-    "sourceCommit": "438540459d468ac4e536f61f36374ddb47a77625"
+    "sourceCommit": "5981350ead63df57292e55aad6dbec0aee66cdca"
   },
   "candidateCliEvidence": {
     "scope": "Ubuntu 26.04 source build of carlos-ctl 1.6.2 from the pinned companion commit. Package smoke verifies the exact source, size, SHA-256 and Debian control fields. Release attachment still requires a published, attested asset matching these bytes."

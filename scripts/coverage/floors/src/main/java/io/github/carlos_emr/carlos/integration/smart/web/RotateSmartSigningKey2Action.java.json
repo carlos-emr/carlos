@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/RotateSmartSigningKey2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 31,
-    "lines": 45.16,
-    "instructions": 48.62,
-    "branches": 20.0,
-    "sourceBlob": "e1e89429897c48cfa5e02b6a353f5a69cfc8e5ed"
+    "executableLines": 51,
+    "lines": 96.07843137254902,
+    "instructions": 97.1264367816092,
+    "branches": 81.81818181818181,
+    "sourceBlob": "f514fb45c868be44c1007ebb29e18c5564ba18eb"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "fff4bc37760f40d98721eb60f48a434bd2ff1eb517b226ea02914837f2799800"
 }

@@ -28,10 +28,12 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -57,8 +59,9 @@ import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLaunchContextR
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -72,6 +75,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 /**
@@ -88,7 +93,7 @@ class ContextualLaunchServiceUnitTest {
     private static final Instant NOW = Instant.parse("2026-12-21T12:00:00Z");
     private static final Clock FIXED_CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
 
-    private SmartPlatformConfigDao configDao;
+    private EReferralConfigDao configDao;
     private OneIdGrantEnforcementService enforcementService;
     private OneIdLaunchContextResolver launchContextResolver;
     private ContextManagementService cmsService;
@@ -96,13 +101,14 @@ class ContextualLaunchServiceUnitTest {
     private CmsUserContextLoader cmsUserContextLoader;
     private SmartEhrLaunchService ehrLaunchService;
     private DemographicDao demographicDao;
+    private DemographicMergedDao mergedDao;
     private ProviderDao providerDao;
     private SecurityInfoManager securityInfoManager;
     private ContextualLaunchService launchService;
 
     @BeforeEach
     void setUp() {
-        configDao = mock(SmartPlatformConfigDao.class);
+        configDao = mock(EReferralConfigDao.class);
         enforcementService = mock(OneIdGrantEnforcementService.class);
         launchContextResolver = mock(OneIdLaunchContextResolver.class);
         cmsService = mock(ContextManagementService.class);
@@ -110,10 +116,12 @@ class ContextualLaunchServiceUnitTest {
         cmsUserContextLoader = mock(CmsUserContextLoader.class);
         ehrLaunchService = mock(SmartEhrLaunchService.class);
         demographicDao = mock(DemographicDao.class);
+        mergedDao = mock(DemographicMergedDao.class);
+        when(demographicDao.getDemographicById(1001)).thenReturn(fakeDemographic(1001, "9876543210"));
         providerDao = mock(ProviderDao.class);
         securityInfoManager = mock(SecurityInfoManager.class);
 
-        SmartPlatformConfig cfg = new SmartPlatformConfig();
+        EReferralConfig cfg = new EReferralConfig();
         cfg.setId(1);
         cfg.setEnabled(true);
         cfg.setContextualLaunchEnabled(true);
@@ -123,6 +131,8 @@ class ContextualLaunchServiceUnitTest {
         when(configDao.findSingleton()).thenReturn(Optional.of(cfg));
 
         when(securityInfoManager.hasPrivilege(any(), eq(SmartPrivileges.EREFERRAL), eq("r"), eq(null)))
+                .thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq(SmartPrivileges.EREFERRAL), eq("r"), eq("1001")))
                 .thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq(SmartPrivileges.DEMOGRAPHIC), eq("r"), eq("1001")))
                 .thenReturn(true);
@@ -135,14 +145,10 @@ class ContextualLaunchServiceUnitTest {
                 cmsService, cmsEndpointResolver, cmsUserContextLoader,
                 ehrLaunchService, new SmartOriginValidator(),
                 demographicDao, providerDao, securityInfoManager, null, FIXED_CLOCK);
+        launchService.setDemographicMergedDao(mergedDao);
     }
 
-    @Test
-    void shouldLaunchOtnhubEconsultOverOneIdAndCms_withoutPhiInUrl() {
-        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/econsult/launch");
-        req.setSecure(true);
-        req.getSession(true);
-
+    private void stubDirectOneIdAndCms(MockHttpServletRequest req) {
         OneIdBrowserGrant grant = new OneIdBrowserGrant();
         grant.setId(55L);
         grant.setFlowMode(OneIdDirectLoginService.FLOW_MODE_DIRECT);
@@ -166,19 +172,32 @@ class ContextualLaunchServiceUnitTest {
                 .thenReturn(CmsEventResult.notNeeded("OH.userLogin", "fake-topic-99"));
         when(cmsService.patientOpen(any(), eq("fake-topic-99"), any(CmsPatientContext.class), eq(1001), any()))
                 .thenReturn(CmsEventResult.notNeeded("Patient-open", "fake-topic-99"));
+    }
 
-        Demographic demo = fakeDemographic(1001, "9876543210");
-        when(demographicDao.getDemographicById(1001)).thenReturn(demo);
+    @Test
+    void shouldLaunchOtnhubEconsultOverOneIdAndCms_withoutPhiInUrl() {
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/econsult/launch");
+        req.setSecure(true);
+        req.getSession(true);
+        stubDirectOneIdAndCms(req);
         Provider prov = fakeProvider("999998", "CPSO", "12345");
         when(providerDao.getProvider("999998")).thenReturn(prov);
 
         when(ehrLaunchService.createEhrLaunch(any(), eq(1001), eq("enc-1"), eq(null), eq(55L), eq("corr-1")))
-                .thenReturn(new SmartEhrLaunchService.IssuedLaunch("FAKE-opaque-launch-handle", NOW.plusSeconds(180)));
+                .thenReturn(new SmartEhrLaunchService.IssuedLaunch("FAKE-opaque-launch-handle", NOW.plusSeconds(180), "https://emr.example.test/carlos/fhir/r4"));
 
-        ContextualLaunchResult result = launchService.prepareLaunch(
-                req,
-                fakeClinician(42, "999998"),
-                new ContextualLaunchRequest(ContextualLaunchTarget.OTNHUB_ECONSULT, 1001, "enc-1", null, null, "corr-1"));
+        var request = new ContextualLaunchRequest(
+                ContextualLaunchTarget.OTNHUB_ECONSULT, 1001, "enc-1", null, null, "corr-1");
+        when(ehrLaunchService.requireConfiguredIssuer())
+                .thenThrow(new SmartProtocolException(404, "not_found", "Disabled"))
+                .thenThrow(new SmartProtocolException(503, "temporarily_unavailable", "Missing issuer"))
+                .thenReturn("https://emr.example.test/carlos/fhir/r4");
+        assertThat(launchService.prepareLaunch(req, fakeClinician(42, "999998"), request).status())
+                .isEqualTo(ContextualLaunchResult.Status.DISABLED);
+        assertThat(launchService.prepareLaunch(req, fakeClinician(42, "999998"), request).status())
+                .isEqualTo(ContextualLaunchResult.Status.UNAVAILABLE);
+        verifyNoInteractions(cmsService);
+        ContextualLaunchResult result = launchService.prepareLaunch(req, fakeClinician(42, "999998"), request);
 
         assertThat(result.status()).isEqualTo(ContextualLaunchResult.Status.READY);
         assertThat(result.cmsHubTopic()).isEqualTo("fake-topic-99");
@@ -191,6 +210,45 @@ class ContextualLaunchServiceUnitTest {
                 .doesNotContain("FAKE-Patient");
         assertThat(result.toString()).doesNotContain("FAKE-opaque-launch-handle");
         verify(cmsService).patientOpen(any(), eq("fake-topic-99"), any(CmsPatientContext.class), eq(1001), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldDenyBeforeOneIdOrCms_whenChartIsMissingOrMarkedMergedWithoutALink(boolean missing) {
+        Demographic merged = fakeDemographic(1001, "9876543210");
+        merged.setPatientStatus("MERGED");
+        when(demographicDao.getDemographicById(1001)).thenReturn(missing ? null : merged);
+
+        var result = launchService.prepareLaunch(new MockHttpServletRequest(), fakeClinician(42, "999998"),
+                new ContextualLaunchRequest(ContextualLaunchTarget.OTNHUB_ECONSULT, 1001, null, null, null, "corr-chart"));
+
+        assertThat(result.status()).isEqualTo(ContextualLaunchResult.Status.DENIED);
+        assertThat(result.errorCategory()).isEqualTo("PATIENT_CHART_UNAVAILABLE");
+        verifyNoInteractions(enforcementService, cmsService, ehrLaunchService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldSkipPatientOpenAndLaunch_whenChartDisappearsOrMergesDuringCmsLogin(boolean missing) {
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/econsult/launch");
+        req.setSecure(true);
+        req.getSession(true);
+        stubDirectOneIdAndCms(req);
+        when(cmsService.establishUserContext(any(), any())).thenAnswer(call -> {
+            Demographic merged = fakeDemographic(1001, "9876543210");
+            merged.setPatientStatus("MERGED");
+            when(demographicDao.getDemographicById(1001)).thenReturn(missing ? null : merged);
+            return CmsEventResult.notNeeded("OH.userLogin", "fake-topic-99");
+        });
+        var request = new ContextualLaunchRequest(
+                ContextualLaunchTarget.OTNHUB_ECONSULT, 1001, "enc-1", null, null, "corr-1");
+
+        var result = launchService.prepareLaunch(req, fakeClinician(42, "999998"), request);
+
+        assertThat(result.status()).isEqualTo(ContextualLaunchResult.Status.DENIED);
+        verify(cmsService).establishUserContext(any(), any());
+        verify(cmsService, never()).patientOpen(any(), any(), any(), eq(1001), any());
+        verify(ehrLaunchService, never()).createEhrLaunch(any(), eq(1001), any(), any(), any(), any());
     }
 
     @Test
@@ -232,13 +290,14 @@ class ContextualLaunchServiceUnitTest {
         assertThat(rejected.errorCategory()).isEqualTo("TARGET_ORIGIN_NOT_ALLOWED");
 
         // BC region -> ZERO SQL.
-        SmartPlatformConfigDao bcDao = mock(SmartPlatformConfigDao.class);
+        EReferralConfigDao bcDao = mock(EReferralConfigDao.class);
         ContextualLaunchService bcService = new ContextualLaunchService(
                 new SmartFeatureAvailability(() -> "BC"),
                 bcDao, enforcementService, launchContextResolver,
                 cmsService, cmsEndpointResolver, cmsUserContextLoader,
                 ehrLaunchService, new SmartOriginValidator(),
                 demographicDao, providerDao, securityInfoManager, null, FIXED_CLOCK);
+        bcService.setDemographicMergedDao(mergedDao);
         assertThat(bcService.isEnabled()).isFalse();
         assertThat(bcService.prepareLaunch(req, fakeClinician(42, "999998"),
                 new ContextualLaunchRequest(ContextualLaunchTarget.OTNHUB_ECONSULT, 1001, null, null, null, "corr-bc"))
@@ -272,6 +331,7 @@ class ContextualLaunchServiceUnitTest {
                 cmsService, cmsEndpointResolver, cmsUserContextLoader,
                 ehrLaunchService, new SmartOriginValidator(),
                 demographicDao, providerDao, securityInfoManager, null, FIXED_CLOCK);
+        hybridService.setDemographicMergedDao(mergedDao);
 
         MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/econsult/launch");
         req.setSecure(true);
@@ -302,7 +362,6 @@ class ContextualLaunchServiceUnitTest {
                 .thenReturn(CmsEventResult.notNeeded("OH.userLogin", "fake-topic-hybrid"));
         when(cmsService.patientOpen(any(), eq("fake-topic-hybrid"), any(CmsPatientContext.class), eq(1001), any()))
                 .thenReturn(CmsEventResult.notNeeded("Patient-open", "fake-topic-hybrid"));
-        when(demographicDao.getDemographicById(1001)).thenReturn(fakeDemographic(1001, "9876543210"));
         when(providerDao.getProvider("999998")).thenReturn(fakeProvider("999998", "CPSO", "12345"));
 
         // Case 1: primary Direct grant resolves -> MUST bind primary Direct grant id 55L (not null, not 99L)
@@ -313,7 +372,7 @@ class ContextualLaunchServiceUnitTest {
         primaryDirectGrant.setStatus("ACTIVE");
         when(browserGrantDao.findByGrantHandleSha256(any())).thenReturn(Optional.of(primaryDirectGrant));
         when(ehrLaunchService.createEhrLaunch(any(), eq(1001), eq(null), eq(null), eq(55L), eq("corr-hybrid-ok")))
-                .thenReturn(new SmartEhrLaunchService.IssuedLaunch("FAKE-hybrid-launch", NOW.plusSeconds(180)));
+                .thenReturn(new SmartEhrLaunchService.IssuedLaunch("FAKE-hybrid-launch", NOW.plusSeconds(180), "https://emr.example.test/carlos/fhir/r4"));
 
         ContextualLaunchResult okRes = hybridService.prepareLaunch(
                 req, fakeClinician(42, "999998"),
@@ -329,6 +388,108 @@ class ContextualLaunchServiceUnitTest {
         assertThat(failRes.status()).isEqualTo(ContextualLaunchResult.Status.STEP_UP_REQUIRED);
         assertThat(failRes.errorCategory()).isEqualTo("ONEID_PRIMARY_GRANT_UNRESOLVED");
         verify(ehrLaunchService, never()).createEhrLaunch(any(), eq(1001), eq(null), eq(null), eq(null), eq("corr-hybrid-fail"));
+    }
+
+    @Test
+    void shouldEnforcePerPatientPrivilegeCaisiMergedChartAndShortTx_onPrepareLaunch() throws Exception {
+        // LOW-3: prepareLaunch MUST NOT hold an outer @Transactional across outbound CMS HTTPS calls.
+        assertThat(ContextualLaunchService.class.getMethod(
+                "prepareLaunch",
+                jakarta.servlet.http.HttpServletRequest.class,
+                LoggedInInfo.class,
+                ContextualLaunchRequest.class)
+                .getAnnotation(org.springframework.transaction.annotation.Transactional.class)).isNull();
+
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/econsult/launch");
+        req.setSecure(true);
+        ContextualLaunchRequest launchReq = new ContextualLaunchRequest(
+                ContextualLaunchTarget.OTNHUB_ECONSULT, 1001, null, null, null, "corr-sec");
+
+        // HIGH-6: per-patient _ereferral$1001 denied (even with global _ereferral r) -> DENIED.
+        when(securityInfoManager.hasPrivilege(any(), eq(SmartPrivileges.EREFERRAL), eq("r"), eq("1001")))
+                .thenReturn(false);
+        assertThat(launchService.prepareLaunch(req, fakeClinician(42, "999998"), launchReq).status())
+                .isEqualTo(ContextualLaunchResult.Status.DENIED);
+        when(securityInfoManager.hasPrivilege(any(), eq(SmartPrivileges.EREFERRAL), eq("r"), eq("1001")))
+                .thenReturn(true);
+
+        // A current merge link rules out the child chart even without a status marker.
+        when(mergedDao.findCurrentByDemographicNo(1001))
+                .thenReturn(List.of(new io.github.carlos_emr.carlos.commn.model.DemographicMerged()));
+        ContextualLaunchResult mergedRes = launchService.prepareLaunch(req, fakeClinician(42, "999998"), launchReq);
+        assertThat(mergedRes.status()).isEqualTo(ContextualLaunchResult.Status.DENIED);
+        assertThat(mergedRes.errorCategory()).isEqualTo("PATIENT_CHART_UNAVAILABLE");
+        when(mergedDao.findCurrentByDemographicNo(1001)).thenReturn(List.of());
+
+        // HIGH-5: CAISI program domain enforced and patient out of domain -> DENIED.
+        var cmMgr = mock(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
+        when(cmMgr.isClientInProgramDomain("999998", "1001")).thenReturn(false);
+        launchService.setCaseManagementManager(cmMgr);
+        var txMgr = mock(org.springframework.transaction.PlatformTransactionManager.class);
+        when(txMgr.getTransaction(any())).thenAnswer(inv -> new org.springframework.transaction.support.SimpleTransactionStatus());
+        launchService.setTransactionManager(txMgr);
+        var props = io.github.carlos_emr.CarlosProperties.getInstance();
+        String prevProgram = props.getProperty("program");
+        String prevShow = props.getProperty("program_domain.show_echart");
+        try {
+            props.setProperty("program", "true");
+            props.setProperty("program_domain.show_echart", "false");
+            assertThat(launchService.prepareLaunch(req, fakeClinician(42, "999998"), launchReq).status())
+                    .isEqualTo(ContextualLaunchResult.Status.DENIED);
+        } finally {
+            if (prevProgram == null) {
+                props.remove("program");
+            } else {
+                props.setProperty("program", prevProgram);
+            }
+            if (prevShow == null) {
+                props.remove("program_domain.show_echart");
+            } else {
+                props.setProperty("program_domain.show_echart", prevShow);
+            }
+        }
+        verify(cmsService, never()).patientOpen(any(), any(), any(), eq(1001), any());
+    }
+
+    @Test
+    void shouldFailClosedWithUnavailable_whenIssuedLaunchFhirBaseUrlIsBlank() {
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/econsult/launch");
+        req.setSecure(true);
+        req.getSession(true);
+
+        OneIdBrowserGrant grant = new OneIdBrowserGrant();
+        grant.setId(55L);
+        grant.setFlowMode(OneIdDirectLoginService.FLOW_MODE_DIRECT);
+        OneIdRegistrationProfile profile = mock(OneIdRegistrationProfile.class);
+        when(profile.getGatewayClientId()).thenReturn("FAKE-gtwy-client");
+        var verified = new OneIdGrantEnforcementService.VerifiedGatewayGrant(
+                new OneIdProfileConfig(), profile, grant);
+        when(enforcementService.resolveGatewayGrant(req))
+                .thenReturn(new OneIdGrantEnforcementService.GatewayGrantDecision(verified, null));
+
+        OneIdLaunchContext oneIdCtx = new OneIdLaunchContext(
+                55L, "FAKE-UAO-001", "FAKE Clinic", OneIdLaunchParameters.EMPTY,
+                NOW.plusSeconds(600), NOW.plusSeconds(600));
+        when(launchContextResolver.resolve(verified)).thenReturn(Optional.of(oneIdCtx));
+        when(cmsEndpointResolver.resolve(eq("hub.url"), any()))
+                .thenReturn(CmsEndpoint.of("https://cms.example.test", "/cms/v1"));
+        CmsUserContext userCtx = mock(CmsUserContext.class);
+        when(cmsUserContextLoader.load(eq("999998"), eq(oneIdCtx), any())).thenReturn(userCtx);
+        when(cmsService.establishUserContext(any(), eq(userCtx)))
+                .thenReturn(CmsEventResult.notNeeded("OH.userLogin", "fake-topic-99"));
+        when(cmsService.patientOpen(any(), eq("fake-topic-99"), any(CmsPatientContext.class), eq(1001), any()))
+                .thenReturn(CmsEventResult.notNeeded("Patient-open", "fake-topic-99"));
+        when(demographicDao.getDemographicById(1001)).thenReturn(fakeDemographic(1001, "9876543210"));
+        when(providerDao.getProvider("999998")).thenReturn(fakeProvider("999998", "CPSO", "12345"));
+        when(ehrLaunchService.requireConfiguredIssuer()).thenReturn("https://emr.example.test/carlos/fhir/r4");
+        when(ehrLaunchService.createEhrLaunch(any(), eq(1001), eq("enc-1"), eq(null), eq(55L), eq("corr-blank")))
+                .thenReturn(new SmartEhrLaunchService.IssuedLaunch("FAKE-opaque-launch-handle", NOW.plusSeconds(180), "   "));
+
+        var request = new ContextualLaunchRequest(
+                ContextualLaunchTarget.OTNHUB_ECONSULT, 1001, "enc-1", null, null, "corr-blank");
+        ContextualLaunchResult result = launchService.prepareLaunch(req, fakeClinician(42, "999998"), request);
+        assertThat(result.status()).isEqualTo(ContextualLaunchResult.Status.UNAVAILABLE);
+        assertThat(result.errorCategory()).isEqualTo("FHIR_BASE_URL_UNCONFIGURED");
     }
 
     private static LoggedInInfo fakeClinician(int secNo, String provNo) {

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartGrantRevocationCollaborator.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 41,
-    "lines": 97.56,
-    "instructions": 96.23,
-    "branches": 61.9,
-    "sourceBlob": "cd9991559f60fbf853a2980b33e1711d5355c0ee"
+    "executableLines": 143,
+    "lines": 100.0,
+    "instructions": 99.08088235294117,
+    "branches": 80.48780487804878,
+    "sourceBlob": "ac71a5e8f9ab265d8d0b0288b8dd779fcfe91238"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "0572adccbd2976f327e6cdc0d96d67de17bdbcbb98ab590428dfdd525257f1fe"
 }

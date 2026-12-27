@@ -20,10 +20,11 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.integration.ereferral.fhir;
+package io.github.carlos_emr.carlos.integration.fhir.r4;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder;
+import ca.uhn.fhir.context.FhirContext;
+import io.github.carlos_emr.carlos.integration.fhir.utils.FhirJsonCompatibility;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirR4EndpointDispatcher;
@@ -56,6 +57,8 @@ import org.hl7.fhir.r4.model.Resource;
 public class FhirR4RestEndpointDispatcher implements FhirR4EndpointDispatcher {
 
     private static final String FHIR_JSON_CONTENT_TYPE = "application/fhir+json; fhirVersion=4.0; charset=UTF-8";
+    private static final int MAX_SEARCH_PARAMS = 32;
+    private static final int MAX_SEARCH_PARAM_VALUE_LEN = 512;
 
     private final FhirR4RestService restService;
 
@@ -70,7 +73,7 @@ public class FhirR4RestEndpointDispatcher implements FhirR4EndpointDispatcher {
         }
         String trimmed = subPath.substring(1);
         String[] parts = trimmed.split("/", -1);
-        if (parts.length == 0 || !FhirR4RestService.SUPPORTED_TYPES.contains(parts[0])) {
+        if (parts.length == 0 || !restService.supports(parts[0])) {
             return false;
         }
         if ("GET".equals(method)) {
@@ -112,7 +115,7 @@ public class FhirR4RestEndpointDispatcher implements FhirR4EndpointDispatcher {
             throw new SmartProtocolException(405, "invalid_request", "Unsupported FHIR REST interaction");
         }
 
-        byte[] bytes = EReferralMessageBundleBuilder.encode(payload).getBytes(StandardCharsets.UTF_8);
+        byte[] bytes = FhirJsonCompatibility.encode(FhirContext.forR4Cached(), payload).getBytes(StandardCharsets.UTF_8);
         response.setStatus(HttpServletResponse.SC_OK);
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("Referrer-Policy", "no-referrer");
@@ -132,12 +135,29 @@ public class FhirR4RestEndpointDispatcher implements FhirR4EndpointDispatcher {
     }
 
     private static Map<String, String> flattenSingleParams(HttpServletRequest request) {
+        Map<String, String[]> paramMap = request.getParameterMap();
+        if (paramMap.size() > MAX_SEARCH_PARAMS) {
+            throw new SmartProtocolException(400, "invalid_request", "Too many search parameters");
+        }
         Map<String, String> out = new LinkedHashMap<>();
-        request.getParameterMap().forEach((key, values) -> {
-            if (key != null && values != null && values.length > 0 && values[0] != null) {
+        for (Map.Entry<String, String[]> entry : paramMap.entrySet()) {
+            String key = entry.getKey();
+            String[] values = entry.getValue();
+            if (key == null || values == null || values.length == 0) {
+                continue;
+            }
+            if (values.length > 1) {
+                throw new SmartProtocolException(
+                        400, "invalid_request", "Duplicate search parameters are not supported");
+            }
+            if (values[0] != null) {
+                if (values[0].length() > MAX_SEARCH_PARAM_VALUE_LEN) {
+                    throw new SmartProtocolException(
+                            400, "invalid_request", "Search parameter value exceeds limit");
+                }
                 out.put(key, values[0]);
             }
-        });
+        }
         return out;
     }
 
@@ -146,6 +166,6 @@ public class FhirR4RestEndpointDispatcher implements FhirR4EndpointDispatcher {
         if (resolved instanceof String base && !base.isBlank()) {
             return base;
         }
-        return FhirSmartProtocolFilter.deriveValidatedRequestFhirBaseUrl(request);
+        throw new SmartProtocolException(503, "temporarily_unavailable", "FHIR base URL not configured");
     }
 }

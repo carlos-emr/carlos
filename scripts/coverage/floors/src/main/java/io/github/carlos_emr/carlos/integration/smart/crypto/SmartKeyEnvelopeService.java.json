@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/crypto/SmartKeyEnvelopeService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 103,
-    "lines": 66.02,
-    "instructions": 68.5,
-    "branches": 42.86,
-    "sourceBlob": "6a2eeab7a4cba8282fec1ec92edb0e75f19dd3a2"
+    "executableLines": 137,
+    "lines": 76.64233576642336,
+    "instructions": 78.82960413080895,
+    "branches": 63.23529411764706,
+    "sourceBlob": "c6c7a5f12833ca8a9bfe1a089f4e6224efd8e497"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "b811f632839115325dd34bc6faac0ab9e294506760969c087cc01ae4047d91df"
 }

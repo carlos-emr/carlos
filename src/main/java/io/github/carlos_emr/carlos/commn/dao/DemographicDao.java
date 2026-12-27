@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2024. Magenta Health. All Rights Reserved.
  * <p>
  * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
@@ -476,6 +478,12 @@ public interface DemographicDao {
     public List<Demographic> searchByHealthCard(String hin, String hcType);
 
     public List<Demographic> searchByHealthCard(String hin);
+
+    /** Finds all candidate charts for an alphanumeric HIN, regardless of stored formatting or issuer. */
+    List<Demographic> searchByNormalizedHealthCard(String hin);
+
+    /** Finds Ontario candidates by ten digits. Callers must validate the stored format and version code. */
+    List<Demographic> findOntarioHealthCardCandidates(String digits);
 
     public Demographic getDemographicByNamePhoneEmail(String firstName, String lastName, String hPhone, String wPhone,
                                                       String email);

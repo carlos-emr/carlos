@@ -1,4 +1,7 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+/*
+ * Copyright (c) 2026 CARLOS Contributors.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
 'use strict';
 
 // scripts/check-war-container-apis.py refuses a WAR that bundles an API Tomcat 11
@@ -88,6 +91,25 @@ test('a WAR that ships JSTL and only application classes passes', () => withTemp
   const result = check(war);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /^PASS .*carlos\.war: 5 jars, no container-supplied API bundled, JSTL present$/m);
+}));
+
+test('Saxon, XML Resolver and JAXP transformer providers are refused anywhere in the WAR', () => withTempDir(directory => {
+  for (const exploded of [false, true]) {
+    const artifact = build({ path: path.join(directory, exploded ? 'webapp' : 'carlos.war'), exploded,
+      jars: { ...JSTL, 'bundle.jar': ['META-INF/versions/21/net/sf/saxon/Version.class'],
+        'resolver.jar': ['org/xmlresolver/Resolver.class'],
+        'other.jar': ['META-INF/services/javax.xml.transform.TransformerFactory'] },
+      outside: { 'tools.jar': ['net/sf/saxon/Version.class', 'org/xmlresolver/Catalog.class',
+        'META-INF/services/javax.xml.transform.TransformerFactory'] } });
+    const result = check(artifact);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /bundle\.jar: bundles net\/sf\/saxon\//);
+    assert.match(result.stderr, /resolver\.jar: bundles org\/xmlresolver\//);
+    assert.match(result.stderr, /other\.jar: .*TransformerFactory overrides the JDK transformer/);
+    assert.match(result.stderr, /tools\.jar: bundles net\/sf\/saxon\//);
+    assert.match(result.stderr, /tools\.jar: bundles org\/xmlresolver\//);
+    assert.match(result.stderr, /tools\.jar: .*TransformerFactory overrides the JDK transformer/);
+  }
 }));
 
 test('the EL 5 API jar that issue #5416 found is refused by name and package', () => withTempDir(directory => {

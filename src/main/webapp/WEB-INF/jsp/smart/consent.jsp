@@ -48,6 +48,18 @@
         <fmt:param value="${carlos:forHtml(smartClient)}"/>
         <fmt:param value="${carlos:forHtml(smartProvider)}"/>
     </fmt:message></p>
+    <c:choose>
+        <c:when test="${smartHasUserScope}">
+            <div class="alert alert-warning" role="alert">
+                <fmt:message key="smart.consent.warningUserScope"/>
+            </div>
+        </c:when>
+        <c:when test="${smartPatientContextPresent}">
+            <div class="alert alert-info" role="status">
+                <fmt:message key="smart.consent.infoPatientScope"/>
+            </div>
+        </c:when>
+    </c:choose>
     <p><fmt:message key="smart.consent.labelScopes"/></p>
     <ul>
         <c:forEach items="${smartScopes}" var="scope">

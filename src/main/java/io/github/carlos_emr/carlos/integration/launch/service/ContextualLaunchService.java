@@ -23,7 +23,9 @@
 package io.github.carlos_emr.carlos.integration.launch.service;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsAttempts;
@@ -50,8 +52,8 @@ import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailabi
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartSecretHasher;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchService;
@@ -76,7 +78,12 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Reusable OntarioMD Contextual Launch service implementing OntarioMD EHR Connectivity v2.6,
@@ -141,7 +148,7 @@ public class ContextualLaunchService {
     private static final Duration CMS_REQUEST_BUDGET = Duration.ofSeconds(15);
 
     private final SmartFeatureAvailability availability;
-    private final SmartPlatformConfigDao configDao;
+    private final EReferralConfigDao configDao;
     private final OneIdGrantEnforcementService oneIdGrantEnforcementService;
     private final OneIdLaunchContextResolver oneIdLaunchContextResolver;
     private final OneIdBrowserGrantDao oneIdBrowserGrantDao;
@@ -155,13 +162,16 @@ public class ContextualLaunchService {
     private final SecurityInfoManager securityInfoManager;
     private final SmartAuditService auditService;
     private final Clock clock;
+    private CaseManagementManager caseManagementManager;
+    private DemographicMergedDao demographicMergedDao;
+    private TransactionTemplate readOnlyTransactionTemplate;
 
     /**
      * Constructs the OntarioMD Contextual Launch service (backward-compatible 14-arg constructor).
      */
     public ContextualLaunchService(
             SmartFeatureAvailability availability,
-            SmartPlatformConfigDao configDao,
+            EReferralConfigDao configDao,
             OneIdGrantEnforcementService oneIdGrantEnforcementService,
             OneIdLaunchContextResolver oneIdLaunchContextResolver,
             ContextManagementService contextManagementService,
@@ -198,7 +208,7 @@ public class ContextualLaunchService {
      */
     public ContextualLaunchService(
             SmartFeatureAvailability availability,
-            SmartPlatformConfigDao configDao,
+            EReferralConfigDao configDao,
             OneIdGrantEnforcementService oneIdGrantEnforcementService,
             OneIdLaunchContextResolver oneIdLaunchContextResolver,
             OneIdBrowserGrantDao oneIdBrowserGrantDao,
@@ -231,15 +241,47 @@ public class ContextualLaunchService {
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
+    /** Injects optional {@link CaseManagementManager} for CAISI program-domain isolation. */
+    @Autowired(required = false)
+    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
+        this.caseManagementManager = caseManagementManager;
+    }
+
+    /** Injects optional {@link DemographicMergedDao} for canonical merged-chart exclusion. */
+    @Autowired(required = false)
+    public void setDemographicMergedDao(DemographicMergedDao demographicMergedDao) {
+        this.demographicMergedDao = demographicMergedDao;
+    }
+
+    /**
+     * Injects {@link PlatformTransactionManager} so DB reads run in short read-only transactions
+     * without holding a database connection across outbound CMS HTTPS calls.
+     */
+    @Autowired(required = false)
+    public void setTransactionManager(PlatformTransactionManager transactionManager) {
+        if (transactionManager == null) {
+            this.readOnlyTransactionTemplate = null;
+            return;
+        }
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+        template.setReadOnly(true);
+        this.readOnlyTransactionTemplate = template;
+    }
+
     /**
      * Prepares a contextual launch for the requested target and patient chart.
+     *
+     * <p>Intentionally non-transactional at the method boundary so outbound synchronous CMS Hub
+     * HTTPS calls never pin a database connection; individual DAO reads execute inside short
+     * read-only transactions and {@link SmartEhrLaunchService#createEhrLaunch} manages its own
+     * short write transaction.</p>
      *
      * @param httpRequest   HttpServletRequest current authenticated browser request
      * @param loggedInInfo  LoggedInInfo authenticated clinician session
      * @param launchRequest ContextualLaunchRequest target workflow and patient context
      * @return ContextualLaunchResult validated launch URL, step-up recovery directive, or refusal
      */
-    @Transactional
     public ContextualLaunchResult prepareLaunch(
             HttpServletRequest httpRequest,
             LoggedInInfo loggedInInfo,
@@ -248,11 +290,11 @@ public class ContextualLaunchService {
         if (!availability.isOntarioBillingRegion()) {
             return ContextualLaunchResult.disabled("NON_ONTARIO_REGION");
         }
-        Optional<SmartPlatformConfig> configOpt = configDao.findSingleton();
+        Optional<EReferralConfig> configOpt = executeReadOnly(configDao::findSingleton);
         if (configOpt.isEmpty() || !configOpt.get().isEnabled() || !configOpt.get().isContextualLaunchEnabled()) {
             return ContextualLaunchResult.disabled("CONTEXTUAL_LAUNCH_DISABLED");
         }
-        SmartPlatformConfig config = configOpt.get();
+        EReferralConfig config = configOpt.get();
 
         if (loggedInInfo == null || loggedInInfo.getLoggedInSecurity() == null
                 || loggedInInfo.getLoggedInProviderNo() == null) {
@@ -264,13 +306,20 @@ public class ContextualLaunchService {
             return ContextualLaunchResult.unavailable("INVALID_PATIENT_CONTEXT");
         }
 
-        boolean hasClinicalPriv = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, "r", null)
-                || securityInfoManager.hasPrivilege(loggedInInfo, "_con", "r", null);
+        boolean hasClinicalPriv = (securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, "r", null)
+                        || securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, "r", null))
+                && SmartPrivileges.hasEReferralReadAccess(securityInfoManager, loggedInInfo, demographicNo);
         if (!hasClinicalPriv
-                || !SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, demographicNo)) {
+                || !SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, demographicNo)
+                || !SmartPrivileges.isInProgramDomain(caseManagementManager, providerNo, demographicNo)) {
             recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "DENIED",
                     launchRequest.correlationId(), "INSUFFICIENT_PRIVILEGE");
             return ContextualLaunchResult.denied("INSUFFICIENT_PRIVILEGE");
+        }
+        if (currentChart(demographicNo) == null) {
+            recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "DENIED",
+                    launchRequest.correlationId(), "PATIENT_CHART_UNAVAILABLE");
+            return ContextualLaunchResult.denied("PATIENT_CHART_UNAVAILABLE");
         }
 
         String rawTargetUrl = resolveRawTargetUrl(config, launchRequest);
@@ -323,10 +372,6 @@ public class ContextualLaunchService {
         }
         OneIdLaunchContext oneIdContext = launchContextOpt.get();
 
-        // Synchronize OntarioMD CMS user + patient context when CMS toolbar endpoint is available.
-        String cmsHubTopic = synchronizeCmsContext(
-                httpRequest, providerNo, demographicNo, verified, oneIdContext, launchRequest.correlationId());
-
         // Mint short-lived opaque SMART EHR launch token bound to clinician, patient, and Direct
         // ONE ID primary browser grant whenever the primary session is Direct ONE ID (including
         // hybrid Direct ONE ID + Step-Up gateway sessions).
@@ -338,15 +383,31 @@ public class ContextualLaunchService {
             return ContextualLaunchResult.stepUpRequired(
                     OneIdReturnDestination.ECONSULT_RESUME, "ONEID_PRIMARY_GRANT_UNRESOLVED");
         }
-        SmartEhrLaunchService.IssuedLaunch issuedLaunch = ehrLaunchService.createEhrLaunch(
-                loggedInInfo,
-                demographicNo,
-                launchRequest.encounterId(),
-                launchRequest.serviceRequestId(),
-                grantResolution.grantId(),
-                launchRequest.correlationId());
+        SmartEhrLaunchService.IssuedLaunch issuedLaunch;
+        String cmsHubTopic;
+        try {
+            ehrLaunchService.requireConfiguredIssuer();
+            cmsHubTopic = synchronizeCmsContext(
+                    httpRequest, providerNo, demographicNo, verified, oneIdContext, launchRequest.correlationId());
+            issuedLaunch = ehrLaunchService.createEhrLaunch(
+                    loggedInInfo, demographicNo, launchRequest.encounterId(), launchRequest.serviceRequestId(),
+                    grantResolution.grantId(), launchRequest.correlationId());
+        } catch (SmartProtocolException failure) {
+            recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "DENIED",
+                    launchRequest.correlationId(), "SMART_LAUNCH_REFUSED");
+            return switch (failure.getHttpStatus()) {
+                case 404 -> ContextualLaunchResult.disabled("SMART_DISABLED");
+                case 401, 403 -> ContextualLaunchResult.denied("SMART_LAUNCH_DENIED");
+                default -> ContextualLaunchResult.unavailable("SMART_LAUNCH_UNAVAILABLE");
+            };
+        }
 
-        String fhirIssuer = resolveFhirIssuer(config, httpRequest);
+        String fhirIssuer = resolveFhirIssuer(issuedLaunch.fhirBaseUrl());
+        if (fhirIssuer == null) {
+            recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "ERROR",
+                    launchRequest.correlationId(), "FHIR_BASE_URL_UNCONFIGURED");
+            return ContextualLaunchResult.unavailable("FHIR_BASE_URL_UNCONFIGURED");
+        }
         String launchUrl = buildLaunchUrl(
                 validatedTarget.toString(),
                 fhirIssuer,
@@ -359,6 +420,18 @@ public class ContextualLaunchService {
                 launchRequest.correlationId(), null);
         return ContextualLaunchResult.ready(
                 launchUrl, issuedLaunch.launchToken(), issuedLaunch.expiresAt(), cmsHubTopic, oneIdContext.uaoUpi());
+    }
+
+    private Demographic currentChart(int demographicNo) {
+        return executeReadOnly(() ->
+                SmartPrivileges.findCurrentChart(demographicDao, demographicMergedDao, demographicNo));
+    }
+
+    private <T> T executeReadOnly(Supplier<T> supplier) {
+        if (readOnlyTransactionTemplate != null) {
+            return readOnlyTransactionTemplate.execute(status -> supplier.get());
+        }
+        return supplier.get();
     }
 
     private record DirectGrantResolution(Long grantId, boolean unresolved) {
@@ -378,7 +451,8 @@ public class ContextualLaunchService {
                 return new DirectGrantResolution(verified.grant().getId(), false);
             }
             Optional<OneIdBrowserGrant> primaryGrantOpt = oneIdBrowserGrantDao != null
-                    ? oneIdBrowserGrantDao.findByGrantHandleSha256(SmartSecretHasher.sha256Hex(primaryDirectHandle))
+                    ? executeReadOnly(() -> oneIdBrowserGrantDao.findByGrantHandleSha256(
+                            SmartSecretHasher.sha256Hex(primaryDirectHandle)))
                     : Optional.empty();
             if (primaryGrantOpt.isEmpty() || primaryGrantOpt.get().getId() == null) {
                 return new DirectGrantResolution(null, true);
@@ -455,12 +529,7 @@ public class ContextualLaunchService {
         if (type == null || type.isBlank()) {
             return Optional.empty();
         }
-        return switch (type.trim().toUpperCase(Locale.ROOT)) {
-            case "CPSO", "MD", "PHYSICIAN" -> Optional.of(CPSO_SYSTEM);
-            case "CNO", "RN", "NP", "RPN" -> Optional.of(CNO_SYSTEM);
-            case "MINC" -> Optional.of(MINC_SYSTEM);
-            default -> Optional.empty();
-        };
+        return io.github.carlos_emr.carlos.integration.fhir.r4.CanadianIdentifierSystems.forPractitionerType(type, true);
     }
 
     /**
@@ -524,25 +593,27 @@ public class ContextualLaunchService {
             return null;
         }
         String hubTopic = userResult.hubTopic();
-        Demographic demographic = demographicDao.getDemographicById(demographicNo);
-        if (demographic != null) {
-            CmsPatientContext patientCtx = buildCmsPatientContext(demographic);
-            if (patientCtx.missingItems().isEmpty()) {
-                CmsEventResult openResult = contextManagementService.patientOpen(
-                        scope, hubTopic, patientCtx, demographicNo, CmsAttempts.STANDARD);
-                if (!openResult.isAcknowledged()) {
-                    recordAudit(providerNo, demographicNo, "CMS_PATIENT_OPEN", "DEGRADED",
-                            correlationId, openResult.outcome().name());
-                }
+        // A chart can be removed or merged while CMS establishes the user context.
+        Demographic chart = currentChart(demographicNo);
+        if (chart == null) {
+            throw new SmartProtocolException(403, "access_denied", "Patient chart is unavailable");
+        }
+        CmsPatientContext patientCtx = buildCmsPatientContext(chart);
+        if (patientCtx.missingItems().isEmpty()) {
+            CmsEventResult openResult = contextManagementService.patientOpen(
+                    scope, hubTopic, patientCtx, demographicNo, CmsAttempts.STANDARD);
+            if (!openResult.isAcknowledged()) {
+                recordAudit(providerNo, demographicNo, "CMS_PATIENT_OPEN", "DEGRADED",
+                        correlationId, openResult.outcome().name());
             }
         }
         // Touch provider lookup only for non-PHI verification if needed by CMS user context.
-        Provider provider = providerDao.getProvider(providerNo);
+        Provider provider = executeReadOnly(() -> providerDao.getProvider(providerNo));
         resolvePractitionerIdentifierSystem(provider);
         return hubTopic;
     }
 
-    private String resolveRawTargetUrl(SmartPlatformConfig config, ContextualLaunchRequest req) {
+    private String resolveRawTargetUrl(EReferralConfig config, ContextualLaunchRequest req) {
         if (req.targetUrlOverride() != null && !req.targetUrlOverride().isBlank()) {
             return req.targetUrlOverride().trim();
         }
@@ -597,16 +668,12 @@ public class ContextualLaunchService {
         return sb.toString();
     }
 
-    private static String resolveFhirIssuer(SmartPlatformConfig config, HttpServletRequest request) {
-        if (config.getFhirBaseUrl() != null && !config.getFhirBaseUrl().isBlank()) {
-            String trimmed = config.getFhirBaseUrl().trim();
+    private static String resolveFhirIssuer(String fhirBaseUrl) {
+        if (fhirBaseUrl != null && !fhirBaseUrl.isBlank()) {
+            String trimmed = fhirBaseUrl.trim();
             return trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
         }
-        if (request == null) {
-            return "https://localhost/carlos/fhir/r4";
-        }
-        return io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter
-                .deriveValidatedRequestFhirBaseUrl(request);
+        return null;
     }
 
     private static void stageNonPhiResumeNote(

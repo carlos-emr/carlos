@@ -183,7 +183,7 @@ class Client:
 # table or with an earlier revision of itself
 _CREATE_HEAD = re.compile(
     r"(?is)^create\s+table\s+(?:if\s+not\s+exists\s+)?`?\w+`?")
-_ALTER_HEAD = re.compile(r"(?is)^alter\s+table\s+`?\w+`?")
+_ALTER_HEAD = re.compile(r"(?is)^alter\s+table\s+(?:if\s+exists\s+)?`?\w+`?")
 
 
 #: The placeholder collect() leaves in a retargeted statement, filled in
