@@ -221,6 +221,7 @@ public class Logout2Action extends ActionSupport {
         String oneIdHandleSnapshot = null;
         String oneIdAdditionalHandleSnapshot = null;
         Integer actorSecurityNo = null;
+        boolean registeredSession = false;
 
         // Invalidate session and log logout event if session exists
         if (session != null) {
@@ -252,6 +253,8 @@ public class Logout2Action extends ActionSupport {
                 }
             }
 
+            registeredSession = session.getAttribute(
+                    io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE) instanceof Integer;
             PendingMfaChallenges.clearFromSession(session);
             // ALWAYS invalidate local session immediately before any DB or broker calls.
             session.invalidate();
@@ -296,20 +299,10 @@ public class Logout2Action extends ActionSupport {
 
         request.setAttribute("logoutCompleted", Boolean.TRUE);
 
-        // Revoke unconsumed EHR launch handles and session-bound (non-offline_access) SMART grants
-        // for the departing clinician across all provinces.
-        if (actorSecurityNo != null) {
-            try {
-                if (io.github.carlos_emr.carlos.utility.SpringUtils.getBeanFactory() != null
-                        && io.github.carlos_emr.carlos.utility.SpringUtils.getBeanFactory()
-                                .containsBean("smartGrantRevocationCollaborator")) {
-                    io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
-                            io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class)
-                            .revokeNativeSessionOnLogout(actorSecurityNo);
-                }
-            } catch (RuntimeException ignored) {
-                // Logout must complete even if SMART revocation fails.
-            }
+        // Invalidation already ran OscarSessionListener for registered sessions. Legacy
+        // sessions without a registry key need the same last-session check here.
+        if (actorSecurityNo != null && !registeredSession) {
+            io.github.carlos_emr.carlos.web.OscarSessionListener.revokeSmartGrantsIfLastSession(actorSecurityNo);
         }
 
         // Only resolve ONE ID logout orchestration when the departed session actually held a ONE ID grant.

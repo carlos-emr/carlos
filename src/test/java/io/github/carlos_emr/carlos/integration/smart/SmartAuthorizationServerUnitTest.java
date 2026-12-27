@@ -396,6 +396,98 @@ class SmartAuthorizationServerUnitTest {
     }
 
     @Test
+    void shouldAdvertiseEncounterOnly_whenOntarioContextualLaunchIsEnabled() throws Exception {
+        var config = new io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig();
+        config.setEnabled(true);
+        config.setDirectMessagingEnabled(true);
+        var referralDao = mock(EReferralConfigDao.class);
+        when(referralDao.findSingleton()).thenReturn(Optional.of(config));
+        var policy = new FhirR4ResourcePolicy(new SmartFeatureAvailability(() -> "ON"), referralDao);
+        var filter = new FhirSmartProtocolFilter(authService, mock(SmartAdminService.class), List.of(), policy, fixedClock);
+        filter.setMaintenanceFilter(mock(CdsImportMaintenanceFilter.class));
+        String discovery = "/.well-known/smart-configuration";
+        config.setContextualLaunchEnabled(false);
+        assertThat(get(filter, discovery, null).getContentAsString())
+                .contains("user/*.write").doesNotContain("context-ehr-encounter");
+        config.setDirectMessagingEnabled(false);
+        config.setContextualLaunchEnabled(true);
+        assertThat(get(filter, discovery, null).getContentAsString())
+                .contains("context-ehr-encounter").doesNotContain("user/*.write");
+        config.setEnabled(false);
+        assertThat(get(filter, discovery, null).getContentAsString())
+                .contains("context-ehr-patient").doesNotContain("context-ehr-encounter");
+    }
+
+    @Test
+    void shouldPreserveOtherDeviceGrant_whenExplicitLogoutEndsOneOfTwoRegisteredSessions() throws Exception {
+        var sessions = new io.github.carlos_emr.carlos.managers.UserSessionManagerImpl();
+        var first = fakeClinician(42, "999998");
+        var second = fakeClinician(42, "999998");
+        var departing = new org.springframework.mock.web.MockHttpSession() {
+            @Override
+            public void invalidate() {
+                new io.github.carlos_emr.carlos.web.OscarSessionListener().sessionDestroyed(
+                        new jakarta.servlet.http.HttpSessionEvent(this));
+                super.invalidate();
+            }
+        };
+        first.setSession(departing);
+        departing.setAttribute(first.LOGGED_IN_INFO_KEY, first);
+        var request = new MockHttpServletRequest("POST", "/logout");
+        request.setSession(departing);
+        var revoker = mock(io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
+        var factory = mock(org.springframework.beans.factory.BeanFactory.class);
+        when(factory.containsBean("smartGrantRevocationCollaborator")).thenReturn(true);
+        try (var spring = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
+            spring.when(io.github.carlos_emr.carlos.utility.SpringUtils::getBeanFactory).thenReturn(factory);
+            spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                    io.github.carlos_emr.carlos.managers.UserSessionManager.class)).thenReturn(sessions);
+            spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                    io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class))
+                    .thenReturn(revoker);
+            spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                    io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService.class))
+                    .thenReturn(mock(io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService.class));
+            sessions.registerUserSession(42, departing);
+            sessions.registerUserSession(42, second.getSession());
+            String firstToken = issueSessionToken(first, "first");
+            String secondToken = issueSessionToken(second, "second");
+            org.apache.struts2.ActionContext.of().bind();
+            org.apache.struts2.ServletActionContext.setRequest(request);
+            org.apache.struts2.ServletActionContext.setResponse(new MockHttpServletResponse());
+            new io.github.carlos_emr.carlos.login.Logout2Action().logout();
+
+            assertThat(departing.isInvalid()).isTrue();
+            assertThat(sessions.getRegisteredSession(42)).isSameAs(second.getSession());
+            org.mockito.Mockito.verifyNoInteractions(revoker);
+            assertThatThrownBy(() -> authService.authenticateBearerToken(firstToken, "first-ended"))
+                    .isInstanceOfSatisfying(SmartProtocolException.class, ex -> assertThat(ex.getHttpStatus()).isEqualTo(401));
+            assertThat(authService.authenticateBearerToken(secondToken, "second-active").securityNo()).isEqualTo(42);
+        } finally {
+            org.apache.struts2.ActionContext.clear();
+            if (!departing.isInvalid()) {
+                sessions.unregisterUserSession(42, departing);
+            }
+            sessions.unregisterUserSession(42, second.getSession());
+            second.getSession().invalidate();
+        }
+    }
+
+    private String issueSessionToken(LoggedInInfo staff, String device) throws Exception {
+        String verifier = "FAKE-pkce-verifier-value-with-sufficient-entropy-0123456789";
+        var launch = launchService.createEhrLaunch(staff, 1001, null, null, null, "launch-" + device);
+        var staged = authService.stageAuthorizeRequest(CLIENT_ID, REDIRECT_URI, "code",
+                "launch patient/Patient.rs", "state-" + device, BASE_FHIR_URL, launch.launchToken(),
+                s256Challenge(verifier), "S256", BASE_FHIR_URL, device);
+        var approved = authService.decideConsent(staged.handle(), staff, true, device);
+        var token = authService.exchangeToken(new SmartAuthorizationService.TokenRequest(
+                "authorization_code", approved.authorizationCode(), REDIRECT_URI, verifier, null, CLIENT_ID,
+                SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, signClientAssertion("fake-" + device),
+                null, BASE_FHIR_URL), device);
+        return (String) token.get("access_token");
+    }
+
+    @Test
     void shouldLaunchAndReadPatientInBc_withoutOntarioQueries() throws Exception {
         var region = new SmartFeatureAvailability(() -> "BC");
         var referralConfig = mock(EReferralConfigDao.class);
@@ -433,7 +525,8 @@ class SmartAuthorizationServerUnitTest {
         admin.savePlatformConfig(staff, true, BASE_FHIR_URL + "/");
         assertThat(get(filter, "/metadata", null).getContentAsString())
                 .contains("Patient", "Practitioner").doesNotContain("ServiceRequest", "process-message", "Ontario");
-        assertThat(get(filter, "/.well-known/smart-configuration", null).getContentAsString()).contains(TOKEN_URL);
+        assertThat(get(filter, "/.well-known/smart-configuration", null).getContentAsString())
+                .contains(TOKEN_URL, "context-ehr-patient").doesNotContain("context-ehr-encounter");
         assertThat(get(filter, "/smart/jwks", null).getContentAsString()).contains("keys", serverKey.getKid());
 
         var request = new MockHttpServletRequest("POST", "/carlos/smart/launch");
@@ -490,7 +583,11 @@ class SmartAuthorizationServerUnitTest {
         var systemOnlyMatch = get(filter, "/Patient", bearer, bcSystem + "|");
         assertThat(systemOnlyMatch.getStatus()).isEqualTo(200);
         assertThat(systemOnlyMatch.getContentAsString()).contains("FAKE-Patient");
+        for (String masked : List.of("***-***-****", bcSystem + "|***-***-****")) {
+            assertThat(get(filter, "/Patient", bearer, masked).getStatus()).isEqualTo(400);
+        }
         demo.setHin("   ");
+        assertThat(get(filter, "/Patient", bearer, "***-***-****").getStatus()).isEqualTo(400);
         var blankHinSystemOnly = get(filter, "/Patient", bearer, bcSystem + "|");
         assertThat(blankHinSystemOnly.getStatus()).isEqualTo(200);
         assertThat(blankHinSystemOnly.getContentAsString()).doesNotContain("FAKE-Patient");

@@ -2019,6 +2019,9 @@ public class FhirR4RestService {
         int pipe = trimmed.indexOf('|');
         String val = pipe >= 0 ? trimmed.substring(pipe + 1) : trimmed;
         String normalized = val.replaceAll("[^0-9A-Za-z]", "");
+        if (normalized.isEmpty() && !val.isBlank()) {
+            throw new SmartProtocolException(400, "invalid_request", "Invalid patient identifier");
+        }
         return normalized.isEmpty() ? null : normalized;
     }
 

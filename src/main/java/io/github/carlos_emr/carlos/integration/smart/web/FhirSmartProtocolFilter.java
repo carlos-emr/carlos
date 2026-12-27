@@ -231,8 +231,9 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
                 requireMethod(request, "GET");
                 var referral = resourcePolicy.activeReferralConfig();
                 boolean writeScopesEnabled = referral.isPresent() && referral.get().isDirectMessagingEnabled();
-                JSON.writeValue(body,
-                        SmartDiscoveryDocumentBuilder.buildSmartConfiguration(fhirBaseUrl, writeScopesEnabled));
+                boolean encounterLaunchEnabled = referral.isPresent() && referral.get().isContextualLaunchEnabled();
+                JSON.writeValue(body, SmartDiscoveryDocumentBuilder.buildSmartConfiguration(
+                        fhirBaseUrl, writeScopesEnabled, encounterLaunchEnabled));
             } else if (METADATA_PATH.equals(path)) {
                 requireMethod(request, "GET");
                 var referral = resourcePolicy.activeReferralConfig();

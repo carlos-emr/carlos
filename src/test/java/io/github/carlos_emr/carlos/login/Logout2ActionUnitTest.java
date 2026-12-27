@@ -160,6 +160,7 @@ class Logout2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should revoke native session-bound SMART grants when clinician logs out")
     void shouldRevokeNativeSessionSmartGrants_whenClinicianLogsOut() {
+        createAndRegisterMock(io.github.carlos_emr.carlos.managers.UserSessionManager.class);
         var smartRevocation = createAndRegisterMock(
                 io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
         var beanFactory = org.mockito.Mockito.mock(org.springframework.beans.factory.BeanFactory.class);

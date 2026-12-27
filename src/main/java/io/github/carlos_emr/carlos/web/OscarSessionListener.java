@@ -97,7 +97,6 @@ public class OscarSessionListener implements HttpSessionListener {
         // a transient database error releasing note locks must never leave a dead HttpSession
         // referenced in UserSessionManager.
         if (userSecurityCode != null) {
-            boolean shouldRevokeSmart = false;
             try {
                 UserSessionManager userSessionManager = SpringUtils.getBean(UserSessionManager.class);
                 try {
@@ -105,13 +104,10 @@ public class OscarSessionListener implements HttpSessionListener {
                 } catch (UserSessionNotFoundException e) {
                     MiscUtils.getLogger().warn("Failed to unregister session on destroy: {}", e.getMessage());
                 }
-                shouldRevokeSmart = userSessionManager.getRegisteredSession(userSecurityCode) == null;
+                revokeSmartGrantsIfLastSession(userSecurityCode);
             } catch (RuntimeException e) {
                 MiscUtils.getLogger().error("Unexpected error unregistering destroyed session {}",
                         sessionRef, e);
-            }
-            if (shouldRevokeSmart) {
-                revokeSmartNativeSessionGrants(userSecurityCode, sessionRef);
             }
         }
 
@@ -133,18 +129,24 @@ public class OscarSessionListener implements HttpSessionListener {
         }
     }
 
-    private static void revokeSmartNativeSessionGrants(Integer userSecurityCode, String sessionRef) {
+    /**
+     * Withdraws account-wide native grants only after the last registered session has ended.
+     * The departing session's own binding expires independently on invalidation.
+     *
+     * @param userSecurityCode security number of the signed-out account
+     */
+    public static void revokeSmartGrantsIfLastSession(Integer userSecurityCode) {
         try {
             if (SpringUtils.getBeanFactory() == null
-                    || !SpringUtils.getBeanFactory().containsBean(SMART_REVOCATION_BEAN)) {
+                    || !SpringUtils.getBeanFactory().containsBean(SMART_REVOCATION_BEAN)
+                    || SpringUtils.getBean(UserSessionManager.class).getRegisteredSession(userSecurityCode) != null) {
                 return;
             }
             SpringUtils.getBean(SmartGrantRevocationCollaborator.class)
                     .revokeNativeSessionOnLogout(userSecurityCode);
         } catch (RuntimeException e) {
             MiscUtils.getLogger().warn(
-                    "Failed to revoke SMART session grants for destroyed session {}: {}",
-                    sessionRef, e.getClass().getName());
+                    "Failed to revoke SMART grants after session ended: {}", e.getClass().getName());
         }
     }
 

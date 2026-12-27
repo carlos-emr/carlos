@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.smart.protocol;
 import ca.uhn.fhir.context.FhirContext;
 import io.github.carlos_emr.carlos.integration.fhir.utils.FhirJsonCompatibility;
 import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4ResourcePolicy;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -81,6 +82,19 @@ public final class SmartDiscoveryDocumentBuilder {
      * @return Map&lt;String, Object&gt; SMART v2.0 discovery payload
      */
     public static Map<String, Object> buildSmartConfiguration(String fhirBaseUrl, boolean writeScopesEnabled) {
+        return buildSmartConfiguration(fhirBaseUrl, writeScopesEnabled, false);
+    }
+
+    /**
+     * Builds discovery from the independently enabled messaging and contextual launch paths.
+     *
+     * @param fhirBaseUrl canonical FHIR R4 base URL
+     * @param writeScopesEnabled whether direct messaging can accept writes
+     * @param encounterLaunchEnabled whether an enabled launch path supplies encounter context
+     * @return SMART discovery payload
+     */
+    public static Map<String, Object> buildSmartConfiguration(
+            String fhirBaseUrl, boolean writeScopesEnabled, boolean encounterLaunchEnabled) {
         String base = normalizeBase(fhirBaseUrl);
         Map<String, Object> doc = new LinkedHashMap<>();
         doc.put("issuer", base);
@@ -113,12 +127,11 @@ public final class SmartDiscoveryDocumentBuilder {
                         "patient/*.read",
                         "user/*.read");
         doc.put("scopes_supported", scopes);
-        doc.put("capabilities", List.of(
+        List<String> capabilities = new ArrayList<>(List.of(
                 "launch-ehr",
                 "client-confidential-asymmetric",
                 "client-confidential-symmetric",
                 "context-ehr-patient",
-                "context-ehr-encounter",
                 "sso-openid-connect",
                 "permission-v2",
                 "permission-v1",
@@ -126,6 +139,10 @@ public final class SmartDiscoveryDocumentBuilder {
                 "permission-patient",
                 "permission-offline",
                 "authorize-post"));
+        if (encounterLaunchEnabled) {
+            capabilities.add("context-ehr-encounter");
+        }
+        doc.put("capabilities", List.copyOf(capabilities));
         return doc;
     }
 
