@@ -313,8 +313,8 @@
 1	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/ProcessAddMeasurementGroupAction.jsp
 2	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/ProcessEditMeasurementGroupAction.jsp
 1	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/SelectMeasurementGroup.jsp
-59	2	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPage.jspf
-26	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPrint.jsp
+55	2	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPage.jspf
+22	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPrint.jsp
 1	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap.jsp
 29	1	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp
 8	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/FlowsheetAdd.jsp
@@ -481,7 +481,7 @@
 8	0	src/main/webapp/WEB-INF/jsp/lab/CumulativeLabValues.jsp
 2	0	src/main/webapp/WEB-INF/jsp/lab/CumulativeLabValues3.jsp
 5	0	src/main/webapp/WEB-INF/jsp/lab/DemographicLab.jsp
-14	0	src/main/webapp/WEB-INF/jsp/lab/DisplayLabValue.jsp
+9	0	src/main/webapp/WEB-INF/jsp/lab/DisplayLabValue.jsp
 4	0	src/main/webapp/WEB-INF/jsp/lab/LinkReq.jsp
 1	0	src/main/webapp/WEB-INF/jsp/layouts/html_top.jspf
 3	0	src/main/webapp/WEB-INF/jsp/login/forcepasswordreset.jsp
@@ -563,7 +563,6 @@
 10	0	src/main/webapp/WEB-INF/jsp/provider/formALPHAprint.jsp
 26	0	src/main/webapp/WEB-INF/jsp/provider/formALPHAprint1.jsp
 31	0	src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp
-1	0	src/main/webapp/WEB-INF/jsp/provider/providerColourPicker.jsp
 7	0	src/main/webapp/WEB-INF/jsp/provider/providerPrinter.jsp
 0	1	src/main/webapp/WEB-INF/jsp/provider/provideraddstatus.jsp
 7	0	src/main/webapp/WEB-INF/jsp/provider/providerchangepassword.jsp

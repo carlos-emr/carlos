@@ -376,6 +376,7 @@ Files: .mvn/checksums/checksums.sha512
        scripts/coverage/manage-coverage-floors.py
        scripts/coverage/test_coverage_policy.py
        scripts/dhdr-playwright-checks.js
+       scripts/legacy-js-replacements.test.js
        scripts/lib/playwright-harness.js
        scripts/lib/throwaway-login-fixture.js
        scripts/nginx-rate-limit.test.js
@@ -388,6 +389,9 @@ Files: .mvn/checksums/checksums.sha512
        src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/cli/CdsCliSpringConfiguration.java
        src/main/java/io/github/carlos_emr/carlos/schedule/service/ScheduleViewAuditService.java
        src/main/java/io/github/carlos_emr/carlos/utility/BuildInfo.java
+       src/main/webapp/share/javascript/carlos-colour-picker.js
+       src/main/webapp/share/javascript/carlos-hover-layer.js
+       src/main/webapp/share/javascript/carlos-tooltip.js
        src/test/java/io/github/carlos_emr/carlos/appointment/service/ScheduleTemplateLoaderUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/appt/ApptStatusDataNextStatusUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDeleteWithoutNo2ActionUnitTest.java

@@ -1,58 +1,62 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
- * Tigra colour picker popup -> window.opener (risk sweep "lost popup openers";
- * coverage plan §2.3 administration, opener contracts).
+ * Manage Code Styles colour picker check (replaces the retired Tigra colour
+ * picker popup admin/picker.html + share/javascript/picker.js with native
+ * HTML5 <input type="color"> swatches).
  *
  * User path: Schedule ▸ Administration ▸ Billing ▸ Manage Code Styles
- * (admin/manageCSSStyles, administration iframe) ▸ Text Colour picker icon
- * (share/javascript/picker.js TCP.popup) ▸ admin/picker.html ▸ click a swatch.
- * Asserts the picker renders its palette (it reads window.opener.TCP on load) and
- * that clicking a swatch writes "#RRGGBB" into the opener's Text Colour field and
- * closes the picker. picker.html is a static file, so it is served with no
- * Cross-Origin-Opener-Policy while the administration page carries
- * `same-origin`: Chromium puts the picker in a new browsing-context group and
- * window.opener is null. The same picker serves Schedule Template Code Setting,
- * UserPreferences.jsp and providerColourPicker.jsp (see the risk report).
+ * (admin/manageCSSStyles, administration iframe) ▸ Text Colour and Background
+ * Colour native swatches (#colorSwatch, #backgroundColorSwatch).
  * Read-only: nothing is saved, so there are no fixtures and no cleanup.
  */
 const h = require('./lib/playwright-harness');
 const { openAdmin, adminFrame } = require('./billing-on-admin-config-playwright-checks');
 const { runWorkflow } = require('./lib/workflow-session');
-const { documentChain, pickInPopup, lostOpenerMessage } = require('./lib/popup-opener-helpers');
 
 const STYLE_ROUTE = '/admin/manageCSSStyles';
 
+function hasCssDeclaration(styleText, property, expectedValue) {
+  const targetProp = property.trim().toLowerCase();
+  const targetVal = expectedValue.trim().toLowerCase();
+  return String(styleText || '')
+    .split(';')
+    .some((decl) => {
+      const idx = decl.indexOf(':');
+      if (idx < 0) return false;
+      return decl.slice(0, idx).trim().toLowerCase() === targetProp
+        && decl.slice(idx + 1).trim().toLowerCase() === targetVal;
+    });
+}
+
 async function workflow(s) {
-  const chain = documentChain(s.context);
   let frame;
 
-  await s.step('Manage Code Styles loads in Administration with an empty Text Colour field and its picker icon', async () => {
+  await s.step('Manage Code Styles loads in Administration with an empty Text Colour field and native colour swatches', async () => {
     const admin = await openAdmin(s);
     frame = await adminFrame(admin, STYLE_ROUTE, '#color');
     h.assert(await frame.locator('#color').inputValue() === '', 'The Text Colour field is not empty on a fresh page');
-    h.assert(await frame.locator('a[href*="TCP.popup(document.forms[0].elements[\'color\'])"]').count() === 1,
-      'The Text Colour picker icon is missing');
+    h.assert(await frame.locator('#colorSwatch[type="color"]').count() === 1,
+      'The Text Colour native swatch is missing');
+    h.assert(await frame.locator('#backgroundColorSwatch[type="color"]').count() === 1,
+      'The Background Colour native swatch is missing');
   });
 
-  // Last: the picker callback (Cross-Origin-Opener-Policy severs it on this install).
-  await s.step('the colour picker renders its palette and a picked swatch fills Text Colour and closes the picker', async () => {
-    const popup = await s.popup(frame, frame.locator('a[href*="TCP.popup(document.forms[0].elements[\'color\'])"]'),
-      'colour-picker');
-    const swatch = popup.locator('a[href^="javascript:P.S("]');
-    await swatch.first().waitFor({ state: 'attached', timeout: 5000 }).catch(() => {});
-    h.assert(await swatch.count() > 0,
-      await lostOpenerMessage('Colour picker (admin/picker.html)', popup, chain,
-        'the picker rendered no palette because it could not read window.opener.TCP'));
-    const href = await swatch.nth(10).getAttribute('href');
-    const picked = `#${/P\.S\('([0-9A-Fa-f]{6})'\)/.exec(href)[1].toUpperCase()}`;
-    const closed = await pickInPopup(popup, swatch.nth(10));
-    h.assert(await frame.locator('#color').inputValue() === picked,
-      closed ? 'The picker closed but Text Colour does not hold the picked colour'
-        : await lostOpenerMessage('Colour picker', popup, chain));
-    h.assert(closed, 'The picked colour was written but the picker did not close');
+  await s.step('choosing colours with the native swatches fills Text Colour and Background Colour and updates Style Text', async () => {
+    await frame.locator('#colorSwatch').fill('#1248ab');
+    h.assert(await frame.locator('#color').inputValue() === '#1248AB',
+      'The Text Colour swatch did not write #1248AB into Text Colour');
+    h.assert(hasCssDeclaration(await frame.locator('#styleText').inputValue(), 'color', '#1248AB'),
+      'Style Text does not reflect the chosen Text Colour');
+    await frame.locator('#backgroundColorSwatch').fill('#f0e8d0');
+    h.assert(await frame.locator('#background-color').inputValue() === '#F0E8D0',
+      'The Background Colour swatch did not write #F0E8D0 into Background Colour');
+    h.assert(hasCssDeclaration(await frame.locator('#styleText').inputValue(), 'background-color', '#F0E8D0'),
+      'Style Text does not reflect the chosen Background Colour');
+    const retired = await s.context.request.get(h.appUrl(s.config.baseUrl, '/admin/picker.html'), { maxRedirects: 0 });
+    h.assert(retired.status() === 404, `Retired /admin/picker.html answered HTTP ${retired.status()} instead of 404`);
   });
 }
 
 if (require.main === module) runWorkflow('popup-opener-colour-picker', workflow, { openPatient: false });
-module.exports = { workflow };
+module.exports = { workflow, hasCssDeclaration };
