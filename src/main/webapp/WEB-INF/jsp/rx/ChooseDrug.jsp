@@ -74,7 +74,7 @@
     <%
         // Directly access the RxSessionBean from the session
         bean = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r");
-        if (bean != null && !bean.isValid()) {
+        if (bean == null || !bean.isValid()) {
             response.sendRedirect("error.html");
             return; // Ensure no further JSP processing
         }
@@ -223,7 +223,7 @@
                     <tr>
                         <td width="0%" valign="top">
                             <div class="DivCCBreadCrumbs">
-                                <a href="<%= request.getContextPath() %>/rx/searchDrug?rx2=${rxPopup}&amp;demographicNo=<%= bean == null ? "" : String.valueOf(bean.getDemographicNo()) %>">
+                                <a href="<%= request.getContextPath() %>/rx/searchDrug?rx2=${rxPopup}&amp;demographicNo=<carlos:encode value='<%= String.valueOf(bean.getDemographicNo()) %>' context="uriComponent"/>">
                                     <fmt:message key="SearchDrug.title"/></a>
                                 <b><fmt:message key="ChooseDrug.title"/></b>
                             </div>

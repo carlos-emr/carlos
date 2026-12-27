@@ -63,7 +63,8 @@ class RxPatientLinkJspRegressionUnitTest {
         assertThat(read("rx/SearchDrug3.jsp")).contains("/rx/searchDrug?rx2=true&demographicNo=", "encodeURIComponent(RxPatientContext.demographicNo)");
         String chooser = read("rx/ChooseDrug.jsp");
         assertThat(chooser.lines().filter(line -> line.contains("/rx/searchDrug?")).toList())
-                .hasSize(3).allSatisfy(link -> assertThat(link).contains("demographicNo=", "rx2=${rxPopup}"));
+                .hasSize(3).allSatisfy(link -> assertThat(link)
+                        .contains("demographicNo=<carlos:encode", "context=\"uriComponent\"", "rx2=${rxPopup}"));
         assertThat(chooser).contains("name=\"rx2\" value=\"true\"", "window.opener.setSearchedDrug(");
     }
 
