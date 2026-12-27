@@ -36,7 +36,6 @@ import jakarta.xml.ws.Service;
 import jakarta.xml.ws.soap.SOAPBinding;
 import jakarta.xml.ws.soap.SOAPFaultException;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -156,11 +155,11 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
             configureBindingAndConduit(dispatch, endpointUri, pinnedAddrs, credentials, effectiveCap);
 
             SOAPMessage soapResponse = dispatch.invoke(soapRequest);
-            ByteArrayOutputStream respOut = new ByteArrayOutputStream();
-            soapResponse.writeTo(respOut);
+            // BoundedInboundInterceptor already counted the bytes on the wire. Serializing
+            // the envelope again can expand supplementary characters into numeric references.
+            var envelope = soapResponse.getSOAPPart().getEnvelope();
             long durationMs = Math.max(0L, Duration.between(startedAt, clock.instant()).toMillis());
-            return OlisSoapEnvelopeCodec.parseSoap11Response(
-                    respOut.toByteArray(), effectiveCap, 200, durationMs);
+            return OlisSoapEnvelopeCodec.readSoap11Envelope(envelope, 200, durationMs);
         } catch (SOAPFaultException faultEx) {
             long durationMs = Math.max(0L, Duration.between(startedAt, clock.instant()).toMillis());
             String faultCode = extractSanitizedFaultCode(faultEx);

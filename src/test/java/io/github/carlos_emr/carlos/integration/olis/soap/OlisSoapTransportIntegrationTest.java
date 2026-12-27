@@ -58,8 +58,15 @@ class OlisSoapTransportIntegrationTest {
         var server = OlisHl7AndSoapUnitTest.generateEphemeralTestMaterial(Instant.now(), true);
         var certificate = store(client).getCertificate("fake-olis-alias");
         var requests = new ConcurrentLinkedQueue<Request>();
+        // A second serialization can expand each four-byte character into a nine-byte reference.
+        String prefix = "MSH|" + "😀".repeat(32);
+        int padding = LIMIT - envelope(SUCCESS.replace("MSH|fixture", prefix)).length;
+        String payload = prefix + "x".repeat(padding);
+        String exactLimit = SUCCESS.replace("MSH|fixture", payload);
+        assertThat(envelope(exactLimit)).hasSize(LIMIT);
         var replies = new ConcurrentLinkedQueue<>(List.of(
                 new Reply(200, SUCCESS, false),
+                new Reply(200, exactLimit, true),
                 new Reply(500, FAULT, false),
                 new Reply(200, SUCCESS.replace("fixture</h:Payload>", "x".repeat(LIMIT) + "</h:Payload>"), false),
                 new Reply(500, FAULT.replace("fixture fault text", "x".repeat(LIMIT)), true)));
@@ -71,8 +78,7 @@ class OlisSoapTransportIntegrationTest {
                 requests.add(new Request(session.getPeerCertificates()[0], exchange.getRequestHeaders().getFirst("SOAPAction"),
                         exchange.getRequestBody().readAllBytes()));
                 Reply reply = replies.remove();
-                byte[] body = ("<s:Envelope xmlns:s=\"" + SOAP_11_NS + "\" xmlns:h=\"" + HIAL_NS + "\">"
-                        + "<s:Body>" + reply.content() + "</s:Body></s:Envelope>").getBytes(UTF_8);
+                byte[] body = envelope(reply.content());
                 exchange.getResponseHeaders().set("Content-Type", "text/xml; charset=UTF-8");
                 exchange.sendResponseHeaders(reply.status(), reply.chunked() ? 0 : body.length);
                 exchange.getResponseBody().write(body);
@@ -92,6 +98,9 @@ class OlisSoapTransportIntegrationTest {
             assertThat(success.success()).isTrue();
             assertThat(success.serverTransactionId()).isEqualTo("fixture-1");
             assertThat(success.hl7ResponsePayload()).isEqualTo("MSH|fixture");
+            var atLimit = transport.send(QUERY, credentials);
+            assertThat(atLimit.success()).isTrue();
+            assertThat(atLimit.hl7ResponsePayload()).isEqualTo(payload);
             var fault = transport.send(QUERY, credentials);
             assertThat(fault.success()).isFalse();
             assertThat(fault.faultCategory()).isEqualTo("SOAP_FAULT");
@@ -107,11 +116,16 @@ class OlisSoapTransportIntegrationTest {
                 assertThat(rejected.faultCategory()).as(response).isEqualTo("SOAP_FAULT");
                 assertThat(rejected.hl7ResponsePayload()).as(response).isNull();
             }
-            assertThat(requests).hasSize(4);
+            assertThat(requests).hasSize(5);
             for (Request request : requests) verifyRequest(request, certificate);
         } finally {
             https.stop(0);
         }
+    }
+
+    private static byte[] envelope(String content) {
+        return ("<s:Envelope xmlns:s=\"" + SOAP_11_NS + "\" xmlns:h=\"" + HIAL_NS + "\">"
+                + "<s:Header/><s:Body>" + content + "</s:Body></s:Envelope>").getBytes(UTF_8);
     }
 
     private static void verifyRequest(Request request, Certificate certificate) throws Exception {
