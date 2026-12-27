@@ -130,6 +130,17 @@ class EbsTransportPolicyUnitTest {
     }
 
     @Test
+    void shouldReplayAndCloseLargeReplies_withoutAnAttachmentDirectory() throws Exception {
+        var cache = MetroEbsClientBuilder.responseCache(Map.of("attachment-memory-threshold", 1));
+        byte[] bytes = "synthetic".getBytes(StandardCharsets.UTF_8);
+        var replay = cache.read(new ByteArrayInputStream(bytes), -1);
+        try (replay) {
+            assertThat(replay.readAllBytes()).containsExactly(bytes);
+        }
+        assertThatThrownBy(replay::read).isInstanceOf(IOException.class);
+    }
+
+    @Test
     void shouldCloseSpilledReplay_andLeaveConcurrentFilesUntouched() throws Exception {
         var cache = MetroEbsClientBuilder.responseCache(Map.of("attachment-directory", directory.toFile(),
                 "attachment-memory-threshold", "128", EbsEnvelope.RESPONSE_MAX_SIZE, 1024));

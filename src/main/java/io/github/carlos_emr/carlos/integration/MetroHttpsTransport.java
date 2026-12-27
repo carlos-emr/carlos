@@ -15,6 +15,7 @@ import com.sun.xml.ws.api.pipe.TubeCloner;
 import com.sun.xml.ws.api.server.Container;
 import com.sun.xml.ws.transport.http.client.HttpClientTransport;
 import com.sun.xml.ws.transport.http.client.HttpTransportPipe;
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import jakarta.xml.ws.Service;
 import jakarta.xml.ws.WebServiceException;
 
@@ -174,7 +175,7 @@ public class MetroHttpsTransport extends Container {
                     long size = prefix.length;
                     if (size > limit) throw new LimitExceeded();
                     if (size > bufferSize) {
-                        spill = directory == null ? Files.createTempFile("ebs-", ".tmp")
+                        spill = directory == null ? PathValidationUtils.createSecureTempFile("ebs-", ".tmp").toPath()
                                 : Files.createTempFile(directory, "ebs-", ".tmp");
                         try (var file = Files.newOutputStream(spill)) {
                             file.write(prefix);
