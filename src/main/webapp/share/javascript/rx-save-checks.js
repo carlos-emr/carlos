@@ -12,6 +12,8 @@
 
     function create(form, notice, refreshInteractions, refreshAllergy) {
         let waiting = false;
+        const saveButtons = ['saveButton', 'saveOnlyButton']
+            .map(id => form.ownerDocument.getElementById(id)).filter(Boolean);
         let attempt = 0;
         let timedOut = null;
         let retryDraft = null;
@@ -25,6 +27,13 @@
             pendingRemovals++;
             return () => { pendingRemovals--; };
         };
+
+        // A second click cannot switch between Save and Save & Print during a check.
+        // Show the chosen action and make both controls unavailable until it settles.
+        function setWaiting(value) {
+            waiting = value;
+            for (const button of saveButtons) button.disabled = value;
+        }
 
         function message(state) {
             notice.dataset.state = state;
@@ -123,8 +132,10 @@
             }
             const draft = snapshot();
 
-            waiting = true;
+            const selected = form.ownerDocument.activeElement;
             message('waiting');
+            if (saveButtons.includes(selected)) notice.textContent = selected.value + ' — ' + notice.textContent;
+            setWaiting(true);
             const observer = new MutationObserver(records => {
                 // Include checks started after Save, even if a pending/settled pair
                 // was delivered together in a single observer batch.
@@ -159,7 +170,7 @@
                 const changed = snapshot() !== draft || checks.some(check => !form.contains(check));
                 if (expired && remaining.length && !changed) {
                     // Keep watching for a late warning but never auto-save after a timeout.
-                    waiting = false;
+                    setWaiting(false);
                     timedOut = {observer, hasNewWarning, prior};
                     retryDraft = draft;
                     return message('timeout');
@@ -167,7 +178,7 @@
                 observer.disconnect();
                 clearTimeout(timer);
                 const resume = waiting;
-                waiting = false;
+                setWaiting(false);
                 if (changed) {
                     timedOut = null;
                     return message('changed');

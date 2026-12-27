@@ -221,12 +221,16 @@ async function workflow(s) {
         h.assert((await pending.innerText()).includes('Checking interactions'), 'No visible slow-check notice');
         await rx.locator('#saveOnlyButton').click();
         await rx.locator('#rxSaveStatus[data-state="waiting"]').waitFor();
+        h.assert(await rx.locator('#saveButton').isDisabled() && await rx.locator('#saveOnlyButton').isDisabled(),
+          'Both save actions must be disabled during the pending check');
         h.assert(saves === 0, 'Save sent a request while the interaction check was pending');
       } finally {
         release();
       }
     });
     await rx.locator('#rxSaveStatus[data-state="review"]').waitFor();
+    h.assert(await rx.locator('#saveButton').isEnabled() && await rx.locator('#saveOnlyButton').isEnabled(),
+      'Both save actions must be available after pausing for review');
     h.assert(saves === 0 && sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient}`) === '1',
       'Save did not pause for review of the newly reported interaction');
     h.assert(body.status === 'checked', `Unexpected check: ${JSON.stringify(body)}`);
