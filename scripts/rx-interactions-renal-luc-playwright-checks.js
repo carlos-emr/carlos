@@ -45,6 +45,29 @@ function formularyLuCodes(din) {
   return [...groups[groups.length - 1].matchAll(/<lccNote[^>]*reasonForUseId="([^"]+)"/g)].map(match => match[1]);
 }
 
+// Check the CARLOS Rx card independently of which Rx module this provider uses.
+// Render its actual collapsed panel and result container without evaluating JSPs.
+async function checkCarlosRxLimitedUse(context) {
+  const card = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/carlosrx/prescribe.jsp'), 'utf8');
+  const start = card.indexOf('<div id="rx_more_');
+  const end = card.indexOf('</fieldset>', start);
+  h.assert(start >= 0 && end > start, 'Missing CARLOS Rx card details');
+  const fragment = card.slice(start, end).replace(/<%[\s\S]*?%>/g, '').replaceAll('${rxRowId}', '42');
+  const page = await context.newPage();
+  try {
+    // Only the div hierarchy affects whether the lookup is inside the hidden panel.
+    await page.setContent(fragment.match(/<\/?div\b[^>]*>/g).join(''));
+    h.assert(await page.locator('#rx_more_42').isHidden(), 'Card details should start collapsed');
+    const panel = page.locator('#luc_42');
+    for (const result of ['Limited Use Codes', 'Lookup failed']) {
+      await panel.evaluate((node, text) => { node.textContent = text; }, result);
+      h.assert(await panel.isVisible(), `CARLOS Rx hides ${result} until More is expanded`);
+    }
+  } finally {
+    await page.close();
+  }
+}
+
 async function workflow(s) {
   const { sql, patient, provider } = s;
   const predicate = `provider_no=${h.sqlString(provider)} AND name='rxInteractionWarningLevel'`;
@@ -129,6 +152,7 @@ async function workflow(s) {
   });
 
   await s.step('staging an ODB limited-use product lists exactly the formulary\'s LU codes for its DIN', async () => {
+    await checkCarlosRxLimitedUse(s.schedule.context());
     const expected = formularyLuCodes(LIMITED_USE.din);
     let card;
     const [lookup] = await Promise.all([

@@ -610,6 +610,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
                 <% } %>
 
                 </div>
+       </div>
     <div id="luc_${rxRowId}"></div>
                <oscar:oscarPropertiesCheck property="RENAL_DOSING_DS" value="yes">
                 <script type="text/javascript">getRenalDosingInformation('renalDosing_${rxRowId}','<carlos:encode value='<%= rx.getAtcCode() %>' context="javaScriptBlock"/>');</script>
