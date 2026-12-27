@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/xml/SoapMediaType.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 19,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "5da0abe3c6a7d6335af37844852202a5e6e987e2"
+  },
+  "evidenceSha256": "3b2de2cff70de8fde13c04a252ae24f7828f0eed9c7911edaffe97a424e9f2f3"
+}

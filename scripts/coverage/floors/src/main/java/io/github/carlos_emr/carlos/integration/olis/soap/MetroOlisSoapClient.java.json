@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/MetroOlisSoapClient.java",
   "kind": "floor",
   "floor": {
-    "lines": 62.311557788944725,
-    "instructions": 63.38185890257559,
-    "branches": 31.944444444444443,
-    "executableLines": 199,
-    "sourceBlob": "f667802a2cc2eae9e6f33e79e2471b9dfb8f5aed"
+    "executableLines": 210,
+    "lines": 69.52380952380952,
+    "instructions": 68.82168925964547,
+    "branches": 44.44444444444444,
+    "sourceBlob": "7930164a111356862f29225f1834b101e8becdcb"
   },
-  "evidenceSha256": "85490713fbf19618c10e5552418ba73cad6e9709ffb898265d736671cf99907e"
+  "evidenceSha256": "3b2de2cff70de8fde13c04a252ae24f7828f0eed9c7911edaffe97a424e9f2f3"
 }
