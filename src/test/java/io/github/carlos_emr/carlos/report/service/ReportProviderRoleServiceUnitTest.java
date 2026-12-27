@@ -74,4 +74,87 @@ class ReportProviderRoleServiceUnitTest {
         assertThatThrownBy(()->service.add(user,Map.of("0","doctor"))).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(roles);
     }
+
+    @Test void shouldRevokeSmartAndOntarioOneIdGrants_whenClinicalRolesChange() {
+        allow();
+        when(user.getLoggedInProviderNo()).thenReturn("999990");
+        var smartRevocation = mock(io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
+        var oneIdLifecycle = mock(io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService.class);
+        service.setSmartGrantRevocationCollaborator(smartRevocation);
+        service.setOneIdLifecycleInvalidationService(oneIdLifecycle);
+        service.setSmartFeatureAvailability(
+                new io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability(() -> "ON"));
+
+        Secuserrole clinical = new Secuserrole();
+        clinical.setId(1);
+        clinical.setRoleName("nurse");
+        when(roles.findByProviderNo("999998")).thenReturn(List.of(clinical));
+
+        service.update(user, "999998", "doctor");
+        verify(smartRevocation).revokeByProviderNo("999998", "PROVIDER_OR_ROLE_CHANGED");
+        verify(oneIdLifecycle).onProviderOrRoleChanged("999998", "999990", null);
+
+        when(providers.getProvider("999997")).thenReturn(new Provider());
+        when(roles.findByProviderNo("999997")).thenReturn(List.of());
+        service.add(user, Map.of("999997", "resident"));
+        verify(smartRevocation).revokeByProviderNo("999997", "PROVIDER_OR_ROLE_CHANGED");
+        verify(oneIdLifecycle).onProviderOrRoleChanged("999997", "999990", null);
+    }
+
+    @Test void shouldSkipOneIdRevocationOutsideOntario_whenClinicalRolesChange() {
+        allow();
+        var smartRevocation = mock(io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
+        var oneIdLifecycle = mock(io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService.class);
+        service.setSmartGrantRevocationCollaborator(smartRevocation);
+        service.setOneIdLifecycleInvalidationService(oneIdLifecycle);
+        service.setSmartFeatureAvailability(
+                new io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability(() -> "BC"));
+
+        Secuserrole clinical = new Secuserrole();
+        clinical.setId(1);
+        clinical.setRoleName("nurse");
+        when(roles.findByProviderNo("999998")).thenReturn(List.of(clinical));
+
+        service.update(user, "999998", "doctor");
+        verify(smartRevocation).revokeByProviderNo("999998", "PROVIDER_OR_ROLE_CHANGED");
+        verifyNoInteractions(oneIdLifecycle);
+    }
+
+    @Test void shouldResolveRevocationCollaboratorsViaObjectProviders_whenDirectBeansUnset() {
+        allow();
+        when(user.getLoggedInProviderNo()).thenReturn("999990");
+        var smartRevocation = mock(io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
+        var oneIdLifecycle = mock(io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService.class);
+        @SuppressWarnings("unchecked")
+        org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> smartProvider =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        @SuppressWarnings("unchecked")
+        org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService> oneIdProvider =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        @SuppressWarnings("unchecked")
+        org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability> availProvider =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        when(smartProvider.getIfAvailable()).thenReturn(smartRevocation);
+        when(oneIdProvider.getIfAvailable()).thenReturn(oneIdLifecycle);
+        when(availProvider.getIfAvailable()).thenReturn(
+                new io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability(() -> "ON"));
+
+        service.setSmartRevocationProvider(smartProvider);
+        service.setOneIdLifecycleProvider(oneIdProvider);
+        service.setAvailabilityProvider(availProvider);
+
+        Secuserrole clinical = new Secuserrole();
+        clinical.setId(1);
+        clinical.setRoleName("nurse");
+        when(roles.findByProviderNo("999998")).thenReturn(List.of(clinical));
+
+        service.update(user, "999998", "doctor");
+        verify(smartRevocation).revokeByProviderNo("999998", "PROVIDER_OR_ROLE_CHANGED");
+        verify(oneIdLifecycle).onProviderOrRoleChanged("999998", "999990", null);
+
+        // When Ontario is active but OneIdLifecycleInvalidationService is unavailable, still succeeds cleanly.
+        when(oneIdProvider.getIfAvailable()).thenReturn(null);
+        service.update(user, "999998", "resident");
+        verify(smartRevocation, times(2)).revokeByProviderNo("999998", "PROVIDER_OR_ROLE_CHANGED");
+    }
 }

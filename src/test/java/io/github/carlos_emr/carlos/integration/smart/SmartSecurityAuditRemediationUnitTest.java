@@ -227,6 +227,21 @@ class SmartSecurityAuditRemediationUnitTest {
             link.setStatus("A");
             return List.of(link);
         });
+        when(links.findDemographicLinksByDocumentNos(any())).thenAnswer(call -> {
+            @SuppressWarnings("unchecked")
+            List<Integer> ids = call.getArgument(0, List.class);
+            if (ids == null) {
+                return List.of();
+            }
+            List<CtlDocument> out = new ArrayList<>();
+            for (Integer id : ids) {
+                CtlDocument link = new CtlDocument();
+                link.setId(new CtlDocumentPK("demographic", 1001, id));
+                link.setStatus("A");
+                out.add(link);
+            }
+            return out;
+        });
         var rest = new FhirR4RestService(new FhirR4ResourcePolicy(new SmartFeatureAvailability(() -> "BC")),
                 mock(DemographicDao.class), mock(ProviderDao.class), docs, links, mock(ClinicDAO.class), sec, null);
         rest.setPatientLabRoutingDao(mock(PatientLabRoutingDao.class));
@@ -267,6 +282,23 @@ class SmartSecurityAuditRemediationUnitTest {
         // The newest 2,000 candidates have no active ownership link. Only document 1 remains eligible.
         when(links.findByDocumentNoAndModule(org.mockito.ArgumentMatchers.intThat(id -> id > 1), eq("demographic")))
                 .thenReturn(List.of());
+        when(links.findDemographicLinksByDocumentNos(any())).thenAnswer(call -> {
+            @SuppressWarnings("unchecked")
+            List<Integer> ids = call.getArgument(0, List.class);
+            if (ids == null) {
+                return List.of();
+            }
+            List<CtlDocument> out = new ArrayList<>();
+            for (Integer id : ids) {
+                if (id != null && id == 1) {
+                    CtlDocument link = new CtlDocument();
+                    link.setId(new CtlDocumentPK("demographic", 1001, 1));
+                    link.setStatus("A");
+                    out.add(link);
+                }
+            }
+            return out;
+        });
         var empty = rest.searchResources(principal, "DocumentReference",
                 Map.of("patient", "Patient/1001", "_count", "1"), BASE_FHIR_URL, "sparse", true);
         assertThat(empty.getEntry()).isEmpty();
@@ -310,13 +342,27 @@ class SmartSecurityAuditRemediationUnitTest {
         Document deletedLinkDoc = buildDoc(105, "lab", "FAKE Deleted Link", 'A', false, null);
         Document crossRoutedDoc = buildDoc(106, "lab", "FAKE Cross Routed", 'A', false, null);
 
+        Map<Integer, CtlDocument> linkByDoc = new java.util.HashMap<>();
         for (Document d : List.of(labDoc, consultDoc, restrictedDoc, queuedDoc, deletedLinkDoc, crossRoutedDoc)) {
             when(docDao.getDocument(String.valueOf(d.getDocumentNo()))).thenReturn(d);
             CtlDocument link = new CtlDocument();
             link.setId(new CtlDocumentPK("demographic", 1001, d.getDocumentNo()));
             link.setStatus(d.getDocumentNo() == 105 ? "D" : "A");
+            linkByDoc.put(d.getDocumentNo(), link);
             when(ctlDao.findByDocumentNoAndModule(d.getDocumentNo(), "demographic")).thenReturn(List.of(link));
         }
+        when(ctlDao.findDemographicLinksByDocumentNos(any())).thenAnswer(call -> {
+            @SuppressWarnings("unchecked")
+            List<Integer> ids = call.getArgument(0, List.class);
+            List<CtlDocument> out = new ArrayList<>();
+            for (Integer id : ids) {
+                CtlDocument found = linkByDoc.get(id);
+                if (found != null) {
+                    out.add(found);
+                }
+            }
+            return out;
+        });
         when(docDao.findActiveByDemographicId(eq(1001), org.mockito.ArgumentMatchers.isNull(), anyInt()))
                 .thenReturn(List.of(labDoc, consultDoc, restrictedDoc, queuedDoc, crossRoutedDoc));
         when(docDao.findActiveByDemographicId(eq(1001), eq(106), anyInt()))
@@ -329,9 +375,15 @@ class SmartSecurityAuditRemediationUnitTest {
 
         // Active inbox queue 7 on doc 104 without _queue.7 r
         QueueDocumentLink activeQueue = new QueueDocumentLink();
+        activeQueue.setDocId(104);
         activeQueue.setQueueId(7);
         activeQueue.setStatus("A");
         when(queueDao.getQueueFromDocument(104)).thenReturn(List.of(activeQueue));
+        when(queueDao.findQueueLinksByDocumentIds(any())).thenAnswer(call -> {
+            @SuppressWarnings("unchecked")
+            List<Integer> ids = call.getArgument(0, List.class);
+            return ids.contains(104) ? List.of(activeQueue) : List.of();
+        });
 
         // PatientLabRouting DOC route also links doc 106 to patient 2002 (multi-patient/unauthorized)
         PatientLabRouting crossRoute = new PatientLabRouting();
@@ -339,6 +391,11 @@ class SmartSecurityAuditRemediationUnitTest {
         crossRoute.setLabNo(106);
         crossRoute.setLabType("DOC");
         when(plrDao.findByLabNoAndLabType(106, "DOC")).thenReturn(List.of(crossRoute));
+        when(plrDao.findDocRoutesByDocumentNos(any())).thenAnswer(call -> {
+            @SuppressWarnings("unchecked")
+            List<Integer> ids = call.getArgument(0, List.class);
+            return ids.contains(106) ? List.of(crossRoute) : List.of();
+        });
 
         FhirR4RestService rest = new FhirR4RestService(
                 policy, mock(DemographicDao.class), mock(ProviderDao.class), docDao, ctlDao,
@@ -710,7 +767,7 @@ class SmartSecurityAuditRemediationUnitTest {
         Demographic demo2002 = buildDemo(2002, "FAKE-Two", "9992223333", "BC", "AC");
         Demographic demo3003 = buildDemo(3003, "FAKE-Three", "9993334444", "BC", "AC");
         when(demoDao.getDemographicById(2002)).thenReturn(demo2002);
-        when(demoDao.searchDemographicByName(eq("FAKE"), anyInt(), anyInt(), isNull(), eq(true)))
+        when(demoDao.searchDemographicByName(eq("FAKE"), eq(200), eq(0), eq("demographic_no"), isNull(), eq(true)))
                 .thenReturn(List.of(demo2002, demo3003));
 
         ClinicDAO clinicDao = mock(ClinicDAO.class);
@@ -719,6 +776,7 @@ class SmartSecurityAuditRemediationUnitTest {
         when(clinicDao.getClinic()).thenReturn(clinic);
 
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
+        when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("2002"))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(2002))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("3003"))).thenReturn(true);
@@ -892,10 +950,10 @@ class SmartSecurityAuditRemediationUnitTest {
                 mock(SmartPlatformConfigDao.class), mock(SmartClientDao.class), keyDao, envelope,
                 new SmartOriginValidator(), sec, mock(SmartAuditService.class), FIXED_CLOCK);
 
-        // M-1: rotating key marks prior keys retired.
+        // M-1: rotating key marks prior keys retired with actor attribution.
         SmartSigningKey created = adminSvc.rotateSigningKey(admin, "ES384");
         verify(keyDao).persist(created);
-        verify(keyDao).markRetiredExcept(created.getKid(), NOW);
+        verify(keyDao).markRetiredExcept(created.getKid(), "999998", NOW);
 
         // M-1: emergency deactivation deactivates key immediately; unknown kid -> 404.
         adminSvc.deactivateSigningKey(admin, "FAKE-compromised-kid");
@@ -904,12 +962,13 @@ class SmartSecurityAuditRemediationUnitTest {
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(404));
 
-        // M-1: RotateSmartSigningKey2Action supports deactivateKid and maps errors to 4xx (not 500).
+        // M-1: RotateSmartSigningKey2Action supports explicit actionMode=deactivate and maps errors to 4xx (not 500).
         MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/admin/smart/rotateKey");
         req.setContextPath("/carlos");
         req.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
         MockHttpServletResponse resp = new MockHttpServletResponse();
         RotateSmartSigningKey2Action action = new RotateSmartSigningKey2Action(sec, adminSvc);
+        action.setActionMode("deactivate");
         action.setDeactivateKid("FAKE-compromised-kid");
         try {
             ActionContext.of().bind();
@@ -922,6 +981,7 @@ class SmartSecurityAuditRemediationUnitTest {
             MockHttpServletResponse badResp = new MockHttpServletResponse();
             ServletActionContext.setResponse(badResp);
             RotateSmartSigningKey2Action badAction = new RotateSmartSigningKey2Action(sec, adminSvc);
+            badAction.setActionMode("deactivate");
             badAction.setDeactivateKid("FAKE-unknown-kid");
             badAction.execute();
             assertThat(badResp.getStatus()).isEqualTo(404);
@@ -1268,7 +1328,7 @@ class SmartSecurityAuditRemediationUnitTest {
         Demographic mergedDemo = buildDemo(1002, "FAKE-Smith", "9991112223", "BC", "AC");
         Demographic outOfDomainDemo = buildDemo(1003, "FAKE-Smith", "9991112224", "BC", "AC");
         when(demoDao.getDemographicById(1002)).thenReturn(mergedDemo);
-        when(demoDao.searchDemographicByName(eq("FAKE-Smith"), anyInt(), anyInt(), isNull(), eq(true)))
+        when(demoDao.searchDemographicByName(eq("FAKE-Smith"), eq(200), eq(0), eq("demographic_no"), isNull(), eq(true)))
                 .thenReturn(List.of(activeDemo, mergedDemo, outOfDomainDemo));
 
         DemographicMergedDao mergedDao = mock(DemographicMergedDao.class);
@@ -1281,6 +1341,7 @@ class SmartSecurityAuditRemediationUnitTest {
         when(mergedDao.findCurrentByDemographicNo(1003)).thenReturn(List.of());
 
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
+        when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
         for (int id : List.of(1001, 1002, 1003)) {
             when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq(String.valueOf(id)))).thenReturn(true);
             when(sec.isAllowedAccessToPatientRecord(any(), eq(id))).thenReturn(true);
@@ -1322,7 +1383,7 @@ class SmartSecurityAuditRemediationUnitTest {
             props.setProperty("program_domain.show_echart", "false");
             Bundle results = rest.searchResources(
                     userPrincipal, "Patient", Map.of("family", "FAKE-Smith"), BASE_FHIR_URL, "corr-m5-ok");
-            verify(demoDao).searchDemographicByName(eq("FAKE-Smith"), eq(50), eq(0), isNull(), eq(true));
+            verify(demoDao).searchDemographicByName(eq("FAKE-Smith"), eq(200), eq(0), eq("demographic_no"), isNull(), eq(true));
             assertThat(results.getEntry())
                     .extracting(e -> e.getResource().getIdElement().getIdPart())
                     .doesNotContain("1002", "1003")

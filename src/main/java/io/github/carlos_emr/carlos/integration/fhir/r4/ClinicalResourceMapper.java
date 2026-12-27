@@ -87,10 +87,39 @@ public final class ClinicalResourceMapper {
                 default -> patient.setGender(Enumerations.AdministrativeGender.UNKNOWN);
             }
         }
-        if (demo.getBirthDay() != null) {
-            patient.setBirthDate(demo.getBirthDay().getTime());
-        }
+        parseStrictBirthDate(demo).ifPresent(dob -> patient.getBirthDateElement().setValueAsString(dob.toString()));
         return patient;
+    }
+
+    /**
+     * Strictly parses a legacy {@link Demographic}'s string birth date components into an ISO
+     * {@link java.time.LocalDate}, returning empty rather than throwing or leniently rolling over
+     * malformed dates (such as {@code 0000-00-00} or month {@code 99}).
+     *
+     * @param demo Demographic CARLOS patient entity
+     * @return Optional&lt;LocalDate&gt; validated calendar birth date
+     */
+    static Optional<java.time.LocalDate> parseStrictBirthDate(Demographic demo) {
+        if (demo == null) {
+            return Optional.empty();
+        }
+        String y = demo.getYearOfBirth();
+        String m = demo.getMonthOfBirth();
+        String d = demo.getDateOfBirth();
+        if (y == null || m == null || d == null || y.isBlank() || m.isBlank() || d.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            int year = Integer.parseInt(y.trim());
+            int month = Integer.parseInt(m.trim());
+            int day = Integer.parseInt(d.trim());
+            if (year < 1800 || year > 2200) {
+                return Optional.empty();
+            }
+            return Optional.of(java.time.LocalDate.of(year, month, day));
+        } catch (NumberFormatException | java.time.DateTimeException ignored) {
+            return Optional.empty();
+        }
     }
 
     /**
@@ -179,8 +208,9 @@ public final class ClinicalResourceMapper {
             dr.setDate(doc.getObservationdate());
         }
         var content = dr.addContent();
+        String contentType = doc.getContenttype();
         content.getAttachment().setContentType(
-                doc.getContenttype() != null ? doc.getContenttype() : "application/pdf");
+                (contentType != null && !contentType.isBlank()) ? contentType.trim() : "application/pdf");
         if (doc.getDocfilename() != null) {
             content.getAttachment().setTitle(doc.getDocfilename());
         }

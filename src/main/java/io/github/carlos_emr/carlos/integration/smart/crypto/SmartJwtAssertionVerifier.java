@@ -384,6 +384,11 @@ public class SmartJwtAssertionVerifier {
             if (candidate.getKeyUse() != null && !com.nimbusds.jose.jwk.KeyUse.SIGNATURE.equals(candidate.getKeyUse())) {
                 continue;
             }
+            if (candidate.getKeyOperations() != null
+                    && !candidate.getKeyOperations().isEmpty()
+                    && !candidate.getKeyOperations().contains(com.nimbusds.jose.jwk.KeyOperation.VERIFY)) {
+                continue;
+            }
             if (candidate.getAlgorithm() != null && !alg.getName().equals(candidate.getAlgorithm().getName())) {
                 continue;
             }
@@ -475,6 +480,10 @@ public class SmartJwtAssertionVerifier {
             throws IOException {
         if (response.getCode() != 200) {
             // HttpClient otherwise drains an unbounded error response on handler return.
+            request.cancel();
+            return null;
+        }
+        if (System.nanoTime() > deadlineNanos) {
             request.cancel();
             return null;
         }

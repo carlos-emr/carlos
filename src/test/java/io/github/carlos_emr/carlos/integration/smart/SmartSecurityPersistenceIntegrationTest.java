@@ -30,11 +30,13 @@ import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuditLogDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartJtiReplayDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartSigningKeyDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartAuditLog;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartAuthorization;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartJtiReplay;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartLaunchContext;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartSigningKey;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
@@ -45,6 +47,7 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -89,6 +92,7 @@ class SmartSecurityPersistenceIntegrationTest {
     private EntityManager em2;
     private SmartAuthorizationDao authDao1;
     private SmartAuthorizationDao authDao2;
+    private SmartPlatformConfigDao configDao;
     private SmartSigningKeyDao signingKeyDao;
     private SmartJtiReplayDao jtiReplayDao;
     private SmartLaunchContextDao launchContextDao;
@@ -103,6 +107,7 @@ class SmartSecurityPersistenceIntegrationTest {
         Configuration cfg = new Configuration()
                 .addAnnotatedClass(SmartAuditLog.class)
                 .addAnnotatedClass(SmartAuthorization.class)
+                .addAnnotatedClass(SmartPlatformConfig.class)
                 .addAnnotatedClass(SmartSigningKey.class)
                 .addAnnotatedClass(SmartJtiReplay.class)
                 .addAnnotatedClass(SmartLaunchContext.class)
@@ -116,6 +121,7 @@ class SmartSecurityPersistenceIntegrationTest {
 
         authDao1 = wireDao(new SmartAuthorizationDao(), em1);
         authDao2 = wireDao(new SmartAuthorizationDao(), em2);
+        configDao = wireDao(new SmartPlatformConfigDao(), em1);
         signingKeyDao = wireDao(new SmartSigningKeyDao(), em1);
         jtiReplayDao = wireDao(new SmartJtiReplayDao(), em1);
         launchContextDao = wireDao(new SmartLaunchContextDao(), em1);
@@ -531,6 +537,44 @@ class SmartSecurityPersistenceIntegrationTest {
         assertThatThrownBy(() -> inTx(em1, () ->
                 jtiReplayDao.recordIfFresh("FAKE-client", "FAKE-jti-hash-2", T0.plusSeconds(300), T0)))
                 .isInstanceOf(PersistenceException.class);
+    }
+
+    @Test
+    void shouldLockConfigSingletonForReadAndRejectBlankSigningKeyIds_onSmartDaos() {
+        assertThat(inTx(em1, () -> configDao.findSingletonForReadLock())).isEmpty();
+        assertThat(inTx(em1, () -> configDao.findSingletonForUpdate())).isEmpty();
+
+        SmartPlatformConfig initial = new SmartPlatformConfig();
+        initial.setSmartEnabled(true);
+        initial.setFhirBaseUrl("https://clinic.example.test/carlos/fhir/r4");
+        initial.setAccessTokenTtlSeconds(900);
+        initial.setRefreshTokenTtlSeconds(3600);
+        initial.setLastUpdateUser("999998");
+        initial.setLastUpdateDate(T0);
+
+        SmartPlatformConfig inserted = inTx(em1, () -> configDao.saveOrUpdate(initial));
+        assertThat(inserted.getId()).isEqualTo(SmartPlatformConfig.SINGLETON_ID);
+
+        Optional<SmartPlatformConfig> readLocked = inTx(em1, () -> configDao.findSingletonForReadLock());
+        assertThat(readLocked).isPresent();
+        assertThat(readLocked.get().getFhirBaseUrl()).isEqualTo("https://clinic.example.test/carlos/fhir/r4");
+
+        SmartPlatformConfig updated = new SmartPlatformConfig();
+        updated.setSmartEnabled(false);
+        updated.setFhirBaseUrl("https://clinic.example.test/carlos/fhir/r4");
+        updated.setAccessTokenTtlSeconds(600);
+        updated.setRefreshTokenTtlSeconds(1800);
+        updated.setLastUpdateUser("999998");
+        updated.setLastUpdateDate(T0.plusSeconds(10));
+        SmartPlatformConfig merged = inTx(em1, () -> configDao.saveOrUpdate(updated));
+        assertThat(merged.isSmartEnabled()).isFalse();
+        assertThat(inTx(em1, () -> configDao.findSingletonForUpdate())).isPresent();
+
+        // Blank/null signing key IDs fail closed without mutating rows.
+        assertThat(signingKeyDao.findByKid(null)).isEmpty();
+        assertThat(signingKeyDao.findByKid("   ")).isEmpty();
+        assertThat(inTx(em1, () -> signingKeyDao.markRetiredExcept(null, "999998", T0))).isZero();
+        assertThat(inTx(em1, () -> signingKeyDao.markRetiredExcept("   ", "999998", T0))).isZero();
     }
 
     private static <T> T wireDao(T dao, EntityManager em) {

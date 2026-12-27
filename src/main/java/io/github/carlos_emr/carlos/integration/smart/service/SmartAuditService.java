@@ -125,6 +125,38 @@ public class SmartAuditService {
     }
 
     /**
+     * Writes one PHIPA audit event inside the caller's active transaction (or starts a single
+     * transaction if none is active) so state-change audits commit/roll back atomically with the
+     * enclosing business transaction and never consume a second database pool connection.
+     *
+     * @param providerNo    String optional clinician provider_no
+     * @param demographicNo Integer optional internal demographic_no
+     * @param operation     String fixed operation token
+     * @param actorRole     String optional actor role token
+     * @param clientId      String optional OAuth client_id
+     * @param outcome       String fixed outcome token
+     * @param correlationId String request correlation id (generated if blank)
+     * @param errorCategory String optional fixed error code token
+     * @return String correlation id recorded
+     */
+    @Transactional(propagation = Propagation.REQUIRED)
+    public String recordInTransaction(
+            String providerNo,
+            Integer demographicNo,
+            String operation,
+            String actorRole,
+            String clientId,
+            String outcome,
+            String correlationId,
+            String errorCategory) {
+        SmartAuditLog row = buildAuditRow(
+                clock.instant(), providerNo, demographicNo, operation, actorRole, clientId, outcome,
+                correlationId, errorCategory);
+        auditLogDao.persist(row);
+        return row.getCorrelationId();
+    }
+
+    /**
      * Writes a batch of PHIPA audit events in a single independent {@code REQUIRES_NEW} transaction
      * so multi-patient searches commit atomically without opening one transaction per patient row.
      *
@@ -168,6 +200,7 @@ public class SmartAuditService {
                 : truncate(correlationId.trim(), 64);
         SmartAuditLog row = new SmartAuditLog();
         row.setCreatedAt(now);
+        row.setLastUpdateDate(now);
         row.setProviderNo(truncate(providerNo, 16));
         row.setLastUpdateUser(providerNo == null || providerNo.isBlank() ? "SYSTEM" : row.getProviderNo());
         row.setDemographicNo(demographicNo);

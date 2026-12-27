@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.launch.web;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchRequest;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
@@ -55,12 +56,16 @@ public class EConsultResume2Action extends ActionSupport {
     private static final long serialVersionUID = 1L;
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient ContextualLaunchService contextualLaunchService;
+    private final transient SmartFeatureAvailability availability;
+    private final transient boolean resolveLaunchLazily;
+    private transient ContextualLaunchService contextualLaunchService;
 
-    /** Default Struts/Spring constructor resolving beans lazily via {@link SpringUtils}. */
+    /** Default Struts/Spring constructor resolving Ontario launch beans lazily only when Ontario is active. */
     public EConsultResume2Action() {
         this.securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-        this.contextualLaunchService = SpringUtils.getBean(ContextualLaunchService.class);
+        SmartFeatureAvailability resolvedAvailability = resolveOptionalBean(SmartFeatureAvailability.class);
+        this.availability = resolvedAvailability != null ? resolvedAvailability : new SmartFeatureAvailability();
+        this.resolveLaunchLazily = true;
     }
 
     /**
@@ -72,8 +77,24 @@ public class EConsultResume2Action extends ActionSupport {
     public EConsultResume2Action(
             SecurityInfoManager securityInfoManager,
             ContextualLaunchService contextualLaunchService) {
+        this(securityInfoManager, contextualLaunchService, null);
+    }
+
+    /**
+     * Injectable constructor allowing explicit billing-region isolation testing.
+     *
+     * @param securityInfoManager     SecurityInfoManager RBAC privilege evaluator
+     * @param contextualLaunchService ContextualLaunchService OntarioMD contextual launch coordinator
+     * @param availability            SmartFeatureAvailability optional billing-region availability guard
+     */
+    public EConsultResume2Action(
+            SecurityInfoManager securityInfoManager,
+            ContextualLaunchService contextualLaunchService,
+            SmartFeatureAvailability availability) {
         this.securityInfoManager = securityInfoManager;
         this.contextualLaunchService = contextualLaunchService;
+        this.availability = availability;
+        this.resolveLaunchLazily = false;
     }
 
     @Override
@@ -92,7 +113,12 @@ public class EConsultResume2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        if (!contextualLaunchService.isEnabled()) {
+        if (availability != null && !availability.isOntarioBillingRegion()) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+        ContextualLaunchService launchService = resolveContextualLaunchService();
+        if (launchService == null || !launchService.isEnabled()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
@@ -107,10 +133,10 @@ public class EConsultResume2Action extends ActionSupport {
         request.setAttribute("econsultResumeLocale", locale);
 
         Optional<ContextualLaunchRequest> pendingOpt =
-                contextualLaunchService.readPendingResumeRequest(request, correlationId);
+                launchService.readPendingResumeRequest(request, correlationId);
         if (pendingOpt.isPresent()) {
             ContextualLaunchResult result =
-                    contextualLaunchService.prepareLaunch(request, loggedInInfo, pendingOpt.get());
+                    launchService.prepareLaunch(request, loggedInInfo, pendingOpt.get());
             request.setAttribute("econsultResumeStatus", result.status().name());
             if (result.status() == ContextualLaunchResult.Status.READY) {
                 request.setAttribute("econsultLaunchUrl", result.launchUrl());
@@ -127,5 +153,20 @@ public class EConsultResume2Action extends ActionSupport {
             request.setAttribute("econsultResumeStatus", "CONNECTED");
         }
         return SUCCESS;
+    }
+
+    private ContextualLaunchService resolveContextualLaunchService() {
+        if (contextualLaunchService == null && resolveLaunchLazily) {
+            contextualLaunchService = resolveOptionalBean(ContextualLaunchService.class);
+        }
+        return contextualLaunchService;
+    }
+
+    private static <T> T resolveOptionalBean(Class<T> type) {
+        try {
+            return SpringUtils.getBean(type);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 }

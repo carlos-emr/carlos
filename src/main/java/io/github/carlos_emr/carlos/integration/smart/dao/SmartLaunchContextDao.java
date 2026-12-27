@@ -240,7 +240,7 @@ public class SmartLaunchContextDao extends AbstractDaoImpl<SmartLaunchContext> {
             return 0;
         }
         List<Long> ids = entityManager.createQuery(
-                "SELECT l.id FROM SmartLaunchContext l WHERE l.expiresAt < :cutoff ORDER BY l.id ASC",
+                "SELECT l.id FROM SmartLaunchContext l WHERE l.expiresAt < :cutoff ORDER BY l.expiresAt ASC, l.id ASC",
                 Long.class)
                 .setParameter("cutoff", cutoff)
                 .setMaxResults(batchSize)

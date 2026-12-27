@@ -389,18 +389,37 @@ class Pr7562SecurityRemediationUnitTest {
         ECKey unknownKey = new ECKeyGenerator(Curve.P_384).keyID("FAKE-unknown-kid").generate();
         String goodJwksJson = new JWKSet(validKey.toPublicJWK()).toString();
         AtomicBoolean failRemote = new AtomicBoolean(false);
+        java.util.concurrent.atomic.AtomicInteger fetchCount = new java.util.concurrent.atomic.AtomicInteger(0);
+        java.util.concurrent.atomic.AtomicReference<Instant> nowRef = new java.util.concurrent.atomic.AtomicReference<>(NOW);
+        Clock mutableClock = new Clock() {
+            @Override
+            public java.time.ZoneId getZone() {
+                return ZoneOffset.UTC;
+            }
+
+            @Override
+            public Clock withZone(java.time.ZoneId zone) {
+                return this;
+            }
+
+            @Override
+            public Instant instant() {
+                return nowRef.get();
+            }
+        };
         SmartJtiReplayDao jtiDao = mock(SmartJtiReplayDao.class);
         when(jtiDao.recordIfFresh(anyString(), anyString(), any(), any())).thenReturn(true);
 
         SmartJwtAssertionVerifier verifier = new SmartJwtAssertionVerifier(
                 jtiDao,
                 uri -> {
+                    fetchCount.incrementAndGet();
                     if (failRemote.get()) {
                         throw new IllegalStateException("simulated remote JWKS outage");
                     }
                     return goodJwksJson;
                 },
-                FIXED_CLOCK);
+                mutableClock);
 
         SmartClient client = new SmartClient();
         client.setClientId(CLIENT_ID);
@@ -411,15 +430,19 @@ class Pr7562SecurityRemediationUnitTest {
 
         // Warm cache with valid assertion.
         verifier.verify(client, jwtType, signAssertion(validKey, CLIENT_ID, tokenEndpoint, "FAKE-jti-1"), tokenEndpoint);
+        assertThat(fetchCount.get()).isEqualTo(1);
 
-        // Trigger unknown kid while remote endpoint fails -> must reject unknown kid WITHOUT evicting good cache!
+        // Advance past the 30s unknown-kid refresh cooldown so refresh IS attempted while remote endpoint fails.
+        nowRef.set(NOW.plusSeconds(31));
         failRemote.set(true);
         assertThatThrownBy(() -> verifier.verify(
                 client, jwtType, signAssertion(unknownKey, CLIENT_ID, tokenEndpoint, "FAKE-jti-2"), tokenEndpoint))
                 .isInstanceOf(SmartProtocolException.class);
+        assertThat(fetchCount.get()).isEqualTo(2);
 
-        // Subsequent valid assertion with goodKey MUST still succeed from preserved cache even while remote is down!
+        // Subsequent valid assertion with goodKey MUST still succeed from preserved cache without another fetch!
         verifier.verify(client, jwtType, signAssertion(validKey, CLIENT_ID, tokenEndpoint, "FAKE-jti-3"), tokenEndpoint);
+        assertThat(fetchCount.get()).isEqualTo(2);
 
         // MED-8: EReferralOutboundTransport rejects bearer secrets containing CRLF, whitespace, or brace characters.
         EReferralConfigDao cfgDao = mock(EReferralConfigDao.class);
@@ -944,6 +967,7 @@ class Pr7562SecurityRemediationUnitTest {
         // LOW-6: FhirR4RestEndpointDispatcher rejects duplicate search parameters with 400.
         FhirR4RestEndpointDispatcher dispatcher = new FhirR4RestEndpointDispatcher(rest);
         MockHttpServletRequest dupReq = new MockHttpServletRequest("GET", "/carlos/fhir/r4/Patient");
+        dupReq.setAttribute(FhirSmartProtocolFilter.RESOLVED_FHIR_BASE_URL_ATTR, BASE_FHIR_URL);
         dupReq.addParameter("family", "FAKE-One");
         dupReq.addParameter("family", "FAKE-Two");
         MockHttpServletResponse dupResp = new MockHttpServletResponse();
@@ -951,20 +975,19 @@ class Pr7562SecurityRemediationUnitTest {
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(400));
 
-        // LOW-2: Null Provider.status and null PatientLabRoutingDao/QueueDocumentLinkDao fail closed.
-        Provider nullStatusProv = new Provider();
-        nullStatusProv.setProviderNo("888888");
-        nullStatusProv.setStatus(null);
-        when(provDao.getProvider("888888")).thenReturn(nullStatusProv);
+        // LOW-2: Null Provider.status fails closed even for self-provider (999998), and each null document DAO fails closed independently.
+        Provider nullStatusSelf = new Provider();
+        nullStatusSelf.setProviderNo("999998");
+        nullStatusSelf.setStatus(null);
+        when(provDao.getProvider("999998")).thenReturn(nullStatusSelf);
         SmartAuthorizationService.SmartPrincipal patScope = new SmartAuthorizationService.SmartPrincipal(
                 "g-pat", CLIENT_ID, "999998", 42, 1001, null, null,
                 "patient/Practitioner.rs patient/DocumentReference.rs", null,
                 SmartLaunchContext.AUTH_METHOD_NATIVE_MFA);
-        assertThatThrownBy(() -> rest.readResource(patScope, "Practitioner", "888888", "corr-null-prov"))
+        assertThatThrownBy(() -> rest.readResource(patScope, "Practitioner", "999998", "corr-null-prov"))
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(404));
 
-        // Document with null PatientLabRoutingDao/QueueDocumentLinkDao fails closed (404) when not explicitly wired.
         Document doc = new Document();
         doc.setDocumentNo(55);
         doc.setStatus('A');
@@ -976,7 +999,26 @@ class Pr7562SecurityRemediationUnitTest {
         when(ctlDocDao.findByDocumentNoAndModule(55, "demographic")).thenReturn(List.of(link));
         when(sec.hasPrivilege(any(), eq(SmartPrivileges.EDOC), eq("r"), isNull())).thenReturn(true);
         when(sec.hasPrivilege(any(), eq(SmartPrivileges.EDOC), eq("r"), eq("1001"))).thenReturn(true);
-        assertThatThrownBy(() -> rest.readResource(patScope, "DocumentReference", "55", "corr-null-dao"))
+        when(sec.hasPrivilege(any(), eq(SmartPrivileges.DEMOGRAPHIC), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
+
+        // Missing PatientLabRoutingDao alone (QueueDocumentLinkDao wired) -> fails closed 404.
+        FhirR4RestService missingPlrRest = new FhirR4RestService(
+                new FhirR4ResourcePolicy(new SmartFeatureAvailability(() -> "BC")),
+                demoDao, provDao, docDao, ctlDocDao, mock(ClinicDAO.class), sec, audit);
+        missingPlrRest.setQueueDocumentLinkDao(
+                mock(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class));
+        assertThatThrownBy(() -> missingPlrRest.readResource(patScope, "DocumentReference", "55", "corr-null-plr"))
+                .isInstanceOf(SmartProtocolException.class)
+                .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(404));
+
+        // Missing QueueDocumentLinkDao alone (PatientLabRoutingDao wired) -> fails closed 404.
+        FhirR4RestService missingQueueRest = new FhirR4RestService(
+                new FhirR4ResourcePolicy(new SmartFeatureAvailability(() -> "BC")),
+                demoDao, provDao, docDao, ctlDocDao, mock(ClinicDAO.class), sec, audit);
+        missingQueueRest.setPatientLabRoutingDao(
+                mock(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class));
+        assertThatThrownBy(() -> missingQueueRest.readResource(patScope, "DocumentReference", "55", "corr-null-queue"))
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(404));
     }
@@ -1264,7 +1306,8 @@ class Pr7562SecurityRemediationUnitTest {
         assertThat(receipt.communicationsErased()).isOne();
         assertThat(receipt.questionnaireResponsesErased()).isEqualTo(2);
         assertThat(receipt.revokedAt()).isEqualTo(tomb.getRevokedAt());
-        verifyNoInteractions(msgLogDao);
+        verify(msgLogDao).cancelPendingByServiceRequestRef(eq("FAKE-sr-tomb-2"), eq("999998"), any());
+        verify(msgLogDao, never()).persist(any());
 
         // 3. ViewEReferralDetail2Action & EConsult2Action & SendEReferralMessage2Action edge branches.
         SmartFeatureAvailability onAvail = new SmartFeatureAvailability(() -> "ON");
@@ -1641,7 +1684,7 @@ class Pr7562SecurityRemediationUnitTest {
                 .isInstanceOf(SmartProtocolException.class);
         var issued = launchSvcWithAudit.createEhrLaunch(staff, 1001, "enc-1", "sr-1", null, "corr-tx", CLIENT_ID);
         assertThat(issued.toString()).doesNotContain(issued.launchToken());
-        verify(launchAudit).recordSuccess("999998", 1001, "SMART_LAUNCH_CREATE", "CLINICIAN", null, "corr-tx", null);
+        verify(launchAudit).recordSuccess("999998", 1001, "SMART_LAUNCH_CREATE", "CLINICIAN", CLIENT_ID, "corr-tx", null);
         when(sec.isAllowedAccessToPatientRecord(staff, 1001)).thenReturn(false);
         assertThatThrownBy(() -> launchSvcWithAudit.createEhrLaunch(staff, 1001, null, null, null, "corr-denied"))
                 .isInstanceOf(SmartProtocolException.class);

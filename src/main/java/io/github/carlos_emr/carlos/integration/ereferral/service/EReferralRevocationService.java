@@ -171,6 +171,12 @@ public class EReferralRevocationService {
             // Repair late writes from earlier deployments without resending a revocation.
             int communications = communicationDao.eraseMessageTextByRequestId(req.getId(), now, actorUser);
             int responses = questionnaireResponseDao.erasePhiByRequestId(req.getId(), now, actorUser);
+            if (messageLogDao != null) {
+                messageLogDao.cancelPendingByServiceRequestRef(fhirServiceRequestId, actorUser, now);
+            }
+            if (req.getId() != null) {
+                stagedAttachmentPurger.accept(req.getId());
+            }
             recordAudit(actorUser, req.getDemographicNo(), clientId, "ALREADY_REVOKED", correlationId, null);
             return new RevocationReceipt(
                     fhirServiceRequestId,
@@ -273,7 +279,7 @@ public class EReferralRevocationService {
             String correlationId,
             String errorCategory) {
         if (auditService != null) {
-            auditService.record(
+            auditService.recordInTransaction(
                     providerNo,
                     demographicNo,
                     "EREFERRAL_REVOKE_PHI_ERASURE",

@@ -189,8 +189,9 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
             boolean assuranceVerified = stagedOpt.isPresent()
                     && SmartBrowser.isClinicianAssuranceVerified(staff, stagedOpt.get().authMethod());
             boolean approveDecision = assuranceVerified && "approve".equals(request.getParameter("decision"));
-            SmartAuthorizationService.ConsentOutcome outcome =
-                    authorizationService.decideConsent(handle, staff, approveDecision, correlationId);
+            String explicitDenialReason = !assuranceVerified ? "ASSURANCE_UNVERIFIED" : null;
+            SmartAuthorizationService.ConsentOutcome outcome = authorizationService.decideConsent(
+                    handle, staff, approveDecision, explicitDenialReason, correlationId);
             SmartBrowser.consume(request.getSession(false), handle);
 
             if (outcome.authorizationCode() != null) {
@@ -236,7 +237,11 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
                         && directOneIdVerifier.verify(staged.oneIdBrowserGrantId()).valid());
 
         if (!sameClinician || !assuranceOk || !chartOk || !oneIdOk) {
-            authorizationService.abandonPendingConsent(handle);
+            String reason = !sameClinician ? "SESSION_MISMATCH"
+                    : (!assuranceOk ? "ASSURANCE_UNVERIFIED"
+                            : (!chartOk ? "CHART_ACCESS_DENIED" : "ONEID_SESSION_INVALID"));
+            String corrId = response.getHeader("X-Correlation-ID");
+            authorizationService.denyPendingConsentOnGet(handle, staff, sameClinician, reason, corrId);
             SmartBrowser.consume(request.getSession(false), handle);
             emitErrorReturn(request, response, staged.redirectUri(), staged.state(), fhirIssuer, "access_denied");
             return false;

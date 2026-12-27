@@ -53,6 +53,7 @@ public class RotateSmartSigningKey2Action extends ActionSupport {
 
     private String algorithm = "ES384";
     private String deactivateKid;
+    private String actionMode;
 
     public RotateSmartSigningKey2Action(
             SecurityInfoManager securityInfoManager,
@@ -69,6 +70,11 @@ public class RotateSmartSigningKey2Action extends ActionSupport {
     @StrutsParameter
     public void setDeactivateKid(String deactivateKid) {
         this.deactivateKid = deactivateKid;
+    }
+
+    @StrutsParameter
+    public void setActionMode(String actionMode) {
+        this.actionMode = actionMode;
     }
 
     @Override
@@ -88,11 +94,22 @@ public class RotateSmartSigningKey2Action extends ActionSupport {
 
         boolean deactivated = false;
         try {
-            if (deactivateKid != null && !deactivateKid.isBlank()) {
+            if ("deactivate".equals(actionMode)) {
+                if (deactivateKid == null || deactivateKid.isBlank()) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
                 adminService.deactivateSigningKey(loggedInInfo, deactivateKid);
                 deactivated = true;
-            } else {
+            } else if ("rotate".equals(actionMode)) {
+                if (deactivateKid != null && !deactivateKid.isBlank()) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
                 adminService.rotateSigningKey(loggedInInfo, algorithm);
+            } else {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
             }
         } catch (SmartProtocolException invalid) {
             response.sendError(invalid.getHttpStatus());

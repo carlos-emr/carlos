@@ -44,6 +44,18 @@ public class SmartPlatformConfigDao extends AbstractDaoImpl<SmartPlatformConfig>
     }
 
     /**
+     * Acquires a shared pessimistic read lock in the caller's active transaction so concurrent
+     * consent/token issuance proceeds in parallel while serializing cleanly against global
+     * {@code PESSIMISTIC_WRITE} revocations.
+     *
+     * @return Optional&lt;SmartPlatformConfig&gt; locked configuration, or empty if not created
+     */
+    public Optional<SmartPlatformConfig> findSingletonForReadLock() {
+        return Optional.ofNullable(entityManager.find(
+                SmartPlatformConfig.class, SmartPlatformConfig.SINGLETON_ID, LockModeType.PESSIMISTIC_READ));
+    }
+
+    /**
      * Acquires a pessimistic write lock in the caller's active transaction.
      * The lock is held until commit or rollback.
      *

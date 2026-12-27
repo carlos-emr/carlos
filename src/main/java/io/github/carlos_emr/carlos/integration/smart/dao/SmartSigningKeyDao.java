@@ -97,10 +97,25 @@ public class SmartSigningKeyDao extends AbstractDaoImpl<SmartSigningKey> {
      * @return int number of keys marked retired
      */
     public int markRetiredExcept(String activeKid, Instant now) {
+        return markRetiredExcept(activeKid, "SYSTEM", now);
+    }
+
+    /**
+     * Marks all currently active, unretired signing keys other than {@code activeKid} as retired
+     * and records the acting administrator in {@code lastUpdateUser}.
+     *
+     * @param activeKid String newly rotated primary key identifier to keep unretired
+     * @param actor     String administrator {@code provider_no}
+     * @param now       Instant current UTC instant
+     * @return int number of keys marked retired
+     */
+    public int markRetiredExcept(String activeKid, String actor, Instant now) {
+        String safeActor = (actor == null || actor.isBlank()) ? "SYSTEM" : actor.trim();
         return entityManager.createQuery(
-                "UPDATE SmartSigningKey k SET k.retiredAt = :now, k.lastUpdateDate = :now "
+                "UPDATE SmartSigningKey k SET k.retiredAt = :now, k.lastUpdateUser = :actor, k.lastUpdateDate = :now "
                         + "WHERE k.active = true AND k.retiredAt IS NULL AND k.kid <> :activeKid")
                 .setParameter("activeKid", activeKid)
+                .setParameter("actor", safeActor)
                 .setParameter("now", now)
                 .executeUpdate();
     }
@@ -115,9 +130,10 @@ public class SmartSigningKeyDao extends AbstractDaoImpl<SmartSigningKey> {
      */
     public int deactivateRetiredBefore(Instant cutoff, Instant now) {
         return entityManager.createQuery(
-                "UPDATE SmartSigningKey k SET k.active = false, k.lastUpdateDate = :now "
+                "UPDATE SmartSigningKey k SET k.active = false, k.lastUpdateUser = :actor, k.lastUpdateDate = :now "
                         + "WHERE k.active = true AND k.retiredAt IS NOT NULL AND k.retiredAt < :cutoff")
                 .setParameter("cutoff", cutoff)
+                .setParameter("actor", "SYSTEM")
                 .setParameter("now", now)
                 .executeUpdate();
     }

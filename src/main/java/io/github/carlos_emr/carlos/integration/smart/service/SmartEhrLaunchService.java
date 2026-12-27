@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartClient;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartLaunchContext;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Clock;
@@ -53,6 +54,8 @@ public class SmartEhrLaunchService {
 
     /** Maximum EHR launch handle lifetime (3 minutes). */
     public static final Duration DEFAULT_LAUNCH_TTL = Duration.ofMinutes(3);
+
+    private static final SmartOriginValidator ORIGIN_VALIDATOR = new SmartOriginValidator();
 
     private final SmartPlatformConfigDao configDao;
     private final SmartLaunchContextDao launchContextDao;
@@ -182,11 +185,15 @@ public class SmartEhrLaunchService {
             throw new SmartProtocolException(403, "access_denied", "Clinician lacks chart authorization for patient");
         }
 
-        // A client identifier is an exact binding. Truncation could select a different registration.
-        if (clientId != null && clientId.trim().length() > 128) {
-            throw new SmartProtocolException(400, "invalid_request", "Invalid SMART client identifier");
+        // A client identifier is an exact binding. Never silently widen whitespace-only clientId to unbound.
+        String boundClientId = null;
+        if (clientId != null) {
+            String trimmedClient = clientId.trim();
+            if (trimmedClient.isEmpty() || trimmedClient.length() > 128) {
+                throw new SmartProtocolException(400, "invalid_request", "Invalid SMART client identifier");
+            }
+            boundClientId = trimmedClient;
         }
-        String boundClientId = trimToNull(clientId, 128);
         if (boundClientId != null && clientDao != null) {
             boolean enabledClient = clientDao.findByClientId(boundClientId)
                     .filter(SmartClient::isEnabled)
@@ -222,7 +229,7 @@ public class SmartEhrLaunchService {
 
         if (auditService != null) {
             auditService.recordSuccess(loggedInInfo.getLoggedInProviderNo(), demographicNo, "SMART_LAUNCH_CREATE",
-                    "CLINICIAN", null, correlationId, null);
+                    "CLINICIAN", boundClientId, correlationId, null);
         }
         return new IssuedLaunch(rawToken, expiresAt, configuredBaseUrl);
     }
@@ -239,7 +246,7 @@ public class SmartEhrLaunchService {
         }
     }
 
-    /** Checks the SMART switch and issuer before a contextual caller publishes CMS context. */
+    /** Checks the SMART switch and validates the persisted issuer before a contextual caller publishes CMS context. */
     @Transactional(readOnly = true)
     public String requireConfiguredIssuer() {
         SmartPlatformConfig config = configDao.findSingleton().filter(SmartPlatformConfig::isSmartEnabled)
@@ -248,7 +255,17 @@ public class SmartEhrLaunchService {
         if (configuredBaseUrl == null) {
             throw new SmartProtocolException(503, "temporarily_unavailable", "FHIR base URL not configured");
         }
-        return configuredBaseUrl;
+        try {
+            var uri = ORIGIN_VALIDATOR.validateHttpsUri(configuredBaseUrl, "FHIR base URL");
+            if (uri.getRawQuery() != null || !uri.getRawPath().matches(".*/fhir/r4/?")) {
+                throw new SmartProtocolException(503, "temporarily_unavailable", "FHIR base URL is invalid");
+            }
+        } catch (SmartProtocolException invalid) {
+            throw new SmartProtocolException(503, "temporarily_unavailable", "FHIR base URL is invalid");
+        }
+        return configuredBaseUrl.endsWith("/")
+                ? configuredBaseUrl.substring(0, configuredBaseUrl.length() - 1)
+                : configuredBaseUrl;
     }
 
     private static String trimToNull(String value, int maxLen) {

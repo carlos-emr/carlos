@@ -90,7 +90,7 @@ public class CreateSmartLaunch2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return NONE;
         }
-        if (demographicNo <= 0) {
+        if (demographicNo <= 0 || (clientId != null && clientId.isBlank())) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }

@@ -136,6 +136,7 @@ class FhirR4RestAndRetryUnitTest {
         when(reqDao.findByFhirServiceRequestId("fake-sr-revoked")).thenReturn(Optional.of(revokedSr));
 
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
+        when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq((String) null))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_ereferral"), eq("r"), eq((String) null))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_ereferral"), eq("r"), eq("1001"))).thenReturn(true);
@@ -155,6 +156,9 @@ class FhirR4RestAndRetryUnitTest {
         // 1. POST /Patient/_search with Ontario HCN in form body succeeds
         assertThat(dispatcher.handles("/Patient/_search", "POST")).isTrue();
         MockHttpServletRequest postSearch = new MockHttpServletRequest("POST", "/carlos/fhir/r4/Patient/_search");
+        postSearch.setAttribute(
+                io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter.RESOLVED_FHIR_BASE_URL_ATTR,
+                "https://emr.example.test/carlos/fhir/r4");
         postSearch.setScheme("https");
         postSearch.setServerName("emr.example.test");
         postSearch.setServerPort(443);
@@ -200,6 +204,9 @@ class FhirR4RestAndRetryUnitTest {
 
         // 2. Cross-patient isolation: Patient A token MUST NOT read Patient B (2002)
         MockHttpServletRequest crossRead = new MockHttpServletRequest("GET", "/carlos/fhir/r4/Patient/2002");
+        crossRead.setAttribute(
+                io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter.RESOLVED_FHIR_BASE_URL_ATTR,
+                "https://emr.example.test/carlos/fhir/r4");
         assertThatThrownBy(() -> dispatcher.handle(
                 crossRead, new MockHttpServletResponse(), patientAToken, "/Patient/2002", "corr-2"))
                 .isInstanceOf(SmartProtocolException.class)
@@ -207,6 +214,9 @@ class FhirR4RestAndRetryUnitTest {
 
         // 3. Revoked ServiceRequest returns HTTP 410 Gone with zero PHI
         MockHttpServletRequest revokedRead = new MockHttpServletRequest("GET", "/carlos/fhir/r4/ServiceRequest/fake-sr-revoked");
+        revokedRead.setAttribute(
+                io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter.RESOLVED_FHIR_BASE_URL_ATTR,
+                "https://emr.example.test/carlos/fhir/r4");
         assertThatThrownBy(() -> dispatcher.handle(
                 revokedRead, new MockHttpServletResponse(), patientAToken, "/ServiceRequest/fake-sr-revoked", "corr-3"))
                 .isInstanceOf(SmartProtocolException.class)
@@ -214,6 +224,9 @@ class FhirR4RestAndRetryUnitTest {
 
         // 4. POST _search rejects non-form-urlencoded Content-Type with 415
         MockHttpServletRequest badCt = new MockHttpServletRequest("POST", "/carlos/fhir/r4/ServiceRequest/_search");
+        badCt.setAttribute(
+                io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter.RESOLVED_FHIR_BASE_URL_ATTR,
+                "https://emr.example.test/carlos/fhir/r4");
         badCt.setContentType("application/json");
         assertThatThrownBy(() -> dispatcher.handle(
                 badCt, new MockHttpServletResponse(), patientAToken, "/ServiceRequest/_search", "corr-4"))
@@ -280,7 +293,7 @@ class FhirR4RestAndRetryUnitTest {
         assertThat(sweep2.deadLettered()).isEqualTo(1);
         assertThat(pending.isDeadLettered()).isTrue();
         assertThat(pending.getOutcome()).isEqualTo(EReferralMessageLog.OUTCOME_DEAD_LETTER);
-        verify(audit).record(eq("retry-worker"), eq(null), eq("EREFERRAL_DEAD_LETTER_ALERT"),
+        verify(audit).recordInTransaction(eq("retry-worker"), eq(null), eq("EREFERRAL_DEAD_LETTER_ALERT"),
                 any(), eq(null), eq("DEAD_LETTER"), eq("corr-retry-77"), eq("UPSTREAM_503"));
 
         // Manual admin requeue clears dead-letter flag
@@ -893,6 +906,9 @@ class FhirR4RestAndRetryUnitTest {
 
         // POST /ServiceRequest/_search with filters and offset past 100 rows
         MockHttpServletRequest postReq = new MockHttpServletRequest("POST", "/carlos/fhir/r4/ServiceRequest/_search");
+        postReq.setAttribute(
+                io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter.RESOLVED_FHIR_BASE_URL_ATTR,
+                "https://emr.example.test/carlos/fhir/r4");
         postReq.setScheme("https");
         postReq.setServerName("emr.example.test");
         postReq.setServerPort(443);
@@ -917,6 +933,9 @@ class FhirR4RestAndRetryUnitTest {
 
         // GET /ServiceRequest preserves filter pagination links when query parameters are in URL
         MockHttpServletRequest getReq = new MockHttpServletRequest("GET", "/carlos/fhir/r4/ServiceRequest");
+        getReq.setAttribute(
+                io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter.RESOLVED_FHIR_BASE_URL_ATTR,
+                "https://emr.example.test/carlos/fhir/r4");
         getReq.setScheme("https");
         getReq.setServerName("emr.example.test");
         getReq.setServerPort(443);

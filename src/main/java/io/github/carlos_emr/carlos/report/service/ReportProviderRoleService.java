@@ -3,12 +3,17 @@ package io.github.carlos_emr.carlos.report.service;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,11 +28,47 @@ public class ReportProviderRoleService {
     private final SecurityInfoManager security;
     private final SecuserroleDao roles;
     private final ProviderDao providers;
+    private ObjectProvider<SmartGrantRevocationCollaborator> smartRevocationProvider;
+    private ObjectProvider<OneIdLifecycleInvalidationService> oneIdLifecycleProvider;
+    private ObjectProvider<SmartFeatureAvailability> availabilityProvider;
+    private SmartGrantRevocationCollaborator directSmartRevocation;
+    private OneIdLifecycleInvalidationService directOneIdLifecycle;
+    private SmartFeatureAvailability directAvailability;
 
     public ReportProviderRoleService(SecurityInfoManager security, SecuserroleDao roles, ProviderDao providers) {
         this.security = security;
         this.roles = roles;
         this.providers = providers;
+    }
+
+    @Autowired(required = false)
+    void setSmartRevocationProvider(ObjectProvider<SmartGrantRevocationCollaborator> smartRevocationProvider) {
+        this.smartRevocationProvider = smartRevocationProvider;
+    }
+
+    @Autowired(required = false)
+    void setOneIdLifecycleProvider(ObjectProvider<OneIdLifecycleInvalidationService> oneIdLifecycleProvider) {
+        this.oneIdLifecycleProvider = oneIdLifecycleProvider;
+    }
+
+    @Autowired(required = false)
+    void setAvailabilityProvider(ObjectProvider<SmartFeatureAvailability> availabilityProvider) {
+        this.availabilityProvider = availabilityProvider;
+    }
+
+    /** Injects optional {@link SmartGrantRevocationCollaborator} for unit testing. */
+    public void setSmartGrantRevocationCollaborator(SmartGrantRevocationCollaborator smartRevocation) {
+        this.directSmartRevocation = smartRevocation;
+    }
+
+    /** Injects optional {@link OneIdLifecycleInvalidationService} for unit testing. */
+    public void setOneIdLifecycleInvalidationService(OneIdLifecycleInvalidationService oneIdLifecycle) {
+        this.directOneIdLifecycle = oneIdLifecycle;
+    }
+
+    /** Injects optional {@link SmartFeatureAvailability} for unit testing. */
+    public void setSmartFeatureAvailability(SmartFeatureAvailability availability) {
+        this.directAvailability = availability;
     }
 
     public boolean canManage(LoggedInInfo user) {
@@ -56,6 +97,7 @@ public class ReportProviderRoleService {
         if (existing.isEmpty()) throw new IllegalArgumentException("No clinical role exists for this provider.");
         // Never replace unrelated administrator/program roles from this clinical-role report.
         for (Secuserrole row : existing) roles.updateRoleName(row.getId(), role);
+        revokeDelegatedGrantsForProvider(user, provider);
     }
 
     @Transactional
@@ -72,6 +114,28 @@ public class ReportProviderRoleService {
             row.setProviderNo(provider);
             row.setRoleName(role);
             roles.save(row);
+            revokeDelegatedGrantsForProvider(user, provider);
         });
+    }
+
+    private void revokeDelegatedGrantsForProvider(LoggedInInfo actor, String providerNo) {
+        SmartGrantRevocationCollaborator smart = directSmartRevocation != null
+                ? directSmartRevocation
+                : (smartRevocationProvider != null ? smartRevocationProvider.getIfAvailable() : null);
+        if (smart != null) {
+            smart.revokeByProviderNo(providerNo, "PROVIDER_OR_ROLE_CHANGED");
+        }
+        SmartFeatureAvailability availability = directAvailability != null
+                ? directAvailability
+                : (availabilityProvider != null ? availabilityProvider.getIfAvailable() : null);
+        if (availability != null && availability.isOntarioBillingRegion()) {
+            OneIdLifecycleInvalidationService oneId = directOneIdLifecycle != null
+                    ? directOneIdLifecycle
+                    : (oneIdLifecycleProvider != null ? oneIdLifecycleProvider.getIfAvailable() : null);
+            if (oneId != null) {
+                String actorProviderNo = actor != null ? actor.getLoggedInProviderNo() : null;
+                oneId.onProviderOrRoleChanged(providerNo, actorProviderNo, null);
+            }
+        }
     }
 }

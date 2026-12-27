@@ -137,8 +137,12 @@ public class SaveSmartClient2Action extends ActionSupport {
 
         try {
             if ("toggle".equals(actionMode)) {
-                adminService.setClientEnabled(loggedInInfo, clientId, Boolean.TRUE.equals(enabled));
-            } else {
+                if (enabled == null) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
+                adminService.setClientEnabled(loggedInInfo, clientId, enabled);
+            } else if (actionMode == null || "save".equals(actionMode)) {
                 List<String> uris = redirectUris == null ? List.of()
                         : Arrays.stream(redirectUris.split("[\\r\\n,]+"))
                                 .map(String::trim)
@@ -146,7 +150,10 @@ public class SaveSmartClient2Action extends ActionSupport {
                                 .toList();
                 adminService.registerClient(
                         loggedInInfo, clientId, displayName, authMethod, clientSecret,
-                        jwksUri, jwksJson, uris, allowedScopes, enabled == null || enabled);
+                        jwksUri, jwksJson, uris, allowedScopes, enabled);
+            } else {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
             }
         } catch (SmartProtocolException invalid) {
             response.sendError(invalid.getHttpStatus());

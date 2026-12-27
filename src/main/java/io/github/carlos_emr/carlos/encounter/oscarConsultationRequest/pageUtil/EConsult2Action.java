@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchTarget;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
@@ -61,7 +62,9 @@ public class EConsult2Action extends ActionSupport {
     private static final String RESULT_STEP_UP = "stepUp";
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient ContextualLaunchService contextualLaunchService;
+    private final transient SmartFeatureAvailability availability;
+    private final transient boolean resolveLaunchLazily;
+    private transient ContextualLaunchService contextualLaunchService;
     private transient CaseManagementManager caseManagementManager;
 
     private String demographicNo;
@@ -69,17 +72,27 @@ public class EConsult2Action extends ActionSupport {
     private String serviceRequestId;
 
     public EConsult2Action() {
-        this(
-                SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(ContextualLaunchService.class));
+        this.securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+        SmartFeatureAvailability resolvedAvailability = resolveOptionalBean(SmartFeatureAvailability.class);
+        this.availability = resolvedAvailability != null ? resolvedAvailability : new SmartFeatureAvailability();
+        this.resolveLaunchLazily = true;
         this.caseManagementManager = resolveOptionalBean(CaseManagementManager.class);
     }
 
     public EConsult2Action(
             SecurityInfoManager securityInfoManager,
             ContextualLaunchService contextualLaunchService) {
+        this(securityInfoManager, contextualLaunchService, null);
+    }
+
+    public EConsult2Action(
+            SecurityInfoManager securityInfoManager,
+            ContextualLaunchService contextualLaunchService,
+            SmartFeatureAvailability availability) {
         this.securityInfoManager = securityInfoManager;
         this.contextualLaunchService = contextualLaunchService;
+        this.availability = availability;
+        this.resolveLaunchLazily = false;
     }
 
     /** Injects optional {@link CaseManagementManager} for CAISI program-domain isolation. */
@@ -142,6 +155,10 @@ public class EConsult2Action extends ActionSupport {
         if (!hasGlobalRead) {
             throw new SecurityException("missing required sec object (_con/_ereferral)");
         }
+        if (availability != null && !availability.isOntarioBillingRegion()) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
 
         int parsedDemoNo = parsePositiveInt(demographicNo != null
                 ? demographicNo : request.getParameter("demographicNo"));
@@ -156,7 +173,8 @@ public class EConsult2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_demographic/_con)");
         }
 
-        if (contextualLaunchService == null) {
+        ContextualLaunchService launchService = resolveContextualLaunchService();
+        if (launchService == null) {
             response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             return NONE;
         }
@@ -169,7 +187,7 @@ public class EConsult2Action extends ActionSupport {
                 serviceRequestId,
                 null,
                 correlationId);
-        ContextualLaunchResult result = contextualLaunchService.prepareLaunch(
+        ContextualLaunchResult result = launchService.prepareLaunch(
                 request, loggedInInfo, launchRequest);
 
         switch (result.status()) {
@@ -208,6 +226,13 @@ public class EConsult2Action extends ActionSupport {
 
     private static String normalizeContextPath(String ctx) {
         return (ctx == null || "/".equals(ctx)) ? "" : ctx;
+    }
+
+    private ContextualLaunchService resolveContextualLaunchService() {
+        if (contextualLaunchService == null && resolveLaunchLazily) {
+            contextualLaunchService = resolveOptionalBean(ContextualLaunchService.class);
+        }
+        return contextualLaunchService;
     }
 
     private static <T> T resolveOptionalBean(Class<T> type) {

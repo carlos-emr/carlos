@@ -405,6 +405,47 @@ class ContextualLaunchServiceUnitTest {
         verify(cmsService, never()).patientOpen(any(), any(), any(), eq(1001), any());
     }
 
+    @Test
+    void shouldFailClosedWithUnavailable_whenIssuedLaunchFhirBaseUrlIsBlank() {
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/econsult/launch");
+        req.setSecure(true);
+        req.getSession(true);
+
+        OneIdBrowserGrant grant = new OneIdBrowserGrant();
+        grant.setId(55L);
+        grant.setFlowMode(OneIdDirectLoginService.FLOW_MODE_DIRECT);
+        OneIdRegistrationProfile profile = mock(OneIdRegistrationProfile.class);
+        when(profile.getGatewayClientId()).thenReturn("FAKE-gtwy-client");
+        var verified = new OneIdGrantEnforcementService.VerifiedGatewayGrant(
+                new OneIdProfileConfig(), profile, grant);
+        when(enforcementService.resolveGatewayGrant(req))
+                .thenReturn(new OneIdGrantEnforcementService.GatewayGrantDecision(verified, null));
+
+        OneIdLaunchContext oneIdCtx = new OneIdLaunchContext(
+                55L, "FAKE-UAO-001", "FAKE Clinic", OneIdLaunchParameters.EMPTY,
+                NOW.plusSeconds(600), NOW.plusSeconds(600));
+        when(launchContextResolver.resolve(verified)).thenReturn(Optional.of(oneIdCtx));
+        when(cmsEndpointResolver.resolve(eq("hub.url"), any()))
+                .thenReturn(CmsEndpoint.of("https://cms.example.test", "/cms/v1"));
+        CmsUserContext userCtx = mock(CmsUserContext.class);
+        when(cmsUserContextLoader.load(eq("999998"), eq(oneIdCtx), any())).thenReturn(userCtx);
+        when(cmsService.establishUserContext(any(), eq(userCtx)))
+                .thenReturn(CmsEventResult.notNeeded("OH.userLogin", "fake-topic-99"));
+        when(cmsService.patientOpen(any(), eq("fake-topic-99"), any(CmsPatientContext.class), eq(1001), any()))
+                .thenReturn(CmsEventResult.notNeeded("Patient-open", "fake-topic-99"));
+        when(demographicDao.getDemographicById(1001)).thenReturn(fakeDemographic(1001, "9876543210"));
+        when(providerDao.getProvider("999998")).thenReturn(fakeProvider("999998", "CPSO", "12345"));
+        when(ehrLaunchService.requireConfiguredIssuer()).thenReturn("https://emr.example.test/carlos/fhir/r4");
+        when(ehrLaunchService.createEhrLaunch(any(), eq(1001), eq("enc-1"), eq(null), eq(55L), eq("corr-blank")))
+                .thenReturn(new SmartEhrLaunchService.IssuedLaunch("FAKE-opaque-launch-handle", NOW.plusSeconds(180), "   "));
+
+        var request = new ContextualLaunchRequest(
+                ContextualLaunchTarget.OTNHUB_ECONSULT, 1001, "enc-1", null, null, "corr-blank");
+        ContextualLaunchResult result = launchService.prepareLaunch(req, fakeClinician(42, "999998"), request);
+        assertThat(result.status()).isEqualTo(ContextualLaunchResult.Status.UNAVAILABLE);
+        assertThat(result.errorCategory()).isEqualTo("FHIR_BASE_URL_UNCONFIGURED");
+    }
+
     private static LoggedInInfo fakeClinician(int secNo, String provNo) {
         Security sec = new Security();
         sec.setSecurityNo(secNo);

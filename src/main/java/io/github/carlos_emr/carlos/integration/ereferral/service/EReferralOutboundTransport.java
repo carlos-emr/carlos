@@ -465,15 +465,18 @@ public class EReferralOutboundTransport {
                 post.setHeader("Authorization", "Bearer " + bearerToken);
             }
             post.setEntity(new ByteArrayEntity(bodyBytes, ContentType.parse(FHIR_JSON_CONTENT_TYPE)));
+            long deadlineNanos = System.nanoTime()
+                    + java.util.concurrent.TimeUnit.SECONDS.toNanos(
+                            Math.max(1L, (long) connectTimeoutSeconds + readTimeoutSeconds));
             return client.execute(post, response -> {
                 int code = response.getCode();
-                String body = readBoundedResponse(response.getEntity());
+                String body = readBoundedResponse(response.getEntity(), post, deadlineNanos);
                 return new WireResponse(code, body);
             });
         }
     }
 
-    private static String readBoundedResponse(HttpEntity entity) throws IOException {
+    static String readBoundedResponse(HttpEntity entity, HttpPost request, long deadlineNanos) throws IOException {
         if (entity == null) {
             return "";
         }
@@ -485,9 +488,24 @@ public class EReferralOutboundTransport {
             byte[] buf = new byte[4096];
             int total = 0;
             int read;
+            if (System.nanoTime() > deadlineNanos) {
+                if (request != null) {
+                    request.cancel();
+                }
+                throw new IOException("Partner response read exceeded total deadline");
+            }
             while ((read = in.read(buf)) != -1) {
+                if (System.nanoTime() > deadlineNanos) {
+                    if (request != null) {
+                        request.cancel();
+                    }
+                    throw new IOException("Partner response read exceeded total deadline");
+                }
                 total += read;
                 if (total > MAX_RESPONSE_BODY_BYTES) {
+                    if (request != null) {
+                        request.cancel();
+                    }
                     throw new IOException("Partner response body exceeds 1 MiB limit");
                 }
                 out.write(buf, 0, read);

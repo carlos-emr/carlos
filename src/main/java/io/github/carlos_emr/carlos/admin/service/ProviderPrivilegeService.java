@@ -372,6 +372,10 @@ public class ProviderPrivilegeService {
         if (dollar <= 0) {
             return null;
         }
+        String prefix = objectName.substring(0, dollar);
+        if (!prefix.matches("^[A-Za-z0-9_.-]+$")) {
+            return null;
+        }
         String suffix = objectName.substring(dollar + 1);
         return suffix.matches("[1-9][0-9]{0,8}") ? Integer.valueOf(suffix) : null;
     }

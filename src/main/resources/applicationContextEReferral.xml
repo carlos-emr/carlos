@@ -134,6 +134,7 @@
         <property name="demographicDao" ref="demographicDao"/>
         <property name="demographicMergedDao" ref="demographicMergedDaoImpl"/>
         <property name="caseManagementManager" ref="caseManagementManager"/>
+        <property name="smartPlatformConfigDao" ref="smartPlatformConfigDao"/>
     </bean>
 
     <bean id="eReferralOutboundTransport"
@@ -162,6 +163,7 @@
         <constructor-arg ref="eReferralConfigDao"/>
         <constructor-arg ref="eReferralRequestDao"/>
         <constructor-arg ref="eReferralCommunicationDao"/>
+        <property name="smartPlatformConfigDao" ref="smartPlatformConfigDao"/>
     </bean>
 
     <bean id="eReferralMaintenanceActiveSupplier"

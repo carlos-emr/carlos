@@ -29,15 +29,15 @@ import io.github.carlos_emr.carlos.integration.smart.crypto.SmartJwtAssertionVer
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartClientDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
+import io.github.carlos_emr.carlos.utility.DatabaseWriteConflict;
 import jakarta.persistence.LockModeType;
-import jakarta.persistence.LockTimeoutException;
-import jakarta.persistence.PessimisticLockException;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.function.IntSupplier;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -58,12 +58,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class SmartGrantRevocationCollaborator {
 
     private static final int MAX_LOCK_RETRY_ATTEMPTS = 3;
+    private static final SecureRandom BACKOFF_RANDOM = new SecureRandom();
 
     private final SmartFeatureAvailability availability;
     private final SmartAuthorizationDao authorizationDao;
     private final SmartLaunchContextDao launchContextDao;
     private final Clock clock;
     private SmartClientDao clientDao;
+    private SmartPlatformConfigDao platformConfigDao;
     private SmartAuthorizationService authorizationService;
     private SmartJwtAssertionVerifier jwtAssertionVerifier;
     private PlatformTransactionManager transactionManager;
@@ -91,6 +93,12 @@ public class SmartGrantRevocationCollaborator {
     @Autowired(required = false)
     public void setClientDao(SmartClientDao clientDao) {
         this.clientDao = clientDao;
+    }
+
+    /** Injects optional {@link SmartPlatformConfigDao} to serialize global revocations with token issuance/refresh. */
+    @Autowired(required = false)
+    public void setPlatformConfigDao(SmartPlatformConfigDao platformConfigDao) {
+        this.platformConfigDao = platformConfigDao;
     }
 
     /** Injects optional {@link SmartAuthorizationService} to evict in-memory staged consents on revocation. */
@@ -258,6 +266,9 @@ public class SmartGrantRevocationCollaborator {
     public int revokeAll(String reason) {
         return executeRevocationWithRetry(() -> {
             Instant now = clock.instant();
+            if (platformConfigDao != null) {
+                platformConfigDao.findSingletonForUpdate();
+            }
             if (authorizationService != null) {
                 authorizationService.invalidateAllPendingConsents();
             }
@@ -283,11 +294,21 @@ public class SmartGrantRevocationCollaborator {
                 int[] revoked = new int[1];
                 txTemplate.executeWithoutResult(status -> revoked[0] = action.getAsInt());
                 return revoked[0];
-            } catch (ConcurrencyFailureException | PessimisticLockException | LockTimeoutException ex) {
-                if (attempt >= MAX_LOCK_RETRY_ATTEMPTS) {
+            } catch (RuntimeException ex) {
+                if (!DatabaseWriteConflict.isConflict(ex) || attempt >= MAX_LOCK_RETRY_ATTEMPTS) {
                     throw ex;
                 }
+                sleepBackoff(attempt);
             }
+        }
+    }
+
+    private static void sleepBackoff(int attempt) {
+        long delayMs = 10L + BACKOFF_RANDOM.nextInt(Math.max(1, 30 * attempt));
+        try {
+            Thread.sleep(delayMs);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 

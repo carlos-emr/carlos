@@ -189,9 +189,10 @@ public class SdcQuestionnaireService {
         response.setSubject(new Reference("Patient/" + context.demographicNo()));
         response.setAuthored(new Date());
 
+        int[] visited = new int[1];
         for (Questionnaire.QuestionnaireItemComponent qItem : questionnaire.getItem()) {
             QuestionnaireResponse.QuestionnaireResponseItemComponent rItem =
-                    populateItem(qItem, context, lang, 0);
+                    populateItem(qItem, context, lang, 0, visited);
             if (rItem != null) {
                 response.addItem(rItem);
             }
@@ -240,7 +241,7 @@ public class SdcQuestionnaireService {
         String lang = normalizeLanguage(locale);
         Map<String, String> translatedLabels = new LinkedHashMap<>();
         if (optionalQuestionnaire != null) {
-            indexTranslatedLabels(optionalQuestionnaire.getItem(), lang, translatedLabels, 0);
+            indexTranslatedLabels(optionalQuestionnaire.getItem(), lang, translatedLabels, 0, new int[1]);
         }
 
         String heading = "fr".equals(lang)
@@ -307,14 +308,24 @@ public class SdcQuestionnaireService {
             Questionnaire.QuestionnaireItemComponent qItem,
             SdcPatientPopulationContext ctx,
             String lang,
-            int depth) {
+            int depth,
+            int[] visited) {
         if (depth > MAX_NESTING_DEPTH) {
-            return null;
+            throw new EReferralMessageValidationException(
+                    422, "security", "SDC_DEPTH_LIMIT_EXCEEDED",
+                    "Questionnaire exceeds maximum nesting depth");
+        }
+        if (++visited[0] > MAX_TOTAL_ITEMS) {
+            throw new EReferralMessageValidationException(
+                    422, "security", "SDC_ITEM_LIMIT_EXCEEDED",
+                    "Questionnaire exceeds maximum allowed item count");
         }
         QuestionnaireResponse.QuestionnaireResponseItemComponent rItem =
                 new QuestionnaireResponse.QuestionnaireResponseItemComponent();
         rItem.setLinkId(qItem.getLinkId());
-        rItem.setText(resolveItemLabel(qItem, lang));
+        String label = resolveItemLabel(qItem, lang);
+        assertSafeRespondentText(label);
+        rItem.setText(label);
 
         List<String> populatedValues = matchPopulationValues(qItem.getLinkId(), ctx);
         for (String val : populatedValues) {
@@ -331,7 +342,7 @@ public class SdcQuestionnaireService {
         }
         for (Questionnaire.QuestionnaireItemComponent child : qItem.getItem()) {
             QuestionnaireResponse.QuestionnaireResponseItemComponent childResp =
-                    populateItem(child, ctx, lang, depth + 1);
+                    populateItem(child, ctx, lang, depth + 1, visited);
             if (childResp != null) {
                 rItem.addItem(childResp);
             }
@@ -380,8 +391,13 @@ public class SdcQuestionnaireService {
             List<ExtractedAnswer> out,
             int depth,
             int[] visited) {
-        if (items == null || depth > MAX_NESTING_DEPTH) {
+        if (items == null) {
             return;
+        }
+        if (depth > MAX_NESTING_DEPTH) {
+            throw new EReferralMessageValidationException(
+                    422, "security", "SDC_DEPTH_LIMIT_EXCEEDED",
+                    "QuestionnaireResponse exceeds maximum nesting depth");
         }
         for (QuestionnaireResponse.QuestionnaireResponseItemComponent item : items) {
             if (++visited[0] > MAX_TOTAL_ITEMS) {
@@ -389,6 +405,8 @@ public class SdcQuestionnaireService {
                         422, "security", "SDC_ITEM_LIMIT_EXCEEDED",
                         "QuestionnaireResponse exceeds maximum allowed item count");
             }
+            String label = item.getText() != null ? item.getText() : Objects.toString(item.getLinkId(), "");
+            assertSafeRespondentText(label);
             List<String> values = new ArrayList<>();
             List<QuestionnaireResponse.QuestionnaireResponseItemComponent> nestedAnswerItems = new ArrayList<>();
             for (QuestionnaireResponse.QuestionnaireResponseItemAnswerComponent ans : item.getAnswer()) {
@@ -402,8 +420,6 @@ public class SdcQuestionnaireService {
                 }
             }
             if (!values.isEmpty()) {
-                String label = item.getText() != null ? item.getText() : Objects.toString(item.getLinkId(), "");
-                assertSafeRespondentText(label);
                 out.add(new ExtractedAnswer(item.getLinkId(), label, values));
             }
             if (!nestedAnswerItems.isEmpty()) {
@@ -429,8 +445,13 @@ public class SdcQuestionnaireService {
             StringBuilder html,
             int depth,
             int[] visitedCount) {
-        if (items == null || depth > MAX_NESTING_DEPTH) {
+        if (items == null) {
             return;
+        }
+        if (depth > MAX_NESTING_DEPTH) {
+            throw new EReferralMessageValidationException(
+                    422, "security", "SDC_DEPTH_LIMIT_EXCEEDED",
+                    "QuestionnaireResponse exceeds maximum nesting depth");
         }
         for (QuestionnaireResponse.QuestionnaireResponseItemComponent item : items) {
             if (++visitedCount[0] > MAX_TOTAL_ITEMS) {
@@ -474,16 +495,27 @@ public class SdcQuestionnaireService {
             List<Questionnaire.QuestionnaireItemComponent> items,
             String lang,
             Map<String, String> out,
-            int depth) {
-        if (items == null || depth > MAX_NESTING_DEPTH) {
+            int depth,
+            int[] visited) {
+        if (items == null) {
             return;
         }
+        if (depth > MAX_NESTING_DEPTH) {
+            throw new EReferralMessageValidationException(
+                    422, "security", "SDC_DEPTH_LIMIT_EXCEEDED",
+                    "Questionnaire exceeds maximum nesting depth");
+        }
         for (Questionnaire.QuestionnaireItemComponent item : items) {
+            if (++visited[0] > MAX_TOTAL_ITEMS) {
+                throw new EReferralMessageValidationException(
+                        422, "security", "SDC_ITEM_LIMIT_EXCEEDED",
+                        "Questionnaire exceeds maximum allowed item count");
+            }
             if (item.getLinkId() != null && !item.getLinkId().isBlank()) {
                 out.put(item.getLinkId(), resolveItemLabel(item, lang));
             }
             if (!item.getItem().isEmpty()) {
-                indexTranslatedLabels(item.getItem(), lang, out, depth + 1);
+                indexTranslatedLabels(item.getItem(), lang, out, depth + 1, visited);
             }
         }
     }

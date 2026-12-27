@@ -426,7 +426,7 @@ public class EReferralDirectMessagingService {
                     EReferralRequest.WORKFLOW_EREFERRAL,
                     "Idempotent replay acknowledged",
                     false);
-            recordAudit(caller.providerNo(), replayDemoNo, eventCode.getCode(),
+            recordAuditInTransaction(caller.providerNo(), replayDemoNo, eventCode.getCode(),
                     eventCode.getReceiverRole(), caller.clientId(), "IDEMPOTENT_REPLAY", corr, null);
             return new ProcessMessageResult(
                     200, EReferralMessageBundleBuilder.encode(ack),
@@ -473,7 +473,7 @@ public class EReferralDirectMessagingService {
         log.setLastUpdateDate(now);
         messageLogDao.persist(log);
 
-        recordAudit(actor, outcome.demographicNo(), eventCode.getCode(),
+        recordAuditInTransaction(actor, outcome.demographicNo(), eventCode.getCode(),
                 eventCode.getReceiverRole(), caller.clientId(), "SUCCESS", corr, null);
         LOG.info("Processed inbound FHIR eReferral event [event={}, correlationId={}]", eventCode.getCode(), corr);
 
@@ -1119,7 +1119,8 @@ public class EReferralDirectMessagingService {
         }
         String normalized = status.trim().toLowerCase(Locale.ROOT);
         if ("completed".equals(normalized) || "rejected".equals(normalized)
-                || EReferralRequest.STATUS_REVOKED.equals(normalized) || "entered-in-error".equals(normalized)) {
+                || EReferralRequest.STATUS_REVOKED.equalsIgnoreCase(normalized)
+                || "entered-in-error".equals(normalized)) {
             throw new EReferralMessageValidationException(
                     409, ISSUE_CONFLICT, "SERVICE_REQUEST_TERMINAL", message);
         }
@@ -1737,6 +1738,28 @@ public class EReferralDirectMessagingService {
             String errorCategory) {
         if (auditService != null) {
             auditService.record(
+                    providerNo,
+                    demographicNo,
+                    "FHIR_PROCESS_MESSAGE:" + operation,
+                    actorRole != null ? actorRole.getWireCode() : null,
+                    clientId,
+                    outcome,
+                    correlationId,
+                    errorCategory);
+        }
+    }
+
+    private void recordAuditInTransaction(
+            String providerNo,
+            Integer demographicNo,
+            String operation,
+            EReferralActorRole actorRole,
+            String clientId,
+            String outcome,
+            String correlationId,
+            String errorCategory) {
+        if (auditService != null) {
+            auditService.recordInTransaction(
                     providerNo,
                     demographicNo,
                     "FHIR_PROCESS_MESSAGE:" + operation,

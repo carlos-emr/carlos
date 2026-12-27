@@ -241,7 +241,7 @@ public class SendEReferralMessage2Action extends ActionSupport {
         return config.isEnabled()
                 && config.isDirectMessagingEnabled()
                 && config.getPccgEndpointUrl() != null
-                && !config.getPccgEndpointUrl().isBlank();
+                && config.getPccgEndpointUrl().trim().startsWith("https://");
     }
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",

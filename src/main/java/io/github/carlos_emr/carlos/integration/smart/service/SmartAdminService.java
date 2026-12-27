@@ -43,8 +43,10 @@ import io.github.carlos_emr.carlos.integration.smart.model.SmartSigningKey;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartScopeParser;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.DatabaseWriteConflict;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.LockModeType;
+import java.security.SecureRandom;
 import java.text.ParseException;
 import java.time.Clock;
 import java.time.Instant;
@@ -53,9 +55,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Administrative service for configuring the SMART platform, registering and toggling confidential
@@ -66,9 +71,11 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class SmartAdminService {
 
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final SecureRandom BACKOFF_RANDOM = new SecureRandom();
     private static final int MAX_INLINE_JWKS_BYTES = 256 * 1024;
     private static final int MAX_INLINE_JWKS_KEYS = 32;
     private static final int MIN_RSA_BITS = 2048;
+    private static final int MAX_REVOKE_RETRY_ATTEMPTS = 3;
 
     private final SmartPlatformConfigDao configDao;
     private final SmartClientDao clientDao;
@@ -80,6 +87,7 @@ public class SmartAdminService {
     private final Clock clock;
     private SmartGrantRevocationCollaborator revocationCollaborator;
     private SmartJwtAssertionVerifier jwtAssertionVerifier;
+    private PlatformTransactionManager transactionManager;
 
     public SmartAdminService(
             SmartPlatformConfigDao configDao,
@@ -112,6 +120,12 @@ public class SmartAdminService {
         this.jwtAssertionVerifier = jwtAssertionVerifier;
     }
 
+    /** Injects optional {@link PlatformTransactionManager} for retrying transient InnoDB conflicts in admin revocations. */
+    @Autowired(required = false)
+    public void setTransactionManager(PlatformTransactionManager transactionManager) {
+        this.transactionManager = transactionManager;
+    }
+
     /** Reads platform settings for the SMART administration page. */
     @Transactional(readOnly = true)
     public SmartPlatformConfig platformConfig(LoggedInInfo admin) {
@@ -126,12 +140,15 @@ public class SmartAdminService {
         requireAdmin(admin, "w");
         String base = trimToNull(fhirBaseUrl);
         if (base != null) {
-            var uri = originValidator.validateHttpsUri(base, "FHIR base URL");
-            if (base.length() > 512 || uri.getRawQuery() != null || !uri.getRawPath().matches(".*/fhir/r4/?")) {
-                throw new SmartProtocolException(400, "invalid_request", "Invalid FHIR R4 base URL");
-            }
-            if (base.endsWith("/")) {
-                base = base.substring(0, base.length() - 1);
+            String normalized = normalizeValidFhirBaseUrlOrNull(base);
+            if (normalized == null) {
+                if (enabled) {
+                    throw new SmartProtocolException(400, "invalid_request", "Invalid FHIR R4 base URL");
+                }
+                // Emergency kill-switch must never be blocked by a pre-filled invalid URL; clear it cleanly.
+                base = null;
+            } else {
+                base = normalized;
             }
         } else if (enabled) {
             throw new SmartProtocolException(400, "invalid_request", "FHIR base URL required");
@@ -164,6 +181,21 @@ public class SmartAdminService {
         }
         if (issuerChanged) {
             recordAdminSuccess(actor, "SMART_PLATFORM_ISSUER_UPDATED", null);
+        }
+    }
+
+    private String normalizeValidFhirBaseUrlOrNull(String candidate) {
+        if (candidate == null || candidate.length() > 512) {
+            return null;
+        }
+        try {
+            var uri = originValidator.validateHttpsUri(candidate, "FHIR base URL");
+            if (uri.getRawQuery() != null || !uri.getRawPath().matches(".*/fhir/r4/?")) {
+                return null;
+            }
+            return candidate.endsWith("/") ? candidate.substring(0, candidate.length() - 1) : candidate;
+        } catch (SmartProtocolException invalid) {
+            return null;
         }
     }
 
@@ -206,7 +238,7 @@ public class SmartAdminService {
             String allowedScopes) {
         return registerClient(
                 admin, clientId, displayName, authMethod, rawClientSecret,
-                jwksUri, jwksJson, redirectUris, allowedScopes, true);
+                jwksUri, jwksJson, redirectUris, allowedScopes, Boolean.TRUE);
     }
 
     /**
@@ -227,6 +259,28 @@ public class SmartAdminService {
             List<String> redirectUris,
             String allowedScopes,
             boolean enabled) {
+        return registerClient(
+                admin, clientId, displayName, authMethod, rawClientSecret,
+                jwksUri, jwksJson, redirectUris, allowedScopes, Boolean.valueOf(enabled));
+    }
+
+    /**
+     * Registers or updates a confidential SMART client; when {@code enabled} is {@code null},
+     * preserves an existing client's enabled flag (preventing metadata edits from silently
+     * re-enabling a disabled client) and defaults newly created clients to enabled.
+     */
+    @Transactional
+    public SmartClient registerClient(
+            LoggedInInfo admin,
+            String clientId,
+            String displayName,
+            String authMethod,
+            String rawClientSecret,
+            String jwksUri,
+            String jwksJson,
+            List<String> redirectUris,
+            String allowedScopes,
+            Boolean enabled) {
         requireAdmin(admin, "w");
         List<String> normalizedRedirects = validateAndNormalizeClientMetadata(clientId, displayName, redirectUris);
         List<SmartScopeParser.ParsedScope> parsedScopes = SmartScopeParser.parse(allowedScopes);
@@ -244,7 +298,8 @@ public class SmartAdminService {
         String secretHash = resolveClientSecretHash(
                 authMethod, rawClientSecret, jwksUri, jwksJson, client.getClientSecretHash());
         boolean isNew = client.getId() == null;
-        boolean securityConfigChanged = !isNew && (client.isEnabled() != enabled
+        boolean effectiveEnabled = enabled != null ? enabled : (isNew || client.isEnabled());
+        boolean securityConfigChanged = !isNew && (client.isEnabled() != effectiveEnabled
                 || !Objects.equals(client.getAuthMethod(), authMethod)
                 || !Objects.equals(client.getClientSecretHash(), secretHash)
                 || !Objects.equals(client.getJwksUri(), normalizedJwksUri)
@@ -260,7 +315,7 @@ public class SmartAdminService {
         client.setJwksJson(normalizedJwksJson);
         client.setRedirectUrisJson(serializedRedirects);
         client.setAllowedScopes(normalizedScopes);
-        client.setEnabled(enabled);
+        client.setEnabled(effectiveEnabled);
         if (isNew) {
             client.setCreatedAt(now);
         }
@@ -423,10 +478,11 @@ public class SmartAdminService {
         requireAdmin(admin, "w");
         configDao.findSingletonForUpdate();
         Instant now = clock.instant();
-        SmartSigningKey created = envelopeService.generateSigningKey(algorithm, admin.getLoggedInProviderNo(), now);
+        String actor = admin.getLoggedInProviderNo();
+        SmartSigningKey created = envelopeService.generateSigningKey(algorithm, actor, now);
         signingKeyDao.persist(created);
-        signingKeyDao.markRetiredExcept(created.getKid(), now);
-        recordAdminSuccess(admin.getLoggedInProviderNo(), "SMART_SIGNING_KEY_ROTATED", null);
+        signingKeyDao.markRetiredExcept(created.getKid(), actor, now);
+        recordAdminSuccess(actor, "SMART_SIGNING_KEY_ROTATED", null);
         return created;
     }
 
@@ -487,8 +543,10 @@ public class SmartAdminService {
         }
     }
 
-    /** Revokes exactly one explicitly selected scope and audits the actor and target atomically. */
-    @Transactional
+    /**
+     * Revokes exactly one explicitly selected scope and audits the actor and target atomically,
+     * retrying transient InnoDB lock/deadlock conflicts cleanly across fresh transactions.
+     */
     public void revokeGrants(LoggedInInfo admin, String clientId, String providerNo, boolean revokeAll) {
         requireAdmin(admin, "w");
         String client = trimToNull(clientId);
@@ -498,18 +556,44 @@ public class SmartAdminService {
                 || (providerNo != null && (provider == null || provider.isEmpty() || providerNo.length() > 16))) {
             throw new SmartProtocolException(400, "invalid_request", "Select one revocation target");
         }
-        String operation;
-        if (client != null) {
-            operation = "ADMIN_SMART_CLIENT_REVOKE";
-            revocationCollaborator.revokeByClientId(client, operation);
-        } else if (provider != null) {
-            operation = "ADMIN_SMART_REVOKE";
-            revocationCollaborator.revokeByProviderNo(provider, operation);
-        } else {
-            operation = "ADMIN_SMART_REVOKE_ALL";
-            revocationCollaborator.revokeAll(operation);
+        Runnable work = () -> {
+            String operation;
+            if (client != null) {
+                operation = "ADMIN_SMART_CLIENT_REVOKE";
+                revocationCollaborator.revokeByClientId(client, operation);
+            } else if (provider != null) {
+                operation = "ADMIN_SMART_REVOKE";
+                revocationCollaborator.revokeByProviderNo(provider, operation);
+            } else {
+                operation = "ADMIN_SMART_REVOKE_ALL";
+                revocationCollaborator.revokeAll(operation);
+            }
+            if (auditService != null) {
+                auditService.recordSuccess(
+                        admin.getLoggedInProviderNo(), null, operation, "ADMIN", client, null, provider);
+            }
+        };
+        if (transactionManager == null || TransactionSynchronizationManager.isActualTransactionActive()) {
+            work.run();
+            return;
         }
-        auditService.recordSuccess(admin.getLoggedInProviderNo(), null, operation, "ADMIN", client, null, provider);
+        TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
+        txTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+        for (int attempt = 1; ; attempt++) {
+            try {
+                txTemplate.executeWithoutResult(status -> work.run());
+                return;
+            } catch (RuntimeException ex) {
+                if (!DatabaseWriteConflict.isConflict(ex) || attempt >= MAX_REVOKE_RETRY_ATTEMPTS) {
+                    throw ex;
+                }
+                try {
+                    Thread.sleep(10L + BACKOFF_RANDOM.nextInt(Math.max(1, 30 * attempt)));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
     }
 
     private void requireAdmin(LoggedInInfo admin, String privilege) {

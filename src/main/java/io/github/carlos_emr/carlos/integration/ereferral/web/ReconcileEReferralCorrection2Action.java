@@ -54,6 +54,8 @@ import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * {@code POST /ereferral/reconcileCorrection}: POST-only clinician mutator marking a pending
@@ -73,6 +75,7 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
     private transient EReferralConfigDao configDao;
     private transient EReferralMessageLogDao messageLogDao;
     private transient CaseManagementManager caseManagementManager;
+    private transient TransactionTemplate transactionTemplate;
 
     private String serviceRequestId;
 
@@ -90,6 +93,8 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
         this.configDao = resolveOptionalBean(EReferralConfigDao.class);
         this.messageLogDao = resolveOptionalBean(EReferralMessageLogDao.class);
         this.caseManagementManager = resolveOptionalBean(CaseManagementManager.class);
+        PlatformTransactionManager txMgr = resolveOptionalBean(PlatformTransactionManager.class);
+        this.transactionTemplate = txMgr != null ? new TransactionTemplate(txMgr) : null;
     }
 
     public void setConfigDao(EReferralConfigDao configDao) {
@@ -98,6 +103,10 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
 
     public void setMessageLogDao(EReferralMessageLogDao messageLogDao) {
         this.messageLogDao = messageLogDao;
+    }
+
+    public void setTransactionManager(PlatformTransactionManager transactionManager) {
+        this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
     }
 
     /** Injects optional {@link CaseManagementManager} for CAISI program-domain isolation. */
@@ -153,14 +162,11 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
             return NONE;
         }
 
-        LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
-        int updated = requestDao.reconcileCorrectionIfActive(serviceRequestId, providerNo, now);
-        if (updated == 0) {
+        Boolean reconciled = reconcileAtomically(providerNo);
+        if (!Boolean.TRUE.equals(reconciled)) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
-
-        stageOutboundReconcileNotification(entity, providerNo, now);
 
         if (auditService != null) {
             auditService.record(
@@ -171,6 +177,29 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
 
         redirectToDetail(request, response, serviceRequestId);
         return NONE;
+    }
+
+    private Boolean reconcileAtomically(String providerNo) {
+        if (transactionTemplate != null) {
+            return transactionTemplate.execute(status -> reconcileLocked(providerNo));
+        }
+        return reconcileLocked(providerNo);
+    }
+
+    private Boolean reconcileLocked(String providerNo) {
+        Optional<EReferralRequest> lockedOpt = requestDao.findByFhirServiceRequestIdForUpdate(serviceRequestId)
+                .or(() -> requestDao.findByFhirServiceRequestId(serviceRequestId));
+        if (lockedOpt.isEmpty() || lockedOpt.get().isRevoked()) {
+            return Boolean.FALSE;
+        }
+        EReferralRequest entity = lockedOpt.get();
+        LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
+        int updated = requestDao.reconcileCorrectionIfActive(serviceRequestId, providerNo, now);
+        if (updated == 0) {
+            return Boolean.FALSE;
+        }
+        stageOutboundReconcileNotification(entity, providerNo, now);
+        return Boolean.TRUE;
     }
 
     private void stageOutboundReconcileNotification(
@@ -202,7 +231,7 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
         return config.isEnabled()
                 && config.isDirectMessagingEnabled()
                 && config.getPccgEndpointUrl() != null
-                && !config.getPccgEndpointUrl().isBlank();
+                && config.getPccgEndpointUrl().trim().startsWith("https://");
     }
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",

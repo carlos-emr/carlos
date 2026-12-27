@@ -402,7 +402,12 @@ public class ContextualLaunchService {
             };
         }
 
-        String fhirIssuer = resolveFhirIssuer(issuedLaunch.fhirBaseUrl(), httpRequest);
+        String fhirIssuer = resolveFhirIssuer(issuedLaunch.fhirBaseUrl());
+        if (fhirIssuer == null) {
+            recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "ERROR",
+                    launchRequest.correlationId(), "FHIR_BASE_URL_UNCONFIGURED");
+            return ContextualLaunchResult.unavailable("FHIR_BASE_URL_UNCONFIGURED");
+        }
         String launchUrl = buildLaunchUrl(
                 validatedTarget.toString(),
                 fhirIssuer,
@@ -656,16 +661,12 @@ public class ContextualLaunchService {
         return sb.toString();
     }
 
-    private static String resolveFhirIssuer(String fhirBaseUrl, HttpServletRequest request) {
+    private static String resolveFhirIssuer(String fhirBaseUrl) {
         if (fhirBaseUrl != null && !fhirBaseUrl.isBlank()) {
             String trimmed = fhirBaseUrl.trim();
             return trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
         }
-        if (request == null) {
-            return "https://localhost/carlos/fhir/r4";
-        }
-        return io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter
-                .deriveValidatedRequestFhirBaseUrl(request);
+        return null;
     }
 
     private static void stageNonPhiResumeNote(

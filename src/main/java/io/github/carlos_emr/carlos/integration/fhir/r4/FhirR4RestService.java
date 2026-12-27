@@ -62,8 +62,9 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Calendar;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -105,8 +106,10 @@ public class FhirR4RestService {
 
     private static final int DEFAULT_COUNT = 20;
     private static final int MAX_COUNT = 100;
+    private static final int MAX_OFFSET = 10_000;
     private static final int SCAN_BATCH_SIZE = 200;
     private static final int MAX_UNSCOPED_SCAN = 2_000;
+    private static final int MAX_DOCUMENT_SCAN_PER_REQUEST = 4_000;
     private static final String DOCUMENT_CURSOR = "_cursor";
 
     // Keep the chart and the last inspected document (possibly inaccessible) out of links.
@@ -140,6 +143,28 @@ public class FhirR4RestService {
     private static final String PARAM_BASED_ON = "based-on";
     private static final String PARAM_ID = "_id";
     private static final String ID_REGEX = "^[A-Za-z0-9._-]{1,128}$";
+    private static final Set<String> PATIENT_SEARCH_PARAMS = Set.of(
+            PARAM_ID, PARAM_IDENTIFIER, "family", "given", "birthdate", "_count", "_offset", "_format", "_pretty");
+    private static final Set<String> DOCUMENT_REFERENCE_SEARCH_PARAMS = Set.of(
+            PARAM_PATIENT, DOCUMENT_CURSOR, "_count", "_offset", "_format", "_pretty");
+    private static final Set<String> SERVICE_REQUEST_SEARCH_PARAMS = Set.of(
+            PARAM_PATIENT, PARAM_STATUS, PARAM_IDENTIFIER, "_count", "_offset", "_format", "_pretty");
+    private static final Set<String> TASK_SEARCH_PARAMS = Set.of(
+            PARAM_PATIENT, "focus", PARAM_STATUS, "code", "_count", "_offset", "_format", "_pretty");
+    private static final Set<String> APPOINTMENT_SEARCH_PARAMS = Set.of(
+            PARAM_PATIENT, PARAM_BASED_ON, PARAM_STATUS, "_count", "_offset", "_format", "_pretty");
+    private static final Set<String> COMMUNICATION_SEARCH_PARAMS = Set.of(
+            PARAM_PATIENT, PARAM_BASED_ON, "_count", "_offset", "_format", "_pretty");
+    private static final Set<String> QUESTIONNAIRE_SEARCH_PARAMS = Set.of(
+            PARAM_ID, "url", "_count", "_offset", "_format", "_pretty");
+    private static final Set<String> QUESTIONNAIRE_RESPONSE_SEARCH_PARAMS = Set.of(
+            PARAM_PATIENT, "questionnaire", PARAM_STATUS, "_count", "_offset", "_format", "_pretty");
+    private static final Set<String> PRACTITIONER_SEARCH_PARAMS = Set.of(
+            PARAM_ID, "_count", "_offset", "_format", "_pretty");
+    private static final Set<String> PRACTITIONER_ROLE_SEARCH_PARAMS = Set.of(
+            "practitioner", "_count", "_offset", "_format", "_pretty");
+    private static final Set<String> SINGLETON_DIRECTORY_SEARCH_PARAMS = Set.of(
+            PARAM_ID, "_count", "_offset", "_format", "_pretty");
 
     private final FhirR4ResourcePolicy policy;
     private final DemographicDao demographicDao;
@@ -430,6 +455,7 @@ public class FhirR4RestService {
             return executeReadOnly(() -> {
                 ScopeContext scopeCtx = evaluateScope(principal, resourceType, 's', op, correlationId, pendingAudits);
                 Map<String, String> safeParams = params != null ? params : Map.of();
+                validateSupportedSearchParams(resourceType, safeParams);
                 DocumentCursor cursor = resolveDocumentCursor(principal, resourceType, safeParams);
                 int count = cursor == null ? parseBoundedInt(safeParams.get("_count"), DEFAULT_COUNT, 1, MAX_COUNT)
                         : cursor.count();
@@ -448,7 +474,7 @@ public class FhirR4RestService {
                             principal, scopeCtx, safeParams, offset, count, op, correlationId, pendingAudits);
                     case "Communication" -> searchCommunicationsPage(
                             principal, scopeCtx, safeParams, offset, count, op, correlationId, pendingAudits);
-                    case "Questionnaire" -> slicePage(searchQuestionnaires(safeParams), offset, count);
+                    case "Questionnaire" -> slicePage(searchQuestionnaires(safeParams), offset, count, false);
                     case "QuestionnaireResponse" -> searchQuestionnaireResponsesPage(
                             principal, scopeCtx, safeParams, offset, count, op, correlationId, pendingAudits);
                     case "DocumentReference" -> searchDocumentReferencesPage(
@@ -463,9 +489,9 @@ public class FhirR4RestService {
                         }
                         yield providerPage(providers, roles, offset, count);
                     }
-                    case "Organization" -> slicePage(searchOrganizations(safeParams), offset, count);
-                    case "Location" -> slicePage(searchLocations(safeParams), offset, count);
-                    case "HealthcareService" -> slicePage(searchHealthcareServices(safeParams), offset, count);
+                    case "Organization" -> slicePage(searchOrganizations(safeParams), offset, count, false);
+                    case "Location" -> slicePage(searchLocations(safeParams), offset, count, false);
+                    case "HealthcareService" -> slicePage(searchHealthcareServices(safeParams), offset, count, false);
                     default -> new SearchPage(List.of(), 0, Set.of(), false);
                 };
 
@@ -491,7 +517,8 @@ public class FhirR4RestService {
                 }
                 if (searchPage.nextCursor() != null) {
                     bundle.addLink().setRelation("next").setUrl(documentLink(base, searchPage.nextCursor()));
-                } else if (!page.isEmpty() && nextOffset < total) {
+                } else if (!page.isEmpty() && searchPage.hasMore()
+                        && (providerDirectory || nextOffset <= MAX_OFFSET)) {
                     if (!postSearch) {
                         bundle.addLink().setRelation("next")
                                 .setUrl(buildSearchLink(base, resourceType, safeParams, count, nextOffset));
@@ -510,8 +537,9 @@ public class FhirR4RestService {
                         accessedPatients.add(patientId);
                     }
                 }
-                if (accessedPatients.isEmpty() && total > 0 && searchPage.matchedPatientIds() != null) {
-                    // Out-of-range _offset >= total still discloses total > 0 for matched patients.
+                if (accessedPatients.isEmpty() && (total > 0 || (total < 0 && !searchPage.matchedPatientIds().isEmpty()))
+                        && searchPage.matchedPatientIds() != null) {
+                    // Out-of-range _offset >= total still discloses matched patients.
                     accessedPatients.addAll(searchPage.matchedPatientIds());
                 }
 
@@ -539,6 +567,29 @@ public class FhirR4RestService {
         }
     }
 
+    private static void validateSupportedSearchParams(String resourceType, Map<String, String> params) {
+        if (params == null || params.isEmpty()) {
+            return;
+        }
+        Set<String> allowed = switch (resourceType) {
+            case "Patient" -> PATIENT_SEARCH_PARAMS;
+            case "DocumentReference" -> DOCUMENT_REFERENCE_SEARCH_PARAMS;
+            case "ServiceRequest" -> SERVICE_REQUEST_SEARCH_PARAMS;
+            case "Task" -> TASK_SEARCH_PARAMS;
+            case "Appointment" -> APPOINTMENT_SEARCH_PARAMS;
+            case "Communication" -> COMMUNICATION_SEARCH_PARAMS;
+            case "Questionnaire" -> QUESTIONNAIRE_SEARCH_PARAMS;
+            case "QuestionnaireResponse" -> QUESTIONNAIRE_RESPONSE_SEARCH_PARAMS;
+            case "Practitioner" -> PRACTITIONER_SEARCH_PARAMS;
+            case "PractitionerRole" -> PRACTITIONER_ROLE_SEARCH_PARAMS;
+            case "Organization", "Location", "HealthcareService" -> SINGLETON_DIRECTORY_SEARCH_PARAMS;
+            default -> Set.of();
+        };
+        if (!allowed.containsAll(params.keySet())) {
+            throw new SmartProtocolException(400, "invalid_request", "Unsupported search parameter");
+        }
+    }
+
     private <T> T executeReadOnly(Supplier<T> action) {
         if (transactionManager == null) {
             return action.get();
@@ -554,9 +605,16 @@ public class FhirR4RestService {
             int total,
             Set<Integer> matchedPatientIds,
             boolean denialAudited,
-            String nextCursor) {
+            String nextCursor,
+            boolean hasMore) {
         private SearchPage(List<Resource> entries, int total, Set<Integer> matchedPatientIds, boolean denialAudited) {
-            this(entries, total, matchedPatientIds, denialAudited, null);
+            this(entries, total, matchedPatientIds, denialAudited, null, false);
+        }
+
+        private SearchPage(
+                List<Resource> entries, int total, Set<Integer> matchedPatientIds, boolean denialAudited,
+                String nextCursor) {
+            this(entries, total, matchedPatientIds, denialAudited, nextCursor, nextCursor != null);
         }
     }
 
@@ -564,8 +622,8 @@ public class FhirR4RestService {
         return new SearchPage(List.of(), 0, Set.of(), true);
     }
 
-    private static SearchPage slicePage(List<Resource> matches, int offset, int count) {
-        int total = matches.size();
+    private static SearchPage slicePage(List<Resource> matches, int offset, int count, boolean truncated) {
+        int collected = matches.size();
         Set<Integer> matchedPatients = new LinkedHashSet<>();
         for (Resource res : matches) {
             Integer patientId = extractAccessedPatientId(res);
@@ -573,9 +631,11 @@ public class FhirR4RestService {
                 matchedPatients.add(patientId);
             }
         }
-        int fromIdx = Math.min(offset, total);
-        int toIdx = Math.min(fromIdx + count, total);
-        return new SearchPage(matches.subList(fromIdx, toIdx), total, matchedPatients, false);
+        int fromIdx = Math.min(offset, collected);
+        int toIdx = Math.min(fromIdx + count, collected);
+        int reportedTotal = truncated ? -1 : collected;
+        boolean hasMore = toIdx < collected;
+        return new SearchPage(matches.subList(fromIdx, toIdx), reportedTotal, matchedPatients, false, null, hasMore);
     }
 
     private static String buildSearchLink(
@@ -984,6 +1044,9 @@ public class FhirR4RestService {
         return !hasActiveQueue;
     }
 
+    private record PatientCandidateLoad(List<Demographic> candidates, boolean truncated) {
+    }
+
     private SearchPage searchPatientsPage(
             SmartAuthorizationService.SmartPrincipal principal,
             ScopeContext scopeCtx,
@@ -996,16 +1059,42 @@ public class FhirR4RestService {
         if (demographicDao == null) {
             return new SearchPage(List.of(), 0, Set.of(), false);
         }
+        Integer filterId = null;
+        if (params.containsKey(PARAM_ID)) {
+            String rawId = Objects.toString(params.get(PARAM_ID), "").trim();
+            Integer requested = parsePositiveIntOrNull(rawId);
+            if (requested == null || !requested.toString().equals(rawId)) {
+                return new SearchPage(List.of(), 0, Set.of(), false);
+            }
+            filterId = requested;
+        }
         Integer boundDemo = null;
         if (scopeCtx.patientScopedOnly()) {
             boundDemo = requireBoundPatient(principal, op, correlationId, pendingAudits);
+            if (filterId != null && !filterId.equals(boundDemo)) {
+                queueAudit(pendingAudits, principal, filterId, op, OUTCOME_DENIED, correlationId,
+                        "CROSS_PATIENT_ACCESS_DENIED");
+                return emptyDeniedPage();
+            }
             if (!isUserChartAuthorized(principal, boundDemo)) {
                 queueAudit(pendingAudits, principal, boundDemo, op, OUTCOME_DENIED, correlationId,
                         "CHART_ACCESS_DENIED");
                 return emptyDeniedPage();
             }
+        } else {
+            LoggedInInfo syntheticInfo = buildSyntheticLoggedInInfo(principal);
+            if (securityInfoManager == null || syntheticInfo == null
+                    || !securityInfoManager.hasPrivilege(syntheticInfo, SmartPrivileges.DEMOGRAPHIC, "r", (String) null)) {
+                queueAudit(pendingAudits, principal, null, op, OUTCOME_DENIED, correlationId, "CHART_ACCESS_DENIED");
+                throw new SmartProtocolException(403, ERR_ACCESS_DENIED, "Clinician lacks demographic read privilege");
+            }
+            if (filterId != null && !isUserChartAuthorized(principal, filterId)) {
+                queueAudit(pendingAudits, principal, filterId, op, OUTCOME_DENIED, correlationId,
+                        "CHART_ACCESS_DENIED");
+                return emptyDeniedPage();
+            }
         }
-        List<Demographic> candidates = loadPatientCandidates(principal, boundDemo, params);
+        PatientCandidateLoad loaded = loadPatientCandidates(principal, boundDemo, filterId, params);
         String identifier = params.get(PARAM_IDENTIFIER);
         String filterHin = extractPatientHinValue(identifier);
         int separator = identifier == null ? -1 : identifier.indexOf('|');
@@ -1014,17 +1103,36 @@ public class FhirR4RestService {
         String filterGiven = normalize(params.get("given"));
         String filterBirthdate = normalize(params.get("birthdate"));
 
+        boolean targetedLookup = filterId != null || (identifier != null && !identifier.isBlank());
         List<Resource> out = new ArrayList<>();
-        for (Demographic demo : candidates) {
-            if (demo != null
-                    && !isMergedDemographic(demo)
-                    && isPatientAllowed(principal, scopeCtx, demo.getDemographicNo())
-                    && matchesPatientIdentifierSystem(demo, system, filterHin)
-                    && matchesPatientFilters(demo, filterHin, filterFamily, filterGiven, filterBirthdate)) {
-                out.add(ClinicalResourceMapper.toFhirPatient(demo));
+        Set<Integer> deniedTargetedPatients = new LinkedHashSet<>();
+        for (Demographic demo : loaded.candidates()) {
+            if (demo == null || isMergedDemographic(demo)) {
+                continue;
             }
+            if (filterId != null && !Objects.equals(filterId, demo.getDemographicNo())) {
+                continue;
+            }
+            if (!matchesPatientIdentifierSystem(demo, system, filterHin)
+                    || !matchesPatientFilters(demo, filterHin, filterFamily, filterGiven, filterBirthdate)) {
+                continue;
+            }
+            if (!isPatientAllowed(principal, scopeCtx, demo.getDemographicNo())) {
+                if (targetedLookup && demo.getDemographicNo() != null && demo.getDemographicNo() > 0) {
+                    deniedTargetedPatients.add(demo.getDemographicNo());
+                }
+                continue;
+            }
+            out.add(ClinicalResourceMapper.toFhirPatient(demo));
         }
-        return slicePage(out, offset, count);
+        if (out.isEmpty() && !deniedTargetedPatients.isEmpty()) {
+            for (Integer deniedDemo : deniedTargetedPatients) {
+                queueAudit(pendingAudits, principal, deniedDemo, op, OUTCOME_DENIED, correlationId,
+                        "CHART_ACCESS_DENIED");
+            }
+            return emptyDeniedPage();
+        }
+        return slicePage(out, offset, count, loaded.truncated());
     }
 
     private static boolean matchesPatientIdentifierSystem(Demographic demo, String system, String filterHin) {
@@ -1043,23 +1151,18 @@ public class FhirR4RestService {
         return system == null || system.equals(mappedSystem.get());
     }
 
-    private List<Demographic> loadPatientCandidates(
+    private PatientCandidateLoad loadPatientCandidates(
             SmartAuthorizationService.SmartPrincipal principal,
             Integer boundDemo,
+            Integer filterId,
             Map<String, String> params) {
-        Integer target = boundDemo;
-        if (params.containsKey(PARAM_ID)) {
-            String id = Objects.toString(params.get(PARAM_ID), "").trim();
-            Integer requested = parsePositiveIntOrNull(id);
-            if (requested == null || !requested.toString().equals(id)
-                    || (target != null && !target.equals(requested))) {
-                return List.of();
-            }
-            target = requested;
-        }
+        Integer target = boundDemo != null ? boundDemo : filterId;
         if (target != null) {
             Demographic patient = demographicDao.getDemographicById(target);
-            return patient == null ? List.of() : List.of(patient);
+            if (patient != null && !isMergedDemographic(patient)) {
+                return new PatientCandidateLoad(List.of(patient), false);
+            }
+            return new PatientCandidateLoad(List.of(), false);
         }
         List<Demographic> candidates = new ArrayList<>();
         String identifier = params.get(PARAM_IDENTIFIER);
@@ -1072,25 +1175,42 @@ public class FhirR4RestService {
                     candidates.addAll(byHin);
                 }
             }
-        } else if (family != null && !family.isBlank()) {
+            return new PatientCandidateLoad(candidates, false);
+        }
+        if (family != null && !family.isBlank()) {
             String trimmedFamily = family.trim();
             if (containsDisallowedLikeWildcard(trimmedFamily)) {
                 throw new SmartProtocolException(400, "invalid_request", "Invalid family search parameter");
             }
             // Program-domain authorization below also admits patients without an admission.
-            // The DAO's program join would silently exclude them before that check.
-            List<Demographic> byName = demographicDao.searchDemographicByName(
-                    trimmedFamily, 50, 0, null, true);
-            if (byName != null) {
-                candidates.addAll(byName);
+            // Scan deterministically by demographic_no in bounded pages so multi-program clinics
+            // are not starved by an arbitrary 50-row cap before given/birthdate/domain filtering.
+            int scanned = 0;
+            boolean truncated = false;
+            while (scanned < MAX_UNSCOPED_SCAN) {
+                List<Demographic> batch = demographicDao.searchDemographicByName(
+                        trimmedFamily, SCAN_BATCH_SIZE, scanned, "demographic_no", null, true);
+                if (batch == null || batch.isEmpty()) {
+                    break;
+                }
+                candidates.addAll(batch);
+                scanned += batch.size();
+                if (batch.size() < SCAN_BATCH_SIZE) {
+                    break;
+                }
+                if (scanned >= MAX_UNSCOPED_SCAN) {
+                    truncated = true;
+                }
             }
-        } else if (principal != null && principal.demographicNo() != null && principal.demographicNo() > 0) {
+            return new PatientCandidateLoad(candidates, truncated);
+        }
+        if (principal != null && principal.demographicNo() != null && principal.demographicNo() > 0) {
             Demographic d = demographicDao.getDemographicById(principal.demographicNo());
             if (d != null && !isMergedDemographic(d)) {
                 candidates.add(d);
             }
         }
-        return candidates;
+        return new PatientCandidateLoad(candidates, false);
     }
 
     private static boolean containsDisallowedLikeWildcard(String value) {
@@ -1107,7 +1227,7 @@ public class FhirR4RestService {
             String filterGiven,
             String filterBirthdate) {
         if (filterHin != null && (demo.getHin() == null
-                || !demo.getHin().replaceAll("[^0-9A-Za-z]", "").equals(filterHin))) {
+                || !demo.getHin().replaceAll("[^0-9A-Za-z]", "").equalsIgnoreCase(filterHin))) {
             return false;
         }
         if (filterFamily != null && (demo.getLastName() == null
@@ -1134,18 +1254,19 @@ public class FhirR4RestService {
         if (reqDao == null) {
             return new SearchPage(List.of(), 0, Set.of(), false);
         }
+        String filterIdentifier = extractIdentifierValue(params.get(PARAM_IDENTIFIER));
         Integer targetDemo = resolveSearchPatientFilter(
-                principal, scopeCtx, params.get(PARAM_PATIENT), op, correlationId, pendingAudits);
+                principal, scopeCtx, params.get(PARAM_PATIENT), filterIdentifier == null,
+                op, correlationId, pendingAudits);
         enforceGlobalEReferralSearchPrivilege(principal, op, correlationId, pendingAudits);
         if (targetDemo != null && !authorizeTargetPatientEReferralSearch(
                 principal, targetDemo, op, correlationId, pendingAudits)) {
             return emptyDeniedPage();
         }
         String filterStatus = normalize(params.get(PARAM_STATUS));
-        String filterIdentifier = extractIdentifierValue(params.get(PARAM_IDENTIFIER));
         return searchActiveReferralsPage(
                 reqDao, principal, scopeCtx, targetDemo, filterStatus, null, null, filterIdentifier,
-                count, offset, FhirR4RestResourceMapper::toFhirServiceRequest);
+                count, offset, op, correlationId, pendingAudits, FhirR4RestResourceMapper::toFhirServiceRequest);
     }
 
     private SearchPage searchTasksPage(
@@ -1161,24 +1282,33 @@ public class FhirR4RestService {
         if (reqDao == null) {
             return new SearchPage(List.of(), 0, Set.of(), false);
         }
+        String focusRef = params.get("focus");
+        boolean hasFocus = focusRef != null && !focusRef.isBlank();
         Integer targetDemo = resolveSearchPatientFilter(
-                principal, scopeCtx, params.get(PARAM_PATIENT), op, correlationId, pendingAudits);
+                principal, scopeCtx, params.get(PARAM_PATIENT), !hasFocus, op, correlationId, pendingAudits);
         enforceGlobalEReferralSearchPrivilege(principal, op, correlationId, pendingAudits);
         if (targetDemo != null && !authorizeTargetPatientEReferralSearch(
                 principal, targetDemo, op, correlationId, pendingAudits)) {
             return emptyDeniedPage();
         }
-        String focusRef = params.get("focus");
         String filterStatus = normalize(params.get(PARAM_STATUS));
         String filterCode = normalize(params.get("code"));
-        if (focusRef != null && !focusRef.isBlank()) {
-            String srId = focusRef.contains("/") ? focusRef.substring(focusRef.lastIndexOf('/') + 1) : focusRef;
+        if (hasFocus) {
+            String srId = parseServiceRequestRefId(focusRef);
+            if (srId == null) {
+                return new SearchPage(List.of(), 0, Set.of(), false);
+            }
             List<EReferralRequest> rows = reqDao.findByFhirServiceRequestId(srId).map(List::of).orElse(List.of());
             List<Resource> out = new ArrayList<>();
+            boolean deniedTarget = false;
             for (EReferralRequest req : rows) {
                 if (req.isRevoked()
-                        || (targetDemo != null && !Objects.equals(targetDemo, req.getDemographicNo()))
-                        || !isUserEReferralReadAuthorized(principal, scopeCtx, req.getDemographicNo())) {
+                        || (targetDemo != null && !Objects.equals(targetDemo, req.getDemographicNo()))) {
+                    continue;
+                }
+                if (!isUserEReferralReadAuthorized(principal, scopeCtx, req.getDemographicNo())) {
+                    recordTargetedReferralDenial(principal, req.getDemographicNo(), op, correlationId, pendingAudits);
+                    deniedTarget = true;
                     continue;
                 }
                 if (filterStatus != null && (req.getTaskStatus() == null
@@ -1191,11 +1321,14 @@ public class FhirR4RestService {
                 }
                 out.add(FhirR4RestResourceMapper.toFhirTask(req));
             }
-            return slicePage(out, offset, count);
+            if (out.isEmpty() && deniedTarget) {
+                return emptyDeniedPage();
+            }
+            return slicePage(out, offset, count, false);
         }
         return searchActiveReferralsPage(
                 reqDao, principal, scopeCtx, targetDemo, null, filterStatus, filterCode, null,
-                count, offset, FhirR4RestResourceMapper::toFhirTask);
+                count, offset, op, correlationId, pendingAudits, FhirR4RestResourceMapper::toFhirTask);
     }
 
     private SearchPage searchActiveReferralsPage(
@@ -1209,6 +1342,9 @@ public class FhirR4RestService {
             String identifier,
             int count,
             int offset,
+            String op,
+            String correlationId,
+            List<SmartAuditService.AuditEntry> pendingAudits,
             java.util.function.Function<EReferralRequest, Resource> mapper) {
         if (targetDemo != null) {
             if (!isUserEReferralReadAuthorized(principal, scopeCtx, targetDemo)) {
@@ -1219,9 +1355,11 @@ public class FhirR4RestService {
         }
 
         // Bounded batch scan for user-scoped queries without patient filter: avoids unbounded
-        // maxResults=0 while computing exact authorized totals without leaking denied-patient counts.
+        // maxResults=0 and omits Bundle.total if the scan cap is reached.
         List<Resource> authorized = new ArrayList<>();
+        Set<Integer> deniedIdentifierPatients = new LinkedHashSet<>();
         int scanned = 0;
+        boolean truncated = false;
         while (scanned < MAX_UNSCOPED_SCAN) {
             List<EReferralRequest> batch = reqDao.searchActive(
                     null, status, taskStatus, workflowKind, identifier, scanned, SCAN_BATCH_SIZE);
@@ -1229,17 +1367,30 @@ public class FhirR4RestService {
                 break;
             }
             for (EReferralRequest req : batch) {
-                if (req != null && !req.isRevoked()
-                        && isUserEReferralReadAuthorized(principal, scopeCtx, req.getDemographicNo())) {
+                if (req == null || req.isRevoked()) {
+                    continue;
+                }
+                if (isUserEReferralReadAuthorized(principal, scopeCtx, req.getDemographicNo())) {
                     authorized.add(mapper.apply(req));
+                } else if (identifier != null && req.getDemographicNo() != null && req.getDemographicNo() > 0) {
+                    deniedIdentifierPatients.add(req.getDemographicNo());
                 }
             }
+            scanned += batch.size();
             if (batch.size() < SCAN_BATCH_SIZE) {
                 break;
             }
-            scanned += batch.size();
+            if (scanned >= MAX_UNSCOPED_SCAN) {
+                truncated = true;
+            }
         }
-        return slicePage(authorized, offset, count);
+        if (authorized.isEmpty() && !deniedIdentifierPatients.isEmpty()) {
+            for (Integer deniedDemo : deniedIdentifierPatients) {
+                recordTargetedReferralDenial(principal, deniedDemo, op, correlationId, pendingAudits);
+            }
+            return emptyDeniedPage();
+        }
+        return slicePage(authorized, offset, count, truncated);
     }
 
     private SearchPage directSqlActiveReferralsPage(
@@ -1269,7 +1420,8 @@ public class FhirR4RestService {
                 }
             }
         }
-        return new SearchPage(out, total, matchedPatients, false);
+        boolean hasMore = (offset + out.size()) < total;
+        return new SearchPage(out, total, matchedPatients, false, null, hasMore);
     }
 
     private SearchPage searchCommunicationsPage(
@@ -1286,30 +1438,43 @@ public class FhirR4RestService {
         if (commDao == null || reqDao == null) {
             return new SearchPage(List.of(), 0, Set.of(), false);
         }
+        String basedOn = params.get(PARAM_BASED_ON);
+        boolean hasBasedOn = basedOn != null && !basedOn.isBlank();
         Integer targetDemo = resolveSearchPatientFilter(
-                principal, scopeCtx, params.get(PARAM_PATIENT), op, correlationId, pendingAudits);
+                principal, scopeCtx, params.get(PARAM_PATIENT), !hasBasedOn, op, correlationId, pendingAudits);
         enforceGlobalEReferralSearchPrivilege(principal, op, correlationId, pendingAudits);
         if (targetDemo != null && !authorizeTargetPatientEReferralSearch(
                 principal, targetDemo, op, correlationId, pendingAudits)) {
             return emptyDeniedPage();
         }
-        String basedOn = params.get(PARAM_BASED_ON);
         List<EReferralRequest> parents;
-        if (basedOn != null && !basedOn.isBlank()) {
-            String srId = basedOn.contains("/") ? basedOn.substring(basedOn.lastIndexOf('/') + 1) : basedOn;
-            parents = reqDao.findByFhirServiceRequestId(srId).map(List::of).orElse(List.of());
+        boolean truncated = false;
+        if (hasBasedOn) {
+            String srId = parseServiceRequestRefId(basedOn);
+            parents = srId == null
+                    ? List.of()
+                    : reqDao.findByFhirServiceRequestId(srId).map(List::of).orElse(List.of());
         } else if (targetDemo != null) {
             parents = reqDao.searchActive(targetDemo, null, null, null, null, 0, MAX_REFERRALS_PER_SEARCH);
+            truncated = parents != null && parents.size() >= MAX_REFERRALS_PER_SEARCH;
         } else {
             parents = List.of();
         }
 
         List<Resource> out = new ArrayList<>();
+        boolean deniedTarget = false;
         if (parents != null) {
             for (EReferralRequest parent : parents) {
                 if (parent.isRevoked()
-                        || (targetDemo != null && !Objects.equals(targetDemo, parent.getDemographicNo()))
-                        || !isUserEReferralReadAuthorized(principal, scopeCtx, parent.getDemographicNo())) {
+                        || (targetDemo != null && !Objects.equals(targetDemo, parent.getDemographicNo()))) {
+                    continue;
+                }
+                if (!isUserEReferralReadAuthorized(principal, scopeCtx, parent.getDemographicNo())) {
+                    if (hasBasedOn) {
+                        recordTargetedReferralDenial(
+                                principal, parent.getDemographicNo(), op, correlationId, pendingAudits);
+                        deniedTarget = true;
+                    }
                     continue;
                 }
                 for (EReferralCommunication comm : commDao.findByEReferralRequestId(parent.getId())) {
@@ -1319,7 +1484,10 @@ public class FhirR4RestService {
                 }
             }
         }
-        return slicePage(out, offset, count);
+        if (out.isEmpty() && deniedTarget) {
+            return emptyDeniedPage();
+        }
+        return slicePage(out, offset, count, truncated);
     }
 
     private SearchPage searchQuestionnaireResponsesPage(
@@ -1337,7 +1505,7 @@ public class FhirR4RestService {
             return new SearchPage(List.of(), 0, Set.of(), false);
         }
         Integer targetDemo = resolveSearchPatientFilter(
-                principal, scopeCtx, params.get(PARAM_PATIENT), op, correlationId, pendingAudits);
+                principal, scopeCtx, params.get(PARAM_PATIENT), true, op, correlationId, pendingAudits);
         enforceGlobalEReferralSearchPrivilege(principal, op, correlationId, pendingAudits);
         if (targetDemo != null && !authorizeTargetPatientEReferralSearch(
                 principal, targetDemo, op, correlationId, pendingAudits)) {
@@ -1346,6 +1514,7 @@ public class FhirR4RestService {
         List<EReferralRequest> parents = targetDemo != null
                 ? reqDao.searchActive(targetDemo, null, null, null, null, 0, MAX_REFERRALS_PER_SEARCH)
                 : List.of();
+        boolean truncated = parents != null && parents.size() >= MAX_REFERRALS_PER_SEARCH;
         String filterQuestionnaire = params.get("questionnaire");
         String filterStatus = normalize(params.get(PARAM_STATUS));
 
@@ -1372,7 +1541,7 @@ public class FhirR4RestService {
                 }
             }
         }
-        return slicePage(out, offset, count);
+        return slicePage(out, offset, count, truncated);
     }
 
     private static String documentLink(String base, String cursor) {
@@ -1411,7 +1580,7 @@ public class FhirR4RestService {
             List<SmartAuditService.AuditEntry> pendingAudits) {
         String patient = cursor == null ? params.get(PARAM_PATIENT) : String.valueOf(cursor.patient());
         Integer targetDemo = resolveSearchPatientFilter(
-                principal, scopeCtx, patient, op, correlationId, pendingAudits);
+                principal, scopeCtx, patient, true, op, correlationId, pendingAudits);
         LoggedInInfo syntheticInfo = buildSyntheticLoggedInInfo(principal);
         if (securityInfoManager == null || syntheticInfo == null
                 || !securityInfoManager.hasPrivilege(syntheticInfo, SmartPrivileges.EDOC, "r", (String) null)) {
@@ -1432,21 +1601,30 @@ public class FhirR4RestService {
                     "EDOC_PATIENT_PRIVILEGE_DENIED");
             return emptyDeniedPage();
         }
-        if (documentDao == null || ctlDocumentDao == null) {
+        if (documentDao == null || ctlDocumentDao == null
+                || patientLabRoutingDao == null || queueDocumentLinkDao == null) {
             return new SearchPage(List.of(), 0, Set.of(), false);
         }
+        Map<Integer, Boolean> patientAuthCache = new HashMap<>();
+        patientAuthCache.put(targetDemo, Boolean.TRUE);
+        Map<Integer, Boolean> queuePrivilegeCache = new HashMap<>();
+        Set<Long> providerProgramIds = null;
+        boolean programDomainLoaded = false;
+
         List<Resource> out = new ArrayList<>();
         Integer beforeDocNo = cursor == null ? null : cursor.beforeDocument();
         int matches = 0;
         int scanned = 0;
         int lastReturned = 0;
-        // Explicit offsets consume authorized rows. Limit the additional scan for sparse charts.
-        int budget = MAX_UNSCOPED_SCAN + offset;
+        // Cap per-request scan strictly and batch-load ownership/queue metadata once per 200-doc chunk.
+        int budget = Math.min(MAX_UNSCOPED_SCAN + offset, MAX_DOCUMENT_SCAN_PER_REQUEST);
         while (scanned < budget) {
             List<Document> batch = documentDao.findActiveByDemographicId(targetDemo, beforeDocNo, SCAN_BATCH_SIZE);
             if (batch == null || batch.isEmpty()) {
                 break;
             }
+            List<Document> candidates = new ArrayList<>(batch.size());
+            List<Integer> candidateDocNos = new ArrayList<>(batch.size());
             Integer lowestDocNo = null;
             for (Document doc : batch) {
                 if (doc == null || doc.getDocumentNo() == null || doc.getDocumentNo() <= 0
@@ -1458,20 +1636,52 @@ public class FhirR4RestService {
                 if (isDocumentDeleted(doc)) {
                     continue;
                 }
-                DocumentOwnership ownership = resolveDocumentOwnership(docNo);
-                if (ownership.liveOwners().size() != 1 || !ownership.liveOwners().contains(targetDemo)
-                        || evaluateDocumentAuthorization(principal, scopeCtx, doc, ownership.allOwners()) != null) {
-                    continue;
+                candidates.add(doc);
+                candidateDocNos.add(docNo);
+            }
+            if (!candidateDocNos.isEmpty()) {
+                Map<Integer, List<CtlDocument>> ctlByDoc = groupCtlLinks(
+                        ctlDocumentDao.findDemographicLinksByDocumentNos(candidateDocNos));
+                Map<Integer, List<PatientLabRouting>> routesByDoc = groupLabRoutes(
+                        patientLabRoutingDao.findDocRoutesByDocumentNos(candidateDocNos));
+                Map<Integer, List<QueueDocumentLink>> queuesByDoc = groupQueueLinks(
+                        queueDocumentLinkDao.findQueueLinksByDocumentIds(candidateDocNos));
+
+                for (Document doc : candidates) {
+                    int docNo = doc.getDocumentNo();
+                    DocumentOwnership ownership = buildDocumentOwnership(
+                            ctlByDoc.get(docNo), routesByDoc.get(docNo));
+                    if (ownership.liveOwners().size() != 1 || !ownership.liveOwners().contains(targetDemo)) {
+                        continue;
+                    }
+                    if (!isBatchDocumentAuthorized(
+                            principal, scopeCtx, syntheticInfo, doc, ownership.allOwners(),
+                            queuesByDoc.get(docNo), patientAuthCache, queuePrivilegeCache,
+                            providerProgramIds, programDomainLoaded)) {
+                        if (!programDomainLoaded && requiresProgramDomainCheck(doc)) {
+                            providerProgramIds = loadProviderProgramIds(syntheticInfo, principal.providerNo());
+                            programDomainLoaded = true;
+                            if (!isBatchDocumentAuthorized(
+                                    principal, scopeCtx, syntheticInfo, doc, ownership.allOwners(),
+                                    queuesByDoc.get(docNo), patientAuthCache, queuePrivilegeCache,
+                                    providerProgramIds, true)) {
+                                continue;
+                            }
+                        } else {
+                            continue;
+                        }
+                    }
+                    if (++matches <= offset) {
+                        continue;
+                    }
+                    if (out.size() == count) {
+                        // The extra match belongs on the next page, even within a partially read batch.
+                        return documentContinuation(
+                                out, new DocumentCursor(principal, targetDemo, lastReturned, 0, count));
+                    }
+                    out.add(ClinicalResourceMapper.toFhirDocumentReference(doc, targetDemo));
+                    lastReturned = docNo;
                 }
-                if (++matches <= offset) {
-                    continue;
-                }
-                if (out.size() == count) {
-                    // The extra match belongs on the next page, even within a partially read batch.
-                    return documentContinuation(out, new DocumentCursor(principal, targetDemo, lastReturned, 0, count));
-                }
-                out.add(ClinicalResourceMapper.toFhirDocumentReference(doc, targetDemo));
-                lastReturned = docNo;
             }
             if (batch.size() < SCAN_BATCH_SIZE || lowestDocNo == null) {
                 break;
@@ -1488,6 +1698,157 @@ public class FhirR4RestService {
         return new SearchPage(out, total, matches > 0 ? Set.of(targetDemo) : Set.of(), false);
     }
 
+    private static DocumentOwnership buildDocumentOwnership(
+            List<CtlDocument> links, List<PatientLabRouting> routes) {
+        Set<Integer> liveOwners = new LinkedHashSet<>();
+        Set<Integer> allOwners = new LinkedHashSet<>();
+        if (links != null) {
+            for (CtlDocument link : links) {
+                if (link == null || link.getId() == null) {
+                    continue;
+                }
+                Integer modId = link.getId().getModuleId();
+                if (modId == null || modId <= 0) {
+                    continue;
+                }
+                allOwners.add(modId);
+                String status = link.getStatus();
+                if (status == null || !"D".equalsIgnoreCase(status.trim())) {
+                    liveOwners.add(modId);
+                }
+            }
+        }
+        if (routes != null) {
+            for (PatientLabRouting route : routes) {
+                if (route != null && route.getDemographicNo() != null && route.getDemographicNo() > 0) {
+                    liveOwners.add(route.getDemographicNo());
+                    allOwners.add(route.getDemographicNo());
+                }
+            }
+        }
+        return new DocumentOwnership(liveOwners, allOwners);
+    }
+
+    private static Map<Integer, List<CtlDocument>> groupCtlLinks(List<CtlDocument> links) {
+        if (links == null || links.isEmpty()) {
+            return Map.of();
+        }
+        Map<Integer, List<CtlDocument>> byDoc = new HashMap<>();
+        for (CtlDocument link : links) {
+            if (link == null || link.getId() == null || link.getId().getDocumentNo() == null) {
+                continue;
+            }
+            byDoc.computeIfAbsent(link.getId().getDocumentNo(), ignored -> new ArrayList<>()).add(link);
+        }
+        return byDoc;
+    }
+
+    private static Map<Integer, List<PatientLabRouting>> groupLabRoutes(List<PatientLabRouting> routes) {
+        if (routes == null || routes.isEmpty()) {
+            return Map.of();
+        }
+        Map<Integer, List<PatientLabRouting>> byDoc = new HashMap<>();
+        for (PatientLabRouting route : routes) {
+            if (route == null || route.getLabNo() <= 0) {
+                continue;
+            }
+            byDoc.computeIfAbsent(route.getLabNo(), ignored -> new ArrayList<>()).add(route);
+        }
+        return byDoc;
+    }
+
+    private static Map<Integer, List<QueueDocumentLink>> groupQueueLinks(List<QueueDocumentLink> links) {
+        if (links == null || links.isEmpty()) {
+            return Map.of();
+        }
+        Map<Integer, List<QueueDocumentLink>> byDoc = new HashMap<>();
+        for (QueueDocumentLink link : links) {
+            if (link == null || link.getDocId() <= 0) {
+                continue;
+            }
+            byDoc.computeIfAbsent(link.getDocId(), ignored -> new ArrayList<>()).add(link);
+        }
+        return byDoc;
+    }
+
+    private static boolean requiresProgramDomainCheck(Document doc) {
+        Integer programId = doc.getProgramId();
+        return Boolean.TRUE.equals(doc.isRestrictToProgram()) && programId != null && programId != -1;
+    }
+
+    private Set<Long> loadProviderProgramIds(LoggedInInfo syntheticInfo, String providerNo) {
+        if (programManager2 == null || providerNo == null || providerNo.isBlank()) {
+            return Set.of();
+        }
+        List<ProgramProvider> domain = programManager2.getProgramDomain(syntheticInfo, providerNo);
+        if (domain == null || domain.isEmpty()) {
+            return Set.of();
+        }
+        Set<Long> ids = new HashSet<>();
+        for (ProgramProvider link : domain) {
+            if (link != null && link.getProgramId() != null) {
+                ids.add(link.getProgramId());
+            }
+        }
+        return ids;
+    }
+
+    private boolean isBatchDocumentAuthorized(
+            SmartAuthorizationService.SmartPrincipal principal,
+            ScopeContext scopeCtx,
+            LoggedInInfo syntheticInfo,
+            Document doc,
+            Set<Integer> linkedPatients,
+            List<QueueDocumentLink> queues,
+            Map<Integer, Boolean> patientAuthCache,
+            Map<Integer, Boolean> queuePrivilegeCache,
+            Set<Long> providerProgramIds,
+            boolean programDomainLoaded) {
+        if (linkedPatients == null || linkedPatients.isEmpty()) {
+            return false;
+        }
+        if (scopeCtx.patientScopedOnly()) {
+            Integer boundDemo = principal != null ? principal.demographicNo() : null;
+            if (boundDemo == null || boundDemo <= 0
+                    || linkedPatients.size() != 1 || !linkedPatients.contains(boundDemo)) {
+                return false;
+            }
+        }
+        for (Integer ownerDemo : linkedPatients) {
+            boolean allowed = patientAuthCache.computeIfAbsent(ownerDemo, demo ->
+                    isUserChartAuthorized(principal, demo)
+                            && securityInfoManager.hasPrivilege(
+                                    syntheticInfo, SmartPrivileges.EDOC, "r", String.valueOf(demo)));
+            if (!allowed) {
+                return false;
+            }
+        }
+        if (requiresProgramDomainCheck(doc)) {
+            if (!programDomainLoaded || providerProgramIds == null
+                    || !providerProgramIds.contains(doc.getProgramId().longValue())) {
+                return false;
+            }
+        }
+        if (queues == null || queues.isEmpty()) {
+            return true;
+        }
+        boolean hasActiveQueue = false;
+        for (QueueDocumentLink link : queues) {
+            if (link == null || !"A".equals(link.getStatus())) {
+                continue;
+            }
+            hasActiveQueue = true;
+            int queueId = link.getQueueId();
+            if (queueId == Queue.DEFAULT_QUEUE_ID
+                    || queuePrivilegeCache.computeIfAbsent(queueId, qid ->
+                            securityInfoManager.hasPrivilege(
+                                    syntheticInfo, "_queue." + qid, SecurityInfoManager.READ, (String) null))) {
+                return true;
+            }
+        }
+        return !hasActiveQueue;
+    }
+
     private SearchPage searchAppointmentsPage(
             SmartAuthorizationService.SmartPrincipal principal,
             ScopeContext scopeCtx,
@@ -1501,28 +1862,41 @@ public class FhirR4RestService {
         if (reqDao == null) {
             return new SearchPage(List.of(), 0, Set.of(), false);
         }
+        String basedOn = params.get(PARAM_BASED_ON);
+        boolean hasBasedOn = basedOn != null && !basedOn.isBlank();
         Integer targetDemo = resolveSearchPatientFilter(
-                principal, scopeCtx, params.get(PARAM_PATIENT), op, correlationId, pendingAudits);
+                principal, scopeCtx, params.get(PARAM_PATIENT), !hasBasedOn, op, correlationId, pendingAudits);
         enforceGlobalEReferralSearchPrivilege(principal, op, correlationId, pendingAudits);
         if (targetDemo != null && !authorizeTargetPatientEReferralSearch(
                 principal, targetDemo, op, correlationId, pendingAudits)) {
             return emptyDeniedPage();
         }
-        String basedOn = params.get(PARAM_BASED_ON);
         List<EReferralRequest> rows;
-        if (basedOn != null && !basedOn.isBlank()) {
-            String srId = basedOn.contains("/") ? basedOn.substring(basedOn.lastIndexOf('/') + 1) : basedOn.trim();
-            rows = reqDao.findByFhirServiceRequestId(srId).map(List::of).orElse(List.of());
+        boolean truncated = false;
+        if (hasBasedOn) {
+            String srId = parseServiceRequestRefId(basedOn);
+            rows = srId == null
+                    ? List.of()
+                    : reqDao.findByFhirServiceRequestId(srId).map(List::of).orElse(List.of());
         } else {
             rows = reqDao.searchActive(targetDemo, null, null, null, null, 0, MAX_REFERRALS_PER_SEARCH);
+            truncated = rows != null && rows.size() >= MAX_REFERRALS_PER_SEARCH;
         }
         String filterStatus = normalize(params.get(PARAM_STATUS));
         List<Resource> out = new ArrayList<>();
+        boolean deniedTarget = false;
         if (rows != null) {
             for (EReferralRequest req : rows) {
                 if (req.isRevoked()
-                        || (targetDemo != null && !Objects.equals(targetDemo, req.getDemographicNo()))
-                        || !isUserEReferralReadAuthorized(principal, scopeCtx, req.getDemographicNo())) {
+                        || (targetDemo != null && !Objects.equals(targetDemo, req.getDemographicNo()))) {
+                    continue;
+                }
+                if (!isUserEReferralReadAuthorized(principal, scopeCtx, req.getDemographicNo())) {
+                    if (hasBasedOn) {
+                        recordTargetedReferralDenial(
+                                principal, req.getDemographicNo(), op, correlationId, pendingAudits);
+                        deniedTarget = true;
+                    }
                     continue;
                 }
                 var appt = FhirR4RestResourceMapper.toFhirAppointment(req);
@@ -1533,7 +1907,38 @@ public class FhirR4RestService {
                 out.add(appt);
             }
         }
-        return slicePage(out, offset, count);
+        if (out.isEmpty() && deniedTarget) {
+            return emptyDeniedPage();
+        }
+        return slicePage(out, offset, count, truncated);
+    }
+
+    private void recordTargetedReferralDenial(
+            SmartAuthorizationService.SmartPrincipal principal,
+            Integer demographicNo,
+            String op,
+            String correlationId,
+            List<SmartAuditService.AuditEntry> pendingAudits) {
+        String reason = (demographicNo == null || demographicNo <= 0 || !isUserChartAuthorized(principal, demographicNo))
+                ? "CHART_ACCESS_DENIED"
+                : "EREFERRAL_PRIVILEGE_DENIED";
+        queueAudit(pendingAudits, principal, demographicNo, op, OUTCOME_DENIED, correlationId, reason);
+    }
+
+    private static String parseServiceRequestRefId(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        int slash = trimmed.lastIndexOf('/');
+        if (slash >= 0) {
+            String prefix = trimmed.substring(0, slash);
+            if (!"ServiceRequest".equals(prefix) && !prefix.endsWith("/ServiceRequest")) {
+                return null;
+            }
+            trimmed = trimmed.substring(slash + 1);
+        }
+        return trimmed.matches(ID_REGEX) ? trimmed : null;
     }
 
     private List<Resource> searchQuestionnaires(Map<String, String> params) {
@@ -1619,7 +2024,7 @@ public class FhirR4RestService {
             entries.add(roles ? ClinicalResourceMapper.toFhirPractitionerRole(provider)
                     : ClinicalResourceMapper.toFhirPractitioner(provider, policy.isOntario()));
         }
-        return new SearchPage(entries, providers.size(), Set.of(), false);
+        return new SearchPage(entries, providers.size(), Set.of(), false, null, end < providers.size());
     }
 
     private static boolean isClinicalProviderId(String id) {
@@ -1696,6 +2101,7 @@ public class FhirR4RestService {
             SmartAuthorizationService.SmartPrincipal principal,
             ScopeContext scopeCtx,
             String rawPatientParam,
+            boolean defaultToLaunchPatient,
             String op,
             String correlationId,
             List<SmartAuditService.AuditEntry> pendingAudits) {
@@ -1717,7 +2123,8 @@ public class FhirR4RestService {
         if (requestedDemo > 0) {
             return requestedDemo;
         }
-        return principal != null && principal.demographicNo() != null && principal.demographicNo() > 0
+        return defaultToLaunchPatient
+                && principal != null && principal.demographicNo() != null && principal.demographicNo() > 0
                 ? principal.demographicNo() : null;
     }
 
@@ -2030,17 +2437,9 @@ public class FhirR4RestService {
     }
 
     private static boolean matchesBirthDate(Demographic demo, String expectedIsoDate) {
-        Calendar cal = demo.getBirthDay();
-        if (cal == null) {
-            return false;
-        }
-        String formatted = String.format(
-                Locale.ROOT,
-                "%04d-%02d-%02d",
-                cal.get(Calendar.YEAR),
-                cal.get(Calendar.MONTH) + 1,
-                cal.get(Calendar.DAY_OF_MONTH));
-        return expectedIsoDate.equals(formatted);
+        return ClinicalResourceMapper.parseStrictBirthDate(demo)
+                .map(dob -> expectedIsoDate.equals(dob.toString()))
+                .orElse(false);
     }
 
     private static int parsePatientRefId(String raw) {
@@ -2071,7 +2470,7 @@ public class FhirR4RestService {
             // The directory is paged in memory. Accept every offset its next links can emit.
             return Math.max(0, NumberUtils.toInt(Objects.toString(raw, "").trim()));
         }
-        return parseBoundedInt(raw, 0, 0, 10_000);
+        return parseBoundedInt(raw, 0, 0, MAX_OFFSET);
     }
 
     private static int parseBoundedInt(String raw, int fallback, int min, int max) {

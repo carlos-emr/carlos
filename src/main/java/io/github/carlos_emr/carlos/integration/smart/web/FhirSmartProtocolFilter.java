@@ -457,15 +457,19 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
             throw new SmartProtocolException(400, "invalid_request", "Query string exceeds limit");
         }
         boolean authEndpoint = AUTHORIZE_PATH.equals(path) || TOKEN_PATH.equals(path);
-        long maxBody = authEndpoint ? MAX_AUTH_BODY_BYTES : MAX_FHIR_BODY_BYTES;
+        boolean searchPost = "POST".equals(request.getMethod())
+                && path.startsWith(FHIR_R4_PREFIX + "/")
+                && path.endsWith("/_search");
+        boolean formBodyEndpoint = authEndpoint || searchPost;
+        long maxBody = formBodyEndpoint ? MAX_AUTH_BODY_BYTES : MAX_FHIR_BODY_BYTES;
         long contentLength = request.getContentLengthLong();
         if (contentLength > maxBody) {
             throw new SmartProtocolException(413, "invalid_request", "Request body exceeds limit");
         }
-        if (authEndpoint && "POST".equals(request.getMethod())) {
+        if (formBodyEndpoint && "POST".equals(request.getMethod())) {
             if (request.getHeader("Transfer-Encoding") != null || contentLength < 0) {
                 throw new SmartProtocolException(
-                        400, "invalid_request", "Declared Content-Length is required on SMART auth POST");
+                        400, "invalid_request", "Declared Content-Length is required on SMART form POST");
             }
         }
     }
@@ -557,71 +561,6 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
         return result;
     }
 
-    /**
-     * Derives a syntax-validated fallback FHIR R4 base URL from the servlet request when
-     * {@code fhir_smart_config.fhir_base_url} is not explicitly configured.
-     *
-     * @param request HttpServletRequest incoming servlet request
-     * @return String validated {@code <scheme>://<host>[:<port>][<contextPath>]/fhir/r4} URL
-     */
-    @SuppressFBWarnings(value = "SERVLET_SERVER_NAME",
-            justification = "Fallback only when fhir_smart_config.fhir_base_url is unconfigured; host is strictly validated against RFC hostname/IPv6 syntax")
-    public static String deriveValidatedRequestFhirBaseUrl(HttpServletRequest request) {
-        String scheme = request.isSecure() ? "https" : "http";
-        String host = request.getServerName();
-        if (!isSafeHost(host)) {
-            throw new SmartProtocolException(400, "invalid_request", "Invalid request Host header");
-        }
-        int port = request.getServerPort();
-        String portPart = ("https".equals(scheme) && port == 443) || ("http".equals(scheme) && port == 80)
-                ? ""
-                : ":" + port;
-        String ctx = request.getContextPath();
-        String normalizedCtx = (ctx == null || "/".equals(ctx)) ? "" : ctx;
-        return scheme + "://" + host + portPart + normalizedCtx + FHIR_R4_PREFIX;
-    }
-
-    private static boolean isSafeHost(String host) {
-        if (host == null || host.isEmpty() || host.length() > 253) {
-            return false;
-        }
-        if (host.startsWith("[") && host.endsWith("]")) {
-            if (host.length() < 3) {
-                return false;
-            }
-            for (int i = 1; i < host.length() - 1; i++) {
-                char c = host.charAt(i);
-                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F') || c == ':')) {
-                    return false;
-                }
-            }
-            return true;
-        }
-        int labelLen = 0;
-        char prev = 0;
-        for (int i = 0; i < host.length(); i++) {
-            char c = host.charAt(i);
-            if (c == '.') {
-                if (labelLen == 0 || prev == '-') {
-                    return false;
-                }
-                labelLen = 0;
-            } else if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
-                if (++labelLen > 63) {
-                    return false;
-                }
-            } else if (c == '-') {
-                if (labelLen == 0 || ++labelLen > 63) {
-                    return false;
-                }
-            } else {
-                return false;
-            }
-            prev = c;
-        }
-        return labelLen > 0 && prev != '-';
-    }
-
     private static void writeProtocolError(
             HttpServletResponse response,
             ByteArrayOutputStream body,
@@ -656,9 +595,11 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
                 case 401 -> "login";
                 case 403 -> "forbidden";
                 case 404 -> "not-found";
-                case 405 -> "not-supported";
+                case 405, 415 -> "not-supported";
+                case 410 -> "deleted";
                 case 413 -> "too-long";
                 case 429 -> "throttled";
+                case 500 -> "exception";
                 case 503 -> "transient";
                 default -> "invalid";
             };

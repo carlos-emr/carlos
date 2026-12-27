@@ -117,6 +117,7 @@
         <constructor-arg ref="smartLaunchContextDao"/>
         <constructor-arg ref="smartClock"/>
         <property name="clientDao" ref="smartClientDao"/>
+        <property name="platformConfigDao" ref="smartPlatformConfigDao"/>
         <property name="authorizationService" ref="smartAuthorizationService"/>
         <property name="jwtAssertionVerifier" ref="smartJwtAssertionVerifier"/>
         <property name="transactionManager" ref="transactionManager"/>
@@ -169,6 +170,7 @@
         <constructor-arg ref="smartClock"/>
         <property name="revocationCollaborator" ref="smartGrantRevocationCollaborator"/>
         <property name="jwtAssertionVerifier" ref="smartJwtAssertionVerifier"/>
+        <property name="transactionManager" ref="transactionManager"/>
     </bean>
 
     <!-- Tier 1 & Tier 2 DelegatingFilterProxy Targets -->

@@ -30,7 +30,6 @@ import java.util.Optional;
 import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Shared FHIR R4 resource availability policy used by discovery and authenticated REST routes.
@@ -99,7 +98,6 @@ public class FhirR4ResourcePolicy {
      *
      * @return Optional&lt;EReferralConfig&gt; enabled Ontario configuration, or empty
      */
-    @Transactional(readOnly = true)
     public Optional<EReferralConfig> activeReferralConfig() {
         if (!isOntario()) {
             return Optional.empty();
@@ -116,7 +114,6 @@ public class FhirR4ResourcePolicy {
      * @param type String FHIR R4 resource type name
      * @return boolean {@code true} when permitted for the clinic's region and configuration
      */
-    @Transactional(readOnly = true)
     public boolean supports(String type) {
         return type != null && (COMMON.contains(type)
                 || (REFERRAL.contains(type) && activeReferralConfig().isPresent()));

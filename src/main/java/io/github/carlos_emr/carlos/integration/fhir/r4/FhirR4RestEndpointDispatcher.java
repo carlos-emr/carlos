@@ -57,6 +57,8 @@ import org.hl7.fhir.r4.model.Resource;
 public class FhirR4RestEndpointDispatcher implements FhirR4EndpointDispatcher {
 
     private static final String FHIR_JSON_CONTENT_TYPE = "application/fhir+json; fhirVersion=4.0; charset=UTF-8";
+    private static final int MAX_SEARCH_PARAMS = 32;
+    private static final int MAX_SEARCH_PARAM_VALUE_LEN = 512;
 
     private final FhirR4RestService restService;
 
@@ -133,8 +135,12 @@ public class FhirR4RestEndpointDispatcher implements FhirR4EndpointDispatcher {
     }
 
     private static Map<String, String> flattenSingleParams(HttpServletRequest request) {
+        Map<String, String[]> paramMap = request.getParameterMap();
+        if (paramMap.size() > MAX_SEARCH_PARAMS) {
+            throw new SmartProtocolException(400, "invalid_request", "Too many search parameters");
+        }
         Map<String, String> out = new LinkedHashMap<>();
-        for (Map.Entry<String, String[]> entry : request.getParameterMap().entrySet()) {
+        for (Map.Entry<String, String[]> entry : paramMap.entrySet()) {
             String key = entry.getKey();
             String[] values = entry.getValue();
             if (key == null || values == null || values.length == 0) {
@@ -145,6 +151,10 @@ public class FhirR4RestEndpointDispatcher implements FhirR4EndpointDispatcher {
                         400, "invalid_request", "Duplicate search parameters are not supported");
             }
             if (values[0] != null) {
+                if (values[0].length() > MAX_SEARCH_PARAM_VALUE_LEN) {
+                    throw new SmartProtocolException(
+                            400, "invalid_request", "Search parameter value exceeds limit");
+                }
                 out.put(key, values[0]);
             }
         }
@@ -156,6 +166,6 @@ public class FhirR4RestEndpointDispatcher implements FhirR4EndpointDispatcher {
         if (resolved instanceof String base && !base.isBlank()) {
             return base;
         }
-        return FhirSmartProtocolFilter.deriveValidatedRequestFhirBaseUrl(request);
+        throw new SmartProtocolException(503, "temporarily_unavailable", "FHIR base URL not configured");
     }
 }

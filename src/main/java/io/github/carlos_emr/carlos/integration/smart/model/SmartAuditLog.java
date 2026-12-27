@@ -80,12 +80,23 @@ public class SmartAuditLog extends AbstractModel<Long> implements Serializable {
     @Column(name = "lastUpdateUser", length = 100, nullable = false)
     private String lastUpdateUser;
 
+    @Column(name = "lastUpdateDate", nullable = false, updatable = false)
+    private Instant lastUpdateDate;
+
     public String getLastUpdateUser() {
         return lastUpdateUser;
     }
 
     public void setLastUpdateUser(String lastUpdateUser) {
         this.lastUpdateUser = lastUpdateUser;
+    }
+
+    public Instant getLastUpdateDate() {
+        return lastUpdateDate;
+    }
+
+    public void setLastUpdateDate(Instant lastUpdateDate) {
+        this.lastUpdateDate = lastUpdateDate;
     }
 
     @Override

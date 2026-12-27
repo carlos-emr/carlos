@@ -99,7 +99,7 @@ public class SmartJtiReplayDao extends AbstractDaoImpl<SmartJtiReplay> {
             return 0;
         }
         List<Long> ids = entityManager.createQuery(
-                "SELECT j.id FROM SmartJtiReplay j WHERE j.expiresAt < :cutoff ORDER BY j.id ASC",
+                "SELECT j.id FROM SmartJtiReplay j WHERE j.expiresAt < :cutoff ORDER BY j.expiresAt ASC, j.id ASC",
                 Long.class)
                 .setParameter("cutoff", cutoff)
                 .setMaxResults(batchSize)
