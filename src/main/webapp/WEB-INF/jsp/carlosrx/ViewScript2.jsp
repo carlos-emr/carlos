@@ -421,6 +421,8 @@
              * can still see in the preview, is silently absent from the outgoing fax.
              */
             var pendingNotesSave = Promise.resolve();
+            var confirmedNotesText;
+            var printPending = false;
             var pendingFaxCancellation = null;
 
             function cancelPendingFax() {
@@ -445,10 +447,18 @@
             }
             bindFaxModalCancellation();
 
+            // Input updates the preview before change queues a save. A settled promise alone
+            // cannot establish that the text currently on the paper has been saved.
+            function notesAreConfirmed() {
+                const editor = document.getElementById('additionalNotes');
+                return !notesSaving && !notesConflict
+                        && (!editor || editor.value === (confirmedNotesText ?? editor.defaultValue));
+            }
+
             function printHalfLetter(method, scriptId) {
                 if (typeof hasPreview === 'undefined' || !hasPreview || !frames['preview']
                         || !signaturePreviewReady || signatureAssociationPending || signatureAssociationFailed
-                        || notesSaving || notesConflict) return;
+                        || printPending || !notesAreConfirmed()) return;
                 onPrint2(method, scriptId, null, false, null, null, 'PageSize.HALFLETTER');
             }
 
@@ -682,6 +692,7 @@
                             throw new Error('ViewAddRxComment returned HTTP ' + response.status);
                         }
                         savedAdditionalNotesHash = response.headers.get('X-Carlos-Rx-Comment-Hash');
+                        confirmedNotesText = rawComment;
                         notesConflict = false;
                     });
                 });
@@ -727,7 +738,7 @@
 
             function printIframe() {
                 if (!signaturePreviewReady || signatureAssociationPending || signatureAssociationFailed) return false;
-                if (notesConflict) { document.getElementById('additionalNotesSaveError').hidden = false; return false; }
+                if (!notesAreConfirmed()) { document.getElementById('additionalNotesSaveError').hidden = false; return false; }
                 // Empty/new prescriptions have no preview. Programmatic callers must
                 // obey the same boundary as the disabled ordinary Print control.
                 if (typeof hasPreview === 'undefined' || !hasPreview || !frames['preview']) return;
@@ -1112,7 +1123,7 @@
             function setFaxControlsDisabled(disabled) {
                 const button = document.getElementById('faxButton');
                 if (button) button.disabled = disabled;
-                const frozen = !hasPreview || faxSubmissionPending || faxQueued || faxSubmissionUncertain || faxPreviewReloading;
+                const frozen = printPending || !hasPreview || faxSubmissionPending || faxQueued || faxSubmissionUncertain || faxPreviewReloading;
                 for (const id of ['addToNote', 'faxNumber', 'removePharmacy', 'addressSel']) {
                     const control = document.getElementById(id);
                     if (control) control.disabled = frozen;
@@ -1120,7 +1131,7 @@
             }
 
             function shouldDisableFaxControls() {
-                return faxSubmissionPending
+                return printPending || faxSubmissionPending
                         || faxQueued
                         || faxSubmissionUncertain
                         || faxPreviewReloading
@@ -1385,7 +1396,7 @@ function updateSignatureAssociationControls() {
     if (warning) warning.hidden = !signatureAssociationFailed;
     updateHalfLetterPrintControls();
     const print = document.getElementById('printButton');
-    if (print) print.disabled = !hasPreview || !signaturePreviewReady || signatureAssociationPending || signatureAssociationFailed;
+    if (print) print.disabled = printPending || !hasPreview || !signaturePreviewReady || signatureAssociationPending || signatureAssociationFailed;
     if (isSignatureSaved) {
         document.getElementById('signedNotice').hidden = false;
         const choices = document.getElementById('signatureChoices');
@@ -1413,7 +1424,7 @@ function updateHalfLetterPrintControls() {
     }
     if (!button) return;
     const blocked = !signaturePreviewReady || signatureAssociationPending || signatureAssociationFailed
-        || notesSaving || notesConflict;
+        || printPending || !notesAreConfirmed();
     button.disabled = blocked;
     button.style.opacity = blocked ? '0.5' : '';
     button.style.cursor = signatureAssociationPending ? 'wait' : (signatureAssociationFailed ? 'not-allowed' : 'pointer');

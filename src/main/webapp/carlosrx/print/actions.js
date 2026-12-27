@@ -79,7 +79,7 @@
     frame.addEventListener('load', showPreview);
     showPreview();
 
-    byId('printButton').addEventListener('click', async () => {
+    async function waitForNotes() {
         try {
             // A second edit while the first write is in flight must also be confirmed.
             let saving;
@@ -87,13 +87,34 @@
                 saving = pendingNotesSave;
                 await saving;
             } while (saving !== pendingNotesSave);
+            return notesAreConfirmed();
         } catch {
-            byId('additionalNotesSaveError').hidden = false;
-            return;
+            return false;
         }
-        if (!signaturePreviewReady || signatureAssociationPending || signatureAssociationFailed || !hasPreview) return;
-        if (includeNote()) printPaste2Parent(true, false, true);
-        else printIframe();
+    }
+
+    byId('printButton').addEventListener('click', async () => {
+        if (printPending || faxSubmissionPending || faxPreviewReloading) return;
+        const editor = byId('additionalNotes');
+        const wasReadOnly = editor?.readOnly;
+        const append = includeNote();
+        // Keep the preview stable until the encounter write and its print callback finish.
+        printPending = true;
+        try {
+            if (editor) editor.readOnly = true;
+            updateSignatureAssociationControls();
+            if (!await waitForNotes()) {
+                byId('additionalNotesSaveError').hidden = false;
+                return;
+            }
+            if (!signaturePreviewReady || signatureAssociationPending || signatureAssociationFailed || !hasPreview) return;
+            if (append) await printPaste2Parent(true, false, true);
+            else printIframe();
+        } finally {
+            if (editor) editor.readOnly = wasReadOnly;
+            printPending = false;
+            updateSignatureAssociationControls();
+        }
     });
     if (fax) {
         fax.addEventListener('click', () => {

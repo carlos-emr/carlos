@@ -40,23 +40,25 @@ function workspace(patient = '11', script = '24', delayed = false) {
         preview.preview2Form = form;
         preview.signature = { dataset: { signatureId: '8' }, complete: true, naturalWidth: 300 };
     }
-    controls.preview.contentDocument = { getElementById: id => preview[id] };
+    controls.preview.contentDocument = { getElementById: id => preview[id], getElementsByName: () => [] };
     const state = {
         document: { getElementById: id => controls[id], querySelectorAll: () => [] },
         window: { confirm: () => false }, frames: { preview: { document: controls.preview.contentDocument } },
-        signaturePreviewReady: false, notesSaving: false, notesConflict: false,
+        signaturePreviewReady: false, notesSaving: false, notesConflict: false, printPending: false,
+        confirmedNotesText: undefined, savedAdditionalNotesHash: '', getCsrfToken: () => '',
+        RxPatientContext: { withPatient: url => url }, onPrint2: () => calls.push(['halfLetter']),
         ResizeObserver: class { observe() {} disconnect() {} },
         faxScriptNo: '24', hasPreview: true, hasFaxNumber: true, hasFaxSenderAccount: true,
         hasStoredSignature: true, isSignatureSaved: false, canFaxScript: true, isReprint: false,
         signatureAssociationPending: false, signatureAssociationFailed: false, faxSubmissionPending: false,
         faxQueued: false, faxSubmissionUncertain: false, faxPreviewReloading: false,
-        addressSelect() {}, setComment() {}, applyPharmacyPreview() {},
+        addressSelect() {}, applyPharmacyPreview() {},
         initialPharmacy: { id: '17' }, printPharmacy: id => calls.push(['pharmacy', id]),
         reducePreview: () => calls.push(['remove']), pendingNotesSave: Promise.resolve(),
         printIframe: () => calls.push(['print']), printPaste2Parent: (...args) => calls.push(['note', ...args]),
         sendFax: note => calls.push(['fax', note])
     };
-    vm.runInNewContext(['refreshImage', 'updateSignatureAssociationControls',
+    vm.runInNewContext(['refreshImage', 'updateSignatureAssociationControls', 'setComment', 'addNotes', 'printHalfLetter', 'notesAreConfirmed',
         'updateHalfLetterPrintControls', 'matchesFaxPreview', 'setFaxControlsDisabled', 'shouldDisableFaxControls']
         .map(name => fromView(name).replace(/<%=SafeEncode.forJavaScript\(request.getContextPath\(\)\)%>/g, '/clinic')).join('\n') + '\n' + actions, state);
     return { controls, calls, state, preview, form };
@@ -196,4 +198,69 @@ test('print waits for a second notes edit made while the first save is pending',
     await printing;
     assert.equal(controls.additionalNotesSaveError.hidden, false);
     assert.deepEqual(calls, []);
+});
+
+function savingNotes() {
+    const page = workspace();
+    const { controls, state, preview } = page;
+    controls.additionalNotes = { defaultValue: '', value: 'First edit', readOnly: false };
+    preview.additNotes = { style: {} };
+    preview.halfLetterPrint = { style: {} };
+    let confirm;
+    const response = new Promise(resolve => { confirm = resolve; });
+    state.fetch = () => response;
+    state.addNotes();
+    page.confirmSave = () => confirm({
+        ok: true, status: 200,
+        headers: { get: key => key === 'X-Carlos-Rx-Comment' ? 'written' : 'a'.repeat(64) }
+    });
+    return page;
+}
+
+test('a preview edit without a change event cannot print or enter the chart on an earlier save', async () => {
+    const { controls, state, calls, preview, confirmSave } = savingNotes();
+    controls.addToNote.checked = true;
+    const printing = controls.printButton.click();
+    // Simulate an input event without a blur. No second save has been queued.
+    controls.additionalNotes.value = 'Unconfirmed edit';
+    state.setComment();
+    assert.equal(preview.additNotes.textContent, 'Unconfirmed edit');
+    confirmSave();
+    await printing;
+    state.printHalfLetter('print', '24');
+    assert.deepEqual(calls, []);
+    assert.equal(controls.additionalNotesSaveError.hidden, false);
+    assert.equal(controls.additionalNotes.readOnly, false);
+    state.addNotes();
+    await controls.printButton.click();
+    assert.deepEqual(calls, [['note', true, false, true]]);
+});
+
+test('repeated Print clicks share one action through the notes save and encounter append', async () => {
+    const { controls, state, calls, preview, confirmSave } = savingNotes();
+    controls.addToNote.checked = true;
+    let finishAppend;
+    const append = new Promise(resolve => { finishAppend = resolve; });
+    state.printPaste2Parent = () => { calls.push('append'); return append; };
+    const printing = controls.printButton.click();
+    const repeated = controls.printButton.click();
+    confirmSave();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(calls, ['append']);
+    state.updateSignatureAssociationControls();
+    assert.equal(controls.printButton.disabled, true);
+    assert.equal(preview.halfLetterPrint.disabled, true);
+    assert.equal(controls.additionalNotes.readOnly, true);
+    state.printHalfLetter('print', '24');
+    controls.faxButton.click();
+    const duringAppend = controls.printButton.click();
+    finishAppend(true);
+    await Promise.all([printing, repeated, duringAppend]);
+    assert.deepEqual(calls, ['append']);
+    assert.equal(controls.printButton.disabled, false);
+    assert.equal(preview.halfLetterPrint.disabled, false);
+    assert.equal(controls.additionalNotes.readOnly, false);
+    controls.addToNote.checked = false;
+    await controls.printButton.click();
+    assert.deepEqual(calls, ['append', ['print']]);
 });
