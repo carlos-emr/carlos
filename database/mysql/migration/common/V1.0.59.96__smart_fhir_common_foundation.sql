@@ -34,8 +34,8 @@ CREATE TABLE IF NOT EXISTS `fhir_smart_client` (
     `allowed_scopes` VARCHAR(1024) NOT NULL,
     `enabled` TINYINT(1) NOT NULL DEFAULT 1,
     `created_at` DATETIME(3) NOT NULL,
-    `lastUpdateUser` VARCHAR(16) DEFAULT NULL,
-    `lastUpdateDate` DATETIME(3) NOT NULL,
+    `lastUpdateUser` VARCHAR(100) NOT NULL,
+    `lastUpdateDate` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_fhir_smart_client_id` (`client_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -53,8 +53,8 @@ CREATE TABLE IF NOT EXISTS `fhir_smart_launch_context` (
     `expires_at` DATETIME(3) NOT NULL,
     `consumed_at` DATETIME(3) DEFAULT NULL,
     `created_at` DATETIME(3) NOT NULL,
-    `lastUpdateUser` VARCHAR(16) DEFAULT NULL,
-    `lastUpdateDate` DATETIME(3) NOT NULL,
+    `lastUpdateUser` VARCHAR(100) NOT NULL,
+    `lastUpdateDate` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `client_id` VARCHAR(128) DEFAULT NULL,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_fhir_smart_launch_hash` (`launch_token_hash`),
@@ -99,8 +99,8 @@ CREATE TABLE IF NOT EXISTS `fhir_smart_authorization` (
     `revoked_at` DATETIME(3) DEFAULT NULL,
     `revocation_reason` VARCHAR(64) DEFAULT NULL,
     `created_at` DATETIME(3) NOT NULL,
-    `lastUpdateUser` VARCHAR(16) DEFAULT NULL,
-    `lastUpdateDate` DATETIME(3) NOT NULL,
+    `lastUpdateUser` VARCHAR(100) NOT NULL,
+    `lastUpdateDate` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_fhir_smart_auth_grant` (`grant_id`),
     UNIQUE KEY `uq_fhir_smart_auth_code` (`code_hash`),
@@ -126,6 +126,8 @@ CREATE TABLE IF NOT EXISTS `fhir_smart_jti_replay` (
     `jti_hash` CHAR(64) NOT NULL,
     `expires_at` DATETIME(3) NOT NULL,
     `created_at` DATETIME(3) NOT NULL,
+    `lastUpdateUser` VARCHAR(100) NOT NULL,
+    `lastUpdateDate` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_fhir_smart_jti_client_hash` (`client_id`, `jti_hash`),
     KEY `idx_fhir_smart_jti_expires` (`expires_at`)
@@ -140,12 +142,38 @@ CREATE TABLE IF NOT EXISTS `fhir_smart_signing_key` (
     `active` TINYINT(1) NOT NULL DEFAULT 1,
     `created_at` DATETIME(3) NOT NULL,
     `retired_at` DATETIME(3) DEFAULT NULL,
-    `lastUpdateUser` VARCHAR(16) DEFAULT NULL,
-    `lastUpdateDate` DATETIME(3) NOT NULL,
+    `lastUpdateUser` VARCHAR(100) NOT NULL,
+    `lastUpdateDate` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_fhir_smart_signing_kid` (`kid`),
     KEY `idx_fhir_smart_signing_active` (`active`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Ontario V1.0.59.90 allowed missing actors. Preserve known actors and the original
+-- UTC millisecond values, including local DST gaps, when upgrading those tables.
+UPDATE `fhir_smart_client` SET `lastUpdateUser` = 'SYSTEM'
+    WHERE `lastUpdateUser` IS NULL OR TRIM(`lastUpdateUser`) = '';
+ALTER TABLE `fhir_smart_client`
+    MODIFY COLUMN `lastUpdateUser` VARCHAR(100) NOT NULL,
+    MODIFY COLUMN `lastUpdateDate` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3);
+
+UPDATE `fhir_smart_launch_context` SET `lastUpdateUser` = 'SYSTEM'
+    WHERE `lastUpdateUser` IS NULL OR TRIM(`lastUpdateUser`) = '';
+ALTER TABLE `fhir_smart_launch_context`
+    MODIFY COLUMN `lastUpdateUser` VARCHAR(100) NOT NULL,
+    MODIFY COLUMN `lastUpdateDate` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3);
+
+UPDATE `fhir_smart_authorization` SET `lastUpdateUser` = 'SYSTEM'
+    WHERE `lastUpdateUser` IS NULL OR TRIM(`lastUpdateUser`) = '';
+ALTER TABLE `fhir_smart_authorization`
+    MODIFY COLUMN `lastUpdateUser` VARCHAR(100) NOT NULL,
+    MODIFY COLUMN `lastUpdateDate` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3);
+
+UPDATE `fhir_smart_signing_key` SET `lastUpdateUser` = 'SYSTEM'
+    WHERE `lastUpdateUser` IS NULL OR TRIM(`lastUpdateUser`) = '';
+ALTER TABLE `fhir_smart_signing_key`
+    MODIFY COLUMN `lastUpdateUser` VARCHAR(100) NOT NULL,
+    MODIFY COLUMN `lastUpdateDate` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3);
 
 -- The replay cache is written by the server during client authentication.
 -- Upgrade the existing Ontario cache as well as the fresh common table.
@@ -153,6 +181,8 @@ CREATE TABLE IF NOT EXISTS `fhir_smart_signing_key` (
 ALTER TABLE `fhir_smart_jti_replay`
     ADD COLUMN IF NOT EXISTS `lastUpdateUser` VARCHAR(100) NOT NULL DEFAULT 'SYSTEM',
     ADD COLUMN IF NOT EXISTS `lastUpdateDate` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3);
+-- The temporary default above applies to legacy rows only. New writes must identify the actor.
+ALTER TABLE `fhir_smart_jti_replay` ALTER COLUMN `lastUpdateUser` DROP DEFAULT;
 
 CREATE TABLE IF NOT EXISTS `fhir_smart_config` (
     `id` INT NOT NULL,

@@ -28,6 +28,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.io.Serializable;
@@ -63,6 +64,18 @@ public class SmartJtiReplay extends AbstractModel<Long> implements Serializable 
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
+
+    @Column(name = "lastUpdateUser", length = 100, nullable = false, updatable = false)
+    private String lastUpdateUser;
+
+    @Column(name = "lastUpdateDate", nullable = false, updatable = false)
+    private Instant lastUpdateDate;
+
+    @PrePersist
+    void stampReplayInsertion() {
+        lastUpdateUser = "SYSTEM";
+        lastUpdateDate = createdAt;
+    }
 
     @Override
     public Long getId() {

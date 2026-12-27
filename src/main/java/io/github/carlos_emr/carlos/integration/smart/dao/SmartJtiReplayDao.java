@@ -65,8 +65,8 @@ public class SmartJtiReplayDao extends AbstractDaoImpl<SmartJtiReplay> {
         }
         int inserted = entityManager.createNativeQuery(
                         "INSERT IGNORE INTO fhir_smart_jti_replay "
-                                + "(client_id, jti_hash, expires_at, created_at) "
-                                + "VALUES (:clientId, :jtiHash, :expiresAt, :createdAt)")
+                                + "(client_id, jti_hash, expires_at, created_at, lastUpdateUser, lastUpdateDate) "
+                                + "VALUES (:clientId, :jtiHash, :expiresAt, :createdAt, 'SYSTEM', :createdAt)")
                 .setParameter("clientId", clientId)
                 .setParameter("jtiHash", jtiHash)
                 .setParameter("expiresAt", Timestamp.from(expiresAt))
