@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxAddAllergy2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 152,
+    "executableLines": 153,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "ba85fdd3ba56902c87a4ccb7ffda4e09cd16745f"
+    "sourceBlob": "e257eed5edfcacc8813f59140c3d2a5de11b120f"
   },
-  "evidenceSha256": "881a24aeb6487a21fa185e38117ae5d168ae994c37141ec36af19010186953ec"
+  "evidenceSha256": "c06d47651ca3f0e23410fece1d884041fca5d20a6e676e86aecb490f2bd53f71"
 }
