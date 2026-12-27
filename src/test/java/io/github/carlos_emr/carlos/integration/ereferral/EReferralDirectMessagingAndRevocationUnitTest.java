@@ -406,6 +406,84 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     }
 
     @Test
+    void shouldRejectDuplicatePrimaryTask_evenWhenFocusSelectsOne() {
+        Bundle bundle = childMessage("Task", "Patient/1001");
+        bundle.addEntry().setResource(childMessage("Task", "Patient/2002").getEntry().get(1).getResource());
+        assertChildRejected(bundle, "AMBIGUOUS_MESSAGE_FOCUS");
+    }
+
+    @Test
+    void shouldRejectConflictingParent_inAdditionalServiceRequest() {
+        Bundle bundle = childMessage("Task", "Patient/1001");
+        bundle.addEntry().setResource(buildFakeServiceRequest("other", "eReferral"));
+        assertChildRejected(bundle, "AMBIGUOUS_SERVICE_REQUEST");
+    }
+
+    @Test
+    void shouldAcceptParentFocusAndVersions_whenReferencesAgree() {
+        addReferralForPatient("1001");
+        Bundle bundle = childMessage("Task", "Patient/1001");
+        ((MessageHeader) bundle.getEntryFirstRep().getResource()).getFocusFirstRep()
+                .setReference("https://source.example.test/fhir/r4/ServiceRequest/fake-sr/_history/2");
+        messagingService.processInboundMessage(EReferralMessageBundleBuilder.encode(bundle),
+                "fake-client", "999998", 1001, "corr-child");
+        assertThat(requestStore.get("fake-sr").getTaskStatus()).isEqualTo("accepted");
+    }
+
+    @Test
+    void shouldRejectConflictingPatientIdentifier_inAppointmentWithoutLiteralReference() {
+        Bundle bundle = childMessage("Appointment", "Patient/1001");
+        Appointment appt = (Appointment) bundle.getEntry().get(1).getResource();
+        appt.getParticipantFirstRep().setActor(new Reference().setIdentifier(
+                new Identifier().setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue("2223334444")));
+        assertChildRejected(bundle, "PATIENT_HCN_MISMATCH");
+    }
+
+    @Test
+    void shouldAcceptAppointmentWithPractitionerAndContainedPatient() {
+        addReferralForPatient("1001");
+        Bundle bundle = childMessage("Appointment", "#1");
+        Appointment appt = (Appointment) bundle.getEntry().get(1).getResource();
+        appt.addContained(buildFakePatient("1"));
+        appt.addParticipant().setActor(new Reference("Practitioner/2002"))
+                .setStatus(Appointment.ParticipationStatus.ACCEPTED);
+        appt.addParticipant().setActor(new Reference().setDisplay("FAKE scheduler"))
+                .setStatus(Appointment.ParticipationStatus.TENTATIVE);
+        messagingService.processInboundMessage(EReferralMessageBundleBuilder.encode(bundle),
+                "fake-client", "999998", 1001, "corr-child");
+        assertThat(msgLogStore).containsKey("mh-child");
+    }
+
+    @Test
+    void shouldRejectAmbiguousHeaderFocus() {
+        Bundle bundle = addMessage(buildFakePatient("1001"));
+        ((MessageHeader) bundle.getEntryFirstRep().getResource()).addFocus(new Reference("ServiceRequest/other"));
+        assertRejected(bundle, "AMBIGUOUS_SERVICE_REQUEST");
+    }
+
+    @Test
+    void shouldRejectMissingPatientOrCard_onNewReferral() {
+        Patient patient = buildFakePatient("1001");
+        patient.getIdentifier().clear();
+        Bundle bundle = addMessage(patient);
+        assertRejected(bundle, "MISSING_ONTARIO_HCN");
+        bundle.getEntry().removeIf(entry -> entry.getResource() instanceof Patient);
+        assertRejected(bundle, "MISSING_PATIENT");
+    }
+
+    @Test
+    void shouldRejectContainedQuestionnairePatient_whenCardConflicts() {
+        Bundle bundle = addMessage(buildFakePatient("1001"));
+        QuestionnaireResponse qr = buildFakeQr("contained-qr");
+        Patient other = buildFakePatient("1");
+        other.getIdentifierFirstRep().setValue("2223334444");
+        qr.addContained(other);
+        qr.setSubject(new Reference("#1"));
+        bundle.addEntry().setResource(qr);
+        assertRejected(bundle, "PATIENT_SUBJECT_MISMATCH");
+    }
+
+    @Test
     void shouldValidateContainedQuestionnairePatient_byCardInsteadOfLocalAnchor() {
         Bundle bundle = addMessage(buildFakePatient("1001"));
         QuestionnaireResponse qr = buildFakeQr("contained-qr");

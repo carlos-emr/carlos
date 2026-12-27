@@ -7,6 +7,7 @@
 package io.github.carlos_emr.carlos.web;
 
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
+import io.github.carlos_emr.carlos.commn.exception.UserSessionNotFoundException;
 import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
@@ -20,6 +21,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 
@@ -252,9 +255,11 @@ class OscarSessionListenerLoggingUnitTest extends CarlosUnitTestBase {
         verify(smartRevocation).revokeNativeSessionOnLogout(42);
     }
 
-    @Test
-    @DisplayName("should not revoke SMART grants when another session for the same clinician remains active")
-    void shouldSkipSmartSessionRevocation_whenAnotherClinicianSessionRemainsRegistered() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("should preserve SMART grants when another session for the same clinician remains active")
+    void shouldSkipSmartSessionRevocation_whenAnotherClinicianSessionRemainsRegistered(
+            boolean alreadyUnregistered) {
         var smartRevocation = mock(
                 io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
         var beanFactory = mock(org.springframework.beans.factory.BeanFactory.class);
@@ -267,10 +272,15 @@ class OscarSessionListenerLoggingUnitTest extends CarlosUnitTestBase {
         when(expiringSession.getId()).thenReturn(RAW_SESSION_ID);
         when(expiringSession.getAttribute(io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE))
                 .thenReturn(42);
+        if (alreadyUnregistered) {
+            doThrow(new UserSessionNotFoundException("already removed"))
+                    .when(userSessionManager).unregisterUserSession(42, expiringSession);
+        }
         when(userSessionManager.getRegisteredSession(42)).thenReturn(mock(HttpSession.class));
 
         new OscarSessionListener().sessionDestroyed(new HttpSessionEvent(expiringSession));
 
+        verify(userSessionManager).getRegisteredSession(42);
         verify(smartRevocation, never()).revokeNativeSessionOnLogout(org.mockito.ArgumentMatchers.anyInt());
     }
 
