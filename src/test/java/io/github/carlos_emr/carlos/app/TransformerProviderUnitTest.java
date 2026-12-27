@@ -22,8 +22,21 @@ import org.junit.jupiter.api.Test;
 @Tag("unit")
 class TransformerProviderUnitTest {
     private static final Pattern DISCOVERY = Pattern.compile(
-            "TransformerFactory\\s*\\.\\s*newInstance\\s*\\(|import\\s+static\\s+javax\\.xml\\.transform\\.TransformerFactory\\.(?:newInstance|\\*)");
-    private static final Pattern SOURCE = Pattern.compile(".*\\.(java|jsp|jspx|jspf|tag|tagx)");
+            "\\b(?:SAX)?TransformerFactory\\s*(?:\\.|::)\\s*newInstance\\b"
+                    + "|import\\s+static\\s+javax\\.xml\\.transform\\.(?:sax\\.SAX)?TransformerFactory\\s*\\.\\s*\\*");
+    private static final Pattern SOURCE = Pattern.compile(".*\\.(java|jsp|jspx|jspf|tag|tagx|tagf)");
+
+    @Test
+    void shouldCatchProviderDiscovery_inCallsImportsAndMethodReferences() {
+        for (String source : List.of("TransformerFactory.newInstance()", "TransformerFactory :: newInstance",
+                "javax.xml.transform.sax.SAXTransformerFactory.newInstance()",
+                "import static javax.xml.transform.TransformerFactory.newInstance;",
+                "import static javax.xml.transform.TransformerFactory.*;")) {
+            assertThat(DISCOVERY.matcher(source).find()).as(source).isTrue();
+        }
+        assertThat(DISCOVERY.matcher("TransformerFactory.newDefaultInstance()").find()).isFalse();
+        assertThat(DISCOVERY.matcher("OtherTransformerFactory.newInstance()").find()).isFalse();
+    }
 
     @Test
     void shouldHaveNoCompetingProviders_inTestScope() throws IOException {
