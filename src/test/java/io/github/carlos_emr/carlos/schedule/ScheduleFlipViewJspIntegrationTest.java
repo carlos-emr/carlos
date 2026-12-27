@@ -187,7 +187,7 @@ class ScheduleFlipViewJspIntegrationTest {
         }
         assertThat(bookings(page, FIRST_DAY, "19:00")).isEqualTo("2");
         LocalDate nextDay = FIRST_DAY.plusDays(1);
-        for (String time : List.of("0:00", "0:45")) {
+        for (String time : List.of("0:00", "0:45", "1:00")) {
             assertThat(bookings(page, nextDay, time)).as("next day " + time).isEqualTo("1");
         }
         for (String time : List.of("1:15", "16:30", "23:45")) {
@@ -203,8 +203,19 @@ class ScheduleFlipViewJspIntegrationTest {
 
         assertThat(bookings(page, FIRST_DAY, "0:00")).isEqualTo("1");
         assertThat(bookings(page, FIRST_DAY, "8:15")).isEqualTo("1");
+        assertThat(bookings(page, FIRST_DAY, "8:30")).isEqualTo("1");
         assertThat(bookings(page, FIRST_DAY, "8:45")).isEmpty();
         assertThat(bookings(page, FIRST_DAY, "9:00")).isEmpty();
+    }
+
+    @Test
+    void shouldCountASingleOccupiedMinute_whenItFallsOnASlotBoundary() throws Exception {
+        visit(FIRST_DAY, "09:00", "09:00");
+        Document page = open(SHOWN, GROUP);
+
+        assertThat(bookings(page, FIRST_DAY, "8:45")).isEmpty();
+        assertThat(bookings(page, FIRST_DAY, "9:00")).isEqualTo("1");
+        assertThat(bookings(page, FIRST_DAY, "9:15")).isEmpty();
     }
 
     private static Document open(String provider, String group) throws Exception {

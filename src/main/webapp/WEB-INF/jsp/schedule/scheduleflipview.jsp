@@ -292,7 +292,8 @@
                     for (int k = nStartTime * 60; k < (nEndTime + 1) * 60; k += nStep) {
                         if (starttime > k) continue;
                         else {
-                            if (endtime > k) {
+                            // lastMinute() is inclusive, including the part of an overnight visit on this day.
+                            if (endtime >= k) {
                                 hour = k / 60;
                                 min = k % 60;
                                 hourmin = new StringBuffer(day + (hour < 10 ? "0" : "") + hour + (min < 10 ? ":0" : ":") + min + ":00");
@@ -307,7 +308,7 @@
                                 }
 
                                 continue;
-                            } else break; //e<=k
+                            } else break;
                         }
                     }
                 }
