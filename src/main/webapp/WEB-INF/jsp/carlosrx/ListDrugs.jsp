@@ -171,7 +171,7 @@
             <th scope="col"><fmt:message key="SearchDrug.msgPrescription"/></th>
             <% if (hasRxWriteAccess) { %>
                 <th scope="col" class="rx-action"><fmt:message key="SearchDrug.msgReprescribe"/></th>
-                <% if (!CarlosProperties.getInstance().getProperty("rx.delete_drug.hide","false").equals("true")) { %>
+                <% if (hasRxUpdateAccess && !CarlosProperties.getInstance().getProperty("rx.delete_drug.hide","false").equals("true")) { %>
                     <th scope="col" class="rx-action"><fmt:message key="SearchDrug.msgDelete"/></th>
                 <% } %>
             <% } %>
@@ -201,6 +201,7 @@
             boolean localRow = Integer.valueOf(patient.getDemographicNo()).equals(prescriptDrug.getDemographicId());
             boolean canWriteRow = localRow && hasRxWriteAccess;
             boolean canUpdateRow = localRow && hasRxUpdateAccess;
+            boolean canRetireRow = canWriteRow && canUpdateRow && !prescriptDrug.isArchived();
                 String styleColor = getClassColour(prescriptDrug, now, month);
                 String outline = RxPrescriptionData.getFullOutLine(UniqueMedicationList.displayText(prescriptDrug));
                 int firstLine = outline.indexOf(';');
@@ -284,9 +285,9 @@
                 <% } %>
             </td>
 
-            <%if(!CarlosProperties.getInstance().getProperty("rx.delete_drug.hide","false").equals("true")) { %>
+            <%if (hasRxUpdateAccess && !CarlosProperties.getInstance().getProperty("rx.delete_drug.hide","false").equals("true")) { %>
             <td>
-                <% if (canWriteRow) { %>
+                <% if (canRetireRow) { %>
                     <button type="button" id="del_${profileDrugId}" name="delete" class="rx-link <%= SafeEncode.forHtmlAttribute(styleColor) %>"
                        onclick="Delete2(this);">Del</button>
                 <% } %>
@@ -298,7 +299,7 @@
             <td>
                 <%if(!prescriptDrug.isDiscontinued())
                 {
-                    if(canWriteRow) {
+                    if(canRetireRow) {
                 %>
                     <button type="button" id="discont_${profileDrugId}" onclick="Discontinue(event,this);" class="rx-link <%= SafeEncode.forHtmlAttribute(styleColor) %>" >Discon</button>
                 <% }

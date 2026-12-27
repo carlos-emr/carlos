@@ -129,13 +129,23 @@ test('merged profile rows direct edits to the owning chart and cannot be renewed
     assert.match(list, /!localRow && prescriptDrug.getDemographicId\(\) != null[^]*?\/carlosrx\/prescribe\?demographicNo=.*prescriptDrug.getDemographicId\(\).*carlosrx.reviewOwner/);
     assert.equal(list.match(/if \(localRow && !noteRow\)/g).length, 3);
     const cells = list.split('</td>');
-    for (const control of ['reRxCheckBox_', 'Delete2(this)', 'Discontinue(event,this)', 'popupRxReasonWindow(']) {
+    for (const control of ['reRxCheckBox_', 'popupRxReasonWindow(']) {
         const cell = cells.find(text => text.includes(control));
         assert.match(cell, /if\s*\(canWriteRow\)/, control);
         assert.ok(cell.indexOf('canWriteRow') < cell.indexOf(control), control);
     }
     assert.match(list, /if \(!canWriteRow\) \{%> disabled/);
     assert.equal(list.match(/if \(canUpdateRow && .*canSwapPositions/g).length, 2);
+});
+
+test('deleting and discontinuing require update access to an unarchived local row in both editors', () => {
+    for (const profile of [list, read('WEB-INF/jsp/rx/ListDrugs.jsp')]) {
+        assert.match(profile, /canRetireRow = (canWriteRow && canUpdateRow|hasRxWriteAccess && hasRxUpdateAccess) && !prescriptDrug\.isArchived\(\)/);
+        for (const control of ['Delete2(this)', 'Discontinue(event,this)']) {
+            const cell = profile.split('</td>').find(text => text.includes(control));
+            assert.match(cell.slice(0, cell.indexOf(control)), /if\s*\(canRetireRow\)/);
+        }
+    }
 });
 
 test('update-only providers can reorder and hide medications without the prescribing form', () => {

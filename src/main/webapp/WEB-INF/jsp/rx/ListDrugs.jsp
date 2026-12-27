@@ -218,7 +218,7 @@
             <th ><b><fmt:message key="SearchDrug.msgPrescription"/></b></th>
 			<%if(hasRxWriteAccess) {%>
             <th ><b><fmt:message key="SearchDrug.msgReprescribe"/></b></th>
-            	<%if(!CarlosProperties.getInstance().getProperty("rx.delete_drug.hide","false").equals("true")) {%>
+            <%if (hasRxUpdateAccess && !CarlosProperties.getInstance().getProperty("rx.delete_drug.hide","false").equals("true")) {%>
             	<th ><b><fmt:message key="SearchDrug.msgDelete"/></b></th>
             <% 	}	 
 			}            
@@ -248,6 +248,8 @@
             for (int x = 0; x < prescriptDrugs.size(); x++) {
                 Drug prescriptDrug = prescriptDrugs.get(x);
                 boolean active = UniqueMedicationList.isActive(prescriptDrug);
+                boolean canRetireRow = hasRxWriteAccess && hasRxUpdateAccess && !prescriptDrug.isArchived()
+                        && Integer.valueOf(patient.getDemographicNo()).equals(prescriptDrug.getDemographicId());
                 String styleColor = getClassColour(prescriptDrug, active, now, month);
                 Integer prescriptIdInt = prescriptDrug.getId();
                 String bn = prescriptDrug.getBrandName();
@@ -320,11 +322,13 @@
                 </div>
             </td>
 
-			<%if(!CarlosProperties.getInstance().getProperty("rx.delete_drug.hide","false").equals("true")) { %>
+            <%if (hasRxUpdateAccess && !CarlosProperties.getInstance().getProperty("rx.delete_drug.hide","false").equals("true")) { %>
             <td>
 
+                <% if (canRetireRow) { %>
                 <a id="del_<%=prescriptIdInt%>" name="delete" <%=styleColor%> href="javascript:void(0);"
                    onclick="Delete2(this);">Del</a>
+                <% } %>
             </td>
 
 			<% } 
@@ -333,7 +337,7 @@
             <td>
                 <%if(!prescriptDrug.isDiscontinued())
                 {
-					if(hasRxWriteAccess) {
+					if(canRetireRow) {
                 %>
                 	<a id="discont_<%=prescriptIdInt%>" href="javascript:void(0);" onclick="Discontinue(event,this);" <%=styleColor%> >Discon</a>
                 <% }
