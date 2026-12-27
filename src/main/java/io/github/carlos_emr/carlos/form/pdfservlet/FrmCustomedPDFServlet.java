@@ -807,6 +807,15 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         private final PdfPTable disclaimer = new PdfPTable(1);
         private Paragraph overflowDisclaimer;
         private PdfPTable flowingPharmacy;
+        private int pharmacyEndPage;
+        private float pharmacyBottom;
+
+        private void addPharmacy(Document document, PdfWriter writer) throws DocumentException {
+            if (flowingPharmacy == null) return;
+            document.add(flowingPharmacy);
+            pharmacyEndPage = writer.getPageNumber();
+            pharmacyBottom = writer.getVerticalPosition(true);
+        }
         Locale locale = null;
 
         private PharmacyInfo pharmacyInfo;
@@ -1061,6 +1070,14 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 PdfPTable patientHeadingTable = createPatientHeadingTable();
                 patientHeadingTable.writeSelectedRows(0, -1, 13f, height - PATIENT_HEADER_TOP_OFFSET, cb);
                 patientHeadingTable.setSpacingAfter(10f);
+
+                // Keep-together can move the first medication to the next sheet.
+                // A pharmacy address alone must never receive a prescriber signature.
+                if (flowingPharmacy != null && (pharmacyEndPage == 0
+                        || (writer.getPageNumber() == pharmacyEndPage && writer.getVerticalPosition(true) >= pharmacyBottom))) {
+                    disclaimer.writeSelectedRows(0, -1, 13f, disclaimer.getTotalHeight() + BOTTOM_CLEARANCE, cb);
+                    return;
+                }
 
                 // While splitting a flowing paragraph OpenPDF reports the previous baseline.
                 // Use the reserved margin for overflow pages so the final line stays clear.
@@ -1896,7 +1913,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
 
         PdfContentByte cb = writer.getDirectContent();
         cb.setRGBColorStroke(0, 0, 255);
-        if (pageHeader.flowingPharmacy != null) document.add(pageHeader.flowingPharmacy);
+        pageHeader.addPharmacy(document, writer);
         renderPrescriptions(document, bf, listRx, additNotes);
         // A short final QR chunk must never overtake a larger deferred chunk.
         writer.setStrictImageSequence(true);
@@ -1917,17 +1934,21 @@ public class FrmCustomedPDFServlet extends HttpServlet {
 
     private static void renderPrescriptions(Document document, BaseFont bf, List<String> listRx, String additNotes)
             throws DocumentException {
+        // A leading spacer would move the cursor even when the whole first
+        // medication is deferred. The pharmacy already supplies its own clearance.
+        boolean first = true;
         for (String drug : listRx) {
             Paragraph rxEntry = new Paragraph(PdfFonts.phrase(drug, new Font(bf, 10)));
             rxEntry.setKeepTogether(true);
-            rxEntry.setSpacingBefore(1f);
+            if (!first) rxEntry.setSpacingBefore(1f);
+            first = false;
             document.add(rxEntry);
         }
 
         if (additNotes != null && !additNotes.isEmpty()) {
             Paragraph p = new Paragraph(PdfFonts.phrase(additNotes, new Font(bf, 10)));
             p.setKeepTogether(true);
-            p.setSpacingBefore(10f);
+            if (!first) p.setSpacingBefore(10f);
             document.add(p);
         }
     }

@@ -410,6 +410,26 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldLeavePharmacySheetUnsigned_whenFirstMedicationMovesToNextPage() throws Exception {
+        stubStoredSignature();
+        stubPrescriptionPharmacy();
+        var request = createPreviewRequest();
+        request.setParameter("rxPageSize", "PageSize.A6");
+        request.setParameter("pharmacyInfo", "7");
+        request.setParameter("rx", "Synthetic drug\nTake once daily\nWith food\nFor seven days\nQty:7 Repeats:0");
+        var response = new MockHttpServletResponse();
+        serviceWithQrCode(request, response, null, ignored -> { });
+        try (var pdf = Loader.loadPDF(response.getContentAsByteArray())) {
+            var reader = new PDFTextStripper();
+            reader.setEndPage(1);
+            assertThat(reader.getText(pdf)).contains("ATTENTION:").doesNotContain("Synthetic drug");
+            assertThat(pdf.getPage(0).getResources().getXObjectNames()).isEmpty();
+            assertThat(new PDFTextStripper().getText(pdf)).contains("Synthetic drug", "Repeats:0");
+            assertSignatureClear(pdf, 2, 4);
+        }
+    }
+
+    @Test
     void shouldPrintAllMedicationAndDisclaimerLines_whenFooterWouldFillSignedA6Page() throws Exception {
         stubStoredSignature();
         var request = createPreviewRequest();
