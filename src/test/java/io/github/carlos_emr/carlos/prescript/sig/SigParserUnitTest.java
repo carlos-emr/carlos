@@ -960,6 +960,42 @@ class SigParserUnitTest {
     }
 
     @Test
+    void shouldCheckWrittenCountAgainstWholeDoses_whenDailyLimitNarrowsTheRange() {
+        String text = "Take 2-3 tabs daily PRN max 2 tabs/day, max 5 tabs/week x 7 days";
+        assertThat(tablets(text).suggestedQuantity()).isEqualTo(4);
+        ParsedSig matching = tablets(text + ". Dispense 4 tablets");
+        assertThat(matching.suggestedQuantity()).isEqualTo(4);
+        assertThat(matching.saveBlocker()).isNull();
+        assertThat(tablets(text + ". Dispense 5 tablets").saveBlocker()).isEqualTo(SigClarification.DISPENSING);
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "Take 2-3 tabs q4h PRN max 5 tabs/week, max 2 tabs/day x 14 days | 8",
+        "Take 2-3 tabs BID PRN on Mon Wed Fri max 2 tabs/day, max 5 tabs/week x 14 days | 8",
+        "Take 2-3 tabs BID PRN 3 days a week max 2 tabs/day, max 5 tabs/week x 14 days | 8",
+        "Take 2-3 tabs daily PRN max 3 tabs/day, max 5 tabs/week x 7 days | 5",
+        "Take 3-4 tabs BID PRN on Mon Fri max 6 tabs/day, max 11 tabs/week x 7 days | 10",
+        "Take 3-4 tabs BID PRN 2 days a week max 6 tabs/day, max 11 tabs/week x 7 days | 10",
+        "Take 3-4 tabs BID PRN on Mon Wed Fri max 6 tabs/day, max 11 tabs/week x 7 days | 11",
+        "Take 3-4 tabs BID PRN on Mon Fri max 6 tabs/day, max 11 tabs/week x 9 days starting Monday | 16",
+        "Take 3-5 tabs daily PRN max 4 tabs/day, max 9 tabs/week x 7 days | 9"})
+    void shouldRespectTheEffectiveDoseRange_whenCombiningPrnLimits(String text, int expected) {
+        assertThat(tablets(text).suggestedQuantity()).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldApplyWholeDoseLimits_afterStrengthAndVolumeConversion() {
+        ProductContext tablet = new ProductContext("TABLET", "500 mg", "", "", false, "");
+        assertThat(SigParser.parse("Take 2-3 tabs q4h PRN max 1000 mg/day, max 2500 mg/week x 14 days", tablet)
+                .suggestedQuantity()).isEqualTo(8);
+        ProductContext liquid = ProductContext.ofForm("SUSPENSION");
+        ParsedSig measured = SigParser.parse("Take 2.5-3 mL q4h PRN max 2.5 mL/day, max 6 mL/week x 14 days", liquid);
+        assertThat(measured.suggestedQuantityText()).isEqualTo("10");
+        assertThat(measured.quantityUnit()).isEqualTo("mL");
+    }
+
+    @Test
     void shouldCheckDispensingAgainstOnlyTreatmentDays_whenDailyPrnLimitApplies() {
         String text = "Take 1 tablet every 4 hours as needed on Monday, Wednesday and Friday for 2 weeks, "
                 + "max 4 tablets per day";

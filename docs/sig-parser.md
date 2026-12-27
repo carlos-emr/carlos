@@ -144,6 +144,7 @@ Write the dose, the frequency and the length of each step. A step takes over wha
 | Take 1 tab prn x 7 days | none | nothing says how many a day |
 | Take 1 tab TID or less often x 7 days | 21 | the most that is taken |
 | Take 1-2 tabs q4h prn, max 8 tabs per day, x 5 days | 40 | as-needed use is capped at 8 a day |
+| Take 2-3 tabs daily PRN max 2 tabs/day, max 5 tabs/week x 7 days | 4 | the daily limit allows only 2 tablets at a time, so only two doses fit in the week |
 | Take 1 tablet every 4 hours as needed on Monday, Wednesday and Friday for 2 weeks, max 4 tablets per day | 24 | 6 treatment days, at most 4 tablets on each |
 
 #### Eyes, ears and nostrils
@@ -754,7 +755,7 @@ A question (`saveBlocker`) stops the save only for eye directions, for a reverse
 
 **Combination products.** The order of the amounts does not matter. A direction that names two amounts has to name both strengths of the product, also beside a count. One amount is enough if it can be only one of the ingredients. If it is the strength of one ingredient and a usual part of the other, there is no quantity.
 
-On a product label, `5/10 mg` names two ingredient strengths. Common fractions such as `1/2 mg` on a label are ambiguous, so CARLOS withholds conversion. In the directions, `1/2 mg` still means half a milligram. For patches, an explicit release rate must match the time period on the label.
+On a product label, `5/10 mg` names two ingredient strengths. Common fractions such as `1/2 mg` on a label are ambiguous, so CARLOS withholds conversion. The same rule applies to a pasted fraction slash (`1⁄2 mg`). Write `0.5 mg` for an unambiguous half-milligram strength. In the directions, `1/2 mg` still means half a milligram. For patches, an explicit release rate must match the time period on the label.
 
 | Directions | Product | Quantity | Working |
 | --- | --- | ---: | --- |

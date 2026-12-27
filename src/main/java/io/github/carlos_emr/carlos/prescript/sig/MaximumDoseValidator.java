@@ -812,11 +812,11 @@ final class MaximumDoseValidator {
             if (limit.days() <= 0 || isStrengthWithoutUnit(limit)) {
                 return null;
             }
-            ExactAmount cap = perPeriodCap(dose.dose(), resolved, limit);
-            if (cap == null || cap.isZero()) {
+            PeriodCap cap = perPeriodCap(dose.dose(), resolved, limit);
+            if (cap == null || cap.amount().isZero()) {
                 return null;
             }
-            caps.add(new PeriodCap(limit.days(), cap));
+            caps.add(cap);
         }
         Schedule schedule = dose.schedule();
         ExactAmount length = step.course().days();
@@ -834,31 +834,52 @@ final class MaximumDoseValidator {
         return cappedRate(schedule, days, resolved.max(), caps);
     }
 
-    private record PeriodCap(int days, ExactAmount amount) {
+    /** Keep the number of whole administrations behind a limit, even for a ranged dose. */
+    private record PeriodCap(int days, ExactAmount amount, ExactAmount doses) {
+
+        /**
+         * Spread the allowed doses over treatment days, filling the largest doses first.
+         * For 3-4 tablets with a daily limit of 6, a second administration adds at most
+         * 2 tablets to that day's total (3 + 3 instead of 4). Three doses over two
+         * treatment days therefore allow 10 tablets, even with a weekly limit of 11.
+         */
+        ExactAmount onDays(int treatmentDays, DailyLimit daily) {
+            if (days == 1 || daily == null) {
+                return amount;
+            }
+            ExactAmount full = daily.fullDoses().times(treatmentDays);
+            if (!doses.isAbove(full)) {
+                return amount;
+            }
+            ExactAmount achievable = daily.maxDose().times(full)
+                    .plus(daily.remainder().times(doses.minus(full)));
+            return amount.isAbove(achievable) ? achievable : amount;
+        }
     }
 
-    /**
-     * PRN intervals permit postponing a dose. A rolling bound lets a 48-hour interval
-     * start again after a gap. For rates of one dose a day or less, a daily limit
-     * also bounds the amount of each administration.
-     */
-    private static ExactAmount cappedRate(Schedule schedule, int days, ExactAmount dose, List<PeriodCap> caps) {
-        if (schedule.times() <= schedule.days()) {
-            dose = limitForPeriod(dose, 1, caps);
+    /** How many maximum-size doses fit each day and how much room remains for a smaller dose. */
+    private record DailyLimit(ExactAmount maxDose, ExactAmount fullDoses, ExactAmount remainder) {
+        static DailyLimit of(ExactAmount dose, List<PeriodCap> caps) {
+            ExactAmount daily = null;
+            for (PeriodCap cap : caps) {
+                if (cap.days() == 1 && (daily == null || daily.isAbove(cap.amount()))) {
+                    daily = cap.amount();
+                }
+            }
+            if (daily == null) {
+                return null;
+            }
+            ExactAmount full = wholeDoses(daily, dose);
+            return new DailyLimit(dose, full, daily.minus(full.times(dose)));
         }
+    }
+
+    /** PRN intervals permit postponing a dose. A rolling bound lets an interval restart after a gap. */
+    private static ExactAmount cappedRate(Schedule schedule, int days, ExactAmount dose, List<PeriodCap> caps) {
         if (schedule.days() > 1) {
-            caps.add(new PeriodCap(schedule.days(), dose.times(schedule.times())));
+            caps.add(new PeriodCap(schedule.days(), dose.times(schedule.times()), ExactAmount.of(schedule.times())));
         }
         return cappedCourse(days, dose, caps, schedule, null);
-    }
-
-    private static ExactAmount limitForPeriod(ExactAmount amount, int days, List<PeriodCap> caps) {
-        for (PeriodCap cap : caps) {
-            if (cap.days() == days && amount.isAbove(cap.amount())) {
-                amount = cap.amount();
-            }
-        }
-        return amount;
     }
 
     /** A start weekday may be omitted only if all possible starts give the same capped total. */
@@ -891,7 +912,7 @@ final class MaximumDoseValidator {
         if (timesPerDay <= 0 || caps.stream().anyMatch(cap -> cap.days() != 1 && cap.days() != table.each())) {
             return null;
         }
-        ExactAmount daily = limitForPeriod(dose.times(timesPerDay), 1, caps);
+        DailyLimit daily = DailyLimit.of(dose, caps);
         ExactAmount total = ExactAmount.ZERO;
         for (int start = 0; start < days; start += table.each()) {
             // An outer cycle (three weeks on, one off) can remove entire blocks.
@@ -899,8 +920,15 @@ final class MaximumDoseValidator {
             if (count.least() != count.most() || count.most() % timesPerDay != 0) {
                 return null;
             }
-            ExactAmount block = daily.times(ExactAmount.of(count.most() / timesPerDay));
-            total = total.plus(limitForPeriod(block, table.each(), caps));
+            int active = Math.toIntExact(count.most() / timesPerDay);
+            ExactAmount block = dose.times(ExactAmount.of(count.most()));
+            for (PeriodCap cap : caps) {
+                ExactAmount bound = cap.days() == 1 ? cap.amount().times(active) : cap.onDays(active, daily);
+                if (block.isAbove(bound)) {
+                    block = bound;
+                }
+            }
+            total = total.plus(block);
         }
         return total;
     }
@@ -912,14 +940,22 @@ final class MaximumDoseValidator {
      */
     private static ExactAmount cappedCourse(int days, ExactAmount dose, List<PeriodCap> caps,
                                             Schedule schedule, Timetable.Prefix timetable) {
+        DailyLimit daily = DailyLimit.of(dose, caps);
+        // A daily limit below the top of the range restricts every administration.
+        if (daily != null && daily.fullDoses().isZero()) {
+            dose = daily.remainder();
+        }
+        int[] active = new int[days + 1];
         ExactAmount[] dp = new ExactAmount[days + 1];
         dp[0] = ExactAmount.ZERO;
         for (int d = 1; d <= days; d++) {
+            active[d] = active[d - 1] + (timetable == null || timetable.onDay(d - 1) > 0 ? 1 : 0);
             ExactAmount best = timetable == null
                     ? dose.times(ExactAmount.of(Math.ceilDiv((long) d * schedule.times(), schedule.days())))
                     : dp[d - 1].plus(dose.times(ExactAmount.of(timetable.onDay(d - 1))));
             for (PeriodCap cap : caps) {
-                ExactAmount candidate = dp[Math.max(0, d - cap.days())].plus(cap.amount());
+                int start = Math.max(0, d - cap.days());
+                ExactAmount candidate = dp[start].plus(cap.onDays(active[d] - active[start], daily));
                 if (best.isAbove(candidate)) {
                     best = candidate;
                 }
@@ -930,9 +966,10 @@ final class MaximumDoseValidator {
     }
 
     /** Achievable dispensing units allowed within one period of {@code limit}, or {@code null} when unclear. */
-    private ExactAmount perPeriodCap(Dose one, UnitCount resolved, SigPhrase.Maximum limit) {
+    private PeriodCap perPeriodCap(Dose one, UnitCount resolved, SigPhrase.Maximum limit) {
         if (limit.unit() == DoseUnit.DOSE) {
-            return limit.amount().wholeValue() > 0 ? resolved.max().times(limit.amount()) : null;
+            return limit.amount().wholeValue() > 0
+                    ? new PeriodCap(limit.days(), resolved.max().times(limit.amount()), limit.amount()) : null;
         }
         ExactAmount effectiveLimit = product.capInResolvedUnits(one, resolved, limit);
         if (effectiveLimit == null) {
@@ -944,17 +981,10 @@ final class MaximumDoseValidator {
             effectiveLimit = ExactAmount.of(effectiveLimit.floorUnits());
         }
         // whole doses only: "2 tabs, max 5 tabs per day" is 4, "1-2 tabs, max 5 tabs per day" is 5
-        if (resolved.isFixed()) {
-            ExactAmount doses = wholeDoses(effectiveLimit, resolved.max());
-            return doses.isZero() ? null : resolved.max().times(doses);
-        }
         ExactAmount minDose = resolved.min().isZero() ? resolved.max() : resolved.min();
         ExactAmount doses = wholeDoses(effectiveLimit, minDose);
-        if (doses.isZero()) {
-            return null;
-        }
-        ExactAmount each = resolved.max().times(doses);
-        return each.isAbove(effectiveLimit) ? effectiveLimit : each;
+        ExactAmount amount = resolved.max().times(doses);
+        return new PeriodCap(limit.days(), amount.isAbove(effectiveLimit) ? effectiveLimit : amount, doses);
     }
 
     /**

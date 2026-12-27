@@ -324,7 +324,8 @@ final class SigLexer {
                     new SigToken(SigToken.Kind.PUNCTUATION, written, "-", null, start, end, attached);
             case '[', '{' -> new SigToken(SigToken.Kind.PUNCTUATION, written, "(", null, start, end, attached);
             case ']', '}' -> new SigToken(SigToken.Kind.PUNCTUATION, written, ")", null, start, end, attached);
-            case '\\' -> new SigToken(SigToken.Kind.PUNCTUATION, written, "/", null, start, end, attached);
+            case '\\', '\u2044', '\u2215', '\uff0f' ->
+                    new SigToken(SigToken.Kind.PUNCTUATION, written, "/", null, start, end, attached);
             default -> new SigToken(SigToken.Kind.PUNCTUATION, written, written, null, start, end, attached);
         };
     }

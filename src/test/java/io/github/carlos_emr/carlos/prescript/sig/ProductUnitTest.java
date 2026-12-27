@@ -149,7 +149,11 @@ class ProductUnitTest {
         "5/5 mg           | 5 mg   | 7",
         "5 mg / 5 mg      | 5 mg   | 7",
         "1 mg             | 1/2 mg | 4",
+        "1 mg             | 1\u20442 mg | 4",
         "1/2 mg           | 1 mg   | 0",
+        "1\u20442 mg      | 1 mg   | 0",
+        "1\u22152 mg      | 1 mg   | 0",
+        "1\uff0f2 mg      | 1 mg   | 0",
         "1/8 mg           | 1 mg   | 0"})
     void shouldDistinguishIngredientPairsFromDoseFractions_inRecordedAndTypedProducts(
             String strength, String amount, int quantity) {
@@ -158,6 +162,18 @@ class ProductUnitTest {
         String directions = "Take " + amount + " daily x 7 days";
         assertThat(SigParser.parse(directions, recorded).suggestedQuantity()).isEqualTo(quantity);
         assertThat(SigParser.parse(directions, typed).suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    @Test
+    void shouldWithholdQuantity_whenPastedProductStrengthIsAmbiguous() {
+        String directions = "Take 1 mg daily for 10 days";
+        ProductContext pasted = new ProductContext("", "", "", "", false, "Example 1\u20442 mg tablets");
+        ParsedSig uncertain = SigParser.parse(directions, pasted);
+        assertThat(uncertain.suggestedQuantityText()).isEmpty();
+        assertThat(uncertain.noQuantityReason()).isEqualTo(NoQuantityReason.STRENGTH);
+
+        ProductContext decimal = new ProductContext("", "", "", "", false, "Example 0.5 mg tablets");
+        assertThat(SigParser.parse(directions, decimal).suggestedQuantity()).isEqualTo(20);
     }
 
     @Test
