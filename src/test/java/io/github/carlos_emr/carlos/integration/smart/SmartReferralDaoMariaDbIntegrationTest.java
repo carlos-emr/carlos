@@ -40,7 +40,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
@@ -68,14 +68,19 @@ class SmartReferralDaoMariaDbIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/FHIR/R4", "/fhir/r4"})
-    void shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String path) throws Exception {
+    @CsvSource({
+            "https://clinic.example/FHIR/R4, false",
+            "https://clinic.example/fhir/r4, true",
+            "HTTPS://Clinic.example/Carlos/fhir/r4, true",
+            "HtTpS://Clinic.example/Carlos/fhir/R4, false",
+            "http://clinic.example/fhir/r4, false"
+    })
+    void shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(
+            String issuer, boolean canonical) throws Exception {
         try (var database = new IsolatedJpaTestDatabase("smart_upgrade")) {
             var jdbc = legacySchema(database);
-            String issuer = "https://clinic.example" + path;
             jdbc.update("UPDATE ereferral_config SET enabled=1, smart_enabled=1, fhir_base_url=? WHERE id=1", issuer);
             new ResourceDatabasePopulator(new ClassPathResource(COMMON)).execute(database.dataSource());
-            boolean canonical = "/fhir/r4".equals(path);
             assertThat(jdbc.queryForObject("SELECT smart_enabled FROM fhir_smart_config", Boolean.class))
                     .isEqualTo(canonical);
             assertThat(jdbc.queryForObject("SELECT fhir_base_url FROM fhir_smart_config", String.class))

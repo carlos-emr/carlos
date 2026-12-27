@@ -1075,7 +1075,7 @@ class SmartSecurityAuditRemediationUnitTest {
                 StandardCharsets.UTF_8);
         assertThat(sql).doesNotContainPattern("\\bTIMESTAMP\\b");
         assertThat(sql).contains("`client_id` VARCHAR(128) DEFAULT NULL");
-        assertThat(sql).contains("TRIM(fhir_base_url) REGEXP ''^https://");
+        assertThat(sql).contains("BINARY TRIM(fhir_base_url) REGEXP ''^(?i:https)://");
         assertThat(sql).contains("idx_fhir_smart_auth_client");
         assertThat(sql).contains("idx_fhir_smart_launch_client");
         assertThat(sql).contains("UTC_TIMESTAMP(3)");

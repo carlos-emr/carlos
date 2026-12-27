@@ -219,6 +219,7 @@ CREATE TABLE IF NOT EXISTS `fhir_smart_audit_log` (
 
 -- Backfill only the effective Ontario switch when a canonical HTTPS /fhir/r4 fhir_base_url is configured.
 -- A previously disabled platform or non-canonical/blank issuer must never become enabled on upgrade.
+-- Match the HTTPS scheme without regard to case, but keep the route case-sensitive under Ontario's collation.
 SET @smart_backfill = IF(
     EXISTS (SELECT 1 FROM information_schema.tables
             WHERE table_schema = DATABASE() AND table_name = 'ereferral_config'),
@@ -235,7 +236,7 @@ SET @smart_backfill = IF(
      FROM (
         SELECT id, enabled, smart_enabled, access_token_ttl_seconds, refresh_token_ttl_seconds,
                lastUpdateUser, lastUpdateDate,
-               CASE WHEN BINARY TRIM(fhir_base_url) REGEXP ''^https://[^[:space:]/?#@]+(/[^[:space:]?#]*)?/fhir/r4/?$''
+               CASE WHEN BINARY TRIM(fhir_base_url) REGEXP ''^(?i:https)://[^[:space:]/?#@]+(/[^[:space:]?#]*)?/fhir/r4/?$''
                     THEN TRIM(TRAILING ''/'' FROM TRIM(fhir_base_url)) ELSE NULL END AS issuer
         FROM ereferral_config WHERE id = 1
      ) AS legacy_config
