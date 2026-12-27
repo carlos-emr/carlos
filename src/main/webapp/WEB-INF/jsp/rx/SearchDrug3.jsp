@@ -1402,15 +1402,10 @@ function renderRxStage() {
             const data = "ltDrugId=" + encodeURIComponent(drugId) + "&isLongTerm=" + element.checked
                 + "&originalVersion=" + encodeURIComponent(element.dataset.version) + "&rand=" + Math.floor(Math.random() * 10001);
             const url = ctx + "/rx/WriteScript?parameterValue=updateLongTermStatus";
-            const finishChange = typeof afterRxChecks === 'function' && afterRxChecks.beginProfileChange();
             CarlosAjax.request(url, {
                 method: 'post',
                 parameters: data,
-                failureTimeoutMs: 15000,
-                onComplete: function () {
-                    if (finishChange) finishChange();
-                    updateCurrentInteractions();
-                },
+                ...(typeof afterRxChecks === 'function' && afterRxChecks.profileChangeOptions()),
                 onSuccess: function (transport) {
                     var json = null;
                     try { json = JSON.parse(transport.responseText); } catch(e) { checkboxRevertStatus(element); return; }
@@ -2050,7 +2045,9 @@ function renderRxStage() {
 
              var url=ctx + "/rx/deleteRx?parameterValue=Delete2"  ;
              var data="deleteRxId="+element.id + "&rand=" +  Math.floor(Math.random()*10001);
-            CarlosAjax.request(url,{method: 'post',postBody:data,onSuccess:function(transport){
+            CarlosAjax.request(url, {method: 'post', postBody: data,
+                ...(typeof afterRxChecks === 'function' && afterRxChecks.profileChangeOptions()),
+                onSuccess: function(transport) {
                   document.getElementById(rxDate).style.textDecoration='line-through';
                   document.getElementById(reRx).style.textDecoration='line-through';
                   document.getElementById(del).style.textDecoration='line-through';
@@ -2160,7 +2157,9 @@ function renderRxStage() {
         var url=ctx + "/rx/deleteRx?parameterValue=Discontinue"  ;
         var demoNo='<%=patient.getDemographicNo()%>';
         var data="drugId="+encodeURIComponent(id)+"&reason="+encodeURIComponent(reason)+"&comment="+encodeURIComponent(comment)+"&demoNo="+demoNo+"&drugSpecial="+encodeURIComponent(drugSpecial)+"&rand="+ Math.floor(Math.random()*10001);
-            CarlosAjax.request(url,{method: 'post',postBody:data,onSuccess:function(transport){
+            CarlosAjax.request(url, {method: 'post', postBody: data,
+                ...(typeof afterRxChecks === 'function' && afterRxChecks.profileChangeOptions()),
+                onSuccess: function(transport) {
                   var json = null;
                   try { json = JSON.parse(transport.responseText); } catch(e) { reportRefusedRequest(); return; }
                   if (!json || String(json.id) !== String(id)) { reportRefusedRequest(); return; }
@@ -2170,8 +2169,8 @@ function renderRxStage() {
                   document.getElementById('del_'+json.id).style.textDecoration='line-through';
                   document.getElementById('discont_'+json.id).textContent = json.reason;
                   document.getElementById('prescrip_'+json.id).style.textDecoration='line-through';
-                  // The discontinued drug no longer counts as a current medication.
-                  updateCurrentInteractions();
+                  // A read-only pad has no save coordinator.
+                  if (typeof afterRxChecks !== 'function') updateCurrentInteractions();
                     }, onFailure: function (transport) {
                         if (transport && transport.status === 409 && transport.responseJSON
                                 && transport.responseJSON.error === 'STALE_RX_DISCONTINUE') {

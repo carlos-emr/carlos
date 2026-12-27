@@ -22,10 +22,22 @@
 
         // A removal or profile edit can change interaction inputs before the
         // response updates the page. Invalidate an earlier save immediately.
-        afterChecks.beginProfileChange = afterChecks.beginRemoval = function () {
+        function beginChange() {
             changeVersion++;
             pendingChanges++;
             return () => { pendingChanges--; };
+        }
+
+        afterChecks.beginRemoval = beginChange;
+        afterChecks.profileChangeOptions = function () {
+            const finish = beginChange();
+            return {
+                failureTimeoutMs: 15000,
+                onComplete() {
+                    finish();
+                    refreshInteractions();
+                }
+            };
         };
 
         // A second click cannot switch between Save and Save & Print during a check.
