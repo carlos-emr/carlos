@@ -70,6 +70,7 @@ class CarlosRxAllergyStatusUnitTest extends CarlosUnitTestBase {
         assertThat(status.canReactivate(entry(5, "Custom drug", 0, false, true))).isFalse();
         assertThat(status.canReactivate(entry(6, "Penicillin", 8, null, true))).isFalse();
         assertThat(status.canReactivate(entry(7, "Latex", 14, true, true))).isTrue();
+        assertThat(status.canReactivate(entry(8, "Unclassified", 0, null, true))).isTrue();
     }
 
     @Test

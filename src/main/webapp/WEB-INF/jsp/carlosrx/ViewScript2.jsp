@@ -459,6 +459,17 @@
                 if (typeof hasPreview === 'undefined' || !hasPreview || !frames['preview']
                         || !signaturePreviewReady || signatureUnconfirmed()
                         || printPending || !notesAreConfirmed()) return;
+                // The PDF shortcut alone cannot append an encounter note. Use the same
+                // guarded print flow as selecting Half Letter and pressing Print.
+                const note = document.getElementById('addToNote');
+                if (note?.checked) {
+                    if (note.disabled) return;
+                    const size = document.getElementById('printPageSize');
+                    size.value = 'PageSize.HALFLETTER';
+                    size.dispatchEvent(new Event('change'));
+                    document.getElementById('printButton').click();
+                    return;
+                }
                 onPrint2(method, scriptId, null, false, null, null, 'PageSize.HALFLETTER');
             }
 

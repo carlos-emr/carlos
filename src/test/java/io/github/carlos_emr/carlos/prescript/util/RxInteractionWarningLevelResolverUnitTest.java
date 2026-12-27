@@ -91,6 +91,7 @@ class RxInteractionWarningLevelResolverUnitTest {
     @DisplayName("should show every interaction when nothing is configured")
     void shouldResolveNotSpecified_whenNoScopeSetsALevel() {
         assertThat(resolver.resolve(loggedInInfo, PATIENT)).isEqualTo(RxInteractionWarningLevelResolver.NOT_SPECIFIED);
+        assertThat(resolver.resolveWithSource(loggedInInfo, PATIENT).source()).isNull();
     }
 
     @Test
@@ -101,6 +102,7 @@ class RxInteractionWarningLevelResolverUnitTest {
         patientLevel("");
 
         assertThat(resolver.resolve(loggedInInfo, PATIENT)).isEqualTo(RxInteractionWarningLevelResolver.MEDIUM);
+        assertThat(resolver.resolveWithSource(loggedInInfo, PATIENT).source()).isEqualTo("clinic");
     }
 
     @Test
@@ -110,6 +112,7 @@ class RxInteractionWarningLevelResolverUnitTest {
         providerLevel("3");
 
         assertThat(resolver.resolve(loggedInInfo, PATIENT)).isEqualTo(RxInteractionWarningLevelResolver.HIGH);
+        assertThat(resolver.resolveWithSource(loggedInInfo, PATIENT).source()).isEqualTo("prescriber");
     }
 
     @Test
@@ -120,6 +123,7 @@ class RxInteractionWarningLevelResolverUnitTest {
         patientLevel(" 1 ");
 
         assertThat(resolver.resolve(loggedInInfo, PATIENT)).isEqualTo(RxInteractionWarningLevelResolver.LOW);
+        assertThat(resolver.resolveWithSource(loggedInInfo, PATIENT).source()).isEqualTo("patient");
     }
 
     @Test

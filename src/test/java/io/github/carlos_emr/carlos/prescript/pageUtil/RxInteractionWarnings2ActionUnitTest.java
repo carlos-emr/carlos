@@ -24,7 +24,6 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +53,7 @@ import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
 import io.github.carlos_emr.carlos.prescript.util.RxInteractionWarningLevelResolver;
 import io.github.carlos_emr.carlos.prescript.util.RxInteractionWarningService;
 import io.github.carlos_emr.carlos.prescript.util.SimpleXmlRpcClient;
@@ -85,7 +85,7 @@ class RxInteractionWarnings2ActionUnitTest {
     private MockHttpServletResponse response;
     private final List<List<String>> lookups = new ArrayList<>();
     private List<Map<?, ?>> drugRefAnswer;
-    private Collection<String> currentMedications;
+    private Prescription[] currentMedications;
 
     @BeforeEach
     void setUp() {
@@ -116,7 +116,13 @@ class RxInteractionWarnings2ActionUnitTest {
         interaction.put("evidence", "G");
         interaction.put("comment", "Monitor levels.");
         drugRefAnswer = List.of(interaction);
-        currentMedications = List.of(THEOPHYLLINE);
+        currentMedications = new Prescription[]{medication(THEOPHYLLINE)};
+    }
+
+    private static Prescription medication(String code) {
+        Prescription medication = new Prescription(0, PROVIDER, PATIENT);
+        medication.setAtcCode(code);
+        return medication;
     }
 
     @AfterEach
@@ -165,7 +171,7 @@ class RxInteractionWarnings2ActionUnitTest {
     void shouldReportTheCatalogueLimit_whenCheckingTheCompleteMedicationList(int count) throws Exception {
         stageCipro();
         request.setParameter("demographicNo", String.valueOf(PATIENT));
-        currentMedications = IntStream.range(1, count).mapToObj(i -> "A" + i).toList();
+        currentMedications = IntStream.range(1, count).mapToObj(i -> medication("A" + i)).toArray(Prescription[]::new);
         try (var clients = mockConstruction(SimpleXmlRpcClient.class, (client, context) ->
                 when(client.execute(eq("fetch"), any())).thenAnswer(call -> {
                     Vector<?> parameters = call.getArgument(1);
@@ -200,6 +206,8 @@ class RxInteractionWarnings2ActionUnitTest {
         JsonNode json = json();
         assertThat(json.get("status").asText()).isEqualTo("checked");
         assertThat(json.get("level").asInt()).isZero();
+        assertThat(json.has("levelSource")).isFalse();
+        assertThat(json.get("uncheckedCurrent")).isEmpty();
         assertThat(json.get("warnings")).hasSize(1);
         JsonNode warning = json.get("warnings").get(0);
         assertThat(warning.get("randomId").asText()).isEqualTo("424242");
@@ -237,6 +245,47 @@ class RxInteractionWarnings2ActionUnitTest {
     }
 
     @Test
+    @DisplayName("should identify an unchecked current drug even when no pair can be sent to DrugRef")
+    void shouldReportUncheckedCurrent_whenOnlyOneDrugHasACode() throws Exception {
+        stageCipro();
+        request.setParameter("demographicNo", String.valueOf(PATIENT));
+        Prescription custom = medication(null);
+        custom.setCustomName("Compounded cream");
+        Prescription note = medication(null);
+        note.setCustomNote(true);
+        note.setCustomName("Note text");
+        currentMedications = new Prescription[]{custom, note};
+
+        action().execute();
+
+        JsonNode result = json();
+        assertThat(result.get("status").asText()).isEqualTo("checked");
+        assertThat(result.get("uncheckedCurrent")).hasSize(1);
+        assertThat(result.get("uncheckedCurrent").get(0).asText()).isEqualTo("Compounded cream");
+        assertThat(result.get("unchecked")).isEmpty();
+        assertThat(lookups).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should retain coded interactions while identifying unnamed and duplicate current omissions")
+    void shouldSendOnlyCodesToDrugRef_whenOtherCurrentMedicationsAreUnchecked() throws Exception {
+        stageCipro();
+        request.setParameter("demographicNo", String.valueOf(PATIENT));
+        Prescription brand = medication("  ");
+        brand.setBrandName("Example brand");
+        currentMedications = new Prescription[]{brand, medication(THEOPHYLLINE), brand, medication(null)};
+
+        action().execute();
+
+        JsonNode result = json();
+        assertThat(result.get("warnings")).hasSize(1);
+        assertThat(result.get("uncheckedCurrent")).hasSize(2);
+        assertThat(result.get("uncheckedCurrent").get(0).asText()).isEqualTo("Example brand");
+        assertThat(result.get("uncheckedCurrent").get(1).asText()).isEmpty();
+        assertThat(lookups).containsExactly(List.of(CIPRO, THEOPHYLLINE));
+    }
+
+    @Test
     @DisplayName("should apply the provider's warning level")
     void shouldApplyProviderWarningLevel_whenItIsNone() throws Exception {
         stageCipro();
@@ -244,12 +293,15 @@ class RxInteractionWarnings2ActionUnitTest {
         UserProperty none = new UserProperty();
         none.setValue("4");
         when(userPropertyDao.getProp(PROVIDER, RxInteractionWarningLevelResolver.PROPERTY_NAME)).thenReturn(none);
+        currentMedications = null; // reading them would fail the check
 
         action().execute();
 
         JsonNode json = json();
         assertThat(json.get("status").asText()).isEqualTo("off");
         assertThat(json.get("level").asInt()).isEqualTo(4);
+        assertThat(json.get("levelSource").asText()).isEqualTo("prescriber");
+        assertThat(json.get("uncheckedCurrent")).isEmpty();
         assertThat(json.get("warnings")).isEmpty();
         assertThat(lookups).isEmpty();
     }
@@ -300,6 +352,7 @@ class RxInteractionWarnings2ActionUnitTest {
         JsonNode json = json();
         assertThat(json.get("status").asText()).isEqualTo("checked");
         assertThat(json.get("warnings")).isEmpty();
+        assertThat(json.get("uncheckedCurrent")).isEmpty();
         assertThat(lookups).isEmpty();
     }
 

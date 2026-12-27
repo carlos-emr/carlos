@@ -255,6 +255,16 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should omit the additional count when there are no confirmed matches")
+    void shouldOmitAdditionalMatches_whenOnlyAnUnresolvedAllergenRemains() throws Exception {
+        Allergy unresolved = allergy("unresolved", null);
+        JsonNode json = check(new Allergy[]{unresolved}, new Allergy[0], List.of(unresolved), true, false);
+        assertThat(json.path("results")).isEmpty();
+        assertThat(json.has("additionalMatches")).isFalse();
+        assertThat(json.path("unchecked")).hasSize(1);
+    }
+
+    @Test
     @DisplayName("should report failed checks rather than an empty all-clear result")
     void shouldReportFailedChecks_whenDrugRefThrows() throws Exception {
         JsonNode json = check(new Allergy[]{allergy("PENICILLINS", "3")}, new Allergy[0], List.of(), false, true);

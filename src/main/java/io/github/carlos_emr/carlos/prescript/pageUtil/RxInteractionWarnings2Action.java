@@ -14,11 +14,10 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import java.io.IOException;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.IntFunction;
-import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -35,6 +34,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 import io.github.carlos_emr.carlos.prescript.util.RxInteractionWarningLevelResolver;
 import io.github.carlos_emr.carlos.prescript.util.RxInteractionWarningService;
@@ -59,9 +59,11 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * interaction calls were commented out and the session field the old view rendered was never
  * filled, so no interaction was ever shown.</p>
  *
- * <p>Response: {@code {"status":"checked"|"off"|"unavailable","level":0-4,"warnings":[{"randomId",
- * "severity","partner","summary","evidence","comment"}],"unchecked":["randomId"]}}. {@code unchecked}
- * lists the staged drugs DrugRef cannot classify (no ATC code), which the page marks as not checked. {@code unavailable} means DrugRef could
+ * <p>Response: {@code {"status":"checked"|"off"|"unavailable"|"too_many_codes","level":0-4,
+ * "levelSource":"clinic"|"prescriber"|"patient","warnings":[{"randomId","severity","partner",
+ * "summary","evidence","comment"}],"unchecked":["randomId"],"uncheckedCurrent":["name"]}}.
+ * The two unchecked lists identify staged and current medications without ATC codes.
+ * The optional levelSource identifies the setting that selected a threshold. {@code unavailable} means DrugRef could
  * not be asked and nothing is known; the page says so instead of showing an empty, reassuring
  * result. Read-only: nothing is stored or changed, so the page uses GET; any other method gets the
  * same answer.</p>
@@ -81,7 +83,7 @@ public final class RxInteractionWarnings2Action extends ActionSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient RxInteractionWarningLevelResolver levelResolver;
     private final transient RxInteractionWarningService warningService;
-    private final transient IntFunction<Collection<String>> currentAtcCodes;
+    private final transient IntFunction<Prescription[]> currentMedications;
 
     /**
      * Struts creates the action through this constructor.
@@ -91,36 +93,23 @@ public final class RxInteractionWarnings2Action extends ActionSupport {
                 new RxInteractionWarningLevelResolver(SpringUtils.getBean(UserPropertyDAO.class),
                         SpringUtils.getBean(DemographicExtDao.class)),
                 new RxInteractionWarningService(),
-                RxInteractionWarnings2Action::activeAtcCodes);
+                demographicNo -> new RxPrescriptionData().getActivePrescriptionsByPatient(demographicNo));
     }
 
     /**
      * @param securityInfoManager authorisation service
      * @param levelResolver       resolves the facility/provider/patient warning level
      * @param warningService      checks the staged drugs against DrugRef
-     * @param currentAtcCodes     the ATC codes of a patient's active medications
+     * @param currentMedications  active prescriptions, excluding archived and discontinued items
      */
     RxInteractionWarnings2Action(SecurityInfoManager securityInfoManager,
                                  RxInteractionWarningLevelResolver levelResolver,
                                  RxInteractionWarningService warningService,
-                                 IntFunction<Collection<String>> currentAtcCodes) {
+                                 IntFunction<Prescription[]> currentMedications) {
         this.securityInfoManager = securityInfoManager;
         this.levelResolver = levelResolver;
         this.warningService = warningService;
-        this.currentAtcCodes = currentAtcCodes;
-    }
-
-    /**
-     * The ATC codes of the patient's active medications: not discontinued, not archived and still
-     * current. {@code RxPrescriptionData.getCurrentATCCodesByPatient} is not used: it keeps every
-     * long-term row and any row whose end date has not passed, so a drug discontinued minutes ago
-     * would go on warning.
-     */
-    private static Collection<String> activeAtcCodes(int demographicNo) {
-        return Arrays.stream(new RxPrescriptionData().getActivePrescriptionsByPatient(demographicNo))
-                .filter(RxPrescriptionData.Prescription::isValidAtcCode)
-                .map(RxPrescriptionData.Prescription::getAtcCode)
-                .collect(Collectors.toCollection(LinkedHashSet::new));
+        this.currentMedications = currentMedications;
     }
 
     /**
@@ -158,25 +147,42 @@ public final class RxInteractionWarnings2Action extends ActionSupport {
                 .filter(prescription -> !prescription.isCustomNote())
                 .map(prescription -> new StagedDrug(prescription.getRandomId(), prescription.getAtcCode()))
                 .toList();
-        writeJson(response, check(loggedInInfo, demographicNo, staged));
+        ObjectNode json = check(loggedInInfo, demographicNo, staged);
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        response.setHeader("Cache-Control", "no-store");
+        response.getOutputStream().write(MAPPER.writeValueAsBytes(json));
         return NONE;
     }
 
-    private Result check(LoggedInInfo loggedInInfo, int demographicNo, List<StagedDrug> staged) {
+    private ObjectNode check(LoggedInInfo loggedInInfo, int demographicNo, List<StagedDrug> staged) {
         int level = RxInteractionWarningLevelResolver.NOT_SPECIFIED;
         try {
-            level = levelResolver.resolve(loggedInInfo, demographicNo);
-            Collection<String> current = staged.isEmpty() || level == RxInteractionWarningLevelResolver.NONE
-                    ? List.of() : currentAtcCodes.apply(demographicNo);
-            return warningService.check(level, staged, current);
+            var preference = levelResolver.resolveWithSource(loggedInInfo, demographicNo);
+            level = preference.level();
+            Set<String> codes = new LinkedHashSet<>();
+            Set<String> uncheckedCurrent = new LinkedHashSet<>();
+            if (!staged.isEmpty() && level != RxInteractionWarningLevelResolver.NONE) {
+                // Use the same active rows for the lookup and its omissions. Only codes go to DrugRef.
+                for (Prescription medication : currentMedications.apply(demographicNo)) {
+                    if (medication.isCustomNote()) continue;
+                    String code = medication.getAtcCode();
+                    if (code == null || code.isBlank()) {
+                        uncheckedCurrent.add(medication.getPrescribingName().strip());
+                    } else {
+                        codes.add(code);
+                    }
+                }
+            }
+            return toJson(warningService.check(level, staged, codes), preference.source(), uncheckedCurrent);
         } catch (RuntimeException e) {
             // Reading the level or the current medications failed: the check did not run.
             logger.error("Drug interaction check unavailable ({})", e.getClass().getSimpleName());
-            return new Result(Status.UNAVAILABLE, level, List.of());
+            return toJson(new Result(Status.UNAVAILABLE, level, List.of()), null, Set.of());
         }
     }
 
-    private static void writeJson(HttpServletResponse response, Result result) throws IOException {
+    private static ObjectNode toJson(Result result, String levelSource, Set<String> uncheckedCurrent) {
         ObjectNode json = MAPPER.createObjectNode();
         json.put("status", switch (result.status()) {
             case CHECKED -> "checked";
@@ -185,6 +191,7 @@ public final class RxInteractionWarnings2Action extends ActionSupport {
             case UNAVAILABLE -> "unavailable";
         });
         json.put("level", result.level());
+        if (levelSource != null) json.put("levelSource", levelSource);
         if (result.maxCodes() != null) json.put("maxCodes", result.maxCodes());
         ArrayNode warnings = json.putArray("warnings");
         for (Warning warning : result.warnings()) {
@@ -199,9 +206,8 @@ public final class RxInteractionWarnings2Action extends ActionSupport {
         }
         ArrayNode unchecked = json.putArray("unchecked");
         result.unchecked().forEach(randomId -> unchecked.add(Long.toString(randomId)));
-        response.setContentType("application/json");
-        response.setCharacterEncoding("UTF-8");
-        response.setHeader("Cache-Control", "no-store");
-        response.getOutputStream().write(MAPPER.writeValueAsBytes(json));
+        ArrayNode current = json.putArray("uncheckedCurrent");
+        uncheckedCurrent.forEach(current::add);
+        return json;
     }
 }

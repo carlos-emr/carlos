@@ -60,6 +60,34 @@ function preview(count, reprint, extras = false) {
 const papers = { Letter: ['8.5in', '11in'], HalfLetter: ['5.5in', '8.5in'], A5: ['148mm', '210mm'], A6: ['105mm', '148mm'] };
 const margin = { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' };
 
+async function checkHalfLetterShortcut(page) {
+  const source = fs.readFileSync(path.join(web, 'WEB-INF/jsp/carlosrx/ViewScript2.jsp'), 'utf8');
+  const handler = source.slice(source.indexOf('function printHalfLetter('), source.indexOf('function onPrint2('));
+  await page.setContent(`<iframe name="preview"></iframe><input type="checkbox" id="addToNote">
+    <select id="printPageSize"><option>PageSize.Letter</option><option>PageSize.HALFLETTER</option></select>
+    <button id="printButton">Print</button>`);
+  await page.addScriptTag({content: handler});
+  const calls = await page.evaluate(() => {
+    const events = [];
+    Object.assign(window, {
+      hasPreview: true, signaturePreviewReady: true, printPending: false,
+      signatureUnconfirmed: () => false, notesAreConfirmed: () => true,
+      onPrint2: (...args) => events.push(['pdf', args.at(-1)])
+    });
+    const note = document.getElementById('addToNote');
+    const size = document.getElementById('printPageSize');
+    size.onchange = () => events.push(['resize', size.value]);
+    document.getElementById('printButton').onclick = () => events.push(['print', note.checked]);
+    window.printHalfLetter('print', '24');
+    note.checked = true;
+    window.printHalfLetter('print', '24');
+    note.disabled = true;
+    window.printHalfLetter('print', '24');
+    return events;
+  });
+  assert.deepEqual(calls, [['pdf', 'PageSize.HALFLETTER'], ['resize', 'PageSize.HALFLETTER'], ['print', true]]);
+}
+
 // CARLOS Rx sets @page from the paper selector even when the printer defaults to Letter.
 // Keep pharmacy contact details beside the clinic so a signed sheet always contains a drug.
 async function checkCarlosRxA6(page) {
@@ -101,6 +129,7 @@ async function run({ throwIfCancelled }) {
   const browser = await launchBrowser({ chromePath: process.env.CHROME_PATH || process.env.CHROMIUM_PATH });
   try {
     const page = await browser.newPage();
+    await checkHalfLetterShortcut(page);
     await checkCarlosRxA6(page);
     for (const [paper, [width, height]] of Object.entries(papers)) {
       const cases = [[1, false, margin], [5, false, margin], [10, false, margin], [1, true, margin], [10, true, margin]];

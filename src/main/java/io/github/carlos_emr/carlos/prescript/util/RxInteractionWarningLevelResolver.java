@@ -89,7 +89,15 @@ public class RxInteractionWarningLevelResolver {
      * @return one of {@link #NOT_SPECIFIED}, {@link #LOW}, {@link #MEDIUM}, {@link #HIGH}, {@link #NONE}
      */
     public int resolve(LoggedInInfo loggedInInfo, int demographicNo) {
-        int level = NOT_SPECIFIED;
+        return resolveWithSource(loggedInInfo, demographicNo).level();
+    }
+
+    /** The effective preference and its source, or null for the default with no preference. */
+    public record Resolution(int level, String source) {}
+
+    /** Resolves the threshold and the scope that set it in the same read of the preferences. */
+    public Resolution resolveWithSource(LoggedInInfo loggedInInfo, int demographicNo) {
+        Resolution selected = new Resolution(NOT_SPECIFIED, null);
         SystemPreferencesDao prefs = this.systemPreferencesDao;
         if (prefs == null) {
             try {
@@ -102,23 +110,23 @@ public class RxInteractionWarningLevelResolver {
             int clinicLevel = prefs.getReadIntPreference(
                     SystemPreferences.CLINIC_SETTINGS_KEYS.rx_interaction_warning_level,
                     NOT_SPECIFIED, NOT_SPECIFIED, NONE);
-            if (isLevel(clinicLevel)) {
-                level = clinicLevel;
+            if (isLevel(clinicLevel) && clinicLevel > NOT_SPECIFIED) {
+                selected = new Resolution(clinicLevel, "clinic");
             }
         }
 
         UserProperty providerSetting = userPropertyDao.getProp(loggedInInfo.getLoggedInProviderNo(), PROPERTY_NAME);
         int providerLevel = parse(providerSetting == null ? null : providerSetting.getValue());
         if (providerLevel > NOT_SPECIFIED) {
-            level = providerLevel;
+            selected = new Resolution(providerLevel, "prescriber");
         }
 
         DemographicExt patientSetting = demographicExtDao.getLatestDemographicExt(demographicNo, PROPERTY_NAME);
         int patientLevel = parse(patientSetting == null ? null : patientSetting.getValue());
         if (patientLevel > NOT_SPECIFIED) {
-            level = patientLevel;
+            selected = new Resolution(patientLevel, "patient");
         }
-        return level;
+        return selected;
     }
 
     /**
