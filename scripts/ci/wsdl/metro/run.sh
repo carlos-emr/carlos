@@ -11,8 +11,8 @@ if [[ ${1:-} == --report-only ]]; then
 fi
 shopt -s nullglob
 wars=(target/*.war)
-if (( ${#wars[@]} != 1 )) || [[ ! -d target/test-classes ]]; then
-    echo 'Build one fresh WAR and compile tests with Maven package first.' >&2
+if (( ${#wars[@]} != 1 )); then
+    echo 'Build one fresh WAR first.' >&2
     exit 1
 fi
 mkdir -p target/metro
@@ -27,9 +27,15 @@ python3 -B scripts/ci/check_service_war.py "${wars[0]}"
 bash "$probe/clients/prepare.sh" "$stage" "$@"
 jar --extract --file "${wars[0]}" --dir "$stage" WEB-INF/classes WEB-INF/lib WEB-INF/web.xml
 web="$stage/WEB-INF"
-trial="$stage/classes:target/test-classes:$web/classes:$web/lib/*:$(cat "$stage/extras.cp")"
+trial="$stage/classes:$web/classes:$web/lib/*:$(cat "$stage/extras.cp")"
 pkg=io.github.carlos_emr.carlos.webserv
-javac -proc:none -cp "$trial" -d "$stage/classes" "$probe"/{LegacyClients,MetroProbe}.java
+# Load all application classes and Spring XML from the WAR. Only the synthetic peer
+# and its fixtures belong on top of the product and test library classpaths.
+fixtures=src/test/java/io/github/carlos_emr/carlos/webserv
+mkdir -p "$stage/classes/wsdl"
+cp src/test/resources/wsdl/{requests,responses}.properties "$stage/classes/wsdl/"
+javac -proc:none -cp "$trial" -d "$stage/classes" "$probe"/{LegacyClients,MetroProbe}.java \
+    "$fixtures"/{WireProbe,CompatibilityProbe,MetroServer,FixtureTokenValidator,MetroIngressChecks,MetroProfileChecks}.java
 run_probe() {
     local name=$1 cp=$2 main=$3
     mkdir -p "$stage/$name"
