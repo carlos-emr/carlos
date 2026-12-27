@@ -14,13 +14,15 @@ public final class MetroProbe {
                 || ClassLoader.getSystemResource("org/apache/cxf/binding/soap/SoapFault.class") != null) {
             throw new IllegalStateException("Expected only Metro SOAP");
         }
-        try (var server = new MetroServer();
-             var probe = new WireProbe(server.start(Files.createTempDirectory("metro")), server.calls, Path.of(args[0]))) {
-            probe.run(started, server.operations, server.samples);
+        try (var server = new MetroServer()) {
+            String authority = server.start(Files.createTempDirectory("metro"));
+            try (var probe = new WireProbe(authority, server.calls, Path.of(args[0]))) {
+                probe.run(started, server.operations, server.samples);
+            }
+            LegacyClients.verify(authority, server.calls);
             server.samples.checkInvalidInputs();
         }
         new MetroIngressChecks().verify();
         MetroProfileChecks.verify();
-        OntarioClients.check();
     }
 }

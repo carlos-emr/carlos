@@ -2,9 +2,6 @@
 package io.github.carlos_emr.carlos.webserv;
 
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletRequest;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 import org.apache.wss4j.common.ext.WSSecurityException;
 import org.apache.wss4j.dom.handler.RequestData;
 import org.apache.wss4j.dom.message.token.UsernameToken;
@@ -15,8 +12,7 @@ final class FixtureTokenValidator extends OscarUsernameTokenValidator {
         if (!"42".equals(token.getName()) || !"fixture-only".equals(token.getPassword())) {
             throw new WSSecurityException(WSSecurityException.ErrorCode.FAILED_AUTHENTICATION);
         }
-        var message = (Message) data.getMsgContext();
-        var request = (HttpServletRequest) message.get(AbstractHTTPDestination.HTTP_REQUEST);
+        var request = ((SoapRequestContext) data.getMsgContext()).request();
         LoggedInInfo.setLoggedInInfoIntoRequest(request, new LoggedInInfo());
     }
 }

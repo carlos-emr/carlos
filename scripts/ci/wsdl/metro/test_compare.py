@@ -9,7 +9,7 @@ from unittest.mock import patch
 import compare
 
 
-PROVIDERS = ("control", "easy", "trial")
+PROVIDERS = ("control", "trial")
 
 
 class ComparisonTest(unittest.TestCase):
@@ -59,10 +59,8 @@ class ComparisonTest(unittest.TestCase):
         self.assertTrue(self.matches())
 
     def test_equivalent_xml_keeps_bytes_diagnostic_only_for_metro(self):
-        for provider in ("trial", "easy"):
-            self.write(provider, body=b'<m:body xmlns:m="urn:test"/>', exact="false")
+        self.write("trial", body=b'<m:body xmlns:m="urn:test"/>', exact="false")
         self.assertTrue(self.matches())
-        self.assertFalse(self.matches("easy"))
         self.assertIn("False\tTrue\tTrue\tTrue\tTrue", (self.root / "trial/comparison.tsv").read_text())
 
     def test_rest_still_requires_exact_bytes(self):
@@ -106,9 +104,6 @@ class ComparisonTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             compare.main([str(self.root)])
         compare.main([str(self.root), "--report-only"])
-        self.write("easy", profile="-")
-        with self.assertRaisesRegex(SystemExit, "EasyWSDL"):
-            compare.main([str(self.root), "--report-only"])
 
     def test_bad_baseline_or_incomplete_replay_is_an_error(self):
         self.write("control", profile="-")
@@ -140,13 +135,15 @@ class WireSchemaTest(unittest.TestCase):
             for provider in PROVIDERS:
                 path = root / provider
                 path.mkdir()
-                (path / (key + ".request")).write_text(request if provider != "easy"
-                                                      else envelope.format("<c:isAlive/>"))
+                (path / (key + ".request")).write_text(request)
                 (path / (key + ".body")).write_text(result if provider != "trial" else result.replace(">1<", ">x<"))
             (root / "control/SystemInfoService.body").write_bytes(wsdl.read_bytes())
             (root / "control/cases.tsv").write_text(f"key\tgroup\nSystemInfoService\twsdl\n{key}\tcall\n")
             self.assertEqual(compare.schema_results(root), {
-                ("control", key): True, ("easy", key): False, ("trial", key): False})
+                ("control", key): True, ("trial", key): False})
+            (root / "trial" / (key + ".body")).write_text(result)
+            (root / "trial" / (key + ".request")).write_text(envelope.format("<c:isAlive/>"))
+            self.assertFalse(compare.schema_results(root)["trial", key])
 
 
 if __name__ == "__main__":

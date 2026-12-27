@@ -12,10 +12,6 @@ import jakarta.xml.bind.JAXBElement;
 import jakarta.xml.bind.UnmarshalException;
 import jakarta.xml.soap.MessageFactory;
 import jakarta.xml.ws.soap.SOAPFaultException;
-import org.apache.cxf.message.ExchangeImpl;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.message.MessageImpl;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -23,7 +19,7 @@ import org.w3c.dom.Node;
 import javax.xml.namespace.QName;
 import java.util.Date;
 import java.util.List;
-import java.util.Map;
+import org.springframework.mock.web.MockHttpServletRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -32,12 +28,10 @@ final class MetroProfileChecks {
     static void verify() throws Exception {
         var context = JAXBContext.newInstance(ScheduleTemplateCodeTransfer.class, DrugTransfer.class, AppointmentExtTo.class);
         for (var profile : XmlWireProfile.values()) {
-            var input = new MessageImpl();
-            new ExchangeImpl().setInMessage(input);
-            if (profile != XmlWireProfile.PUBLISHED) {
-                input.put(Message.PROTOCOL_HEADERS, Map.of(XmlWireProfile.HEADER, List.of(profile.wireName())));
-            }
-            new XmlProfileInInterceptor().handleMessage(input);
+            var request = new MockHttpServletRequest();
+            if (profile != XmlWireProfile.PUBLISHED) request.addHeader(XmlWireProfile.HEADER, profile.wireName());
+            var input = new SoapRequestContext(request, new MockHttpServletResponse());
+            input.selectProfile();
             SoapRequestContext.bind(input).call(() -> {
                 assertThat(XmlWireProfile.current()).isEqualTo(profile);
                 var row = new ScheduleTemplateCodeTransfer();
@@ -53,7 +47,7 @@ final class MetroProfileChecks {
                 code.setTextContent(numeric ? "A" : "65");
                 assertThatThrownBy(() -> reader.unmarshal(payload.getFirstChild(), ScheduleTemplateCodeTransfer.class))
                         .isInstanceOf(UnmarshalException.class);
-                if (profile == XmlWireProfile.PUBLISHED) checkHeaders(input);
+                if (profile == XmlWireProfile.PUBLISHED) checkHeaders();
                 if (profile == XmlWireProfile.GLASSFISH_LEGACY) {
                     var drug = new DrugTransfer();
                     drug.seteTreatmentType("é<&");
@@ -70,7 +64,7 @@ final class MetroProfileChecks {
                 }
                 return null;
             });
-            assertThat(SoapRequestContext.servletDispatch()).isFalse();
+            assertThat(SoapRequestContext.current()).isNull();
         }
         System.out.println("Metro profiles: JAXB character round trips, legacy field order and paging headers verified");
     }
@@ -97,27 +91,33 @@ final class MetroProfileChecks {
         assertThat(left.compareDocumentPosition(right)).isEqualTo(Node.DOCUMENT_POSITION_FOLLOWING);
     }
 
-    private static void checkHeaders(Message input) {
-        var response = new MockHttpServletResponse();
-        input.put(AbstractHTTPDestination.HTTP_RESPONSE, response);
+    private static void checkHeaders() {
         assertThat(DocumentListProfile.current()).isEqualTo(DocumentListProfile.PUBLISHED_DEFAULT);
-        input.put(Message.PROTOCOL_HEADERS, Map.of(DocumentListProfile.HEADER, List.of("metadata"),
-                ScheduleSyncHeaders.PROFILE, List.of("timestamp-id")));
-        assertThat(DocumentListProfile.current()).isEqualTo(DocumentListProfile.METADATA);
-        var selection = ScheduleSyncHeaders.select(null, "getAppointmentsUpdatedAfterDate", new Date(0), 1);
-        ScheduleSyncHeaders.complete(selection, new AppointmentUpdatePage<>(List.of(7), true, 123L, 7, 124L),
-                id -> new Date(123), id -> id);
-        MetroSoapServlet.responseHeaders(input);
-        assertThat(response.getHeader(DocumentListProfile.HEADER)).isEqualTo("metadata");
-        assertThat(response.getHeader(ScheduleSyncHeaders.PROFILE)).isEqualTo("timestamp-id");
-        assertThat(response.getHeader(ScheduleSyncHeaders.MORE)).isEqualTo("true");
-        assertThat(response.getHeader(ScheduleSyncHeaders.NEXT)).isNotBlank();
-        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
-        input.put(Message.PROTOCOL_HEADERS, Map.of(DocumentListProfile.HEADER, List.of("invalid"),
-                ScheduleSyncHeaders.CURSOR, List.of("unexpected")));
-        assertThatThrownBy(DocumentListProfile::current).isInstanceOf(SOAPFaultException.class)
-                .hasMessage("Unsupported document list profile");
-        assertThatThrownBy(() -> ScheduleSyncHeaders.select(null, "getAppointmentsUpdatedAfterDate", new Date(0), 1))
-                .isInstanceOf(SOAPFaultException.class).hasMessage("Schedule cursor requires the timestamp-id sync profile");
+        var request = new MockHttpServletRequest();
+        var response = new MockHttpServletResponse();
+        request.addHeader(DocumentListProfile.HEADER, "metadata");
+        request.addHeader(ScheduleSyncHeaders.PROFILE, "timestamp-id");
+        var input = new SoapRequestContext(request, response);
+        SoapRequestContext.bind(input).run(() -> {
+            assertThat(DocumentListProfile.current()).isEqualTo(DocumentListProfile.METADATA);
+            var selection = ScheduleSyncHeaders.select(null, "getAppointmentsUpdatedAfterDate", new Date(0), 1);
+            ScheduleSyncHeaders.complete(selection, new AppointmentUpdatePage<>(List.of(7), true, 123L, 7, 124L),
+                    id -> new Date(123), id -> id);
+            MetroSoapServlet.responseHeaders(input);
+            assertThat(response.getHeader(DocumentListProfile.HEADER)).isEqualTo("metadata");
+            assertThat(response.getHeader(ScheduleSyncHeaders.PROFILE)).isEqualTo("timestamp-id");
+            assertThat(response.getHeader(ScheduleSyncHeaders.MORE)).isEqualTo("true");
+            assertThat(response.getHeader(ScheduleSyncHeaders.NEXT)).isNotBlank();
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        });
+        var invalid = new MockHttpServletRequest();
+        invalid.addHeader(DocumentListProfile.HEADER, "invalid");
+        invalid.addHeader(ScheduleSyncHeaders.CURSOR, "unexpected");
+        SoapRequestContext.bind(new SoapRequestContext(invalid, response)).run(() -> {
+            assertThatThrownBy(DocumentListProfile::current).isInstanceOf(SOAPFaultException.class)
+                    .hasMessage("Unsupported document list profile");
+            assertThatThrownBy(() -> ScheduleSyncHeaders.select(null, "getAppointmentsUpdatedAfterDate", new Date(0), 1))
+                    .isInstanceOf(SOAPFaultException.class).hasMessage("Schedule cursor requires the timestamp-id sync profile");
+        });
     }
 }

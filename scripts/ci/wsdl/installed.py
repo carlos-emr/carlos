@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Check the disposable package installation's published WSDLs directly on Tomcat."""
-import hashlib
+from metro.baseline import wsdl
+from metro.compare import xml
 from http.client import HTTPConnection
 from pathlib import Path
 import re
@@ -15,7 +16,7 @@ def check_contracts(host="127.0.0.1", port=18080):
     if len(expected) != 13 or len(dict(expected)) != 13:
         raise SystemExit("Expected exactly 13 distinct service digests")
     authority = f"http://{host}:{port}".encode()
-    for service, digest in expected:
+    for service, _ in expected:
         path = f"/carlos/ws/{service}"
         connection = HTTPConnection(host, port, timeout=30)
         try:
@@ -28,9 +29,9 @@ def check_contracts(host="127.0.0.1", port=18080):
             connection.close()
         if authority + path.encode() not in body:
             raise SystemExit(f"{service} did not publish the requested address")
-        actual = hashlib.sha256(body.replace(authority, b"http://localhost")).hexdigest()
-        if actual != digest:
-            raise SystemExit(f"{service} WSDL digest {actual} differs from {digest}")
+        actual = xml(body.replace(authority, b"http://localhost"), "wsdl")
+        if actual != xml(wsdl(service), "wsdl"):
+            raise SystemExit(f"{service} WSDL differs from the published contract")
     print(f"Matched {len(expected)} installed WSDLs against the release fixtures")
 
 

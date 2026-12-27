@@ -7,7 +7,7 @@ from pathlib import Path
 import unittest
 from zipfile import BadZipFile, ZipFile
 
-from providers import check_release, inventory, replacement_ready
+from providers import EXPECTED, RETIRED, check_release, inventory, replacement_ready
 
 
 class ProviderInventoryTest(unittest.TestCase):
@@ -15,12 +15,13 @@ class ProviderInventoryTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.api = self.jar("api.jar", "javax/wsdl/Definition.class")
+        self.api = self.jar("runtime.jar", *EXPECTED)
 
-    def jar(self, name, entry):
+    def jar(self, name, *entries):
         path = self.root / name
         with ZipFile(path, "w") as archive:
-            archive.writestr(entry, b"fixture")
+            for entry in entries:
+                archive.writestr(entry, b"fixture")
         return path
 
     def test_requires_one_owner_including_loose_classes(self):
@@ -34,9 +35,12 @@ class ProviderInventoryTest(unittest.TestCase):
         self.assertFalse(replacement_ready(inventory([self.api, classes])))
 
     def test_detects_repackaged_and_multi_release_classes(self):
-        for prefix in ("", "META-INF/versions/25/"):
-            hidden = self.jar("other.jar", prefix + "com/ibm/wsdl/ServiceImpl.class")
-            self.assertFalse(replacement_ready(inventory([self.api, hidden])))
+        for package in RETIRED:
+            for prefix in ("", "META-INF/versions/25/"):
+                hidden = self.jar("other.jar", prefix + package + "ServiceImpl.class")
+                self.assertFalse(replacement_ready(inventory([self.api, hidden])))
+        duplicate = self.jar("duplicate.jar", EXPECTED[0])
+        self.assertFalse(replacement_ready(inventory([self.api, duplicate])))
 
     def test_release_gate_checks_lock_test_and_war_independently(self):
         web = self.root / "WEB-INF"
@@ -51,22 +55,20 @@ class ProviderInventoryTest(unittest.TestCase):
         lock.write_text(json.dumps({"dependencies": [{
             "groupId": "wsdl4j", "artifactId": "wsdl4j", "version": "1.6.3", "scope": "test",
         }]}))
-        with redirect_stdout(StringIO()) as output:
-            check_release(cp, web, lock, False, self.root / "target")
-            self.assertIn("Lock contains wsdl4j 1.6.3 (test)", output.getvalue())
-            with self.assertRaisesRegex(SystemExit, "replacement incomplete"):
-                check_release(cp, web, lock, True, self.root / "target")
+        with redirect_stdout(StringIO()):
+            with self.assertRaisesRegex(SystemExit, "Retired service dependency"):
+                check_release(cp, web, lock, self.root / "target")
             lock.write_text('{"dependencies":[]}')
-            check_release(cp, web, lock, True, self.root / "target")
+            check_release(cp, web, lock, self.root / "target")
             duplicate = self.root / "target/test-classes/javax/wsdl/Part.class"
             duplicate.parent.mkdir(parents=True)
             duplicate.touch()
-            with self.assertRaisesRegex(SystemExit, "replacement incomplete"):
-                check_release(cp, web, lock, True, self.root / "target")
+            with self.assertRaisesRegex(SystemExit, "Unexpected service providers"):
+                check_release(cp, web, lock, self.root / "target")
             duplicate.unlink()
             self.jar("WEB-INF/lib/extra.jar", "com/ibm/wsdl/DefinitionImpl.class")
-            with self.assertRaisesRegex(SystemExit, "replacement incomplete"):
-                check_release(cp, web, lock, True, self.root / "target")
+            with self.assertRaisesRegex(SystemExit, "Unexpected service providers"):
+                check_release(cp, web, lock, self.root / "target")
 
     def test_corrupt_jar_is_an_error(self):
         self.api.write_bytes(b"invalid")

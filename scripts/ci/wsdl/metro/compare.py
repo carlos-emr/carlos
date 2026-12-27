@@ -1,5 +1,5 @@
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
-"""Compare Metro XML contracts and keep exact byte checks for REST and the EasyWSDL control."""
+"""Compare Metro XML contracts and keep exact byte checks for REST."""
 import argparse
 from collections import Counter
 import csv
@@ -24,7 +24,7 @@ def read_cases(directory, filename="cases.tsv", counts=None):
 
 
 def schema_results(root):
-    # Use one independent JDK process for all three replays. A missing verdict is an error.
+    # Use one independent JDK process for both replays. A missing verdict is an error.
     source = Path(__file__).with_name("WireSchema.java")
     process = subprocess.run(["java", str(source), str(root)], check=True, stdout=subprocess.PIPE, text=True)
     results = {}
@@ -88,7 +88,7 @@ def compare(root, provider, schemas):
                 structural = xml(left, group) == xml(right, group)
             except (ValueError, ET.ParseError):
                 structural = False
-        metro_xml = provider == "trial" and group != "rest"
+        metro_xml = group != "rest"
         headers = all(baseline[name] == candidate[name] for name in ("profile", "vary"))
         if metro_xml:
             headers &= content_type(baseline["contentType"]) == content_type(candidate["contentType"])
@@ -129,13 +129,10 @@ def compare_compatibility(root, provider):
             if expected not in ET.fromstring(left).itertext():
                 raise ValueError(f"Missing populated control response for {key}")
         candidate = trial[key]
-        if provider == "easy":
-            matches = left == right and baseline == candidate
-        else:
-            kind = "wsdl" if group == "metadata" else "call"
-            matches = (xml(left, kind) == xml(right, kind)
-                       and all(baseline[name] == candidate[name] for name in ("group", "status", "profile", "vary"))
-                       and content_type(baseline["contentType"]) == content_type(candidate["contentType"]))
+        kind = "wsdl" if group == "metadata" else "call"
+        matches = (xml(left, kind) == xml(right, kind)
+                   and all(baseline[name] == candidate[name] for name in ("group", "status", "profile", "vary"))
+                   and content_type(baseline["contentType"]) == content_type(candidate["contentType"]))
         if not matches:
             failures.append(key)
     print(provider, f"compatibility passed={len(control) - len(failures)}/{len(control)}", *failures)
@@ -148,8 +145,6 @@ def main(argv=None):
     parser.add_argument("--report-only", action="store_true")
     args = parser.parse_args(argv)
     schemas = schema_results(args.root)
-    if not compare(args.root, "easy", schemas) or not compare_compatibility(args.root, "easy"):
-        raise SystemExit("CXF with EasyWSDL no longer matches the control")
     if not compare(args.root, "trial", schemas) or not compare_compatibility(args.root, "trial"):
         print("Metro differs from the published contracts. See trial/comparison.tsv and the response directories.")
         if not args.report_only:

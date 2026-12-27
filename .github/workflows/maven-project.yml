@@ -128,9 +128,10 @@ jobs:
             pinned=$(python3 scripts/maven_trusted_checksums.py args carlos)
             mvn -B -ntp $pinned se.vandmo:dependency-lock-maven-plugin:check
             mvn -B -ntp $pinned clean -DskipTests=true -T 1C package war:exploded
+            python3 -B scripts/ci/check_service_war.py target/*.war
           '
 
-      - name: Report WSDL providers in the WAR and test classpath
+      - name: Enforce Metro and Jersey providers in the WAR and test classpath
         run: |
           python3 -B scripts/ci/wsdl/metro/test_compare.py
           docker exec carlos-tomcat-dev bash -euc '
@@ -177,7 +178,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           # The first parent of the pull request merge commit is the base branch.
-          if git diff --quiet HEAD^1 HEAD -- pom.xml dependencies-lock.json src/metro scripts/ci/wsdl \
+          if git diff --quiet HEAD^1 HEAD -- pom.xml dependencies-lock.json scripts/ci/wsdl \
             .github/workflows/maven-project.yml archive/config/MCEDT-WSDL-SNAPSHOT \
             src/main/resources/{spring_ws.xml,applicationContext.xml,applicationContextREST.xml,applicationContextOlis.xml,wsdl} \
             src/test/resources/wsdl src/main/webapp/WEB-INF/web.xml src/main/java/ca/ontario/health \
@@ -189,6 +190,7 @@ jobs:
           echo "requested=true" >> "$GITHUB_OUTPUT"
           docker exec carlos-tomcat-dev bash -euc '
             export PATH="/workspace/.github/actions/dev-container/bin:$PATH"
+            mvn -B -ntp -Dtest=OntarioEbsContractUnitTest,EdtClientBuilderTransportUnitTest,OlisSoapTransportIntegrationTest,WsdlModelContractUnitTest,PublishedWsdlContractUnitTest -Dtest.forkCount=1 -Dhapi.home="$PWD/target" surefire:test
             bash scripts/ci/wsdl/metro/run.sh
           '
 

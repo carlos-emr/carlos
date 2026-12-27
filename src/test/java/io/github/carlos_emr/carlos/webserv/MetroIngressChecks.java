@@ -1,18 +1,13 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.webserv;
 
-import com.sun.xml.ws.transport.http.servlet.ServletAdapterList;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.xml.soap.MessageFactory;
-import org.apache.cxf.message.ExchangeImpl;
-import org.apache.cxf.message.MessageImpl;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockServletContext;
 
 import java.io.ByteArrayInputStream;
 import java.util.function.Consumer;
@@ -25,7 +20,7 @@ import static org.mockito.Mockito.when;
 /** Each rejection must occur before Metro reads the message or invokes a service. */
 final class MetroIngressChecks {
     // No delegate is initialized. Calling through to dispatch is a test failure.
-    private final MetroSoapServlet servlet = new MetroSoapServlet(new ServletAdapterList(new MockServletContext()));
+    private final MetroSoapServlet servlet = new MetroSoapServlet();
 
     void verify() throws Exception {
         reject(415, "Client", req -> req.setContentType("multipart/related"));
@@ -52,12 +47,10 @@ final class MetroIngressChecks {
             reject(404, "Server", req -> req.setMethod("POST"));
         }
         var request = new MockHttpServletRequest();
-        var input = new MessageImpl();
-        new ExchangeImpl().setInMessage(input);
-        input.put(AbstractHTTPDestination.HTTP_REQUEST, request);
+        var input = new SoapRequestContext(request, new MockHttpServletResponse());
         var service = (RequestService) new ProxyFactory(new RequestService()).getProxy();
         SoapRequestContext.bind(input).run(() -> assertThat(service.request()).isSameAs(request));
-        assertThat(SoapRequestContext.servletDispatch()).isFalse();
+        assertThat(SoapRequestContext.current()).isNull();
         System.out.println("Metro ingress: request guards, disabled endpoint and proxied request context verified");
     }
 

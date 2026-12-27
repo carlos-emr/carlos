@@ -158,7 +158,7 @@ public final class WireSchema {
         for (String[] row : rows) {
             String key = row[0], group = row[1];
             if (group.equals("rest") || group.equals("wsdl")) continue;
-            for (String provider : List.of("control", "easy", "trial")) {
+            for (String provider : List.of("control", "trial")) {
                 boolean valid = true;
                 try {
                     oracle.validate(root.resolve(provider), key, group);

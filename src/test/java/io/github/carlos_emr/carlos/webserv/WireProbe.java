@@ -19,7 +19,7 @@ import java.util.Set;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
-/** Identical synthetic HTTP traffic and expected dispatch for both Tomcat deployments. */
+/** Synthetic HTTP traffic with expected dispatch for every published operation. */
 final class WireProbe implements AutoCloseable {
     private static final String NS = "http://ws.oscarehr.org/";
     private static final String PROFILE = "X-Carlos-XML-Profile";
@@ -84,7 +84,7 @@ final class WireProbe implements AutoCloseable {
         System.out.printf("Observed startup %d ms, 76 sequential calls %d ms, used heap after replay %d MiB%n",
                 (ready - started) / 1_000_000, (callsEnded - callsStarted) / 1_000_000, heap.getUsed() / 1_048_576);
         samples.run(authority, client, calls, output);
-        LegacyClients.verify(authority, calls);
+
     }
 
     private void reject(String key, String body, String password, int status) throws Exception {
@@ -116,8 +116,11 @@ final class WireProbe implements AutoCloseable {
             exact = key.equals("unknown") ? body.equals(UNKNOWN_PROFILE_FAULT)
                     : java.util.Arrays.equals(bytes, expected.getProperty(fixture).getBytes(UTF_8));
         }
+        if (response.statusCode() != status || (group.equals("rest") && !exact)) {
+            throw new AssertionError(key + " returned " + response.statusCode() + " " + body);
+        }
         boolean dispatched = java.util.Objects.equals(calls.poll(), invocation) && calls.isEmpty();
-        calls.clear();
+        if (!dispatched) throw new AssertionError("Unexpected dispatch for " + key);
         Files.write(output.resolve(key.replace('/', '_') + ".body"), bytes);
         report.append(String.join("\t", key, group, String.valueOf(status), String.valueOf(response.statusCode()),
                 String.valueOf(exact), String.valueOf(dispatched), header(response, PROFILE),
