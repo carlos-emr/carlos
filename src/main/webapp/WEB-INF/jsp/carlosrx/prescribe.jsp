@@ -625,21 +625,19 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
 
                 jQuery('#rx_save_updates_${rxRowId}').hide();
 
-                var idindex = "";
-               jQuery( "input[id*='jsonDxSearch']" ).autocomplete({
+            const idindex = '_${rxRowId}';
+            const indication = jQuery('#jsonDxSearch' + idindex);
+            const code = jQuery('#codeTxt' + idindex);
+            // Only selecting a result establishes a code. Typing or clearing invalidates it.
+            indication.on('input', function () { code.val(''); });
+            indication.autocomplete({
                 source: function(request, response) {
-
-                    var elementid = this.element[0].id;
-                    if( elementid.indexOf("_") > 0 ) {
-                        idindex = "_" + elementid.split("_")[1];
-                    }
-
                     jQuery.ajax({
                         url: ctx + "/dxCodeSearchJSON",
                         type: 'POST',
                         data: 'method=search' + ( jQuery( '#codingSystem' + idindex ).find(":selected").val() ).toUpperCase()
                                         + '&keyword='
-                                        + encodeURIComponent( jQuery( "#jsonDxSearch" + idindex ).val() ),
+                                        + encodeURIComponent(request.term),
                         dataType: "json",
                         success: function(data) {
                             response(jQuery.map( data, function(item) {
@@ -656,12 +654,11 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
                 minLength: 2,
                 select: function( event, ui) {
                     event.preventDefault();
-                    jQuery( "#jsonDxSearch" + idindex ).val(ui.item.label);
-                    jQuery( '#codeTxt' + idindex ).val(ui.item.value);
+                    indication.val(ui.item.label);
+                    code.val(ui.item.value);
                 },
-                focus: function(event, ui, idindex) {
+                focus: function(event) {
                     event.preventDefault();
-                    jQuery( "#jsonDxSearch" + idindex ).val(ui.item.label);
                 },
                 open: function() {
                     jQuery( this ).removeClass( "ui-corner-all" ).addClass( "ui-corner-top" );

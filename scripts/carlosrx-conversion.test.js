@@ -134,3 +134,33 @@ test('custom conversion cannot replace a card with a refused edit or failed calc
         assert.equal(refused, 1);
     }
 });
+
+test('editing an indication clears only that card’s submitted ICD-9 code', () => {
+    const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/carlosrx/prescribe.jsp'), 'utf8');
+    const start = jsp.indexOf('const idindex =');
+    const script = jsp.slice(start, jsp.indexOf('\n       });', start));
+    const fields = {};
+    function jQuery(id) {
+        return fields[id] ??= {
+            on(type, callback) { this[type] = callback; },
+            autocomplete(options) { this.options = options; },
+            val(value) { if (arguments.length) this.value = value; return this.value; }
+        };
+    }
+    const event = {preventDefault() {}};
+    for (const id of ['12', '34']) {
+        vm.runInNewContext(script.replaceAll('${rxRowId}', id), {jQuery});
+        fields['#jsonDxSearch_' + id].options.select(event, {item: {label: 'Diagnosis ' + id, value: id}});
+    }
+    const input = fields['#jsonDxSearch_12'];
+    input.options.focus(event, {item: {label: 'Other'}});
+    assert.equal(input.val(), 'Diagnosis 12');
+    for (const value of ['', 'Other']) {
+        input.options.select(event, {item: {label: 'Diagnosis 12', value: '12'}});
+        assert.equal(fields['#codeTxt_12'].val(), '12');
+        input.val(value);
+        input.input();
+        assert.equal(fields['#codeTxt_12'].val(), '');
+        assert.equal(fields['#codeTxt_34'].val(), '34');
+    }
+});
