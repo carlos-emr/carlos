@@ -1062,7 +1062,7 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
         var driver = new AtomicReference<Connection>();
         var resetting = new CountDownLatch(1);
         var resume = new CountDownLatch(1);
-        try (var pool = singleSlotPool(driver); var executor = Executors.newSingleThreadExecutor()) {
+        try (var pool = singleSlotPool(driver); var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var lease = pool.getConnection();
             var physical = driver.get().unwrap(Connection.class);
             startTransaction(lease);
@@ -1077,6 +1077,9 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
                 assertThat(resetting.await(3, TimeUnit.SECONDS)).isTrue();
                 assertThatThrownBy(pool::close).isInstanceOf(SQLTimeoutException.class)
                         .hasMessageContaining("shutdown incomplete");
+                // Servlet cleanup follows Spring's destroy method. It must leave the
+                // stalled return to the drain, including the diagnostic snapshot.
+                executor.submit(CarlosDataSource::clearTrackingState).get(2, TimeUnit.SECONDS);
                 assertThat(physical.isClosed()).isFalse();
                 assertThat(CarlosDataSource.isConnectionTracked(lease)).isTrue();
             } finally {

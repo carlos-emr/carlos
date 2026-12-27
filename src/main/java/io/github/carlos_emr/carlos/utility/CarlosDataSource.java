@@ -857,8 +857,17 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         closeConnections(threadConnections.drain(), errorMessage);
     }
 
+    // Spring may have timed out waiting for a rollback still holding closeLock.
+    // The pool drain owns every outstanding lease from the moment shutdown starts.
+    // Read the volatile flag without taking the pool monitor under DIAGNOSTICS_LOCK.
+    private static boolean ownedByShuttingDownPool(Connection connection) {
+        return connection instanceof TrackingJdbcConnection lease
+                && lease.ownerPool != null && lease.ownerPool.closed;
+    }
+
     private static void closeConnections(Iterable<Connection> leases, String errorMessage) {
         for (Connection c : leases) {
+            if (ownedByShuttingDownPool(c)) continue;
             // JDBC close is idempotent. An isClosed() probe can fail and prevent cleanup.
             try {
                 c.close();
@@ -878,13 +887,18 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             closeTrackedConnections(owner, "Error closing tracked thread jdbc connection during shutdown.");
         }
 
-        Connection[] trackedConnections;
+        List<Connection> trackedConnections;
         synchronized (DIAGNOSTICS_LOCK) {
-            trackedConnections = acquisitionTraces.keySet().toArray(Connection[]::new);
-            acquisitionTraces.clear();
-            failedCloseRecoveryLeases.clear();
+            // Leave draining leases visible until their owner calls untrackAfterClose().
+            trackedConnections = acquisitionTraces.keySet().stream()
+                    .filter(connection -> !ownedByShuttingDownPool(connection))
+                    .toList();
+            for (Connection connection : trackedConnections) {
+                acquisitionTraces.remove(connection);
+                failedCloseRecoveryLeases.remove(connection);
+            }
         }
-        closeConnections(Arrays.asList(trackedConnections), "Error closing tracked jdbc connection during shutdown.");
+        closeConnections(trackedConnections, "Error closing tracked jdbc connection during shutdown.");
     }
 
     public static void logDebugMapToError() {
