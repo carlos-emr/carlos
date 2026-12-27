@@ -277,6 +277,30 @@ class PatientConsentManagerUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        @DisplayName("should upgrade implied opt-in to explicit opt-in and skip re-stamping when unchanged")
+        void shouldUpgradeImpliedConsentToExplicit_whenExplicitChangesWithoutOptOutChange() {
+            ConsentType ct = createActiveConsentType(1, "EMAIL");
+            Consent existing = new Consent();
+            setConsentId(existing, 10);
+            existing.setConsentType(ct);
+            existing.setDemographicNo(100);
+            existing.setOptout(false);
+            existing.setExplicit(false);
+            when(mockConsentTypeDao.find(1)).thenReturn(ct);
+            when(mockConsentDao.findByDemographicAndConsentTypeId(100, ct.getId())).thenReturn(existing);
+
+            manager.addEditConsentRecord(loggedInInfo, 100, 1, true, false);
+            assertThat(existing.isExplicit()).as("implied opt-in upgraded to explicit opt-in").isTrue();
+            assertThat(existing.getEditDate()).isNotNull();
+            assertThat(existing.getConsentDate()).isNotNull();
+
+            java.util.Date upgradedEditDate = new java.util.Date(1_700_000_000_000L);
+            existing.setEditDate(upgradedEditDate);
+            manager.addEditConsentRecord(loggedInInfo, 100, 1, true, false);
+            assertThat(existing.getEditDate()).as("identical repeat save leaves edit date unchanged").isEqualTo(upgradedEditDate);
+        }
+
+        @Test
         @DisplayName("should return false when consent type not found")
         void shouldReturnFalse_whenConsentTypeNotFound() {
             when(mockConsentTypeDao.find(999)).thenReturn(null);

@@ -30,11 +30,19 @@
 
 package io.github.carlos_emr.carlos.demographic.data;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Hashtable;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * @author Jay Gallagher
@@ -124,5 +132,31 @@ public class DemographicNameAgeString {
         label.put("sex", values[2]);
         label.put("age", values[3]);
         return label;
+    }
+
+    /**
+     * Leaves out the rows of patients the current caller may not open, for a page that lists many
+     * patients: {@link #getNameAgeSexHashtable} refuses such a patient, which would end the page at
+     * that row. The page has to say that rows are left out, but not how many.
+     *
+     * @param loggedInInfo current authenticated caller
+     * @param rows the rows of the list; not changed
+     * @param demographicNoKey the key under which a row holds its demographic number
+     * @return the remaining rows, in the same order; a row that names no patient is kept
+     */
+    public List<Hashtable> readableRows(LoggedInInfo loggedInInfo, List<Hashtable> rows, String demographicNoKey) {
+        Set<Integer> patients = new HashSet<>();
+        for (Hashtable row : rows) {
+            int patient = ConversionUtils.fromIntString(row.get(demographicNoKey));
+            if (patient > 0) {
+                patients.add(patient);
+            }
+        }
+        Set<Integer> restricted = new HashSet<>(patients);
+        restricted.removeAll(SpringUtils.getBean(SecurityInfoManager.class)
+                .getReadableDemographicIds(loggedInInfo, patients));
+        List<Hashtable> readable = new ArrayList<>(rows);
+        readable.removeIf(row -> restricted.contains(ConversionUtils.fromIntString(row.get(demographicNoKey))));
+        return readable;
     }
 }

@@ -5,27 +5,30 @@
  */
 package io.github.carlos_emr.carlos.integration.mchcv;
 
+import ca.ontario.health.ebs.EbsFault;
+import ca.ontario.health.hcv.Faultexception;
 import ca.ontario.health.hcv.HCValidation;
 import ca.ontario.health.hcv.HcvResults;
 import ca.ontario.health.hcv.Requests;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilder;
-import java.io.Closeable;
 import jakarta.xml.soap.SOAPFactory;
+import jakarta.xml.ws.WebServiceException;
 import jakarta.xml.ws.soap.SOAPFaultException;
+import java.io.Closeable;
 import javax.xml.namespace.QName;
-import static org.mockito.Mockito.withSettings;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 @Tag("unit")
 @Tag("integration-ebs")
@@ -47,10 +50,59 @@ class OnlineHCValidatorLifecycleUnitTest {
             for (var port : java.util.List.of(first, second)) {
                 when(port.validate(any(Requests.class), eq("en"))).thenThrow(new SOAPFaultException(fault));
                 HCValidationResult result = validator.validate("0000000000", "ZZ");
-                assertThat(result.getResponseCode()).isEqualTo(HCValidator.NOT_VALID_RESPONSE_CODE);
+                // Code 05 would say that the number does not have ten digits.
+                assertNotChecked(result);
                 assertThat(result.getEbsFault().getMessage()).isEqualTo(SYNTHETIC_FAULT);
                 verify((Closeable) port).close();
             }
+        }
+    }
+
+    @Test
+    void shouldSayTheCardWasNotChecked_whenTheMinistryRefusesTheClinicsLogin() throws Exception {
+        EbsFault refused = new EbsFault();
+        refused.setCode("EHCAU0015");
+        refused.setMessage("Expired credentials");
+
+        HCValidationResult result = validateWhenTheService(new Faultexception("", refused));
+
+        assertNotChecked(result);
+        assertThat(result.getEbsFaultCode()).isEqualTo("EHCAU0015");
+        assertThat(result.getEbsFaultDescription()).isEqualTo("Expired credentials");
+    }
+
+    @Test
+    void shouldSayTheCardWasNotChecked_whenTheServiceAnswersWithAPlainHttpError() throws Exception {
+        assertNotChecked(validateWhenTheService(new WebServiceException("HTTP response '503'")));
+    }
+
+    @Test
+    void shouldSayTheCardWasNotChecked_whenTheAnswerNamesNoCard() throws Exception {
+        assertNotChecked(validateWhenTheService(null));
+    }
+
+    private static void assertNotChecked(HCValidationResult result) {
+        assertThat(result).isNotNull().hasFieldOrPropertyWithValue("checked", false);
+        assertThat(result.isValid()).isFalse();
+        assertThat(result.getResponseCode()).isNull();
+    }
+
+    /** The answer for one card when the Ministry's service fails this way; null stands for an empty answer. */
+    private static HCValidationResult validateWhenTheService(Exception fails) throws Exception {
+        CarlosProperties configuration = onlineProperties();
+        HCValidation vendor = mock(HCValidation.class, withSettings().extraInterfaces(Closeable.class));
+        if (fails == null) {
+            when(vendor.validate(any(), eq("en"))).thenReturn(new HcvResults());
+        } else {
+            when(vendor.validate(any(), eq("en"))).thenThrow(fails);
+        }
+        try (var properties = mockStatic(CarlosProperties.class);
+             var builder = mockConstruction(EdtClientBuilder.class,
+                     (mock, context) -> when(mock.build(HCValidation.class)).thenReturn(vendor))) {
+            properties.when(CarlosProperties::getInstance).thenReturn(configuration);
+            HCValidationResult result = HCValidationFactory.getHCValidator().validate("0000000000", "ZZ");
+            verify((Closeable) vendor).close();
+            return result;
         }
     }
 

@@ -49,7 +49,7 @@
 			<expression><![CDATA[$F{address}]]></expression>
 		</element>
 		<element fontName="DejaVu Sans" kind="textField" positionType="Float" mode="Opaque" x="0" y="38" width="330" height="14" fontSize="10.0">
-			<expression><![CDATA[$F{city} + "," + $F{province} + " " + $F{postal}]]></expression>
+			<expression><![CDATA[$F{city} + "," + io.github.carlos_emr.carlos.commn.ISO36612.forAddress($F{province}) + " " + $F{postal}]]></expression>
 		</element>
 	</title>
 </jasperReport>
