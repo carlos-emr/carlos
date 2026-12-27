@@ -1168,11 +1168,15 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should match css/bootstrap subpath with path separator")
-        void shouldMatchCssBootstrapSubpath_withPathSeparator() {
-            String[] exemptUrls = {"/css/bootstrap"};
+        @DisplayName("should require trailing slash on directory exemption to match subpaths")
+        void shouldRequireTrailingSlash_forDirectorySubpathMatch() {
+            String[] exactExempt = {"/css/bootstrap"};
             assertThat(filter.inListOfExemptions(
-                    CONTEXT_PATH + "/css/bootstrap/file.css", CONTEXT_PATH, exemptUrls)).isTrue();
+                    CONTEXT_PATH + "/css/bootstrap/file.css", CONTEXT_PATH, exactExempt)).isFalse();
+
+            String[] dirExempt = {"/css/bootstrap/"};
+            assertThat(filter.inListOfExemptions(
+                    CONTEXT_PATH + "/css/bootstrap/file.css", CONTEXT_PATH, dirExempt)).isTrue();
         }
 
         @Test

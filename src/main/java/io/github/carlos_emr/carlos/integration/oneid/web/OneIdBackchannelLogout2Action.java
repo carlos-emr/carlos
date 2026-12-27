@@ -24,10 +24,15 @@ package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.oneid.filter.OneIdProtocolBoundaryFilter;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import java.net.URLDecoder;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 
 /**
@@ -76,7 +81,7 @@ public class OneIdBackchannelLogout2Action extends OneIdActionSupport {
 
         OneIdLogoutService svc = resolveBean(logoutService, OneIdLogoutService.class);
         OneIdLogoutService.BackchannelLogoutOutcome outcome =
-                svc.handleBackchannelLogout(req.getParameter("logout_token"), req.getRemoteAddr());
+                svc.handleBackchannelLogout(extractLogoutToken(req), req.getRemoteAddr());
 
         resp.setStatus(outcome.httpStatus());
         resp.setCharacterEncoding(StandardCharsets.UTF_8.name());
@@ -88,6 +93,63 @@ public class OneIdBackchannelLogout2Action extends OneIdActionSupport {
             resp.getWriter().write(staticErrorJson(outcome.errorCode())); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- static JSON literal allowlist with application/json and nosniff
         }
         return NONE;
+    }
+
+    /**
+     * Reads {@code logout_token} from the bounded raw form body captured by
+     * {@link OneIdProtocolBoundaryFilter} (falling back to {@code getParameter} only when the
+     * attribute is absent, such as in direct unit tests).
+     *
+     * @param req HttpServletRequest incoming back-channel logout request
+     * @return String single {@code logout_token} value, or {@code null} when missing or malformed
+     */
+    static String extractLogoutToken(HttpServletRequest req) {
+        Object captured = req.getAttribute(OneIdProtocolBoundaryFilter.ATTR_CAPTURED_BACKCHANNEL_LOGOUT_BODY);
+        if (captured instanceof byte[] rawBytes) {
+            return parseLogoutTokenFromFormBody(rawBytes);
+        }
+        return req.getParameter("logout_token");
+    }
+
+    static String parseLogoutTokenFromFormBody(byte[] rawBytes) {
+        if (rawBytes == null || rawBytes.length == 0
+                || rawBytes.length > OneIdProtocolBoundaryFilter.MAX_BACKCHANNEL_LOGOUT_BYTES) {
+            return null;
+        }
+        String decodedUtf8;
+        try {
+            decodedUtf8 = StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(rawBytes))
+                    .toString();
+        } catch (CharacterCodingException e) {
+            return null;
+        }
+        String token = null;
+        for (String pair : decodedUtf8.split("&", -1)) {
+            if (pair.isEmpty()) {
+                continue;
+            }
+            int eq = pair.indexOf('=');
+            String rawKey = eq >= 0 ? pair.substring(0, eq) : pair;
+            String rawVal = eq >= 0 ? pair.substring(eq + 1) : "";
+            String key;
+            String val;
+            try {
+                key = URLDecoder.decode(rawKey, StandardCharsets.UTF_8);
+                val = URLDecoder.decode(rawVal, StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException e) {
+                return null;
+            }
+            if ("logout_token".equals(key)) {
+                if (token != null) {
+                    return null;
+                }
+                token = val;
+            }
+        }
+        return token;
     }
 
     private static String staticErrorJson(String errorCode) {

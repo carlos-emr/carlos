@@ -42,6 +42,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -60,14 +61,15 @@ import java.util.Set;
  * for CSRF token extraction, and again by downstream servlets for normal request processing.</p>
  *
  * <p>Finding a token in a multipart body means buffering the body in heap and scanning it, and
- * this filter runs before {@code LoginFilter}. So multipart validation and
- * {@link MultiReadHttpServletRequest} wrapping run only for a protected method on a page that is
- * not CSRF-exempt: an unauthenticated session is refused before its body is read (403, as a
- * missing token would be), a missing or invalid RFC 2046 boundary is refused before it is
- * buffered (400), and a declared body above {@link MultiReadHttpServletRequest#MAX_BODY_SIZE} is
- * refused (413). Unprotected methods (such as {@code GET}/{@code HEAD}) and CSRF-exempt routes
- * (such as {@code /logout} and {@code /ws/*}) pass straight through with the original
- * {@link HttpServletRequest} unwrapped.</p>
+ * this filter runs before {@code LoginFilter} and {@code StrutsPrepareFilter}. An unauthenticated
+ * mutating ({@code POST}/{@code PUT}/{@code DELETE}/{@code PATCH}) multipart request on any
+ * non-{@code /ws/*} route — including CSRF-exempt routes such as {@code /logout} or {@code /login} —
+ * is therefore refused (403) before a byte of its body is read or spooled to disk. For protected
+ * authenticated multipart requests, a missing or invalid RFC 2046 boundary is refused before
+ * buffering (400), and a declared body above {@link MultiReadHttpServletRequest#MAX_BODY_SIZE} is
+ * refused (413). Unprotected safe methods (such as {@code GET}/{@code HEAD}) and {@code /ws/*}
+ * web-service routes pass straight through with the original {@link HttpServletRequest}
+ * unwrapped.</p>
  *
  * <p>One refusal is not an error page. The login page's ONE ID button posts the token of an
  * anonymous session that lives for minutes, while a login page may stand open all night. When that
@@ -88,6 +90,9 @@ public class CarlosCsrfGuardFilter implements Filter {
 
     /** Logout routes exempt from CSRF token generation so clinicians on shared workstations can always sign out. */
     private static final Set<String> LOGOUT_PATHS = Set.of("/logout", "/logoutPage");
+
+    /** Body-bearing mutating HTTP methods for which unauthenticated non-{@code /ws/*} multipart requests are refused. */
+    private static final Set<String> MULTIPART_BODY_METHODS = Set.of("POST", "PUT", "DELETE", "PATCH");
 
     @Override
     public void init(FilterConfig filterConfig) throws ServletException {
@@ -136,45 +141,43 @@ public class CarlosCsrfGuardFilter implements Filter {
             return;
         }
 
-        // Wrap protected multipart requests so the input stream can be read by both CsrfValidator
-        // and downstream servlets. Unprotected methods (GET/HEAD) and CSRF-exempt routes (/logout,
-        // /ws/*, etc.) are never inspected by CsrfValidator for a body token, so pass the original
-        // HttpServletRequest downstream without buffering its body in heap.
-        if (isMultipartContent(httpRequest) && isProtectedRequest(httpRequest)) {
-            // A token in a multipart body can only be found by buffering the body (up to
-            // MAX_BODY_SIZE) in heap and scanning it. This filter runs before LoginFilter, so do
-            // that only for a logged-in session: any other request would be refused downstream
-            // anyway, and no unauthenticated page posts multipart. Refuse it here, as a missing
-            // token would be, before a byte of its body is read.
-            if (!hasAuthenticatedSession(httpRequest)) {
+        // Refuse unauthenticated mutating multipart requests on all non-/ws/* routes before any
+        // byte is read or StrutsPrepareFilter spools multipart parts to disk. Only protected
+        // authenticated multipart requests are wrapped with MultiReadHttpServletRequest.
+        if (isMultipartContent(httpRequest)) {
+            boolean protectedRequest = isProtectedRequest(httpRequest);
+            if ((protectedRequest || (isMultipartBodyMethod(httpRequest) && !isWebServicePath(httpRequest)))
+                    && !hasAuthenticatedSession(httpRequest)) {
                 LOGGER.warn("Refusing multipart {} request without an authenticated session "
                         + "before reading its body", httpRequest.getMethod());
                 httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return;
             }
-            if (!MultiReadHttpServletRequest.hasValidBoundary(requestContentType(httpRequest))) {
-                LOGGER.warn("Refusing multipart {} request whose boundary is missing or not a valid "
-                        + "RFC 2046 boundary", httpRequest.getMethod());
-                httpResponse.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                return;
-            }
-            // Reject oversized requests before buffering the entire body into memory.
-            // When Content-Length is absent (-1), this check is bypassed; cacheInputStream()
-            // enforces the limit during streaming as a second line of defense.
-            long contentLength = httpRequest.getContentLengthLong();
-            if (contentLength > MultiReadHttpServletRequest.MAX_BODY_SIZE) {
-                LOGGER.warn("Rejecting oversized multipart request ({} bytes) for {} method",
-                        contentLength, httpRequest.getMethod());
-                httpResponse.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
-                return;
-            }
-            try {
-                httpRequest = new MultiReadHttpServletRequest(httpRequest);
-            } catch (Exception e) {
-                LOGGER.error("Failed to wrap multipart request for {} method — rejecting with 400",
-                        httpRequest.getMethod(), e);
-                httpResponse.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                return;
+            if (protectedRequest) {
+                if (!MultiReadHttpServletRequest.hasValidBoundary(requestContentType(httpRequest))) {
+                    LOGGER.warn("Refusing multipart {} request whose boundary is missing or not a valid "
+                            + "RFC 2046 boundary", httpRequest.getMethod());
+                    httpResponse.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                    return;
+                }
+                // Reject oversized requests before buffering the entire body into memory.
+                // When Content-Length is absent (-1), this check is bypassed; cacheInputStream()
+                // enforces the limit during streaming as a second line of defense.
+                long contentLength = httpRequest.getContentLengthLong();
+                if (contentLength > MultiReadHttpServletRequest.MAX_BODY_SIZE) {
+                    LOGGER.warn("Rejecting oversized multipart request ({} bytes) for {} method",
+                            contentLength, httpRequest.getMethod());
+                    httpResponse.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+                    return;
+                }
+                try {
+                    httpRequest = new MultiReadHttpServletRequest(httpRequest);
+                } catch (Exception e) {
+                    LOGGER.error("Failed to wrap multipart request for {} method — rejecting with 400",
+                            httpRequest.getMethod(), e);
+                    httpResponse.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                    return;
+                }
             }
         }
 
@@ -363,6 +366,15 @@ public class CarlosCsrfGuardFilter implements Filter {
         } catch (IllegalStateException _) {
             return true;
         }
+    }
+
+    private static boolean isMultipartBodyMethod(HttpServletRequest request) {
+        return MULTIPART_BODY_METHODS.contains(
+                Objects.requireNonNullElse(request.getMethod(), "").toUpperCase(Locale.ROOT));
+    }
+
+    private static boolean isWebServicePath(HttpServletRequest request) {
+        return ContainerRequestPath.of(request).startsWith("/ws/");
     }
 
     /**

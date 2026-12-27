@@ -53,6 +53,7 @@ public class RootEntryRedirectFilter extends HttpFilter {
 
     private static final Logger LOGGER = MiscUtils.getLogger();
     private static final String FORCE_PASSWORD_RESET_PATH = "/forcepasswordreset";
+    private static final String LOGOUT_PAGE_PATH = "/logoutPage";
     private static final String LOGIN_JSP = "/WEB-INF/jsp/login/index.jsp";
 
     @Override
@@ -78,6 +79,11 @@ public class RootEntryRedirectFilter extends HttpFilter {
 
         if (FORCE_PASSWORD_RESET_PATH.equals(path) && !isViewMethod(request.getMethod())) {
             rejectNonViewMethod(request, response, requestUri, "force password reset view");
+            return;
+        }
+
+        if (LOGOUT_PAGE_PATH.equals(path) && !isViewMethod(request.getMethod())) {
+            rejectNonViewMethod(request, response, requestUri, "logout page view");
             return;
         }
 

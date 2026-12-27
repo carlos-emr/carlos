@@ -323,9 +323,13 @@ public final class RateLimitFilter implements Filter {
         HttpServletResponse httpResponse = (HttpServletResponse) response;
 
         String clientIp = httpRequest.getRemoteAddr();
-        warnIfForwardedAddressWasNotApplied(httpRequest, clientIp);
+        boolean exemptIp = isExemptIp(clientIp);
+        String forwardedClient = extractForwardedClient(httpRequest);
+        if (forwardedClient != null) {
+            warnIfForwardedAddressWasNotApplied(clientIp, forwardedClient, exemptIp);
+        }
 
-        if (isExemptIp(clientIp)) {
+        if (exemptIp && forwardedClient == null) {
             chain.doFilter(request, response);
             return;
         }
@@ -432,29 +436,45 @@ public final class RateLimitFilter implements Filter {
         return true;
     }
 
-    private void warnIfForwardedAddressWasNotApplied(HttpServletRequest request, String clientIp) {
+    private static String extractForwardedClient(HttpServletRequest request) {
         String forwardedFor = request.getHeader("X-Forwarded-For");
-        if (forwardedFor == null || forwardedFor.isBlank()) {
-            return;
+        if (isNonBlank(forwardedFor)) {
+            return forwardedFor.split(",", 2)[0].trim();
         }
-        String firstForwardedIp = forwardedFor.split(",", 2)[0].trim();
+        String realIp = request.getHeader("X-Real-IP");
+        if (isNonBlank(realIp)) {
+            return realIp.trim();
+        }
+        String forwarded = request.getHeader("Forwarded");
+        if (isNonBlank(forwarded)) {
+            return forwarded.trim();
+        }
+        return null;
+    }
+
+    private static boolean isNonBlank(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    private void warnIfForwardedAddressWasNotApplied(String clientIp, String firstForwardedIp, boolean exemptIp) {
         if (!firstForwardedIp.isEmpty()
                 && !canonicalExactIp(firstForwardedIp).equals(canonicalExactIp(clientIp))) {
-            boolean trustedProxy = XforwardHeaderFilter.isTrustedProxy(clientIp, trustedProxyIps, trustedProxyCidrs);
-            if (trustedProxy && rememberForwardedAddressWarningIp(clientIp)) {
+            boolean warnEligible = exemptIp
+                    || XforwardHeaderFilter.isTrustedProxy(clientIp, trustedProxyIps, trustedProxyCidrs);
+            if (warnEligible && rememberForwardedAddressWarningIp(clientIp)) {
                 logger.warn(
-                        "RATE CONFIG: X-Forwarded-For present but rate limit is using remoteAddr; "
-                                + "verify XforwardHeaderFilter ordering/trusted proxy configuration. remoteAddr={} xForwardedForFirst={}",
+                        "RATE CONFIG: client forwarding header present but rate limit is using remoteAddr; "
+                                + "verify RemoteIpValve/XforwardHeaderFilter trusted proxy configuration. remoteAddr={} forwardedClient={}",
                         LogSafe.sanitize(clientIp),
                         LogSafe.sanitize(firstForwardedIp));
-            } else if (!trustedProxy && rememberForwardedAddressWarningIp(clientIp)) {
+            } else if (!warnEligible && rememberForwardedAddressWarningIp(clientIp)) {
                 logger.debug(
-                        "RATE CONFIG: untrusted remoteAddr supplied X-Forwarded-For; ignoring forwarded value. remoteAddr={} xForwardedForFirst={}",
+                        "RATE CONFIG: untrusted remoteAddr supplied client forwarding header; ignoring forwarded value. remoteAddr={} forwardedClient={}",
                         LogSafe.sanitize(clientIp),
                         LogSafe.sanitize(firstForwardedIp));
-            } else if (trustedProxy) {
+            } else if (warnEligible) {
                 logger.debug(
-                        "RATE CONFIG: repeated X-Forwarded-For mismatch suppressed for remoteAddr={} xForwardedForFirst={}",
+                        "RATE CONFIG: repeated forwarding header mismatch suppressed for remoteAddr={} forwardedClient={}",
                         LogSafe.sanitize(clientIp),
                         LogSafe.sanitize(firstForwardedIp));
             }

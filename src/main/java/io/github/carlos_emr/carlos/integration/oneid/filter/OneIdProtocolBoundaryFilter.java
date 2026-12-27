@@ -99,14 +99,14 @@ public class OneIdProtocolBoundaryFilter implements Filter {
     /** Legacy MFA parameter stripped on non-callback {@code /oneId/*} routes (valid OIDC code only on callback). */
     private static final String LEGACY_MFA_CODE_PARAM = "code";
 
+    /** Request attribute holding the bounded raw form body captured on {@code POST /oneId/backchannelLogout}. */
+    public static final String ATTR_CAPTURED_BACKCHANNEL_LOGOUT_BODY = "oneid.capturedBackchannelLogoutBody";
+
+    /** Maximum permitted raw body size for {@code POST /oneId/backchannelLogout} (32 KiB, matching nginx). */
+    public static final int MAX_BACKCHANNEL_LOGOUT_BYTES = 32 * 1024;
+
     /** Maximum bytes buffered for raw {@code form_post} capture (+1 sentinel byte to detect overflow). */
     private static final int MAX_CAPTURE_BYTES = OneIdAuthorizationFlowService.MAX_CALLBACK_BYTES + 1;
-
-    /**
-     * Largest logout notice read: a {@code logout_token} of 16 KiB, its name and the other values that
-     * OpenID Connect Back-Channel Logout 1.0 (2.5) allows beside it. The packaged nginx takes the same.
-     */
-    private static final int MAX_LOGOUT_BYTES = 32 * 1024;
 
     @Override
     public void init(FilterConfig filterConfig) throws ServletException {
@@ -138,6 +138,19 @@ public class OneIdProtocolBoundaryFilter implements Filter {
 
         HttpServletRequest current = httpReq;
         String method = httpReq.getMethod();
+        String contentType = httpReq.getContentType();
+
+        // Reject multipart bodies on every /oneId/* route before any filter or Struts interceptor
+        // triggers container multipart parsing; backchannelLogout answers 400 per OpenID Connect
+        // Back-Channel Logout 1.0 section 2.8.
+        if (isMultipartContentType(contentType)) {
+            if (isBackchannelLogoutPath) {
+                refuseLogoutNotice(httpResp);
+            } else {
+                httpResp.sendError(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE);
+            }
+            return;
+        }
 
         if ("POST".equalsIgnoreCase(method) && (isCallbackPath || isBackchannelLogoutPath)
                 && hasBodyThatIsNoForm(httpReq)) {
@@ -150,19 +163,24 @@ public class OneIdProtocolBoundaryFilter implements Filter {
         }
 
         // Capture raw bounded form_post body BEFORE any filter/servlet reads parameters.
-        if (isCallbackPath && "POST".equalsIgnoreCase(method) && isFormUrlEncoded(httpReq.getContentType())) {
+        if (isCallbackPath && "POST".equalsIgnoreCase(method) && isFormUrlEncoded(contentType)) {
             byte[] captured = readBoundedBytes(httpReq.getInputStream(), MAX_CAPTURE_BYTES);
+            if (captured.length > OneIdAuthorizationFlowService.MAX_CALLBACK_BYTES) {
+                httpResp.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+                return;
+            }
             if (captured.length > 0) {
                 httpReq.setAttribute(OneIdAuthorizationFlowService.ATTR_CAPTURED_FORM_POST_BODY, captured);
                 current = new CachedBodyHttpServletRequestWrapper(current, captured);
             }
         }
-        if (isBackchannelLogoutPath && "POST".equalsIgnoreCase(method) && isFormUrlEncoded(httpReq.getContentType())) {
-            byte[] notice = readBoundedBytes(httpReq.getInputStream(), MAX_LOGOUT_BYTES + 1);
-            if (notice.length > MAX_LOGOUT_BYTES) {
+        if (isBackchannelLogoutPath && "POST".equalsIgnoreCase(method) && isFormUrlEncoded(contentType)) {
+            byte[] notice = readBoundedBytes(httpReq.getInputStream(), MAX_BACKCHANNEL_LOGOUT_BYTES + 1);
+            if (notice.length > MAX_BACKCHANNEL_LOGOUT_BYTES) {
                 refuseLogoutNotice(httpResp);
                 return;
             }
+            httpReq.setAttribute(ATTR_CAPTURED_BACKCHANNEL_LOGOUT_BODY, notice);
             current = new FormBodyRequestWrapper(current, notice);
         }
 
@@ -280,6 +298,10 @@ public class OneIdProtocolBoundaryFilter implements Filter {
         response.setContentType("application/json;charset=UTF-8");
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.getOutputStream().write("{\"error\":\"invalid_request\"}".getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static boolean isMultipartContentType(String contentType) {
+        return contentType != null && contentType.trim().toLowerCase(Locale.ROOT).startsWith("multipart/");
     }
 
     private static boolean isFormUrlEncoded(String contentType) {

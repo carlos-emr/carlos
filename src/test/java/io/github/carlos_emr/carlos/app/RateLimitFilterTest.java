@@ -1367,6 +1367,48 @@ class RateLimitFilterTest extends CarlosUnitTestBase {
             filter.doFilter(mismatchReq, mock(HttpServletResponse.class), chain);
             filter.doFilter(mismatchReq, mock(HttpServletResponse.class), chain);
             assertThat(filter.forwardedAddressWarningIpCount()).isEqualTo(1);
+
+            // Exempt loopback IP carrying X-Forwarded-For, X-Real-IP, or Forwarded must NOT be
+            // exempted from rate limiting and must record a mismatch warning.
+            filter.destroy();
+            filter = new RateLimitFilter();
+            when(mockProperties.getProperty(XforwardHeaderFilter.TRUSTED_PROXY_IPS_PROPERTY)).thenReturn("");
+            initFilter(true, 1, 60);
+
+            HttpServletRequest loopbackXff = requestForIp("127.0.0.1");
+            when(loopbackXff.getHeader("X-Forwarded-For")).thenReturn("203.0.113.9");
+            HttpServletResponse resp1 = mock(HttpServletResponse.class);
+            filter.doFilter(loopbackXff, resp1, chain);
+            filter.doFilter(loopbackXff, resp1, chain);
+            verify(resp1).sendError(eq(429), anyString());
+            assertThat(filter.forwardedAddressWarningIpCount()).isEqualTo(1);
+
+            HttpServletRequest loopbackRealIp = requestForIp("::1");
+            when(loopbackRealIp.getHeader("X-Forwarded-For")).thenReturn("   ");
+            when(loopbackRealIp.getHeader("X-Real-IP")).thenReturn("203.0.113.10");
+            HttpServletResponse resp2 = mock(HttpServletResponse.class);
+            filter.doFilter(loopbackRealIp, resp2, chain);
+            filter.doFilter(loopbackRealIp, resp2, chain);
+            verify(resp2).sendError(eq(429), anyString());
+
+            HttpServletRequest loopbackForwarded = requestForIp("0:0:0:0:0:0:0:1");
+            when(loopbackForwarded.getHeader("X-Real-IP")).thenReturn("   ");
+            when(loopbackForwarded.getHeader("Forwarded")).thenReturn("for=203.0.113.11");
+            HttpServletResponse resp3 = mock(HttpServletResponse.class);
+            filter.doFilter(loopbackForwarded, resp3, chain);
+            verify(resp3).sendError(eq(429), anyString());
+
+            HttpServletRequest loopbackBlankAll = requestForIp("127.0.0.1");
+            when(loopbackBlankAll.getHeader("Forwarded")).thenReturn("   ");
+            HttpServletResponse resp4 = mock(HttpServletResponse.class);
+            filter.doFilter(loopbackBlankAll, resp4, chain);
+            verify(resp4, never()).sendError(eq(429), anyString());
+
+            // Untrusted non-exempt IP supplying X-Forwarded-For exercises debug-only logging and suppression.
+            HttpServletRequest untrustedXff = requestForIp("198.51.100.77");
+            when(untrustedXff.getHeader("X-Forwarded-For")).thenReturn("203.0.113.55");
+            filter.doFilter(untrustedXff, mock(HttpServletResponse.class), chain);
+            filter.doFilter(untrustedXff, mock(HttpServletResponse.class), chain);
         }
 
         @Test

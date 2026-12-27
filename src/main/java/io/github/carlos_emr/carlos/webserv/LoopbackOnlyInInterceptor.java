@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.webserv;
 
+import java.net.InetAddress;
+
 import org.apache.logging.log4j.Logger;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -41,22 +43,32 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
  *
  * <p>The Host-level {@code RemoteIpValve} runs before this interceptor and has
  * already replaced the peer address with the real client address from
- * {@code X-Forwarded-For}. A request that arrived through nginx therefore presents
- * the browser's public address here and is refused, while a local process calling
- * Tomcat directly on 127.0.0.1 presents the loopback address and is allowed. This
- * backs up the nginx rule that 404s the endpoint at the edge, so — as with
- * DrugRef — neither gate is load-bearing on its own.
+ * {@code X-Forwarded-For}. As defense-in-depth when Tomcat runs behind a reverse
+ * proxy without {@code RemoteIpValve}, any request carrying client-IP forwarding
+ * headers ({@code X-Forwarded-For}, {@code X-Real-IP}, or {@code Forwarded}) is
+ * also refused even when {@code getRemoteAddr()} is loopback.</p>
  */
 public class LoopbackOnlyInInterceptor {
 
     private static final Logger logger = MiscUtils.getLogger();
 
     public void handleMessage(HttpServletRequest request) {
-        if (isLoopback(request.getRemoteAddr())) {
+        if (isLoopback(request.getRemoteAddr()) && !hasClientForwardingHeader(request)) {
             return;
         }
-        logger.warn("Refused off-host request to a loopback-only web service from {}", LogSafe.sanitize(request.getRemoteAddr()));
+        logger.warn("Refused off-host or forwarded request to a loopback-only web service from {}",
+                LogSafe.sanitize(request.getRemoteAddr()));
         throw new SoapRequestRejection(HttpServletResponse.SC_FORBIDDEN, "Server", "loopback-only endpoint");
+    }
+
+    private static boolean hasClientForwardingHeader(HttpServletRequest request) {
+        return isNonBlank(request.getHeader("X-Forwarded-For"))
+                || isNonBlank(request.getHeader("X-Real-IP"))
+                || isNonBlank(request.getHeader("Forwarded"));
+    }
+
+    private static boolean isNonBlank(String value) {
+        return value != null && !value.isBlank();
     }
 
     /**
@@ -67,9 +79,10 @@ public class LoopbackOnlyInInterceptor {
         if (ip == null) {
             return false;
         }
-        return ip.startsWith("127.")
-                || "::1".equals(ip)
-                || "0:0:0:0:0:0:0:1".equals(ip)
-                || ip.startsWith("::ffff:127.");
+        try {
+            return InetAddress.ofLiteral(ip).isLoopbackAddress();
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 }

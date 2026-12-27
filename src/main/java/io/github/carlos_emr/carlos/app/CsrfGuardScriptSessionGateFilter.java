@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.app;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -38,16 +39,17 @@ import io.github.carlos_emr.carlos.login.PendingMfaChallenges;
 
 /**
  * Keeps CSRFGuard's script servlet ({@code /csrfguard}) from creating sessions for anonymous
- * callers.
+ * callers or exposing tokens across origins (including same-site sibling subdomains).
  *
  * <p>{@code JavaScriptServlet} creates a session, and a master token in it, for whoever asks. Each
  * anonymous request therefore cost a two-hour server session, and the token it returned was usable
  * by anyone holding that session cookie. A page only needs the token once someone has started to
  * log in, so this filter passes the request on only when the existing session (never a new one)
  * holds the login state: a logged-in {@code user}, the forced-reset credentials token, or a
- * pending MFA challenge. Everyone else gets a script that does nothing, with status 200 so a
- * page that loads it reports no error, and {@code no-store} so it is not reused once the
- * visitor has a session.</p>
+ * pending MFA challenge, and {@code Sec-Fetch-Site} (when sent by a modern browser) is
+ * {@code same-origin}. Every response carries {@code Cross-Origin-Resource-Policy: same-origin}.
+ * Everyone else gets a script that does nothing, with status 200 so a page that loads it reports
+ * no error, and {@code no-store} so it is not reused once the visitor has a session.</p>
  *
  * <p>Pages that read the token (for example {@code csrfTokenFetch.js}) find none and refuse the
  * POST, which is the right answer for a visitor who has not logged in: every protected route
@@ -75,7 +77,8 @@ public final class CsrfGuardScriptSessionGateFilter extends HttpFilter {
     @Override
     protected void doFilter(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws IOException, ServletException {
-        if (holdsLoginState(request.getSession(false))) {
+        response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+        if (isAllowedFetchSite(request) && holdsLoginState(request.getSession(false))) {
             chain.doFilter(request, response);
             return;
         }
@@ -87,6 +90,11 @@ public final class CsrfGuardScriptSessionGateFilter extends HttpFilter {
         if (!"HEAD".equals(request.getMethod())) {
             response.getOutputStream().write(body);
         }
+    }
+
+    private static boolean isAllowedFetchSite(HttpServletRequest request) {
+        String fetchSite = request.getHeader("Sec-Fetch-Site");
+        return fetchSite == null || "same-origin".equals(fetchSite.trim().toLowerCase(Locale.ROOT));
     }
 
     private static boolean holdsLoginState(HttpSession session) {

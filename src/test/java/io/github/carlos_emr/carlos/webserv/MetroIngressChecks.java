@@ -33,6 +33,7 @@ final class MetroIngressChecks {
             req.addHeader(XmlWireProfile.HEADER, "published");
         });
         reject(403, "Server", req -> req.setRemoteAddr("192.0.2.42"));
+        reject(403, "Server", req -> req.addHeader("X-Forwarded-For", "192.0.2.42"));
         reject(403, "Server", req -> {
             req.setServletPath("/ws/SystemInfoService/");
             req.setRemoteAddr("192.0.2.42");

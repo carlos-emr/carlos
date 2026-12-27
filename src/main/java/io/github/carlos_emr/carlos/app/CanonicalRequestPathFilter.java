@@ -115,7 +115,7 @@ public final class CanonicalRequestPathFilter extends HttpFilter {
         if (belowContext == null) {
             return "context-path-mismatch";
         }
-        if (effectiveContext.isEmpty() && belowContext.startsWith("//")) {
+        if (belowContext.startsWith("//")) {
             return "leading-double-slash";
         }
         return rejectionReason(belowContext);

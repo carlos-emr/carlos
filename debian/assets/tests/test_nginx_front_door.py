@@ -1273,6 +1273,30 @@ class TestStaticAssetCompressionAndCaching(unittest.TestCase):
             with self.subTest(no_store_uri=uri, arg_v=arg_v):
                 self.assertEqual(self._cache_headers("GET", "200", uri, arg_v), no_store)
 
+    def test_corp_header_emitted_once_and_preauth_body_sizes_bounded(self):
+        headers = self.HEADERS.read_text(encoding="utf-8")
+        self.assertRegex(
+            headers,
+            r'(?m)^add_header\s+Cross-Origin-Resource-Policy\s+"same-origin"\s+always;',
+        )
+        hidden = [args for name, args, _ in parse(tokenize(PROXY_PARAMS.read_text(encoding="utf-8")))[0]
+                  if name == "proxy_hide_header"]
+        self.assertIn(["Cross-Origin-Resource-Policy"], hidden)
+
+        server = https_server()
+        locations = [(args, body) for name, args, body in server if name == "location"]
+        login_loc = next(body for args, body in locations if "forcepasswordreset" in " ".join(args))
+        logout_loc = next(body for args, body in locations if "logout(?:Page)?" in " ".join(args))
+        oneid_loc = next(body for args, body in locations if "/oneId" in " ".join(args))
+
+        self.assertEqual(directives(login_loc, "client_max_body_size"), [["16k"]])
+        self.assertEqual(directives(logout_loc, "client_max_body_size"), [["16k"]])
+        self.assertEqual(directives(logout_loc, "limit_req"), [],
+                         "logout must not share carlos_login rate-limit zones")
+        self.assertEqual(directives(logout_loc, "limit_conn"), [],
+                         "logout must not share carlos_login connection zones")
+        self.assertEqual(directives(oneid_loc, "client_max_body_size"), [["32k"]])
+
 
 if __name__ == "__main__":
     unittest.main()

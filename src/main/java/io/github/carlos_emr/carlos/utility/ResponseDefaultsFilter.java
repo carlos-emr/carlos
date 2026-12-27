@@ -370,6 +370,9 @@ public final class ResponseDefaultsFilter implements Filter {
 
         // Prevent MIME type sniffing (defense-in-depth for content-type handling)
         response.setHeader("X-Content-Type-Options", "nosniff");
+
+        // Block cross-origin/same-site sibling-subdomain no-cors reads of scripts and clinical responses
+        response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
     }
 
     /** The default Permissions-Policy: no camera, microphone or location anywhere. */

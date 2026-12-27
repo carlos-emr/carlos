@@ -160,7 +160,7 @@ public class LoginFilter implements Filter {
             new java.util.concurrent.atomic.AtomicReference<>();
 
     /** CXF authenticates writes to these endpoints and bounds the form body before binding it. */
-    private static final String[] OAUTH_ENDPOINTS = {"/ws/oauth", "/ws/services"};
+    private static final String[] OAUTH_ENDPOINTS = {"/ws/oauth", "/ws/oauth/", "/ws/services", "/ws/services/"};
 
     /** Configured context path captured from {@link jakarta.servlet.ServletContext} on init, if available. */
     private volatile String configuredContextPath;
@@ -256,7 +256,7 @@ public class LoginFilter implements Filter {
             "/EFormApCacheForPdfGenerationServlet",
             "/js/global.js",
             "/css/fontawesome-all.min.css",
-            "/loginResource",
+            "/loginResource/",
 		"/csrfguard",
 		"/mfa/",
 		// Heartbeat endpoint must be reachable without an active session so windows
@@ -336,7 +336,7 @@ public class LoginFilter implements Filter {
             "/schedule/workspace/poll",
             "/js/global.js",
             "/css/fontawesome-all.min.css",
-            "/loginResource",
+            "/loginResource/",
             // Heartbeat polling must not extend the inactivity timer, otherwise
             // background heartbeats would prevent legitimate session timeouts
             "/status/SessionHeartbeat"
@@ -740,7 +740,6 @@ public class LoginFilter implements Filter {
         for (String exemptUrl : exemptUrls) {
             String fullExempt = contextPath + exemptUrl;
             if (requestURI.equals(fullExempt)
-                    || requestURI.startsWith(fullExempt + "/")
                     || (exemptUrl.endsWith("/") && requestURI.startsWith(fullExempt))) {
                 return true;
             }
