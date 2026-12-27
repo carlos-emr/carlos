@@ -35,6 +35,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -130,8 +131,8 @@ public final class UniqueMedicationList {
         if (endDate == null) {
             // Do not infer an open-ended course from a planned, historical or stopped entry.
             if (past) return false;
-            return switch (StringUtils.defaultString(status)) {
-                case "New", "Suspended", "Aborted", "Completed", "Obsolete", "Nullified" -> false;
+            return switch (StringUtils.trimToEmpty(status).toUpperCase(Locale.ROOT)) {
+                case "NEW", "SUSPENDED", "ABORTED", "COMPLETED", "OBSOLETE", "NULLIFIED" -> false;
                 default -> true;
             };
         }

@@ -389,7 +389,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         Drug stopped = drug(3, "Synthetic stopped");
         stopped.setEndDate(null);
         when(dao.findByDemographicId(1001)).thenReturn(List.of(note, past, stopped));
-        for (String status : List.of("New", "Completed", "Aborted", "Suspended", "Obsolete", "Nullified")) {
+        for (String status : List.of("New", "Completed", "Aborted", "Suspended", "Obsolete", "Nullified", "completed", "SUSPENDED")) {
             stopped.setRxStatus(status);
             assertThat(new RxInformation().getCurrentMedication("1001")).as(status).isEmpty();
             assertThat(data.getActivePrescriptionsByPatient(1001)).as(status).isEmpty();
