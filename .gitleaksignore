@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 CARLOS Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Verified false positives from Gitleaks generic-api-key heuristic (no secret material):
 # 1. Rourke 2000 vaccine field identifier in test fixture JSON
 2d2fce49fa143e7eb5a706009cebe2bbc43fa3c9:src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeVisitRowIntegrationTest.java:generic-api-key:304
