@@ -173,7 +173,7 @@ public class DraftService {
     }
 
     /** Keeps excluded values and rows of an existing partial draft alongside new edits until replaced or saved/discarded. */
-    private static AnswerPatch preserveExcluded(Opening opening, Draft draft, AnswerPatch current) {
+    private AnswerPatch preserveExcluded(Opening opening, Draft draft, AnswerPatch current) throws FormRefusal {
         AnswerPatch existing = draft.patch();
         AnswerPatch usableBefore = usable(opening, draft, existing);
         var values = new LinkedHashMap<String, Answer>();
@@ -185,6 +185,12 @@ public class DraftService {
         existing.rows().forEach((group, list) -> {
             if (!usableBefore.rows().containsKey(group)) rows.put(group, list);
         });
+        // A group patch replaces all rows. The editor never received the excluded rows,
+        // so even matching row keys cannot establish which answers it meant to replace.
+        if (current.rows().keySet().stream().anyMatch(rows::containsKey)
+                || current.values().keySet().stream().anyMatch(opening.unavailable()::contains)) {
+            throw new FormRefusal(Code.CONFLICT, messages.engine(opening.language(), "refusal.draftOverlap"));
+        }
         rows.putAll(current.rows());
         return new AnswerPatch(values, rows);
     }

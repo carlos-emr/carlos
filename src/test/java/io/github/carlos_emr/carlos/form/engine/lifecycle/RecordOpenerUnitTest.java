@@ -902,6 +902,29 @@ class RecordOpenerUnitTest {
     }
 
     @Test
+    void shouldRefuseAutosave_whenAnEditedGroupWouldReplaceUnavailableRows() throws FormRefusal {
+        site.install("""
+                {"id": "fake-order", "pages": [{"items": [
+                  {"id": "note", "type": "text", "text": "FAKE note"},
+                  {"id": "drugs", "type": "group", "text": "FAKE drugs", "items": [
+                    {"id": "drug", "type": "string", "text": "FAKE drug"},
+                    {"id": "dose", "type": "string", "text": "FAKE dose"}]}]}]}
+                """);
+        var original = new AnswerPatch(values("note", "FAKE original"),
+                Map.of("drugs", List.of(row("new-1", "drug", "FAKE hidden", "dose", "one"))));
+        site.lifecycle.draft(site.user, site.session, site.open(FORM, "new").token(), original);
+        site.withoutPlace.add("drug");
+        var partial = site.open(FORM, "new");
+        assertThat(partial.draft().patch().rows()).isEmpty();
+        var edited = new AnswerPatch(values("note", "FAKE changed"), Map.of("drugs", List.of(row("new-1", "dose", "two"))));
+        assertThatThrownBy(() -> site.lifecycle.draft(site.user, site.session, partial.token(), edited))
+                .isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.CONFLICT))
+                .hasMessageContaining("draft").hasMessageNotContaining("FAKE hidden");
+        site.withoutPlace.clear();
+        assertThat(site.open(FORM, "new").draft().patch()).isEqualTo(original);
+    }
+
+    @Test
     void shouldKeepUnavailableAnswers_whenTheSameReleaseReopensAndCleansUpADraft() throws FormRefusal {
         site.install(WITH_ROWS);
         var patch = new AnswerPatch(values("note", "FAKE keep"), Map.of("drugs", List.of(row("new-1", "drug", "FAKE drug"))));
@@ -917,6 +940,8 @@ class RecordOpenerUnitTest {
         var blocked = site.open(FORM, "new");
         assertThat(blocked.draft().patch().isEmpty()).isTrue();
         assertThat(blocked.draft().notice()).contains("FAKE note", "FAKE drugs");
+        assertThatThrownBy(() -> draft(blocked.token(), "note", "FAKE unavailable replacement"))
+                .isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.CONFLICT));
         assertThat(site.lifecycle.draft(site.user, site.session, blocked.token(), AnswerPatch.NONE)).isTrue();
 
         site.withoutPlace.clear();
