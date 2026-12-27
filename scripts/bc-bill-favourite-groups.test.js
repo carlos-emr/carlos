@@ -280,6 +280,74 @@ test('shouldKeepATickedTrayCode_whenAServiceWithThatTrayCodeIsUnticked', () => {
   assert.deepEqual(billed(), ['T0100', '', '']);
 });
 
+test('shouldRemoveEachTrayChargeWithItsOwnFavourite_inAnyRowAndUntickOrder', () => {
+  for (const trayRow of [1, 2, 3]) {
+    for (const trayFirst of [true, false]) {
+      const { form, context, click, billed } = billForm(['00044', '00100', '00200', '00300']);
+      context.trayAssocCodes = [['00100', '00044']];
+      context.jsAssocCodes = [['00044', '250']];
+      // Leave the independently selected tray in place after clearing the rows before it.
+      const earlier = [2, 3].slice(0, trayRow - 1);
+      earlier.forEach(index => click(index, true));
+      click(0, true);
+      earlier.forEach(index => click(index, false));
+      const units = form['xml_other' + trayRow + '_unit'];
+      const diagnosis = form['xml_diagnostic_detail' + trayRow];
+      units.value = '2';
+      const independent = billed();
+      click(1, true);
+      const automatic = billed();
+      automatic[trayRow - 1] = '';
+      assert.deepEqual(automatic.filter(Boolean), ['00100', '00044']);
+
+      click(trayFirst ? 0 : 1, false);
+
+      assert.deepEqual(billed(), trayFirst ? automatic : independent);
+      assert.equal(units.value, trayFirst ? '' : '2');
+      assert.equal(diagnosis.value, trayFirst ? '' : '250');
+      click(trayFirst ? 1 : 0, false);
+      assert.deepEqual(billed(), ['', '', '']);
+      assert.equal(units.value, '');
+    }
+  }
+});
+
+test('shouldKeepASharedTrayUntilBothFavouritesAreUnticked_whenTheServiceWasTickedFirst', () => {
+  for (const trayFirst of [true, false]) {
+    const { context, click, billed } = billForm(['00044', '00100']);
+    context.trayAssocCodes = [['00100', '00044']];
+    click(1, true);
+    click(0, true);
+    assert.deepEqual(billed(), ['00100', '00044', '']);
+
+    click(trayFirst ? 0 : 1, false);
+    assert.deepEqual(billed(), [trayFirst ? '00100' : '', '00044', '']);
+    click(trayFirst ? 1 : 0, false);
+    assert.deepEqual(billed(), ['', '', '']);
+  }
+});
+
+test('shouldRemoveTheSeparateTrayCharge_whenTheServiceWasClearedAndTickedAgain', () => {
+  for (const byHand of [false, true]) {
+    const { form, context, click, edit, billed } = billForm(['00044', '00100']);
+    context.trayAssocCodes = [['00100', '00044']];
+    click(1, true);
+    click(0, true);
+    form.xml_other2_unit.value = '2';
+    if (byHand) edit(1, '');
+    else click(1, false);
+    click(1, true);
+    assert.deepEqual(billed(), ['00100', '00044', '00044']);
+    assert.equal(form.xml_other2_unit.value, '2');
+
+    click(0, false);
+    assert.deepEqual(billed(), ['00100', '', '00044']);
+    assert.equal(form.xml_other2_unit.value, '');
+    click(1, false);
+    assert.deepEqual(billed(), ['', '', '']);
+  }
+});
+
 test('shouldBillOneTrayUnit_whenReplacingAMultiUnitService', () => {
   const { form, context, click, billed } = billForm(['00100', '00200', '00300', '00400']);
   context.trayAssocCodes = [['00400', 'T0400']];
@@ -369,6 +437,21 @@ test('shouldKeepAFormerAutomaticTray_whenItsCodeWasReenteredByHand', () => {
   click(0, false);
   assert.deepEqual(billed(), ['', '00044', '']);
   assert.equal(form.xml_other2_unit.value, '3');
+});
+
+test('shouldRecogniseTheExistingFee_whenTheTypedTrayHasSurroundingSpaces', () => {
+  const { form, context, click, edit, billed } = billForm(['00044', '00100']);
+  context.trayAssocCodes = [['00100', '00044']];
+  edit(1, ' 00044 ');
+  form.xml_other1_unit.value = '2';
+  click(0, true);
+  assert.deepEqual(billed(), [' 00044 ', '', '']);
+  click(1, true);
+  click(1, false);
+  assert.deepEqual(billed(), [' 00044 ', '', '']);
+  assert.equal(form.xml_other1_unit.value, '2');
+  click(0, false);
+  assert.deepEqual(billed(), ['', '', '']);
 });
 
 test('shouldKeepTheReplacementFee_whenAnotherFavouriteUsesTheEditedTrayRow', () => {

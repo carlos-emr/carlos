@@ -619,8 +619,10 @@
 
 
         function codeEntered(svcCode) {
-            myform = document.forms[0];
-            return ((myform.xml_other1.value == svcCode) || (myform.xml_other2.value == svcCode) || (myform.xml_other3.value == svcCode))
+            var myform = document.forms[0];
+            // BillingCreateBilling2Action trims these codes before combining their units.
+            return myform.xml_other1.value.trim() === svcCode || myform.xml_other2.value.trim() === svcCode
+                    || myform.xml_other3.value.trim() === svcCode;
         }
 
         // Units belong to the previous code. A blank quantity bills one unit for a newly selected service or tray.
@@ -666,21 +668,35 @@
                             return;
                         }
                     }
-                    if (myform.xml_other1.value == svcCode) {
-                        setFavouriteCode(myform, 1, "");
-                        myform.xml_diagnostic_detail1.value = "";
-                    } else if (myform.xml_other2.value == svcCode) {
-                        setFavouriteCode(myform, 2, "");
-                        myform.xml_diagnostic_detail2.value = "";
-                    } else if (myform.xml_other3.value == svcCode) {
-                        setFavouriteCode(myform, 3, "");
-                        myform.xml_diagnostic_detail3.value = "";
-                    } else {
+                    var row = favouriteRowToRemove(myform, svcCode);
+                    if (!row) {
                         return;
                     }
+                    setFavouriteCode(myform, row, "");
+                    myform["xml_diagnostic_detail" + row].value = "";
                 }
                 updateTrayCode(myform, svcCode, box.checked);
             }
+        }
+
+        // A separately ticked tray can be in a later row than the same fee added by a service.
+        // If the box shared the automatic fee, leave it in place while the service needs it.
+        function favouriteRowToRemove(myform, svcCode) {
+            var automaticRow = 0;
+            var neededByService = false;
+            for (var row = 1; row <= 3; row++) {
+                var field = myform["xml_other" + row];
+                var entered = field.value.trim();
+                if (entered === svcCode) {
+                    if (field.dataset.favouriteTray !== svcCode) {
+                        return row;
+                    }
+                    automaticRow = row;
+                } else if (getAssocCode(entered, trayAssocCodes) === svcCode) {
+                    neededByService = true;
+                }
+            }
+            return neededByService ? 0 : automaticRow;
         }
 
         // A typed or prefilled fee can cover the service too. Only remove a fee we inserted
@@ -694,7 +710,6 @@
             var automatic = -1;
             var spare = 0;
             for (var i = 0; i < fields.length; i++) {
-                // BillingCreateBilling2Action trims the three codes before combining their units.
                 var entered = fields[i].value.trim();
                 if (entered == trayCode) {
                     if (fields[i].dataset.favouriteTray === trayCode) {
@@ -715,6 +730,11 @@
             if (adding && spare < 0) {
                 for (var row = 0; row < fields.length; row++) {
                     if (fields[row].value == "") {
+                        // A tray ticked while it shared a service's fee can outlast that service.
+                        // With a free row for the new service's fee, the old one belongs to its box.
+                        if (automatic >= 0) {
+                            delete fields[automatic].dataset.favouriteTray;
+                        }
                         setFavouriteCode(myform, row + 1, trayCode);
                         fields[row].dataset.favouriteTray = trayCode;
                         return;
