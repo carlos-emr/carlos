@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.webserv;
 
+import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.AppointmentTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.CalendarScheduleCodePairTransfer;
@@ -281,9 +282,32 @@ final class CompatibilityProbe {
                 .POST(HttpRequest.BodyPublishers.ofString(xml, ISO_8859_1));
         exchange("mixed-case-media-type", "uncaptured", latin, 200, LOGIN);
         assertThat(received).isEqualTo(List.of("42", "école"));
+        soapCharsetAliases(xml);
 
         var unsupported = request(LOGIN, LOGIN_ARGS, "published").setHeader("Content-Type", "TEXT/XML-OTHER");
         exchange("unsupported-media-type", "uncaptured", unsupported, 415, null);
+    }
+
+    // An HTTP charset alias can be illegal in an XML declaration. Parse the actual
+    // response bytes so a successful dispatch with an unreadable reply also fails.
+    private void soapCharsetAliases(String xml) throws Exception {
+        var result = new LoginResultTransfer();
+        result.setSecurityTokenKey("écho");
+        responseOverride = result;
+        try {
+            int index = 0;
+            for (String alias : List.of("\"ISO_8859-1:1987\"", "8859_1", "819")) {
+                var request = request(LOGIN, LOGIN_ARGS, "published").setHeader("Content-Type", "Text/Xml; charset=" + alias)
+                        .POST(HttpRequest.BodyPublishers.ofString(xml, ISO_8859_1));
+                byte[] bytes = exchange("charset-alias-" + ++index, "uncaptured", request, 200, LOGIN);
+                assertThat(received).as(alias).isEqualTo(List.of("42", "école"));
+                var reply = XmlUtils.createSecureDocumentBuilderFactory().newDocumentBuilder()
+                        .parse(new ByteArrayInputStream(bytes));
+                assertThat(reply.getElementsByTagName("securityTokenKey").item(0).getTextContent()).as(alias).isEqualTo("écho");
+            }
+        } finally {
+            responseOverride = null;
+        }
     }
 
     private void legacyArguments() throws Exception {

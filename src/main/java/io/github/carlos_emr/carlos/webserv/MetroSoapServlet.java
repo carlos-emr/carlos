@@ -1,8 +1,11 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.webserv;
 
-import io.github.carlos_emr.carlos.utility.xml.BoundedXmlInputFactory;
+import com.google.common.net.MediaType;
 import com.sun.xml.ws.transport.http.servlet.WSServletDelegate;
+import io.github.carlos_emr.carlos.utility.AsciiStrings;
+import io.github.carlos_emr.carlos.utility.xml.BoundedXmlInputFactory;
+import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletInputStream;
@@ -12,8 +15,6 @@ import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.xml.soap.MessageFactory;
 import jakarta.xml.soap.SOAPException;
-import io.github.carlos_emr.carlos.utility.AsciiStrings;
-import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 
@@ -22,13 +23,16 @@ import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /** Synchronous Metro transport for the published CARLOS SOAP 1.1 contracts. */
 public final class MetroSoapServlet extends HttpServlet {
+    private static final Pattern XML_ENCODING_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9._-]*");
     private final SoapEndpointSwitchInInterceptor endpoints = new SoapEndpointSwitchInInterceptor();
     private final LoopbackOnlyInInterceptor loopback = new LoopbackOnlyInInterceptor();
     private final SoapRequestGuardInInterceptor guard;
@@ -210,6 +214,25 @@ public final class MetroSoapServlet extends HttpServlet {
         }
     }
 
+    // Metro matches text/xml case-sensitively and uses the HTTP charset in the reply's
+    // XML declaration. Some HTTP aliases, such as 819, violate the XML 1.0 EncName grammar.
+    static String soapContentType(String value) {
+        int separator = value.indexOf(';');
+        String type = separator < 0 ? value : value.substring(0, separator);
+        if (!AsciiStrings.equalsIgnoreCase(type.trim(), "text/xml")) return value;
+        String normalized = "text/xml" + value.substring(type.length());
+        try {
+            var mime = MediaType.parse(normalized);
+            var charsets = mime.parameters().get("charset");
+            if (charsets.size() == 1 && !XML_ENCODING_NAME.matcher(charsets.getFirst()).matches()) {
+                return mime.withCharset(Charset.forName(charsets.getFirst())).toString();
+            }
+        } catch (IllegalArgumentException unsupported) {
+            // Leave malformed parameters and unknown charsets to Metro.
+        }
+        return normalized;
+    }
+
     private static HttpServletRequest replay(HttpServletRequest request, InputStream body) {
         return new HttpServletRequestWrapper(request) {
             private final ServletInputStream stream = new ServletInputStream() {
@@ -232,15 +255,10 @@ public final class MetroSoapServlet extends HttpServlet {
             };
             @Override public ServletInputStream getInputStream() { return stream; }
 
-            // Metro's SOAP 1.1 codec matches text/xml case-sensitively. HTTP media types
-            // are case-insensitive (RFC 9110 §8.3.1). Leave parameters and other types intact.
             @Override public String getHeader(String name) {
                 String value = super.getHeader(name);
                 if (value == null || !AsciiStrings.equalsIgnoreCase(name, "Content-Type")) return value;
-                int separator = value.indexOf(';');
-                String type = separator < 0 ? value : value.substring(0, separator);
-                return AsciiStrings.equalsIgnoreCase(type.trim(), "text/xml")
-                        ? "text/xml" + value.substring(type.length()) : value;
+                return soapContentType(value);
             }
         };
     }

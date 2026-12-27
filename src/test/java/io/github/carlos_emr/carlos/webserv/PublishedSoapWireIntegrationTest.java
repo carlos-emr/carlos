@@ -9,6 +9,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.ResponseSanitizationFilter;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
+import jakarta.activation.MimeType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.xml.soap.MessageFactory;
 import jakarta.xml.ws.handler.MessageContext;
@@ -101,6 +102,22 @@ class PublishedSoapWireIntegrationTest {
     @Test
     void shouldRejectInvalidRequestsBeforeDispatch() throws Exception {
         new MetroIngressChecks().verify();
+    }
+
+    @Test
+    void shouldChangeOnlyTheSoapCharsetWhenItsAliasIsInvalidInXml() throws Exception {
+        var mime = new MimeType(MetroSoapServlet.soapContentType(
+                "Text/Xml; action=\"\"; CHARSET=\"ISO_8859-1:1987\"; note=\"urn:test;charset=819\"; version=1"));
+        assertThat(mime.getBaseType()).isEqualTo("text/xml");
+        assertThat(mime.getParameter("charset")).isEqualToIgnoringCase("ISO-8859-1");
+        assertThat(mime.getParameter("action")).isEmpty();
+        assertThat(mime.getParameter("note")).isEqualTo("urn:test;charset=819");
+        assertThat(mime.getParameter("version")).isEqualTo("1");
+        for (String value : List.of("text/xml", "text/xml; charset=\"UTF-8\"", "text/xml; charset=latin1",
+                "text/xml; charset=999999", "text/xml; charset=\"unterminated", "text/xml; charset=819; charset=UTF-8",
+                "application/xml; charset=819")) {
+            assertThat(MetroSoapServlet.soapContentType(value)).isEqualTo(value);
+        }
     }
 
     @Test
