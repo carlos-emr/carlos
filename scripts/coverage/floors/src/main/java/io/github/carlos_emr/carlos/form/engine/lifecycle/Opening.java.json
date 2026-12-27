@@ -3,16 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/Opening.java",
   "kind": "floor",
   "floor": {
-    "lines": 96.42857142857143,
-    "instructions": 98.52289512555392,
+    "executableLines": 57,
+    "lines": 96.49122807017544,
+    "instructions": 98.5632183908046,
     "branches": 100.0,
-    "missedLines": [
-      124,
-      219
-    ],
-    "missedBranchLines": [],
-    "executableLines": 56,
-    "sourceBlob": "85128695f096b85ff38dfbc060421704743594db"
+    "sourceBlob": "26844f1190587dc937deedf3c1ba50de3b3f2de4"
   },
-  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+  "evidenceSha256": "8ebd2ab48861e6e56efc505efcf94ff38cb29a4e9a0fe7e9e4345ac8ddb38960"
 }
