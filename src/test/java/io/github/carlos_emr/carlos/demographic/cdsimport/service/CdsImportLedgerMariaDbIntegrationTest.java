@@ -1,16 +1,16 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- *
- * <p>This software is published under the GPL GNU General Public License. This program is free
- * software; you can redistribute it and/or modify it under the terms of the GNU General Public
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * <p>This software is published under the GNU Affero General Public License. This program is free
+ * software; you can redistribute it and/or modify it under the terms of the GNU Affero General Public
  * License as published by the Free Software Foundation; either version 3 of the License, or (at
  * your option) any later version.
  *
  * <p>This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
  * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * <p>You should have received a copy of the GNU General Public License along with this program; if
+ * <p>You should have received a copy of the GNU Affero General Public License along with this program; if
  * not, write to the Free Software Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
  * 02111-1307, USA.
  *
@@ -941,7 +941,7 @@ class CdsImportLedgerMariaDbIntegrationTest {
         ledger.seal(id, C, 1, 2);
         long originalEpoch = ledger.acquire(id);
         Job job = new Job(id, originalEpoch, "patient", first, second, ++target);
-        var physical = new io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource();
+        var physical = new io.github.carlos_emr.carlos.utility.CarlosDataSource();
         physical.setDriverClassName("org.mariadb.jdbc.Driver");
         physical.setUrl(jdbc.getProperty("jdbcUrl"));
         physical.setUsername(jdbc.getProperty("jdbcUser"));
@@ -1839,7 +1839,7 @@ class CdsImportLedgerMariaDbIntegrationTest {
     }
 
     static long fixtureResumeClaim(String id, Properties jdbc) throws Exception {
-        var physical = new io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource();
+        var physical = new io.github.carlos_emr.carlos.utility.CarlosDataSource();
         physical.setDriverClassName("org.mariadb.jdbc.Driver");
         physical.setUrl(jdbc.getProperty("jdbcUrl"));
         physical.setUsername(jdbc.getProperty("jdbcUser"));

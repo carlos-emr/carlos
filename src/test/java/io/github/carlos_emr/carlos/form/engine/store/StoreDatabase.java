@@ -25,6 +25,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.form.engine.FormJpa;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URISyntaxException;
@@ -43,7 +44,6 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Supplier;
 import javax.sql.DataSource;
-import org.apache.commons.dbcp2.BasicDataSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -69,7 +69,7 @@ public final class StoreDatabase implements AutoCloseable {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     final String mode;
-    final BasicDataSource pool = new BasicDataSource();
+    final CarlosDataSource pool = new CarlosDataSource();
     final FormJpa jpa;
     final PlatformTransactionManager manager;
     final TransactionTemplate transaction;

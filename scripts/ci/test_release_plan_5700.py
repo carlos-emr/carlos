@@ -121,10 +121,11 @@ class RequiredExecutionsTest(unittest.TestCase):
                                                           contract.REQUIRED_CASES.get(family, set()), selectors),
                                     'Required native cases omitted from Maven selection: ' + family)
 
-        schedule = 'ScheduleSyncMariaDbIntegrationTest'
-        route = checks['java-all']['routedSkips']['io.github.carlos_emr.carlos.managers.' + schedule]
-        self.assertEqual(route['check'], 'java-native-generated')
-        self.assertEqual({case['name'] for case in route['cases']}, contract.REQUIRED_CASES[schedule])
+        for family in ('ScheduleSyncMariaDbIntegrationTest', 'AuditLogPurgeMariaDbIntegrationTest'):
+            with self.subTest(family=family):
+                route = checks['java-all']['routedSkips']['io.github.carlos_emr.carlos.managers.' + family]
+                self.assertEqual(route['check'], 'java-native-generated')
+                self.assertEqual({case['name'] for case in route['cases']}, contract.REQUIRED_CASES[family])
 
     def test_method_selections_must_cover_the_named_contract(self):
         family = 'DrugDaoIntegrationTest'
@@ -156,7 +157,7 @@ class RequiredExecutionsTest(unittest.TestCase):
         self.assertEqual(source['check'], 'java-native-generated')
         parameterized = [case for case in source['cases'] if case['name'].endswith('(boolean)')]
         self.assertEqual(len(parameterized), 23)
-        self.assertEqual(checks['java-native-generated']['requiredFamilies']['JdbcConnectorMariaDbIntegrationTest'], 47)
+        self.assertEqual(checks['java-native-generated']['requiredFamilies']['JdbcConnectorMariaDbIntegrationTest'], 49)
         for case in parameterized:
             name = case['name']
             with self.subTest(case=name):
@@ -166,7 +167,9 @@ class RequiredExecutionsTest(unittest.TestCase):
         # A plain @Test runs once natively under its own name, so it routes without destinations.
         plain = [case for case in source['cases'] if case not in parameterized]
         self.assertEqual([(case.get('container', ''), case['name']) for case in plain],
-                         [('', 'shouldConnectAndApplyConnectorJYesNo_forLegacyBooleanOptions')])
+                         [('', 'shouldDiscardUnreadStreamingRows_whenStatementOrLeaseClosesFirst'),
+                          ('', 'shouldReplaceTheSession_whenServerIdleTimeoutExpiresDuringTheLease'),
+                          ('', 'shouldConnectAndApplyConnectorJYesNo_forLegacyBooleanOptions')])
         self.assertTrue(all('destinations' not in case for case in plain))
         self.assertIn('JdbcConnectorMariaDbIntegrationTest', ' '.join(checks['java-native-generated']['command']))
 

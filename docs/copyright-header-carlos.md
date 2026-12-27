@@ -2,7 +2,12 @@
 
 ## For New Files
 
-Use this header for **new files** created as part of the CARLOS project:
+Check [NOTICE.md](../NOTICE.md#licence-of-each-file) and the applicable `REUSE.toml` for the
+component licence. The new JDBC connection factories, checkout logic, HikariCP bridge and
+generated forwarding classes use `AGPL-3.0-or-later`. The inherited `CarlosDataSource` keeps
+its St. Michael's Hospital notice and `GPL-3.0-or-later` licence.
+
+The following header applies to new files under `GPL-3.0-or-later`.
 
 ```java
 /**
@@ -40,7 +45,8 @@ holder in two lines and is what most files added since 2026 use:
  */
 ```
 
-Both forms are equivalent for new CARLOS files; pick one per file and do not mix them. The
+For new CARLOS files under the AGPL, use `SPDX-License-Identifier: AGPL-3.0-or-later` in the
+short form. Choose one header per file. The
 short form is **only** for files CARLOS created. A file inherited from OSCAR or OpenO keeps its
 original notice in full (see below), and a short form must never replace an existing header.
 
@@ -118,7 +124,7 @@ When making **functional changes** (not just namespace changes) to existing file
 
 ## Guidelines
 
-1. **New files**: Use the CARLOS header (GPL-3.0-or-later by default)
+1. **New files** use the CARLOS header for the component licence listed in `NOTICE.md`.
 2. **Modified files**: Preserve copyright AND GPL version, update "written for", add modification notice
 3. **Namespace-only changes**: Do NOT add modification notices (documented in NOTICE.md)
 4. **Never remove**: Existing copyright notices (GPL requirement)
