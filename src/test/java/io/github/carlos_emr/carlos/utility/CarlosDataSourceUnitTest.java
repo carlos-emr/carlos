@@ -1666,6 +1666,7 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
             doThrow(failure).when(driver.get()).abort(any());
 
             assertThatThrownBy(() -> lease.abort(Runnable::run)).isSameAs(failure);
+            assertThat(pool.getDiscardFailureCount()).isOne();
             assertThat(lease.isClosed()).isTrue();
             assertThat(pool.getNumActive()).isZero();
             assertThat(CarlosDataSource.isConnectionTracked(lease)).isFalse();
@@ -3154,6 +3155,7 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
                     assertThatThrownBy(() -> pool.invalidateConnection(lease)).isSameAs(evictionFailure);
                 }
                 assertThatThrownBy(lease::close).isSameAs(evictionFailure);
+                assertThat(pool.getDiscardFailureCount()).isEqualTo(abort ? 3 : 2);
                 assertThat(pool.getNumActive()).isOne();
                 assertThat(CarlosDataSource.isConnectionTracked(lease)).isTrue();
             } finally {

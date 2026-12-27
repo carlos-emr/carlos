@@ -1455,6 +1455,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                 CarlosHikariPoolBridge.evict(ownerPool.hikariDataSource.get(), pooledConnection);
             } catch (RuntimeException | Error failure) {
                 // Preserve the caller's ability to abort when invalidation failed.
+                ownerPool.discardFailures.incrementAndGet();
                 discardOnly = true;
                 releaseForRecovery(failure);
                 throw failure;
@@ -1483,6 +1484,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                     target.abort(Runnable::run);
                 }
             } catch (SQLException | RuntimeException | Error failure) {
+                ownerPool.discardFailures.incrementAndGet();
                 if (isDelegateClosedAfterFailure(target, failure)) {
                     untrackAfterClose();
                 } else {
@@ -1543,6 +1545,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                     return true;
                 }
             } catch (RuntimeException | Error evictionFailure) {
+                ownerPool.discardFailures.incrementAndGet();
                 discardOnly = true;
                 if (failure != evictionFailure) {
                     failure.addSuppressed(evictionFailure);
@@ -1555,6 +1558,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                     pooledConnection.abort(Runnable::run);
                     return true;
                 } catch (SQLException | RuntimeException | Error abortFailure) {
+                    ownerPool.discardFailures.incrementAndGet();
                     discardOnly = true;
                     if (failure != abortFailure) {
                         failure.addSuppressed(abortFailure);
@@ -1584,7 +1588,6 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             synchronized (closeLock) {
                 claimed.set(false);
                 if (ownerPool != null) {
-                    ownerPool.discardFailures.incrementAndGet();
                     ownerPool.retryShutdown();
                 }
                 if (closeRequested) {
@@ -1726,6 +1729,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                     CarlosHikariPoolBridge.tryEvict(ownerPool.hikariDataSource.get(), pooledConnection);
                 }
             } catch (SQLException | RuntimeException | Error failure) {
+                if (ownerPool != null) ownerPool.discardFailures.incrementAndGet();
                 if (isDelegateClosedAfterFailure(target, failure) || discardAfterFailure(failure)) {
                     untrackAfterClose();
                 } else {
