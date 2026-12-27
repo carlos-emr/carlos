@@ -75,7 +75,7 @@ public final class CanadianIdentifierSystems {
         String suffix = switch (type == null ? "" : type.trim().toUpperCase(Locale.ROOT)) {
             case "MINC" -> "minc";
             case "CPSO" -> "on-license-physician";
-            case "CNO" -> "on-license-nurse";
+            case "CNO", "CNORN", "CNORPN", "CNORNP" -> "on-license-nurse";
             case "CPSBC" -> "bc-license-physician";
             case "MSP" -> "bc-provider-msp";
             case "CPSA" -> "ab-license-physician";

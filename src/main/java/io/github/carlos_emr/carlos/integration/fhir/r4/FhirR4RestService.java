@@ -74,6 +74,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.hl7.fhir.r4.model.Appointment;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.Communication;
@@ -432,7 +433,8 @@ public class FhirR4RestService {
                 DocumentCursor cursor = resolveDocumentCursor(principal, resourceType, safeParams);
                 int count = cursor == null ? parseBoundedInt(safeParams.get("_count"), DEFAULT_COUNT, 1, MAX_COUNT)
                         : cursor.count();
-                int offset = cursor == null ? parseBoundedInt(safeParams.get("_offset"), 0, 0, 10_000)
+                boolean providerDirectory = "Practitioner".equals(resourceType) || "PractitionerRole".equals(resourceType);
+                int offset = cursor == null ? parseSearchOffset(safeParams.get("_offset"), providerDirectory)
                         : cursor.remainingOffset();
 
                 SearchPage searchPage = switch (resourceType) {
@@ -493,7 +495,7 @@ public class FhirR4RestService {
                     if (!postSearch) {
                         bundle.addLink().setRelation("next")
                                 .setUrl(buildSearchLink(base, resourceType, safeParams, count, nextOffset));
-                    } else if ("Practitioner".equals(resourceType) || "PractitionerRole".equals(resourceType)) {
+                    } else if (providerDirectory) {
                         // Only an unfiltered directory can have multiple matches. Never copy form values into links.
                         bundle.addLink().setRelation("next")
                                 .setUrl(buildSearchLink(base, resourceType, Map.of(), count, nextOffset));
@@ -1608,7 +1610,8 @@ public class FhirR4RestService {
     private SearchPage providerPage(List<Provider> providers, boolean roles, int offset, int count) {
         int start = Math.min(offset, providers.size());
         List<Resource> entries = new ArrayList<>();
-        for (Provider provider : providers.subList(start, Math.min(start + count, providers.size()))) {
+        int end = start + Math.min(count, providers.size() - start);
+        for (Provider provider : providers.subList(start, end)) {
             entries.add(roles ? ClinicalResourceMapper.toFhirPractitionerRole(provider)
                     : ClinicalResourceMapper.toFhirPractitioner(provider, policy.isOntario()));
         }
@@ -2054,6 +2057,14 @@ public class FhirR4RestService {
         } catch (NumberFormatException ignored) {
             return -1;
         }
+    }
+
+    private static int parseSearchOffset(String raw, boolean providerDirectory) {
+        if (providerDirectory) {
+            // The directory is paged in memory. Accept every offset its next links can emit.
+            return Math.max(0, NumberUtils.toInt(Objects.toString(raw, "").trim()));
+        }
+        return parseBoundedInt(raw, 0, 0, 10_000);
     }
 
     private static int parseBoundedInt(String raw, int fallback, int min, int max) {

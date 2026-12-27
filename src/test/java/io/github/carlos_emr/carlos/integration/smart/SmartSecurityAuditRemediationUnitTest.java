@@ -1141,6 +1141,56 @@ class SmartSecurityAuditRemediationUnitTest {
     }
 
     @Test
+    void shouldMapNursingLicences_whenUsingOntarioLookupCodes() {
+        Provider nurse = buildProvider("999997", "1", "FAKE-Nurse");
+        nurse.setPractitionerNo("FAKE-12345");
+        for (String type : List.of("CNORN", "CNORPN", "CNORNP")) {
+            nurse.setPractitionerNoType(type);
+            var practitioner = ClinicalResourceMapper.toFhirPractitioner(nurse, true);
+            assertThat(practitioner.getIdentifier()).as(type).singleElement().satisfies(identifier -> {
+                assertThat(identifier.getSystem())
+                        .isEqualTo("https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-license-nurse");
+                assertThat(identifier.getValue()).isEqualTo("FAKE-12345");
+            });
+        }
+    }
+
+    @Test
+    void shouldAdvancePastTenThousand_whenPagingLargeProviderDirectories() {
+        ProviderDao providers = mock(ProviderDao.class);
+        List<Provider> directory = new ArrayList<>();
+        for (int i = 100_000; i <= 110_020; i++) {
+            directory.add(buildProvider(String.valueOf(i), "1", "FAKE-Provider"));
+        }
+        when(providers.getActiveProviders(true)).thenReturn(directory);
+        SecurityInfoManager sec = mock(SecurityInfoManager.class);
+        when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
+        FhirR4RestService rest = new FhirR4RestService(
+                new FhirR4ResourcePolicy(new SmartFeatureAvailability(() -> "BC")),
+                mock(DemographicDao.class), providers, mock(DocumentDao.class), mock(CtlDocumentDao.class),
+                mock(ClinicDAO.class), sec, null);
+        var user = new SmartAuthorizationService.SmartPrincipal(
+                "g-user", CLIENT_ID, "999998", 42, 1001, null, null,
+                "user/Practitioner.rs user/PractitionerRole.rs", null, SmartLaunchContext.AUTH_METHOD_NATIVE_MFA);
+        for (String type : List.of("Practitioner", "PractitionerRole")) {
+            Bundle page = rest.searchResources(user, type, Map.of("_count", "20", "_offset", "10000"),
+                    BASE_FHIR_URL, "directory-post", true);
+            assertThat(page.getTotal()).isEqualTo(10_021);
+            assertThat(page.getLink("next").getUrl())
+                    .isEqualTo(BASE_FHIR_URL + "/" + type + "?_count=20&_offset=10020");
+            Bundle last = rest.searchResources(user, type, Map.of("_count", "20", "_offset", "10020"),
+                    BASE_FHIR_URL, "directory-next");
+            assertThat(last.getEntry()).extracting(e -> e.getResource().getIdElement().getIdPart())
+                    .containsExactly("Practitioner".equals(type) ? "110020" : "pr-110020");
+            assertThat(last.getLink("next")).isNull();
+            Bundle beyond = rest.searchResources(user, type, Map.of("_offset", "2147483647"),
+                    BASE_FHIR_URL, "directory-beyond");
+            assertThat(beyond.getEntry()).isEmpty();
+            assertThat(beyond.getLink("next")).isNull();
+        }
+    }
+
+    @Test
     void shouldPageOnlyPermittedProviders_whenSearchingPractitionersAndRoles() {
         ProviderDao providers = mock(ProviderDao.class);
         Provider self = buildProvider("999998", "1", "FAKE-Self");
