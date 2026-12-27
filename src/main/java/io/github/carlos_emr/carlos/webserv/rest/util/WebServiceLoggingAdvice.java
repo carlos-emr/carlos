@@ -39,9 +39,11 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.webserv.rest.RestApplication;
 import io.github.carlos_emr.carlos.webserv.rest.RestRequestContext;
 import io.github.carlos_emr.carlos.webserv.rest.RestRequestFilter;
+import io.github.carlos_emr.carlos.webserv.rest.RestServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.lang.reflect.Method;
+import java.util.Set;
 import org.aopalliance.intercept.MethodInvocation;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
@@ -72,6 +74,9 @@ import org.springframework.stereotype.Component;
 public class WebServiceLoggingAdvice extends ServiceBoundaryAdvisor {
 
     private static final String REST_PACKAGE = "io.github.carlos_emr.carlos.webserv.rest";
+    // These infrastructure classes establish the request boundary around the audited resource call.
+    private static final Set<Class<?>> REST_INFRASTRUCTURE = Set.of(
+            RestApplication.class, RestRequestFilter.class, RestRequestContext.class, RestServlet.class);
     private static Logger logger = MiscUtils.getLogger();
 
     /** Audit provider for a call with no authenticated caller. */
@@ -85,7 +90,7 @@ public class WebServiceLoggingAdvice extends ServiceBoundaryAdvisor {
         // The matcher follows interfaces across packages. Filters run before the request is bound.
         return isPublicAndDeclaredBy(method, targetClass,
                 type -> !type.isMemberClass() && REST_PACKAGE.equals(type.getPackageName())
-                        && type != RestApplication.class && type != RestRequestFilter.class);
+                        && !REST_INFRASTRUCTURE.contains(type));
     }
 
     private String getServiceCallDescription(MethodInvocation invocation) {
