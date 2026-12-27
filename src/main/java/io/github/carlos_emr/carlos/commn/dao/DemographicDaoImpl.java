@@ -2463,6 +2463,22 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
                 .getResultList();
     }
 
+    @Override
+    public List<Demographic> findOntarioHealthCardCandidates(String digits) {
+        if (digits == null || !digits.matches("[0-9]{10}")) {
+            return List.of();
+        }
+        // Legacy Ontario rows may include separators or a trailing version code in hin.
+        return entityManager().createQuery("""
+                FROM Demographic d
+                WHERE upper(trim(d.hcType)) = 'ON'
+                  AND cast(function('regexp_replace', d.hin, '[^0-9]', '') as String) = :digits
+                ORDER BY d.demographicNo
+                """, Demographic.class)
+                .setParameter("digits", digits)
+                .getResultList();
+    }
+
     @SuppressWarnings("unchecked")
     @Override
     public List<Demographic> getDemographicWithLastFirstDOB(String lastname, String firstname, String year_of_birth,

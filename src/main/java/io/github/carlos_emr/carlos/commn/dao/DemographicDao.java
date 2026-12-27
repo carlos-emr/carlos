@@ -482,6 +482,9 @@ public interface DemographicDao {
     /** Finds all candidate charts for an alphanumeric HIN, regardless of stored formatting or issuer. */
     List<Demographic> searchByNormalizedHealthCard(String hin);
 
+    /** Finds Ontario candidates by ten digits. Callers must validate the stored format and version code. */
+    List<Demographic> findOntarioHealthCardCandidates(String digits);
+
     public Demographic getDemographicByNamePhoneEmail(String firstName, String lastName, String hPhone, String wPhone,
                                                       String email);
 

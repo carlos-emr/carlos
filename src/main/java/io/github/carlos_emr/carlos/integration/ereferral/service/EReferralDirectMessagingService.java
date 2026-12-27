@@ -500,12 +500,11 @@ public class EReferralDirectMessagingService {
             LocalDateTime now) {
         ServiceRequest sr = requireFirstResource(bundle, ServiceRequest.class, ERR_MISSING_SR);
         rejectRevokedOrErrorServiceRequestStatus(sr);
-        Patient patient = requireFirstResource(bundle, Patient.class, "MISSING_PATIENT");
-        String ontarioHcn = validateAndExtractOntarioPatientHcn(patient);
+        ReferralPatient patient = resolveReferralPatient(bundle, sr, true);
 
         String srId = requireBoundedResourceId(sr, ERR_MISSING_SR_ID);
         String workflowKind = detectWorkflowKind(sr);
-        Integer targetDemo = resolveAndAuthorizeAddPatient(patient, sr, ontarioHcn, caller, eventCode, corr);
+        Integer targetDemo = resolveAndAuthorizeAddPatient(patient, caller, eventCode, corr);
 
         Optional<EReferralRequest> existingOpt = requestDao.findByFhirServiceRequestId(srId);
         if (existingOpt.isPresent()) {
@@ -1149,47 +1148,68 @@ public class EReferralDirectMessagingService {
         }
     }
 
-    private void verifyReferralPatient(Bundle bundle, ServiceRequest sr, Integer expectedDemographicNo) {
-        // The subject can identify a patient even when the sender omits the Patient entry.
-        Integer subjectDemo = extractSubjectPatientId(sr);
-        if (subjectDemo != null && !subjectDemo.equals(expectedDemographicNo)) {
-            throw new EReferralMessageValidationException(
-                    422, "invariant", "PATIENT_SUBJECT_MISMATCH",
-                    "ServiceRequest.subject does not match the referral patient");
+    private record ReferralPatient(Integer demographicNo, String hcn) {
+        @Override
+        public String toString() {
+            return "ReferralPatient[redacted]";
         }
-        if (expectedDemographicNo == null || expectedDemographicNo <= 0) {
-            return;
-        }
-        for (Bundle.BundleEntryComponent entry : bundle.getEntry()) {
-            if (entry.getResource() instanceof Patient bundledPatient) {
-                Integer explicitId = extractNumericPatientId(bundledPatient);
-                if (explicitId != null && !explicitId.equals(expectedDemographicNo)) {
-                    throw new EReferralMessageValidationException(
-                            422, "invariant", "PATIENT_SUBJECT_MISMATCH",
-                            "Bundled Patient does not match target ServiceRequest patient");
+    }
+
+    private static EReferralMessageValidationException subjectMismatch() {
+        return new EReferralMessageValidationException(
+                422, "invariant", "PATIENT_SUBJECT_MISMATCH", "ServiceRequest.subject does not match the referral patient");
+    }
+
+    // We persist the entire message on one chart. Never pick a patient by entry order.
+    private static ReferralPatient resolveReferralPatient(Bundle bundle, ServiceRequest sr, boolean adding) {
+        Patient patient = null;
+        String fullUrl = null;
+        for (var entry : bundle.getEntry()) {
+            if (entry.getResource() instanceof Patient candidate) {
+                if (patient != null) {
+                    throw subjectMismatch();
                 }
-                for (Identifier id : bundledPatient.getIdentifier()) {
-                    if (EReferralEventCode.ONTARIO_HCN_SYSTEM.equals(id.getSystem())
-                            && id.getValue() != null && !id.getValue().isBlank()) {
-                        String normalizedHcn = validateAndExtractOntarioPatientHcn(bundledPatient);
-                        verifyExplicitDemographicMatchesHcn(expectedDemographicNo, normalizedHcn);
-                        break;
-                    }
-                }
+                patient = candidate;
+                fullUrl = entry.getFullUrl();
             }
         }
-    }
-
-    private static Integer extractNumericPatientId(Patient patient) {
-        return parsePatientNumber(extractResourceId(patient));
-    }
-
-    private static Integer extractSubjectPatientId(ServiceRequest sr) {
-        if (sr == null || !sr.hasSubject() || !sr.getSubject().hasReference()) {
-            return null;
+        if (adding && patient == null) {
+            throw new EReferralMessageValidationException(422, ISSUE_REQUIRED, "MISSING_PATIENT",
+                    "Required resource Patient missing from message Bundle");
         }
-        IdType reference = new IdType(sr.getSubject().getReference().trim());
-        return "Patient".equals(reference.getResourceType()) ? parsePatientNumber(reference.getIdPart()) : null;
+
+        String id = extractResourceId(patient);
+        Integer demographicNo = parsePatientNumber(id);
+        if (sr.hasSubject() && sr.getSubject().hasReference()) {
+            String raw = sr.getSubject().getReference().trim();
+            IdType reference = new IdType(raw);
+            Integer subjectNo = "Patient".equals(reference.getResourceType())
+                    ? parsePatientNumber(reference.getIdPart()) : null;
+            if (subjectNo != null) {
+                if (demographicNo != null && !demographicNo.equals(subjectNo)) {
+                    throw subjectMismatch();
+                }
+                demographicNo = subjectNo;
+            } else if (!raw.equals(fullUrl) && (id == null || !raw.equals("Patient/" + id))) {
+                throw subjectMismatch();
+            }
+        }
+        String hcn = patient == null ? null : extractOntarioHcn(patient);
+        if (hcn == null && (adding || (patient != null && demographicNo == null))) {
+            throw new EReferralMessageValidationException(
+                    422, ISSUE_REQUIRED, "MISSING_ONTARIO_HCN", "Patient must include an Ontario HCN identifier");
+        }
+        return new ReferralPatient(demographicNo, hcn);
+    }
+
+    private void verifyReferralPatient(Bundle bundle, ServiceRequest sr, Integer expectedDemographicNo) {
+        ReferralPatient patient = resolveReferralPatient(bundle, sr, false);
+        if (patient.demographicNo() != null && !patient.demographicNo().equals(expectedDemographicNo)) {
+            throw subjectMismatch();
+        }
+        if (patient.hcn() != null && expectedDemographicNo != null && expectedDemographicNo > 0) {
+            verifyExplicitDemographicMatchesHcn(expectedDemographicNo, patient.hcn());
+        }
     }
 
     private static Integer parsePatientNumber(String id) {
@@ -1304,7 +1324,8 @@ public class EReferralDirectMessagingService {
         return ONTARIO_HCN_PATTERN.matcher(compacted).matches() ? compacted.substring(0, 10) : null;
     }
 
-    private static String validateAndExtractOntarioPatientHcn(Patient patient) {
+    private static String extractOntarioHcn(Patient patient) {
+        String found = null;
         for (Identifier id : patient.getIdentifier()) {
             if (EReferralEventCode.ONTARIO_HCN_SYSTEM.equals(id.getSystem())
                     && id.getValue() != null && !id.getValue().isBlank()) {
@@ -1314,12 +1335,13 @@ public class EReferralDirectMessagingService {
                             422, "value", "INVALID_ONTARIO_HCN",
                             "Patient Ontario HCN must contain 10 digits with optional 2-letter version code");
                 }
-                return hcn;
+                if (found != null && !found.equals(hcn)) {
+                    throw subjectMismatch();
+                }
+                found = hcn;
             }
         }
-        throw new EReferralMessageValidationException(
-                422, ISSUE_REQUIRED, "MISSING_ONTARIO_HCN",
-                "Patient must include an Ontario HCN identifier");
+        return found;
     }
 
     private static <T extends Resource> T requireFirstResource(
@@ -1437,20 +1459,12 @@ public class EReferralDirectMessagingService {
      * confirm Ontario HCNs across charts, and ensures fallback contexts always cross-check HCN.
      */
     private Integer resolveAndAuthorizeAddPatient(
-            Patient patient,
-            ServiceRequest sr,
-            String ontarioHcn,
+            ReferralPatient patient,
             CallerAuthorization caller,
             EReferralEventCode eventCode,
             String corr) {
-        Integer explicitPatientDemo = extractNumericPatientId(patient);
-        Integer subjectRefDemo = extractSubjectPatientId(sr);
-        if (explicitPatientDemo != null && subjectRefDemo != null && !explicitPatientDemo.equals(subjectRefDemo)) {
-            throw new EReferralMessageValidationException(
-                    422, "invariant", "PATIENT_SUBJECT_MISMATCH",
-                    "ServiceRequest.subject does not match bundle Patient");
-        }
-        Integer chosenExplicit = explicitPatientDemo != null ? explicitPatientDemo : subjectRefDemo;
+        Integer chosenExplicit = patient.demographicNo();
+        String ontarioHcn = patient.hcn();
 
         // 1. patient/* tokens are strictly bound to their launch patient: authorize first and never
         // run clinic-wide HCN lookups or probe other numeric patient IDs.
@@ -1477,15 +1491,15 @@ public class EReferralDirectMessagingService {
 
         // 3. Non-numeric bundle Patient (e.g. urn:uuid:...): match Ontario non-merged charts
         // filtered to authorized patients so HCN lookup never leaks unauthorized charts.
-        if (demographicDao != null && ontarioHcn != null && !ontarioHcn.isBlank()) {
-            List<Demographic> matches = demographicDao.searchByHealthCard(ontarioHcn);
+        if (demographicDao != null) {
+            List<Demographic> matches = demographicDao.findOntarioHealthCardCandidates(ontarioHcn);
             List<Demographic> eligible = new ArrayList<>();
             if (matches != null) {
                 for (Demographic candidate : matches) {
                     if (candidate == null || candidate.getDemographicNo() == null || candidate.getDemographicNo() <= 0) {
                         continue;
                     }
-                    if (!isOntarioHealthCardRecord(candidate)
+                    if (!isOntarioHealthCardRecord(candidate) || !ontarioHcn.equals(normalizeOntarioHcn(candidate.getHin()))
                             || SmartPrivileges.isMergedChart(demographicMergedDao, candidate)) {
                         continue;
                     }

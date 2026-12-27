@@ -625,7 +625,7 @@ class Pr7562SecurityRemediationUnitTest {
         // HIGH-4: defaultDemographicNo fallback verified against stored patient HCN (mismatch -> 422).
         String wrongHcnJson = buildServiceRequestJson(EReferralEventCode.ADD_SERVICE_REQUEST,
                 "FAKE-sr-hcnmis", ServiceRequest.ServiceRequestStatus.ACTIVE, null, "8887776666");
-        when(demoDao.searchByHealthCard("8887776666")).thenReturn(List.of());
+        when(demoDao.findOntarioHealthCardCandidates("8887776666")).thenReturn(List.of());
         assertThatThrownBy(() -> svc.processInboundMessage(wrongHcnJson, CLIENT_ID, "999998", 1001, "corr-hcnmis"))
                 .isInstanceOf(EReferralMessageValidationException.class)
                 .satisfies(ex -> assertThat(((EReferralMessageValidationException) ex).getHttpStatus()).isEqualTo(422));

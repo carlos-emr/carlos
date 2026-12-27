@@ -635,6 +635,25 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
 
         @Test
         @Tag("search")
+        void shouldFindAllOntarioCandidates_whenStoredCardsIncludeSeparatorsOrVersionCodes() {
+            demo1.setHin(uniquePrefix);
+            demo2.setHin(uniquePrefix.substring(0, 4) + "-" + uniquePrefix.substring(4) + " AB");
+            demo2.setHcType("on");
+            demo3.setHin(uniquePrefix);
+            for (Demographic patient : List.of(demo1, demo2, demo3)) {
+                demographicDao.save(patient);
+            }
+            hibernateTemplate.flush();
+
+            assertThat(demographicDao.findOntarioHealthCardCandidates(uniquePrefix))
+                    .extracting(Demographic::getDemographicNo)
+                    .containsExactlyInAnyOrder(demo1.getDemographicNo(), demo2.getDemographicNo());
+            assertThat(demographicDao.findOntarioHealthCardCandidates(null)).isEmpty();
+            assertThat(demographicDao.findOntarioHealthCardCandidates("invalid")).isEmpty();
+        }
+
+        @Test
+        @Tag("search")
         @DisplayName("should search demographics by name pattern")
         void shouldSearchDemographics_byNamePattern() {
             // When

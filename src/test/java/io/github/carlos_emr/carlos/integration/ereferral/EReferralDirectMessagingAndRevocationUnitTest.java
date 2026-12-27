@@ -122,6 +122,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     private io.github.carlos_emr.carlos.managers.SecurityInfoManager securityInfoManager;
     private EReferralRevocationService revocationService;
     private EReferralDirectMessagingService messagingService;
+    private DemographicDao demographics;
     private Demographic chart;
 
     @BeforeEach
@@ -240,9 +241,95 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         chart.setDemographicNo(1001);
         chart.setHcType("ON");
         chart.setHin(CANARY_HIN);
-        DemographicDao demographics = mock(DemographicDao.class);
+        demographics = mock(DemographicDao.class);
         when(demographics.getDemographicById(1001)).thenReturn(chart);
         messagingService.setDemographicDao(demographics);
+    }
+
+    private static Bundle addMessage(Patient patient) {
+        return EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.ADD_SERVICE_REQUEST, "mh-add",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                buildFakeServiceRequest("fake-sr", "eReferral"), patient, List.of());
+    }
+
+    private void submit(Bundle bundle) {
+        var user = new SmartAuthorizationService.SmartPrincipal(
+                "grant", "client", "999998", 1, 1001, null, null,
+                "user/ServiceRequest.crus", null, "NATIVE_MFA");
+        messagingService.processInboundMessage(EReferralMessageBundleBuilder.encode(bundle), user, "corr-add");
+    }
+
+    private void assertRejected(Bundle bundle, String category) {
+        assertThatThrownBy(() -> submit(bundle))
+                .isInstanceOfSatisfying(EReferralMessageValidationException.class, ex -> {
+                    assertThat(ex.getHttpStatus()).isEqualTo(422);
+                    assertThat(ex.getErrorCategory()).isEqualTo(category);
+                });
+        assertThat(requestStore).isEmpty();
+        assertThat(msgLogStore).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRejectMultiPatientReferral_regardlessOfEntryOrder(boolean reverse) {
+        Bundle bundle = addMessage(buildFakePatient("external"));
+        Patient other = buildFakePatient("other");
+        other.getIdentifierFirstRep().setValue("2223334444");
+        String target = "urn:uuid:4638a72b-2562-45be-8edf-640956dad624";
+        bundle.addEntry().setFullUrl(target).setResource(other);
+        ((ServiceRequest) bundle.getEntry().get(1).getResource()).setSubject(new Reference(target));
+        if (reverse) {
+            java.util.Collections.swap(bundle.getEntry(), 2, 3);
+        }
+        assertRejected(bundle, "PATIENT_SUBJECT_MISMATCH");
+    }
+
+    @Test
+    void shouldRejectDanglingSubject_insteadOfUsingLaunchPatient() {
+        Bundle bundle = addMessage(buildFakePatient("external"));
+        ((ServiceRequest) bundle.getEntry().get(1).getResource())
+                .setSubject(new Reference("urn:uuid:4638a72b-2562-45be-8edf-640956dad624"));
+        assertRejected(bundle, "PATIENT_SUBJECT_MISMATCH");
+    }
+
+    @Test
+    void shouldRejectConflictingCards_whenOneMatchesTheLaunchPatient() {
+        Patient patient = buildFakePatient("1001");
+        patient.addIdentifier().setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue("2223334444");
+        assertRejected(addMessage(patient), "PATIENT_SUBJECT_MISMATCH");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"9991-112-222", "9991112222AB"})
+    void shouldRejectAmbiguousCard_whenAnotherEligibleChartUsesLegacyFormatting(String legacyHin) {
+        Demographic other = new Demographic();
+        other.setDemographicNo(2002);
+        other.setHcType("ON");
+        other.setHin(legacyHin);
+        when(securityInfoManager.hasPrivilege(any(), anyString(), anyString(), org.mockito.ArgumentMatchers.eq("2002")))
+                .thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), org.mockito.ArgumentMatchers.eq(2002)))
+                .thenReturn(true);
+        when(demographics.findOntarioHealthCardCandidates(CANARY_HIN)).thenReturn(List.of(chart, other));
+        assertRejected(addMessage(buildFakePatient("external")), "AMBIGUOUS_ONTARIO_HCN");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldResolveSinglePatient_byUuidOrRelativeReference(boolean useUuid) {
+        Bundle bundle = addMessage(buildFakePatient("external"));
+        String target = useUuid ? bundle.getEntry().get(2).getFullUrl() : "Patient/external";
+        ((ServiceRequest) bundle.getEntry().get(1).getResource()).setSubject(new Reference(target));
+        chart.setHin("9991 112 222 AB");
+        Demographic malformed = new Demographic();
+        malformed.setDemographicNo(2002);
+        malformed.setHcType("ON");
+        malformed.setHin("X" + CANARY_HIN);
+        when(demographics.findOntarioHealthCardCandidates(CANARY_HIN)).thenReturn(List.of(malformed, chart));
+        submit(bundle);
+        assertThat(requestStore.get("fake-sr").getDemographicNo()).isEqualTo(1001);
+        verify(demographics, never()).getDemographicById(any());
     }
 
     @ParameterizedTest
@@ -290,10 +377,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     }
 
     private void addReferralForPatient(String patientId) {
-        Bundle add = EReferralMessageBundleBuilder.buildServiceRequestBundle(
-                EReferralEventCode.ADD_SERVICE_REQUEST, "mh-add",
-                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
-                buildFakeServiceRequest("fake-sr", "eReferral"), buildFakePatient(patientId), List.of());
+        Bundle add = addMessage(buildFakePatient(patientId));
         messagingService.processInboundMessage(
                 EReferralMessageBundleBuilder.encode(add), "fake-client", "999998", 1001, "corr-add");
     }
