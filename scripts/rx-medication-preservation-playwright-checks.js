@@ -6,8 +6,7 @@
  *      quantities ("30 mL"), preserves decimal quantities ("7.50") through Save Only into `drugs`.
  *   2. Staged card stale-draft HTTP 409 conflict (`STALE_RX_STASH`) surfaces the conflict message
  *      and Reopen button while keeping Retry hidden and blocking Save.
- *   3. Legacy WriteScript.jsp accepts decimal quantities ("7.50") on submitForm('update') instead
- *      of rejecting the decimal point with /\D/.
+ *   3. An old stash Edit link opens the same card on the prescribing page and accepts decimal quantities.
  *   4. BPMH form renders PRN in structured directions, rejects whitespace-only patient-reported
  *      medication names with HTTP 400 while preserving entered note, use, instruction, and Remove
  *      button, preserves editable `form.note` textarea and Remove buttons across HTTP 409 review
@@ -196,26 +195,21 @@ async function workflow(s) {
     consumeSingleExpectedFailure(recorder, 409, '/rx/WriteScript', responseStart, consoleStart);
   });
 
-  // Step 3: Legacy WriteScript.jsp accepts decimal quantity 7.50 on Update
-  await s.step('legacy WriteScript.jsp accepts decimal quantity 7.50 without rejecting the decimal point', async () => {
-    const legacy = await context.newPage();
-    await h.gotoApp(legacy, config.baseUrl,
+  await s.step('an old Edit link returns to the prescribing card and accepts a decimal quantity', async () => {
+    const page = await context.newPage();
+    await h.gotoApp(page, config.baseUrl,
       `/rx/stash?demographicNo=${patient}&action=edit&randomId=${encodeURIComponent(staleKey)}&draftRevision=${encodeURIComponent(staleRealRevision)}`);
-    await h.assertNotErrorPage(legacy, 'legacy WriteScript editor');
-    await legacy.locator('input[name="quantity"]').waitFor({ state: 'visible', timeout: TIMEOUT });
-    await legacy.locator('textarea[name="special"]').fill('Take 1 tablet by mouth daily');
-    await legacy.locator('input[name="quantity"]').fill('7.50');
+    await h.assertNotErrorPage(page, 'Rx prescribing page');
+    const qty = page.locator(`#quantity_${staleKey}`);
+    await qty.waitFor({ state: 'visible', timeout: TIMEOUT });
+    await qty.fill('7.50');
     const [submitted] = await Promise.all([
-      legacy.waitForResponse(r => r.request().method() === 'POST'
-        && h.pathOnly(r.url()).endsWith('/rx/writeScript'), { timeout: TIMEOUT }),
-      legacy.evaluate(() => submitForm('update')),
+      page.waitForResponse(r => isRxActionPost(r, '/rx/WriteScript', 'updateQty'), { timeout: TIMEOUT }),
+      qty.blur(),
     ]);
-    h.assert(submitted.status() === 200, `Legacy WriteScript update answered HTTP ${submitted.status()}`);
-    await legacy.waitForLoadState('networkidle', { timeout: TIMEOUT }).catch(() => {});
-    await h.assertNotErrorPage(legacy, 'legacy WriteScript after decimal quantity update');
-    const afterValue = await legacy.locator('input[name="quantity"]').inputValue();
-    h.assert(afterValue === '7.5' || afterValue === '7.50', `Legacy WriteScript quantity changed to ${JSON.stringify(afterValue)}`);
-    await legacy.close();
+    h.assert(submitted.ok(), `Updating the restored card answered HTTP ${submitted.status()}`);
+    h.assert(String((await submitted.json()).calQuantity) === '7.5', 'The restored card changed the decimal quantity');
+    await page.close();
   });
   await rx.close();
 
