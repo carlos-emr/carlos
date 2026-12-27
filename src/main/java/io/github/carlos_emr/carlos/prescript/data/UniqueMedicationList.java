@@ -112,6 +112,7 @@ public final class UniqueMedicationList {
         if (!isActive(newest)) return true;
         // Do not change profile visibility to recover directions from an earlier active copy.
         return StringUtils.isBlank(newest.getSpecial()) && StringUtils.isNotBlank(candidate.getSpecial())
+                && newest.getHideFromCpp() == candidate.getHideFromCpp()
                 && newest.isHideFromDrugProfile().equals(candidate.isHideFromDrugProfile());
     }
 

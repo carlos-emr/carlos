@@ -368,6 +368,25 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(manager.getCurrentSingleLineMedications(null, 1001)).isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRespectCurrentVisibilityWhenAnOlderPrescriptionHasDirections(boolean hidden) {
+        Drug older = drug(1, "Synthetic X");
+        Drug renewal = drug(2, "Synthetic X");
+        renewal.setEndDate(null);
+        renewal.setSpecial(null);
+        older.setHideFromCpp(!hidden);
+        renewal.setHideFromCpp(hidden);
+        assertThat(unique(older, renewal)).singleElement().satisfies(row -> {
+            assertThat(row.getDrugId()).isEqualTo(2);
+            assertThat(row.isHideCpp()).isEqualTo(hidden);
+        });
+        older.setHideFromCpp(hidden);
+        older.setHideFromDrugProfile(!hidden);
+        renewal.setHideFromDrugProfile(hidden);
+        assertThat(uniqueIds(older, renewal)).containsExactly(2);
+    }
+
     @Test
     void shouldPreferAvailableActiveDirectionsAndFallBackToProductName_whenRenewalTextIsMissing() {
         Drug older = drug(1, "Synthetic X");
