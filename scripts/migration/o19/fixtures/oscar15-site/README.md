@@ -71,7 +71,8 @@ You need the following:
 - A MariaDB server reachable over a local socket. The recorded run used MariaDB 11.8.8.
 - Python 3. The recorded run used 3.13.
 - A carlos-ctl tree. The recorded outputs use the pinned CLI at `33df991` with the
-  standalone preflight exported from this repository's current manifests.
+  standalone preflight exported from the manifests at the time. The current check uses the
+  CLI pinned in `debian/carlos-ctl.pin` and the current manifests.
 
 The script imports nothing from outside the standard library and carlos-ctl.
 
@@ -100,7 +101,9 @@ python3 scripts/migration/o19/fixtures/oscar15-site/reproduce.py \
 4. Build the adaptation ledger from the copy's columns. P2 writes the same ledger as
    `adaptation-ledger.txt` and `adaptation-ledger.json`.
 5. Drop the scratch database it created (`--keep` keeps it), then compare five outputs byte for
-   byte with `expected/`:
+   byte with `expected/`. The check substitutes the reviewed Ontario manifest version
+   `o19map-14+facf14e0` for the recorded `o19map-13+11e82b0d` in both ledgers. All other
+   ledger content must still match exactly.
 
    - `adaptation-ledger.txt`
    - `adaptation-ledger.json`
