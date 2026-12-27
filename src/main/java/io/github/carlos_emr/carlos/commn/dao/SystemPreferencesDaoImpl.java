@@ -136,23 +136,12 @@ public class SystemPreferencesDaoImpl extends AbstractDaoImpl<SystemPreferences>
             return new ArrayList<>(0);
         }
         Cache cache = prefCache();
-        SimpleKey cacheKey = null;
-        if (cache != null) {
-            TreeSet<String> sorted = new TreeSet<>();
-            boolean hasNull = false;
-            for (String n : names) {
-                if (n == null) {
-                    hasNull = true;
-                } else {
-                    sorted.add(n);
-                }
-            }
-            if (!hasNull) {
-                cacheKey = new SimpleKey(BY_NAMES_PREFIX, List.copyOf(sorted));
-                Cache.ValueWrapper wrapper = cache.get(cacheKey);
-                if (wrapper != null) {
-                    return copyList((List<SystemPreferences>) wrapper.get());
-                }
+        SimpleKey cacheKey = cache == null ? null
+                : DaoCacheSupport.sortedNamesKey(BY_NAMES_PREFIX, names);
+        if (cacheKey != null) {
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return copyList((List<SystemPreferences>) wrapper.get());
             }
         }
 

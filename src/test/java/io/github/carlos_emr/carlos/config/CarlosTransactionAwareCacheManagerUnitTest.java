@@ -41,6 +41,18 @@ class CarlosTransactionAwareCacheManagerUnitTest {
     }
 
     @Test
+    @DisplayName("should keep sorted names unique, delimited by structure and scoped to a provider")
+    void shouldCanonicalizeNames_whenBuildingBulkLookupKeys() {
+        var key = DaoCacheSupport.sortedNamesKey("provider1", List.of("b", "a", "a"));
+        assertThat(key).isEqualTo(DaoCacheSupport.sortedNamesKey("provider1", List.of("a", "b")))
+                .isNotEqualTo(DaoCacheSupport.sortedNamesKey("provider2", List.of("a", "b")))
+                .isNotEqualTo(DaoCacheSupport.sortedNamesKey("provider1", List.of("a\0b")));
+        assertThat(DaoCacheSupport.sortedNamesKey("provider1", java.util.Arrays.asList("a", null))).isNull();
+        assertThat(DaoCacheSupport.sortedNamesKey("provider1", List.of())).isNull();
+        assertThat(DaoCacheSupport.sortedNamesKey("provider1", null)).isNull();
+    }
+
+    @Test
     @DisplayName("should invalidate immediately before independent batches even on rollback")
     void shouldInvalidateImmediately_whenOuterTransactionRollsBack() {
         var backing = new ConcurrentMapCacheManager("properties");

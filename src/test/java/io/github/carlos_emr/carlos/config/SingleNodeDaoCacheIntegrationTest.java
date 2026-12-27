@@ -167,18 +167,17 @@ class SingleNodeDaoCacheIntegrationTest extends CarlosTestBase {
         assertThat(missing).isNull();
         assertThat(cacheSize(CacheConfig.PROPERTIES)).isPositive();
 
-        // Writing through PropertyDao MUST evict the unified PROPERTIES cache read by UserPropertyDAO.
-        Integer propertyId = tx.execute(s -> {
-            Property p = new Property();
-            p.setName(propName);
-            p.setProviderNo(providerNo);
-            p.setValue("initial");
-            propertyDao.persist(p);
-            return p.getId();
-        });
-        assertThat(cacheSize(CacheConfig.PROPERTIES)).isZero();
-
         try {
+            // A PropertyDao write evicts the unified cache read by UserPropertyDAO.
+            tx.executeWithoutResult(s -> {
+                Property p = new Property();
+                p.setName(propName);
+                p.setProviderNo(providerNo);
+                p.setValue("initial");
+                propertyDao.persist(p);
+            });
+            assertThat(cacheSize(CacheConfig.PROPERTIES)).isZero();
+
             UserProperty firstRead = tx.execute(s -> userPropertyDao.getProp(providerNo, propName));
             assertThat(firstRead).isNotNull();
             assertThat(firstRead.getValue()).isEqualTo("initial");
@@ -205,14 +204,6 @@ class SingleNodeDaoCacheIntegrationTest extends CarlosTestBase {
             assertThat(props.get(0).getValue()).isEqualTo("updated-in-tx");
         } finally {
             tx.executeWithoutResult(s -> propertyDao.removeByName(propName));
-            if (propertyId != null) {
-                tx.executeWithoutResult(s -> {
-                    Property existing = propertyDao.find(propertyId);
-                    if (existing != null) {
-                        propertyDao.remove(existing);
-                    }
-                });
-            }
         }
     }
 
@@ -273,20 +264,21 @@ class SingleNodeDaoCacheIntegrationTest extends CarlosTestBase {
     void shouldCacheAndEvictPreferences_afterCommit() {
         String providerNo = "99812";
 
-        tx.executeWithoutResult(s -> {
-            ProviderPreference pref = new ProviderPreference();
-            pref.setProviderNo(providerNo);
-            pref.setStartHour(8);
-            pref.setEndHour(17);
-            pref.setEveryMin(15);
-            providerPreferenceDao.persist(pref);
-        });
-        tx.executeWithoutResult(s -> {
-            SystemPreferences sp = new SystemPreferences(TestSystemPref.CACHE_INTEGRATION_TEST_KEY.name(), "true");
-            systemPreferencesDao.persist(sp);
-        });
-
+        Integer preferenceId = null;
         try {
+            // One commit owns both fixtures. A failed second insert rolls back the first.
+            preferenceId = tx.execute(s -> {
+                ProviderPreference pref = new ProviderPreference();
+                pref.setProviderNo(providerNo);
+                pref.setStartHour(8);
+                pref.setEndHour(17);
+                pref.setEveryMin(15);
+                providerPreferenceDao.persist(pref);
+                SystemPreferences sp = new SystemPreferences(TestSystemPref.CACHE_INTEGRATION_TEST_KEY.name(), "true");
+                systemPreferencesDao.persist(sp);
+                return sp.getId();
+            });
+
             ProviderPreference p1 = tx.execute(s -> providerPreferenceDao.find(providerNo));
             assertThat(p1).isNotNull();
             assertThat(cacheSize(CacheConfig.PROVIDER_PREFERENCES)).isPositive();
@@ -306,18 +298,13 @@ class SingleNodeDaoCacheIntegrationTest extends CarlosTestBase {
                     systemPreferencesDao.isPreferenceValueEquals(TestSystemPref.CACHE_INTEGRATION_TEST_KEY, "false"));
             assertThat(updatedMatch).isTrue();
         } finally {
-            tx.executeWithoutResult(s -> {
-                ProviderPreference existing = providerPreferenceDao.find(providerNo);
-                if (existing != null) {
-                    providerPreferenceDao.remove(existing);
-                }
-            });
-            tx.executeWithoutResult(s -> {
-                SystemPreferences existing = systemPreferencesDao.findPreferenceByName(TestSystemPref.CACHE_INTEGRATION_TEST_KEY);
-                if (existing != null) {
-                    systemPreferencesDao.remove(existing);
-                }
-            });
+            if (preferenceId != null) {
+                Integer insertedId = preferenceId;
+                tx.executeWithoutResult(s -> {
+                    providerPreferenceDao.remove(providerNo);
+                    systemPreferencesDao.remove(insertedId);
+                });
+            }
         }
     }
 
@@ -351,7 +338,13 @@ class SingleNodeDaoCacheIntegrationTest extends CarlosTestBase {
             tx.executeWithoutResult(s -> ctlBillingServiceDao.findAll());
             assertThat(cacheSize(CacheConfig.CTL_BILLING_CONFIG)).isPositive();
 
-            tx.executeWithoutResult(s -> billingServiceDao.editBillingCode("75.00", id));
+            tx.executeWithoutResult(outer -> {
+                // Establish the outer snapshot before the first billing lookup. MariaDB
+                // can return the old fee here even though the inner writer has committed.
+                entityManager.createQuery("select count(p) from Property p").getSingleResult();
+                tx.executeWithoutResult(inner -> billingServiceDao.editBillingCode("75.00", id));
+                assertThat(billingServiceDao.findLatestFee(code, "ON", today)).isNotNull();
+            });
             assertThat(cacheSize(CacheConfig.BILLING_SERVICES)).isZero();
             assertThat(cacheSize(CacheConfig.CTL_BILLING_CONFIG)).isZero();
 

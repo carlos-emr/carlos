@@ -37,7 +37,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.config.CacheConfig;
@@ -188,7 +187,7 @@ public class SecobjprivilegeDaoImpl extends AbstractJpaDao implements Secobjpriv
     public List<Secobjprivilege> getByRoles(List<String> roles) {
         if (roles == null || roles.isEmpty()) return Collections.emptyList();
         Cache cache = authCache();
-        SimpleKey cacheKey = cache != null ? buildRolesCacheKey(roles) : null;
+        SimpleKey cacheKey = cache != null ? DaoCacheSupport.sortedNamesKey(BY_ROLES_KEY_PREFIX, roles) : null;
         long generation = 0L;
         if (cacheKey != null) {
             generation = DaoCacheSupport.captureGeneration(cache);
@@ -206,17 +205,6 @@ public class SecobjprivilegeDaoImpl extends AbstractJpaDao implements Secobjpriv
             return copyList(fetched);
         }
         return fetched;
-    }
-
-    private static SimpleKey buildRolesCacheKey(List<String> roles) {
-        TreeSet<String> sorted = new TreeSet<>();
-        for (String role : roles) {
-            if (role == null) {
-                return null;
-            }
-            sorted.add(role);
-        }
-        return new SimpleKey(BY_ROLES_KEY_PREFIX, List.copyOf(sorted));
     }
 
     private static List<Secobjprivilege> copyList(List<Secobjprivilege> source) {

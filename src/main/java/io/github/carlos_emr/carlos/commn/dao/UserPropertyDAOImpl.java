@@ -38,7 +38,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeSet;
 
 import jakarta.persistence.Query;
 import jakarta.persistence.LockModeType;
@@ -364,23 +363,12 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
             return map;
         }
         Cache cache = propCache();
-        SimpleKey cacheKey = null;
-        if (cache != null) {
-            TreeSet<String> sorted = new TreeSet<>();
-            boolean hasNull = false;
-            for (String n : names) {
-                if (n == null) {
-                    hasNull = true;
-                } else {
-                    sorted.add(n);
-                }
-            }
-            if (!hasNull) {
-                cacheKey = new SimpleKey(MAP_BY_NAMES_PREFIX, providerNo, List.copyOf(sorted));
-                Cache.ValueWrapper wrapper = cache.get(cacheKey);
-                if (wrapper != null) {
-                    return new HashMap<>((Map<String, String>) wrapper.get());
-                }
+        SimpleKey cacheKey = cache == null ? null
+                : DaoCacheSupport.sortedNamesKey(new SimpleKey(MAP_BY_NAMES_PREFIX, providerNo), names);
+        if (cacheKey != null) {
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return new HashMap<>((Map<String, String>) wrapper.get());
             }
         }
 

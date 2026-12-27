@@ -35,7 +35,6 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.TreeSet;
 
 import jakarta.persistence.Query;
 
@@ -140,23 +139,12 @@ public class CtlBillingServicePremiumDaoImpl extends AbstractDaoImpl<CtlBillingS
 
     public List<CtlBillingServicePremium> findByServceCodes(List<String> serviceCodes) {
         Cache cache = ctlCache();
-        SimpleKey cacheKey = null;
-        if (cache != null && serviceCodes != null && !serviceCodes.isEmpty()) {
-            TreeSet<String> sorted = new TreeSet<>();
-            boolean hasNull = false;
-            for (String code : serviceCodes) {
-                if (code == null) {
-                    hasNull = true;
-                } else {
-                    sorted.add(code);
-                }
-            }
-            if (!hasNull) {
-                cacheKey = new SimpleKey(BY_CODES_PREFIX, List.copyOf(sorted));
-                Cache.ValueWrapper wrapper = cache.get(cacheKey);
-                if (wrapper != null) {
-                    return copyList((List<CtlBillingServicePremium>) wrapper.get());
-                }
+        SimpleKey cacheKey = cache == null ? null
+                : DaoCacheSupport.sortedNamesKey(BY_CODES_PREFIX, serviceCodes);
+        if (cacheKey != null) {
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return copyList((List<CtlBillingServicePremium>) wrapper.get());
             }
         }
         Query query = createQuery("p", "p.serviceCode in (?1)");

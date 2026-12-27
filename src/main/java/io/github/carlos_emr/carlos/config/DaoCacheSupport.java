@@ -5,16 +5,20 @@
 package io.github.carlos_emr.carlos.config;
 
 import java.util.Calendar;
+import java.util.Collection;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.concurrent.ConcurrentMapCache;
+import org.springframework.cache.interceptor.SimpleKey;
 import org.springframework.cache.support.NoOpCacheManager;
 
 /**
@@ -64,6 +68,11 @@ public final class DaoCacheSupport {
                 REQUEST_STORES.set(previous);
             }
         };
+    }
+
+    /** Whether mutable lookup keys will be discarded at the end of this request. */
+    public static boolean isRequestScopeActive() {
+        return REQUEST_STORES.get() != null;
     }
 
     static Cache lookupStore(Cache target, long generation) {
@@ -156,6 +165,28 @@ public final class DaoCacheSupport {
             return null;
         }
         return resolveCache(cacheManager, cacheName);
+    }
+
+    /**
+     * Builds an immutable key for an IN query. Ordering and repeated names do not
+     * affect the result. A null element leaves the query to the database uncached.
+     *
+     * @param scope the lookup type and any additional predicates, such as provider
+     * @param names requested names or codes
+     * @return the compound key, or null for an empty or ambiguous input
+     */
+    public static SimpleKey sortedNamesKey(Object scope, Collection<String> names) {
+        if (names == null || names.isEmpty()) {
+            return null;
+        }
+        TreeSet<String> sorted = new TreeSet<>();
+        for (String name : names) {
+            if (name == null) {
+                return null;
+            }
+            sorted.add(name);
+        }
+        return new SimpleKey(scope, List.copyOf(sorted));
     }
 
     /**

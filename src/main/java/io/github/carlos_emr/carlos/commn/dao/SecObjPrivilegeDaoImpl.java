@@ -206,7 +206,9 @@ public class SecObjPrivilegeDaoImpl extends AbstractDaoImpl<SecObjPrivilege> imp
             if (objectName == null) {
                 continue;
             }
-            if (objectName.indexOf('$') >= 0) {
+            // A request-local key cannot pollute the shared cache. Query only the
+            // requested directives instead of scanning all patient names per request.
+            if (objectName.indexOf('$') >= 0 && !DaoCacheSupport.isRequestScopeActive()) {
                 if (patientDirectives == null) {
                     patientDirectives = loadPatientDirectiveObjectNames(cache, generation);
                 }

@@ -18,6 +18,8 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
+import io.github.carlos_emr.carlos.config.CacheConfig;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -38,6 +40,25 @@ import static org.mockito.Mockito.mockStatic;
 
 @Tag("unit")
 class DbConnectionFilterUnitTest extends CarlosUnitTestBase {
+
+    @Test
+    @DisplayName("should retire cached permissions when a request fails on a reused thread")
+    void shouldRetirePermissionLookups_whenRequestFails() throws Exception {
+        var filter = new DbConnectionFilter();
+        var privileges = new CacheConfig().cacheManager().getCache(CacheConfig.SEC_OBJ_PRIVILEGES);
+        assertThatThrownBy(() -> filter.doFilter(new MockHttpServletRequest(), new MockHttpServletResponse(),
+                (request, response) -> {
+                    assertThat(DaoCacheSupport.isRequestScopeActive()).isTrue();
+                    privileges.put("role", "granted");
+                    assertThat(privileges.get("role", String.class)).isEqualTo("granted");
+                    throw new ClientAbortException("Broken pipe");
+                })).isInstanceOf(ClientAbortException.class);
+        assertThat(DaoCacheSupport.isRequestScopeActive()).isFalse();
+        assertThat(privileges.get("role")).isNull();
+        filter.doFilter(new MockHttpServletRequest(), new MockHttpServletResponse(),
+                (request, response) -> assertThat(privileges.get("role")).isNull());
+        assertThat(DaoCacheSupport.isRequestScopeActive()).isFalse();
+    }
 
     @Test
     @Tag("delete")

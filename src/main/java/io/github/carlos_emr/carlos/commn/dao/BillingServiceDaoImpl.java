@@ -187,7 +187,7 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
 
 
         List<BillingService> list = query.getResultList();
-        boolean result = list.size() > 0;
+        boolean result = !list.isEmpty();
         if (cache != null && cacheKey != null) {
             cache.put(cacheKey, result);
         }
@@ -349,7 +349,7 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
 
 
         List<BillingService> list = query.getResultList();
-        String result = list.size() == 0 ? "----" : list.get(0).getDescription();
+        String result = list.isEmpty() ? "----" : list.get(0).getDescription();
         if (cache != null && cacheKey != null) {
             cache.put(cacheKey, result);
         }
