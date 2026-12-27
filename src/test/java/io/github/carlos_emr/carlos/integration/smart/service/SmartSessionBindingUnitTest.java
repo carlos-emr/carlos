@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.servlet.http.HttpSessionEvent;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.ObjectInputStream;
@@ -21,8 +22,35 @@ import java.io.ObjectOutputStream;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.web.util.HttpSessionMutexListener;
+import org.springframework.web.util.WebUtils;
 
 class SmartSessionBindingUnitTest {
+    @Test
+    void shouldGuardBindingLookupAndCreation_withTheSharedSessionMutex() {
+        var session = new MockHttpSession() {
+            @Override
+            public Object getAttribute(String name) {
+                if (SmartSessionBinding.class.getName().equals(name)) {
+                    assertThat(Thread.holdsLock(WebUtils.getSessionMutex(this))).isTrue();
+                }
+                return super.getAttribute(name);
+            }
+
+            @Override
+            public void setAttribute(String name, Object value) {
+                if (value instanceof SmartSessionBinding) {
+                    assertThat(Thread.holdsLock(WebUtils.getSessionMutex(this))).isTrue();
+                }
+                super.setAttribute(name, value);
+            }
+        };
+        new HttpSessionMutexListener().sessionCreated(new HttpSessionEvent(session));
+        assertThat(WebUtils.getSessionMutex(session)).isNotSameAs(session);
+        var first = SmartSessionBinding.forSession(session);
+        assertThat(SmartSessionBinding.forSession(session)).isSameAs(first);
+    }
+
     @Test
     void shouldDenyRegistration_whenSessionIsMissingOrExpiresDuringIssuance() {
         var session = new MockHttpSession();

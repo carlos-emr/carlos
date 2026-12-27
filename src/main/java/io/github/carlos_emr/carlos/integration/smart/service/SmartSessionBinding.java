@@ -17,6 +17,7 @@ import java.io.Serializable;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
+import org.springframework.web.util.WebUtils;
 
 /**
  * Tracks only opaque grant IDs and launch digests owned by one clinician session.
@@ -44,7 +45,8 @@ final class SmartSessionBinding implements HttpSessionBindingListener, Serializa
     static SmartSessionBinding forSession(HttpSession session) {
         if (session != null) {
             try {
-                synchronized (session) {
+                // Requests can have different servlet wrappers for the same session.
+                synchronized (WebUtils.getSessionMutex(session)) {
                     var binding = (SmartSessionBinding) session.getAttribute(ATTRIBUTE);
                     if (binding == null) {
                         binding = new SmartSessionBinding();

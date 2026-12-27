@@ -28,6 +28,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportRunDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDaoImpl;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportSelectionRowDto;
+import io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto;
 import io.github.carlos_emr.carlos.commn.model.CdsExportRun;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
@@ -678,7 +679,7 @@ class CdsExportSelectionIntegrationTest {
                                         .matches("[0-9a-f]{64}");
                                 assertThat(schema.columns())
                                         .hasSize(62)
-                                        .extracting(column -> column.name())
+                                        .extracting(CdsExportTableSchemaDto.Column::name)
                                         .contains("program_id", "hin", "fhir_hin");
                                 assertThat(reader.columns())
                                         .hasSize(60)
