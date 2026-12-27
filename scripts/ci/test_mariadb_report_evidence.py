@@ -352,17 +352,20 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                 selector = next(arg for arg in check["command"] if arg.startswith("-Dtest="))
                 self.assertIn(family, selector.removeprefix("-Dtest=").split(","))
 
-    def test_reporting_statement_limit_is_routed_to_the_required_physical_case(self):
+    def test_native_lease_cases_are_routed_to_the_required_physical_suite(self):
         family = 'ReportConnectionLeaseIntegrationTest'
-        case = 'shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection'
+        cases = [
+            'shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection',
+            'shouldRollBackStreamingWrites_whenLeaseClosesWithUnreadRows',
+        ]
         root = Path(__file__).resolve().parents[2]
         plan = json.loads((root / 'docs/testing/release-2026.08-verification.json').read_text())
         checks = {check['id']: check for check in plan['checks']}
         route = checks['java-all']['routedSkips'][MODULE.BOUND_FAMILIES[family]]
         self.assertEqual(route['check'], 'java-native-generated')
-        self.assertEqual(route['cases'], [{'name': case, 'container': ''}])
+        self.assertEqual(route['cases'], [{'name': case, 'container': ''} for case in cases])
         self.assertEqual(MODULE.REQUIRED_CASES[family], {
-            case,
+            *cases,
             'shouldRetainActiveReportConnection_untilItsQueryDeadline',
             'shouldRetainTheOwnersTransaction_whenThePoolIsExhausted',
             'shouldReleaseOnlyRequestOwnedLeases_whenACursorHasTransferredToAsyncCleanup',

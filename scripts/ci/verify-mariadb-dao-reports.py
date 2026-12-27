@@ -128,6 +128,7 @@ REQUIRED_CASES = {
     },
     "ReportConnectionLeaseIntegrationTest": {
         "shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection",
+        "shouldRollBackStreamingWrites_whenLeaseClosesWithUnreadRows",
         "shouldRetainActiveReportConnection_untilItsQueryDeadline",
         "shouldRetainTheOwnersTransaction_whenThePoolIsExhausted",
         "shouldReleaseOnlyRequestOwnedLeases_whenACursorHasTransferredToAsyncCleanup",

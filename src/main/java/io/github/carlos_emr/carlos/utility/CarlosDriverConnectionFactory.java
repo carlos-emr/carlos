@@ -65,9 +65,14 @@ public record CarlosDriverConnectionFactory(
 
     Connection createConnection(int connectLimitMillis) throws SQLException {
         Properties options = copyProperties(properties);
+        String url = connectionString;
+        if (connectLimitMillis > 0 && driver instanceof org.mariadb.jdbc.NonRegisteringDriver) {
+            // Explicit native drivers bypass connectPooled. Their last URL option wins over properties.
+            url += (url.contains("?") ? "&" : "?") + "forceTransactionEnd=true";
+        }
         Connection connection = connectLimitMillis > 0 && driver instanceof MariaDbCompatibilityDriver maria
-                ? maria.connectPooled(connectionString, options, connectLimitMillis)
-                : driver.connect(connectionString, options);
+                ? maria.connectPooled(url, options, connectLimitMillis)
+                : driver.connect(url, options);
         if (connection == null) {
             throw new SQLException("JDBC driver returned null connection", "08001");
         }

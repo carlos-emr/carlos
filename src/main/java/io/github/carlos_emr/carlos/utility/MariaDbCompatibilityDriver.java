@@ -97,6 +97,9 @@ public final class MariaDbCompatibilityDriver implements Driver {
         // Connector/J uses socketTimeout for the greeting only if connectTimeout is zero.
         if (login == 0) login = timeout(properties, "socketTimeout");
         properties.setProperty("connectTimeout", Integer.toString(boundedTimeout(login, loginMillis)));
+        // Until the last streaming packet arrives, Connector/J may think no transaction is active
+        // and skip rollback. Restoring auto-commit would then commit pending INSERT ... RETURNING rows.
+        properties.setProperty("forceTransactionEnd", TRUE_OPTION);
         return open(settings);
     }
 

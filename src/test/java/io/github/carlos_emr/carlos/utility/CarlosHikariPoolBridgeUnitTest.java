@@ -192,8 +192,20 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldForceTransactionEndOnlyForPooledOpens_whenGivenANativeDriverAndBareUrl() throws SQLException {
+        var driver = mock(org.mariadb.jdbc.Driver.class);
+        var url = "jdbc:mariadb://localhost/fixture";
+        var factory = new CarlosDriverConnectionFactory(driver, url, new Properties());
+        when(driver.connect(any(), any())).thenAnswer(call -> healthySession());
+        try (var pooled = factory.createConnection(750); var direct = factory.createConnection()) {
+            verify(driver).connect(eq(url + "?forceTransactionEnd=true"), any());
+            verify(driver).connect(eq(url), any());
+        }
+    }
+
+    @Test
     void shouldKeepPoolLoginAndReportDeadlinesSeparate_whenUsingTheSameDriver() throws Exception {
-        var url = "jdbc:mysql://localhost/fixture?connectTimeout=0&socketTimeout=65000";
+        var url = "jdbc:mysql://localhost/fixture?connectTimeout=0&socketTimeout=65000&forceTransactionEnd=false";
         var options = new Properties();
         options.setProperty("connectTimeout", "3000");
         var captured = new Properties();
@@ -212,7 +224,7 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
             pool.setMaxTotal(1);
             var physical = ((HikariDataSource) pool.createDataSource()).getDataSource();
             assertThat(drivers.constructed()).hasSize(1);
-            assertThat(captured).containsEntry("connectTimeout", "3000");
+            assertThat(captured).containsEntry("connectTimeout", "3000").containsEntry("forceTransactionEnd", "true");
             physical.setLoginTimeout(1);
             try (var ignored = physical.getConnection()) {
                 assertThat(physical.getLoginTimeout()).isOne();
@@ -223,7 +235,8 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
                 assertThat(captured).containsEntry("connectTimeout", "3000").containsEntry("socketTimeout", "65000");
             }
             try (var ignored = driver.connect(url, options, 250)) {
-                assertThat(captured).containsEntry("connectTimeout", "250").containsEntry("socketTimeout", "250");
+                assertThat(captured).containsEntry("connectTimeout", "250").containsEntry("socketTimeout", "250")
+                        .containsEntry("forceTransactionEnd", "false");
             }
             assertThat(options).containsOnlyKeys("connectTimeout").containsEntry("connectTimeout", "3000");
         }

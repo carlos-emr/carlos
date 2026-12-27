@@ -1450,6 +1450,11 @@ stalled login cannot block all replacement connections. The effective
 Shorter positive driver limits still apply. This leaves `socketTimeout` for
 queries unchanged.
 
+Pooled MariaDB connections enforce `forceTransactionEnd=true` so the driver
+sends a rollback even when a streaming result still has unread rows. This
+prevents the pool from committing pending writes when it restores auto-commit.
+Ending a manual transaction can cost an extra round trip if it had no work.
+
 **Rollback.** The package preserves pool settings and their precedence in
 `carlos.properties` and legacy home overrides. Read-only deployments need no
 pool configuration writes. A previous DBCP version will use the original

@@ -234,6 +234,59 @@ class ReportConnectionLeaseIntegrationTest {
     }
 
     @Test
+    void shouldRollBackStreamingWrites_whenLeaseClosesWithUnreadRows() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(mariaDb);
+        try (var observer = direct.getConnection(); var check = observer.createStatement()) {
+            check.execute("CREATE TABLE streaming_write (id INT PRIMARY KEY) ENGINE=InnoDB");
+            for (String mode : new String[]{"configured", "legacy", "native"}) {
+                try (var pool = pool(Map.of("db_max_active", "1"))) {
+                    configureStreamingDriver(pool, mode);
+                    long session = returnLeaseWithUnreadRows(pool);
+                    try (var next = pool.getConnection()) {
+                        assertEquals(session, sessionId(next), mode);
+                        assertTrue(next.getAutoCommit(), mode);
+                    }
+                    try (var rows = check.executeQuery("SELECT COUNT(*) FROM streaming_write")) {
+                        assertTrue(rows.next());
+                        assertEquals(0, rows.getInt(1), mode);
+                    }
+                }
+            }
+        }
+    }
+
+    private void configureStreamingDriver(CarlosDataSource pool, String mode) {
+        String url = direct.getUrl().replace("jdbc:mysql:", "jdbc:mariadb:");
+        if ("legacy".equals(mode)) {
+            // A legacy host option takes precedence over both the URL query and supplied properties.
+            var server = java.net.URI.create(url.substring("jdbc:".length()));
+            String port = server.getPort() == -1 ? "" : "(port=" + server.getPort() + ")";
+            pool.setUrl("jdbc:mysql://address=(host=" + server.getHost() + ")" + port
+                    + "(forceTransactionEnd=false)" + server.getRawPath() + "?" + server.getRawQuery());
+            pool.addConnectionProperty("forceTransactionEnd", "false");
+        } else if ("native".equals(mode)) {
+            pool.setDriver(new org.mariadb.jdbc.Driver());
+            pool.setUrl(url + "&connectionTimeZone=UTC&forceTransactionEnd=false");
+        } else {
+            pool.setUrl(url + "&forceTransactionEnd=false");
+        }
+    }
+
+    private long returnLeaseWithUnreadRows(CarlosDataSource pool) throws SQLException {
+        try (var lease = pool.getConnection(); var statement = lease.createStatement()) {
+            long session = sessionId(lease);
+            lease.setAutoCommit(false);
+            statement.setFetchSize(1);
+            try (var rows = statement.executeQuery("INSERT INTO streaming_write VALUES (1),(2) RETURNING id")) {
+                assertTrue(rows.next());
+                // Return the lease before consuming or closing the streaming result.
+                lease.close();
+                return session;
+            }
+        }
+    }
+
+    @Test
     void shouldRetainTheOwnersTransaction_whenThePoolIsExhausted() throws Exception {
         try (var pool = pool(Map.of("db_max_active", "1")); var observer = direct.getConnection()) {
             try (var ddl = observer.createStatement()) {
