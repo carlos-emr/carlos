@@ -55,7 +55,7 @@ test('the combined profile renders external prescriptions only once so each Hide
         url: '/carlosrx/ViewListDrugs', demographicNo: '13', loading() {},
         updater(container, url, options) {
             locations.push(new URL(url, 'https://example.test').searchParams.get('drugLocation'));
-            options.onComplete({status: 200});
+            options.onComplete({status: 200, updateSucceeded: true});
         }
     }).select('combined');
     assert.deepEqual(locations, ['internal', 'internal', 'internal', 'external']);
@@ -184,5 +184,31 @@ test('profile dates retain the known year or month without exposing an unknown s
         assert.equal(vm.runInNewContext(unknown, state), precision === null);
         state.prescriptDrug.getRxDate = () => null;
         assert.equal(vm.runInNewContext(unknown, state), true);
+    }
+});
+
+test('a redirect or truncated profile section cannot run scripts or reveal an incomplete list', () => {
+    const loader = {window: {location: {href: 'https://example.test/carlosrx/prescribe'}}, URL};
+    vm.runInNewContext(read('carlosrx/js/rx-profile-loader.js'), loader);
+    const url = 'https://example.test/carlosrx/ViewListDrugs';
+    const html = '<table></table><!-- carlosrx-profile-complete -->\n';
+    assert.match(list, /sortables_init\(\);\s*<\/script>\s*<!-- carlosrx-profile-complete -->/);
+    for (const [responseURL, responseText] of [[url + '/error.html', html], [url, '<script>login()</script>']]) {
+        const requests = [], events = [];
+        const profile = loader.RxProfileLoader.create({
+            url: '/carlosrx/ViewListDrugs', loading: value => events.push(value), failed: () => events.push('failed'),
+            updater(target, path, options) { requests.push(options); }
+        });
+        profile.select('combined');
+        function finish(index, transport) {
+            requests[index].onSuccess(transport);
+            transport.updateSucceeded = transport.responseText != null;
+            requests[index].onComplete(transport);
+            return transport.responseText;
+        }
+        assert.equal(finish(0, {status: 200, responseURL: url + '?view=first', responseText: html}), html);
+        assert.equal(finish(1, {status: 200, responseURL, responseText}), null);
+        assert.deepEqual(events, [true, 'failed', false]);
+        assert.equal(requests.length, 2);
     }
 });

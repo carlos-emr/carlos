@@ -402,6 +402,7 @@
 <script type="text/javascript">
     sortables_init();
 </script>
+<!-- carlosrx-profile-complete -->
 <%!
     private static boolean canSwapPositions(Drug current, Drug neighbor) {
         return current.getPosition() != null && neighbor.getPosition() != null

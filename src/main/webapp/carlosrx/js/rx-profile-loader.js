@@ -45,7 +45,7 @@ var RxProfileLoader = (function () {
                     next();
                     return;
                 }
-                if (!(transport && transport.status >= 200 && transport.status < 300) || transport.updateSucceeded === false) {
+                if (!(transport && transport.status >= 200 && transport.status < 300) || transport.updateSucceeded !== true) {
                     pending = [];
                     options.failed();
                     options.loading(false);
@@ -62,6 +62,18 @@ var RxProfileLoader = (function () {
                     parameters: {demographicNo: options.demographicNo, rand: Math.random()},
                     insertion: requestIndex ? 'bottom' : undefined,
                     evalScripts: true,
+                    // CarlosAjax calls onSuccess before it inserts the response and runs scripts.
+                    // Reject redirects and truncated sections so completion clears the entire list.
+                    onSuccess: function (transport) {
+                        var html = transport.responseText;
+                        transport.responseText = null;
+                        var expected = new URL(options.url, window.location.href);
+                        var actual = new URL(transport.responseURL);
+                        if (actual.origin === expected.origin && actual.pathname === expected.pathname
+                                && html?.trimEnd().endsWith('<!-- carlosrx-profile-complete -->')) {
+                            transport.responseText = html;
+                        }
+                    },
                     onComplete: complete
                 });
                 // CarlosAjax reports network errors through onComplete, but its
