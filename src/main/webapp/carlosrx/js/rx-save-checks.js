@@ -5,6 +5,9 @@
 (function (root) {
     'use strict';
 
+    // A late response is usable for the immediate manual retry, not a future visit to the tab.
+    const RETRY_WINDOW_MS = 60_000;
+
     // Only results that were outstanding at Save need a second look. A warning
     // already visible on the page does not generate a second prompt.
     function needsReview(check) {
@@ -18,6 +21,9 @@
         let timedOut = null;
         let revision = 0;
         const editing = new Set();
+        form.ownerDocument?.defaultView?.addEventListener('blur', () => {
+            if (timedOut && !timedOut.observer) timedOut = null;
+        });
 
         // A card stays visible until the server acknowledges its removal. A
         // pending Save must stop as soon as the edit starts, even if it fails
@@ -67,8 +73,8 @@
             if (timedOut) {
                 const previous = timedOut;
                 timedOut = null;
-                previous.observer.disconnect();
-                if (previous.draft === snapshot() &&
+                previous.observer?.disconnect();
+                if ((!previous.expires || Date.now() < previous.expires) && previous.draft === snapshot() &&
                     pending().every(check => previous.checks.includes(check))) return proceed();
             }
 
@@ -123,11 +129,15 @@
                 waiting = false;
                 timedOut = null;
                 if (changed) return message('changed');
-                if (checks.some(newWarning)) return message('review');
-                if (resume) {
-                    message('');
-                    proceed();
+                if (!resume) {
+                    // The timer already asked for a second click. Starting the same
+                    // slow request again on that click would prevent saving forever.
+                    timedOut = {draft, checks: [], expires: Date.now() + RETRY_WINDOW_MS};
+                    return message('review');
                 }
+                if (checks.some(newWarning)) return message('review');
+                message('');
+                proceed();
             }
         }
         return {afterChecks, change};

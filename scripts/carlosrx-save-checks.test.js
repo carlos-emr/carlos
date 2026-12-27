@@ -12,7 +12,7 @@ const gate = fs.readFileSync(path.join(web, 'carlosrx/js/rx-save-checks.js'), 'u
 const page = fs.readFileSync(path.join(web, 'WEB-INF/jsp/carlosrx/SearchDrug3.jsp'), 'utf8');
 const printProfile = page.slice(page.indexOf('function stagedRenewals('), page.indexOf('</script>', page.indexOf('function printDrugProfile(')));
 
-function startSave() {
+function startSave({settled = false} = {}) {
     const notice = {dataset: {}};
     const pharmacy = {value: 'one'};
     const fields = [
@@ -21,15 +21,20 @@ function startSave() {
         {id: 'minimum_1', value: '1'},
         {id: 'longTermY_1', checked: false}
     ];
-    const check = {dataset: {checkStatus: 'pending'}};
+    const check = {dataset: {checkStatus: settled ? 'checked' : 'pending'}};
+    let blur, now = 0;
     const form = {
-        ownerDocument: {getElementById: id => id === 'Calcs' ? pharmacy : null},
+        ownerDocument: {
+            getElementById: id => id === 'Calcs' ? pharmacy : null,
+            defaultView: {addEventListener(name, listener) { if (name === 'blur') blur = listener; }}
+        },
         querySelector: () => check,
         querySelectorAll(selector) {
             if (selector === '[data-check-status="pending"]') {
                 return check.dataset.checkStatus === 'pending' ? [check] : [];
             }
             if (selector.includes('textarea')) return fields;
+            if (selector.includes('interactingDrugErrorMsg')) return [check];
             throw new Error(selector);
         },
         contains: node => node === check
@@ -37,6 +42,7 @@ function startSave() {
     let onChange, timeout, saves = 0;
     const context = {
         window: {},
+        Date: {now: () => now},
         MutationObserver: class {
             constructor(callback) { onChange = callback; }
             observe() {}
@@ -46,11 +52,14 @@ function startSave() {
         clearTimeout() { timeout = null; }
     };
     vm.runInNewContext(gate, context);
-    const {afterChecks, change} = context.window.RxSaveChecks.create(form, notice, () => assert.fail('unexpected refresh'));
+    const {afterChecks, change} = context.window.RxSaveChecks.create(form, notice, () => {
+        check.dataset.checkStatus = 'pending';
+    });
     const save = () => afterChecks(() => saves++);
     save();
     return {
         notice, fields, pharmacy, save, change, saves: () => saves, expire: () => timeout(),
+        blur: () => blur(), advance(ms) { now += ms; },
         finish(warning = false) {
             check.dataset.checkStatus = 'checked';
             check.dataset.hasWarnings = String(warning);
@@ -107,6 +116,38 @@ test('timeout confirmation does not carry over to an edited special instruction'
     state.finish(true);
     assert.equal(state.saves(), 0);
     assert.equal(state.notice.dataset.state, 'review');
+});
+
+test('a slow recheck permits one explicit retry after it finishes, including a new warning', () => {
+    for (const warning of [false, true]) {
+        const state = startSave({settled: true});
+        state.expire();
+        assert.equal(state.notice.dataset.state, 'timeout');
+        state.finish(warning);
+        assert.equal(state.saves(), 0, 'late checks never submit the draft automatically');
+        assert.equal(state.notice.dataset.state, 'review');
+        state.save();
+        assert.equal(state.saves(), 1, 'the retry must not start an endless series of slow checks');
+        state.save();
+        assert.equal(state.saves(), 1);
+        assert.equal(state.notice.dataset.state, 'waiting');
+    }
+});
+
+test('a late result expires on an edit, leaving the tab, or delaying the retry', () => {
+    for (const invalidate of [
+        state => { state.fields[1].value = 'changed after the response'; },
+        state => state.blur(),
+        state => state.advance(60_000)
+    ]) {
+        const state = startSave({settled: true});
+        state.expire();
+        state.finish();
+        invalidate(state);
+        state.save();
+        assert.equal(state.saves(), 0);
+        assert.equal(state.notice.dataset.state, 'waiting');
+    }
 });
 
 test('a clear result resumes the unchanged save once, while a late warning requires review', () => {
