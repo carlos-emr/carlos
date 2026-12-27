@@ -47,8 +47,9 @@ public class FrmRecordFactory {
      * is ever called, preventing unsafe reflective class instantiation (CWE-470).</p>
      *
      * <p>When a new {@code Frm*Record} class is added to the codebase, its name suffix must
-     * also be added here. Growth 0-36 and the {@link RehabStudyForms} questionnaires keep their
-     * names here although no {@code Frm*Record} class backs them any more.</p>
+     * also be added here. Growth 0-36, the {@link RehabStudyForms} questionnaires, and the
+     * fifteen retired {@link ClinicalForms} records keep their names here although no
+     * {@code Frm*Record} class backs them any more.</p>
      */
     public static final Set<String> ALLOWED_FORM_CLASSES;
 
@@ -98,7 +99,6 @@ public class FrmRecordFactory {
         allowed.add("MentalHealthForm42");
         allowed.add("PalliativeCare");
         allowed.add("PeriMenopausal");
-        allowed.add("Policy");
         allowed.add("PositionHazard");
         allowed.add("ReceptionAssessment");
         allowed.add("RhImmuneGlobulin");
@@ -149,6 +149,13 @@ public class FrmRecordFactory {
             return new RehabStudyForm(rehabStudyForm.get());
         }
 
+        // Migrated single-table clinical forms route directly to their JPA-backed entries
+        // without reflection (issue #5693).
+        var clinicalForm = ClinicalForms.forFormClass(which);
+        if (clinicalForm.isPresent()) {
+            return instantiateClinicalForm(clinicalForm.get());
+        }
+
         // Build the full class name from the whitelisted form name.
         String fullName = "io.github.carlos_emr.carlos.form.Frm" + which + "Record";
         FrmRecord myClass = null;
@@ -165,5 +172,18 @@ public class FrmRecordFactory {
         }
 
         return myClass;
+    }
+
+    private static FrmRecord instantiateClinicalForm(ClinicalFormType<?> type) {
+        return switch (type.formClass()) {
+            case "chf" -> new FrmchfRecord();
+            case "Consultant" -> new FrmConsultantRecord();
+            case "DischargeSummary" -> new FrmDischargeSummaryRecord();
+            case "MentalHealth" -> new FrmMentalHealthRecord();
+            case "MentalHealthForm1" -> new FrmMentalHealthForm1Record();
+            case "MentalHealthForm14" -> new FrmMentalHealthForm14Record();
+            case "MentalHealthForm42" -> new FrmMentalHealthForm42Record();
+            default -> new ClinicalForm(type);
+        };
     }
 }
