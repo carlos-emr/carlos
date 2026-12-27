@@ -1279,19 +1279,24 @@ export class Session {
         const {data, model, view} = this;
         const definition = data.reports?.[report];
         if (!definition) throw new Error('Unknown report ' + report);
-        const title = view.wording(definition.title, {});
         // A corrected copy must never pass through save, chart refresh or printing the contents of an editor.
         if (data.printCorrection && this.record.id) {
-            const choice = await showDialog({title, body: [say('print.correctionOffer', {original: data.form.release, fixed: data.printCorrection.release})],
+            const choice = await showDialog({title: view.wording(definition.title, {recorded: new Map()}), body: [say('print.correctionOffer', {original: data.form.release, fixed: data.printCorrection.release})],
                 buttons: [{label: say('dialog.cancel'), value: null}, {label: say('print.original'), value: 'original'},
                     {label: say('print.corrected'), value: 'corrected'}]});
             if (!choice) return false;
             if (choice === 'corrected') {
-                const wanted = selection ?? await (pages === 'choose' ? this.#choosePages(definition, title) : this.#chooseSelection(definition, title));
+                // Pin the same revision for both the page dialog and the request, even if a save finishes in between.
+                const record = this.record.id;
+                const url = data.urls.report;
+                const scope = {recorded: new Map()};
+                const savedTitle = view.wording(definition.title, scope);
+                const wanted = selection ?? await (pages === 'choose' ? this.#choosePages(definition, savedTitle, scope) : this.#chooseSelection(definition, savedTitle, scope));
                 if (wanted === null) return false;
-                return this.#sendReport({record: this.record.id, report, selection: wanted || null, printCorrection: data.printCorrection.manifest}, title);
+                return this.#sendReport({record, report, selection: wanted || null, printCorrection: data.printCorrection.manifest}, savedTitle, url);
             }
         }
+        const title = view.wording(definition.title, {});
         const canSave = () => Boolean(!model.readOnly && this.token);
         const isDue = save === 'always' || save === 'changed' && model.isDirty;
         const wrong = canSave() ? this.refusals(isDue) : [];
@@ -1337,10 +1342,10 @@ export class Session {
             selection: wanted === '' ? null : wanted, ...isCurrent ? {...model.patch(taken), ...taken.length ? {refresh: taken} : {}} : {set: {}, rows: {}}}, title);
     }
 
-    async #sendReport(body, title) {
-        const {data, model, view} = this;
+    async #sendReport(body, title, url = this.data.urls.report) {
+        const {model, view} = this;
         view.setState(say('print.preparing'));
-        const result = await this.server.send(data.urls.report, body);
+        const result = await this.server.send(url, body);
         view.setState(model.isDirty ? say('state.unsaved') : '');
         if (result.file) {
             await showFile(result.file, title);
@@ -1353,21 +1358,21 @@ export class Session {
     }
 
     /** Parts of a report that can be printed on their own; '' for all of it. */
-    async #chooseSelection({selections = []}, title) {
-        const offered = selections.filter(({when}) => this.model.holds(when));
+    async #chooseSelection({selections = []}, title, scope = {}) {
+        const offered = selections.filter(({when}) => this.model.holds(when, scope));
         if (!offered.length) return '';
         const result = await showDialog({title, body: [say('print.pages')], buttons: [{label: say('dialog.cancel'), value: null},
-            ...offered.map(({id, label}) => ({label: this.view.wording(label, {}), value: {id}})), {label: say('print.all'), value: {id: ''}, primary: true}]});
+            ...offered.map(({id, label}) => ({label: this.view.wording(label, scope), value: {id}})), {label: say('print.all'), value: {id: ''}, primary: true}]});
         return result && result.id;
     }
 
     /** Lets the clinician tick the parts that are printed. @return their ids in the order of the report, or null */
-    async #choosePages({selections}, title) {
+    async #choosePages({selections}, title, scope = {}) {
         const {model, view} = this;
         const {pages} = view;
-        const offered = selections.filter(({when}) => model.holds(when));
-        const unknown = selections.filter(({when}) => model.lack(when) !== null);
-        const missing = unknown.map(({label}) => el('p', {class: 'nf-lack', text: view.wording(label, {}) + ': ' + say('dialog.unavailable')}));
+        const offered = selections.filter(({when}) => model.holds(when, scope));
+        const unknown = selections.filter(({when}) => model.lack(when, scope) !== null);
+        const missing = unknown.map(({label}) => el('p', {class: 'nf-lack', text: view.wording(label, scope) + ': ' + say('dialog.unavailable')}));
         if (!offered.length) {
             await inform(missing.length ? missing : say('dialog.nothing'), title);
             return null;
@@ -1378,7 +1383,7 @@ export class Session {
         const ticked = () => boxes.filter(box => box.checked).map(({value}) => value);
         const hint = el('p', {class: 'nf-error', role: 'status', id: freeId('nf-print')});
         const list = el('fieldset', {class: 'nf-entry-section', 'aria-describedby': hint.id}, el('legend', {text: say('print.pages')}), tickButtons(boxes),
-            ...boxes.map((box, index) => el('div', {}, el('label', {}, ...withWords(box, view.wording(offered[index].label, {}))))));
+            ...boxes.map((box, index) => el('div', {}, el('label', {}, ...withWords(box, view.wording(offered[index].label, scope))))));
         return showDialog({title, body: [list, ...missing, hint], buttons: [{label: say('dialog.cancel'), value: null},
             {label: say('action.print'), primary: true, accept: () => ticked().length ? ticked().join(',') : false}], opened: dialog => {
             const print = dialog.querySelector('.nf-dialog-buttons').lastChild;

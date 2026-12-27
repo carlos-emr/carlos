@@ -44,6 +44,12 @@ describe('an expression', () => {
         enter(form, 'n', '9', form.rows('list')[0]);
         form.removeRow(form.rows('list')[1]);
         assert.deepEqual([values(), values({isUntouched: true})], [[3, 'FAKE new', 6, 9, 1], [1, 'FAKE old', 2, 11, 1]]);
+        assert.deepEqual(values({recorded: new Map()}), [1, 'FAKE old', 2, 11, 1]);
+        const pending = form.snapshot();
+        enter(form, 'a', '7');
+        form.saved(pending, {rowKeys: {list: ['1']}, waiting: {}});
+        assert.deepEqual(values({recorded: new Map()}), [3, 'FAKE new', 6, 9, 1]);
+        assert.equal(shown(form, 'a'), '7');
     });
 });
 

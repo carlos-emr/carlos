@@ -17,7 +17,7 @@ before(async () => {
         return {format: 'module', shortCircuit: true, source: `
             export const isDialogOpen = () => false, tickButtons = () => {}, inform = async () => {};
             export async function confirm(text) { return globalThis.decide(text); }
-            export async function showDialog(options) { return globalThis.decide(options.title); }
+            export async function showDialog(options) { return globalThis.decide(options.title, options); }
         `};
     }});
     try {
@@ -27,17 +27,17 @@ before(async () => {
     }
 });
 
-function editor(t, {values = {}, draft, unavailable = [], behaviour = {}, accept = true, mode = 'off'} = {}) {
+function editor(t, {values = {}, initial, draft, unavailable = [], behaviour = {}, accept = true, mode = 'off'} = {}) {
     const notices = {}, requests = [], events = {}, dialogs = [], addresses = [];
     const noop = () => {};
     const globals = {
-        decide(message) { dialogs.push(message); return accept; },
+        decide(message, options) { dialogs.push(message); return typeof accept === 'function' ? accept(options) : accept; },
         location: {href: 'https://example.invalid/carlos/form/native?form=f&formId=5'},
         history: {replaceState(state, title, url) { addresses.push(url); }},
         window: {opener: null, refreshEncounterForms: () => true}, addEventListener: noop,
         document: {querySelector: () => ({value: 'FAKE'}), visibilityState: 'hidden',
             addEventListener(type, fn) { events[type] = fn; },
-            createElement: () => ({append: noop, setAttribute: noop, addEventListener: noop})}
+            createElement: () => ({append: noop, setAttribute(key, value) { this[key] = key === 'checked' || value; }, addEventListener: noop})}
     };
     for (const [key, value] of Object.entries(globals)) {
         const previous = Object.getOwnPropertyDescriptor(globalThis, key);
@@ -50,7 +50,7 @@ function editor(t, {values = {}, draft, unavailable = [], behaviour = {}, accept
         record: {id: '5', isNew: false, isReadOnly: false}, editor: {token: 'first'}, groups: {},
         parameters: {}, clinic: {}, facts: {}, results: {}, undisplayed: [], unavailable,
         questions: {note: q('string'), yes: q('boolean'), no: q('boolean'), mirror: q('boolean'), dose: q('decimal')},
-        layout: {controls: {}, pages: [{id: 'p'}]}, answers: {values, rows: {}}, draft,
+        layout: {controls: {}, pages: [{id: 'p'}]}, answers: {values, rows: {}}, initial, draft,
         behaviour: {lifecycle: {autosave: {mode, seconds: 3600}}, ...behaviour}};
     const model = new FormModel(data);
     const view = {main: {setAttribute: noop, removeAttribute: noop}, notices: {querySelectorAll: () => []},
@@ -134,3 +134,38 @@ it('keeps an unavailable draft pending when the editor is hidden', async t => {
     assert.equal(s.notices['draft-restored'].severity, 'warning');
     assert.deepEqual(s.requests, []);
 });
+
+for (const pages of [undefined, 'choose']) {
+    it('offers only recorded pages for a corrected copy with ' + (pages ? 'checkboxes' : 'selection buttons'), async t => {
+        const {session, model, requests} = editor(t, {
+            values: {yes: ['VALUE', 'true'], no: ['VALUE', 'false']},
+            initial: {no: ['VALUE', 'true']},
+            behaviour: {derived: {showFront: {value: {and: [{item: 'yes'}, {not: {item: 'no'}}]}}}},
+            accept({buttons}) {
+                if (buttons.some(b => b.value === 'corrected')) return 'corrected';
+                // A response to a pending save can arrive with the page picker still open.
+                session.data.record.id = '6';
+                session.data.urls.report = '/report?source=next';
+                if (pages) return buttons.at(-1).accept();
+                assert.deepEqual(buttons.map(b => b.value?.id).filter(Boolean), ['front']);
+                return buttons[1].value;
+            }
+        });
+        session.view.pages = {isOnePage: false};
+        session.data.urls.report = '/report?source=original';
+        session.server.send = async (url, body) => {
+            assert.equal(url, '/report?source=original');
+            requests.push(body);
+            return {state: 'refused'};
+        };
+        session.data.printCorrection = {release: '1.0.1', manifest: 'ab'.repeat(32)};
+        session.data.reports = {sheet: {title: 'FAKE', selections: [
+            {id: 'front', label: 'Front', when: {derived: 'showFront'}},
+            {id: 'back', label: 'Back', when: {not: {item: 'yes'}}}
+        ]}};
+        model.type(model.cell('yes'), {state: 'VALUE', text: 'false'});
+        await session.printReport({report: 'sheet', pages});
+        assert.deepEqual(requests, [{record: '5', report: 'sheet', selection: 'front', printCorrection: 'ab'.repeat(32)}]);
+        assert.deepEqual(model.patch().set, {yes: false});
+    });
+}

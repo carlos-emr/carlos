@@ -268,6 +268,25 @@ class UntouchedContext extends Context {
     rows(group) { return this.model.rows(group, 'base').map(({cells}) => Object.fromEntries([...cells].map(([id, cell]) => [id, cell.baseValue]))); }
 }
 
+/** A corrected copy uses the last acknowledged revision. Even untouched cells can have suggestions absent from it. */
+class RecordedContext extends Context {
+    item(id) { return this.scope.values && Object.hasOwn(this.scope.values, id) ? this.scope.values[id] : this.stored(id); }
+
+    written(id) { return writtenOf(this.model.cell(id).opened); }
+
+    column(id) { return this.model.cells(id, 'base').map(cell => cell.valueOf(cell.opened)); }
+
+    rows(group) {
+        return this.model.rows(group, 'base').map(({cells}) => Object.fromEntries([...cells].map(([id, cell]) => [id, cell.valueOf(cell.opened)])));
+    }
+
+    derived(name) {
+        const {recorded} = this.scope;
+        if (!recorded.has(name)) recorded.set(name, this.model.value(this.model.derivedNodes.get(name).value, {recorded}));
+        return recorded.get(name);
+    }
+}
+
 const KEYS = {item: 'item:', written: 'written:', column: 'column:', derived: 'derived:', result: 'result:', group: 'group:', stored: 'stored', record: 'record',
     fact: null, parameter: null, var: null, submission: null};
 /** Compares the release of the first revision, which never changes in a window but may be one that nobody could read. */
@@ -424,7 +443,10 @@ export class FormModel {
     value(json, scope) { return this.valueOfCode(expression(json).code, scope); }
 
     /** The same for a compiled expression or a part of one. */
-    valueOfCode(code, scope) { return evaluate(code, new (scope?.isUntouched ? UntouchedContext : Context)(this, scope)); }
+    valueOfCode(code, scope) {
+        const Reading = scope?.recorded ? RecordedContext : scope?.isUntouched ? UntouchedContext : Context;
+        return evaluate(code, new Reading(this, scope));
+    }
 
     /** An absent condition is true, a condition whose value is missing is false. */
     isTrue(json, scope) {
@@ -439,7 +461,7 @@ export class FormModel {
      *     the current one for that reason, otherwise null
      */
     lack(json, scope) {
-        return json === undefined ? null : this.#lackOf(expression(json).keys, scope?.row);
+        return json === undefined ? null : this.#lackOf(scope?.recorded ? this.keysOf([json]) : expression(json).keys, scope?.row, false, scope?.recorded);
     }
 
     /**
@@ -447,7 +469,7 @@ export class FormModel {
      * that nobody can read is missing there too, 'unreadable'. Counted as no answer it would give a wrong result.
      */
     lackOfResult(json, scope) {
-        return json === undefined ? null : this.#lackOf(expression(json).keys, scope?.row, true);
+        return json === undefined ? null : this.#lackOf(scope?.recorded ? this.keysOf([json]) : expression(json).keys, scope?.row, true, scope?.recorded);
     }
 
     /**
@@ -1146,7 +1168,7 @@ export class FormModel {
     /** Whether something that a result is made of is missing: a refused or failed operation, an answer that nobody can read, or a result that waits for one. */
     #isBlocked(node, row) { return this.#lackOf(node.keys, row, true) !== null; }
 
-    #lackOf(keys, row, isResult = false) {
+    #lackOf(keys, row, isResult = false, recorded = null) {
         const found = new Set();
         for (const key of keys) {
             const at = key.indexOf(':');
@@ -1156,14 +1178,15 @@ export class FormModel {
             if (key === SAVED_BEFORE && this.record.get('firstRelease') === null) return 'unavailable';
             if (IS_ITEM.test(key) && this.unavailable.has(id) || kind === 'group' && !this.isGroupAvailable(id)) return 'unavailable';
             if (kind === 'derived') {
+                if (recorded) continue; // keysOf expanded the saved dependencies instead of using the editor's cached result.
                 const node = this.derivedNodes.get(id);
                 // Of a condition only its truth is asked, and that is not known, whatever the reason.
                 if (isResult) found.add(node?.lackOfResult);
                 else if (node?.lack) return 'unavailable';
-            } else if (IS_ITEM.test(key) && (isResult || this.calculations.has(id))) for (const cell of this.#cellsOf(key, row)) {
-                if (cell.isStale) found.add('stale');
+            } else if (IS_ITEM.test(key) && (isResult || this.calculations.has(id))) for (const cell of this.#cellsOf(key, row, recorded ? 'base' : 'now')) {
+                if (recorded ? cell.isOldInRecord : cell.isStale) found.add('stale');
                 // Its text can be read, whatever it says.
-                if (isResult && kind !== 'written' && isUnreadable(cell.answer)) found.add('unreadable');
+                if (isResult && kind !== 'written' && isUnreadable(recorded ? cell.opened : cell.answer)) found.add('unreadable');
             }
         }
         return ['unavailable', 'unreadable', 'stale'].find(lack => found.has(lack)) ?? null;
