@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/FhirSmartProtocolFilter.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 341,
-    "lines": 81.81818181818181,
-    "instructions": 78.10077519379846,
-    "branches": 56.29370629370629,
-    "sourceBlob": "91f5f6289bed90bf3bfe52e70f163aa5def535ac"
+    "executableLines": 309,
+    "lines": 85.76051779935275,
+    "instructions": 82.4,
+    "branches": 67.11711711711712,
+    "sourceBlob": "f5afc38f9de91de1a4c14fc47f2dca290bdbfad9"
   },
-  "evidenceSha256": "4e8d354cfa9fedb8072b6b422f543645db3c98890cc947758cd2e75328e39b00"
+  "evidenceSha256": "fff4bc37760f40d98721eb60f48a434bd2ff1eb517b226ea02914837f2799800"
 }

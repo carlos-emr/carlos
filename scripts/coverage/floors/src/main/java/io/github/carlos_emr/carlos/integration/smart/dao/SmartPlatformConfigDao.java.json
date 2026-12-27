@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/dao/SmartPlatformConfigDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 14,
-    "lines": 35.714285714285715,
-    "instructions": 40.35087719298246,
-    "branches": 0.0,
-    "sourceBlob": "fe71247ccad5014b26598c5dfc8506b4e26b9953"
+    "executableLines": 16,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "2752ba6ca195aa90bd33884353e6e2be40e14add"
   },
-  "evidenceSha256": "e21562df4eea6b659d037cecfb181e228a8b4ac499cfc7eebf641445b381c5bd"
+  "evidenceSha256": "fff4bc37760f40d98721eb60f48a434bd2ff1eb517b226ea02914837f2799800"
 }

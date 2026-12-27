@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/fhir/r4/FhirR4RestEndpointDispatcher.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 58,
-    "lines": 94.82758620689656,
-    "instructions": 96.58385093167702,
-    "branches": 68.33333333333333,
-    "sourceBlob": "28f6b288af47dde72bd54bee6238384a9f16095a"
+    "executableLines": 63,
+    "lines": 95.23809523809524,
+    "instructions": 96.875,
+    "branches": 70.3125,
+    "sourceBlob": "ba2f0c5b6a5e86104eeba83fbf296070149198ab"
   },
-  "evidenceSha256": "b811f632839115325dd34bc6faac0ab9e294506760969c087cc01ae4047d91df"
+  "evidenceSha256": "fff4bc37760f40d98721eb60f48a434bd2ff1eb517b226ea02914837f2799800"
 }

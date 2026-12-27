@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/crypto/SmartJwtAssertionVerifier.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 228,
-    "lines": 64.03508771929825,
-    "instructions": 67.5146771037182,
-    "branches": 53.01204819277108,
-    "sourceBlob": "858d96bcf6b251ab3294d497a958f6431582ea5e"
+    "executableLines": 235,
+    "lines": 66.38297872340425,
+    "instructions": 70.21072796934865,
+    "branches": 55.172413793103445,
+    "sourceBlob": "d116a102545c6f76f7749ac168eda2a9bb220776"
   },
-  "evidenceSha256": "22d5756ba182e6ea587ffae69a6237d167bba4ef15ea346f4c08bba6b95711e1"
+  "evidenceSha256": "fff4bc37760f40d98721eb60f48a434bd2ff1eb517b226ea02914837f2799800"
 }

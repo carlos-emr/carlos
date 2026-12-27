@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/dao/SmartSigningKeyDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 29,
-    "lines": 93.10344827586206,
-    "instructions": 94.23076923076923,
-    "branches": 58.333333333333336,
-    "sourceBlob": "d8651122c5dad2082fa3aae0759eb84f055201f0"
+    "executableLines": 33,
+    "lines": 96.96969696969697,
+    "instructions": 95.23809523809524,
+    "branches": 68.75,
+    "sourceBlob": "e7589e14013627a1c37df0a41cd279f73bb85830"
   },
-  "evidenceSha256": "b811f632839115325dd34bc6faac0ab9e294506760969c087cc01ae4047d91df"
+  "evidenceSha256": "fff4bc37760f40d98721eb60f48a434bd2ff1eb517b226ea02914837f2799800"
 }
