@@ -560,6 +560,12 @@ test('reopening Reprint fetches fresh history and ignores an older response', as
     pending[0]([]);
     await earlier;
     assert.deepEqual(list.rows, ['saved']);
+    const refresh = state.toggleReprints(button, true);
+    assert.equal(list.hidden, false);
+    assert.deepEqual(list.rows, []);
+    pending[2](['reprinted']);
+    await refresh;
+    assert.deepEqual(list.rows, ['reprinted']);
 });
 
 test('the repeating print heading follows the visit site and manual address changes', () => {
@@ -649,7 +655,9 @@ test('Reprint sends one audited request and keeps an active preview until the mo
         carlosModalBody: {appendChild() {}},
         carlosModal: {addEventListener(name, callback) { events[name] = callback; }}
     };
+    const refreshes = [];
     const state = {
+        toggleReprints(button, refresh) { refreshes.push(refresh); },
         ctx: '', RxPatientContext: {withPatient: url => url}, jQuery: () => ({val: () => null}),
         oscarLog(error) { throw error; }, reportRefusedRequest() {},
         bootstrap: {Modal: class { static getInstance() {} show() {} }},
@@ -674,6 +682,7 @@ test('Reprint sends one audited request and keeps an active preview until the mo
     assert.equal(requests.length, 1);
     assert.deepEqual(previews, ['/carlosrx/viewScript?scriptId=5']);
     events['hidden.bs.modal']();
+    assert.deepEqual(refreshes, [true]);
     state.reprint2(6);
     requests[1].onFailure({status: 409});
     state.reprint2(6);

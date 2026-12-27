@@ -1717,10 +1717,10 @@ function renderRxStage() {
 
     // The history changes after saves and previews, independently of the selected profile.
     let historyRequest = 0;
-    async function toggleReprints(button) {
+    async function toggleReprints(button, refresh = false) {
         const list = document.getElementById('reprint');
         const request = ++historyRequest;
-        list.hidden = !list.hidden;
+        if (!refresh) list.hidden = !list.hidden;
         button.setAttribute('aria-expanded', String(!list.hidden));
         list.replaceChildren();
         if (list.hidden) { list.removeAttribute('aria-busy'); return; }
@@ -1750,6 +1750,9 @@ function renderRxStage() {
                 method: 'post', postBody: 'scriptNo=' + encodeURIComponent(scriptNo),
                 onSuccess() {
                     list.inert = false;
+                    // The POST has already recorded the reprint, independently of the preview.
+                    const expanded = document.querySelector('[aria-controls="reprint"][aria-expanded="true"]');
+                    if (expanded) toggleReprints(expanded, true);
                     popForm2(scriptNo);
                 },
                 onFailure(transport) {
