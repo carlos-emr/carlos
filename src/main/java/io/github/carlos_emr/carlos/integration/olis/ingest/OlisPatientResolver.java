@@ -62,8 +62,9 @@ public class OlisPatientResolver {
         // Merged charts are one patient, and the chart that remains takes the report. A merge that leads to no
         // single chart gives null here, which keeps the report out of every chart.
         List<Integer> charts = chartsWithHealthNumber(patient).stream()
-                .filter(chart -> OlisPatientIdentity.compare(chart, patient).matched())
-                .map(chart -> merges.findHead(chart.getDemographicNo()))
+                .map(chart -> candidate(chart, patient))
+                .filter(candidate -> candidate.comparison().matched())
+                .map(Candidate::chartNo)
                 .distinct().toList();
         Demographic chart = charts.size() == 1 && charts.getFirst() != null
                 ? demographics.getDemographicById(charts.getFirst()) : null;
@@ -101,9 +102,28 @@ public class OlisPatientResolver {
      */
     public Set<OlisPatientIdentity.Element> openElements(PatientSnapshot patient) {
         return chartsWithHealthNumber(patient).stream()
-                .map(chart -> OlisPatientIdentity.compare(chart, patient).open())
+                .map(chart -> candidate(chart, patient).comparison().open())
                 .min(Comparator.comparingInt(Set::size))
                 .orElse(Set.of());
+    }
+
+    private record Candidate(Integer chartNo, OlisPatientIdentity.Comparison comparison) {}
+
+    private Candidate candidate(Demographic chart, PatientSnapshot patient) {
+        var comparison = OlisPatientIdentity.compare(chart, patient);
+        if (!comparison.matched()) {
+            return new Candidate(null, comparison);
+        }
+        Integer remaining = merges.findHead(chart.getDemographicNo());
+        if (remaining != null && !remaining.equals(chart.getDemographicNo())) {
+            // An older chart can supply a missing number, but cannot override a conflicting
+            // card issuer or other identifying detail on the chart that will receive the result.
+            var current = OlisPatientIdentity.compare(demographics.getDemographicById(remaining), patient);
+            if (current.namesAnotherPatient()) {
+                return new Candidate(null, current);
+            }
+        }
+        return new Candidate(remaining, comparison);
     }
 
     /**
@@ -114,6 +134,11 @@ public class OlisPatientResolver {
         String healthNumber = patient == null ? "" : OlisPatientIdentity.healthNumber(patient.hin());
         if (healthNumber.isEmpty()) {
             return List.of();
+        }
+        // The legacy HL7 lookup treats the final two characters as an Ontario version code.
+        // Newfoundland and Labrador issue twelve-digit numbers, all of which identify the card.
+        if (healthNumber.matches("\\d{12}")) {
+            return demographics.searchByHealthCard(healthNumber);
         }
         return lookups.findHl7Patients("", "", "", "", healthNumber, true).stream()
                 .map(candidate -> demographics.getDemographicById(candidate.demographicNo()))

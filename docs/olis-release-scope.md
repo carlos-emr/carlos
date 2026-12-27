@@ -26,8 +26,9 @@ step is stricter: it needs `ON` as the card type.
 ### Which chart and inbox a report goes to
 
 - A report goes into a chart on its own only when health number, birth date, sex and the letters of the last name agree
-  (OLIS04.09). A chart that was merged into another one leads to the remaining chart. Any other report waits for staff,
-  and the lab page says what differs or is missing.
+  (OLIS04.09). When both the chart and report identify the card issuer, it must also agree. A merged chart leads to the
+  remaining chart only if its health number, issuer, birth date and sex do not contradict the report. Any other report
+  waits for staff, and the lab page says what differs or is missing.
 - An import into an open chart leaves out a report with another health number, birth date or sex. When only the last name
   differs, or a detail is missing, the page asks first. If the open chart was merged into another one, the
   results go into the remaining chart and the page names it. The user needs access to both.
@@ -48,8 +49,9 @@ records it with the fields of OLIS06.03.
 
 The same holds for a report that a laboratory also sends over its own connection, whichever comes first (OLIS04.04).
 The two are the same report when they belong to one patient, have the same collection date and report number, and agree
-in every value, unit, reference range, abnormal flag and result status. Charts that were merged count as one patient. A
-comment that only the second one has makes it another report. OLIS puts characters before or after the number of some
+in every value, unit, reference range, abnormal flag and result status. Unit case matters because `mIU/mL` and `MIU/mL`
+have different scales. Charts that were merged count as one patient. A comment that only the second one has makes it
+another report. OLIS puts characters before or after the number of some
 laboratories, so the laboratory's number has to be a part of the OLIS number.
 
 Every test name must match after CARLOS accounts for capitalization, spacing and known equivalents such as

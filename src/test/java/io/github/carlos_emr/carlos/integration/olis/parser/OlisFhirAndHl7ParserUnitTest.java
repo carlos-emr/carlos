@@ -602,6 +602,26 @@ class OlisFhirAndHl7ParserUnitTest {
         assertThat(req.observations().get(1).childObservations().get(0).observationCode()).isEqualTo("18864-9");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "PID|1|9999999997^^^BC^JHN|", "PID|1||9999999997^^^CA-BC^JHN",
+            "PID|1||9999999997^^^BC&1.2.3&ISO^JHN", "PID|1||9999999997^^^LAB^JHN^^^^BC",
+            "PID|1||9999999997^^^BC^JHN~9999999997^^^^JHN"
+    })
+    void shouldKeepTheIssuer_whenReadingAHealthCardFromEitherPatientIdField(String identifiers) {
+        String message = String.join("\r",
+                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20261219180000||ORU^R01|FAKE-MSG|P|2.5.1",
+                identifiers + "||FAKE-LAST^FAKE-FIRST||19800101|F",
+                "ORC|RE||FAKE-FILL|FAKE-PGN",
+                "OBR|1||FAKE-FILL|TR10101-1^CBC^LN|||202612191000",
+                "OBX|1|NM|718-7^Hemoglobin^LN|1|135|g/L|120-160|N|||F");
+
+        var patient = new OlisHl7v251ResponseParser().parseSingleReport(message).patient();
+
+        assertThat(patient.hin()).isEqualTo("9999999997");
+        assertThat(patient.hinProvince()).isEqualTo("BC");
+    }
+
     @Test
     void shouldNotMarkCancelledReportAsFinal_whenAllObservationsAreCancelled() {
         String cancelledEr7 = String.join("\r",
@@ -939,6 +959,45 @@ class OlisFhirAndHl7ParserUnitTest {
         assertThat(chart.getHealthNum()).isEqualTo(number);
         assertThat(chart.getHealthNumVersion()).isEmpty();
         assertThat(chart.getNormalizedReport().patient().hinProvince()).isEqualTo(province);
+    }
+
+    @Test
+    void shouldReadTheIssuingProvince_whenTheIdentifierHasASystemButNoType() {
+        String bundle = FAKE_CONTAINED_CULTURE_JSON.replace(
+                "\"type\": {\"coding\": [{\"code\": \"JHN\"}]}",
+                "\"system\": \"https://fhir.infoway-inforoute.ca/NamingSystem/ca-bc-patient-healthcare-id\"");
+
+        var patient = new OlisFhirBundleParser().parseJson(bundle).reports().getFirst().patient();
+
+        assertThat(patient.hin()).isEqualTo("9999999999");
+        assertThat(patient.hinProvince()).isEqualTo("BC");
+    }
+
+    @Test
+    void shouldKeepTheIssuer_whenTheSameNumberAlsoHasABareIdentifier() {
+        String bare = "{\"type\": {\"coding\": [{\"code\": \"JHN\"}]}, \"value\": \"9999999999\"}";
+        String provincial = "{\"system\": \"https://fhir.infoway-inforoute.ca/NamingSystem/ca-bc-patient-healthcare-id\","
+                + " \"value\": \"9999999999\"}";
+        for (String identifiers : List.of(bare + "," + provincial, provincial + "," + bare)) {
+            String bundle = FAKE_CONTAINED_CULTURE_JSON.replace(bare, identifiers);
+            var patient = new OlisFhirBundleParser().parseJson(bundle).reports().getFirst().patient();
+
+            assertThat(patient.hin()).isEqualTo("9999999999");
+            assertThat(patient.hinProvince()).isEqualTo("BC");
+        }
+    }
+
+    @Test
+    void shouldLeaveTheHealthNumberEmpty_whenTheIdentifierExplicitlyNamesAMedicalRecord() {
+        String bundle = FAKE_CONTAINED_CULTURE_JSON.replace("\"JHN\"", "\"MR\"")
+                .replace("\"value\": \"9999999999\"",
+                        "\"system\": \"https://fhir.infoway-inforoute.ca/NamingSystem/ca-bc-patient-healthcare-id\", "
+                                + "\"value\": \"9999999999\"");
+
+        var patient = new OlisFhirBundleParser().parseJson(bundle).reports().getFirst().patient();
+
+        assertThat(patient.hin()).isEmpty();
+        assertThat(patient.mrn()).isEqualTo("9999999999");
     }
 
     /** The profile puts the version code on the value of the identifier; some senders put it on the identifier. */

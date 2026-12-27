@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.olis.parser;
 import ca.uhn.fhir.context.FhirContext;
 import ca.uhn.fhir.parser.DataFormatException;
 import ca.uhn.fhir.parser.IParser;
+import io.github.carlos_emr.carlos.demographic.cds.contract.CdsHealthCardAuthority;
 import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirConsentDetector;
 import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirIssueCodeTolerance;
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
@@ -1134,16 +1135,34 @@ public class OlisFhirBundleParser {
             }
             String typeCode = extractIdentifierType(id);
             String sys = id.hasSystem() ? id.getSystem().toLowerCase(Locale.ROOT) : "";
-            if ("JHN".equals(typeCode) || sys.contains("health-card") || sys.contains("on-hcn") || sys.contains("ohip")) {
-                Matcher province = HEALTH_NUMBER_SYSTEM.matcher(sys);
-                hinProvince = province.find() ? province.group(1).toUpperCase(Locale.ROOT) : "";
+            Matcher province = HEALTH_NUMBER_SYSTEM.matcher(sys);
+            boolean stated = province.find();
+            String issuer = stated ? province.group(1).toUpperCase(Locale.ROOT) : "";
+            // Identifier.type is optional. Without it, accept the registered Canadian system,
+            // never a hospital identifier with a similar name or an explicit MR type.
+            boolean systemOnly = typeCode.isEmpty() && stated && CdsHealthCardAuthority.CANADIAN.contains(issuer)
+                    && sys.equals("https://fhir.infoway-inforoute.ca/namingsystem" + province.group());
+            boolean legacySystem = !"MR".equals(typeCode)
+                    && (sys.contains("health-card") || sys.contains("on-hcn") || sys.contains("ohip"));
+            if (systemOnly || "JHN".equals(typeCode) || legacySystem) {
                 String raw = id.getValue().trim().replaceAll("\\s+", "");
                 // Twelve digits are a whole number, as Newfoundland and Labrador issues them.
-                if (raw.matches("\\d{10}[A-Za-z]{2}")) {
-                    hin = raw.substring(0, 10);
+                boolean hasVersion = raw.matches("\\d{10}[A-Za-z]{2}");
+                String number = hasVersion ? raw.substring(0, 10) : raw;
+                // A bare JHN can repeat a number that also has its own provincial system.
+                // Never transfer the issuer or version between different numbers.
+                if (!number.equals(hin)) {
+                    if (systemOnly && !hin.isEmpty()) {
+                        continue;
+                    }
+                    hin = number;
+                    hinVersion = "";
+                    hinProvince = issuer;
+                } else if (!issuer.isEmpty() && (!systemOnly || hinProvince.isEmpty())) {
+                    hinProvince = issuer;
+                }
+                if (hasVersion) {
                     hinVersion = raw.substring(10).toUpperCase(Locale.ROOT);
-                } else {
-                    hin = raw;
                 }
                 // The published place is the value of the identifier (ext-id-health-card-version-code), so it wins.
                 List<Extension> extensions = new ArrayList<>(id.getExtension());

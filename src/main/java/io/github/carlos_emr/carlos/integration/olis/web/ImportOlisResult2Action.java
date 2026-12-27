@@ -140,12 +140,7 @@ public class ImportOlisResult2Action extends ActionSupport {
         }
         // A lab routed to a number without a chart can be opened by nobody and is listed as matched.
         if (demographicNo != null && !demographicDao.clientExists(demographicNo)) {
-            LogAction.addLog(loggedInInfo, LogConst.REFUSED, LogConst.CON_OLIS, null, null,
-                    "import: no chart " + demographicNo);
-            OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
-                    Map.of("ok", false,
-                            "errorCode", "CHART_NOT_FOUND",
-                            "message", LocaleUtils.getMessage(request, "olis.search.import.noChart")));
+            refuseMissingChart(request, response, loggedInInfo, demographicNo);
             return NONE;
         }
 
@@ -180,8 +175,14 @@ public class ImportOlisResult2Action extends ActionSupport {
 
         // Without a chart the ingestion service looks for the patient's chart itself.
         Demographic chart = demographicNo == null ? null : demographicDao.getDemographicById(demographicNo);
+        Demographic destination = merged ? demographicDao.getDemographicById(remainingChart) : chart;
+        if (merged && destination == null) {
+            refuseMissingChart(request, response, loggedInInfo, remainingChart);
+            return NONE;
+        }
         List<OlisNormalizedReport> reports = demographicNo == null ? stored.reports() : stored.reports().stream()
                 .filter(report -> !OlisPatientIdentity.compare(chart, report.patient()).namesAnotherPatient())
+                .filter(report -> !merged || !OlisPatientIdentity.compare(destination, report.patient()).namesAnotherPatient())
                 .toList();
         List<Set<Element>> open = reports.stream()
                 .map(report -> demographicNo == null
@@ -243,6 +244,16 @@ public class ImportOlisResult2Action extends ActionSupport {
                 Map.of("ok", true, "imported", items, "otherPatients", otherPatients,
                         "mergedInto", merged ? remainingChart : 0));
         return NONE;
+    }
+
+    private static void refuseMissingChart(HttpServletRequest request, HttpServletResponse response,
+            LoggedInInfo loggedInInfo, Integer demographicNo) throws IOException {
+        LogAction.addLog(loggedInInfo, LogConst.REFUSED, LogConst.CON_OLIS, null, null,
+                "import: no chart " + demographicNo);
+        OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
+                Map.of("ok", false,
+                        "errorCode", "CHART_NOT_FOUND",
+                        "message", LocaleUtils.getMessage(request, "olis.search.import.noChart")));
     }
 
     private static void refuseOverride(

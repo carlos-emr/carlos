@@ -498,8 +498,12 @@ public class OlisHl7v251ResponseParser {
                 // A hospital record number (MR) can have ten digits too: only a number without a type is judged by them.
                 if ("JHN".equals(idType) || "HC".equals(idType) || "OHIP".equals(idType)
                         || (idType.isEmpty() && pb.hin.isEmpty() && isLikelyHin(val))) {
+                    String previousNumber = pb.hin;
                     extractHinAndVersion(val, extraVer, pb);
-                    pb.hinProvince = provinceOf(component(c, 8), auth);
+                    String issuer = provinceOf(component(c, 8), auth);
+                    if (!issuer.isEmpty() || !pb.hin.equals(previousNumber)) {
+                        pb.hinProvince = issuer;
+                    }
                 } else if ("MR".equals(idType) || pb.mrn.isEmpty()) {
                     pb.mrn = val;
                     pb.mrnAuth = auth;
@@ -515,6 +519,7 @@ public class OlisHl7v251ResponseParser {
                 String val = OlisHl7EscapeCodec.unescape(component(c, 0), false).trim();
                 if (!val.isEmpty()) {
                     extractHinAndVersion(val, "", pb);
+                    pb.hinProvince = provinceOf(component(c, 8), OlisHl7EscapeCodec.unescape(component(c, 3), false));
                 }
             }
         }
@@ -558,11 +563,14 @@ public class OlisHl7v251ResponseParser {
         }
     }
 
-    /** OLIS names the province in PID-3.9, a copy written by CARLOS in PID-3.4. */
+    /** OLIS uses the assigning jurisdiction (CX.9), CARLOS the authority's namespace (CX.4.1). */
     private static String provinceOf(String jurisdiction, String authority) {
         String code = OlisHl7EscapeCodec.unescape(jurisdiction.split("&", -1)[0], false);
-        if (code.isBlank() && authority.matches("[A-Za-z]{2}")) {
-            code = authority;
+        if (code.isBlank()) {
+            String namespace = authority.split("&", -1)[0].trim();
+            if (namespace.matches("(?i)(?:CA-)?[a-z]{2}")) {
+                code = namespace.substring(namespace.length() - 2);
+            }
         }
         return code.trim().toUpperCase(Locale.ROOT);
     }

@@ -59,6 +59,35 @@ class OlisPatientResolverIntegrationTest extends CarlosTestBase {
         assertThat(resolver.resolve(patient(hin, lastName, born, sex))).isEqualTo(new Match(chart, "999998"));
     }
 
+    @Test
+    void shouldDistinguishHealthNumbersIssuedByDifferentProvinces_whenTheOtherDetailsAgree() {
+        var reported = new PatientSnapshot(HEALTH_NUMBER, "", "", "", "FAKE-ALPHA", "FAKE-A", "",
+                "1985-01-02", "F", false, List.of(), "BC");
+        int ontario = chart("FAKE-ALPHA", HEALTH_NUMBER, "F");
+        demographics.getDemographicById(ontario).setHcType("ON");
+        hibernateTemplate.flush();
+
+        assertThat(resolver.resolve(reported)).isEqualTo(Match.NONE);
+        assertThat(resolver.openElements(reported)).containsExactly(OlisPatientIdentity.Element.HEALTH_NUMBER);
+
+        int bc = chart("FAKE-ALPHA", HEALTH_NUMBER, "F");
+        demographics.getDemographicById(bc).setHcType("BC");
+        hibernateTemplate.flush();
+        assertThat(resolver.resolve(reported)).isEqualTo(new Match(bc, "999998"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"CA-ON, ON", "' bc ', BC", "NF, NL", "ON, ''", "'', ON", "OT, ON"})
+    void shouldRecogniseTheNumber_whenTheIssuerAgreesOrIsUnknown(String cardType, String province) {
+        int chart = chart("FAKE-ALPHA", HEALTH_NUMBER, "F");
+        demographics.getDemographicById(chart).setHcType(cardType);
+        hibernateTemplate.flush();
+        var reported = new PatientSnapshot(HEALTH_NUMBER, "", "", "", "FAKE-ALPHA", "FAKE-A", "",
+                "1985-01-02", "F", false, List.of(), province);
+
+        assertThat(resolver.resolve(reported)).isEqualTo(new Match(chart, "999998"));
+    }
+
     @ParameterizedTest
     @CsvSource({
             "9999999974, FAKE-OTHER, 1985-01-02, F", "9999999974, FAKE-OTHER, '', ''", "9999999974, '', 1985-01-02, F",
@@ -105,6 +134,35 @@ class OlisPatientResolverIntegrationTest extends CarlosTestBase {
                 .isEqualTo(new Match(remaining, "999997"));
         assertThat(resolver.remainingChart(merged)).isEqualTo(remaining);
         assertThat(resolver.remainingChart(remaining)).isEqualTo(remaining);
+    }
+
+    @Test
+    void shouldUseAllTwelveDigits_whenTheIssuerIsNewfoundlandAndLabrador() {
+        String number = HEALTH_NUMBER + "12";
+        int other = chart("FAKE-ALPHA", HEALTH_NUMBER, "F");
+        demographics.getDemographicById(other).setHcType("ON");
+        int matching = chart("FAKE-ALPHA", number, "F");
+        demographics.getDemographicById(matching).setHcType("NL");
+        hibernateTemplate.flush();
+        var reported = new PatientSnapshot(number, "", "", "", "FAKE-ALPHA", "FAKE-A", "",
+                "1985-01-02", "F", false, List.of(), "NL");
+
+        assertThat(resolver.resolve(reported)).isEqualTo(new Match(matching, "999998"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {HEALTH_NUMBER, ""})
+    void shouldLeaveTheReportForStaff_whenOnlyTheOldChartAgreesWithTheIssuer(String remainingNumber) {
+        int merged = chart("FAKE-ALPHA", HEALTH_NUMBER, "F");
+        int remaining = chart("FAKE-ALPHA", remainingNumber, "F");
+        demographics.getDemographicById(merged).setHcType("BC");
+        demographics.getDemographicById(remaining).setHcType("ON");
+        merge(merged, remaining);
+        var reported = new PatientSnapshot(HEALTH_NUMBER, "", "", "", "FAKE-ALPHA", "FAKE-A", "",
+                "1985-01-02", "F", false, List.of(), "BC");
+
+        assertThat(resolver.resolve(reported)).isEqualTo(Match.NONE);
+        assertThat(resolver.openElements(reported)).containsExactly(OlisPatientIdentity.Element.HEALTH_NUMBER);
     }
 
     @Test

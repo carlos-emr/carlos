@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.integration.olis.ingest;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.demographic.cds.contract.CdsHealthCardAuthority;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -73,8 +74,13 @@ public final class OlisPatientIdentity {
         if (chart == null || reported == null) {
             unstated.addAll(EnumSet.allOf(Element.class));
         } else {
-            put(Element.HEALTH_NUMBER, isSame(healthNumber(chart.getHin()), healthNumber(reported.hin())),
-                    different, unstated);
+            Boolean sameNumber = isSame(healthNumber(chart.getHin()), healthNumber(reported.hin()));
+            // A chart can retain its card type even when the number is only on an older, merged chart.
+            // Older charts can omit the issuer or say "OT".
+            if (!isNoConflict(issuer(chart.getHcType()), issuer(reported.hinProvince()))) {
+                sameNumber = false;
+            }
+            put(Element.HEALTH_NUMBER, sameNumber, different, unstated);
             put(Element.SEX, isSameSex(chart.getSex(), reported.sex()), different, unstated);
             put(Element.BIRTH_DATE, isSameDay(birthDate(chart), reported.dob()), different, unstated);
             put(Element.LAST_NAME, isSame(plainLetters(chart.getLastName()), plainLetters(reported.lastName())),
@@ -105,6 +111,13 @@ public final class OlisPatientIdentity {
 
     private static boolean isNoConflict(String stored, String incoming) {
         return stored.isEmpty() || incoming.isEmpty() || stored.equals(incoming);
+    }
+
+    /** Use the same known card types as OntarioHealthCards, including the older code for Newfoundland. */
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Only known ASCII card issuer codes are compared")
+    private static String issuer(String value) {
+        String type = StringUtils.trimToEmpty(value).toUpperCase(Locale.ROOT);
+        return StringUtils.defaultString(CdsHealthCardAuthority.known("NF".equals(type) ? "NL" : type));
     }
 
     private static void put(Element element, Boolean same, Set<Element> different, Set<Element> unstated) {

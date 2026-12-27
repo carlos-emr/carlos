@@ -1590,6 +1590,21 @@ class OlisWebActionsUnitTest {
         assertThat(reply.path("message").asText()).isEqualTo(LocaleUtils.getMessage(request, "olis.search.import.otherPatient"));
     }
 
+    @Test
+    void shouldRefuseEvenAConfirmedImport_whenTheSameNumberIsFromAnotherProvince() throws Exception {
+        OlisInboxIngestionService ingestion = importing("FAKE-TREMBLAY", "9999999901");
+        demographicDao.getDemographicById(1001).setHcType("ON");
+        String message = er7("FAKE-OTHER", "9999999901", "FAKE-TREMBLAY", "19840514", "F");
+        var report = new OlisHl7v251ResponseParser().parseSingleReport(message.replace("JHN^^^^ON", "JHN^^^^BC"));
+        assertThat(report.patient().hinProvince()).isEqualTo("BC");
+
+        JsonNode reply = importResults(ingestion, storeSearchResult(report), "true");
+
+        verifyNoInteractions(ingestion);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(reply.path("errorCode").asText()).isEqualTo("OTHER_PATIENT");
+    }
+
     /** A last name changes, and a chart without a health number cannot confirm the report's one. */
     @ParameterizedTest
     @CsvSource({
@@ -1632,6 +1647,28 @@ class OlisWebActionsUnitTest {
 
     /** The results of an import go into the chart that remains after a merge. */
     @Test
+    void shouldRefuseImport_whenTheRemainingChartHasAnotherIssuer() throws Exception {
+        OlisInboxIngestionService ingestion = importing("FAKE-TREMBLAY", "9999999901");
+        demographicDao.getDemographicById(1001).setHcType("ON");
+        String handle = storeSearchResult(reportOf("FAKE-OWN", "9999999901", "FAKE-TREMBLAY", "19840514", "F"));
+        var link = new DemographicMerged();
+        link.setDemographicNo(1001);
+        link.setMergedTo(1002);
+        when(mergedDao.findCurrentByDemographicNo(1001)).thenReturn(List.of(link));
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("w"), eq("1002"))).thenReturn(true);
+        Demographic remaining = chart("FAKE-TREMBLAY", "9999999901");
+        remaining.setDemographicNo(1002);
+        remaining.setHcType("BC");
+        when(demographicDao.getDemographicById(1002)).thenReturn(remaining);
+
+        JsonNode reply = importResults(ingestion, handle, "true");
+
+        verifyNoInteractions(ingestion);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(reply.path("errorCode").asText()).isEqualTo("OTHER_PATIENT");
+    }
+
+    @Test
     void shouldNeedAccessToTheRemainingChart_whenTheOpenOneWasMergedIntoIt() throws Exception {
         OlisInboxIngestionService ingestion = importing("FAKE-TREMBLAY", "9999999901");
         String handle = storeSearchResult(reportOf("FAKE-OWN", "9999999901", "FAKE-TREMBLAY", "19840514", "F"));
@@ -1645,6 +1682,12 @@ class OlisWebActionsUnitTest {
         verifyNoInteractions(ingestion);
 
         when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("w"), eq("1002"))).thenReturn(true);
+        assertThat(importResults(ingestion, handle, null).path("errorCode").asText()).isEqualTo("CHART_NOT_FOUND");
+        verifyNoInteractions(ingestion);
+        Demographic remaining = chart("FAKE-TREMBLAY", "9999999901");
+        remaining.setDemographicNo(1002);
+        remaining.setHcType("ON");
+        when(demographicDao.getDemographicById(1002)).thenReturn(remaining);
         // The page names it, because the open chart does not list the results.
         assertThat(importResults(ingestion, handle, null).path("mergedInto").asInt()).isEqualTo(1002);
         when(mergedDao.findCurrentByDemographicNo(1001)).thenReturn(List.of());
